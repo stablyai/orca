@@ -1,0 +1,211 @@
+import { Keyboard } from 'react-native'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
+import { LauncherAgentIcon, type LauncherBoxModel } from './LauncherBox'
+import { botsNamed, launcherBotQuery, withoutBotQuery } from './launcher-bot-query'
+import {
+  launcherDetailsChanged,
+  launcherPlaceChoice,
+  launcherProjectChoice,
+  launcherRunTarget,
+  launcherTags,
+  type LauncherBoxArgs
+} from './launcher-box-choices'
+
+function launcherCanSubmit(args: LauncherBoxArgs): boolean {
+  const { bots, placement, agentSelection, busy } = args
+  if (busy) {
+    return false
+  }
+  if (bots.bot) {
+    return args.reachable.desktop && !bots.away
+  }
+  if (!args.reachable.project || placement.missing || bots.missing) {
+    return false
+  }
+  return placement.place ? agentSelection.canCreateWithAgent && !args.sshBlocked : args.canCreate
+}
+
+function launcherAgentButton(
+  args: LauncherBoxArgs,
+  agentNotice: string | undefined
+): LauncherBoxModel['agent'] {
+  const { agentSelection, models, openView } = args
+  const { bot, bots } = args.bots
+  const onPress = () => openView('agent')
+  if (bot) {
+    return {
+      label: bot.name,
+      detail: bot.computer,
+      icon: (
+        <MobileBotAvatar avatar={mobileBotAvatarSource(bot.bot, bot.hostKey)} size={18} circular />
+      ),
+      disabled: false,
+      onPress
+    }
+  }
+  return {
+    label:
+      agentNotice ??
+      models.model?.label ??
+      models.confirmingLabel ??
+      agentSelection.selectedAgent.label,
+    detail: models.effort?.label,
+    icon: agentNotice ? null : <LauncherAgentIcon agentId={agentSelection.selectedAgent.id} />,
+    disabled: args.sshBlocked && bots.length === 0,
+    onPress
+  }
+}
+
+/** A pick that went away speaks over how the last start went. */
+function launcherNotice({ t, bots, placement, error }: LauncherBoxArgs): string {
+  if (bots.missing) {
+    return t(
+      'newWorkspace.launcher.botGone',
+      'That bot is no longer available. Choose who should do this.'
+    )
+  }
+  if (bots.away) {
+    return t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
+  }
+  return !bots.bot && placement.missing
+    ? t(
+        'newWorkspace.launcher.placeGoneNotice',
+        'That workspace is no longer there. Choose where to start.'
+      )
+    : error
+}
+
+/** What the box shows and does for everything picked so far. */
+export function launcherBoxState(args: LauncherBoxArgs): {
+  box: LauncherBoxModel
+  submit: LauncherBoxModel['submit']
+  /** A new workspace, rather than a thread or a bot's chat. */
+  startsNew: boolean
+  /** Why no agent can be picked yet. */
+  agentNotice: string | undefined
+  /** A pick that went away speaks over how the last start went. */
+  shownError: string
+  sendingTask: boolean
+} {
+  const {
+    t,
+    prompt,
+    setPrompt,
+    menu,
+    setMenu,
+    composer,
+    agentSelection,
+    models,
+    placement,
+    bots,
+    groupPick,
+    setupScript,
+    needsSetupChoice,
+    projectPickerItems,
+    selectedRepo,
+    busy,
+    lockWith,
+    setError,
+    openView
+  } = args
+  const group = groupPick.selected
+  const agentNotice =
+    args.sshBlocked && agentSelection.formNotice
+      ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
+      : agentSelection.formNotice
+  // While agents are still unknown nobody has chosen a terminal, so the task stays typeable.
+  const terminal =
+    agentSelection.canCreateWithAgent && agentSelection.selectedAgent.id === '__blank__'
+  const { place } = placement
+  const { bot } = bots
+  const takesText = Boolean(bot) || !terminal
+  const botQuery = takesText ? launcherBotQuery(prompt) : null
+  const mentioned = botQuery === null ? [] : botsNamed(bots.bots, botQuery)
+  const startsNew = !bot && !bots.missing && !place && !placement.missing
+  const typed = prompt.trim() !== ''
+  const submit = {
+    label: t('newWorkspace.launcher.start', 'Start'),
+    // Words still on their way belong to this message.
+    enabled:
+      launcherCanSubmit(args) &&
+      !args.dictation.busy &&
+      (Boolean(bot) || models.confirmingLabel === undefined),
+    busy,
+    onPress: lockWith(() => {
+      setError('')
+      Keyboard.dismiss()
+      args.submit()
+    })
+  }
+  const setupAsks = startsNew && !group && needsSetupChoice && setupScript.setupCommand !== null
+  const sameNamedProjects =
+    new Set(projectPickerItems.map(({ label }) => label)).size < projectPickerItems.length
+
+  const box: LauncherBoxModel = {
+    text: prompt,
+    onTextChange: setPrompt,
+    takesText,
+    dictation: args.dictation,
+    placeholder: bot
+      ? t('newWorkspace.launcher.messageBot', 'Message {{name}}', { name: bot.name })
+      : terminal
+        ? t('newWorkspace.launcher.terminalTakesNoTask', 'Opens a blank terminal')
+        : bots.bots.length > 0
+          ? t('newWorkspace.launcher.promptOrBot', 'Describe a task, or @ a bot')
+          : t('newWorkspace.launcher.prompt', 'Describe a task'),
+    mentioned:
+      mentioned.length > 0
+        ? {
+            bots: mentioned,
+            onPick: (botKey) => {
+              setError('')
+              bots.pick(botKey)
+              setPrompt(withoutBotQuery(prompt))
+            }
+          }
+        : null,
+    project: launcherProjectChoice(args),
+    place: launcherPlaceChoice(args, startsNew),
+    runTarget: launcherRunTarget(args),
+    details:
+      startsNew && (group || (groupPick.pickedName == null && selectedRepo))
+        ? { changed: launcherDetailsChanged(args), onPress: () => openView('details') }
+        : null,
+    tags: startsNew ? launcherTags(args) : [],
+    setupAsk: setupAsks
+      ? {
+          command: setupScript.setupCommand ?? '',
+          decision: setupScript.setupDecisionChoice,
+          onDecide: lockWith(setupScript.setSetupDecisionChoice)
+        }
+      : null,
+    // A folder has no branches or PRs, and a bot works in its own.
+    // One source at a time: its tag's X brings this back.
+    onAdd:
+      bot || !args.takesSource || composer.smartNameSelection !== null ? null : args.openSource,
+    agent: launcherAgentButton(args, agentNotice),
+    submit,
+    menu,
+    onMenuChange: (next) => {
+      if (next) {
+        setError('')
+      }
+      // The whole list says where each project is; the menu has only names.
+      if (next === 'project' && sameNamedProjects) {
+        openView('project')
+        return
+      }
+      setMenu(next)
+    }
+  }
+
+  return {
+    box,
+    submit,
+    startsNew,
+    agentNotice,
+    sendingTask: busy && typed,
+    shownError: launcherNotice(args)
+  }
+}

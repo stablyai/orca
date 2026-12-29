@@ -15,6 +15,7 @@ const UNVERIFIED_AGENTS = new Set<string>()
 export type WorkspaceAgentPicker = {
   options: NewWorktreeAgentOption[]
   selectedId: string
+  confirmSelection: () => void
   notice?: string
   retry?: () => void
 }
@@ -56,6 +57,7 @@ export function useNewWorkspaceAgentSelection(args: {
   const visibleAgentOptions = NEW_WORKTREE_AGENT_OPTIONS.filter(
     (agent: NewWorktreeAgentOption) =>
       agent.id !== '__blank__' &&
+      !unconfirmed &&
       ids?.has(agent.id) === true &&
       isMobileTuiAgentEnabled(agent.id, args.runtimeSettings?.disabledTuiAgents)
   )
@@ -64,16 +66,14 @@ export function useNewWorkspaceAgentSelection(args: {
     label: t('components.newWorktreeAgentSelection.blankTerminal', 'Blank terminal')
   }
   // After a failed check only Blank terminal can start: a kept pick isn't confirmed on this target.
-  const pickedAgentUsable =
-    resolution.agentOverridden &&
-    (!unconfirmed || resolution.selectedAgent.id === NEW_WORKTREE_BLANK_AGENT.id)
+  const confirmed = ids !== null || resolution.agentOverridden
   const canCreateWithAgent =
-    ids !== null ||
-    pickedAgentUsable ||
-    (!resolution.agentOverridden && args.runtimeSettings?.defaultTuiAgent === 'blank')
+    resolution.selectedAgent.id === '__blank__'
+      ? confirmed || args.runtimeSettings?.defaultTuiAgent === 'blank'
+      : confirmed && !unconfirmed
   const notice = failed
     ? t('components.newWorktreeModal.agentDetectionFailed', 'Couldn’t check installed agents')
-    : ids === null
+    : ids === null || unconfirmed
       ? t('components.newWorktreeModal.agentDetectionPending', 'Checking installed agents…')
       : undefined
   return {
@@ -88,6 +88,7 @@ export function useNewWorkspaceAgentSelection(args: {
     picker: {
       options: [...visibleAgentOptions, blankAgent],
       selectedId: canCreateWithAgent ? resolution.selectedAgent.id : '',
+      confirmSelection: () => setAgentOverridden(true),
       notice,
       retry: failed ? retry : undefined
     },
