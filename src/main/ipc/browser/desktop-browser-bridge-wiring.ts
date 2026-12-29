@@ -2,21 +2,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app, webContents, type BrowserWindow } from 'electron'
-import {
-  DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES,
-  DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  isHostReachableDocument
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { subscribePreparedRemoteRuntimeTransport } from '../../runtime/environments/shared-host-folder-scope'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import {
-  getOrcadSshDeployment,
-  getPreferredPairedRuntimeConnection
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 import { getLoadedBrowserHub, loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import {
   DesktopBrowserBridgeManager,
@@ -26,29 +12,27 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
-import {
-  isDesktopBrowserBridgeHostStopped,
-  setDesktopBrowserBridgeControl
-} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { setDesktopBrowserBridgeControl } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import {
   noticeDesktopBrowserBridgeHostControl,
   registerDesktopBrowserBridgeHostControlIpc,
   type DesktopBrowserBridgeHostControlDeps
 } from './desktop-browser-bridge-host-control'
 import { persistedStore } from '../../ssh/application/ssh-application-context'
-import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { pairedDesktopInstanceId } from '../../runtime/environments/connections/paired-desktop-instance-id'
 import {
   clearDesktopBrowserBridgeUnroutedStatusCache,
   isSshTargetBrowsingRouted,
   syncDesktopBrowserBridgeUnroutedStatuses
-} from './desktop-browser-bridge-unrouted-sync'
+} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-unrouted-sync'
 
-const ATTACH_TIMEOUT_MS = 15_000
+import { isHostReachableDocument } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import {
+  listDesktopBrowserBridgeCandidates,
+  supportsBridge,
+  attachDesktopBrowserBridge
+} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-sockets'
 
 let manager: DesktopBrowserBridgeManager | null = null
 // One per host: creating one sweeps its staging, which live transfers still use.
@@ -88,45 +72,6 @@ function log(message: string): void {
   console.info(`[desktop-browser-bridge] ${message}`)
 }
 
-export async function listDesktopBrowserBridgeCandidates(
-  userDataPath: string,
-  connections: Pick<SshConnectionManager, 'getState'> | null
-): Promise<DesktopBrowserBridgeCandidate[]> {
-  if (isTeamBrowserUseBlocked()) {
-    return []
-  }
-  const candidates: DesktopBrowserBridgeCandidate[] = []
-  // Why: a managed host's eligibility follows its orcad claim, not whether it is listed in SSH
-  // settings; environment recipes connect runtime-owned targets that are claimed the same way.
-  for (const target of getSshTargetRegistryStore()?.getOrcadRuntimeClaims().listTargets() ?? []) {
-    if (!isRemoteCliControlAllowed(target) || isDesktopBrowserBridgeHostStopped(target.id)) {
-      continue
-    }
-    if (connections?.getState(target.id)?.status !== 'connected') {
-      continue
-    }
-    // Only managed hosts qualify even when the global switch defaults on.
-    const environmentId = getManagedOrcadFenceEnvironmentId(target)
-    if (!environmentId || isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-      continue
-    }
-    // Detached routing must not retain desktop egress authority.
-    if (!isSshTargetBrowsingRouted(target.id)) {
-      continue
-    }
-    try {
-      const environment = await resolveEnvironment(userDataPath, environmentId)
-      if (getOrcadSshDeployment(environment)?.sshTargetId !== target.id) {
-        continue
-      }
-    } catch {
-      continue
-    }
-    candidates.push({ environmentId, targetId: target.id, hostLabel: target.label })
-  }
-  return candidates
-}
-
 export function installDesktopBrowserBridge(options: {
   userDataPath: string
   runtime: OrcaRuntimeService
@@ -150,43 +95,9 @@ export function installDesktopBrowserBridge(options: {
   manager = new DesktopBrowserBridgeManager({
     listCandidates: async () =>
       await listDesktopBrowserBridgeCandidates(userDataPath, options.getConnectionManager()),
-    supportsBridge: async (environmentId) => {
-      const status = await getRuntimeEnvironmentStatus(userDataPath, environmentId, undefined, {
-        observeOnly: true
-      })
-      if (!status.ok) {
-        throw new Error(status.error.code)
-      }
-      return (status.result.capabilities ?? []).includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
-    },
-    subscribe: (environmentId) => async (callbacks) => {
-      const { ensureOrcadManagedTunnel } =
-        await import('../../managed-server/lifecycle/orcad-managed-tunnel')
-      await ensureOrcadManagedTunnel(userDataPath, environmentId)
-      const [environment, bridgeClientId] = await Promise.all([
-        resolveEnvironment(userDataPath, environmentId),
-        pairedDesktopInstanceId(userDataPath)
-      ])
-      const connection = getPreferredPairedRuntimeConnection(environment)
-      return subscribePreparedRemoteRuntimeTransport(
-        environmentId,
-        connection,
-        'desktopBrowserBridge.attach',
-        { bridgeClientId },
-        ATTACH_TIMEOUT_MS,
-        {
-          onResponse: callbacks.onResponse,
-          onError: (error) => callbacks.onError(error),
-          onClose: callbacks.onClose
-        },
-        {
-          clientCapabilities: [
-            ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-            ...DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES
-          ]
-        }
-      )
-    },
+    supportsBridge: (environmentId) => supportsBridge(userDataPath, environmentId),
+    subscribe: (environmentId) => (callbacks) =>
+      attachDesktopBrowserBridge(userDataPath, environmentId, callbacks),
     execute: async (candidate, request, signal, hostRevoked, host) => {
       const { hub, executor, rendererScope, rpc, driven } = await loadBridgeExecution()
       const { browserManager } = hub

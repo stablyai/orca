@@ -1,7 +1,11 @@
+import { createHostedBridge } from './backend-hosted-bridge'
+import { attachDesktopBrowserBridge } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-sockets'
+import type { RemoteRuntimeTransportSubscriptionCallbacks } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { openHostedSshRoute } from './backend-hosted-ssh-route'
 import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
+  type HostedBridgeQuery,
   type HostedPages,
   type HostedEvent,
   type HostedServer
@@ -47,6 +51,7 @@ export function createHostedBrowserSockets(
   control: BackendPortRpc,
   closeHost: PlacementHost['closeHost']
 ) {
+  const bridge = createHostedBridge(root, control)
   let pages = new Map<string, Set<string>>()
   let clientId: string | null = null
   const handles = new Map<string, Handle>()
@@ -104,14 +109,18 @@ export function createHostedBrowserSockets(
 
   async function invoke(params: unknown, signal: AbortSignal) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
-    const call = params as HostedCall | ({ op: 'pages' } & HostedPages)
+    const call = params as HostedCall | HostedBridgeQuery | ({ op: 'pages' } & HostedPages)
     if (call.op === 'pages') {
       return publishPages(call)
+    }
+    if (call.op === 'candidates' || call.op === 'bridgeSupport') {
+      return bridge.query(call)
     }
     const { id } = call
     const current = handles.get(id)
     switch (call.op) {
       case 'sshRoute':
+      case 'bridge':
       case 'lease':
       case 'route':
         break
@@ -208,49 +217,36 @@ export function createHostedBrowserSockets(
         handle.route = route
         return await route.start()
       }
-      // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
-      const started = performance.now()
-      let connection = await resolve(call, abort.signal)
-      if (
-        !answersTeammateViewHere(call.environmentId) &&
-        !getRuntimeEnvironmentStatusSnapshot(call.environmentId)?.status
-      ) {
-        const status = await getRuntimeEnvironmentStatus(
-          root,
-          call.environmentId,
-          call.timeoutMs,
-          {
-            observeOnly: true,
-            signal: abort.signal,
-            expectedEnvironmentPairingRevision: call.pairingRevision
-          },
-          false
-        )
-        if (!status.ok) {
-          throw new RemoteRuntimeClientError(status.error.code, status.error.message)
+      const callbacks: RemoteRuntimeTransportSubscriptionCallbacks = {
+        onResponse: (response) => notify({ id, op: 'response', response }),
+        onError: (error) => notify({ id, op: 'error', code: error.code, message: error.message }),
+        onClose: (code, reason) => notify({ id, op: 'closed', code, reason })
+      }
+      let subscription: RemoteRuntimeTransportSubscription
+      if (call.op === 'bridge') {
+        const { environmentId } = call
+        const targetId = await bridge.candidate(environmentId)
+        abort.signal.throwIfAborted()
+        const release = bridge.reserve(environmentId, targetId, () => {
+          void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
+          cancel()
+        })
+        const off = handle.stop
+        handle.stop = () => {
+          release()
+          off?.()
         }
-        connection = await resolve(call, abort.signal)
+        subscription = await attachDesktopBrowserBridge(root, environmentId, callbacks, {
+          signal: abort.signal,
+          check(current) {
+            if (current !== targetId || !bridge.eligible(environmentId, targetId)) {
+              throw new Error('Browser bridge host unavailable')
+            }
+          }
+        })
+      } else {
+        subscription = await openLease(call, abort, callbacks)
       }
-      const remaining = Math.ceil(call.timeoutMs - (performance.now() - started))
-      if (remaining <= 0) {
-        throw new RemoteRuntimeClientError(
-          'runtime_timeout',
-          'Browser host lease attach timed out.'
-        )
-      }
-      const subscription = await subscribePreparedRemoteRuntimeTransport(
-        call.environmentId,
-        connection,
-        'browser.clientHost.attach',
-        call.params,
-        remaining,
-        {
-          onResponse: (response) => notify({ id, op: 'response', response }),
-          onError: (error) => notify({ id, op: 'error', code: error.code, message: error.message }),
-          onClose: (code, reason) => notify({ id, op: 'closed', code, reason })
-        },
-        { clientCapabilities: call.clientCapabilities, signal: abort.signal }
-      )
       if (abort.signal.aborted) {
         subscription.close()
         abort.signal.throwIfAborted()
@@ -260,7 +256,7 @@ export function createHostedBrowserSockets(
     } catch (error) {
       await close(id)
       if (
-        call.op !== 'lease' &&
+        'port' in call &&
         call.port &&
         error instanceof Error &&
         'code' in error &&
@@ -268,7 +264,10 @@ export function createHostedBrowserSockets(
       ) {
         return { occupied: true }
       }
-      if (call.op === 'lease' && error instanceof RemoteRuntimeClientError) {
+      if (
+        (call.op === 'lease' || call.op === 'bridge') &&
+        error instanceof RemoteRuntimeClientError
+      ) {
         return { code: error.code, message: error.message }
       }
       throw error
@@ -276,7 +275,50 @@ export function createHostedBrowserSockets(
       signal.removeEventListener('abort', cancel)
     }
   }
+  async function openLease(
+    call: Extract<HostedCall, { op: 'lease' }>,
+    abort: AbortController,
+    callbacks: RemoteRuntimeTransportSubscriptionCallbacks
+  ) {
+    // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
+    const started = performance.now()
+    let connection = await resolve(call, abort.signal)
+    if (
+      !answersTeammateViewHere(call.environmentId) &&
+      !getRuntimeEnvironmentStatusSnapshot(call.environmentId)?.status
+    ) {
+      const status = await getRuntimeEnvironmentStatus(
+        root,
+        call.environmentId,
+        call.timeoutMs,
+        {
+          observeOnly: true,
+          signal: abort.signal,
+          expectedEnvironmentPairingRevision: call.pairingRevision
+        },
+        false
+      )
+      if (!status.ok) {
+        throw new RemoteRuntimeClientError(status.error.code, status.error.message)
+      }
+      connection = await resolve(call, abort.signal)
+    }
+    const remaining = Math.ceil(call.timeoutMs - (performance.now() - started))
+    if (remaining <= 0) {
+      throw new RemoteRuntimeClientError('runtime_timeout', 'Browser host lease attach timed out.')
+    }
+    return subscribePreparedRemoteRuntimeTransport(
+      call.environmentId,
+      connection,
+      'browser.clientHost.attach',
+      call.params,
+      remaining,
+      callbacks,
+      { clientCapabilities: call.clientCapabilities, signal: abort.signal }
+    )
+  }
   return {
+    installBridge: bridge.install,
     invoke,
     heldBrowserEnvironments: () => pages.keys(),
     hostsBrowserPage: (environmentId: string, page: string) =>

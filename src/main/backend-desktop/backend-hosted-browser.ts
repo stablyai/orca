@@ -1,6 +1,4 @@
 import type { HostedServer, HostedRoute } from '#shared/backend/backend-hosted-browser'
-import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
-import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import {
   assertBrowserClientNetworkRouteAddress,
@@ -14,75 +12,28 @@ import {
 } from '../browser/routing/sessions/browser-route-session-policy'
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { hostedBrowserReadiness, openHostedHandle } from './backend-hosted-browser-control'
+import {
+  hostedBrowserReadiness,
+  openHostedHandle,
+  openHostedSubscription
+} from './backend-hosted-browser-control'
 
 export function hostedLease({
   environmentId,
   pairingRevision
 }: HostedServer): PairedRuntimeTunnelSubscribe {
   return async (_method, params, timeoutMs, callbacks, options) => {
-    // The first event can beat the open reply. Deliver it only after the lease installs sendRequest.
-    const ready = Promise.withResolvers<void>()
-    const handle = openHostedHandle({
-      lost: () => callbacks.onClose?.(),
-      async receive(event) {
-        await ready.promise
-        if (!handle.live()) {
-          return
-        }
-        switch (event.op) {
-          case 'unavailable':
-            return
-          case 'response':
-            return callbacks.onResponse(event.response)
-          case 'error':
-            return callbacks.onError(new RemoteRuntimeClientError(event.code, event.message))
-          case 'closed':
-            return callbacks.onClose?.(event.code, event.reason)
-        }
-      }
-    })
-    const close = () => {
-      ready.resolve()
-      void handle.close().catch(() => {})
-    }
-    try {
-      const result = await handle.call<string | { code: string; message: string }>({
+    return openHostedSubscription(
+      {
         op: 'lease',
         environmentId,
         pairingRevision,
         params,
         timeoutMs,
         clientCapabilities: options.clientCapabilities
-      })
-      if (typeof result !== 'string') {
-        throw new RemoteRuntimeClientError(result.code, result.message)
-      }
-      return {
-        requestId: result,
-        close,
-        sendBinary: () => false,
-        activate: () => ready.resolve(),
-        sendRequest: async (method, params, timeoutMs, idlePassive) => {
-          const reply = await handle.call<
-            RuntimeRpcResponse<unknown> | { code: string; message: string }
-          >({
-            op: 'request',
-            method,
-            params,
-            timeoutMs,
-            idlePassive
-          })
-          if (!('ok' in reply)) {
-            throw new RemoteRuntimeClientError(reply.code, reply.message)
-          }
-          return reply
-        }
-      }
-    } catch (error) {
-      close()
-      throw error
-    }
+      },
+      callbacks
+    )
   }
 }
 

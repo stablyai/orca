@@ -25,6 +25,7 @@ export type HostedCall = { id: string } & (
       timeoutMs: number
       clientCapabilities?: readonly string[]
     } & HostedServer)
+  | { op: 'bridge'; environmentId: string }
   | HostedRoute
   | { op: 'request'; method: string; params: unknown; timeoutMs: number; idlePassive?: boolean }
   | { op: 'probe' | 'suspend' | 'reconnect' | 'close' }
@@ -36,3 +37,19 @@ export type HostedEvent = { id: string } & (
   | { op: 'closed'; code?: number; reason?: string }
   | { op: 'unavailable'; message: string }
 )
+
+export type HostedBridgeCandidate = {
+  environmentId: string
+  targetId: string
+  hostLabel: string
+  canDisallow: boolean
+}
+
+export type HostedBridgeQuery =
+  | { op: 'candidates'; stopped: string[]; revision: number }
+  | { op: 'bridgeSupport'; environmentId: string }
+
+export type HostedBridgeEvent =
+  | { op: 'bridgeReconcile' }
+  | { op: 'bridgeReset'; environmentId: string }
+  | { op: 'bridgeAllowed'; targetId: string; revision: number }
