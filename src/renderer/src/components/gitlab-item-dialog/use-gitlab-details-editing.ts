@@ -141,8 +141,13 @@ export function useGitLabDetailsEditing(
     if (nextTitle !== editStart.title || unconfirmedUpdates.title !== undefined) {
       updates.title = nextTitle
     }
-    if (nextBody !== editStart.body || unconfirmedUpdates.body !== undefined) {
+    const { body: failedBody, unconfirmedBodies = [] } = unconfirmedUpdates
+    if (nextBody !== editStart.body || failedBody !== undefined) {
       updates.body = nextBody
+      updates.baseBody = editStart.body
+      if (failedBody !== undefined) {
+        updates.unconfirmedBodies = [...new Set([...unconfirmedBodies, failedBody])]
+      }
     }
     if (addLabels.length > 0) {
       updates.addLabels = addLabels

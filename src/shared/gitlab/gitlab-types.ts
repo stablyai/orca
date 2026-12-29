@@ -307,6 +307,10 @@ export type GitLabIssueUpdate = {
 export type GitLabMRUpdate = {
   title?: string
   body?: string
+  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseBody?: string
+  /** Earlier saves of this edit that failed, though GitLab may hold one of them. */
+  unconfirmedBodies?: string[]
   addLabels?: string[]
   removeLabels?: string[]
   readyForReview?: true

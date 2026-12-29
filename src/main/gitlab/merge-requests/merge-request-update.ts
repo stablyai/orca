@@ -16,6 +16,10 @@ import {
 } from '../../../shared/source-control/code-host-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
+import {
+  DESCRIPTION_NOT_SAVED,
+  mergeDescriptionEdit
+} from '../../github/work-items/description-merge'
 
 export async function updateMR(
   repoPath: string,
@@ -48,32 +52,40 @@ export async function updateMR(
           return codeHostFailure('gitlab.readyTitleConflict')
         }
 
+        const apiArgs = [
+          'api',
+          ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
+        ]
+        const execOptions = glabProjectExecOptions(
+          repoPath,
+          projectRef,
+          connectionId,
+          localGitOptions
+        )
         const endpoint = `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+        const { baseBody, unconfirmedBodies } = updates
+        let { body } = updates
+        if (body !== undefined && baseBody !== undefined) {
+          const { stdout } = await glabExecFileAsync([...apiArgs, endpoint], execOptions)
+          const current: { description?: string | null } = JSON.parse(stdout)
+          const edit = { body, baseBody, unconfirmedBodies }
+          const merged = await mergeDescriptionEdit(edit, current.description ?? '')
+          if (merged === null) {
+            return { ok: false, error: DESCRIPTION_NOT_SAVED }
+          }
+          body = merged
+        }
         let title = updates.title?.trim()
         const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: false }) { mergeRequest { iid } errors } }`
         if (updates.readyForReview) {
           readinessApplied = await tryMarkMRReady(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-              'graphql',
-              '-i',
-              '-f',
-              `query=${query}`
-            ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
+            [...apiArgs, 'graphql', '-i', '-f', `query=${query}`],
+            execOptions,
             iid
           )
         }
         if (updates.readyForReview && !readinessApplied) {
-          const response = await glabExecFileAsync(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-              endpoint
-            ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
-          )
+          const response = await glabExecFileAsync([...apiArgs, endpoint], execOptions)
           const currentTitle = (JSON.parse(response.stdout) as { title?: unknown }).title
           if (typeof currentTitle !== 'string') {
             return codeHostFailure('gitlab.mergeRequestTitleUnreadable')
@@ -90,8 +102,8 @@ export async function updateMR(
         } else if (updates.title !== undefined) {
           return codeHostFailure('titleRequired')
         }
-        if (updates.body !== undefined) {
-          fields.push(`description=${updates.body}`)
+        if (body !== undefined) {
+          fields.push(`description=${body}`)
         }
         const addLabels = (updates.addLabels ?? []).filter((label) => label.trim().length > 0)
         const removeLabels = (updates.removeLabels ?? []).filter((label) => label.trim().length > 0)
@@ -106,15 +118,8 @@ export async function updateMR(
         }
 
         await glabExecFileAsync(
-          [
-            'api',
-            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-            '-X',
-            'PUT',
-            endpoint,
-            ...fields.flatMap((field) => ['-f', field])
-          ],
-          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+          [...apiArgs, '-X', 'PUT', endpoint, ...fields.flatMap((field) => ['-f', field])],
+          execOptions
         )
         return { ok: true }
       } catch (err) {
