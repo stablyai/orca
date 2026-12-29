@@ -184,7 +184,7 @@ jobs:
             for (const key in numbers) console.log(key)
             const first = numbers.filter(n => n > 1)[0]
             const mixed = value + {mixed: true}
-            const template = `${{value}}`
+            const template = `${ {value} }`
             switch (status) {
               case 'start': console.log(first, mixed, template)
             }
