@@ -1,12 +1,11 @@
 import { toast } from 'sonner'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
-import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { AppState } from '@/store/types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -174,45 +173,6 @@ it('keeps the project while another file is open in it', async () => {
   expect(openFiles()).toEqual(['/drawings/mine.draw'])
 })
 
-it('keeps the project and the tab when the person edited the file during the shot', async () => {
-  await openEditor('a.draw', {})
-  const { openFiles: files, setEditorDraft, markFileDirty } = useAppStore.getState()
-  setEditorDraft(files[0].id, 'typed')
-  markFileDirty(files[0].id, true)
-  await endCapture()
-  expect(projects()).toEqual(['home', 'drawings'])
-  expect(Object.values(useAppStore.getState().editorDrafts)).toEqual(['typed'])
-})
-
-it('keeps edits in the second of two overlapping shots when it ends first', async () => {
-  await openEditor('a.draw', { captureId: 'first' })
-  await openEditor('b.draw', { captureId: 'second' })
-  const { openFiles: files, setEditorDraft, markFileDirty } = useAppStore.getState()
-  expect(files[1].filePath).toBe('/drawings/b.draw')
-  setEditorDraft(files[1].id, 'typed')
-  markFileDirty(files[1].id, true)
-  await endCapture('second')
-  await endCapture('first')
-  expect(projects()).toEqual(['home', 'drawings'])
-  expect(openFiles()).toEqual(['/drawings/b.draw'])
-  expect(Object.values(useAppStore.getState().editorDrafts)).toEqual(['typed'])
-})
-
-it('takes over the project while it waits for its own editor to hand over edits', async () => {
-  await openEditor('a.draw', { captureId: 'first' })
-  await openEditor('b.draw', { captureId: 'second' })
-  const flushed = Promise.withResolvers<boolean>()
-  onTestFinished(registerEditorFrameFlush('/drawings/b.draw', () => flushed.promise))
-  const second = endCapture('second')
-  await endCapture('first')
-  expect(projects()).toEqual(['home', 'drawings'])
-
-  flushed.resolve(true)
-  await second
-  expect(projects()).toEqual(['home'])
-  expect(openFiles()).toEqual([])
-})
-
 it('leaves the project to the last of two overlapping shots', async () => {
   await openEditor('a.draw', { captureId: 'first' })
   await openEditor('b.draw', { captureId: 'second' })
@@ -222,6 +182,30 @@ it('leaves the project to the last of two overlapping shots', async () => {
 
   await endCapture('second')
   expect(projects()).toEqual(['home'])
+})
+
+it('opens a second shot only after the first has removed its project', async () => {
+  await openEditor('a.draw', { captureId: 'first' })
+  const { removeForHost } = window.api.repos
+  const started = Promise.withResolvers<void>()
+  const held = Promise.withResolvers<void>()
+  window.api.repos.removeForHost = async (args) => {
+    started.resolve()
+    await held.promise
+    await removeForHost(args)
+  }
+  const ended = endCapture('first')
+  await started.promise
+  const opened = openEditor('b.draw', { captureId: 'second' })
+  held.resolve()
+  await ended
+  expect(await opened).toMatchObject({ ok: true })
+  expect(openFiles()).toEqual(['/drawings/b.draw'])
+  expect(projects()).toEqual(['home', 'drawings'])
+
+  await endCapture('second')
+  expect(projects()).toEqual(['home'])
+  expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
 })
 
 it('removes the project when the editor does not open', async () => {

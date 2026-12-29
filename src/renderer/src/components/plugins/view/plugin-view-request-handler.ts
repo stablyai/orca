@@ -39,6 +39,7 @@ import { captureOpenEditor } from './plugin-view-editor-capture'
 import {
   planEditorShotCleanup,
   runEditorShotCleanup,
+  waitForEditorShotRemovals,
   type EditorShotCleanup
 } from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
@@ -199,6 +200,7 @@ async function openEditor(
       `This window does not list ${pluginKey}/${editorId} yet.`
     )
   }
+  await waitForEditorShotRemovals()
   if (useAppStore.getState().activeView === 'settings') {
     useAppStore.getState().closeSettingsPage()
   }

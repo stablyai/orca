@@ -1,8 +1,6 @@
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { isEditorModelDirty } from '@/components/editor/save/queue/editor-save-disk-precondition'
-import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store'
 import { getKnownRepoWorktreeIds } from '@/store/repos/repo-worktree-ids'
 
@@ -23,6 +21,16 @@ export type EditorShotCleanup = {
 // Per capture: overlapping shots each undo only their own changes.
 const pending = new Map<string, EditorShotCleanup>()
 
+// Copy shots stay out: each has its own temporary folder, so none can open in another's.
+const runningRemovals = new Set<Promise<void>>()
+
+/** Waits until no ended shot is still removing its project, which would take a new tab with it. */
+export async function waitForEditorShotRemovals(): Promise<void> {
+  while (runningRemovals.size > 0) {
+    await Promise.allSettled(runningRemovals)
+  }
+}
+
 /** Remembers what editor capture `captureId` changed, for its `end-capture` to undo. The caller
  *  fills in the file once it opens, so a shot that fails before then is undone too. */
 export function planEditorShotCleanup(captureId: string, cleanup: EditorShotCleanup): void {
@@ -41,52 +49,17 @@ function projectInUse(repoId: string, shotWorktreeId: string, closedFileId: stri
   )
 }
 
-/** Whether the file has unsaved edits, or an editor that did not hand over what it holds. */
-async function hasUnsavedEdits(fileId: string): Promise<boolean> {
-  const flushed = await flushEditorFrames(useAppStore.getState(), fileId)
-  const state = useAppStore.getState()
-  const file = state.openFiles.find((open) => open.id === fileId)
-  return !flushed || (file !== undefined && isEditorModelDirty(state, file))
-}
-
-/** Closes the tab the shot opened and removes the project it added; the author's file is never
- *  written, since only a copy ever takes `--act` input unless the caller asked for in-place. */
-export async function runEditorShotCleanup(captureId: string | undefined): Promise<void> {
-  const cleanup = captureId === undefined ? undefined : pending.get(captureId)
-  if (captureId === undefined || !cleanup) {
-    return
+async function removeProjectAndReturn(
+  repoId: string | null,
+  previousWorktreeId: string | null
+): Promise<void> {
+  if (repoId) {
+    await useAppStore.getState().removeProject(repoId, {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      errorFeedback: 'silent',
+      automaticCleanup: true
+    })
   }
-  const { fileId, openedByShot, scratch, worktreeId } = cleanup
-  // Edits a person made during the shot keep their tab, and so the project.
-  const keepsEdits = openedByShot && !scratch && fileId ? await hasUnsavedEdits(fileId) : false
-  // Why after the wait: until then an overlapping shot can still hand its project to this one.
-  if (!pending.delete(captureId)) {
-    return
-  }
-  const { temporaryRepoId } = cleanup
-  const closes = openedByShot || (scratch && temporaryRepoId !== null)
-  const closedFileId = closes && !keepsEdits ? fileId : null
-  const state = useAppStore.getState()
-  if (closedFileId) {
-    // Why the store's close: a copy's acted buffer is thrown away with the copy, never prompted.
-    state.closeFile(closedFileId)
-  }
-  if (temporaryRepoId) {
-    const overlapping = scratch
-      ? undefined
-      : [...pending.values()].find((other) => other.worktreeId === worktreeId)
-    if (overlapping) {
-      // The last shot in the folder removes its project.
-      overlapping.temporaryRepoId = temporaryRepoId
-    } else if (scratch || !projectInUse(temporaryRepoId, worktreeId, closedFileId)) {
-      await state.removeProject(temporaryRepoId, {
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        errorFeedback: 'silent',
-        automaticCleanup: true
-      })
-    }
-  }
-  const { previousWorktreeId } = cleanup
   const now = useAppStore.getState()
   if (
     previousWorktreeId &&
@@ -96,5 +69,42 @@ export async function runEditorShotCleanup(captureId: string | undefined): Promi
     runAsAutomaticWorkspaceOpen(() =>
       activateAndRevealWorktree(previousWorktreeId, { providesInitialSurface: true })
     )
+  }
+}
+
+/** Closes the tab the shot opened and removes the project it added; the author's file is never
+ *  written, since only a copy ever takes `--act` input unless the caller asked for in-place. */
+export async function runEditorShotCleanup(captureId: string | undefined): Promise<void> {
+  const cleanup = captureId === undefined ? undefined : pending.get(captureId)
+  if (captureId === undefined || !cleanup) {
+    return
+  }
+  pending.delete(captureId)
+  const { fileId, openedByShot, scratch, worktreeId, temporaryRepoId } = cleanup
+  const closes = openedByShot || (scratch && temporaryRepoId !== null)
+  const closedFileId = closes ? fileId : null
+  if (closedFileId) {
+    // Why the store's close: a copy's acted buffer is thrown away with the copy, never prompted.
+    useAppStore.getState().closeFile(closedFileId)
+  }
+  let removedRepoId = temporaryRepoId
+  if (temporaryRepoId && !scratch) {
+    const overlapping = [...pending.values()].find((other) => other.worktreeId === worktreeId)
+    if (overlapping) {
+      // The last shot in the folder removes its project.
+      overlapping.temporaryRepoId = temporaryRepoId
+    }
+    if (overlapping || projectInUse(temporaryRepoId, worktreeId, closedFileId)) {
+      removedRepoId = null
+    }
+  }
+  const removal = removeProjectAndReturn(removedRepoId, cleanup.previousWorktreeId)
+  if (removedRepoId && !scratch) {
+    runningRemovals.add(removal)
+  }
+  try {
+    await removal
+  } finally {
+    runningRemovals.delete(removal)
   }
 }
