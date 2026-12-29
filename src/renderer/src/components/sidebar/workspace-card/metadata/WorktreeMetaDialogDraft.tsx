@@ -118,6 +118,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const mountedRef = useMountedRef()
   const commentIme = useImeEnterGestureOwnership()
 
+  const attachmentEdits = buildWorkspaceAttachmentEdits({ initial: initial.items, draft: items })
   const handleSave = async (): Promise<void> => {
     if (!worktreeId || !worktree || saving) {
       return
@@ -136,10 +137,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         const updates = {
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-          ...buildWorkspaceAttachmentEdits({
-            initial: initial.items,
-            draft: items
-          })
+          ...attachmentEdits
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -207,7 +205,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
           () =>
             displayNameInput !== initial.displayName ||
             commentInput !== initial.comment ||
-            items !== initial.items
+            attachmentEdits.linkedItems !== undefined
         )}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
