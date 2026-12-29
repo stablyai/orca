@@ -212,7 +212,9 @@ export function useMarkdownPreviewViewport({
 
       if (
         isMarkdownPreviewFindShortcut(event, getShortcutPlatform(), keybindings) &&
-        targetInsidePreview
+        // The find bar overlays the scroller as its sibling.
+        target instanceof Node &&
+        root.parentElement?.contains(target)
       ) {
         event.preventDefault()
         event.stopPropagation()

@@ -132,6 +132,7 @@ beforeEach(async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
     parts: {
+      commands: { automations: { list: () => [] } },
       bots: {
         lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
         botItems: {

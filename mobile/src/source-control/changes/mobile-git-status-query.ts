@@ -35,6 +35,10 @@ function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined):
   if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
     return read
   }
+  // A confirmed folder is an empty answer, not a failed refresh of the previous checkout.
+  if (read.status.folderProject) {
+    return read
+  }
   // No read has worked yet, so the newest one's partial rows are the best known.
   if (previous.status.readError !== undefined && !previous.keptRows) {
     return read
