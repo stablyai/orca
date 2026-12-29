@@ -1,5 +1,5 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
-import { normalizeSidebarZoomLevel } from '../../../../../shared/app-lifecycle/windows/sidebar-zoom-level'
+import { normalizeSidebarZoomLevel } from '#shared/app-lifecycle/windows/sidebar-zoom-level'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'

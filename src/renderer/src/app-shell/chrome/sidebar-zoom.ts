@@ -1,4 +1,4 @@
-import { sidebarZoomRatio } from '../../../../shared/app-lifecycle/windows/sidebar-zoom-level'
+import { sidebarZoomRatio } from '#shared/app-lifecycle/windows/sidebar-zoom-level'
 import { isPairedWebClientWindow } from './desktop-window-chrome'
 
 const SIDEBAR_ZOOM_RATIO_CSS_VAR = '--sidebar-zoom-ratio'
