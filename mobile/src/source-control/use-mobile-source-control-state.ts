@@ -264,6 +264,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     commitFailureRecoveryAction,
     keyboardLift,
     status,
+    folderProject: loaders.folderProject,
     sections,
     branchCompareResult,
     branchEntries,
