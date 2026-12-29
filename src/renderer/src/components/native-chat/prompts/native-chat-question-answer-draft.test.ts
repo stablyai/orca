@@ -14,6 +14,7 @@ import {
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import {
   nativeChatQuestionsAskedKey,
+  useNativeChatApprovalWords,
   useNativeChatQuestionAnswerDraftCleanup
 } from './native-chat-question-answer-draft'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
@@ -71,6 +72,18 @@ it('brings a typed answer back after a reload, to that exact question only', () 
   expect(openQuestion('other:1').current.otherText).toEqual([''])
   expect(openQuestion('ask:1').current.otherText).toEqual(['half an answer'])
   expect(openQuestion('ask:1', 'long').current.otherText).toEqual([''])
+})
+
+it('brings the words typed on an approval back after a reload, to that request only', async () => {
+  const open = (promptKey: string) =>
+    renderHook(() => useNativeChatApprovalWords({ sessionId: 'session-1', promptKey, asked: 'a' }))
+      .result
+  const approval = open('push:1')
+  act(() => approval.current.setWords('keep the old page'))
+  expect(approval.current.words).toBe('keep the old page')
+  await reloadWindow()
+  expect(open('push:2').current.words).toBe('')
+  expect(open('push:1').current.words).toBe('keep the old page')
 })
 
 it('drops the saved answer only once the host says the question is no longer open', async () => {

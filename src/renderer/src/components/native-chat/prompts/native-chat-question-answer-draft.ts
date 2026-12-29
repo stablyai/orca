@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
 import { canonicalJson } from '#shared/json/canonical-json'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { fingerprintString } from '#shared/text/string-fingerprint'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { questionAnswerDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -20,7 +21,7 @@ export type NativeChatQuestionForm = {
 export type NativeChatQuestionAnswerDraftKey = {
   sessionId: string
   promptKey: string
-  /** `nativeChatQuestionsAskedKey` of the prompt's questions. */
+  /** Fingerprint of the whole request, `nativeChatQuestionsAskedKey` for a question. */
   asked: string
 }
 
@@ -77,6 +78,34 @@ export function writeNativeChatQuestionAnswerDraft(
   } else if (readStoredAnswer(sessionId)?.promptKey === promptKey) {
     writeNativeChatDraftCache(questionAnswerDraftScopeKey(sessionId), '')
   }
+}
+
+/** The words typed on a chat's open approval, saved in the place of an answer to a question. */
+export function useNativeChatApprovalWords(key: NativeChatQuestionAnswerDraftKey | null) {
+  const sessionId = key?.sessionId
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      sessionId === undefined
+        ? () => {}
+        : subscribeToNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId), listener),
+    [sessionId]
+  )
+  const words = useSyncExternalStore(subscribe, () =>
+    key ? (readNativeChatQuestionAnswerDraft(key)?.otherText[0] ?? '') : ''
+  )
+  const setWords = (text: string): void => {
+    if (key) {
+      const form = text ? { index: 0, selections: [], otherText: [text] } : null
+      writeNativeChatQuestionAnswerDraft(key, form)
+    }
+  }
+  /** Puts refused words back, unless something was typed since. */
+  const returnWords = (text: string): void => {
+    if (key && !readStoredAnswer(key.sessionId)) {
+      setWords(text)
+    }
+  }
+  return { words, setWords, returnWords }
 }
 
 /** Drops the saved answer once the host no longer has its question open, wherever it was settled. */
