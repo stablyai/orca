@@ -20,7 +20,13 @@ export function ThreadStartWslHostMenuItem({
   const host = parseExecutionHostId(getWorktreeExecutionHostId(worktree, repo ?? undefined))
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
   const distro = useAppStoreFields(
-    ['runtimeEnvironments', 'settings', 'wslHostServerFiles', 'wslHostStatuses'],
+    [
+      'runtimeEnvironments',
+      'settings',
+      'wslBridgeOffline',
+      'wslHostServerFiles',
+      'wslHostStatuses'
+    ],
     (state) => selectStartableStoppedWslDistro(state, environmentId)
   )
   return environmentId && distro ? (
