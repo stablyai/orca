@@ -4,6 +4,7 @@ import {
   type SessionOptionDisabledReason,
   type SessionOptionSelectChoice
 } from '../native-chat-session-options'
+import { isUltracodeEffort, splitEffort } from './native-chat-effort-levels'
 
 // English pieces for the session option pickers; desktop translates each one, mobile shows them as is.
 export const NATIVE_CHAT_SESSION_OPTION_COPY = {
@@ -60,8 +61,7 @@ const LEVEL_IDS = {
   high: 'high',
   xhigh: 'xhigh',
   max: 'max',
-  ultra: 'ultra',
-  ultracode: 'ultracode'
+  ultra: 'ultra'
 } as const satisfies Record<string, NativeChatSessionOptionCopyId>
 
 const SHORT_LEVEL_IDS = {
@@ -113,11 +113,30 @@ export function nativeChatSessionOptionLabel(
   }
 }
 
+/** A level with Ultracode on reads as both, such as High Ultracode; its switch is named by `ultracode` alone. */
+function ultracodeChoiceLabel(
+  choice: SessionOptionSelectChoice,
+  say: NativeChatSessionOptionSay,
+  levelLabel: typeof nativeChatSessionChoiceLabel
+): string | undefined {
+  if (!isUltracodeEffort(choice.value)) {
+    return undefined
+  }
+  const { level } = splitEffort(choice.value)
+  return level === undefined
+    ? say('ultracode')
+    : `${levelLabel({ value: level, label: level }, say, 'effort')} ${say('ultracode')}`
+}
+
 export function nativeChatSessionChoiceLabel(
   choice: SessionOptionSelectChoice,
   say: NativeChatSessionOptionSay,
   optionId?: string
 ): string {
+  const ultracode = ultracodeChoiceLabel(choice, say, nativeChatSessionChoiceLabel)
+  if (ultracode) {
+    return ultracode
+  }
   // `default` is only Standard inside a speed choice; other selects may use the value.
   if (optionId === 'serviceTier' && choice.value === 'default') {
     return say('standard')
@@ -139,7 +158,10 @@ export function nativeChatSessionChoiceShortLabel(
     return choice.shortLabel
   }
   const id = levelId(SHORT_LEVEL_IDS, choice.value)
-  return id ? say(id) : nativeChatSessionChoiceLabel(choice, say, optionId)
+  return id
+    ? say(id)
+    : (ultracodeChoiceLabel(choice, say, nativeChatSessionChoiceShortLabel) ??
+        nativeChatSessionChoiceLabel(choice, say, optionId))
 }
 
 export function nativeChatSessionOptionActionLabel(

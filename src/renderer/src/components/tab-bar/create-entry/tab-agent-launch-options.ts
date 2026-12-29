@@ -201,7 +201,7 @@ export function matchingAgentPickerLaunchOptions(
   query: string
 ): TabAgentLaunchOption[] {
   return searchAgentPickerSetups(entries, query, { directOnly: true }).map((setup) => {
-    const surface = setup.entry.defaultSurface
+    const surface = setup.surface ?? setup.entry.defaultSurface
     return {
       agent: setup.entry.agent,
       label: setup.label,

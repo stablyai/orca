@@ -6,8 +6,10 @@ import type {
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import {
   displayedEffortLevel,
-  effortLevelUnderUltracode,
   effortSliderLevels,
+  effortWithLevel,
+  effortWithUltracode,
+  isUltracodeEffort,
   ULTRACODE_EFFORT
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { NativeChatSessionOptionSay } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -54,12 +56,13 @@ export function mobileUltracodeOptions(
     return unchanged
   }
   const { currentValue, choices, offeredChoices } = effort.kind
-  const { stops, ultracode } = effortSliderLevels(offeredChoices ?? choices)
-  if (!ultracode || !stops.some((stop) => stop.value === 'xhigh')) {
+  const effortLevels = effortSliderLevels(offeredChoices ?? choices)
+  const { stops, ultracode, ultracodeKeepsLevel } = effortLevels
+  if (!ultracode || (!ultracodeKeepsLevel && !stops.some((stop) => stop.value === 'xhigh'))) {
     return unchanged
   }
 
-  const enabled = currentValue === ULTRACODE_EFFORT
+  const enabled = isUltracodeEffort(currentValue)
   const levels: SessionOptionDescriptor = {
     ...effort,
     kind: {
@@ -78,6 +81,14 @@ export function mobileUltracodeOptions(
     if (descriptor !== toggle && descriptor !== levels) {
       return apply(descriptor, value)
     }
+    if (ultracodeKeepsLevel) {
+      // The value carries the level, so there is none to remember.
+      const kept =
+        descriptor === levels
+          ? effortWithLevel(effortLevels, currentValue, String(value))
+          : effortWithUltracode(effortLevels, currentValue, value === true)
+      return kept === undefined ? false : apply(effort, kept)
+    }
     const modelId =
       model?.kind.type === 'select'
         ? (model.kind.currentValue ?? model.kind.controlsModelId)
@@ -87,9 +98,7 @@ export function mobileUltracodeOptions(
     const next =
       descriptor === levels
         ? value
-        : value
-          ? ULTRACODE_EFFORT
-          : effortLevelUnderUltracode(stops, previous?.level)
+        : effortWithUltracode(effortLevels, currentValue, value === true, previous?.level)
     if (next === undefined) {
       return false
     }

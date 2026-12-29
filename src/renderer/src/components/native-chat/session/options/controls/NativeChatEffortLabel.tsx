@@ -9,23 +9,28 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import type { NativeChatComposerPickedSwitch } from './native-chat-harness-switcher-options'
 import {
   effortSliderLevels,
-  ULTRACODE_EFFORT
+  splitEffort
 } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import './native-chat-effort-label.css'
 
 type EffortStep = { value: string; previous: string; direction: 1 | -1 }
 
 // Staged agents and partial reports may not supply the model's level list.
-const FALLBACK_LEVELS = [...KNOWN_EFFORT_LEVELS, 'persistent', ULTRACODE_EFFORT]
+const FALLBACK_LEVELS = [...KNOWN_EFFORT_LEVELS, 'persistent']
 
 function effortDirection(
   from: string,
   to: string,
   choices: readonly SessionOptionSelectChoice[]
 ): 1 | -1 {
+  const [before, after] = [splitEffort(from), splitEffort(to)]
+  if (before.ultracode !== after.ultracode) {
+    return after.ultracode ? 1 : -1
+  }
+  const [low, high] = [before.level ?? '', after.level ?? '']
   const levels = effortSliderLevels(choices).stops.map((stop) => stop.value)
-  const order = levels.includes(from) && levels.includes(to) ? levels : FALLBACK_LEVELS
-  return order.indexOf(to) > order.indexOf(from) ? 1 : -1
+  const order = levels.includes(low) && levels.includes(high) ? levels : FALLBACK_LEVELS
+  return order.indexOf(high) > order.indexOf(low) ? 1 : -1
 }
 
 export function useEffortLabel({

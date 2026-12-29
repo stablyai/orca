@@ -34,6 +34,10 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import {
+  AGENT_DEFAULT_EFFORT,
+  isUltracodeEffort
+} from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
 import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
@@ -72,12 +76,16 @@ export async function applyClaudeMessageOptions(
   }
 
   throwIfSignalAborted(signal)
+  // A message naming no effort runs without the Ultracode an earlier one turned on.
+  const wantedEffort =
+    options.effort ??
+    (isUltracodeEffort(session.options.get('effort')) ? AGENT_DEFAULT_EFFORT : undefined)
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    (wantedEffort !== undefined || options.fastMode !== undefined) &&
     (await claudeTakesFlagSettings(session))
   throwIfSignalAborted(signal)
-  const effort = takesFlagSettings ? options.effort : undefined
+  const effort = takesFlagSettings ? wantedEffort : undefined
   if (effort && session.appliedInputOptions.get('effort') !== effort) {
     await waitForPromiseWithSignal(
       setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs).catch(

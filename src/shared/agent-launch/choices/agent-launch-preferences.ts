@@ -14,6 +14,7 @@ import {
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
+import { terminalAgentEffort } from './agent-launch-choices'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
@@ -27,10 +28,8 @@ export function toAgentLaunchPreferences(
   }
   const model = composeAgentLaunchModel(agent, sessionOptions)
   const effort =
-    typeof sessionOptions.effort === 'string' &&
-    sessionOptions.effort.trim() &&
-    !(agent === 'claude' && sessionOptions.effort.trim() === 'ultracode')
-      ? sessionOptions.effort.trim()
+    typeof sessionOptions.effort === 'string'
+      ? terminalAgentEffort(agent, sessionOptions.effort.trim())
       : undefined
   const mode = readLaunchPermissionChoice(sessionOptions)
   const preferences: AgentLaunchPreferences = {
@@ -83,7 +82,7 @@ function allowedTerminalOptionKeys(agent: AgentType): ReadonlySet<string> {
   return keys
 }
 
-/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and permissions without a terminal flag except Ask. */
+/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only Ultracode, and permissions without a terminal flag except Ask. */
 export function toTerminalSessionOptionValues(
   values: Readonly<Record<string, unknown>> | undefined,
   agent: AgentType
@@ -104,8 +103,8 @@ export function toTerminalSessionOptionValues(
       continue
     }
     if (typeof value === 'string') {
-      const trimmed = value.trim()
-      if (!trimmed || (agent === 'claude' && key === 'effort' && trimmed === 'ultracode')) {
+      const trimmed = key === 'effort' ? terminalAgentEffort(agent, value.trim()) : value.trim()
+      if (!trimmed) {
         continue
       }
       const normalized = key === 'model' || key === 'effort' ? trimmed : value

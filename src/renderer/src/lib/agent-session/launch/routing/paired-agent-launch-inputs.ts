@@ -44,11 +44,15 @@ export async function pairedAgentLaunchInputs(args: {
   const sessionOptions =
     args.sessionOptions &&
     Object.fromEntries(
-      Object.entries(args.sessionOptions).filter(([key]) =>
-        key === 'permissionMode' || key === 'mode'
-          ? agentPermissionHasTerminalChoice(agent, 'own')
-          : key !== 'effort' || launchPreferences?.effort !== undefined
-      )
+      Object.entries(args.sessionOptions).flatMap(([key, value]) => {
+        if (key === 'effort') {
+          return launchPreferences?.effort === undefined ? [] : [[key, launchPreferences.effort]]
+        }
+        return (key !== 'permissionMode' && key !== 'mode') ||
+          agentPermissionHasTerminalChoice(agent, 'own')
+          ? [[key, value]]
+          : []
+      })
     )
   const explicitArgs = args.agentArgs !== undefined ? { agentArgs: args.agentArgs } : {}
   const hasActionArgs = args.actionAgentArgs !== undefined

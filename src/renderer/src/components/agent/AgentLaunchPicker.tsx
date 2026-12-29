@@ -8,7 +8,6 @@ import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { sayStartPageSessionOption } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -294,8 +293,7 @@ export const AgentLaunchPicker = memo(
         entry,
         state,
         defaultModelLabel,
-        listsOnlyWhileOpen,
-        inline === 'chip' ? sayStartPageSessionOption : undefined
+        listsOnlyWhileOpen
       )
       const speed = fast || inline === 'chip' ? speedLabel : undefined
       const options = [level, speed].filter((part): part is string => Boolean(part))

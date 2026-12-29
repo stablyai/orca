@@ -2,6 +2,7 @@ import {
   agentPickerCatalogAuthoritative,
   type AgentPickerRetainedSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { launchDraftSources } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 
@@ -33,7 +34,7 @@ export function retireAgentPickerSetups(
                 model.id,
                 model.effortsKnown === false
                   ? undefined
-                  : new Set(model.efforts.map((effort) => effort.value))
+                  : new Set(structuredModelEfforts(model).map((effort) => effort.value))
               ])
             )
           : undefined

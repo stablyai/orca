@@ -10,13 +10,30 @@ import {
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
 import type { AgentDedicatedChoices } from '../choices/agent-launch-choices'
+import { isUltracodeEffort } from '../../native-chat/input/session-options/native-chat-effort-levels'
+import {
+  searchedEffortText,
+  searchedLevels,
+  searchedUltracode,
+  type SearchedUltracode
+} from './agent-launch-picker-search-ultracode'
 
 export type AgentPickerSetup = {
   entry: AgentPickerEntry
   model: AgentPickerModel
   choices: AgentDedicatedChoices
   label: string
+  /** The effort the query named, with its English label; Ultracode is not among `model.efforts`. */
+  effort?: AgentPickerModel['efforts'][number]
+  /** Set when the choices only work in a chat (Ultracode), whatever the entry opens by default. */
+  surface?: 'chat'
 }
+
+/** The parts of a result its named effort decides. */
+export const searchedEffortSetup = (
+  effort: AgentPickerModel['efforts'][number] | undefined
+): Pick<AgentPickerSetup, 'effort' | 'surface'> =>
+  effort ? { effort, ...(isUltracodeEffort(effort.value) ? { surface: 'chat' } : {}) } : {}
 
 const AGENT_SEARCH_ALIASES: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['agy']
@@ -138,14 +155,18 @@ const normalizedEfforts = new WeakMap<Effort, string[]>()
 const effortTokens = (effort: Effort): string[] => {
   let words = normalizedEfforts.get(effort)
   if (!words) {
-    words = tokens(`${effort.value} ${effort.label}`)
+    words = tokens(searchedEffortText(effort))
     normalizedEfforts.set(effort, words)
   }
   return words
 }
 
 // Why per entry: each catalog's exact words and level words are gathered once, not per keystroke.
-type EntryIndex = { exact: Map<string, number[]>; effortWords: string[] }
+type EntryIndex = {
+  exact: Map<string, number[]>
+  effortWords: string[]
+  ultracode: Map<string, SearchedUltracode>
+}
 const entryIndexes = new WeakMap<AgentPickerEntry, EntryIndex>()
 const entryIndex = (entry: AgentPickerEntry): EntryIndex => {
   let index = entryIndexes.get(entry)
@@ -161,11 +182,18 @@ const entryIndex = (entry: AgentPickerEntry): EntryIndex => {
           exact.set(word, [at])
         }
       }
-      for (const effort of model.efforts) {
+      for (const effort of searchedLevels(model)) {
         effortTokens(effort).forEach((word) => effortWords.add(word))
       }
     })
-    index = { exact, effortWords: [...effortWords] }
+    const ultracode = searchedUltracode(
+      entry,
+      entry.defaultSurface === 'chat' ? pickerModels(entry) : undefined
+    )
+    for (const { alone } of ultracode.values()) {
+      effortTokens(alone).forEach((word) => effortWords.add(word))
+    }
+    index = { exact, effortWords: [...effortWords], ultracode }
     entryIndexes.set(entry, index)
   }
   return index
@@ -223,11 +251,16 @@ function rankEntryMatches(
     }
     effortScores ??= words.map((word) => score(word, index.effortWords))
     const scores = effortScores
-    const effortQuery = shown.some((value, i) => scores[i] > value)
-      ? model.efforts.filter((effort) =>
-          words.some((word, i) => score(word, effortTokens(effort)) > shown[i])
-        )
-      : []
+    const names = (effort: Effort): boolean =>
+      words.some((word, i) => score(word, effortTokens(effort)) > shown[i])
+    let effortQuery: Effort[] = []
+    if (shown.some((value, i) => scores[i] > value)) {
+      const levels = searchedLevels(model).filter(names)
+      const ultracode = index.ultracode.get(model.id)
+      const withUltracode = ultracode && names(ultracode.alone) ? ultracode : undefined
+      const atLevels = withUltracode ? levels.flatMap((level) => withUltracode.at(level) ?? []) : []
+      effortQuery = atLevels.length ? atLevels : withUltracode ? [withUltracode.alone] : levels
+    }
     const efforts = effortQuery.length ? effortQuery : [undefined]
     for (const effort of efforts) {
       const values = effort
@@ -282,7 +315,8 @@ function rankAgentPickerSetups(
         explicit: { model: model.id, ...(effort ? { options: { effort: effort.value } } : {}) },
         argumentOwner: 'defaults'
       }),
-      label: [entry.label, model.label, effort?.label].filter(Boolean).join(' · ')
+      label: [entry.label, model.label, effort?.label].filter(Boolean).join(' · '),
+      ...searchedEffortSetup(effort)
     },
     score: total
   }))

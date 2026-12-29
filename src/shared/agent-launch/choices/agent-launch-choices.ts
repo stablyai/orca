@@ -2,6 +2,12 @@ import { isTuiAgent } from '../catalog/tui-agent-config'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
+import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
+import {
+  AGENT_DEFAULT_EFFORT,
+  splitEffort
+} from '../../native-chat/input/session-options/native-chat-effort-levels'
 
 export type AgentModelOptionChoices = { model?: string; options?: Record<string, string> }
 export type AgentDedicatedChoices = AgentModelOptionChoices & {
@@ -12,15 +18,29 @@ export type AgentChoicePatch = {
   options?: Record<string, string | null>
   permissionMode?: AgentPermissionChoice | 'default'
 }
+
+/** The level a terminal launch passes. Ultracode is chat-only, so only it is dropped. */
+export function terminalAgentEffort(
+  agent: AgentType,
+  effort: string | undefined
+): string | undefined {
+  if (optionCatalogAgent(agent) !== 'claude') {
+    return effort
+  }
+  const { level } = splitEffort(effort)
+  return level === AGENT_DEFAULT_EFFORT ? undefined : level
+}
+
 export function terminalAgentChoices(
   agent: TuiAgent,
   choices: AgentDedicatedChoices
 ): AgentDedicatedChoices {
-  if (agent !== 'claude' || choices.options?.effort !== 'ultracode') {
+  const level = terminalAgentEffort(agent, choices.options?.effort)
+  if (level === choices.options?.effort) {
     return choices
   }
-  const { effort: _chatEffort, ...options } = choices.options
-  return { ...choices, options }
+  const { effort: _chatEffort, ...options } = choices.options ?? {}
+  return { ...choices, options: level ? { ...options, effort: level } : options }
 }
 
 export type AgentLaunchChoices = Partial<Record<TuiAgent, AgentModelOptionChoices>>

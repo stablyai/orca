@@ -5,8 +5,15 @@ import {
   AGENT_PICKER_SEARCH_LIMIT,
   filterAgentPickerEntries,
   searchAgentPickerModels,
+  searchedEffortSetup,
   type AgentPickerSetup
 } from './agent-launch-picker-search'
+import {
+  searchedEffortText,
+  searchedLevels,
+  searchedUltracode,
+  type SearchedUltracode
+} from './agent-launch-picker-search-ultracode'
 
 const VENDOR_AGENTS: Readonly<Record<string, TuiAgent>> = {
   anthropic: 'claude',
@@ -46,11 +53,16 @@ function oneTypoApart(left: string, right: string): boolean {
 function nearModels(entries: readonly AgentPickerEntry[], query: string): AgentPickerSetup[] {
   const typed = words(query).map(compact).filter(Boolean)
   const found: AgentPickerSetup[] = []
-  const match = (entry: AgentPickerEntry, model: AgentPickerModel): AgentPickerSetup | null => {
+  const match = (
+    entry: AgentPickerEntry,
+    model: AgentPickerModel,
+    ultracode: SearchedUltracode | undefined
+  ): AgentPickerSetup | null => {
     const names = [model.label, model.id, entry.label]
     const tight = names.map(compact)
     const parts = names.flatMap(words).map(compact)
-    let effort: AgentPickerModel['efforts'][number] | undefined
+    let level: AgentPickerModel['efforts'][number] | undefined
+    let mode: SearchedUltracode | undefined
     let named = false
     for (const word of typed) {
       if (
@@ -61,14 +73,20 @@ function nearModels(entries: readonly AgentPickerEntry[], query: string): AgentP
         named = true
         continue
       }
-      effort = model.efforts.find((level) =>
-        words(`${level.value} ${level.label}`).some(
-          (part) => word.length > 1 && part.startsWith(word)
-        )
-      )
-      if (!effort) {
+      const names = (choice: AgentPickerModel['efforts'][number]): boolean =>
+        words(searchedEffortText(choice)).some((part) => word.length > 1 && part.startsWith(word))
+      const typedLevel = searchedLevels(model).find(names)
+      if (typedLevel) {
+        level = typedLevel
+      } else if (ultracode && names(ultracode.alone)) {
+        mode = ultracode
+      } else {
         return null
       }
+    }
+    const effort = mode ? (level ? mode.at(level) : mode.alone) : level
+    if (level && !effort) {
+      return null
     }
     // A level alone lists the current models that have it.
     return named || (effort && !model.isLegacy)
@@ -76,13 +94,17 @@ function nearModels(entries: readonly AgentPickerEntry[], query: string): AgentP
           entry,
           model,
           choices: { model: model.id, ...(effort ? { options: { effort: effort.value } } : {}) },
-          label: model.label
+          label: model.label,
+          ...searchedEffortSetup(effort)
         }
       : null
   }
   for (const entry of entries.filter(({ surfaces }) => surfaces.length)) {
-    for (const model of agentPickerModels(entry)) {
-      const setup = typed.length && !model.hidden ? match(entry, model) : null
+    const models = agentPickerModels(entry)
+    const ultracode = searchedUltracode(entry, entry.defaultSurface === 'chat' ? models : undefined)
+    for (const model of models) {
+      const setup =
+        typed.length && !model.hidden ? match(entry, model, ultracode.get(model.id)) : null
       if (setup && found.push(setup) >= AGENT_PICKER_SEARCH_LIMIT) {
         return found
       }

@@ -46,6 +46,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   draftId,
   initialModel,
   initialEffort,
+  initialSurface,
   openSetup,
   onSetupOpenChange,
   returnFocus,
@@ -69,6 +70,8 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   draftId?: string
   initialModel?: string
   initialEffort?: string
+  /** Where the preset must open, whatever the entry opens by default. */
+  initialSurface?: AgentPickerSurface
   openSetup: string | null
   returnFocus?: () => void
   onSetupOpenChange: (
@@ -101,8 +104,9 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   useUiLanguageRevision()
   const setupId = useId()
   const preset = initialModel ? { model: initialModel, effort: initialEffort } : undefined
+  const base = selected ?? source ?? agentPickerDraft(entry)
   const initial = preset
-    ? applyAgentPickerEdit(entry, selected ?? source ?? agentPickerDraft(entry), {
+    ? applyAgentPickerEdit(entry, initialSurface ? { ...base, surface: initialSurface } : base, {
         kind: 'choice',
         patch: {
           model: preset.model,

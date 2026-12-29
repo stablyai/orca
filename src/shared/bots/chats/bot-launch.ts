@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { readAgentSessionExecutionOptions } from '../../agent-session/options/protocol/agent-session-execution-options'
 import { OptionKey } from '../../rpc-contract/agent-launch/agent-launch-settings-params'
+import { AGENT_DEFAULT_EFFORT } from '../../native-chat/input/session-options/native-chat-effort-levels'
 import { parseStructuredLaunchSeedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { encodeStructuredAgentSessionOptionValue } from '../../agent-session/options/selection/structured-agent-session-option-codec'
@@ -197,7 +198,9 @@ export function botLaunchWithPicks(
       continue
     }
     const encoded = encodeStructuredAgentSessionOptionValue(pick.optionId, pick.value)
-    if (encoded !== null) {
+    if (agent === 'claude' && pick.optionId === 'effort' && encoded === AGENT_DEFAULT_EFFORT) {
+      delete options.effort
+    } else if (encoded !== null) {
       options[pick.optionId] = encoded
     }
   }

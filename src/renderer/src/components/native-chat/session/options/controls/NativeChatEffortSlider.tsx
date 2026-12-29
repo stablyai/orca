@@ -21,7 +21,7 @@ type NativeChatEffortSliderProps = {
   /** Shown as the level, and announced unless `unsetLabel` says otherwise, when the value is no stop. */
   unsetText?: string
   disabled?: boolean
-  /** A mode that overrides the level (Ultracode) is on: the level shows but reads as inactive. */
+  /** A mode that replaces the level (Ultracode on an older CLI) is on: the level shows but reads as inactive. */
   dimmed?: boolean
   /** A write is in flight: input waits, and the picked stop holds so the thumb does not jump back. */
   busy?: boolean

@@ -171,9 +171,7 @@ export function AgentPickerSearchResults({
           setup.entry.agent === current?.agent &&
           setup.model.id === current.model &&
           !setup.choices.options?.effort
-        const effort = setup.model.efforts.find(
-          (choice) => choice.value === setup.choices.options?.effort
-        )
+        const { effort } = setup
         const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
         const provider = piModelProviderDetail(setup.entry, setup.model)
         const detail = details.get(setup)

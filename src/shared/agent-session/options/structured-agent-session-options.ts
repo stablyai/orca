@@ -13,6 +13,7 @@ import {
   STRUCTURED_LAUNCH_OPTION_IDS,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
+import { AGENT_DEFAULT_EFFORT } from '../../native-chat/input/session-options/native-chat-effort-levels'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   usesInstalledAgentModelCatalog,
@@ -263,6 +264,12 @@ export function commitStructuredAgentSessionOption(
   }
   if (!state.catalog && id !== 'interactionMode') {
     return state
+  }
+  if (id === 'effort' && value === AGENT_DEFAULT_EFFORT && state.record.agent === 'claude') {
+    // Claude's own level shows as the level it reports, or as unset.
+    delete state.record.values.effort
+    const { effort: _picked, ...sources } = state.acceptedInputSources ?? {}
+    return { ...state, acceptedInputSources: state.acceptedInputSources && sources }
   }
   const decoded = decodeStructuredAgentSessionOptionValue(id, value)
   if (decoded === null) {

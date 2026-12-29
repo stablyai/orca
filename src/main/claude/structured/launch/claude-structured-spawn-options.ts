@@ -7,7 +7,7 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { claudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
 import {
-  claudeEffortLevel,
+  claudeEffortSettings,
   restoredClaudeStructuredSessionOptions
 } from './claude-structured-options'
 import type { ClaudeCliFlagFact } from '../../cli-capabilities/claude-cli-flag-support'
@@ -58,10 +58,14 @@ export function claudeStructuredSpawnOptions(input: {
   }
   const effort = saved.get('effort')
   // Without a proven flag, the first message's control applies saved effort where the CLI has one.
-  const numericEffort = effort === undefined ? undefined : claudeEffortLevel(effort)
-  if (effort !== undefined && numericEffort !== undefined && input.effortFlag === 'supported') {
+  const { effortLevel, ultracode } =
+    (effort === undefined ? null : claudeEffortSettings(effort)) ?? {}
+  if (effort !== undefined && effortLevel !== undefined && input.effortFlag === 'supported') {
     options.set('effort', effort)
-    sdkOptions = { ...withoutConfiguredFlag(sdkOptions, 'effort'), effort: numericEffort }
+    sdkOptions = { ...withoutConfiguredFlag(sdkOptions, 'effort'), effort: effortLevel }
+  } else if (effort !== undefined && effortLevel === undefined && ultracode) {
+    // No level was chosen, so Claude starts at its own and the first message turns Ultracode on.
+    options.set('effort', effort)
   }
   const fastMode = saved.get('fastMode')
   if (fastMode !== undefined) {

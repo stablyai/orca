@@ -20,7 +20,9 @@ import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-lau
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,
-  ULTRACODE_EFFORT
+  effortWithLevel,
+  effortWithUltracode,
+  splitEffort
 } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 
 const noEffortReason = (): string => say('noEffortLevels')
@@ -93,9 +95,12 @@ export function NativeChatEffortControl({
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
   const current =
     descriptor.kind.type === 'select' && !gone ? descriptor.kind.currentValue : undefined
-  const { stops, ultracode } = effortSliderLevels(choices)
-  const ultracodeOn = current === ULTRACODE_EFFORT
-  const [remembered, setRemembered] = useState(current)
+  const levels = effortSliderLevels(choices)
+  const { stops, ultracode, ultracodeKeepsLevel } = levels
+  const { level: chosenLevel, ultracode: ultracodeOn } = splitEffort(current)
+  // Ultracode replaces the level here, so the slider only shows what turning it off returns to.
+  const replaced = ultracodeOn && ultracode !== undefined && !ultracodeKeepsLevel
+  const [remembered, setRemembered] = useState(chosenLevel)
   if (current !== undefined && !ultracodeOn && current !== remembered) {
     setRemembered(current)
   }
@@ -103,9 +108,9 @@ export function NativeChatEffortControl({
   const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   // In a launch draft no effort chosen means the agent's own default (its sentinel stop); a live
   // session that hasn't reported its effort stays unset.
-  const level = ultracodeOn
+  const level = replaced
     ? effortLevelUnderUltracode(stops, remembered)
-    : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
+    : (chosenLevel ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
   // A current value outside the stops (set by Arguments) is announced by name, not as a level.
   const unsetChoice = ultracodeOn
     ? undefined
@@ -113,8 +118,8 @@ export function NativeChatEffortControl({
   // A settled session that never reported its effort runs the agent's own default; say so rather
   // than a dash. Not while its levels are still loading, nor once the option is gone.
   const agentDefault =
-    descriptor.valueSource === 'unknown' &&
-    current === undefined &&
+    (descriptor.valueSource === 'unknown' || ultracodeOn) &&
+    chosenLevel === undefined &&
     level === undefined &&
     !gone &&
     stops.length > 0 &&
@@ -134,7 +139,7 @@ export function NativeChatEffortControl({
         stops={sliderStops}
         spots={longestLevelCount + defaultStops}
         value={level}
-        onValueChange={onSet}
+        onValueChange={(next) => onSet(effortWithLevel(levels, current, next))}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
         emptyReason={reason ?? noEffortReason()}
         labelSizers={effortLabelSizers()}
@@ -149,7 +154,7 @@ export function NativeChatEffortControl({
         }
         unsetText={agentDefault ? effortDefault() : undefined}
         disabled={off}
-        dimmed={ultracodeOn}
+        dimmed={replaced}
         busy={busy}
       />
     </NativeChatSessionOptionWriteGroup>
@@ -165,13 +170,13 @@ export function NativeChatEffortControl({
           if (busy) {
             return
           }
-          const next = pressed ? ULTRACODE_EFFORT : effortLevelUnderUltracode(stops, remembered)
+          const next = effortWithUltracode(levels, current, pressed, remembered)
           if (next) {
             onSet(next)
           }
         }}
       >
-        {nativeChatSessionChoiceLabel(ultracode, say, descriptor.id)}
+        {say('ultracode')}
       </Toggle>
     </NativeChatSessionOptionWriteGroup>
   ) : null

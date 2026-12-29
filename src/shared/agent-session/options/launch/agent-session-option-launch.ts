@@ -32,6 +32,7 @@ import {
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { decodeCatalogOptionValue } from '../selection/structured-agent-session-option-codec'
 import { launchModelValues } from './agent-session-option-launch-values'
+import { terminalAgentEffort } from '../../../agent-launch/choices/agent-launch-choices'
 
 export type AgentLaunchOptionInputs = {
   sessionOptions?: Record<string, SessionOptionValue>
@@ -198,7 +199,9 @@ function resolveModelOptionLaunch(
         catalog,
         model,
         modelOptions,
-        values,
+        typeof values.effort === 'string'
+          ? { ...values, effort: terminalAgentEffort(agent, values.effort) }
+          : values,
         includeCatalogDefaults,
         listedEfforts
       ),
@@ -232,10 +235,7 @@ function resolveModelOptionLaunch(
   }
   for (const option of modelOptions) {
     const value = modelValues[option.id]
-    if (
-      value === undefined ||
-      (agent === 'claude' && option.id === 'effort' && value === 'ultracode')
-    ) {
+    if (value === undefined) {
       continue
     }
     if (option.apply.composedIntoModel) {

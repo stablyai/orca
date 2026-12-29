@@ -7,7 +7,15 @@ import { agentPickerArgumentsText } from './agent-launch-picker-authority'
 import { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 import type { AgentPickerDraft, AgentPickerEntry } from './agent-launch-picker'
 import type { AgentChoicePatch } from '../choices/agent-launch-choices'
-import { agentPickerModels, withComposedParts } from './agent-launch-picker-catalog'
+import {
+  agentPickerEntryOptions,
+  agentPickerModels,
+  withComposedParts
+} from './agent-launch-picker-catalog'
+import {
+  isUltracodeEffort,
+  offeredEffort
+} from '../../native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import { patchKeys, publishAccepted } from './agent-launch-picker-receipt'
 import {
@@ -139,6 +147,60 @@ function composedChoices(draft: AgentPickerDraft, patch: AgentChoicePatch): Reco
   return options
 }
 
+/** A model pick also drops each carried option its listed row does not offer, which no control would
+ *  show. Ultracode the model lacks leaves the level picked with it. */
+function withoutUnofferedOptions(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft,
+  patch: AgentChoicePatch
+): AgentChoicePatch {
+  const carried = draft.choices.options
+  const row =
+    patch.model && carried && entry.catalog.origin !== 'unknown'
+      ? agentPickerModels(entry, draft.surface).find(({ id }) => id === patch.model)
+      : undefined
+  if (!row || !carried) {
+    return patch
+  }
+  const offered = agentPickerEntryOptions(entry, row.id, draft.surface)
+  const offers = (id: string, value: string): boolean => {
+    // A terminal draft holds its Ultracode unseen, for when it opens as a chat.
+    const options =
+      id === 'effort' && isUltracodeEffort(value) && entry.surfaces.includes('chat')
+        ? agentPickerEntryOptions(entry, row.id, 'chat')
+        : offered
+    const kind = options.find((option) => option.id === id)?.kind
+    return kind?.type === 'select'
+      ? kind.choices.some((choice) => choice.value === value)
+      : kind !== undefined
+  }
+  const dropped: Record<string, string | null> = {}
+  for (const id of ['effort', 'fastMode', 'serviceTier']) {
+    const value = carried[id]
+    if (
+      value === undefined ||
+      patch.options?.[id] !== undefined ||
+      // The person's own Arguments are theirs to change.
+      draft.literalKeys?.includes(id) ||
+      (id === 'effort' && row.effortsKnown === false)
+    ) {
+      continue
+    }
+    const kept =
+      id === 'effort'
+        ? offeredEffort(value, (effort) => offers(id, effort))
+        : offers(id, value)
+          ? value
+          : undefined
+    if (kept !== value) {
+      dropped[id] = kept ?? null
+    }
+  }
+  return Object.keys(dropped).length
+    ? { ...patch, options: { ...dropped, ...patch.options } }
+    : patch
+}
+
 /** One accepted breakdown feeds the full launch draft and the captured own-source writer. */
 export function applyAgentPickerEdit(
   entry: AgentPickerEntry,
@@ -221,7 +283,7 @@ export function applyAgentPickerEdit(
     agentPickerModels(entry, draft.surface).find((row) => row.id === visible.choices.model),
     visible.choices,
     modelOptions,
-    picked
+    withoutUnofferedOptions(entry, draft, picked)
   )
   const keys = new Set(patchKeys(patch))
   const dependency = modelOptions.some(

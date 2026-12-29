@@ -206,8 +206,7 @@ export function agentLaunchSetupSummaryParts(
   state: ReturnType<typeof agentLaunchSetupState>,
   defaultModelLabel?: string,
   /** Leave out listed defaults: the launch folder's own agent settings can override them. */
-  chosenOnly?: boolean,
-  sayLevel = say
+  chosenOnly?: boolean
 ): { model?: string; level?: string; fast: boolean; speedLabel?: string } {
   const { choices } = state.argumentsView
   const chose = (id: string): boolean => !chosenOnly || choices.options?.[id] !== undefined
@@ -245,7 +244,7 @@ export function agentLaunchSetupSummaryParts(
       chose(level.id) &&
       levelChoice.value !== 'arguments' &&
       levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
-        ? nativeChatSessionChoiceShortLabel(levelChoice, sayLevel, level.id)
+        ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
         : undefined,
     fast: Boolean(fast),
     speedLabel

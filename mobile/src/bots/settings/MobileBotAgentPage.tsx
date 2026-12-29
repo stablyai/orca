@@ -9,6 +9,13 @@ import {
   botLaunchWithPicks,
   type BotLaunch
 } from '../../../../src/shared/bots/chats/bot-launch'
+import {
+  displayedEffortLevel,
+  effortSliderLevels,
+  effortWithLevel,
+  effortWithUltracode,
+  isUltracodeEffort
+} from '../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
 import { modelPickerSections } from '../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -16,7 +23,8 @@ import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import {
   CheckRow,
   ChoiceRows,
-  DrillRow
+  DrillRow,
+  SwitchRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -69,6 +77,14 @@ export function MobileBotAgentPage(props: {
       : null
   )
   const { model, modelId, effort } = modelChoices ?? {}
+  const effortChoices = effort?.option.kind.choices ?? []
+  const effortLevels = effortSliderLevels(effortChoices)
+  // Where Ultracode keeps the level it is a switch beside the levels, not one of them.
+  const besideLevels = effortLevels.ultracodeKeepsLevel
+  const levelChoices = besideLevels ? effortLevels.stops : effortChoices
+  const level = besideLevels
+    ? displayedEffortLevel(effortLevels.stops, effort?.value)
+    : effort?.value
   const selectedModelId = model?.id ?? modelId ?? ''
   const currentModelIsLegacy = Boolean(
     modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
@@ -140,13 +156,15 @@ export function MobileBotAgentPage(props: {
             })()
           ) : effort ? (
             <ChoiceRows
-              choices={effort.option.kind.choices.map((choice) => ({
+              choices={levelChoices.map((choice) => ({
                 id: choice.value,
                 label: choice.label
               }))}
-              selected={effort.value}
+              selected={level ?? ''}
               disabled={props.disabled}
-              onSelect={(value) => pick('effort', value)}
+              onSelect={(value) =>
+                pick('effort', effortWithLevel(effortLevels, effort.value, value))
+              }
             />
           ) : null}
         </>
@@ -215,11 +233,25 @@ export function MobileBotAgentPage(props: {
               <DrillRow
                 label={t('bots.settings.effort', 'Effort')}
                 value={
-                  effort.option.kind.choices.find((choice) => choice.value === effort.value)
-                    ?.label ?? effort.value
+                  levelChoices.find((choice) => choice.value === level)?.label ??
+                  level ??
+                  t('bots.settings.modelDefault', 'Default')
                 }
                 disabled={props.disabled}
                 onPress={() => setPicking('effort')}
+              />
+            ) : null}
+            {effort && besideLevels ? (
+              <SwitchRow
+                label={t('chat.sessionOptionCopy.ultracode', 'Ultracode')}
+                value={isUltracodeEffort(effort.value)}
+                disabled={props.disabled}
+                onChange={(on) => {
+                  const next = effortWithUltracode(effortLevels, effort.value, on)
+                  if (next) {
+                    pick('effort', next)
+                  }
+                }}
               />
             ) : null}
           </SettingsSection>

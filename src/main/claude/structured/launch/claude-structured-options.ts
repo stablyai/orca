@@ -13,6 +13,10 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import {
+  AGENT_DEFAULT_EFFORT,
+  splitEffort
+} from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
 
 import { beginClaudeOptionMutation } from '../turns/claude-structured-execution-observations'
 import {
@@ -22,8 +26,16 @@ import {
 
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-export function claudeEffortLevel(value: string) {
-  return value === 'ultracode' ? 'xhigh' : EFFORT_LEVELS.find((level) => level === value)
+/** What Claude takes for a chat's effort; no `effortLevel` leaves Claude's own. Null for a value it has no name for. */
+export function claudeEffortSettings(
+  value: string
+): { effortLevel?: (typeof EFFORT_LEVELS)[number]; ultracode: boolean } | null {
+  const { level, ultracode } = splitEffort(value)
+  if (level === undefined || level === AGENT_DEFAULT_EFFORT) {
+    return { ultracode }
+  }
+  const effortLevel = EFFORT_LEVELS.find((known) => known === level)
+  return effortLevel ? { effortLevel, ultracode } : null
 }
 
 const OPTION_ORDER = ['model', 'effort', 'fastMode'] as const
@@ -138,12 +150,8 @@ export async function setClaudeStructuredOption(
     input.key === 'fastMode'
       ? decodeStructuredAgentSessionOptionValue('fastMode', input.value)
       : null
-  const effort = claudeEffortLevel(input.value)
-  const ultracode = input.value === 'ultracode'
-  const leavesUltracode =
-    session.options.get('effort') === 'ultracode' ||
-    session.appliedInputOptions.get('effort') === 'ultracode'
-  if (input.key === 'effort' && effort === undefined) {
+  const effort = input.key === 'effort' ? claudeEffortSettings(input.value) : null
+  if (input.key === 'effort' && !effort) {
     throw new ClaudeEffortValidationError()
   }
   if (
@@ -157,12 +165,9 @@ export async function setClaudeStructuredOption(
   const apply =
     input.key === 'model'
       ? () => session.connection.setModel(input.value, { timeoutMs })
-      : input.key === 'effort' && effort !== undefined
-        ? () =>
-            session.connection.applyFlagSettings(
-              { effortLevel: effort, ...(ultracode || leavesUltracode ? { ultracode } : {}) },
-              { timeoutMs }
-            )
+      : effort
+        ? // Both keys: a level the session already runs at would otherwise leave Ultracode on.
+          () => session.connection.applyFlagSettings(effort, { timeoutMs })
         : input.key === 'fastMode' && typeof fastMode === 'boolean'
           ? () => session.connection.applyFlagSettings({ fastMode }, { timeoutMs })
           : null
@@ -177,7 +182,7 @@ export async function setClaudeStructuredOption(
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)
-  if (input.key === 'effort' && ultracode) {
+  if (effort?.ultracode) {
     // A lost acknowledgement can leave our enable running; retain intent until an exit acknowledges.
     session.options.set('effort', input.value)
   }
@@ -203,7 +208,12 @@ export async function setClaudeStructuredOption(
     finishClaudeInputWrite(session, mutationSequence)
   }
   if (mutationSequence === session.optionMutationSequence) {
-    session.options.set(input.key, input.value)
+    if (effort && input.value === AGENT_DEFAULT_EFFORT) {
+      // Nothing is held, so what Claude reports shows.
+      session.options.delete('effort')
+    } else {
+      session.options.set(input.key, input.value)
+    }
     session.confirmedOptions.delete(input.key)
     if (input.key === 'model') {
       session.confirmedOptions.delete('effort')

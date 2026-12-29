@@ -26,6 +26,7 @@ import {
   narrowStructuredLaunchSeedOptions,
   parseStructuredLaunchSeedOptions
 } from './structured-launch-seed-options'
+import { AGENT_DEFAULT_EFFORT, splitEffort, ULTRACODE_EFFORT } from './native-chat-effort-levels'
 
 export {
   STRUCTURED_LAUNCH_OPTION_IDS,
@@ -209,8 +210,23 @@ export function chosenModelOptionPicks(
     : []
 }
 
-// Claude Code keeps these to one session, so one costly chat never sets the level of every later one.
-const CLAUDE_SESSION_ONLY_EFFORTS: readonly SessionOptionValue[] = ['max', 'ultracode']
+type RememberedPick = Extract<
+  NativeChatSessionOptionSettingsMutation,
+  { type: 'apply-picks' }
+>['picks'][number]
+
+/** Claude Code keeps Max and Ultracode to one session, so one costly chat never sets the level of
+ *  every later one. A level picked with Ultracode on is still remembered. */
+function rememberedClaudeEffort(pick: RememberedPick): RememberedPick[] {
+  // Plain Ultracode may stand for a level the person never picked.
+  if (typeof pick.value !== 'string' || pick.value === ULTRACODE_EFFORT) {
+    return []
+  }
+  const { level } = splitEffort(pick.value)
+  return level === undefined || level === 'max' || level === AGENT_DEFAULT_EFFORT
+    ? []
+    : [{ ...pick, value: level }]
+}
 
 /** Applies user picks; null means the saved selection stays unchanged. */
 export function applyNativeChatSessionOptionSettingsMutation(
@@ -227,11 +243,12 @@ export function applyNativeChatSessionOptionSettingsMutation(
         picks: mutation.picks
       })
     }
-    const picks = mutation.picks.filter(
-      ({ optionId, value }) =>
-        optionId === 'model' ||
-        (optionId === 'effort' &&
-          !(agent === 'claude' && CLAUDE_SESSION_ONLY_EFFORTS.includes(value)))
+    const picks = mutation.picks.flatMap((pick) =>
+      pick.optionId === 'effort' && agent === 'claude'
+        ? rememberedClaudeEffort(pick)
+        : pick.optionId === 'model' || pick.optionId === 'effort'
+          ? [pick]
+          : []
     )
     if (!picks.length) {
       return null

@@ -12,13 +12,20 @@ import {
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { wireClaudeModels } from './claude-structured-catalog-listing'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import {
+  isUltracodeEffort,
+  joinEffort,
+  ULTRACODE_DEFAULT_EFFORT
+} from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
+import { CLAUDE_ULTRACODE_ANY_LEVEL } from '../../cli-capabilities/claude-cli-flag-support'
+import { claudeVersionReaches } from '../../cli-capabilities/claude-hook-event-versions'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 export function claudeObservedEffort(
   effort: string | null | undefined,
   ultracode: unknown
 ): string | null {
-  return ultracode === true && effort === 'xhigh' ? 'ultracode' : (effort ?? null)
+  return joinEffort(effort ?? undefined, ultracode === true) ?? null
 }
 
 function claudeSettingsEffortFacts(settings: unknown): {
@@ -54,8 +61,11 @@ export function observeClaudeSettingsEffort(
     session.reportedOptions.effort = effort
   }
   const held = session.options.get('effort')
+  // With no level chosen, any level under Ultracode is the one asked for.
+  const matches =
+    effort === held || (held === ULTRACODE_DEFAULT_EFFORT && isUltracodeEffort(effort ?? undefined))
   // Native defaults stay observations; only a matching held input is corroborated.
-  if (held === undefined || (effort !== undefined && effort !== held)) {
+  if (held === undefined || (effort !== undefined && !matches)) {
     session.confirmedOptions.delete('effort')
   } else if (effort !== undefined) {
     session.confirmedOptions.add('effort')
@@ -239,7 +249,10 @@ export function claudeStructuredSessionOptionsFrom(
       : [])
   ]
   return {
-    models: wireClaudeModels(models),
+    models: wireClaudeModels(
+      models,
+      claudeVersionReaches(session.translator?.cliVersion, CLAUDE_ULTRACODE_ANY_LEVEL.firstVersion)
+    ),
     ...(changesLive ? {} : { fastModeSupport: CLAUDE_CLI_UPDATE_REQUIRED }),
     ...(changesLive ? {} : { effortFixed: true as const }),
     current: {

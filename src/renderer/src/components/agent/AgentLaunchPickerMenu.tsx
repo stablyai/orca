@@ -17,6 +17,7 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from './use-agent-launch-picker-inventory'
+import { isUltracodeEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { searchAgentPickerSetups } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
   isAgentMenuZeroReady,
@@ -146,7 +147,8 @@ export function AgentLaunchPickerMenu({
         choices: {
           model: activeSetup.preset.model,
           ...(activeSetup.preset.effort ? { options: { effort: activeSetup.preset.effort } } : {})
-        }
+        },
+        ...(isUltracodeEffort(activeSetup.preset.effort) ? { surface: 'chat' as const } : {})
       })
     } else if (entry && !activeSetup.preset && !visible.includes(entry)) {
       visible.push(entry)
@@ -285,6 +287,7 @@ export function AgentLaunchPickerMenu({
                     draftId={`${setup.model.id}:${setup.choices.options?.effort ?? ''}`}
                     initialModel={setup.model.id}
                     initialEffort={setup.choices.options?.effort}
+                    initialSurface={setup.surface}
                     entry={setup.entry}
                     mode={mode}
                     setupDisabled={setupDisabled}

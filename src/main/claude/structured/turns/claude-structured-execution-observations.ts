@@ -34,7 +34,7 @@ export function beginClaudeOptionMutation(session: ClaudeSession, key: string): 
       session.reportedModelMutation = sequence
     }
     if (key === 'effort' && session.appliedOptions) {
-      const { effort: _old, ...applied } = session.appliedOptions
+      const { effort: _old, ultracode: _oldUltracode, ...applied } = session.appliedOptions
       session.appliedOptions = applied
     }
   }

@@ -5,7 +5,12 @@ import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
 import { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 
-import { agentPickerOptions } from './agent-launch-picker-catalog'
+import { agentPickerModels, agentPickerOptions } from './agent-launch-picker-catalog'
+import { structuredModelEfforts } from '../../agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import {
+  isUltracodeEffort,
+  offeredEffort
+} from '../../native-chat/input/session-options/native-chat-effort-levels'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
 import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
 import { reconcileAgentChoiceArgsDetailed } from '../choices/agent-choice-reconciliation'
@@ -161,6 +166,31 @@ function savedChatPickOptions(
   )
 }
 
+/** A draft outlives a change of host, and an older one refuses Ultracode at a level it never offered. */
+function withHostUltracode(draft: AgentPickerDraft, entry: AgentPickerEntry): AgentPickerDraft {
+  const { effort, ...options } = draft.choices.options ?? {}
+  if (!effort || !isUltracodeEffort(effort) || entry.catalog.origin === 'unknown') {
+    return draft
+  }
+  const models = agentPickerModels(entry, 'chat')
+  const model = draft.choices.model ?? entry.structured.model
+  const row = models.find(({ id }) => id === model)
+  if (!row && model) {
+    return draft
+  }
+  const kept = offeredEffort(effort, (value) =>
+    (row ? [row] : models).some((candidate) =>
+      structuredModelEfforts(candidate).some((choice) => choice.value === value)
+    )
+  )
+  return kept === effort
+    ? draft
+    : {
+        ...draft,
+        choices: { ...draft.choices, options: kept ? { ...options, effort: kept } : options }
+      }
+}
+
 export function agentPickerFreshLaunchInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
@@ -173,6 +203,9 @@ export function agentPickerFreshLaunchInputs(
   ) {
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
+  }
+  if (destination.surface === 'chat' && entry) {
+    draft = withHostUltracode(draft, entry)
   }
   if (destination.surface === 'chat' && entry && draft.choices.model) {
     const defaults =

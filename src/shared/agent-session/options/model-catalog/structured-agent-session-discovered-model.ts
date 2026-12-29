@@ -8,11 +8,38 @@ import type { AgentSessionOptionsResult } from '../protocol/agent-session-option
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
 import { unlistedModelLabel } from './model-id-label'
+import {
+  joinEffort,
+  ULTRACODE_DEFAULT_EFFORT,
+  ULTRACODE_EFFORT
+} from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
+/** Every effort value a chat on this model accepts, including each level with Ultracode on. */
 export function structuredModelEfforts(
-  model: AgentSessionOptionsResult['models'][number]
+  model: Pick<
+    AgentSessionOptionsResult['models'][number],
+    'efforts' | 'chatEfforts' | 'ultracodeAtAnyLevel'
+  >
 ): AgentSessionOptionChoice[] {
-  return [...model.efforts, ...(model.chatEfforts ?? [])]
+  const { efforts, chatEfforts = [] } = model
+  const ultracode = model.ultracodeAtAnyLevel
+    ? chatEfforts.find(({ value }) => value === ULTRACODE_EFFORT)
+    : undefined
+  return [
+    ...efforts,
+    ...chatEfforts,
+    ...(ultracode
+      ? [
+          ...efforts.flatMap(({ value: level, label }) => {
+            const value = joinEffort(level, true)
+            return value && value !== ULTRACODE_EFFORT
+              ? [{ value, label: `${label} ${ultracode.label}` }]
+              : []
+          }),
+          { value: ULTRACODE_DEFAULT_EFFORT, label: ultracode.label }
+        ]
+      : [])
+  ]
 }
 
 function effortOption(

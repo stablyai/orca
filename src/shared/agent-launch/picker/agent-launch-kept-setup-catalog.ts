@@ -16,7 +16,11 @@ export function keptSetupCatalog(
       if (model.effortsKnown !== false) {
         return model
       }
-      const { chatEfforts: _unconfirmed, ...rest } = model
+      const {
+        chatEfforts: _unconfirmed,
+        ultracodeAtAnyLevel: _unconfirmedUltracode,
+        ...rest
+      } = model
       return { ...rest, efforts: [] }
     })
   }

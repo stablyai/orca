@@ -9,7 +9,9 @@ import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/sess
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,
-  ULTRACODE_EFFORT
+  effortWithLevel,
+  effortWithUltracode,
+  splitEffort
 } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
@@ -99,17 +101,20 @@ function EffortLevels({
 }): React.JSX.Element {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
   const current = descriptor.kind.type === 'select' ? descriptor.kind.currentValue : undefined
-  const { stops, ultracode } = effortSliderLevels(choices)
-  const ultracodeOn = current === ULTRACODE_EFFORT
+  const levels = effortSliderLevels(choices)
+  const { stops, ultracode, ultracodeKeepsLevel } = levels
+  const { level: chosenLevel, ultracode: ultracodeOn } = splitEffort(current)
+  // Ultracode replaces the level here, so no level is the one running.
+  const replaced = ultracodeOn && ultracode !== undefined && !ultracodeKeepsLevel
   // The level Ultracode hands back when switched off.
-  const [remembered, setRemembered] = useState(current)
+  const [remembered, setRemembered] = useState(chosenLevel)
   if (current !== undefined && !ultracodeOn && current !== remembered) {
     setRemembered(current)
   }
   const off = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
-  const level = ultracodeOn
+  const level = replaced
     ? effortLevelUnderUltracode(stops, remembered)
-    : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
+    : (chosenLevel ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
   const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
   // A value no row offers, e.g. effort set by Arguments, is named rather than left unchecked.
   const unlisted = ultracodeOn
@@ -128,7 +133,7 @@ function EffortLevels({
       {stops.length ? (
         <div role="radiogroup" aria-label={say('effort')} className="flex flex-col gap-px">
           {stops.map((stop) => {
-            const checked = stop.value === level && !ultracodeOn
+            const checked = stop.value === level && !replaced
             return (
               <button
                 key={stop.value}
@@ -137,8 +142,8 @@ function EffortLevels({
                 aria-checked={checked}
                 disabled={off}
                 // Dimmed, not locked: picking a level also leaves Ultracode, as the slider did.
-                className={cn(ROW, checked && 'bg-foreground/8', ultracodeOn && 'opacity-60')}
-                onClick={() => onSet(stop.value)}
+                className={cn(ROW, checked && 'bg-foreground/8', replaced && 'opacity-60')}
+                onClick={() => onSet(effortWithLevel(levels, current, stop.value))}
               >
                 <span className="min-w-0 flex-1 truncate">
                   {nativeChatSessionChoiceLabel(stop, say, descriptor.id)}
@@ -154,16 +159,14 @@ function EffortLevels({
       {ultracode ? (
         <SwitchRow
           icon={<Workflow className="size-3.5" />}
-          label={nativeChatSessionChoiceLabel(ultracode, say, descriptor.id)}
+          label={say('ultracode')}
           checked={ultracodeOn}
           disabled={off}
           className="mt-1 border-t border-border pt-1"
           onChange={(on) => {
-            const back = effortLevelUnderUltracode(stops, remembered)
-            if (on) {
-              onSet(ULTRACODE_EFFORT)
-            } else if (back) {
-              onSet(back)
+            const next = effortWithUltracode(levels, current, on, remembered)
+            if (next) {
+              onSet(next)
             }
           }}
         />

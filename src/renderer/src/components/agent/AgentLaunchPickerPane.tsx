@@ -89,24 +89,26 @@ export function AgentLaunchPickerPane(
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
   const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
-  const pickModel = (draft: AgentPickerDraft, close: boolean) => {
+  const pickModel = (draft: AgentPickerDraft, close: boolean, surface?: AgentPickerSurface) => {
     setup.change(draft)
-    commit(close, close ? openSurface : undefined, true)
+    commit(close, surface ?? (close ? openSurface : undefined), true)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
     if (result.entry.agent === entry.agent) {
       const draft = getEditDraft()
       if (draft) {
-        pickModel(applyAgentPickerEdit(entry, draft, edit), close)
+        const opened = result.surface ? { ...draft, surface: result.surface } : draft
+        pickModel(applyAgentPickerEdit(entry, opened, edit), close, result.surface)
       }
       return
     }
     const other = result.entry
-    const base =
+    const held =
       (value?.agent === other.agent ? value : undefined) ??
       draftForEntry?.(other) ??
       agentPickerDraft(other)
+    const base = result.surface ? { ...held, surface: result.surface } : held
     const edited = applyAgentPickerEdit(other, base, edit)
     const modelPicked = true
     if (close) {
@@ -114,7 +116,7 @@ export function AgentLaunchPickerPane(
       onPick(other.agent, { ...edited, surface }, other, surface, undefined, modelPicked)
       onClose()
     } else {
-      onPick(other.agent, edited, other, undefined, undefined, modelPicked)
+      onPick(other.agent, edited, other, result.surface, undefined, modelPicked)
       onShowAgent(other.agent, edited)
     }
   }

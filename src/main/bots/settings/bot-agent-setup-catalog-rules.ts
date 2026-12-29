@@ -1,6 +1,10 @@
 import type { BotAgent } from '#shared/bot-types'
 import { optionsModelOffers, type BotLaunch } from '#shared/bots/chats/bot-launch'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import {
+  isUltracodeEffort,
+  ULTRACODE_EFFORT
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { confirmsListedEffortAtSend } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
@@ -128,7 +132,7 @@ function optionRefusal(
           : `Cannot verify effort "${value}" for ${agent} without a default model; ${cliHints ? 'pass --model' : 'select a model'} as well.`
       }
       if (!offered.includes(value) && !offered.includes(normEffort(ca, value))) {
-        return `Model "${label}" on ${agent} does not support effort "${value}". Supported efforts: ${offered.join(', ')}.`
+        return `Model "${label}" on ${agent} does not support effort "${value}". Supported efforts: ${offered.filter((level) => level === ULTRACODE_EFFORT || !isUltracodeEffort(level)).join(', ')}.`
       }
     }
     if (
