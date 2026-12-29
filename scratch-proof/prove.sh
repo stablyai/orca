@@ -18,12 +18,14 @@ for l in open(sys.argv[1],errors='replace'):
     if not m: continue
     k=m.group(1)
     if k in('execve','execveat'):
-        if 'ORCA_USER_DATA=' in l and '= -1' not in l: ex.append(re.search(r'"([^"]*)"',l).group(1).split('/')[-1])
+        if 'ORCA_USER_DATA=/tmp/planted' in l and '= -1' not in l: ex.append(re.search(r'"([^"]*)"',l).group(1).split('/')[-1])
         continue
     if '48123' in l and k=='connect': conn+=1
     q=re.search(r'"(/tmp/planted-live-orca/userdata[^"]*)"',l)
     if q: touch+=1; paths.add(k+' '+q.group(1))
 from collections import Counter
+all_=[re.search(r'execve\("([^"]*)"',l).group(1).split('/')[-1] for l in open(sys.argv[1],errors='replace') if 'execve("' in l and '= -1' not in l]
+print('PROOF allprogs',Counter(all_).most_common(10))
 print('PROOF',sys.argv[2],'| folder lookups',touch,'| connects',conn,'| programs given planted values',len(ex),dict(Counter(ex).most_common(8)))
 for p in sorted(paths)[:8]: print('PROOF    ',p)
 PY
@@ -32,7 +34,9 @@ PY
 X="xvfb-run --auto-servernum"
 node node_modules/bun/install.js || true
 export PATH=$PWD/node_modules/.bin:$PATH; bun --version
-t desktop-bun-aot node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs
-tail -15 "$out/desktop-bun-aot.log"
+t desktop-bun-aot node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs --smoke
+t orcad-bun node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot --smoke
+tail -5 "$out/orcad-bun.log"
+tail -3 "$out/desktop-bun-aot.log"
 echo "PROOF $side contacts on the port: $(wc -l < "$out/contacts") | files created in the folder: $(find $U -mindepth 1 | wc -l) $(find $U -mindepth 1 | head -5 | tr '\n' ' ')"
 kill $L
