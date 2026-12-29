@@ -97,8 +97,7 @@ export type PluginChatConnection = ChatConnected & {
   ): Promise<ChatDone>
   /** What was said before a message, in its thread if it has one; `messages` in the result. */
   history(
-    from: { chat: string; thread?: string; before: string },
-    limit: number,
+    asked: { chat: string; thread?: string; before?: string; limit: number },
     signal: AbortSignal
   ): Promise<ChatDone>
   /** `chat` in the result: the chat of two with somebody, also when it was there already. */
@@ -288,7 +287,7 @@ export function createPluginWorkerChatConnections(
           remove: (at) => call(live, 'remove', at.chat, [at]),
           busy: (at, on) => call(live, 'busy', at.chat, [at, on]),
           download: (file, signal) => call(live, 'download', file.at.chat, [file], signal),
-          history: (from, limit, signal) => call(live, 'history', from.chat, [from, limit], signal),
+          history: (asked, signal) => call(live, 'history', asked.chat, [asked], signal),
           openDirect: (asked, signal) => call(live, 'openDirect', null, [asked], signal),
           find: (asked, signal) => call(live, 'find', null, [asked], signal),
           isMember: (asked, signal) => call(live, 'isMember', asked.chat, [asked], signal),

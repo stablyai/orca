@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,6 +29,44 @@ import { PluginSignInStep } from './PluginSignInStep'
 import { usePluginSignIn } from './use-plugin-sign-in'
 
 const POLL_MS = 2_000
+
+/** Asks whether the owner has sent the code of an account yet. */
+function useClaimState(
+  calls: ReturnType<typeof botPluginCalls>,
+  bot: Pick<Bot, 'id' | 'hostId'>,
+  waitingFor: string | null,
+  onClaim: (claim: ConnectorPluginClaim | null) => void
+): void {
+  const { id: botId, hostId } = bot
+  const tell = useEffectEvent(onClaim)
+  useEffect(() => {
+    if (!waitingFor) {
+      return undefined
+    }
+    let timer: ReturnType<typeof setTimeout>
+    let alive = true
+    const poll = async (): Promise<void> => {
+      const read = await calls.claimState({ botId, accountId: waitingFor })
+      if (!alive) {
+        return
+      }
+      if (read.ok) {
+        // Null: removed elsewhere, so it starts over.
+        tell(read.value)
+      }
+      if (!read.ok || read.value?.status === 'pending') {
+        timer = setTimeout(() => void poll(), POLL_MS)
+      } else {
+        void refreshBotPlugins(hostId)
+      }
+    }
+    timer = setTimeout(() => void poll(), POLL_MS)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [hostId, botId, calls, waitingFor])
+}
 
 /** Connects a bot to a plugin's chat app: its login, then who the owner is there. */
 export function BotPluginSetupDialog(p: {
@@ -60,6 +98,7 @@ export function BotPluginSetupDialog(p: {
   const host =
     useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
   const closed = useRef(false)
+  const began = useRef(false)
   useEffect(() => {
     closed.current = false
     return () => void (closed.current = true)
@@ -110,6 +149,20 @@ export function BotPluginSetupDialog(p: {
       setClaim(value)
     }
   }
+  // With nothing to type there is nothing to wait for, as when Orca's own setups show a code.
+  const canStart =
+    !claim && view.status === 'ready' && app.fields.length === 0 && (!unreadable || replacing)
+  const start = useEffectEvent(() => {
+    if (!began.current) {
+      began.current = true
+      void connect({})
+    }
+  })
+  useEffect(() => {
+    if (canStart) {
+      start()
+    }
+  }, [canStart])
   const answer = usePluginSignIn(calls, bot.id, signIn?.signIn ?? null, (news) => void take(news))
 
   const live =
@@ -122,34 +175,7 @@ export function BotPluginSetupDialog(p: {
         : live?.state === 'waiting'
           ? pluginUnreachable(app.name, t)
           : undefined
-  const waitingFor = claim?.status === 'pending' ? claim.accountId : null
-  useEffect(() => {
-    if (!waitingFor) {
-      return undefined
-    }
-    let timer: ReturnType<typeof setTimeout>
-    let alive = true
-    const poll = async (): Promise<void> => {
-      const read = await calls.claimState({ botId: bot.id, accountId: waitingFor })
-      if (!alive) {
-        return
-      }
-      if (read.ok) {
-        // Null: removed elsewhere, so it starts over.
-        setClaim(read.value)
-      }
-      if (!read.ok || read.value?.status === 'pending') {
-        timer = setTimeout(() => void poll(), POLL_MS)
-      } else {
-        void refreshBotPlugins(bot.hostId)
-      }
-    }
-    timer = setTimeout(() => void poll(), POLL_MS)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [bot.hostId, bot.id, calls, waitingFor])
+  useClaimState(calls, bot, claim?.status === 'pending' ? claim.accountId : null, setClaim)
 
   return (
     <ConnectorSetupDialog

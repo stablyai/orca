@@ -130,6 +130,10 @@ const refs = async (query?: string) => {
     : found
 }
 const group = (id: string, name?: string) => state.isGroup(ID, { id, kind: 'group', name })
+const direct = (id: string, person: string) => {
+  state.isGroup(ID, { id, kind: 'direct' })
+  return state.isWith(ID, id, person)
+}
 const chats = () => sent.map(({ chat }) => chat)
 
 // A report about the owner's work must not reach a group that somebody else added the bot to.
@@ -201,10 +205,14 @@ it('reaches for somebody who may only ask no group that they are not in', async 
 it('writes to the owner and to who may ask, and never into a chat that is not theirs alone', async () => {
   expect(await act('post', 'owner')).toBe('refused')
   expect(await refs()).toEqual([])
-  state.isWith(ID, 'dm-1', 'noor')
+  // A group stays one, also when there is no room to write it down.
+  group('room')
+  expect(direct('room', 'noor')).toBe(false)
+  expect(state.isWith(ID, 'unknown', 'noor')).toBe(false)
+  direct('dm-1', 'noor')
   state.met(ID, { ...NOOR, handle: '@noor' }, 'dm-1')
   // Ben tags the owner in his own chat: it stays his.
-  state.isWith(ID, 'dm-2', 'ben')
+  direct('dm-2', 'ben')
   state.metIn(ID, 'dm-2', NOOR)
   expect(state.isWith(ID, 'dm-2', 'noor')).toBe(false)
   expect(await act('post', '@noor')).toMatchObject({ target: { ref: `plugin:${ID}:dm-1:direct` } })
@@ -264,6 +272,38 @@ it('checks again right before each post goes, and says what has arrived of a lon
   }
   expect(await act('post', 'Launch')).toBe('rate_limited')
   expect(sent).toHaveLength(1)
+})
+
+it('takes a post back whose group was taken off the list while it moved', async () => {
+  group('room', 'Launch')
+  bot.members = [listed('room', 'group')]
+  onSend = () => {
+    // Off the list at the same moment, and the app names the new id.
+    bot = { ...bot, members: [] }
+    state.moved(ID, 'room', 'big')
+    return { kind: 'done', id: 'p1' }
+  }
+  const long = `${'a'.repeat(3_000)}\n\n${'b'.repeat(3_000)}`
+  expect(await act('post', 'Launch', undefined, long)).toBe('post_uncertain')
+  expect(chats()).toEqual(['room'])
+
+  // Out of a thread that is gone it would go into the group itself.
+  bot.members = [listed('big', 'group')]
+  onSend = () => {
+    bot = { ...bot, members: [] }
+    return { kind: 'never', why: 'gone' }
+  }
+  expect(await act('post', `plugin:${ID}:big:thread/t1`)).toBe('rate_limited')
+  expect(chats()).toEqual(['room', 'big'])
+})
+
+it('says why the app refused a post, and not what was in it', async () => {
+  group('room', 'Launch')
+  bot.members = [listed('room', 'group')]
+  onSend = () => ({ kind: 'never', why: 'refused', text: 'the group is closed' })
+  const answer = await answerTo('post', 'Launch')
+  expect(answer.ok ? '' : answer.message).toContain('the group is closed')
+  expect(JSON.stringify(answer)).not.toContain('The build')
 })
 
 it('answers in the conversation that woke it, and finds a moved group under each of its ids', async () => {

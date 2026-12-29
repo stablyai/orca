@@ -266,15 +266,16 @@ export class ChatAppStateStore {
     return [...(partners ?? [])].findLast(([, partner]) => partner === person)?.[0]
   }
 
-  /** False when it is no chat of two, or somebody else's: whoever was there first stays its partner. */
+  /** False when it is not known as a chat of two, or is somebody else's: whoever was there first stays
+   *  its partner. */
   isWith(account: string, chat: string, person: string): boolean {
-    if (this.isGroup(account, { id: chat, kind: 'direct' })) {
+    const { directs, partners } = this.of(account)
+    if (!directs.has(chat)) {
       return false
     }
-    const { partners } = this.of(account)
     const known = partners.get(chat)
     if (known === undefined) {
-      keep(partners, chat, person, MAX_CHATS)
+      partners.set(chat, person)
       this.file.changed()
     }
     return known === undefined || known === person

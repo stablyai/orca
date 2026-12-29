@@ -40,6 +40,8 @@ type Attempt = Omit<ChatAppSignInRef, 'signIn'> & {
     drop: (why: Error) => void
   }
   end?: Outcome
+  /** Tells it that its window is still there. */
+  heard: () => void
   /** The window heard how it ended, and takes care of the account. */
   isTold?: true
   /** Removes an account that this made. */
@@ -73,6 +75,7 @@ export class ChatAppSignIns {
       by,
       target,
       over: new AbortController(),
+      heard: () => undefined,
       undo: (end) => {
         if (accountId === undefined && end.status !== 'refused') {
           undo(end.accountId)
@@ -80,13 +83,11 @@ export class ChatAppSignIns {
       }
     }
     this.open.set(signIn, attempt)
-    // Told or not, nothing of it stays for longer.
-    attempt.clock = setTimeout(() => {
-      attempt.isTold = true
-      this.drop(signIn, attempt)
-    }, MOST_MS)
+    // Nothing of it stays for longer.
+    attempt.clock = setTimeout(() => this.drop(signIn, attempt), MOST_MS)
     attempt.clock.unref?.()
     const { signal } = attempt.over
+    const isOver = new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
     const secretsOf = (login: ChatLogin = {}) =>
       plugin.secretKeys(Object.keys(login)).map((key) => login[key]!)
     const run = async (): Promise<Outcome> => {
@@ -101,6 +102,8 @@ export class ChatAppSignIns {
           show: (step) => (attempt.step = step),
           ask: (asked) => this.ask(attempt, asked)
         })
+        // Not for a window that went away without a word.
+        await Promise.race([new Promise<void>((resolve) => (attempt.heard = resolve)), isOver])
         signal.throwIfAborted()
         return await finish(signedIn, signal)
       } catch (error) {
@@ -138,6 +141,7 @@ export class ChatAppSignIns {
       attempt.ask = undefined
       tell(Object.fromEntries(fields.map(({ key }) => [key, answer.typed[key] ?? ''])))
     }
+    attempt.heard()
     const { step, ask } = attempt
     const { until, ...shown } = step ?? {}
     return {
