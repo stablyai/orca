@@ -25,6 +25,11 @@ import {
   type AppStateView
 } from '@/store/retained-views/app-state-view'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
@@ -126,17 +131,22 @@ const DrawnRows = memo(
   (previous, next) => next.view !== null && previous.view === next.view
 )
 
-const rowHeightPx = (row: ThreadListRow, projectLine: 'all' | 'archived' | 'none'): number => {
-  if (row.kind !== 'thread') {
-    return LINE_HEIGHT_PX[row.kind]
+const rowHeightEstimate =
+  ({ projectName, workspaceName, threadGroupBy }: UnifiedSidebarView) =>
+  (row: ThreadListRow): number => {
+    if (row.kind !== 'thread') {
+      return LINE_HEIGHT_PX[row.kind]
+    }
+    const { worktree, repo } = row.thread
+    const above = projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed)
+    const below =
+      (workspaceName && !isThreadHomeWorktree(worktree)) ||
+      getWorktreeExecutionHostId(worktree, repo ?? undefined) !== LOCAL_EXECUTION_HOST_ID
+    // With no place under the title, the marks move up beside it.
+    const marksBesideTitle = above && !below
+    const height = marksBesideTitle ? 64 : above ? 84 : 60
+    return height + (threadTitleWraps(row.thread, above && !marksBesideTitle) ? 20 : 0)
   }
-  const above =
-    projectLine === 'all' || (projectLine === 'archived' && (row.archived || row.snoozed))
-  return (above ? 84 : 60) + (threadTitleWraps(row.thread, above) ? 20 : 0)
-}
-const flatRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'all')
-const groupedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'archived')
-const unnamedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'none')
 
 // oxlint-disable-next-line max-lines-per-function -- one virtualized list whose rows, reveal and shortcuts share an order.
 function Threads({
@@ -155,6 +165,7 @@ function Threads({
   const profile = useAppStoreKey('activeOrcaProfileId')
   useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
+  const estimateRowHeightPx = useMemo(() => rowHeightEstimate(view), [view])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
@@ -324,9 +335,7 @@ function Threads({
       }
       revealActiveRowOnKeyChangeOnly
       scrollElement={scrollElement}
-      estimateRowHeightPx={
-        !view.projectName ? unnamedRowHeightPx : byProject ? groupedRowHeightPx : flatRowHeightPx
-      }
+      estimateRowHeightPx={estimateRowHeightPx}
       stickyRowKeys={headings}
       stickyRowHeightPx={HEADING_HEIGHT_PX}
       renderRow={renderRow}
