@@ -7,6 +7,8 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
     sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
     hidePausedBots: z.boolean(),
     // Optional: a client from before it sends none.
+    // An unknown one from a newer client is dropped alone, not the whole view with it.
+    rowStyle: z.enum(['classic', 'minimal']).optional().catch(undefined),
     hideSleepingBots: z.boolean().optional(),
     hideSharedBots: z.boolean().optional(),
     hidePoppedOutBots: z.boolean().optional(),

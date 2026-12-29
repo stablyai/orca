@@ -16,9 +16,13 @@ export const BOT_SIDEBAR_SORT_CHOICES = [
 
 export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 
+/** How desktop draws each row: two lines, or Minimal's one. */
+export type BotSidebarRowStyle = 'classic' | 'minimal'
+
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
   sortBy: BotSidebarSortBy
+  rowStyle: BotSidebarRowStyle
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
@@ -34,6 +38,7 @@ export type BotSidebarView = {
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
+  rowStyle: 'classic',
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
@@ -67,6 +72,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
+    rowStyle: saved.rowStyle === 'minimal' ? 'minimal' : 'classic',
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,

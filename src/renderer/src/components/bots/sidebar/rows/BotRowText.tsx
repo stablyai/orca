@@ -54,7 +54,8 @@ export function BotRowText({
   fold = null,
   menu = null,
   badge = null,
-  describedBy
+  describedBy,
+  oneLine = false
 }: {
   children: React.ReactNode
   /** The time, or what stands in for it. */
@@ -68,6 +69,8 @@ export function BotRowText({
   badge?: React.ReactNode
   /** The id of what else the fold control says, such as its picture's status. */
   describedBy?: string
+  /** Minimal: no second line, the value wraps out of sight before the name is cut, and a menu has no fold beside it. */
+  oneLine?: boolean
 }): React.JSX.Element {
   const badgeId = useId()
   const controls = fold !== null || menu !== null
@@ -78,12 +81,28 @@ export function BotRowText({
     '-m-1 p-1 not-can-hover:pr-7',
     // Fades the text under the controls in place, so nothing moves.
     menu
-      ? 'row-end-active:mask-[linear-gradient(to_left,transparent_48px,#000_60px)]'
+      ? oneLine
+        ? 'row-end-active:mask-[linear-gradient(to_left,transparent_28px,#000_40px)]'
+        : 'row-end-active:mask-[linear-gradient(to_left,transparent_48px,#000_60px)]'
       : fold && 'row-end-active:mask-[linear-gradient(to_left,transparent_20px,#000_32px)]'
   )
   const nameLine = (
-    <div className={cn('flex min-w-0 items-center gap-1.5', !controls && covered)}>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-1.5',
+        oneLine
+          ? 'h-5 flex-wrap content-start overflow-clip [overflow-clip-margin:2px]'
+          : !controls && covered
+      )}
+    >
+      <span
+        className={cn(
+          'flex min-w-0 items-center gap-1.5',
+          oneLine ? 'max-w-full flex-[1_0_auto]' : 'flex-1'
+        )}
+      >
+        {children}
+      </span>
       {value ? (
         <span
           className={cn(
@@ -122,9 +141,9 @@ export function BotRowText({
   return (
     <>
       <div className="relative flex min-w-0 flex-1 flex-col justify-center">
-        <div className={cn('flex flex-col', controls && covered)}>
+        <div className={cn('flex flex-col', (controls || oneLine) && covered)}>
           {nameLine}
-          {secondLineEnd ? (
+          {oneLine ? null : secondLineEnd ? (
             <div className="flex items-center gap-1.5">
               <div className="min-w-0 flex-1">{secondLine}</div>
               <span className={cn('flex shrink-0', underControls)}>{secondLineEnd}</span>
@@ -138,7 +157,7 @@ export function BotRowText({
       {badge ? (
         <span
           id={badgeId}
-          className="ml-2 flex shrink-0 items-center self-center in-data-[worktree-sidebar-drag-preview]:hidden"
+          className="ml-2 flex shrink-0 items-center self-center empty:hidden in-data-[worktree-sidebar-drag-preview]:hidden"
         >
           {badge}
         </span>

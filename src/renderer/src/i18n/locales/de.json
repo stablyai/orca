@@ -32504,6 +32504,7 @@
       "title": "Bot-Optionen",
       "activeFilters_one": "Bot-Optionen ({{count}} Filter aktiv)",
       "activeFilters_other": "Bot-Optionen ({{count}} Filter aktiv)",
+      "rowStyle": "Ansicht",
       "sortBy": "Sortieren nach",
       "sortManual": "Manuell",
       "sortSmart": "Agentenaktivität",

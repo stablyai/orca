@@ -22,6 +22,7 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { agentVerdictDisplayMark } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { formatWaitTime } from '../../automations/bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../../../native-chat/NativeChatConnectorAskerTag'
@@ -80,6 +81,8 @@ export function useBotRowLine(
   now: number
   needsYou: boolean
   status: BotRowStatus
+  /** How the turn its line tells of ended, when it failed or couldn't be confirmed. */
+  unresolved: 'failed' | 'unconfirmed' | null
 } {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
@@ -233,7 +236,13 @@ export function useBotRowLine(
         pairedServerAsk,
         options?.asks ?? Number(homeStatus === 'permission')
       )
-  return { line, quietLine, attentionCount, limit, now, needsYou: hasNeedsYou, status }
+  const told =
+    quietLine?.kind === 'activity'
+      ? rows.find((row) => row.paneKey === quietLine.paneKey)?.entry
+      : undefined
+  const mark = told ? agentVerdictDisplayMark(told) : null
+  const unresolved = mark === 'interrupted' ? null : mark
+  return { line, quietLine, attentionCount, limit, now, needsYou: hasNeedsYou, status, unresolved }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */

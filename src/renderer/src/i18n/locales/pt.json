@@ -35673,6 +35673,7 @@
       "activeFilters_one": "Opções do bot ({{count}} filtro ativo)",
       "activeFilters_other": "Opções do bot ({{count}} filtros ativos)",
       "activeFilters_many": "Opções do bot ({{count}} filtros ativos)",
+      "rowStyle": "Visualização",
       "sortBy": "Ordenar por",
       "sortManual": "Manual",
       "sortSmart": "Atividade do agente",

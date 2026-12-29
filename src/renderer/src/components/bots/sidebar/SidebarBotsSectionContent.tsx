@@ -39,6 +39,7 @@ import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
+import { MINIMAL_FOLDER_CHILD_CLASS_NAME, useMinimalBotRows } from './rows/BotMinimalRowParts'
 import { BotSidebarVirtualRows } from './rows/BotSidebarVirtualRows'
 import { useBotSidebarReorder } from './ordering/use-bot-sidebar-reorder'
 import { useBotSidebarSelection } from './ordering/use-bot-sidebar-selection'
@@ -79,6 +80,7 @@ export function SidebarBotsSectionContent({
   Entry?: React.ComponentType<React.ComponentProps<typeof BotEntry>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const minimal = useMinimalBotRows()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(group.BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
@@ -319,7 +321,10 @@ export function SidebarBotsSectionContent({
                         const folder = list.folderOf(entry.id)
                         const wrap = (child: React.ReactNode) =>
                           folder ? (
-                            <div data-bot-parent-folder={folder.id} className="pl-3">
+                            <div
+                              data-bot-parent-folder={folder.id}
+                              className={minimal ? MINIMAL_FOLDER_CHILD_CLASS_NAME : 'pl-3'}
+                            >
                               {child}
                             </div>
                           ) : (

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -17,6 +17,7 @@ import {
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
+import { useBotEntryWorkerStatuses } from './bot-row-marks'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
@@ -25,12 +26,12 @@ import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-side
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useBotOwnChats, useBotStatusWorkers } from '@/lib/bot-own-work'
+import { useBotOwnChats } from '@/lib/bot-own-work'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useBotLineLive, useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
+import { useBotLineLive } from '../../work/use-bot-worker-statuses'
 import { observeBotActiveLine } from '../bot-auto-unfold-memory'
 import { setBotSidebarChildren } from '../bot-sidebar-child-presence'
 import { useBotSidebarPaging } from '../bot-sidebar-paging'
@@ -94,12 +95,6 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
-  // The fold lists every worker; its counts are the viewer's own work alone.
-  const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
-  const workspaceIds = useMemo(
-    () => statusWorkspaces.map((worktree) => worktree.id),
-    [statusWorkspaces]
-  )
   const entryKey = botSidebarEntryKey(bot)
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
@@ -109,7 +104,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
       available: !offline && !windowMarkerKey
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
-  const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const statuses = useBotEntryWorkerStatuses(bot, workspaces, Boolean(windowMarkerKey))
   const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
   const [frontRowShown, setFrontRowShown] = useState(false)

@@ -32561,6 +32561,7 @@
     "options": {
       "title": "Bot 選項",
       "activeFilters_other": "Bot 選項（已啟用 {{count}} 個篩選條件）",
+      "rowStyle": "檢視",
       "sortBy": "排序方式",
       "sortManual": "手動",
       "sortSmart": "代理程式活動",

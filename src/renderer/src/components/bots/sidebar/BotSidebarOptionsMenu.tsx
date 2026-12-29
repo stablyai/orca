@@ -38,6 +38,7 @@ import {
   type BotSidebarSortBy
 } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { BOT_SORT_LABELS } from './ordering/bot-manual-sort-switch'
+import { useWorktreeCardStyleLabels } from '@/components/sidebar/workspace-card/template/use-worktree-card-style-labels'
 import { appStoreActions } from '@/store/actions'
 
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
@@ -105,6 +106,8 @@ export function BotSidebarOptionsMenu({
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
   const title = t('bots.options.title', 'Bot options')
+  // The Projects list's own words for the same choice.
+  const styleLabels = useWorktreeCardStyleLabels()
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
     label: BOT_SORT_LABELS[id](t),
@@ -135,6 +138,15 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <OptionChoiceSubmenu
+        label={t('bots.options.rowStyle', 'View')}
+        choices={[
+          { id: 'classic', label: styleLabels.classic, description: null },
+          { id: 'minimal', label: styleLabels.v2, description: null }
+        ]}
+        value={view.rowStyle}
+        onChange={(rowStyle) => setView({ rowStyle })}
       />
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>

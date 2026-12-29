@@ -32691,6 +32691,7 @@
     "options": {
       "title": "ボットのオプション",
       "activeFilters_other": "ボットのオプション（{{count}} 件のフィルターが有効）",
+      "rowStyle": "表示",
       "sortBy": "並べ替え",
       "sortManual": "手動",
       "sortSmart": "Agent のアクティビティ",

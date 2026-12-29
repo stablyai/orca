@@ -34205,6 +34205,7 @@
       "title": "Bot 选项",
       "activeFilters_one": "Bot 选项（已启用 {{count}} 个筛选条件）",
       "activeFilters_other": "Bot 选项（{{count}} 个筛选条件已启用）",
+      "rowStyle": "视图",
       "sortBy": "排序方式",
       "sortManual": "手动",
       "sortSmart": "智能体活动",

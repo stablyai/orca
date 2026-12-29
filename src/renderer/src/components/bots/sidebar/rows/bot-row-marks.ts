@@ -1,0 +1,154 @@
+// What a Bots row marks, worked out once: the row draws it, and its folded folder adds it up.
+import { useMemo, useState } from 'react'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
+import { useBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
+import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
+import type { AppState } from '@/store/types'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupStatus } from '#shared/bots/groups/bot-group-status'
+import { botStatusNeedsAttention } from '#shared/bots/sidebar/bot-collapsed-preview'
+import {
+  botFoldLiveStatus,
+  type BotWorkspaceLiveCounts
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import { usageLimitStopBadgeTip, type UsageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
+import { useFolderAttention, type BotAskPanes } from '../../folders/bot-folder-attention'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
+import { useMovedGroupStatus } from '../../home-chat/bot-feed-home-status'
+import { useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
+import type { BotSidebarSelectionEntry } from '../ordering/use-bot-sidebar-selection'
+import type { useBotRowLine } from './BotRowActivityLine'
+
+/** A bot's workers as its folded row counts them. */
+export function useBotEntryWorkerStatuses(
+  bot: Bot,
+  workspaces: readonly Worktree[],
+  isMarker: boolean
+): ReadonlyMap<string, WorktreeStatus> {
+  // The fold lists every worker; its counts are the viewer's own work alone.
+  const own = useBotStatusWorkers(isMarker ? null : bot, workspaces)
+  return useLiveWorkspaceStatuses(useMemo(() => own.map((worktree) => worktree.id), [own]))
+}
+
+/** `foldedCounts`: its workers' live counts while no line of theirs shows. */
+export function useBotRowMarks(
+  activity: Pick<
+    ReturnType<typeof useBotRowLine>,
+    'status' | 'limit' | 'now' | 'attentionCount' | 'unresolved'
+  >,
+  hostDown: BotHostDown,
+  isMarker: boolean,
+  foldedCounts: BotWorkspaceLiveCounts
+) {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const offline = hostDown !== null
+  const { limit } = activity
+  return {
+    status: offline ? null : activity.status,
+    foldedStatus: offline ? null : botFoldLiveStatus(foldedCounts),
+    // The badge alone says it: its tip names the limit and when it resumes.
+    stopTip:
+      !isMarker && !offline && limit
+        ? usageLimitStopBadgeTip(t, limit.stop, activity.now, intlLocale)
+        : null,
+    // Another window's row says nothing of its turns in Classic either.
+    unresolved: isMarker ? null : activity.unresolved,
+    down: isMarker ? null : hostDown,
+    needsYou: offline ? 0 : activity.attentionCount
+  }
+}
+
+const createBotGroupStatusSelector = () =>
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      group: Pick<BotGroup, 'members' | 'threads'>
+    ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
+  )
+
+// Only bots have counts of their own; a group's rooms are read live.
+const NO_ASKS: BotAskPanes = new Map()
+
+export function useBotGroupRowMarks(group: BotGroup, home: FolderWorkspace) {
+  const hostDown = useBotHostDown(group.hostId)
+  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
+    folderWorkspaceKey(home.id),
+    group.hostId,
+    useWindowOwnershipIndex()
+  )
+  // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
+  const [selectGroupStatus] = useState(createBotGroupStatusSelector)
+  const storeStatus = useAppStoreFieldsWhen(
+    !hostDown && !windowMarkerKey,
+    ['agentStatusByPaneKey', 'agentStatusEpoch'],
+    (state) => selectGroupStatus(state, group),
+    null
+  )
+  const movedStatus = useMovedGroupStatus(group, !hostDown && Boolean(windowMarkerKey))
+  const entry = useMemo<BotSidebarSelectionEntry[]>(
+    () => [{ id: botSidebarEntryKey(group), kind: 'group', group, home }],
+    [group, home]
+  )
+  const { count: needsYou } = useFolderAttention(entry, NO_ASKS)
+  return {
+    status: windowMarkerKey ? movedStatus : storeStatus,
+    hostDown,
+    down: windowMarkerKey ? null : hostDown,
+    windowMarkerKey,
+    needsYou
+  }
+}
+
+export type BotRowMarkInput = {
+  status: WorktreeStatus | null
+  foldedStatus?: 'permission' | 'working' | null
+  stopTip?: UsageLimitStopBadgeTip | null
+  /** Its newest turn failed or couldn't be confirmed, which Classic says on the second line. */
+  unresolved?: 'failed' | 'unconfirmed' | null
+  down?: BotHostDown
+}
+
+/** The picture's corner in Classic: what needs you first, then the workspaces folded under it. */
+export function botRowBadgeStatus({
+  status,
+  foldedStatus = null
+}: BotRowMarkInput): WorktreeStatus | null {
+  return status !== null && botStatusNeedsAttention(status) ? status : (foldedStatus ?? status)
+}
+
+export type MinimalBotMark =
+  | 'down'
+  | 'limit'
+  | 'permission'
+  | 'working'
+  | 'failed'
+  | 'unconfirmed'
+  | 'paused'
+  | null
+
+/** The one status mark of a Minimal row. */
+export function minimalBotMark(input: BotRowMarkInput): MinimalBotMark {
+  if (input.down) {
+    return 'down'
+  }
+  if (input.stopTip) {
+    return 'limit'
+  }
+  const status = botRowBadgeStatus(input)
+  if (status === 'permission' || status === 'working') {
+    return status
+  }
+  return status === 'inactive' ? 'paused' : status === null ? null : (input.unresolved ?? null)
+}

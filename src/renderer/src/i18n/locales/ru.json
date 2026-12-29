@@ -36148,6 +36148,7 @@
       "activeFilters_other": "Параметры ботов (активно фильтров: {{count}})",
       "activeFilters_few": "Параметры ботов (активно фильтров: {{count}})",
       "activeFilters_many": "Параметры ботов (активно фильтров: {{count}})",
+      "rowStyle": "Вид",
       "sortBy": "Сортировка",
       "sortManual": "Вручную",
       "sortSmart": "Активность агентов",

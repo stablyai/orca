@@ -1,15 +1,11 @@
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
-import React, { useMemo, useState } from 'react'
-import { useBotHostDown } from '@/lib/bot-host-views'
+import React from 'react'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
-import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -17,12 +13,11 @@ import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../../avatars/BotAvatar'
-import { useFolderAttention, type BotAskPanes } from '../../folders/bot-folder-attention'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
-import { botGroupStatus } from '../../../../../../shared/bots/groups/bot-group-status'
-import { useMovedGroupStatus } from '../../home-chat/bot-feed-home-status'
+import { useMinimalBotRows } from './BotMinimalRowParts'
+import { useBotGroupRowMarks } from './bot-row-marks'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from '../../core/bot-presentation'
@@ -30,21 +25,6 @@ import { botGroupFaces } from '../../../../../../shared/bots/groups/bot-group-fa
 import { BotGroupFaces } from '../../groups/BotGroupFaces'
 import { isBotHomeOpenableHere } from '@/lib/workspace/ownership/route-bot-open'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
-import {
-  getSidebarWorkspaceMarkerWindowKey,
-  useWindowOwnershipIndex
-} from '@/lib/workspace/ownership/window-ownership-index'
-
-const createBotGroupStatusSelector = () =>
-  createAgentStatusEpochSelector(
-    (
-      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
-      group: Pick<BotGroup, 'members' | 'threads'>
-    ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
-  )
-
-// Only bots have counts of their own; a group's rooms are read live.
-const NO_ASKS: BotAskPanes = new Map()
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
 export function BotGroupRow({
@@ -75,31 +55,10 @@ export function BotGroupRow({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const down = useBotHostDown(group.hostId)
-  const offline = down !== null
-  const workspaceId = folderWorkspaceKey(home.id)
-  const ownershipIndex = useWindowOwnershipIndex()
-  const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(
-    workspaceId,
-    group.hostId,
-    ownershipIndex
-  )
+  const { hostDown, windowMarkerKey, needsYou, ...marks } = useBotGroupRowMarks(group, home)
+  const offline = hostDown !== null
+  const minimal = useMinimalBotRows()
   const now = useNow(60_000)
-  // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
-  const [selectGroupStatus] = useState(createBotGroupStatusSelector)
-  const storeStatus = useAppStoreFieldsWhen(
-    !offline && !windowMarkerKey,
-    ['agentStatusByPaneKey', 'agentStatusEpoch'],
-    (state) => selectGroupStatus(state, group),
-    null
-  )
-  const movedStatus = useMovedGroupStatus(group, !offline && Boolean(windowMarkerKey))
-  const status = windowMarkerKey ? movedStatus : storeStatus
-  const entry = useMemo(
-    () => [{ id: botSidebarEntryKey(group), kind: 'group' as const, group, home }],
-    [group, home]
-  )
-  const { count: asks } = useFolderAttention(entry, NO_ASKS)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -109,16 +68,25 @@ export function BotGroupRow({
     <BotSidebarRow
       entryKey={botSidebarEntryKey(group)}
       avatar={
-        <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
+        minimal ? (
+          // Two faces: a third or "+N" is unreadable this small.
+          <BotGroupFaces
+            faces={botGroupFaces(members.slice(0, 2), botRefKey)}
+            className="size-4.5"
+            slot={18}
+          />
+        ) : (
+          <BotGroupFaces faces={botGroupFaces(members, botRefKey)} className="size-8" slot={32} />
+        )
       }
       name={group.name}
       windowBadge={
         windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
       }
       windowMarkerKey={windowMarkerKey}
-      workspaceId={workspaceId}
+      workspaceId={folderWorkspaceKey(home.id)}
       hostId={group.hostId}
-      status={status}
+      {...marks}
       isUnread={home.isUnread}
       isActive={isActive && !windowMarkerKey}
       dragHandle={dragHandle}
@@ -147,11 +115,11 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={offline || windowMarkerKey || asks ? null : botRowLineAge(line, now, intlLocale)}
-      needsYou={asks ? <BotNeedsYouBadge count={asks} /> : null}
+      age={offline || windowMarkerKey || needsYou ? null : botRowLineAge(line, now, intlLocale)}
+      needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
       line={
         windowMarkerKey ? null : (
-          <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />
+          <BotRowLineView line={line} unread={home.isUnread} now={now} down={hostDown} />
         )
       }
       hoverDetails={() => (

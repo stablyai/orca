@@ -33989,6 +33989,7 @@
       "title": "Bot options",
       "activeFilters_one": "Bot options ({{count}} filter active)",
       "activeFilters_other": "Bot options ({{count}} filters active)",
+      "rowStyle": "View",
       "sortBy": "Sort by",
       "sortManual": "Manual",
       "sortSmart": "Agent Activity",

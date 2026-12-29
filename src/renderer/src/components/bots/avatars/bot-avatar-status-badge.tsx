@@ -102,13 +102,18 @@ export function BotAvatarStatusBadge({
   status,
   sleeping,
   stopTip = null,
-  labelId
+  labelId,
+  inline = false
 }: BotAvatarBadgeState & {
   /** Set on the status's words, for a control that names them. */
   labelId?: string
+  /** Laid out in a row's text instead of on the picture's corner. */
+  inline?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
+  const anchor = inline
+    ? 'flex shrink-0'
+    : 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
     const label = usageLimitStopLabel(stopTip)
     return (
