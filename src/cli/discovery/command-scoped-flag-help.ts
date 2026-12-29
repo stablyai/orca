@@ -1,5 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
-import { OWNER_MESSAGE_LIMITS } from '../../shared/owner-messages/owner-message'
+import { OWNER_MESSAGE_LIMITS } from '#shared/owner-messages/owner-message'
 import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 import { LINEAR_COMMAND_SCOPED_FLAG_HELP } from './linear-command-flag-help'
 import { ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP } from './orchestration-command-flag-help'
@@ -272,7 +272,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'account add': {
     agent:
-      '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
+      '--agent <id>           Account provider: claude, codex, opencode, devin, or muse (default claude)'
   },
   'agent models': {
     agent:

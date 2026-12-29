@@ -308,7 +308,8 @@ export class RemoteServerWindowFanout {
         workspaces,
         seq: sub.localSeq,
         ...(this.cache.seq !== undefined ? { sourceSeq: this.cache.seq } : {}),
-        ...(this.cache.epoch !== undefined ? { epoch: this.cache.epoch } : {})
+        ...(this.cache.epoch !== undefined ? { epoch: this.cache.epoch } : {}),
+        ...(this.cache.runtimeId ? { sourceRuntimeId: this.cache.runtimeId } : {})
       })
     } catch (error) {
       this.logFailure(`remote snapshot (${this.cache.environmentId}:${sub.windowKey})`, error)

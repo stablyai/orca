@@ -17,7 +17,10 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import {
+  isRuntimeHostContactRevoked,
+  lastVerifiedRuntimeStatus
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { OWNER_MESSAGES_RUNTIME_CAPABILITY } from '#shared/owner-messages/owner-messages-runtime-capability'
 
 export type OwnerMessageHost = {
@@ -140,7 +143,13 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
       timedOut ||
         (sharedAnswered &&
           state.runtimeEnvironmentCatalogSettled === true &&
-          environments.every(({ id }) => state.runtimeStatusByEnvironmentId.has(id)))
+          environments.every(({ id }) => {
+            // An unchecked placeholder has not answered; a server held or refused at launch never will.
+            const entry = state.runtimeStatusByEnvironmentId.get(id)
+            return (
+              entry !== undefined && (entry.checkedAt > 0 || isRuntimeHostContactRevoked(entry))
+            )
+          }))
     )
   }
   const settleTimer = setTimeout(() => {

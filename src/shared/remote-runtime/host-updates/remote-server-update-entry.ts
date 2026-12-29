@@ -45,6 +45,7 @@ export type RemoteServerUpdateEntry = {
   managedOverSsh?: boolean
   /** True when the paired host reported Linux with no Electron desktop window (headless orcad). */
   isLinuxOrcad?: boolean
+  serverTooOld?: boolean
   /** This app's version when it was compared; read through getRemoteServerNewerThanClientVersion. */
   clientVersion?: string | null
   /** The restart the host accepted, so a client can wait for it again. */
