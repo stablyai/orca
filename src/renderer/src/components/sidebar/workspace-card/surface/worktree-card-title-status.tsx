@@ -149,10 +149,12 @@ function tabActivityAt(entry: WorktreeCardController['tab']) {
 export function WorktreeCardTitleStatusProvider({
   card,
   sleeping,
+  standaloneThreads = false,
   children
 }: {
   card: WorktreeCardController
   sleeping: boolean
+  standaloneThreads?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const {
@@ -194,19 +196,23 @@ export function WorktreeCardTitleStatusProvider({
     (map) => Boolean(map[identity]),
     false
   )
-  // Classic and PR focused (v1) fold multiple roots; Minimal (v2) folds even a single root behind the mark stack.
+  // Only Minimal's compact mark stack folds a single root. Standalone threads always show their rows.
+  const compact = card.agentActivityDisplayMode === 'compact'
   const canFoldBehindSummary =
+    !standaloneThreads &&
     showInlineAgentList &&
     signals.rootCount > 0 &&
-    card.agentActivityDisplayMode === 'compact' &&
-    (signals.rootCount > 1 || v2)
+    (signals.rootCount > 1 || (compact && v2))
   const pickingSendTarget = useIsWorktreePickingSendTarget(worktree.id, canFoldBehindSummary)
-  const { compactRootListExpanded } = useWorktreeAgentExpansionState(
+  const { compactRootListExpanded, fullRootListCollapsed } = useWorktreeAgentExpansionState(
     worktree.id,
     worktree.hostId,
     canFoldBehindSummary
   )
-  const foldedBehindSummary = canFoldBehindSummary && !compactRootListExpanded && !pickingSendTarget
+  const foldedBehindSummary =
+    canFoldBehindSummary &&
+    !pickingSendTarget &&
+    (compact ? !compactRootListExpanded : fullRootListCollapsed)
   const linesShown =
     !moved &&
     !card.compactLine &&

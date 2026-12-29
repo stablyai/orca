@@ -229,7 +229,11 @@ export function openSlotTarget(target: SlotTarget): void {
     activateAndRevealWorkspace(target.worktreeId, { executionHostId: target.executionHostId })
     return
   }
-  expandWorktreeAgentList(target.worktreeId, target.executionHostId)
+  expandWorktreeAgentList(
+    target.worktreeId,
+    target.executionHostId,
+    useAppStore.getState().agentActivityDisplayMode
+  )
   activateWorktreeAgentPane(target.worktreeId, tabId, target.paneKey, target.executionHostId)
 }
 
