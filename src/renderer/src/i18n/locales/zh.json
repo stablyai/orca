@@ -30512,7 +30512,8 @@
       "title": "这些项目移动前需要处理",
       "inProjects": "位于 {{names}}",
       "skipOne": "跳过 {{name}}",
-      "skipMany": "跳过 {{n}} 个项目"
+      "skipMany": "跳过 {{n}} 个项目",
+      "usableUntilRestart": "在 Orca 重启之前，你可以继续使用这些项目。这些工作结束后，请再次选择“移动”。"
     },
     "repair": {
       "action": "修复",
