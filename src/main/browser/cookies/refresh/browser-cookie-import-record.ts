@@ -17,8 +17,6 @@ const FORMAT_VERSION = 1
 type StoredRecords = Map<string, CookieImportRecord>
 let loaded: Promise<StoredRecords | null> | null = null
 let changes: Promise<unknown> = Promise.resolve()
-let saveFailing = false
-let unreadable = false
 const partitionGeneration = new Map<string, number>()
 
 function storePath(): string | null {
@@ -81,7 +79,6 @@ function load(): Promise<StoredRecords | null> {
   }
   const pending = readFile(path, 'utf-8').then(
     (raw) => {
-      unreadable = false
       try {
         return parseRecords(raw) ?? new Map()
       } catch {
@@ -95,10 +92,6 @@ function load(): Promise<StoredRecords | null> {
       if (loaded === pending) {
         loaded = null
       }
-      if (!unreadable) {
-        console.warn('[browser-cookies] Failed to read import records:', err)
-      }
-      unreadable = true
       return null
     }
   )
@@ -123,16 +116,11 @@ function change(apply: (records: StoredRecords) => StoredRecords | null): Promis
         { mode: 0o600 }
       )
       await renameFileWithWindowsRetryAsync(tmp, path)
-      saveFailing = false
+      loaded = Promise.resolve(next)
     } catch (error) {
-      if (!saveFailing) {
-        console.warn('[browser-cookies] Failed to save import records:', error)
-      }
-      saveFailing = true
+      console.warn('[browser-cookies] Failed to save import records:', error)
       await unlink(tmp).catch(() => {})
     }
-    // Even unsaved: a cleared jar must not offer Refresh.
-    loaded = Promise.resolve(next)
   })
   changes = run.catch(() => {})
   return run
