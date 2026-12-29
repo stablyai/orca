@@ -371,6 +371,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (record && turnEnded) {
         void providerNamer
           .adoptOwnTitle(record)
+          .catch((error: unknown) => warn(record.sessionId, error))
           .then(() => {
             const current = refinementCandidate(deps, record)
             if (current) {
