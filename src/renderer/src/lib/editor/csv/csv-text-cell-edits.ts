@@ -85,6 +85,15 @@ export function editCsvTextCells(
     return document.source
   }
   parts.push(document.source.slice(previousEnd))
+  return preserveCsvDelimiter(document, entries, parts, bytes)
+}
+
+function preserveCsvDelimiter(
+  document: CsvTextDocument,
+  entries: [number, string[]][],
+  parts: string[],
+  bytes: number
+): string {
   const result = parts.join('')
   // The .tsv extension fixes the separator even when the same text in a .csv would switch.
   const tabPath = document.delimiter === '\t' ? document.filePath : ''
