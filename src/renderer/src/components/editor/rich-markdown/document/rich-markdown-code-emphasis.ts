@@ -81,6 +81,27 @@ function shownContent(block: ProseMirrorNode): string {
     .join('')
 }
 
+/** Emphasis on code between spaces always reads back; long lists open faster without a try for each item. */
+function isClearlyReadable(block: ProseMirrorNode): boolean {
+  return block.children.every((node, index) => {
+    if (!node.isText || (!isCode(node) && /[*_~\\]/.test(node.text!))) {
+      return false
+    }
+    if (!isCode(node) || !node.marks.some(isEmphasis)) {
+      return true
+    }
+    const before = block.maybeChild(index - 1)
+    const after = block.maybeChild(index + 1)
+    return (
+      node.marks.length === 2 &&
+      !before?.marks.length &&
+      !after?.marks.length &&
+      /(?:^|\s)$/.test(before?.text ?? '') &&
+      /^(?:$|[\s\p{P}])/u.test(after?.text ?? '')
+    )
+  })
+}
+
 function readableTextblock(
   block: ProseMirrorNode,
   reopen: (block: ProseMirrorNode) => ProseMirrorNode | undefined
@@ -88,7 +109,7 @@ function readableTextblock(
   const emphasis = block.children.flatMap((node, index) =>
     isCode(node) ? node.marks.filter(isEmphasis).map(({ type }) => `${index} ${type.name}`) : []
   )
-  if (!emphasis.length) {
+  if (!emphasis.length || isClearlyReadable(block)) {
     return block
   }
   const withEmphasis = (kept: string[]): ProseMirrorNode => {
@@ -103,7 +124,12 @@ function readableTextblock(
     return block.copy(Fragment.from(children))
   }
   const reads = (candidate: ProseMirrorNode): boolean => {
-    const reopened = reopen(candidate)
+    // A toggle title alone does not reopen.
+    const reopened = reopen(
+      candidate.type.name === 'detailsSummary'
+        ? candidate.type.schema.nodes.paragraph.create(null, candidate.content)
+        : candidate
+    )
     return reopened !== undefined && shownContent(reopened) === shownContent(candidate)
   }
   // When the paragraph does not read back for another reason, its code is not to blame.
@@ -124,6 +150,7 @@ function readableTextblock(
   return withEmphasis(addReadable([], emphasis))
 }
 
+const CHECKED_TEXTBLOCKS = new Set(['paragraph', 'heading', 'detailsSummary'])
 const readable = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
 
 /**
@@ -139,7 +166,7 @@ export function withReadableCodeEmphasis(
     return known
   }
   let result = node
-  if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+  if (CHECKED_TEXTBLOCKS.has(node.type.name)) {
     result = readableTextblock(node, reopen)
   } else if (!node.isTextblock && node.childCount) {
     const children = node.children.map((child) => withReadableCodeEmphasis(child, reopen))

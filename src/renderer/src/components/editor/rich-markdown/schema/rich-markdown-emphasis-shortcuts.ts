@@ -30,6 +30,8 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
 
 const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
 const WORD_CHAR = String.raw`[^\s\p{P}\p{S}]`
+const STARTS_WITH_WORD_CHAR = new RegExp(`^${WORD_CHAR}`, 'u')
+const ENDS_WITH_WORD_CHAR = new RegExp(`${WORD_CHAR}$`, 'u')
 // Bounded, so that a long paste without spaces stays linear.
 const NOT_IN_URL = String.raw`(?<!(?::\/\/|www\.)\S{0,500})`
 // Every marked run edits the document three times; many in one paste would freeze a long note.
@@ -90,15 +92,35 @@ function emphasisAfterCjkRules(
   }
 }
 
-/** Text typed after emphasized code must not go on as code. */
+/** Markers around code are text when a letter touches them, and the next one is not typed yet. */
 function emphasisInputRule(find: RegExp, type: MarkType): InputRule {
   const rule = markInputRule({ find, type })
   return new InputRule({
     find,
     handler: (props) => {
-      const handled = rule.handler(props)
-      props.state.tr.removeStoredMark(props.state.schema.marks.code)
-      return handled
+      const { state, range, match } = props
+      const from = range.from + match[0].search(/\S/)
+      return state.doc.rangeHasMark(from, range.to, state.schema.marks.code)
+        ? null
+        : rule.handler(props)
+    }
+  })
+}
+
+function emphasisPasteRule(find: RegExp, type: MarkType): PasteRule {
+  const rule = markPasteRule({ find, type })
+  return new PasteRule({
+    find,
+    handler: (props) => {
+      const { state, range, match } = props
+      const before = state.doc.resolve(range.from).nodeBefore?.text ?? ''
+      const after = state.doc.resolve(range.to).nodeAfter?.text ?? ''
+      const touchesLetter =
+        STARTS_WITH_WORD_CHAR.test(after) ||
+        (/^\S/.test(match[0]) && ENDS_WITH_WORD_CHAR.test(before))
+      return touchesLetter && state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code)
+        ? undefined
+        : rule.handler(props)
     }
   })
 }
@@ -117,7 +139,7 @@ function emphasisShortcutRules(
     },
     addPasteRules() {
       return [
-        ...patterns.map(({ paste }) => markPasteRule({ find: paste, type: this.type })),
+        ...patterns.map(({ paste }) => emphasisPasteRule(paste, this.type)),
         ...afterCjk.map((delimiter) => emphasisAfterCjkRules(delimiter, this.type).paste)
       ]
     }
