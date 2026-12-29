@@ -51,15 +51,19 @@ export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: s
   })
 }
 
-/** The same field can offer other choices for another issue type; everything else that was typed still fits. */
+/** Values of fields the new type does not show are dropped too: a user picker forgets the name when it unmounts. */
 export function keepOfferedJiraChoices(
   fields: readonly JiraCreateField[],
   values: Record<string, string>
 ): Record<string, string> {
-  const kept = { ...values }
-  for (const field of fields) {
+  const kept: Record<string, string> = {}
+  for (const field of fields.filter(isVisibleJiraCreateField)) {
     const value = values[field.key]
-    if (!value || !field.allowedValues?.length) {
+    if (!value) {
+      continue
+    }
+    if (!field.allowedValues?.length) {
+      kept[field.key] = value
       continue
     }
     if (field.schema?.type === 'array') {
