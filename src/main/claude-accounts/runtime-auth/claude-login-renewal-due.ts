@@ -19,6 +19,7 @@ const MAX_LOGIN_TTL_MS = 5 * 60_000
 const RENEWAL_CACHE_LIMIT = 16
 export type ClaudeLoginCheck = {
   due: boolean
+  expiresAt?: number
   /** Missing when the saved credentials could not be read or changed during the read. */
   mcpLogins?: readonly ClaudeMcpOAuthEntry[]
 }
@@ -49,6 +50,15 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
       : name
   // Paths stay literal: Claude keeps their whitespace.
   return (key && env[key]) || undefined
+}
+
+export function claudeLoginPaths(env: NodeJS.ProcessEnv, cwd?: string) {
+  const config = envValue(env, 'CLAUDE_CONFIG_DIR')
+  const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
+  return {
+    configDir: cwd && config ? path.resolve(cwd, config) : config,
+    home: cwd ? path.resolve(cwd, home) : home
+  }
 }
 
 const enabled = (value: string | undefined): boolean =>
@@ -87,24 +97,27 @@ export function claudeMcpLoginRenewalDue(
 export async function checkClaudeLogin(
   env: NodeJS.ProcessEnv,
   now?: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cwd?: string,
+  fresh = false,
+  admit?: () => Promise<() => void>
 ): Promise<ClaudeLoginCheck> {
   throwIfSignalAborted(signal)
-  const configDir = envValue(env, 'CLAUDE_CONFIG_DIR')
-  // The child resolves ~ from its own environment, which a command override may change.
-  const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
+  const { configDir, home } = claudeLoginPaths(env, cwd)
   const key = `${configDir ?? ''}\0${home}`
   const cached = renewalChecks.get(key)
-  if (cached && (now ?? Date.now()) < cached.validUntil) {
+  if (cached && !fresh && (now ?? Date.now()) < cached.validUntil) {
     return waitForPromiseWithSignal(cached.check, signal)
   }
 
   const revision = loginRevision
+  const release = admit && (await admit())
   const check = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
     keychainConfigDir: configDir,
     forRenewalCheck: true
   })
+    .finally(release)
     .then(
       ({
         hasRefreshableCredentials,
@@ -122,8 +135,9 @@ export async function checkClaudeLogin(
             ? accessTokenExpiresAt - CLAUDE_HELPER_RENEWAL_MARGIN_MS
             : undefined
         const refreshExpires = refreshTokenExpiresAt ?? Infinity
+        const expiresAt = accessTokenExpiresAt
         if (renewalAt !== undefined && renewalAt <= checkedAt && checkedAt < refreshExpires) {
-          return { due: true, ...(unavailable ? {} : { mcpLogins: mcpOAuthServers }) }
+          return { due: true, expiresAt, ...(unavailable ? {} : { mcpLogins: mcpOAuthServers }) }
         }
         if (unavailable) {
           return { due: false }
@@ -132,7 +146,7 @@ export async function checkClaudeLogin(
           renewalAt === undefined || refreshExpires <= checkedAt
             ? checkedAt + UNKNOWN_LOGIN_TTL_MS
             : Math.min(renewalAt, refreshExpires, checkedAt + MAX_LOGIN_TTL_MS)
-        return { due: false, mcpLogins: mcpOAuthServers }
+        return { due: false, expiresAt, mcpLogins: mcpOAuthServers }
       }
     )
     .finally(() => {
