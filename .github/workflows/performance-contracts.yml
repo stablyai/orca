@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure grouped and standalone unused export checks
+run-name: Measure memory and time with compact export facts
 on:
   workflow_dispatch:
 
@@ -39,8 +39,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 8ca5eeb978d8397817b47ba92ef02a4070cba06e
-          fetch-depth: 2
+          ref: ff2bfda939f35af890726efbfef8085f7375713b
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -50,8 +50,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 8ca5eeb978d8397817b47ba92ef02a4070cba06e
-          test "$(git rev-parse HEAD^)" = d953ce24de98a9ce7bbed5f51bfa346ccdc59a1b
+          test "$(git rev-parse HEAD)" = ff2bfda939f35af890726efbfef8085f7375713b
+          test "$(git rev-parse HEAD~2)" = d953ce24de98a9ce7bbed5f51bfa346ccdc59a1b
           export RUNDIR="$RUNNER_TEMP/export-scan"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
@@ -110,6 +110,55 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
+          cat > "$RUNDIR/graph.mjs" <<'PROBE'
+          import {registerHooks} from 'node:module'
+          import {join,resolve} from 'node:path'
+          import {readFileSync} from 'node:fs'
+          import {pathToFileURL} from 'node:url'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const d=process.env.RUNDIR
+          const ref=p=>pathToFileURL(resolve('config/scripts/static-analysis',p+'.mjs')).href
+          const name=ref('module-exports/unused-exports')
+          const prior=ref('tree-snapshot/tree-snapshot')
+          export async function loadAnalysis(kind) {
+           const h=registerHooks({load(url,context,next){
+            if(url===name){
+             if(kind==='before')return {source:readFileSync(join(d,'before-unused-exports.mjs'),'utf8'),shortCircuit:true,format:'module'}
+             const raw=readFileSync(new URL(url),'utf8')
+             assert(raw.includes('async function readModuleGraph(root, sources)'))
+             return {source:raw+'\nexport const graphForComparison=root=>readModuleGraph(root,sourceReader(root))',shortCircuit:true,format:'module'}
+            }
+            if(kind==='before'&&url===prior)return {source:readFileSync(join(d,'before-tree-snapshot.mjs'),'utf8'),shortCircuit:true,format:'module'}
+            return next(url,context)
+           }})
+           try{return await import(name)}finally{h.deregister()}
+          }
+          const [kind]=process.argv.slice(2)
+          if(['before','after'].includes(kind)){
+           const api=await loadAnalysis(kind)
+           const root=process.cwd()
+           const {modules,names}=await (async()=>{
+            if(kind==='after')return api.graphForComparison(root)
+            const modules=await api.readModuleGraph(root)
+            return {modules,names:api.readNames(modules)}
+           })()
+           assert.equal(names.size,modules.size)
+           let n=0,reads=0,comments=0
+           const h=createHash('sha256')
+           for(const [file,m]of modules){
+             const exp=kind==='after'?m.exports.map(([name,start,local=name])=>[name,start,local]):m.exports.map(({name,start,local})=>[name,start,local])
+             const pairs=kind==='after'?m.comments:m.comments.map(({start,end})=>[start,end])
+             const inputs=[...names.get(file)]
+             n+=exp.length
+             reads+=inputs.length
+             comments+=pairs.length
+             h.update(JSON.stringify([file,exp,pairs,inputs]))
+           }
+           assert(reads>0&&n>0)
+           console.log('GRAPH',modules.size,n,reads,comments,h.digest('hex'))
+          }
+          PROBE
           cat > "$RUNDIR/edge.mjs" <<'PROBE'
           import os from 'node:os'
           import {syncBuiltinESMExports} from 'node:module'
@@ -123,7 +172,8 @@ jobs:
           import {pathToFileURL} from 'node:url'
           const d=process.env.RUNDIR
           const ref=p=>pathToFileURL(resolve('config/scripts/static-analysis',p+'.mjs')).href
-          const {readModuleGraph,findUnusedExports}=await import(ref('module-exports/unused-exports'))
+          import {loadAnalysis} from './graph.mjs'
+          const {graphForComparison:readModuleGraph,findUnusedExports}=await loadAnalysis('after')
           const {listTrackedFiles}=await import(ref('ratchet-baseline/ratchet-baseline'))
           const {createTreeSnapshot,openTreeSnapshot}=await import(ref('tree-snapshot/tree-snapshot'))
           const root=fs.realpathSync(fs.mkdtempSync(join(d,'exports 旋-')))
@@ -265,9 +315,9 @@ jobs:
           d="$RUNDIR"
           for name in module-exports/unused-exports tree-snapshot/tree-snapshot;do
            file=config/scripts/static-analysis/$name.mjs
-           git show "HEAD^:$file" >"$d/before-${name##*/}.mjs"
+           git show "HEAD~2:$file" >"$d/before-${name##*/}.mjs"
           done
-          test "$(git diff --name-only HEAD^ HEAD |wc -l)" -eq 2
+          test "$(git diff --name-only HEAD~2 HEAD |wc -l)" -eq 2
           node "$d/edge.mjs"
           if [ "$RUNNER_OS" != Linux ];then exit 0;fi
           if [ "$PAIR" = head-first ];then order=(after before);else order=(before after);fi
@@ -282,6 +332,13 @@ jobs:
           run_mode warm "$a" "$b" "$b" "$a"
           run_mode direct "$b" "$a"
           python3 "$d/results.py"
+
+          for kind in "$a" "$b"; do
+           env -u CI timeout 155s node "$d/graph.mjs" "$kind" |tee "$d/graph-$kind.log"
+          done
+          cmp "$d/graph-before.log" "$d/graph-after.log"
+          grep '^GRAPH ' "$d/graph-after.log" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Full graph verified in file order, including exports, local bindings, source positions, comment spans and names read.' >>"$GITHUB_STEP_SUMMARY"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
