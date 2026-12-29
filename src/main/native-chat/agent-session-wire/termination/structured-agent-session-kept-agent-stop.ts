@@ -9,6 +9,7 @@ import {
   providerRelayRunLiveness
 } from '../../../provider-relay/provider-relay-run-liveness'
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
+import { StructuredAgentSessionEvictionError } from './structured-agent-session-eviction'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 
 export function codexRootThreadIds(record: AgentSessionRecord): string[] {
@@ -39,21 +40,25 @@ export async function stopKeptAgent(record: AgentSessionRecord): Promise<boolean
 }
 
 /** The same for a Stop or close, which an older terminal host can only answer by listing it ended. */
-export async function endKeptAgent(record: AgentSessionRecord): Promise<boolean> {
+async function endKeptAgent(record: AgentSessionRecord): Promise<boolean> {
   return (
     (await stopKeptAgent(record)) ||
     (await providerRelayRunLiveness(record, { fresh: true })) === 'gone'
   )
 }
 
-/** Ends a kept agent and settles its turn here: no child exists to report the end. */
+/** Ends a kept agent for a Stop or close and settles its turn: no child exists to report the end. */
 export async function stopKeptAgentTurn(
   { deps, sessions }: Pick<StructuredAgentSessionMutationContext, 'deps' | 'sessions'>,
   sessionId: string
 ): Promise<void> {
   const record = deps.store.getRecord(sessionId)
   if (!record || !(await endKeptAgent(record))) {
-    throw new Error('kept agent exit was not proven')
+    throw new StructuredAgentSessionEvictionError(
+      'stop-provider-child',
+      sessionId,
+      new Error('kept agent exit was not proven')
+    )
   }
   await providerRelayRunGate(sessionId, 'gone')
   const session = sessions.get(sessionId)

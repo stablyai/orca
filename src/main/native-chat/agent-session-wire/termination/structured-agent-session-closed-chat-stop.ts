@@ -3,8 +3,8 @@ import {
   type StructuredAgentSessionCloseCause,
   type StructuredAgentSessionLifetimeContext
 } from './structured-agent-session-host-lifetime'
-import { StructuredAgentSessionEvictionError } from './structured-agent-session-eviction'
-import { keptAgentStillRuns, endKeptAgent } from './structured-agent-session-kept-agent-stop'
+import { recordStopEvent } from './structured-agent-session-host-stop-event'
+import { keptAgentStillRuns, stopKeptAgentTurn } from './structured-agent-session-kept-agent-stop'
 import type { StructuredAgentSessionEvictedBy } from './structured-agent-session-stop-cause'
 
 /** Stops a closed chat's provider. One a person's close ended while it ran did not exit on its own,
@@ -19,13 +19,17 @@ export async function stopClosedChat(
   const running = session?.child
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause, evictedBy })
   // An agent the terminal host still keeps for a chat not reattached yet has no child to stop.
-  const kept = !running && keptAgentStillRuns(sessionId) && context.deps.store.getRecord(sessionId)
-  if (kept && !(await endKeptAgent(kept))) {
-    throw new StructuredAgentSessionEvictionError(
-      'stop-provider-child',
-      sessionId,
-      new Error('kept agent exit was not proven')
-    )
+  if (!running && keptAgentStillRuns(sessionId)) {
+    const turn = await session?.journal.reads.runningTurn({ root: true })
+    const settle =
+      session && turn
+        ? await recordStopEvent(context, sessionId, session, { cause, evictedBy }, turn.turnId)
+        : null
+    try {
+      await stopKeptAgentTurn(context, sessionId)
+    } finally {
+      session?.journal.stopMarks.settled(settle)
+    }
   }
   const ended = session?.lastEndedChild
   // This close ended a live provider only when both causes are a person's: one that joined another stop did not.
