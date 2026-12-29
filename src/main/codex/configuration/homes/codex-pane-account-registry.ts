@@ -283,13 +283,18 @@ function wslSelectionKeysMatch(left: string, right: string): boolean {
 export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegistryFile | null =>
   cachedRegistry && cachedRegistryIsAuthoritative ? cachedRegistry : null
 
-/** livePtyIds must be authoritative daemon inventory. */
-export function reconcileCodexPaneAccountsWithLivePtys(livePtyIds: readonly string[]): void {
-  // Never persist an empty stand-in over a registry we could not read.
-  mutations.flush()
-  const registry = readRegistryOrNull()
+export async function reconcileCodexPaneAccountsWithLivePtys(
+  listLive: () => Promise<string[] | null>
+): Promise<string[] | null> {
+  // Startup has warmed the registry. A spawn during the read must keep its own account.
+  const registry = cachedRegistry
   if (!registry) {
-    return
+    return null
+  }
+  const before = { ...registry.panes }
+  const livePtyIds = await listLive()
+  if (!livePtyIds || registry !== cachedRegistry) {
+    return null
   }
   const livePtyIdSet = new Set(livePtyIds)
   let changed = false
@@ -300,13 +305,14 @@ export function reconcileCodexPaneAccountsWithLivePtys(livePtyIds: readonly stri
     delete registry.legacyWslAttributionUnknown
     changed = true
   }
-  for (const ptyId of Object.keys(registry.panes)) {
-    if (!livePtyIdSet.has(ptyId)) {
+  for (const [ptyId, record] of Object.entries(before)) {
+    if (!livePtyIdSet.has(ptyId) && registry.panes[ptyId] === record) {
       delete registry.panes[ptyId]
       changed = true
     }
   }
   mutations.persistReconciliation(registry, changed)
+  return livePtyIds.filter((id) => before[id] === registry.panes[id])
 }
 
 export const _internals = {

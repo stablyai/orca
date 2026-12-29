@@ -1,3 +1,5 @@
+import { reconcileRetainedCodexPanes } from '../startup/pty-startup/desktop-terminal-restore'
+import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   peekCodexPaneAccount,
   warmCodexPaneAccounts
@@ -46,6 +48,11 @@ export function createDesktopAccountStartup(
         unwatch()
       })
       await Promise.all([startDesktopAccountTasks(store, migration), warmCodexPaneAccounts()])
+      if (getDaemonProvider()) {
+        void reconcileRetainedCodexPanes(home, () => store.getSettings(), 'backend').catch(
+          (error) => console.warn('[codex] retained pane reconciliation failed:', error)
+        )
+      }
     },
     pty: {
       onCodexHomePtySpawned: (args) =>

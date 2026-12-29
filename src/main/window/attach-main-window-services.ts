@@ -43,7 +43,6 @@ import { registerDroppedPathPreparation } from './file-drop/dropped-path-prepara
 import { installMainWindowPermissions } from './security/main-window-permissions'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { hasFullTrustWindow } from './app-window-registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { errorMessage } from '../../shared/errors/error-message'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
@@ -159,13 +158,8 @@ export async function attachMainWindowServices(
   }
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
   const hydrateLocalPty = (): Promise<void> =>
-    import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
-      hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
-        runtime.parts.window.windowOwnership.bindPty(
-          ptyId,
-          runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
-        )
-      )
+    import('../memory/hydrate-local-pty-registry').then(({ hydrateDesktopPtyRegistry }) =>
+      hydrateDesktopPtyRegistry(store, runtime)
     )
   if (localPtyProviderStartupReady) {
     void localPtyProviderStartupReady.then(hydrateLocalPty).catch((error) => {
