@@ -51,8 +51,7 @@ export function launchAgentInNewTabWithOutcome(
   const memberReason = workspaceMemberReason(useAppStore.getState(), args.worktreeId)
   if (memberReason) {
     // A Member's own way to an agent is a chat with the bot, which the menus and keys start first.
-    toast.error(memberReason)
-    return { refused: { delivered: true, failureNotified: true } }
+    return refuseAgentTabLaunch(args, memberReason, () => toast.error(memberReason), notifyFailure)
   }
   const notify = () => notifyAgentLaunchFailure(args.agent)
   try {

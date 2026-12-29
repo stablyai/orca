@@ -35,8 +35,12 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
   } = controller
   const handleNewTab = useCallback(
     (shellOverride?: string) => {
-      if (!activeWorktreeId || workspaceMemberReason(useAppStore.getState(), activeWorktreeId)) {
+      if (!activeWorktreeId) {
         return
+      }
+      const memberReason = workspaceMemberReason(useAppStore.getState(), activeWorktreeId)
+      if (memberReason) {
+        return void toast.error(memberReason)
       }
       const targetGroupId =
         useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??

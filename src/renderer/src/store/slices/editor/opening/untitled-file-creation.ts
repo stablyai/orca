@@ -44,7 +44,12 @@ export async function createUntitledFileInActiveWorkspace(
     return createUntitledFloatingFile(get, target.groupId, create, failureMessage)
   }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
-  if (!worktreeId || !worktree || workspaceMemberReason(state, worktreeId)) {
+  if (!worktreeId || !worktree) {
+    return false
+  }
+  const memberReason = workspaceMemberReason(state, worktreeId)
+  if (memberReason) {
+    toast.error(memberReason)
     return false
   }
   try {

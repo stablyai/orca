@@ -42,6 +42,7 @@ export const chatOpenUnavailableText = {
 export function showChatOpenUnavailable(context: ChatOpenUnavailable = {}, agent?: string): void {
   const said = context.detail?.replace(/^forbidden: /, '')
   if (isMemberRefusalSentence(said)) {
+    toast.dismiss(`chat-open-unavailable-${chatOpenToastGeneration}`)
     return void toast.error(said)
   }
   const generation = chatOpenToastGeneration

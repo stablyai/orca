@@ -17,7 +17,9 @@ export function MemberRefusalLine(): React.JSX.Element | null {
       const sentence = [message, data?.description].find(isMemberRefusalSentence)
       const place =
         document.activeElement?.closest(PLACES) ??
-        document.querySelector('[data-tab-group-body-id]')
+        [...document.querySelectorAll('[data-tab-group-body-id]')].find((pane) =>
+          pane.checkVisibility()
+        )
       if (typeof sentence !== 'string' || !place) {
         return showError(message, data)
       }
