@@ -4,7 +4,10 @@ import type {
   CodexManagedAccountSummary
 } from '../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { buildActiveCodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import {
+  buildActiveCodexResetCreditExpectedScope,
+  type CodexResetCreditExpectedScope
+} from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import { createPtyShellLaunchPlan } from '../daemon/pty-subprocess/shell-launch-plan'
 import { createLocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import { finalizeWindowsLocalPtySpawnEnvironment } from '../providers/local-pty/local-pty-windows-spawn-environment'
@@ -25,6 +28,7 @@ import {
   resetScopeKey
 } from './reset-credits/codex-reset-credit-ledger'
 
+vi.mock('../../../mobile/src/platform/random-v4-uuid', () => ({ randomV4Uuid: () => 'second' }))
 vi.mock('../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: vi.fn(async () => false)
 }))
@@ -35,6 +39,15 @@ vi.mock('../rate-limits/providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: vi.fn(),
   consumeCodexRateLimitResetCredit: vi.fn(async () => 'reset')
 }))
+
+// Load the phone decoder without pulling the Expo project into the composite Node build.
+type PhoneParams = { idempotencyKey: string; expectedScope: CodexResetCreditExpectedScope }
+const { requestCodexResetCredit } = await vi.importActual<{
+  requestCodexResetCredit: (
+    client: { sendRequest: (method: string, params: PhoneParams) => Promise<unknown> },
+    scope: CodexResetCreditExpectedScope
+  ) => Promise<unknown>
+}>('../../../mobile/src/accounts/usage/codex-reset-credit')
 
 const target = { runtime: 'wsl', wslDistro: 'ubuntu' } as const
 const selection = { host: 'windows', wsl: { Ubuntu: 'a' } }
@@ -208,7 +221,11 @@ it('clears another spelling usage on error and still retries a reset once across
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL consume never calls host managedHomePaths.
       managedHomePaths: {} as CoordinatorDeps['managedHomePaths'],
       serializeMutation,
-      getSnapshot: async () => ({ accounts, activeAccountId: null }),
+      getSnapshot: async () => ({
+        accounts,
+        activeAccountId: null,
+        activeAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
+      }),
       toSummary
     }
     const coordinator = () => new CodexResetCreditCoordinator(deps)
@@ -259,16 +276,36 @@ it('clears another spelling usage on error and still retries a reset once across
       },
       rateLimits: await retryRig.limits.getState()
     })
-  vi.mocked(consumeCodexRateLimitResetCredit).mockRejectedValueOnce(new Error('timeout'))
+  const spent = new Set<string>()
+  vi.mocked(consumeCodexRateLimitResetCredit).mockImplementation(async ({ idempotencyKey }) => {
+    if (!spent.has(idempotencyKey)) {
+      spent.add(idempotencyKey)
+      throw new Error('timeout')
+    }
+    retryReading = makeReading(0, 2 - spent.size)
+    return 'reset'
+  })
   await expect(retryRig.coordinator().consume('first', (await scopeAt())!)).rejects.toThrow(
     'timeout'
   )
   await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, true)
   const retryScope = await scopeAt()
   expect(retryScope).not.toBeNull()
-  retryReading = makeReading(0, 1)
-  const retryResult = await retryRig.coordinator().consume('second', retryScope!)
-  expect('outcome' in retryResult ? retryResult.outcome : null).toBe('reset')
+  const phone = {
+    sendRequest: async (_method: string, { idempotencyKey, expectedScope }: PhoneParams) => {
+      const { codex, rateLimits, ...reply } = await retryRig
+        .coordinator()
+        .consume(idempotencyKey, expectedScope)
+      const snapshot = { claude: { accounts: [], activeAccountId: null }, codex, rateLimits }
+      return { id: 'retry', ok: true, result: { ...reply, snapshot } }
+    }
+  }
+  for (const phase of ['pending', 'settled']) {
+    await expect(requestCodexResetCredit(phone, retryScope!), phase).resolves.toMatchObject({
+      outcome: 'reset'
+    })
+  }
+  expect([...spent]).toEqual(['first'])
   const liveAfterRetry = await retryRig.limits.getState()
   expect(liveAfterRetry.codex?.session?.usedPercent).toBe(0)
   expect(liveAfterRetry.codex?.rateLimitResetCredits?.availableCount).toBe(1)
@@ -297,5 +334,9 @@ it('clears another spelling usage on error and still retries a reset once across
   await expect(
     conflictRig.coordinator().consume('conflict-1', conflictScopeForA!)
   ).rejects.toMatchObject({ reason: 'accountChanged' })
+  await conflictRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Debian' }, true)
+  await expect(
+    conflictRig.coordinator().consume('conflict-1', conflictScopeForA!)
+  ).rejects.toMatchObject({ reason: 'targetChanged' })
   expect(consumeCodexRateLimitResetCredit).toHaveBeenCalledTimes(1)
 })
