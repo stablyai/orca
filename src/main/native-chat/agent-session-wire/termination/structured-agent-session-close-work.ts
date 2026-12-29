@@ -9,6 +9,8 @@ import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/curre
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionOwnerUnverifiable } from '../observations/structured-agent-session-work-policy'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import { restartOfferDeliveredSince } from '../recovery/structured-agent-session-restart-offer-withdrawal'
 import type { StructuredAgentSessionEvictedBy } from './structured-agent-session-stop-cause'
 import {
   cutClosingStructuredAgentSession,
@@ -27,6 +29,24 @@ export type StructuredAgentSessionHostCloseOptions = {
   keepPersonInputAfter?: number
   /** Every production 'evict' names its caller. */
   evictedBy?: StructuredAgentSessionEvictedBy
+}
+
+/** Whether closing would lose work to continue; a failure that later accepted work spent stays filed. */
+async function restartWorkOpen(
+  deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'>,
+  sessionId: string,
+  reads: JournalSqlReads
+): Promise<boolean> {
+  const records = await deps.recoveryCapsule?.recordsOf(sessionId, deps.now?.() ?? Date.now())
+  if (!records || records.entries.length > 0) {
+    return !!records
+  }
+  for (const { marker } of records.failed) {
+    if (!(await restartOfferDeliveredSince(reads, marker))) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Caller holds host serialization; the resource decision and cut finish before the journal lane releases. */
@@ -65,15 +85,12 @@ export async function admitClosingStructuredAgentSession(
     let state: StructuredAgentSessionCloseWork['state'] = 'unknown'
     if (stillUnloadedAndIdle()) {
       try {
+        const reads = journalSqlReads(deps.journalDatabase.readers, sessionId)
         // Checked inside the close admission: an earlier check can miss a whole person turn that
         // arrived and ended while this close waited for its lane.
         const newer =
-          keepPersonInputAfter !== undefined &&
-          (await personSentAfter(
-            journalSqlReads(deps.journalDatabase.readers, sessionId),
-            keepPersonInputAfter
-          ))
-        if (!(await deps.recoveryCapsule?.holds(sessionId)) && stillUnloadedAndIdle()) {
+          keepPersonInputAfter !== undefined && (await personSentAfter(reads, keepPersonInputAfter))
+        if (!(await restartWorkOpen(deps, sessionId, reads)) && stillUnloadedAndIdle()) {
           state = newer ? 'busy' : 'idle'
         }
       } catch (error) {
