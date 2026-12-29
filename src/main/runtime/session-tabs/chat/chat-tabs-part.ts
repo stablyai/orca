@@ -135,8 +135,9 @@ export class ChatTabsPart implements ChatTabs {
     const group = groupId ? snapshot.tabGroups?.find((g) => g.id === groupId) : undefined
     if (groupId && !group) {
       // An empty split lives only in memory. A stale id keeps workspace-wide reuse.
-      const hostId = this.deps.sessions.sessionHostIdOf(worktreeId)
-      const held = this.deps.host.store?.getHeldLayouts?.(hostId)?.[worktreeId]?.emptyGroups
+      const hostId = this.deps.sessions.findSessionHostId(worktreeId)
+      const held =
+        hostId && this.deps.host.store?.getHeldLayouts?.(hostId)?.[worktreeId]?.emptyGroups
       if (held?.some((g) => g.groupId === groupId)) {
         return []
       }

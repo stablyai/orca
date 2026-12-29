@@ -303,17 +303,19 @@ export const BOT_METHODS = [
       })
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
+      // Echo the group so only a compatible host receives it on a missing-tab reveal.
+      const placement = params.tabGroupId ? { tabGroupId: params.tabGroupId } : {}
       if (empty === null) {
         const sessionId = await startBotSession(runtime, onAgent, {
           actsFor,
           tabGroupId: params.tabGroupId
         })
-        return { sessionId }
+        return { sessionId, ...placement }
       }
       await showBotSessionTab(runtime.parts.chats, onAgent, empty, {
         placement: params.tabGroupId ? { groupId: params.tabGroupId } : undefined
       }).catch((error: unknown) => console.error('[bots] reused chat tab was not opened:', error))
-      return { sessionId: empty }
+      return { sessionId: empty, ...placement }
     }
   })
 ]
