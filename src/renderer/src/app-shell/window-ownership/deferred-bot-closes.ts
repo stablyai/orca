@@ -93,11 +93,10 @@ export function takeDeferredCloses({ ownerByWorkspace }: WindowOwnershipSnapshot
       return []
     }
     // Another renderer can be lost before the first lock request returns.
-    checkpoint = raw
     const records: Deferred[] = JSON.parse(raw)
     const home = (ws: string) => (ownerByWorkspace[ws] ?? MAIN_WINDOW_KEY) === MAIN_WINDOW_KEY
     // Ownership can hydrate before the roster. Check both the original group and other members.
-    return records.filter(
+    const valid = records.filter(
       ({ id, branch, here, away, ticket }) =>
         typeof id === 'string' &&
         (ticket === undefined ||
@@ -109,6 +108,8 @@ export function takeDeferredCloses({ ownerByWorkspace }: WindowOwnershipSnapshot
         Array.isArray(away) &&
         away.every((ws) => typeof ws === 'string' && !home(ws))
     )
+    checkpoint = raw
+    return valid
   } catch {
     return []
   }
