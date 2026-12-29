@@ -34,6 +34,7 @@ import {
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
 import { RuntimeSshAccessDialog } from '../ssh-access/runtime-ssh-access-dialog'
 import {
+  getManagedServerStatusProblem,
   getManagedServerSummary,
   ManagedServerConfirmations,
   ManagedServerDetailLines,
@@ -182,7 +183,7 @@ export function RuntimeServerRow({
       environment,
       row,
       remoteUpdate,
-      managedStatusError: managed?.statusError ?? null,
+      managedStatusError: managed ? getManagedServerStatusProblem(managed) : null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
       managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
