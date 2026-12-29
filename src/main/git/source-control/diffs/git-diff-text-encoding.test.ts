@@ -16,6 +16,14 @@ function countGb18030Euros(bytes: Uint8Array): number {
 
 // Electron's ICU, unlike Node's, throws on a lone 0x80 under gbk and gb18030 but reads 0x80 trail bytes.
 class ElectronTextDecoder extends NodeTextDecoder {
+  constructor(...args: ConstructorParameters<typeof NodeTextDecoder>) {
+    // Bun accepts this label, but Node and Electron can reject it.
+    if (args[0] === 'iso-8859-16') {
+      throw new RangeError('Unsupported encoding')
+    }
+    super(...args)
+  }
+
   decode(...args: Parameters<TextDecoder['decode']>): string {
     const decoded = super.decode(...args)
     const input = args[0]
@@ -55,6 +63,18 @@ it.each([
   await expect(
     decodeLegacyGitDiffText(Buffer.from(hex, 'hex'), {
       fileEncoding: 'gbk',
+      guessFileEncoding: false
+    })
+  ).resolves.toBe(expected)
+})
+
+it.each([
+  ['427563757265ba74692c20526f6de26e6961', 'București, România'],
+  ['a4a6a8b4b8aadefebcbd', '€ŠšŽžȘȚțŒœ']
+])('decodes %s as explicit ISO-8859-16 diff text', async (hex, expected) => {
+  await expect(
+    decodeLegacyGitDiffText(Buffer.from(hex, 'hex'), {
+      fileEncoding: 'iso885916',
       guessFileEncoding: false
     })
   ).resolves.toBe(expected)

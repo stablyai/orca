@@ -1,6 +1,6 @@
 import { isAscii, isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
-import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { decodeLegacySingleByteCodepage } from './legacy-single-byte-codepages'
 import { Windows949Decoder } from './windows-949'
 
@@ -51,7 +51,6 @@ const WHATWG_DECODER_LABELS: Readonly<Partial<Record<string, string>>> = {
   iso885913: 'iso-8859-13',
   iso885914: 'iso-8859-14',
   iso885915: 'iso-8859-15',
-  iso885916: 'iso-8859-16',
   macroman: 'macintosh',
   macintosh: 'macintosh',
   cp866: 'ibm866',
