@@ -177,7 +177,7 @@ export function enrichPort(
       owner.worktreeId,
       port.port,
       mode === 'live' ? port.pid : undefined,
-      port.terminalPtyId
+      port
     )
     const listenerPid =
       entry?.validatedListenerPid ??
@@ -211,17 +211,14 @@ export function reconcileAdvertisedUrls(
   fullScan = false,
   isCurrent?: (worktreeId: string) => boolean
 ): void {
-  const observationsByWorktree = new Map<
-    string,
-    { port: number; pid?: number; terminalPtyId?: string }[]
-  >()
+  const observationsByWorktree = new Map<string, RawListeningPort[]>()
   if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
     for (const { port, owner } of ports) {
       if (!owner) {
         continue
       }
       const list = observationsByWorktree.get(owner.worktreeId) ?? []
-      list.push({ port: port.port, pid: port.pid, terminalPtyId: port.terminalPtyId })
+      list.push(port)
       observationsByWorktree.set(owner.worktreeId, list)
     }
     for (const worktreeId of urlWatcher.getTrackedWorktreeIds()) {
@@ -235,9 +232,7 @@ export function reconcileAdvertisedUrls(
     }
     for (const { port, owner } of ports) {
       if (owner) {
-        observationsByWorktree
-          .get(owner.worktreeId)
-          ?.push({ port: port.port, pid: port.pid, terminalPtyId: port.terminalPtyId })
+        observationsByWorktree.get(owner.worktreeId)?.push(port)
       }
     }
   }

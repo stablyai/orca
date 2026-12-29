@@ -15,6 +15,7 @@ import { WorkspacePortScanOrder } from './workspace-port-scan-order'
 import {
   AnnouncedExternalOrigins,
   considerAdvertisedUrl,
+  mayHavePrintedPendingReprint,
   type CachedAdvertisedUrl
 } from './advertised-url-cache-update'
 import {
@@ -52,6 +53,7 @@ export type AdvertisedUrlListenerObservation = {
   port: number
   pid?: number
   terminalPtyId?: string
+  creationTimeMs?: number
 }
 
 export type AdvertisedUrlWatcherOptions = {
@@ -185,6 +187,7 @@ export class AdvertisedUrlWatcher {
       const events = considerAdvertisedUrl({
         url,
         ptyId,
+        localPty: this.localPtys.has(ptyId),
         worktreeId,
         timestamp,
         cache: this.cache,
@@ -214,21 +217,20 @@ export class AdvertisedUrlWatcher {
     worktreeId: string,
     port: number,
     currentListenerPid?: number,
-    listenerPtyId?: string
+    listener?: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'>
   ): AdvertisedUrl | undefined {
     const entry = this.cache.get(cacheKey(worktreeId, port))
     if (entry && currentListenerPid !== undefined) {
-      if (entry.pendingReprint) {
+      if (entry.pendingReprintAt !== undefined) {
         const sameListener =
           entry.validatedListenerPid !== undefined &&
           entry.validatedListenerPid === currentListenerPid
-        if (!sameListener && (listenerPtyId === undefined || listenerPtyId !== entry.ptyId)) {
-          // A reprint can only re-pin to a listener owned by the same terminal.
+        if (!sameListener && !mayHavePrintedPendingReprint(entry, listener)) {
           this.invalidate(worktreeId, port)
           return undefined
         }
         entry.validatedListenerPid = currentListenerPid
-        entry.pendingReprint = false
+        entry.pendingReprintAt = undefined
       } else if (entry.validatedListenerPid === undefined) {
         entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
@@ -269,19 +271,19 @@ export class AdvertisedUrlWatcher {
     this.reconcileObservedWorkspaces(
       'local',
       new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)])),
-      listenerPtyIdsByWorktree(observations)
+      observations
     )
   }
 
   private reconcileObservedWorkspaces(
     source: AdvertisedUrlScanSnapshot['source'],
     observations: ReadonlyMap<string, Map<number, number | undefined>>,
-    listenerPtyIds?: ReadonlyMap<string, ReadonlyMap<number, string | undefined>>
+    listenersByWorktree?: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   ): void {
     const removedEvents = evictAdvertisedUrlsAfterScan({
       source,
       observations,
-      listenerPtyIds,
+      listenersByWorktree,
       cache: this.cache,
       validationBaselines: this.validationBaselines,
       startupAbsentAllowances: this.startupAbsentAllowances
@@ -335,27 +337,6 @@ export class AdvertisedUrlWatcher {
     this.startupAbsentAllowances.clear()
     this.announcedExternalOrigins.clear()
   }
-}
-
-function listenerPtyIdsByWorktree(
-  observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
-): Map<string, Map<number, string | undefined>> {
-  const result = new Map<string, Map<number, string | undefined>>()
-  for (const [worktreeId, listeners] of observations) {
-    const byPort = new Map<number, string | undefined>()
-    for (const observation of listeners) {
-      if (
-        !byPort.has(observation.port) ||
-        byPort.get(observation.port) === observation.terminalPtyId
-      ) {
-        byPort.set(observation.port, observation.terminalPtyId)
-      } else {
-        byPort.set(observation.port, undefined)
-      }
-    }
-    result.set(worktreeId, byPort)
-  }
-  return result
 }
 
 /** Process-wide singleton fed by the runtime and read by scanner enrichment. */

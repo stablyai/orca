@@ -7,8 +7,15 @@ import {
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
-import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
-import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
+import {
+  mayHavePrintedPendingReprint,
+  type CachedAdvertisedUrl
+} from './advertised-url-cache-update'
+import type {
+  AdvertisedUrl,
+  AdvertisedUrlChangeEvent,
+  AdvertisedUrlListenerObservation
+} from './advertised-url-watcher'
 
 const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 
@@ -73,7 +80,7 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
   entry: CachedAdvertisedUrl
   current: ListenerScanState
   source: AdvertisedUrlScanSnapshot['source']
-  listenerPtyId: string | undefined
+  listeners: readonly AdvertisedUrlListenerObservation[] | undefined
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
 }): boolean {
@@ -81,10 +88,10 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
   if (args.current.kind === 'absent') {
     if (
       args.source === 'local' &&
-      args.entry.pendingReprint &&
+      args.entry.pendingReprintAt !== undefined &&
       args.entry.validatedListenerPid !== undefined
     ) {
-      // One scan to bind after a reprint; lookup still requires the same PTY while pendingReprint stays set.
+      // One scan to bind after a reprint; lookup still requires the same PTY while pendingReprintAt stays set.
       args.entry.validatedListenerPid = undefined
       args.startupAbsentAllowances.delete(args.key)
       return false
@@ -98,18 +105,16 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
     }
     return true
   }
-  const verifiedReprintListener =
-    args.source === 'local' &&
-    args.entry.pendingReprint === true &&
-    args.current.pid !== undefined &&
-    args.listenerPtyId !== undefined &&
-    args.listenerPtyId === args.entry.ptyId
+  const { pid } = args.current
   if (
-    !verifiedReprintListener &&
-    args.current.pid !== undefined &&
+    pid !== undefined &&
     (args.entry.validatedListenerPid !== undefined
-      ? args.entry.validatedListenerPid !== args.current.pid
-      : args.source === 'local' && args.entry.pendingReprint === true)
+      ? args.entry.validatedListenerPid !== pid
+      : args.source === 'local' && args.entry.pendingReprintAt !== undefined) &&
+    !mayHavePrintedPendingReprint(
+      args.entry,
+      args.listeners?.find((listener) => listener.port === args.entry.port && listener.pid === pid)
+    )
   ) {
     return true
   }
@@ -128,7 +133,7 @@ function shouldEvictAdvertisedUrlAfterScan(args: {
 export function evictAdvertisedUrlsAfterScan(args: {
   source: AdvertisedUrlScanSnapshot['source']
   observations: ReadonlyMap<string, ReadonlyMap<number, number | undefined>>
-  listenerPtyIds?: ReadonlyMap<string, ReadonlyMap<number, string | undefined>>
+  listenersByWorktree?: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   cache: Map<CacheKey, CachedAdvertisedUrl>
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
@@ -148,7 +153,7 @@ export function evictAdvertisedUrlsAfterScan(args: {
         entry,
         current,
         source: args.source,
-        listenerPtyId: args.listenerPtyIds?.get(worktreeId)?.get(entry.port),
+        listeners: args.listenersByWorktree?.get(worktreeId),
         validationBaselines,
         startupAbsentAllowances
       })

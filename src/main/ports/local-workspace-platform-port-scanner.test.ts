@@ -399,7 +399,7 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     watcher.ingest('pty-a', 'Local: http://myapp.localhost:5173/\n', t0 + 30_000)
     darwinTestHost.listeners = [] // Compiling before binding.
     expect(await runLocalScan()).toEqual([])
-    setListener(5173, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(31) }])
+    setListener(5173, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(29) }])
     expect((await scanRows(5173)).map((r) => advertisedOrigin(r))).toEqual([
       'http://myapp.localhost:5173'
     ])
@@ -409,7 +409,7 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     darwinTestHost.listeners = []
     await runLocalScan()
     await runLocalScan()
-    expect(watcher.lookup(worktreeId, 5173, 5002, 'pty-a')).toBeUndefined()
+    expect(watcher.lookup(worktreeId, 5173, 5002, { terminalPtyId: 'pty-a' })).toBeUndefined()
   })
 
   it('drops a reprinted origin immediately when another PTY silent listener takes the port', async () => {
@@ -422,6 +422,33 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(31) }])
     const rows = await scanRows(3000)
     expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it('drops a reprinted origin when a silent server started later in the same PTY takes the port', async () => {
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_000)
+    // The new server's own lower-ranked banner must not count as another reprint.
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 40_000)
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(35) }])
+    const rows = await scanRows(3000)
+    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it('re-pins an SSH reprint to the new listener after a scan without a PID', () => {
+    const remoteWorktree = 'wt-remote'
+    const banner = 'Local: https://app.local:3000\n'
+    watcher.bindPty('pty-ssh', remoteWorktree, 'ssh-target')
+    watcher.ingest('pty-ssh', banner, t0 + 10_000)
+    watcher.reconcileScan([remoteWorktree], [{ port: 3000, pid: 5001 }])
+    watcher.lookupBest([remoteWorktree], 3000, 5001)
+    watcher.ingest('pty-ssh', banner, t0 + 20_000)
+    watcher.reconcileScan([remoteWorktree], [{ port: 3000 }])
+    watcher.ingest('pty-ssh', banner, t0 + 30_000)
+    watcher.reconcileScan([remoteWorktree], [{ port: 3000, pid: 5002 }])
+    expect(watcher.lookupBest([remoteWorktree], 3000, 5002)?.origin).toBe('https://app.local:3000')
   })
 
   it('drops a pending reprint when another PTY binds after the one absent grace scan', async () => {

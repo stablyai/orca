@@ -101,6 +101,7 @@ export function rememberListenerMetadata(ports: readonly RawListeningPort[]): vo
     lastListenerMetadata.set(key, {
       processName: port.processName,
       socketId: port.socketId,
+      creationTimeMs: port.creationTimeMs,
       commandLine: port.commandLine,
       cwd: port.cwd,
       terminalWorktreeId: port.terminalWorktreeId,
@@ -158,6 +159,7 @@ export function partitionListenersNeedingMetadata(
         ...port,
         commandLine: port.commandLine ?? remembered.commandLine,
         cwd: port.cwd ?? remembered.cwd,
+        creationTimeMs: port.creationTimeMs ?? remembered.creationTimeMs,
         terminalPtyId: port.terminalPtyId ?? remembered.terminalPtyId
       })
       continue

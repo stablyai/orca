@@ -11,13 +11,29 @@ import {
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
-import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
+import type {
+  AdvertisedUrl,
+  AdvertisedUrlChangeEvent,
+  AdvertisedUrlListenerObservation
+} from './advertised-url-watcher'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
   snapshotListenerPid?: number
   reprintListenerPid?: number
-  pendingReprint?: boolean
+  pendingReprintAt?: number
+}
+
+/** A listener created after the reprint cannot be the server that printed it. */
+export function mayHavePrintedPendingReprint(
+  entry: CachedAdvertisedUrl,
+  listener: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'> | undefined
+): boolean {
+  return (
+    entry.pendingReprintAt !== undefined &&
+    listener?.terminalPtyId === entry.ptyId &&
+    (listener.creationTimeMs === undefined || listener.creationTimeMs <= entry.pendingReprintAt)
+  )
 }
 
 /**
@@ -65,6 +81,7 @@ export class AnnouncedExternalOrigins {
 export function considerAdvertisedUrl(args: {
   url: URL
   ptyId: string
+  localPty: boolean
   worktreeId: string
   timestamp: number
   cache: Map<CacheKey, CachedAdvertisedUrl>
@@ -100,14 +117,14 @@ export function considerAdvertisedUrl(args: {
   if (
     existing &&
     (reprint
-      ? existing.pendingReprint === true ||
+      ? (args.localPty && existing.pendingReprintAt !== undefined) ||
         (existing.validatedListenerPid !== undefined &&
           existing.validatedListenerPid === candidate.snapshotListenerPid)
       : !shouldReplace(existing, candidate))
   ) {
     if (reprint) {
       // Late scans still need the validated PID until a live lookup checks the reprint.
-      existing.pendingReprint = true
+      existing.pendingReprintAt = args.timestamp
     }
     existing.lastSeenAt = args.timestamp
     return []
