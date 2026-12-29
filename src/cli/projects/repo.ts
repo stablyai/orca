@@ -98,7 +98,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
     const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
-    const badgeColorFlag = getOptionalStringFlag(flags, 'badge-color')
+    const badgeColorFlag = getOptionalStringFlagAllowingEmpty(flags, 'badge-color')
     if (
       visibility === undefined &&
       browserProfile === undefined &&
