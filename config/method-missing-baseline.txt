@@ -44,5 +44,6 @@
 1 src/shared/browser/client-hosting/browser-client-host-prepare-error-code.ts
 1 src/shared/remote-runtime/host-status/runtime-host-status.ts
 1 src/shared/remote-runtime/recipe-vm-wake.ts
+1 src/shared/remote-runtime/requests/runtime-rpc-staged-reply-adapter.ts
 1 src/shared/telemetry/schemas/telemetry-agent-share-event-schemas.ts
 1 src/shared/terminal/pty/lifecycle/terminal-process-inspection.ts

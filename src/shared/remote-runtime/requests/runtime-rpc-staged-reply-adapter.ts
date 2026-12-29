@@ -5,7 +5,6 @@ import type { RuntimeRequestPreparation, RuntimeRpcResponse } from '../rpc/runti
 import * as staged from '../rpc/runtime-rpc-staged-reply'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import { readRuntimeRpcStagedReply } from './runtime-rpc-staged-reply-read'
-import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 export type StagedReplyOutcome =
   | 'ok'
@@ -157,8 +156,7 @@ export async function sendSharedControlRequestInParts<TResult>(
   const { code, message } = first.error
   const wrapper = staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD
   const unsupported =
-    (isMethodMissing(first.error, HOSTS_BEFORE.v1_4_291) &&
-      message === `Unknown method: ${wrapper}`) ||
+    (code === 'method_not_found' && message === `Unknown method: ${wrapper}`) ||
     (code === 'forbidden' &&
       message === `Method '${wrapper}' is not served by this computer, so it is not relayed`)
   if (unsupported) {

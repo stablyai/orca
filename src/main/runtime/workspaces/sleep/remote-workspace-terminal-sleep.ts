@@ -1,6 +1,6 @@
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { HOSTS_BEFORE, isMethodMissing } from '../../../../shared/older-versions/hosts-before'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 /** One RPC to the paired server; rejects with the server's error `code` on a refusal. */
 export type RemoteWorkspaceCall = (

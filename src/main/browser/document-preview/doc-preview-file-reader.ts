@@ -37,7 +37,7 @@ import {
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
 import { translateMain } from '../../i18n/main-i18n'
-import { HOSTS_BEFORE, isMethodMissing } from '../../../shared/older-versions/hosts-before'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
 

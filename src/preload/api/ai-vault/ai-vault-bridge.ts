@@ -33,7 +33,7 @@ import {
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { HOSTS_BEFORE, isMethodMissing } from '../../../shared/older-versions/hosts-before'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 function isUnknownSessionSearchMethod(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
