@@ -13,6 +13,7 @@ import {
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
@@ -123,6 +124,49 @@ describe('tree-sitter definition queries', () => {
       const sites = await findDefinitionsInText(spec.id, fixture.source, fixture.symbol)
       expect(sites, `grammar ${spec.id}`).toHaveLength(1)
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
+    }
+  })
+
+  it('finds C++ functions and classes defined under a nested qualified name', async () => {
+    const source = [
+      'void app::Widget::draw() { ui::Theme::apply(); }',
+      'app::Widget::~Widget() {}',
+      'bool app::Widget::operator==(const Widget& other) const { return true; }',
+      'template <typename T> void app::ui::Stack<T>::push(T value) {}',
+      'class Widget::Impl { int count; };',
+      'struct app::Widget::State { int id; };',
+      'struct app::Options makeOptions();',
+      'app::Widget::Widget() {}',
+      'template <typename T> app::Stack<T>::Stack() {}'
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', source)
+    expect(symbols.map(({ name, kind, line }) => `${line} ${kind} ${name}`)).toEqual([
+      '1 function draw',
+      '2 function ~Widget',
+      '3 function operator==',
+      '4 function push',
+      '5 class Impl',
+      '5 property count',
+      '6 struct State',
+      '6 property id',
+      '7 function makeOptions',
+      '8 function Widget',
+      '9 function Stack'
+    ])
+    for (const [name, line] of [
+      ['draw', 1],
+      ['push', 4],
+      ['Impl', 5],
+      ['State', 6]
+    ] as const) {
+      const sites = await findDefinitionsInText('cpp', source, name)
+      expect(
+        sites.map((site) => site.line),
+        name
+      ).toEqual([line])
+    }
+    for (const name of ['apply', 'Widget', 'Stack']) {
+      expect(await findDefinitionsInText('cpp', source, name), name).toEqual([])
     }
   })
 })

@@ -388,7 +388,7 @@ function GitHubTaskRow({
             {attachedWorkspace
               ? item.type === 'pr'
                 ? t('auto.components.TaskPage.7753652524', 'Resume')
-                : t('auto.components.TaskPage.606a85c774', 'Open')
+                : t('auto.components.TaskPage.openAction', 'Open')
               : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
             <ArrowRight className="size-3" />
           </Button>

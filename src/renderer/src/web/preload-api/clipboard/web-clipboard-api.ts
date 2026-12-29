@@ -174,7 +174,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
     throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
   }
   const connectionId = args?.connectionId ?? null
-  const startResponse = await callRuntimeEnvelope<{ uploadId: string }>(
+  const startResponse = await callRuntimeEnvelope(
     'clipboard.startImageUpload',
     {
       expectedBase64Length: contentBase64.length,
@@ -188,7 +188,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
       startResponse.error.code === 'method_not_found' &&
       contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
     ) {
-      return callRuntimeResult<string>(
+      return callRuntimeResult(
         'clipboard.saveImageAsTempFile',
         { contentBase64, connectionId },
         CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
@@ -217,7 +217,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
         CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
       )
     }
-    return await callRuntimeResult<string>(
+    return await callRuntimeResult(
       'clipboard.commitImageUpload',
       { uploadId },
       CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
