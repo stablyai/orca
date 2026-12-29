@@ -11,6 +11,7 @@ import {
   SETUP_DRAFT_SCOPE_PREFIX,
   PENDING_CREATION_PREFIX,
   QUESTION_ANSWER_DRAFT_SCOPE_PREFIX,
+  REPLY_TARGET_DRAFT_SCOPE_PREFIX,
   isReservedDraftTabId
 } from '#shared/native-chat/input/drafts/draft-namespace'
 
@@ -42,11 +43,18 @@ export function approvalWordsDraftScopeKey(sessionId: string): string {
   return `${APPROVAL_WORDS_DRAFT_SCOPE_PREFIX}${sessionId}`
 }
 
-/** The conversation whose open question or approval a draft belongs to, or null for other drafts. */
+/** The message that a structured chat's or a group's unsent text replies to. */
+export function replyTargetDraftScopeKey(conversationId: string): string {
+  return `${REPLY_TARGET_DRAFT_SCOPE_PREFIX}${conversationId}`
+}
+
+/** The conversation whose open question, approval or reply a draft belongs to, or null for other drafts. */
 export function promptDraftSessionIdOfDraftScope(scopeKey: string): string | null {
-  const prefix = [QUESTION_ANSWER_DRAFT_SCOPE_PREFIX, APPROVAL_WORDS_DRAFT_SCOPE_PREFIX].find(
-    (candidate) => scopeKey.startsWith(candidate)
-  )
+  const prefix = [
+    QUESTION_ANSWER_DRAFT_SCOPE_PREFIX,
+    APPROVAL_WORDS_DRAFT_SCOPE_PREFIX,
+    REPLY_TARGET_DRAFT_SCOPE_PREFIX
+  ].find((candidate) => scopeKey.startsWith(candidate))
   return prefix ? scopeKey.slice(prefix.length) : null
 }
 

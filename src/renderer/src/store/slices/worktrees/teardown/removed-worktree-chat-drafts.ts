@@ -19,6 +19,7 @@ import {
 import {
   approvalWordsDraftScopeKey,
   questionAnswerDraftScopeKey,
+  replyTargetDraftScopeKey,
   structuredAgentSessionDraftScopeKey,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
@@ -87,6 +88,7 @@ export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
     if (sessionId !== null) {
       deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
       deleteNativeChatComposerDraft(approvalWordsDraftScopeKey(sessionId))
+      deleteNativeChatComposerDraft(replyTargetDraftScopeKey(sessionId))
     }
   }
   for (const tabId of keys.terminalTabIds) {

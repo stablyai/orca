@@ -2,9 +2,22 @@
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  cancelNativeChatReplyTarget,
+  createNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
-  nativeChatReplyTargetFromSentText
+  nativeChatReplyTargetFromSentText,
+  readNativeChatReplyTarget,
+  setNativeChatReplyTarget
 } from './native-chat-reply-target'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import {
+  flushNativeChatComposerDrafts,
+  nativeChatComposerDraftWritesSettled
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { setNativeChatComposerDraftOwnerResolver } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   nativeChatReplyExcerpt,
@@ -83,4 +96,32 @@ describe('reply quotes', () => {
     )
     expect(nativeChatReplyQuoteOf(crlf)?.rest).toBe('first\r\nsecond')
   })
+})
+
+it('keeps an unsent reply, and the group member it is for, across a window reload', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  const reload = async (): Promise<void> => {
+    flushNativeChatComposerDrafts()
+    await nativeChatComposerDraftWritesSettled()
+    resetNativeChatReplyTargetsForTests()
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(storage)
+    await hydrateNativeChatComposerDrafts()
+  }
+  await reload()
+  const reply = createNativeChatReplyTarget({
+    messageId: 'message-1',
+    author: 'agent',
+    text: 'Shall I do it?',
+    botId: 'tom',
+    botName: 'Tom'
+  })
+  setNativeChatReplyTarget('bot-group:room-1', reply)
+  setNativeChatReplyTarget('agent-session:chat-1', reply)
+  await reload()
+  expect(readNativeChatReplyTarget('bot-group:room-1')).toEqual(reply)
+  expect(readNativeChatReplyTarget('bot-group:room-2')).toBeNull()
+  expect(cancelNativeChatReplyTarget('agent-session:chat-1')).toBe(true)
+  await reload()
+  expect(readNativeChatReplyTarget('agent-session:chat-1')).toBeNull()
 })
