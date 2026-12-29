@@ -22,6 +22,8 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '#shared/backend/backend-runtime-contract'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { NOTIFICATION_FACTS, NOTIFICATION_PHONE } from '#shared/backend/backend-notifications'
+import { createNotificationRequests } from '../notifications/backend-notification-requests'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
@@ -165,6 +167,63 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
   afterEach(() => {
     resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('only delivers still-unread owner work after a lost reply and forwards offline retirement', async () => {
+    const pair = createPairedRuntimePorts()
+    const requests = createNotificationRequests(pair.client)
+    const interrupted = Promise.withResolvers<void>()
+    const retired = Promise.withResolvers<string>()
+    const shown: string[] = []
+    const dispatch = (id: string) =>
+      requests.dispatch(
+        { source: 'agent-task-complete', notificationId: id },
+        Promise.resolve({
+          dispatch: () => {
+            shown.push(id)
+            return { delivered: true }
+          }
+        }),
+        (request) => request
+      )
+    let first = true
+    pair.coreIpc.registrar.handle(NOTIFICATION_FACTS, (_event, request) => {
+      if (first) {
+        first = false
+        interrupted.resolve()
+        throw new Error('lost backend')
+      }
+      return {
+        owner: request.notificationId !== 'teammate',
+        workspace: null,
+        bot: false,
+        slack: false
+      }
+    })
+    pair.coreIpc.registrar.on(NOTIFICATION_PHONE, (_event, message) =>
+      retired.resolve(message.args[0])
+    )
+    try {
+      requests.connectionChanged(true)
+      const own = dispatch('own')
+      await interrupted.promise
+      requests.connectionChanged(false)
+      const read = dispatch('read')
+      const teammate = dispatch('teammate')
+      requests.cancel((request) => request.notificationId === 'read')
+      requests.send({ method: 'dismissMobileNotification', args: ['read'] })
+      requests.connectionChanged(true)
+      expect(await Promise.all([own, read, teammate, retired.promise])).toEqual([
+        { delivered: true },
+        { delivered: false, reason: 'already-read' },
+        { delivered: false, reason: 'host-muted' },
+        'read'
+      ])
+      expect(shown).toEqual(['own'])
+    } finally {
+      requests.dispose()
+      pair.dispose()
+    }
   })
 
   it('delivers settings, onboarding, cache, sort-order edits and final save in order while ordinary lane is full', async () => {

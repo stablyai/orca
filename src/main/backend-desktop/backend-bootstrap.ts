@@ -1,3 +1,4 @@
+import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -51,7 +52,9 @@ export function sendBackendBootstrap(
   child: UtilityProcess,
   port: MessagePortMain,
   isCurrent: () => boolean,
-  role?: BackendSupervisorRole
+  role: BackendSupervisorRole,
+  readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
+  onError: (error: unknown) => void
 ): () => void {
   const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
   if (role === 'runtime') {
@@ -59,7 +62,7 @@ export function sendBackendBootstrap(
   }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
-  void Promise.all([
+  const bootstrap = Promise.all([
     readDesktopOwnerIdentity(),
     role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
   ]).then(([desktopOwner, watchHandle]) => {
@@ -86,7 +89,12 @@ export function sendBackendBootstrap(
           ...req,
           desktopOwner: owner,
           ...(role === 'runtime'
-            ? { desktopLaunchId, desktopPid: process.pid, orcaRootTrace: orcaRootTraceAtEntry() }
+            ? {
+                desktopLaunchId,
+                desktopPid: process.pid,
+                orcaRootTrace: orcaRootTraceAtEntry(),
+                windowRestore: readWindowRestore?.()
+              }
             : {}),
           ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
@@ -96,6 +104,14 @@ export function sendBackendBootstrap(
       },
       [port]
     )
+  })
+  void bootstrap.catch((error) => {
+    ownerWatch?.close()
+    ownerWatch = undefined
+    port.close()
+    if (!closed && isCurrent()) {
+      onError(error)
+    }
   })
   return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))
 }

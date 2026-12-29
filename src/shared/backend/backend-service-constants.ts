@@ -1,4 +1,5 @@
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
@@ -95,6 +96,7 @@ export type BackendBootstrap = {
   desktopPid?: number
   agentHookEndpointNamespace?: string
   orcaRootTrace?: OrcaRootTrace
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
   backendRestarted?: boolean
   preferredSystemLanguages?: string[]
