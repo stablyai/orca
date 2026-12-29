@@ -189,10 +189,8 @@ export function readActivityInboxAttention(state: AppState): boolean {
     )
   )
   return (
-    readRequests().some(
-      (request) =>
-        isLiveAccessRequest(request) && !hiddenBot({ hostId: request.hostId, id: request.botId })
-    ) || botNewsAttention(news, hidden, bots, loudBotKeys).lit
+    readRequests().some((request) => isLiveAccessRequest(request)) ||
+    botNewsAttention(news, hidden, bots, loudBotKeys).lit
   )
 }
 
@@ -224,10 +222,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const unreadMarkBotKeys = useAppStoreKey('botItemActivityMarks', (botItemActivityMarks) =>
     selectMarkedUnread(botItemActivityMarks, countedBotKeys)
   )
-  // A request is a to-do: it lights the dot until it is decided or expires.
-  const access = useLiveAccessRequests().some(
-    (request) => !hiddenBot({ hostId: request.hostId, id: request.botId })
-  )
+  // A request is a to-do: it lights the dot until it is decided or expires, whatever is hidden.
+  const access = useLiveAccessRequests().length > 0
   const loud = useSyncExternalStore(subscribeLoudBotKeys, readLoudBotKeys)
   const news = useMemo(
     () =>

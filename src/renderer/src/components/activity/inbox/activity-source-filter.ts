@@ -59,18 +59,23 @@ export function activityChipKey(path: readonly string[], level: ActivitySourceLe
   )
 }
 
+/** An agent blocked on you or a bot's access request: hiding its source never hides it. */
+export const isActivityOwnerRequest = (entry: ActivityInboxEntry): boolean =>
+  entry.kind === 'access' || (entry.kind === 'agent' && entry.todo === true)
+
 export function filterActivityBySource<T>(
   rows: readonly T[],
   pathOf: (row: T) => readonly string[] | null,
   hidden: ReadonlySet<string>,
   level: ActivitySourceLevel,
-  selected: string | null = null
+  selected: string | null,
+  isOwnerRequest: (row: T) => boolean
 ): T[] {
   return rows.filter((row) => {
     const path = pathOf(row)
     return (
       !path ||
-      (!path.some((key) => hidden.has(key)) &&
+      ((isOwnerRequest(row) || !path.some((key) => hidden.has(key))) &&
         (!selected || activityChipKey(path, level) === selected))
     )
   })

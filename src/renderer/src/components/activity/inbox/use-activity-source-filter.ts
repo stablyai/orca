@@ -17,7 +17,11 @@ import {
   type ActivitySourceOrigin
 } from './activity-source-keys'
 import { ACTIVITY_SOURCE_LABEL_FIELDS, activitySourceLabel } from './activity-source-label'
-import { activityEntryOrigin, filterActivityBySource } from './activity-source-filter'
+import {
+  activityEntryOrigin,
+  filterActivityBySource,
+  isActivityOwnerRequest
+} from './activity-source-filter'
 import { namedActivityRow } from './activity-source-rows'
 import { activitySourceChips, type ActivitySourceNaming } from './activity-source-tree'
 
@@ -70,7 +74,11 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
   }
 
   const apply = useCallback(
-    <T>(list: readonly T[], originOf: (row: T) => ActivitySourceOrigin | null): T[] =>
+    <T>(
+      list: readonly T[],
+      originOf: (row: T) => ActivitySourceOrigin | null,
+      isOwnerRequest: (row: T) => boolean = () => false
+    ): T[] =>
       filterActivityBySource(
         list,
         (row) => {
@@ -79,7 +87,8 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
         },
         hidden,
         level,
-        selected
+        selected,
+        isOwnerRequest
       ),
     [read, bots, hidden, level, selected]
   )
@@ -95,7 +104,10 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
     appStoreActions.setActivityInboxHiddenSources([])
   }, [])
 
-  const shown = useMemo(() => apply(rows, activityEntryOrigin), [apply, rows])
+  const shown = useMemo(
+    () => apply(rows, activityEntryOrigin, isActivityOwnerRequest),
+    [apply, rows]
+  )
 
   return {
     rows: listed,
@@ -112,8 +124,7 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
     setSelected,
     setShown,
     showAll,
-    apply,
-    narrowed: shown.length < rows.length
+    apply
   }
 }
 

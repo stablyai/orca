@@ -90,7 +90,7 @@ function paneAttention(
   entry: AgentStatusEntry,
   mutedAt: number,
   now: number
-): ActivityInboxKind | 'failed' | null {
+): ActivityInboxKind | 'todo' | 'failed' | null {
   const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
   const mark = agentVerdictDisplayMark(entry)
   const live = freshActivityLiveAgentState(entry, now)
@@ -100,7 +100,7 @@ function paneAttention(
   }
   if (live === 'waiting' || live === 'blocked') {
     // An agent blocked on you is a to-do: it lights the dot until it is answered, read or not.
-    return 'ask'
+    return 'todo'
   }
   // A cancelled or replaced turn shows as Interrupted, which the list never lists.
   if (entry.state === 'done' && mark === 'interrupted') {
@@ -148,11 +148,9 @@ export function hasActivityInboxAgentAttention(
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
-    const worktreeId = paneKey ? projection.rowWorktree(paneKey) : null
     if (
       paneKey &&
-      worktreeId &&
-      !isHiddenRow?.(worktreeId, paneKey) &&
+      projection.rowWorktree(paneKey) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
     ) {
@@ -171,6 +169,9 @@ export function hasActivityInboxAgentAttention(
     )
     const kind = paneAttention(entry, mutedAt, now)
     // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
+    if (kind === 'todo') {
+      return true
+    }
     if (
       (kind === 'ask' ||
         ((kind === 'failed' || (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&

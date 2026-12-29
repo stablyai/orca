@@ -3,7 +3,7 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { AgentEntry } from './activity-inbox-agent-entries'
 import type { ItemEntry } from './activity-inbox-bot-item-reads'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import { activityEntryOrigin } from './activity-source-filter'
+import { activityEntryOrigin, isActivityOwnerRequest } from './activity-source-filter'
 import {
   activitySessionId,
   worktreeSourceOrigin,
@@ -14,10 +14,14 @@ export function useActivityMarkReadRows(
   agentEntries: readonly AgentEntry[],
   hiddenUnread: readonly AgentPaneThread[],
   entries: readonly ActivityInboxEntry[],
-  applySources: <T>(rows: readonly T[], originOf: (row: T) => ActivitySourceOrigin | null) => T[]
+  applySources: <T>(
+    rows: readonly T[],
+    originOf: (row: T) => ActivitySourceOrigin | null,
+    isOwnerRequest?: (row: T) => boolean
+  ) => T[]
 ) {
   const listedAgentEntries = useMemo(
-    () => applySources(agentEntries, activityEntryOrigin),
+    () => applySources(agentEntries, activityEntryOrigin, isActivityOwnerRequest),
     [applySources, agentEntries]
   )
   const agentThreads = useMemo(
