@@ -37,7 +37,12 @@ import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
-type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'mailSteerInterrupts' | 'sendAll'
+type OptionalQueueControls =
+  | 'reorder'
+  | 'editNewest'
+  | 'steerInterrupts'
+  | 'mailSteerInterrupts'
+  | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
   OptionalQueueControls | 'held' | 'pause'
@@ -217,6 +222,32 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const headSteers =
     head !== null && editingMessageId !== head.messageId && !inFlight.has(head.messageId)
 
+  const { begin: edit, capable: editCapable, editor } = editing
+  const editAcquiring = editor?.acquiring
+  /** Up in an empty composer edits the person's newest editable card; false leaves the key to prompt history. */
+  const editNewest = useCallback((): boolean => {
+    if (editAcquiring !== undefined) {
+      // A repeated Up lands here until the editor can take focus.
+      return editAcquiring
+    }
+    const newest = editCapable
+      ? reordered.cards.findLast((card) => !card.notEditable && !card.from)
+      : undefined
+    if (!newest) {
+      return false
+    }
+    // One still settling takes the key without opening an older message in its place.
+    const busy = readInFlight()
+    if (
+      newest.hold !== 'sending' &&
+      !busy.has(newest.messageId) &&
+      busy.get(QUEUE_KEY) !== 'sendAll'
+    ) {
+      void edit(newest.messageId)
+    }
+    return true
+  }, [edit, editAcquiring, editCapable, readInFlight, reordered.cards])
+
   const resume = useCallback(
     (): Promise<boolean> =>
       run([QUEUE_KEY], 'resume', async () => {
@@ -309,9 +340,10 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     pending,
     steer,
     remove,
-    edit: editing.begin,
-    editCapable: editing.capable,
-    editor: editing.editor,
+    edit,
+    editNewest,
+    editCapable,
+    editor,
     steerHead: headSteers ? steerHead : undefined,
     isWorking,
     steerInterrupts,

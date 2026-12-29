@@ -23206,13 +23206,11 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "onDemand": "필요 시 로드, 사용량에서 제외",
         "categories": {
           "systemPrompt": "시스템 프롬프트",
           "systemTools": "시스템 도구",
-          "deferredSystemTools": "시스템 도구(필요 시 로드)",
           "mcpTools": "MCP 도구",
-          "deferredMcpTools": "MCP 도구(필요 시 로드)",
           "mcpInstructions": "MCP 지침",
           "customAgents": "사용자 지정 에이전트",
           "memoryFiles": "메모리 파일",
@@ -30587,7 +30585,6 @@
     "contactGroup": "봇 그룹",
     "contactBot": "봇",
     "reasoning": "추론",
-    "openInTerminal": "터미널에서 열기",
     "commandNotRunnable": "명령을 실행할 수 없음",
     "otherAgents": "기타 에이전트",
     "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
@@ -37271,6 +37268,7 @@
     "taskPlaceholderFiles": "작업 설명, 파일은 @",
     "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
     "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
+    "moreProjects": "+{{count}}개 더",
     "projectOrFolder": "프로젝트 또는 폴더",
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",
@@ -37314,6 +37312,8 @@
     "noMatchesHelp": "더 적은 단어로 시도하거나 링크를 붙여넣으세요.",
     "showClosedIssues": "닫힌 이슈 표시",
     "showClosedPullRequests": "병합됨 및 닫힘 표시",
-    "noTypedSources": "아직 이슈나 PR 없음"
+    "noTypedSources": "아직 이슈나 PR 없음",
+    "alwaysStartNew": "항상 새 워크스페이스에서 시작할까요?",
+    "alwaysStartLast": "항상 마지막 워크스페이스에서 시작할까요?"
   }
 }
