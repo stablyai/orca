@@ -1826,6 +1826,7 @@
     "chat.continue.new",
     "chat.continue.newInfo",
     "chat.continue.openFailed",
+    "chat.continue.otherWindow",
     "chat.continue.pending",
     "chat.continue.permission",
     "chat.continue.title",

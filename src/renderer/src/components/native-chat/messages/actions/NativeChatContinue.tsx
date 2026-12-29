@@ -85,9 +85,17 @@ export function NativeChatContinue({
         opened?.kind === 'opened' &&
         opened.target.worktreeId === workspaceId &&
         opened.tab.sessionId === sessionId &&
-        !opened.tab.inOwnerWindow &&
         sessionId !== source.sessionId
       ) {
+        if (opened.tab.inOwnerWindow) {
+          toast.info(
+            t(
+              'chat.continue.otherWindow',
+              'Orca asked another window to open the copy. The original tab stayed open because Orca could not confirm the copy opened.'
+            )
+          )
+          return
+        }
         const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
           workspaceId: source.worktreeId,
           sessionId: source.sessionId,

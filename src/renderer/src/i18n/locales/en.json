@@ -37470,6 +37470,7 @@
       "afterCreate": "The worktree was created. Check Session History before trying again with Existing workspace.",
       "wait": "Wait for the chat to finish, then try again.",
       "openFailed": "The copy was created. Open it from Session History in the destination workspace.",
+      "otherWindow": "Orca asked another window to open the copy. The original tab stayed open because Orca could not confirm the copy opened.",
       "kept": "The original tab changed or is pinned, so it was left open.",
       "title": "Continue in…",
       "description": "Copy this conversation to another local workspace. The new chat starts in Ask mode and receives the saved context when you send your next message.",

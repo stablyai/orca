@@ -17,6 +17,7 @@ import { isBranchNameValid } from '#shared/git/branch-switch-target'
 export type ContinueWorkspace = {
   id: string
   instanceId?: string
+  wslDistro?: string
   path: string
   branch: string
   label: string

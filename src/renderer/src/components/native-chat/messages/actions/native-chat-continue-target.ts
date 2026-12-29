@@ -1,3 +1,8 @@
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { getCachedLocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
+import { wslGitDistroOfRuntime } from '#shared/execution-host/project-execution-runtime'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
@@ -6,7 +11,10 @@ import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refre
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
-import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceToWorktree,
+  projectGroupIdFromRepoId
+} from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { isBranchNameValid } from '#shared/git/branch-switch-target'
 import { slugifyForWorkspaceName } from '#shared/workspace/naming/workspace-name'
@@ -29,6 +37,24 @@ export function readContinueCatalog(sourceId: string): ContinueCatalog {
   ]
   const choices = new Map<string, ContinueWorkspace>()
   const repos = new Map(state.repos.filter(isRepoOnCatalogHost).map((repo) => [repo.id, repo]))
+  const platform = getRendererAppPlatform()
+  const distros = new Map<string, string | undefined>()
+  if (platform === 'win32') {
+    const context = getCachedLocalProjectRuntimeWslContext()
+    for (const repo of repos.values()) {
+      const runtime = getLocalRepoProjectExecutionRuntimeContext(state, repo.id, platform, context)
+      if (runtime?.status === 'repair-required') {
+        repos.delete(repo.id)
+        continue
+      }
+      const configured = wslGitDistroOfRuntime(runtime)
+      const unc = configured && parseWslUncPath(repo.path)?.distro
+      distros.set(
+        repo.id,
+        unc && unc.toLowerCase() !== configured?.toLowerCase() ? unc : configured
+      )
+    }
+  }
   for (const row of rows) {
     if (
       row.isArchived ||
@@ -48,6 +74,11 @@ export function readContinueCatalog(sourceId: string): ContinueCatalog {
       continue
     }
     const repo = repos.get(row.repoId)
+    const folder = projectGroupIdFromRepoId(row.repoId) !== null
+    if (!repo && !folder) {
+      continue
+    }
+    const wslDistro = folder ? parseWslUncPath(row.path)?.distro : distros.get(row.repoId)
     const branch = row.branch?.replace(/^refs\/heads\//, '') ?? ''
     const label = [repo?.displayName, row.displayName, branch]
       .filter((part, index, all) => part && all.indexOf(part) === index)
@@ -56,6 +87,7 @@ export function readContinueCatalog(sourceId: string): ContinueCatalog {
       id: row.id,
       repoId: row.repoId,
       instanceId: row.instanceId,
+      wslDistro,
       path: row.path,
       branch,
       label: label || row.path
@@ -72,17 +104,20 @@ export function readContinueCatalog(sourceId: string): ContinueCatalog {
     repo.kind !== 'folder' &&
     isBranchNameValid(source.branch) &&
     !rows.some((row) => row.id === sourceId && row.taskFolderRoot)
-  const destinations = [...choices.values()].sort(
-    (a, b) =>
-      Number(a.repoId !== source.repoId) - Number(b.repoId !== source.repoId) ||
-      a.label.localeCompare(b.label)
-  )
+  const destinations = [...choices.values()]
+    .filter((row) => row.wslDistro === source.wslDistro)
+    .sort(
+      (a, b) =>
+        Number(a.repoId !== source.repoId) - Number(b.repoId !== source.repoId) ||
+        a.label.localeCompare(b.label)
+    )
   return { source, destinations, canCreate }
 }
 
 function sameWorkspace(a: ContinueWorkspace, b: ContinueWorkspace) {
   return (
     a.id === b.id &&
+    a.wslDistro === b.wslDistro &&
     a.instanceId === b.instanceId &&
     a.repoId === b.repoId &&
     a.path === b.path &&
@@ -130,22 +165,26 @@ export async function resolveContinueDestination(
       branchIntent: choice.kind === 'branch' ? 'open-existing-v2' : 'create-exact'
     }
   })
-  const after = readContinueCatalog(source.id)
-  const result = after.destinations.find((row) => row.id === created.worktree.id)
-  if (
-    resolveCreatedWorkspaceOtherOwner(created, 'local', { repoId: source.repoId }) ||
-    !sameWorkspace(after.source, source) ||
-    !result ||
-    result.repoId !== source.repoId ||
-    result.branch !== branch ||
-    result.instanceId !== created.worktree.instanceId
-  ) {
-    throw new Error(
-      translate(
-        'chat.continue.created',
-        'The worktree was created. Open it from the sidebar and verify its branch before continuing.'
-      )
-    )
+  try {
+    const after = readContinueCatalog(source.id)
+    const result = after.destinations.find((row) => row.id === created.worktree.id)
+    if (
+      !resolveCreatedWorkspaceOtherOwner(created, 'local', { repoId: source.repoId }) &&
+      sameWorkspace(after.source, source) &&
+      result &&
+      result.repoId === source.repoId &&
+      result.branch === branch &&
+      result.instanceId === created.worktree.instanceId
+    ) {
+      return result.id
+    }
+  } catch {
+    // The source can disappear while the worktree is being created.
   }
-  return result.id
+  throw new Error(
+    translate(
+      'chat.continue.created',
+      'The worktree was created. Open it from the sidebar and verify its branch before continuing.'
+    )
+  )
 }
