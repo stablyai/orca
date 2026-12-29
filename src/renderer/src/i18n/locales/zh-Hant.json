@@ -37086,7 +37086,28 @@
     "running": "執行中",
     "fewer": "顯示較少",
     "showMore": "顯示更多",
-    "moreInHistory": "工作階段歷史記錄中還有 {{count}} 則"
+    "moreInHistory": "工作階段歷史記錄中還有 {{count}} 則",
+    "snooze": {
+      "until": "延後到",
+      "time": "時間",
+      "pickLater": "請選擇比現在晚的時間",
+      "untilTime": "延後到 {{time}}",
+      "action": "延後討論串",
+      "menu": "延後",
+      "pick": "選擇時間…",
+      "forHours_other": "{{count}} 小時",
+      "tomorrow": "明天",
+      "nextWeek": "下週",
+      "now": "現在",
+      "inMinutes": "{{minutes}} 分鐘後",
+      "inHours": "{{hours}} 小時後",
+      "inDays": "{{days}} 天後",
+      "wake": "取消延後",
+      "woke": "延後已結束",
+      "section": "已延後",
+      "wokeFrom": "延後已結束",
+      "quarterHour": "15 分鐘"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
