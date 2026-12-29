@@ -599,7 +599,7 @@ async function seam(spec) {
     const T = await make(o, 's')
     const stop = join(o.x, 'seam.stop'),
       last = join(o.x, 'seam.last')
-    if (how.startsWith('chat')) {
+    if (/^(chat|cold)/.test(how)) {
       // A chat keeps the terminal service from being handed over, so the pairing stays crossed.
       await o.rpc(
         'agent.launch',
@@ -614,6 +614,14 @@ async function seam(spec) {
       await sleep(5000)
     }
     if (how !== 'swap') {
+      if (how.startsWith('cold')) {
+        for (const k of ['a', 'b', 'p']) {
+          const X = await make(o, k)
+          if (k === 'p') {
+            await send(o, X, cmd(node, gen, 'paced', o.x))
+          }
+        }
+      }
       const F = await make(o, 'f')
       await send(o, F, cmd(node, gen, 'flood', o.x))
       await pick(o, T.tabId)
@@ -625,11 +633,16 @@ async function seam(spec) {
       const base = i * 1e6
       fs.rmSync(stop, { force: true })
       fs.rmSync(last, { force: true })
-      await send(o, T, cmd(node, gen, 'seam', o.x, base, how === 'chat50' ? '50' : '10'))
+      await send(o, T, cmd(node, gen, 'seam', o.x, base, how.endsWith('50') ? '50' : '10'))
       await sleep(2500)
       const q = await o.quit()
       if (!i || how === 'swap') {
         L.install(i % 2 ? V[d] : V[a])
+      }
+      if (how.startsWith('cold')) {
+        // As after an update: the same version is written anew too, and nothing of it is in memory.
+        L.sh('sudo', ['rsync', '-a', '--delete', '--ignore-times', `/pkg/${V[a]}/`, '/opt/Orca/'])
+        L.sh('sudo', ['sh', '-c', 'sync; echo 3 > /proc/sys/vm/drop_caches'])
       }
       const atOpen = count(join(o.x, 'seam.at'))
       await o.open()

@@ -1,7 +1,9 @@
 {
-  "note": "as before, in blocks of 50 lines as in the trial that repeated one",
+  "note": "reattaching after an equally cold start in all pairings, with the terminals of the counted rounds",
   "jobs": [
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:90:chat50" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:90:chat50" }
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:60:cold50" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:60:cold50" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:60:cold50" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:new:60:cold50" }
   ]
 }

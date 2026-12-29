@@ -33,3 +33,8 @@ Under load the service was still handed over (52439915111), so its crossed pairi
 The Fisher rule above is applied to this run, 60 times for each pairing.
 The trial's repeat was one block of 50 lines, written every 50 ms; the runs above write 10 lines every 10 ms. Service old and new
 with app 1.4.326 are therefore also run 90 times each with blocks of 50, under the same Fisher rule.
+
+Counted rounds on Linux: one block of 50 repeated in 1 of 5 control, 4 of 5 upgrade and 3 of 5 reverse sessions. By the rule above
+this is "same as today" (the size is the same), but the rate is not settled: control puts identical files in place, so its app starts
+warm and the others cold. All four pairings are run 60 times with every start equally cold and the terminals of the counted rounds.
+The same Fisher rule decides: each pairing with a NEW part against old/old, p < 0.05 means worse than today.
