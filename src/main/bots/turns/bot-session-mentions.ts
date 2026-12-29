@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { SendBotItemRefs } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import {
   botMentionContext,
@@ -89,7 +90,7 @@ export function createBotSessionMentions(deps: {
       }
       return read
     }
-    return botMentionContext([
+    const mentions = botMentionContext([
       ...(await Promise.all(
         named.map(async ({ bot, chatId }) => {
           const [soul, chat] = await Promise.all([
@@ -115,5 +116,17 @@ export function createBotSessionMentions(deps: {
         }
       }))
     ])
+    if (!message.botItemRefs) {
+      return mentions
+    }
+    const refs = SendBotItemRefs.parse(message.botItemRefs)
+    const lookups = refs.map(({ number, uid }) => `Item #${number}: \`orca bot item show ${uid}\``)
+    return [
+      mentions,
+      'Read the referenced items and Activity by ID, even if closed. Reply in this chat. Do not change the items or send item mail.',
+      ...lookups
+    ]
+      .filter(Boolean)
+      .join('\n')
   }
 }

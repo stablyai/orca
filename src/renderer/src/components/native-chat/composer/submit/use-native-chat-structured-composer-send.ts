@@ -19,7 +19,12 @@ import {
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
-import { itemReferences, type useBotItemReferenceCheck } from '../../bot-items/bot-item-reference'
+import {
+  botItemSendFields,
+  itemReferences,
+  type useBotItemReferenceCheck
+} from '../../bot-items/bot-item-reference'
+import type { AgentJournalBotMessageFields } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -140,18 +145,21 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       const items = itemReferences(submitted.document)
-      let itemContext = ''
+      let botItemRefs: AgentJournalBotMessageFields['botItemRefs']
       if (items.length) {
-        const context = await checkItems?.(
+        const checked = await checkItems?.(
           items,
-          hostCommand || submittedText !== submitted.text || classifySend(text) === 'command',
+          hostCommand ||
+            interactionPrefix !== null ||
+            submittedText !== submitted.text ||
+            classifySend(text) === 'command',
           structuredTransport,
           () => readNativeChatComposerDraft(draftScopeKey) === submitted
         )
-        if (!context) {
+        if (!checked) {
           return false
         }
-        itemContext = context
+        botItemRefs = checked
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
       if (hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)) {
@@ -190,7 +198,7 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       const { reply } = quoted
-      text = quoted.text + itemContext
+      text = quoted.text
       const submission = captureNativeChatComposerSubmission(draftScopeKey)
       let consumed = false
       let replyTakenAt: number | undefined
@@ -288,6 +296,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...botItemSendFields(botItemRefs, draftScopeKey, submitted, returnReply),
           ...(structuredTransport.sessionPending ? { onLaunchAbandoned: returnDraft } : {}),
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),

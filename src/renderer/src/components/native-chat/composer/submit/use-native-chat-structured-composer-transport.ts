@@ -179,6 +179,7 @@ export function useNativeChatStructuredComposerTransport(args: {
         const requiresSession =
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
+          request[0]?.botItems !== undefined ||
           Boolean(request[0]?.skills?.length)
         let abandoned = false
         const admission = sendThroughLaunch(text, requiresSession, () => {

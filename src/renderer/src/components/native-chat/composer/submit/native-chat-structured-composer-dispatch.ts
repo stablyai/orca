@@ -93,7 +93,12 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
+    | 'alternate'
+    | 'prepareAttachments'
+    | 'onSettled'
+    | 'replyCustody'
+    | 'targetSelection'
+    | 'botItems'
   > & { interactionModeCommand?: string; onLaunchAbandoned?: () => void } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
@@ -148,7 +153,10 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const requiresSession =
-    attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
+    attachments.length > 0 ||
+    sendIntent.prepareAttachments !== undefined ||
+    skills.length > 0 ||
+    sendIntent.botItems !== undefined
   const accepted = await admission
   return {
     accepted: accepted !== false,

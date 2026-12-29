@@ -1,5 +1,6 @@
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
+  AgentJournalMessageItem,
   AgentJournalSkillRef,
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -56,6 +57,10 @@ export type StructuredAgentSessionSendInput = {
   usageLimitContinuationOfTurnItemId?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
+  botItems?: {
+    refs: NonNullable<AgentJournalMessageItem['botItemRefs']>
+    restore: () => boolean
+  }
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
   onCreated?: (clientMessageId: string) => void
@@ -73,6 +78,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'callerKeepsText'
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
+  | 'botItems'
   | 'onCreated'
   | 'prepareAttachments'
   | 'replyCustody'
@@ -127,7 +133,13 @@ export function takeStructuredAgentSessionSendSlot(
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
+    body: structuredAgentSessionSendBody(
+      input.text,
+      attachments,
+      input.skills,
+      input.botItems?.refs
+    ),
+    ...(input.botItems && { restoreItemDraft: input.botItems.restore }),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),
@@ -169,7 +181,12 @@ export function prepareStructuredAgentSessionSendSlot(
     return false
   }
   updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-    body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
+    body: structuredAgentSessionSendBody(
+      input.text,
+      input.attachments ?? [],
+      input.skills,
+      current.body.botItemRefs
+    ),
     previewUris: (input.attachments ?? []).map((image) => image.previewUri)
   })
   return true

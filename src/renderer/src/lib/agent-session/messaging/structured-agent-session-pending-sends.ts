@@ -14,6 +14,8 @@ export type StructuredAgentSessionPendingSend = {
   clientMessageId: string
   sessionId: string
   body: ReturnType<typeof structuredAgentSessionSendBody>
+  /** A refused send needs its original pills. The visible text alone can't identify them. */
+  restoreItemDraft?: () => boolean
   previewUris: readonly string[]
   queuedAt: number
   /** Staged uploads join the dispatch queue only after their files are ready. */

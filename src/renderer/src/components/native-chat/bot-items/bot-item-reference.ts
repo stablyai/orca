@@ -2,9 +2,17 @@ import { createContext, useCallback, useContext } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
+import type { AgentJournalBotMessageFields } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import { AGENT_SESSION_SEND_BOT_ITEM_REFS } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { SendBotItemRefs } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { showBotItem } from '@/components/bots/items/list/use-bot-items'
 import { translate } from '@/i18n/i18n'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import {
+  appendToNativeChatComposerDraft,
+  type readNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 
@@ -26,38 +34,66 @@ export function itemReferences(doc: JSONContent | undefined): JSONContent[] {
   return doc?.type === ITEM_NODE ? [doc] : (doc?.content?.flatMap(itemReferences) ?? [])
 }
 
-/** Check the bot owner's access again on send. Never put a title or Activity text in the prompt. */
-async function itemReferenceContext(bot: Bot | null, nodes: JSONContent[]): Promise<string | null> {
-  if (!bot || bot.shareViewer) {
+/** Only a host that can deliver the exact references may accept the question. */
+async function checkedItemRefs(bot: Bot | null, nodes: JSONContent[]) {
+  if (
+    !bot ||
+    bot.shareViewer ||
+    !(await structuredAgentSessionHostSupports(botTarget(bot), AGENT_SESSION_SEND_BOT_ITEM_REFS))
+  ) {
     return null
   }
-  const lookups = new Map<string, string>()
-  for (const { attrs } of nodes) {
-    if (
-      !attrs ||
-      attrs.owner !== botRefKey(bot) ||
-      !Number.isSafeInteger(attrs.number) ||
-      attrs.number < 1 ||
-      lookups.has(attrs.uid) ||
-      typeof attrs.uid !== 'string' ||
-      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(attrs.uid)
-    ) {
+  const refs = SendBotItemRefs.parse(
+    nodes.map(({ attrs }) => ({ number: attrs?.number, uid: attrs?.uid }))
+  )
+  const seen = new Set<string>()
+  for (const [index, { number, uid }] of refs.entries()) {
+    const attrs = nodes[index]?.attrs
+    if (attrs?.owner !== botRefKey(bot) || seen.has(uid)) {
       return null
     }
-    const { item } = await showBotItem(bot, attrs.uid, { after: attrs.after })
+    const { item } = await showBotItem(bot, uid, { after: attrs.after })
     if (
-      item.uid !== attrs.uid ||
+      item.uid !== uid ||
       item.owner.botId !== bot.id ||
-      item.number !== attrs.number ||
+      item.number !== number ||
       item.title !== attrs.title ||
       item.people?.length ||
       attrs.token !== itemReference(bot, item).token
     ) {
       return null
     }
-    lookups.set(item.uid, `#${item.number}: \`orca bot item show ${item.uid}\``)
+    seen.add(uid)
   }
-  return `\n\n[Referenced items and activity (read only, reply in this chat)\n${[...lookups.values()].join('\n')}]`
+  return refs
+}
+
+export function botItemSendFields(
+  refs: AgentJournalBotMessageFields['botItemRefs'],
+  scope: string,
+  submitted: ReturnType<typeof readNativeChatComposerDraft>,
+  returnReply: () => void
+) {
+  if (!refs) {
+    return {}
+  }
+  return {
+    botItems: {
+      refs,
+      restore() {
+        returnReply()
+        return appendToNativeChatComposerDraft(scope, submitted, submitted.owner, undefined, true)
+      }
+    }
+  }
+}
+
+export function reportItemCommand(
+  transport: Pick<NativeChatStructuredComposerTransport, 'onError'>
+) {
+  transport.onError(
+    translate('bots.items.referenceCommand', 'Remove item references before using a command.')
+  )
 }
 
 export function useBotItemReferenceCheck() {
@@ -74,9 +110,7 @@ export function useBotItemReferenceCheck() {
       sameDraft: () => boolean
     ) => {
       if (command) {
-        transport.onError(
-          translate('bots.items.referenceCommand', 'Remove item references before using a command.')
-        )
+        reportItemCommand(transport)
         return null
       }
       if (busy()) {
@@ -84,7 +118,7 @@ export function useBotItemReferenceCheck() {
       }
       const isCurrent = transport.capturePresentation()
       setChecking(true)
-      const context = await itemReferenceContext(bot, items)
+      const context = await checkedItemRefs(bot, items)
         .catch(() => null)
         .finally(() => setChecking(false))
       if (!isCurrent() || !sameDraft()) {

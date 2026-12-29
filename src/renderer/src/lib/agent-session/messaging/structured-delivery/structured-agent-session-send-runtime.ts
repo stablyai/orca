@@ -159,6 +159,9 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
+    if (entry.restoreItemDraft) {
+      return entry.restoreItemDraft()
+    }
     return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,

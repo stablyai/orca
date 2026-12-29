@@ -65,6 +65,8 @@ export function queuedMessageEditableText(body: AgentJournalMessageItem): string
   // Orca's sends, an automation's run included, are not the person's words.
   if (
     body.command ||
+    // Plain-text edits cannot keep the identity of an item when its label is edited away.
+    body.botItemRefs?.length ||
     ORCA_SENDS.has(body.origin) ||
     body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
   ) {
