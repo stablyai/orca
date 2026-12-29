@@ -28572,7 +28572,6 @@
     "pathInstructions": "Ordner aus dem Repository auswählen oder einen beliebigen Pfad relativ zum Repository eingeben.",
     "retryLoad": "Vorlagen erneut laden",
     "fullCheckout": "Vollständiger Checkout",
-    "checkoutPreset": "Checkout-Vorlage",
     "search": "Vorlage suchen…",
     "noMatches": "Keine passenden Vorlagen.",
     "allFiles": "Alle Repository-Dateien",
@@ -29090,6 +29089,7 @@
       "createdBranchSkipped": "Die Einrichtung wurde nicht ausgeführt: Der Branch dieses Arbeitsbereichs enthält andere orca.yaml-Einrichtungsbefehle als die von dir genehmigten.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit deiner Prüfung erneut geändert.",
+      "checkFailed": "Die Einrichtung wurde nicht ausgeführt: Orca konnte die Einrichtung für {{repo}} nicht prüfen.",
       "hostUnsupported": "Genehmigt. Aktualisiere Orca auf dem Host des Arbeitsbereichs, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "reviewAction": "Einrichtung prüfen",
       "branchDiffersTitle": "Der Branch dieses Arbeitsbereichs hat andere Einrichtungsbefehle",
@@ -29927,6 +29927,9 @@
       "processRunning": "Das Programm (zum Beispiel einen Entwicklungsserver oder Editor) stoppen und dann erneut prüfen.",
       "agentNotResumable": "Den Agenten in seinem Terminal beenden und dann erneut prüfen.",
       "unverifiable": "Einen Moment warten und dann erneut prüfen. Es wird nichts gestoppt, um das Verschieben zu ermöglichen.",
+      "closeTerminal": "Schließe dieses Terminal und prüfe dann erneut.",
+      "closeTerminals": "Schließe diese Terminals und prüfe dann erneut.",
+      "endTerminalsNoTab": "Öffne die Ressourcenverwaltung in der Statusleiste, beende die Terminals dieser Projekte, die keinen Tab haben, und prüfe dann erneut.",
       "wait": "Den Abschluss abwarten und dann erneut prüfen.",
       "scrollbackTooLarge": "Die Ausgabe in diesen Terminals leeren und dann erneut prüfen."
     },
@@ -37445,6 +37448,9 @@
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
-    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
+    "menuItem": "In Arbeitsbereich verschieben…",
+    "title": "Tab in Arbeitsbereich verschieben",
+    "description": "Wähle einen Arbeitsbereich auf demselben Host."
   }
 }

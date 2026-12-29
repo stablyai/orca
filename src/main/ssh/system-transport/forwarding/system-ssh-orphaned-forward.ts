@@ -55,10 +55,11 @@ function executableName(command: string): string {
   return splitExecutable(command).name
 }
 
-// Orca's own options that older builds omitted: LogLevel=INFO (pre #24863), `-S none`, forward keepalives, and no FIDO keys on managed tunnels.
+// Older Orca builds omitted some of these leading options.
 const LATER_ADDED_FORWARD_ARG_PAIRS: readonly (readonly [string, string])[] = [
   ['-o', 'SecurityKeyProvider=none'],
   ['-o', 'LogLevel=INFO'],
+  ['-o', 'RemoteCommand=none'],
   ['-S', 'none'],
   ['-o', 'ServerAliveInterval=15'],
   ['-o', 'ServerAliveCountMax=3']
