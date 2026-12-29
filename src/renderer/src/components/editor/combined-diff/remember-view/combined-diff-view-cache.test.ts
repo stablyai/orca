@@ -77,6 +77,33 @@ it('keeps the only unsaved text when a newer clean snapshot covers the same diff
   releaseCombinedDiffView(inherited)
 })
 
+it('reads the files of a reopened tab again, which nobody watched while it was closed', () => {
+  const scope = (scopeId: string): CombinedDiffViewSuccession => ({
+    scopeId,
+    contentKey: 'unstaged',
+    isScopeOpen: () => false
+  })
+  const closed = claimCombinedDiffView('closed', 'worktree', scope('closed'))
+  rememberCombinedDiffView(closed, {
+    scrollTop: 40,
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sections: [loadedSection('changed.ts')],
+      sectionHeights: {},
+      loadedIndices: [0]
+    }
+  })
+  releaseCombinedDiffView(closed)
+
+  const reopened = claimCombinedDiffView('next', 'worktree', scope('next'))
+  expect(readCombinedDiffViewMemory('next')).toMatchObject({
+    scrollTop: 40,
+    view: { sections: [{ path: 'changed.ts' }], loadedIndices: [] }
+  })
+  releaseCombinedDiffView(reopened)
+})
+
 it('retains a claimed draft missing from the other split preview when rebuilding the view', () => {
   const draft = loadedSection('older.ts', {
     key: 'unstaged:older.ts',

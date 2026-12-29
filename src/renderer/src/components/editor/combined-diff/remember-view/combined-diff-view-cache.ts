@@ -127,7 +127,9 @@ export function claimCombinedDiffView(
       'claim'
     )
     if (source) {
-      writeViewMemory(viewKey, { ...source, succession: tag })
+      // Nobody reported file changes for a closed tab, so its shown text is read again.
+      const view = source.view && { ...source.view, loadedIndices: [] }
+      writeViewMemory(viewKey, { ...source, view, succession: tag })
     }
   }
   return lease
