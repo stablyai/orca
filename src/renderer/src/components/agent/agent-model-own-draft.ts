@@ -1,5 +1,6 @@
 import {
   agentPickerDraft,
+  agentPickerEffectiveChoices,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
   type AgentPickerEntry,
@@ -10,6 +11,11 @@ import { launchAgentPickerDraft } from '#shared/agent-launch/picker/agent-launch
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
+import {
+  joinEffort,
+  splitEffort,
+  ULTRACODE_DEFAULT_EFFORT
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { offeredSurface } from './AgentLaunchOpenIn'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 
@@ -96,6 +102,16 @@ export function ownDraft(
   const draft = surface ? switchSurface(entry, held, surface) : held
   if (!patch) {
     return draft
+  }
+  if (patch.options?.effort === ULTRACODE_DEFAULT_EFFORT) {
+    // A row naming only Ultracode turns it on at the level its model has, as the card's switch does.
+    const { effort: _ultracode, ...options } = patch.options
+    const picked = ownDraft(entry, value, scope, { ...patch, options }, surface)
+    const { level } = splitEffort(agentPickerEffectiveChoices(entry, picked).options?.effort)
+    return applyAgentPickerEdit(entry, picked, {
+      kind: 'choice',
+      patch: { options: { effort: joinEffort(level, true) ?? ULTRACODE_DEFAULT_EFFORT } }
+    })
   }
   const { model, ...rest } = patch
   const shown = model === undefined ? undefined : shownModel(entry, draft)

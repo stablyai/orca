@@ -11,6 +11,10 @@ import type {
   AgentPickerEntry,
   AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
+import {
+  isUltracodeEffort,
+  ULTRACODE_DEFAULT_EFFORT
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { nativeChatSessionChoiceLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
@@ -87,7 +91,10 @@ export function agentModelSearchSections({
       // A row that names a level is the pick only while that level is.
       current:
         agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&
-        (!level || shown === currentEffort),
+        (!level ||
+          shown === currentEffort ||
+          // Ultracode alone names no level, so any level with it on is this row.
+          (shown === ULTRACODE_DEFAULT_EFFORT && isUltracodeEffort(currentEffort))),
       legacy: setup.model.isLegacy,
       setup: { entry: setup.entry, patch: setup.choices, surface: setup.surface },
       onSelect: () => pick(setup.entry, setup.choices, setup.surface)

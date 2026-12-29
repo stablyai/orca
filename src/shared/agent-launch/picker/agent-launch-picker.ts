@@ -173,11 +173,11 @@ function withHostUltracode(draft: AgentPickerDraft, entry: AgentPickerEntry): Ag
     return draft
   }
   const models = agentPickerModels(entry, 'chat')
-  const model = draft.choices.model ?? entry.structured.model
-  const row = models.find(({ id }) => id === model)
-  if (!row && model) {
+  if (!models.length) {
     return draft
   }
+  const model = draft.choices.model ?? entry.structured.model
+  const row = models.find(({ id }) => id === model)
   const kept = offeredEffort(effort, (value) =>
     (row ? [row] : models).some((candidate) =>
       structuredModelEfforts(candidate).some((choice) => choice.value === value)
@@ -204,25 +204,18 @@ export function agentPickerFreshLaunchInputs(
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
   }
-  if (destination.surface === 'chat' && entry) {
-    draft = withHostUltracode(draft, entry)
+  if (destination.surface !== 'chat' || !entry) {
+    return agentPickerLaunchInputs(draft, entry)
   }
-  if (destination.surface === 'chat' && entry && draft.choices.model) {
-    const defaults =
-      draft.agent === 'codex'
-        ? codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
-        : savedChatPickOptions(entry, { ...draft, surface: 'chat' })
-    if (Object.keys(defaults).length) {
-      return agentPickerLaunchInputs(
-        {
-          ...draft,
-          choices: { ...draft.choices, options: { ...defaults, ...draft.choices.options } }
-        },
-        entry
-      )
-    }
-  }
-  return agentPickerLaunchInputs(draft, entry)
+  const saved = !draft.choices.model
+    ? {}
+    : draft.agent === 'codex'
+      ? codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+      : savedChatPickOptions(entry, { ...draft, surface: 'chat' })
+  const carried = Object.keys(saved).length
+    ? { ...draft, choices: { ...draft.choices, options: { ...saved, ...draft.choices.options } } }
+    : draft
+  return agentPickerLaunchInputs(withHostUltracode(carried, entry), entry)
 }
 
 export function agentPickerButtonOrder(entry: AgentPickerEntry): AgentPickerSurface[] {
