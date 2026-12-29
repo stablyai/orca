@@ -82,14 +82,21 @@ export class BackendDocumentSenderLifecycle {
     }
   }
 
+  broadcast(channel: string, args: unknown[]): void {
+    for (const id of this.live.keys()) {
+      this.push(id, channel, args)
+    }
+  }
+
   push(senderId: number, channel: string, args: unknown[]): boolean {
     if (!isDocumentPushChannel(channel)) {
       return false
     }
     const owner = this.live.get(senderId)
-    return (
+    const sent =
       owner?.port?.trust === 'full' && !!owner.delivery?.send({ t: 'push', c: channel, p: args })
-    )
+    // Never reroute terminal output through main while the document port is away.
+    return sent || (channel === 'plainSsh:event' && !!process.parentPort)
   }
 
   authorize(params: unknown): unknown {

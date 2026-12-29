@@ -15,7 +15,17 @@ const listeners = createListenerSet()
 /** Which pane (tab and leaf) holds each bridged PTY; a second pane never drives the same shell. */
 const claims = new Map<string, string>()
 let subscribed = false
+let backendLost = false
 let firstListing: Promise<void> = Promise.resolve()
+let backendEpoch = 0
+
+export function legacyRelayBackendLost(): boolean {
+  return backendLost
+}
+
+export function legacyRelayBackendEpoch(): number {
+  return backendEpoch
+}
 
 function ensureSubscribed(): void {
   const api = typeof window === 'undefined' ? undefined : window.api?.legacyRelayBridge
@@ -32,8 +42,36 @@ function ensureSubscribed(): void {
     }
     listeners.notify()
   }
-  api.onPanes(apply)
-  firstListing = api.listPanes().then(apply, () => {})
+  let generation = 0
+  const list = (): void => {
+    const at = ++generation
+    firstListing = api.listPanes().then(
+      (next) => {
+        if (at === generation) {
+          apply(next)
+        }
+      },
+      () => {}
+    )
+  }
+  api.onPanes((next) => {
+    if (!backendLost) {
+      generation++
+      apply(next)
+    }
+  })
+  window.api.ssh?.onBackendConnectionChanged?.((connected) => {
+    if (!connected) {
+      generation++
+      backendEpoch++
+      backendLost = true
+      apply(panes.map((pane) => ({ ...pane, state: 'unverifiable' })))
+    } else if (backendLost) {
+      backendLost = false
+      list()
+    }
+  })
+  list()
 }
 
 /** Settles once main's first pane list arrived, so a close never reads the empty initial cache. */

@@ -289,6 +289,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           config.desktopLaunchId
         )
         return startBackendSsh({
+          pages: documentLifecycle,
           placementHost,
           userDataPath: config.paths.userData,
           registerCleanup,
@@ -404,8 +405,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
+  const streams = { runtime, store, callHost, coreIpcHost }
   return {
-    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
+    terminal: withServerStreams(terminalDirect, documentLifecycle, streams),
     async invokeControl(method, params, signal, binding) {
       if (method === HOSTED_BROWSER) {
         return hostedBrowser.invoke(params, signal)

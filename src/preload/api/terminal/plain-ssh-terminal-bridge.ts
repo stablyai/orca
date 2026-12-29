@@ -1,5 +1,5 @@
-import { ipcRenderer } from 'electron'
-import { subscribeToIpc } from '../subscribe-to-ipc'
+import { subscribeCore } from '../core-ipc'
+import { openSshStream, sendSshInput } from './ssh-terminal-ipc'
 import {
   PLAIN_SSH_TERMINAL_CHANNELS,
   type PlainSshTerminalEvent,
@@ -20,14 +20,10 @@ export type PlainSshTerminalApi = {
 }
 
 export const plainSshTerminalApi: PlainSshTerminalApi = {
-  open: (args) => ipcRenderer.invoke(PLAIN_SSH_TERMINAL_CHANNELS.open, args),
-  write: (args) => ipcRenderer.send(PLAIN_SSH_TERMINAL_CHANNELS.write, args),
-  resize: (args) => ipcRenderer.send(PLAIN_SSH_TERMINAL_CHANNELS.resize, args),
-  close: (args) => ipcRenderer.send(PLAIN_SSH_TERMINAL_CHANNELS.close, args),
-  ack: (args) => ipcRenderer.send(PLAIN_SSH_TERMINAL_CHANNELS.ack, args),
-  onEvent: (callback) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: PlainSshTerminalEvent): void =>
-      callback(payload)
-    return subscribeToIpc(PLAIN_SSH_TERMINAL_CHANNELS.event, listener)
-  }
+  open: (args) => openSshStream<PlainSshTerminalOpenResult>(PLAIN_SSH_TERMINAL_CHANNELS.open, args),
+  write: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.write, args),
+  resize: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.resize, args),
+  close: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.close, args),
+  ack: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.ack, args),
+  onEvent: (callback) => subscribeCore(PLAIN_SSH_TERMINAL_CHANNELS.event, callback)
 }
