@@ -217,11 +217,7 @@ export function startFailureCopy(t: Translate) {
     codexSystemHomeMissing: () =>
       t('session.failure.codexSystemHomeMissing', COPY.codexSystemHomeMissing),
     agentCommandNotRunnable: (values) =>
-      t(
-        'session.failure.agentCommandNotRunnable',
-        "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
-        values
-      ),
+      t('session.failure.agentCommandNotRunnable', COPY.agentCommandNotRunnable, values),
     agentCommandFailed: (values) =>
       t(
         'session.failure.agentCommandFailed',

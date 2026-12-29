@@ -19,6 +19,7 @@ import {
 } from './agent-command-line-entrypoint'
 import { isFreshOmpLaunchCommand } from '../../agent-launch/startup/omp-fresh-launch'
 import { unwrapCodexStartupImageCommand } from '../../agent-launch/startup/codex-startup-image-command'
+import { isCustomCliAgentId, recognizeCustomCliProcess } from './custom-cli-process-registry'
 
 export type RecognizedAgentProcess = { agent: TerminalAgent; processName: string }
 
@@ -216,6 +217,17 @@ export function recognizeAgentProcess(
   return recognizedAgentForProcess(normalized)
 }
 
+export function recognizeCustomCliAgentProcess(
+  processName: string | null | undefined
+): { agent: string; processName: string } | null {
+  const normalized = normalizeProcessName(processName)
+  if (!normalized) {
+    return null
+  }
+  const agent = recognizeCustomCliProcess(normalized)
+  return agent ? { agent, processName: normalized } : null
+}
+
 export function recognizeAgentProcessFromCommandLine(
   commandLine: string | null | undefined,
   // TUI status/shadows exclude headless one-shots; non-interactivity guards include them because they cannot answer prompts.
@@ -304,8 +316,11 @@ export function isRecognizedAgentType(agentType: AgentType | null | undefined): 
   if (typeof agentType !== 'string') {
     return false
   }
+  const normalized = normalizeProcessName(agentType)
   return (
     AGENT_TYPE_IDS.has(agentType) ||
-    agentForNormalizedProcess(normalizeProcessName(agentType)) !== undefined
+    isCustomCliAgentId(agentType) ||
+    agentForNormalizedProcess(normalized) !== undefined ||
+    recognizeCustomCliProcess(normalized) !== null
   )
 }

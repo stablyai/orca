@@ -32,11 +32,14 @@ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS = 5 * 60_000
  */
 export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
   (24 * 60 * 60_000) / WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
+/** Uncounted checks after which offline projects come back: about 2.5 hours of the app running. */
+export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS = 30
 /**
  * Refusals that say nothing about this move: the window could not be asked for its panes, or an
  * earlier move of the distro is still finishing (desktop rewrite, retention, recovery).
  */
-const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
+export const WSL_MOVE_WINDOW_UNAVAILABLE = 'wsl_move_window_unavailable'
+const UNCOUNTED_FAILURES = new Set([WSL_MOVE_WINDOW_UNAVAILABLE, 'wsl_move_already_in_flight'])
 
 /** The shortest a run of `retries` failures that paused nothing can have lasted. */
 function leastBackoffMs(retries: number): number {

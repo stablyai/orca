@@ -3,10 +3,12 @@ import {
   type AgentListStatus
 } from '#shared/agent-status/presentation/agent-list-status'
 import { activityThreadStatusId } from '../../../activity/threads/activity-thread-presentation'
+import type { ThreadRecords } from './thread-sort'
 import type { SidebarThread } from '../thread-record'
 
-/** A state glyph, a failure that waits for usage to reset, or the plain dot of a thread that is only unread. */
-export type ThreadMark = AgentListStatus | 'limited' | 'unread'
+/** A state glyph, a failure that waits for usage to reset, the plain dot of a thread that is only unread, or one
+ *  back from a snooze. */
+export type ThreadMark = AgentListStatus | 'limited' | 'unread' | 'woke'
 
 export function threadStarted(thread: SidebarThread): boolean {
   return Boolean(thread.latestEvent || thread.currentAgentState || thread.paneEntry)
@@ -64,14 +66,19 @@ export function threadCornerMark(
 }
 
 const rank = (mark: ThreadMark) =>
-  mark === 'unread'
+  mark === 'unread' || mark === 'woke'
     ? AGENT_LIST_STATUS_RANK.monitoring - 0.5
     : AGENT_LIST_STATUS_RANK[mark === 'limited' ? 'failed' : mark]
 
-export function worstThreadMark(threads: readonly SidebarThread[]): ThreadMark | undefined {
+export function worstThreadMark(
+  threads: readonly SidebarThread[],
+  records: ThreadRecords | undefined
+): ThreadMark | undefined {
   let worst: ThreadMark | undefined
   for (const thread of threads) {
-    const mark = threadCornerMark(thread)
+    const mark =
+      threadCornerMark(thread) ??
+      (records?.get(thread.paneKey)?.wokeAt !== undefined ? 'woke' : undefined)
     if (mark && (!worst || rank(mark) < rank(worst))) {
       worst = mark
     }
