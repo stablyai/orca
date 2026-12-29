@@ -4,6 +4,7 @@ import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/rela
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { withoutEmptyChatRows } from '../row-presentation/worktree-host-row-identity'
 import type { MobileLineageStores } from '../agent-lineage/mobile-workspace-lineage'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
@@ -54,10 +55,12 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
+  deletesSeen?: number
   botHomeWorktreeIds?: readonly string[]
   lineageStores?: MobileLineageStores
   wslWorkspaces?: readonly {
     hostId: MobileRelayHost['hostId']
+    deletesSeen?: number
     rows: readonly Worktree[]
   }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
@@ -122,6 +125,7 @@ export type HomeWorktreeRead = {
     | {
         totalWorktrees: number
         activeCount: number
+        deletesSeen?: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
         botHomeWorktreeIds?: readonly string[]
@@ -163,7 +167,8 @@ export function homeWorktreeInfo(
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
     ...(live && data.catalog
       ? {
-          rows: data.catalog.worktrees,
+          rows: failed ? withoutEmptyChatRows(data.catalog.worktrees) : data.catalog.worktrees,
+          deletesSeen: data.deletesSeen,
           botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),

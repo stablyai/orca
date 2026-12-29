@@ -33,6 +33,7 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
   }
   return link.source === 'slack' ||
     link.source === 'discord' ||
+    link.source === 'teams' ||
     link.source === 'telegram' ||
     link.source === 'lark'
     ? `the ${source} thread in ${link.place}`
