@@ -15,6 +15,7 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
+import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
 import { captureThreadMenuTarget } from './thread-menu-target'
 import type { UnifiedThreadActions } from './unified-threads-store'
 
@@ -97,6 +98,7 @@ export function UnifiedThreadMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent onTouchStart={keepTouchFromHoverCard}>
+        <ThreadStartWslHostMenuItem thread={thread} />
         <ContextMenuItem onSelect={select(() => actions.open(thread))}>
           <SquareArrowOutUpRight />
           {thread.saved

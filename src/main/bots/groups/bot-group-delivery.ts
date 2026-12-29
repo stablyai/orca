@@ -181,7 +181,8 @@ export async function deliverTurn(
           message,
           original,
           botName: turn.botName,
-          roomName: botGroupRoomTitle(group, message.threadId),
+          roomName: group.name,
+          threadTitle: message.threadId ? botGroupRoomTitle(group, message.threadId) : undefined,
           peerNames: groups.runtime.parts.bots.records
             .list()
             .filter(

@@ -72,6 +72,7 @@ export function beginStructuredAgentSessionTabClose(args: {
   sessionId: string
   tabId?: string
   provisional: boolean
+  pinConfirmed?: boolean
   layoutOwner: StructuredLaunchSlotOwner
   onError?: (error: unknown) => void
   /** Main dropped the tab before the host answered: a host still listing the chat shows it again. */
