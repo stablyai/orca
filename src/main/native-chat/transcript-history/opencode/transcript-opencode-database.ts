@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { wslGatedAccess } from '../../transcript-filesystem/wsl-transcript-fs-access'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { getAiVaultWslScanHomeDirs } from '../../../ai-vault/discovery/ai-vault-scan-roots'
 import { prepareOpenCodeWslReaders } from '../../../ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 import {
@@ -17,7 +17,18 @@ import {
 
 // ZCode sessions belong only to its own store.
 function zcodeTranscriptDatabasePaths(wslHomeDirs: readonly string[]): string[] {
-  return [homedir(), ...wslHomeDirs].map((home) => join(home, '.zcode', 'cli', 'db', 'db.sqlite'))
+  const envDb =
+    process.env.ZCODE_SESSION_DB_PATH?.trim() || process.env.ZCODE_SESSION_DB?.trim() || null
+  const envStorageDb = process.env.ZCODE_STORAGE_DIR?.trim()
+    ? join(process.env.ZCODE_STORAGE_DIR.trim(), 'cli', 'db', 'db.sqlite')
+    : null
+  return [
+    ...new Set([
+      ...(envDb ? [envDb] : []),
+      ...(envStorageDb ? [envStorageDb] : []),
+      ...[homedir(), ...wslHomeDirs].map((home) => join(home, '.zcode', 'cli', 'db', 'db.sqlite'))
+    ])
+  ]
 }
 
 /** Readers for every listed WSL root; the registry drops any distro left out. */

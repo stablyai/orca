@@ -1,7 +1,8 @@
 import { useCallback, useContext, useMemo } from 'react'
-import { useNavigation, usePathname, useRouter } from 'expo-router'
+import { useCanGoBack, useNavigation, useRouter } from 'expo-router'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
+  BRIDGE_MAX_ROUTE_PARAM_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import {
@@ -158,11 +159,10 @@ export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
   const router = useRouter()
-  // Subscribe for rerenders when committed navigation changes; canGoBack otherwise has no reactive reader here.
-  usePathname()
+  const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    router.canGoBack()
+    canGoBack
       ? () => {
           if (!router.canGoBack()) {
             return false
@@ -177,8 +177,21 @@ export function useRouteHandoff(): RouteHandoff {
 
   return useMemo<RouteHandoff>(() => {
     const report = createRefusalReporter()
-    const handOff = (href: RouterHref, replace = false): RouteHandoffOutcome =>
-      handOffRoute(client, stringifyRouteHref(workspacePeerHref(href, peer)), report, replace)
+    const handOff = (href: RouterHref, replace = false): RouteHandoffOutcome => {
+      let target = stringifyRouteHref(workspacePeerHref(href, peer))
+      // Only the shell has a route budget. Local navigation keeps the original heading.
+      if (
+        typeof href !== 'string' &&
+        href.pathname === '/h/[hostId]/files/preview/[worktreeId]' &&
+        typeof href.params?.anchor === 'string' &&
+        (href.params.anchor.length > BRIDGE_MAX_ROUTE_PARAM_CHARS ||
+          target.length > BRIDGE_MAX_ROUTE_HREF_CHARS)
+      ) {
+        const { anchor: _anchor, ...params } = href.params
+        target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
+      }
+      return handOffRoute(client, target, report, replace)
+    }
     return {
       ...router,
       push: (href, options) => {

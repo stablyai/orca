@@ -3,6 +3,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../../sr
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-chat-input-lease'
+import { readMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-table'
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
@@ -11,7 +12,8 @@ import {
 import {
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
-  setMobileNativeChatDraftText
+  readMobileNativeChatDraftEditGeneration,
+  clearMobileNativeChatDraftForSend
 } from '../drafts/mobile-native-chat-draft-store'
 import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
 import {
@@ -26,6 +28,7 @@ import {
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
+import { readMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
@@ -81,13 +84,13 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       drainingRef.current = true
       setDraining(true)
-      // A tab closed meanwhile took its queue with it; a late answer must not bring one back.
+      // A tab closed meanwhile took its queue with it; a late answer must not bring one back. A reopened one moved it.
       const destination = mobileNativeChatDraftDestination(target)
       let handedBack = false
       const putBack = () => {
         handedBack = true
         if (destination.active) {
-          returnMobileNativeChatOfflineSend(target, queued)
+          returnMobileNativeChatOfflineSend(destination.scope, queued)
         }
       }
       let sent = false
@@ -100,8 +103,11 @@ export function useMobileNativeChatOfflineQueue(args: {
           onHandBack: putBack
         })
       } finally {
-        // A hand-back during the send (a lost command reply) already returned it paused; keep it.
-        settleMobileNativeChatOfflineSend(target, queued.id, sent && !handedBack)
+        // An unresolved structured send still owns its queue position until the journal or hand-back settles it.
+        const inFlight = readMobileNativeChatInFlightSend(queued.id)
+        if (!sent || handedBack || inFlight?.send.kind !== 'structured') {
+          settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
+        }
         drainingRef.current = false
         setDraining(false)
       }
@@ -110,12 +116,13 @@ export function useMobileNativeChatOfflineQueue(args: {
     []
   )
 
-  const head = sends[0]
+  // Watches the whole queue: a later message still on its way also holds the head back.
   useEffect(() => {
+    const head = sends[0]
     if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
       void dispatch(scope, head.id)
     }
-  }, [dispatch, draining, head, ready, scope])
+  }, [dispatch, draining, ready, scope, sends])
 
   const queueSend = useCallback<Send>(
     async (text, intent) => {
@@ -158,7 +165,12 @@ export function useMobileNativeChatOfflineQueue(args: {
           images: [],
           files: []
         }))
-        setMobileNativeChatDraftText(scope, (current) => (current === text ? '' : current))
+        clearMobileNativeChatDraftForSend(
+          scope,
+          readMobileNativeChatDraftEditGeneration(scope),
+          text,
+          readMobileNativeChatBoxQuestion(scope)
+        )
       }
       // A queued message is a sent one to the user, so the terminal's History offers it too.
       recordTerminalInputHistory(text, 'chat')

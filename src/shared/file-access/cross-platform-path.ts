@@ -49,13 +49,28 @@ export function isCaseInsensitiveRuntimeRoot(rootPath: string): boolean {
 
 export function normalizeRelativePath(path: string, rootPath?: string | null): string {
   if (rootPath && !isWindowsAbsolutePathLike(rootPath)) {
-    return path.replace(/^\/+/, '').replace(/\/+/g, '/')
+    return collapseRuntimePathSlashes(path.startsWith('/') ? path.replace(/^\/+/, '') : path)
   }
   return path.replace(/^[\\/]+/, '').replace(/[\\/]+/g, '/')
 }
 
 export function splitPathSegments(path: string, rootPath?: string | null): string[] {
   return normalizeRelativePath(path, rootPath).split('/').filter(Boolean)
+}
+
+function isDotfileSegment(segment: string): boolean {
+  return segment.length > 1 && segment !== '..' && segment.startsWith('.')
+}
+
+export function isDotfileRelativePath(relativePath: string, rootPath?: string | null): boolean {
+  if (
+    !relativePath.startsWith('.') &&
+    !relativePath.includes('/.') &&
+    !relativePath.includes('\\.')
+  ) {
+    return false
+  }
+  return splitPathSegments(relativePath, rootPath).some(isDotfileSegment)
 }
 
 export function normalizeRuntimePathSeparators(value: string): string {

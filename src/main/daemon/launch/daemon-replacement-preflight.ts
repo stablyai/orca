@@ -7,7 +7,6 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
 import * as launchPaths from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
-import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
@@ -16,10 +15,15 @@ import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as preflightGuard from './daemon-preflight-guard'
+import { waitForUnattributedObservedExit } from './daemon-guard-liveness'
 import * as staleReplacement from './daemon-stale-replacement'
 export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBootDaemonPid
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
+} from '../protocol/daemon-connection-error'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
@@ -32,22 +36,11 @@ export async function prepareDaemonReplacement(
   const { adoptionIdentity, preserveDaemon } = options
   const isAborted = () => options.signal?.aborted === true || options.isRestartCanceled?.() === true
   let blockedByRestart = false
-  // A restart can join an ordinary startup while it is probing the incumbent.
-  const mayReplace = () => {
-    if (isAborted()) {
-      return false
-    }
-    if (options.restartOwner === undefined) {
-      blockedByRestart ||= options.isRestartInFlight?.() === true
-      return !blockedByRestart
-    }
-    return (
-      !options.restartOwnerStopped &&
-      !!options.restartOwner &&
-      !!incumbent &&
-      incarnation.sameEndpointIdentity(options.restartOwner, incumbent)
-    )
-  }
+  const mayReplace = () =>
+    !blockedByRestart &&
+    preflightGuard.mayReplacePreflightIncumbent(isAborted(), options, incumbent, () => {
+      blockedByRestart = true
+    })
   const pidPath = getDaemonPidPath(runtimeDir)
   const { owners: observedProbeOwners, note: noteProbeOwner } =
     preflightGuard.createProbeOwnerTracker(incumbent, options.onIncumbentReplaced)
@@ -153,13 +146,11 @@ export async function prepareDaemonReplacement(
     options.releaseAdoptionClient()
     return reprobeOwner()
   }
-  const isIntentionalSelfRetireDead = async () =>
-    options.attributedReason !== null &&
-    mayReplace() &&
-    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  const canRecoverIntentionalDead = () =>
+    preflightGuard.canRecoverProvenDeadObserved(mayReplace(), options.attributedReason, socketPath)
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
-    if (incumbent || !adoptionIdentity || pidRecord || !(await isIntentionalSelfRetireDead())) {
+    if (incumbent || !adoptionIdentity || pidRecord || !(await canRecoverIntentionalDead())) {
       return reprobeOwner()
     }
     options.onIncumbentReplaced?.(adoptionIdentity, { unprovenLiveOwner: true })
@@ -231,6 +222,15 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
+  let isSilent: boolean | undefined
+  const noteCountFailure = (error: unknown): void => {
+    // A connect timeout means silence only until a real verdict: the last attempt may have had no time left to connect.
+    if (error instanceof DaemonConnectTimeoutError) {
+      isSilent ??= true
+    } else {
+      isSilent = error instanceof DaemonHelloTimeoutError
+    }
+  }
   const { liveSessionCount, graceRetry } = await preflightGuard.countDaemonSessionsWithGrace({
     countSessions: () =>
       launchPaths.getAliveDaemonSessionCount(
@@ -238,7 +238,8 @@ export async function prepareDaemonReplacement(
         tokenPath,
         recoveryDeadlineMs,
         undefined,
-        noteProbeOwner
+        noteProbeOwner,
+        noteCountFailure
       ),
     probeSocket: (timeoutMs) => launchPaths.probeDaemonSocket(socketPath, timeoutMs),
     probeTimeoutMs: launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -260,23 +261,36 @@ export async function prepareDaemonReplacement(
   }
   if (liveSessionCount !== null || graceRetry > 0 || health === 'rejected') {
     console.warn(
-      `[daemon] Replacing daemon that failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
+      `[daemon] Daemon failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
     )
   }
   if (liveSessionCount === 0) {
     return retireIdle('failed_health_check')
   }
-  if (
-    health === 'pty-spawn-unhealthy' ||
-    ((adoptionIdentity || observedProbeOwners.length > 0) && !(await isIntentionalSelfRetireDead()))
-  ) {
+  const observedOwners = [adoptionIdentity, ...observedProbeOwners]
+  const hasObserved = observedOwners.some(Boolean)
+  if (health === 'pty-spawn-unhealthy') {
     return reprobeOwner()
   }
-  for (const owner of [adoptionIdentity, ...observedProbeOwners]) {
-    if (owner) {
-      options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+  if (hasObserved && options.attributedReason === null) {
+    const exited = await waitForUnattributedObservedExit(
+      incumbent,
+      observedOwners,
+      { pidPath, socketPath, tokenPath },
+      mayReplace,
+      isAborted
+    )
+    if (!exited || !incumbent) {
+      return reprobeOwner()
     }
+    options.onIncumbentReplaced?.(incumbent, { confirmedAbsentOnly: true })
+    options.releaseAdoptionClient()
+    return null
   }
+  if (hasObserved && !(await canRecoverIntentionalDead())) {
+    return reprobeOwner()
+  }
+  preflightGuard.markObservedOwnersUnproven(observedOwners, options.onIncumbentReplaced)
   options.releaseAdoptionClient()
   options.signal?.throwIfAborted()
   return await staleReplacement.recoverUnresponsivePreflightIncumbent({
@@ -300,6 +314,9 @@ export async function prepareDaemonReplacement(
           options.restartOwner,
           expectedOwner
         ),
+        // Keep only a daemon that accepts no connection or never answers: it may just be slow, and a confirmed Restart can stop no other kind.
+        preserveHostedWork:
+          options.preserveUnresponsiveWork === true && !options.restartOwner && isSilent === true,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

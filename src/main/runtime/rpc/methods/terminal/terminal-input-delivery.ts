@@ -7,13 +7,20 @@ import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { InvalidArgumentError } from '../../core'
 import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   TERMINAL_INPUT_MAX_BYTES,
   TERMINAL_INPUT_TOO_LARGE_ERROR,
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
+import { isPersonTypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { isDesktopBrowserBridgeHostEnabled } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
+import { noteDesktopBrowserBridgeInputRequester } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { getActiveRpcDesktopBridgeRequester } from '../../callers/active-call'
 import type { TerminalViewportClient } from './terminal-stream-types'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
@@ -42,7 +49,7 @@ export function isTerminalInputLockedForClient(
   ptyId: string,
   client: TerminalViewportClient | undefined
 ): boolean {
-  return isTerminalInputPaused(runtime, ptyId, terminalInputSourceForClient(client))
+  return isTerminalInputPaused(runtime.parts.views, ptyId, terminalInputSourceForClient(client))
 }
 
 export async function assertTerminalSendTextWithinLimit(text: string | undefined): Promise<void> {
@@ -116,7 +123,7 @@ export function resolveMobileFloorClientId(
 export type TerminalStreamInputOutcome = 'delivered' | 'rejected' | 'failed' | 'paused'
 
 function isTerminalStreamInputRejection(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return message.includes('terminal_not_writable') || message.includes('terminal_handle_stale')
 }
 
@@ -127,6 +134,9 @@ export async function sendTerminalStreamInput(
     text: string
     client: TerminalViewportClient | undefined
     isMobile: boolean
+    getDesktopBridgeRequesterPeerKey?: () => string | undefined
+    isQueryReply?: boolean
+    supportsQueryReplyInputFlag?: boolean
     arrivedAt?: number
     /** Waits for the provider's handoff; one that may have written is `failed`, not `rejected`. */
     requireWriteSettlement?: boolean
@@ -138,11 +148,13 @@ export async function sendTerminalStreamInput(
   const floorClaim: MobileInputFloorClaimHolder = { current: null }
   const settlement = args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}
   try {
-    const ptyId = clientId ? runtime.resolveLiveLeafForHandle(args.terminal)?.ptyId : undefined
+    const ptyId = clientId
+      ? runtime.parts.records.resolveLiveLeafForHandle(args.terminal)?.ptyId
+      : undefined
     if (ptyId && clientId && getTerminalInputSequenceLedger(runtime).isClosing(ptyId, clientId)) {
       return 'rejected'
     }
-    const result = await runtime.sendTerminal(args.terminal, action, {
+    const result = await runtime.parts.input.sendTerminal(args.terminal, action, {
       inputKind: 'driving',
       inputSource,
       arrivedAt: args.arrivedAt,
@@ -150,7 +162,7 @@ export async function sendTerminalStreamInput(
       ...(clientId
         ? {
             reserveWrite: (writePtyId: string) => {
-              const claim = runtime.beginMobileInputFloor(writePtyId, clientId)
+              const claim = runtime.parts.views.beginMobileInputFloor(writePtyId, clientId)
               if (!claim) {
                 throw new Error('mobile_input_floor_unavailable')
               }
@@ -163,6 +175,13 @@ export async function sendTerminalStreamInput(
     const outcome = streamInputOutcome(result)
     if (outcome === 'rejected') {
       floorClaim.current?.rollback()
+    } else if (outcome === 'delivered' && !args.isQueryReply) {
+      noteDesktopBridgeTerminalInput(
+        runtime,
+        args.terminal,
+        () => args.getDesktopBridgeRequesterPeerKey?.(),
+        { text: args.text, excludeQueryReplies: !args.supportsQueryReplyInputFlag }
+      )
     }
     return outcome
   } catch (error) {
@@ -183,7 +202,7 @@ function streamInputOutcome(result: RuntimeTerminalSend): TerminalStreamInputOut
 }
 
 export type MobileInputFloorClaimHolder = {
-  current: ReturnType<OrcaRuntimeService['beginMobileInputFloor']>
+  current: ReturnType<TerminalViewsPart['beginMobileInputFloor']>
 }
 
 export async function commitMobileInputFloorClaim(
@@ -206,7 +225,7 @@ export async function commitMobileInputFloorClaim(
 export function getTerminalSendGuardRefusedReason(
   error: unknown
 ): 'no-agent' | 'permission' | 'approval-unseen' | undefined {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (message.includes('terminal_guard_permission')) {
     return 'permission'
   }
@@ -220,8 +239,67 @@ export function getTerminalSendGuardRefusedReason(
 }
 
 export function isTerminalSendGuardNotWritable(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return message.includes('terminal_guard_not_writable')
+}
+
+function noteDesktopBridgeTerminalInput(
+  runtime: RuntimeKey,
+  terminal: string,
+  getPeerKey: () => string | undefined,
+  input: { enter?: unknown; interrupt?: unknown; text?: string; excludeQueryReplies?: boolean }
+): void {
+  const peerKey = isDesktopBrowserBridgeHostEnabled() ? getPeerKey() : undefined
+  if (
+    peerKey &&
+    (input.enter === true ||
+      input.interrupt === true ||
+      (typeof input.text === 'string' &&
+        isPersonTypedTerminalInput(input.text, {
+          excludeQueryReplies: input.excludeQueryReplies
+        })))
+  ) {
+    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'terminal', id: terminal }, peerKey)
+  }
+}
+
+export function terminalSendAfterWrite(
+  runtime: RuntimeKey,
+  params: {
+    terminal: string
+    inputKind?: string
+    enter?: unknown
+    interrupt?: unknown
+    text?: string
+  },
+  mobileFloorClientId: string | null,
+  mobileFloorClaim: MobileInputFloorClaimHolder
+): (() => Promise<void>) | undefined {
+  const peerKey =
+    isDesktopBrowserBridgeHostEnabled() && params.inputKind !== 'query-reply'
+      ? getActiveRpcDesktopBridgeRequester()?.peerKey
+      : undefined
+  const shouldPin =
+    Boolean(peerKey) &&
+    (params.enter === true ||
+      params.interrupt === true ||
+      (typeof params.text === 'string' && isPersonTypedTerminalInput(params.text)))
+  const shouldCommitFloor = params.inputKind !== 'query-reply' && Boolean(mobileFloorClientId)
+  if (!shouldPin && !shouldCommitFloor) {
+    return undefined
+  }
+  return async () => {
+    if (shouldPin && peerKey) {
+      noteDesktopBrowserBridgeInputRequester(
+        runtime,
+        { kind: 'terminal', id: params.terminal },
+        peerKey
+      )
+    }
+    if (shouldCommitFloor) {
+      await commitMobileInputFloorClaim(mobileFloorClaim)
+    }
+  }
 }
 
 export function assertTerminalSendExactPtyBinding(
@@ -230,7 +308,10 @@ export function assertTerminalSendExactPtyBinding(
   expectedPtyId: string | undefined
 ): void {
   try {
-    if (expectedPtyId && runtime.resolveLiveLeafForHandle(handle)?.ptyId === expectedPtyId) {
+    if (
+      expectedPtyId &&
+      runtime.parts.records.resolveLiveLeafForHandle(handle)?.ptyId === expectedPtyId
+    ) {
       return
     }
   } catch {

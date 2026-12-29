@@ -62,7 +62,13 @@ export function getAutomationTargetAvailability(
     return unavailable('host-reselection', reselection)
   }
   if (!repo) {
-    return unavailable('missing-project', 'The target project is no longer available.')
+    return unavailable(
+      'missing-project',
+      t(
+        'auto.components.automations.automationTargetAvailability.missingProject',
+        'The target project is no longer available.'
+      )
+    )
   }
 
   if (automation.runContext) {
@@ -135,7 +141,13 @@ export function getAutomationTargetAvailability(
     }
   }
   if (automation.workspaceMode === 'existing' && !workspace) {
-    return unavailable('missing-workspace', 'The target workspace is no longer available.')
+    return unavailable(
+      'missing-workspace',
+      t(
+        'auto.components.automations.automationTargetAvailability.missingWorkspace',
+        'The target workspace is no longer available.'
+      )
+    )
   }
 
   const sshTargetId = getAutomationSshTargetId(automation, repo)
@@ -157,39 +169,66 @@ export function getAutomationTargetAvailability(
       return { canRunNow: true, reason: 'available', message: null }
     case 'auth-failed':
     case 'reconnection-failed':
-      return unavailable('ssh-auth-needed', 'Connect this SSH host before running manually.')
+      return unavailable(
+        'ssh-auth-needed',
+        t(
+          'auto.components.automations.automationTargetAvailability.connectSshHost',
+          'Connect this SSH host before running manually.'
+        )
+      )
     case 'connecting':
     case 'deploying-relay':
     case 'reconnecting':
-      return unavailable('ssh-connecting', 'This SSH host is still connecting.')
+      return unavailable(
+        'ssh-connecting',
+        t(
+          'auto.components.automations.automationTargetAvailability.sshHostConnecting',
+          'This SSH host is still connecting.'
+        )
+      )
     case 'disconnected':
     case 'error':
-      return unavailable('ssh-unavailable', 'Connect this SSH host before running manually.')
+      return unavailable(
+        'ssh-unavailable',
+        t(
+          'auto.components.automations.automationTargetAvailability.connectSshHost',
+          'Connect this SSH host before running manually.'
+        )
+      )
   }
 }
 
 export function getRuntimeAutomationAvailability(
   environmentId: string,
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus> | undefined,
-  t?: Translate
+  t: Translate = translate
 ): AutomationTargetAvailability {
   const entry = runtimeStatusByEnvironmentId?.get(environmentId)
   if (!entry) {
     return unavailable(
       'runtime-checking',
-      'Checking the selected remote server before running manually.'
+      t(
+        'auto.components.automations.automationTargetAvailability.checkingRemoteServer',
+        'Checking the selected remote server before running manually.'
+      )
     )
   }
   if (!entry.status) {
     return unavailable(
       'runtime-unavailable',
-      'Reconnect this remote server before running manually.'
+      t(
+        'auto.components.automations.automationTargetAvailability.reconnectRemoteServer',
+        'Reconnect this remote server before running manually.'
+      )
     )
   }
   if (entry.status.graphStatus !== 'ready') {
     return unavailable(
       'runtime-unavailable',
-      'The selected remote server is not ready to run automations yet.'
+      t(
+        'auto.components.automations.automationTargetAvailability.remoteServerNotReady',
+        'The selected remote server is not ready to run automations yet.'
+      )
     )
   }
   const compat = evaluateRuntimeCompat({

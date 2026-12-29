@@ -1,4 +1,4 @@
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
 import { verifySyncedTabReuse } from '../surface/graph-sync-cache-oracle'
 import {

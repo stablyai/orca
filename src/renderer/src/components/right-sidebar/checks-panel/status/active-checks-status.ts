@@ -2,6 +2,8 @@ import { selectWorktreesByRepo } from '../../../../store/workspaces/catalog/work
 import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { AppState } from '../../../../store/types'
 import { getIndexedRepoMap } from '../../../../store/repos/repository-catalog-index'
+import { reviewRepositoryOf } from '@/lib/source-control/review/review-owner'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getIndexedWorktreeMap } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
 import type { CheckStatus as CoarseCheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
 type CheckStatus = CoarseCheckStatus | 'cancelled'
@@ -18,6 +20,7 @@ const REQUIRED_INPUT_KEYS = [
 ] as const satisfies readonly (keyof AppState)[]
 const OPTIONAL_INPUT_KEYS = [
   'settings',
+  'activeWorkspaceExecutionHostId',
   'hostedReviewCache'
 ] as const satisfies readonly (keyof AppState)[]
 /** @internal Every store field getActiveChecksStatus may read; the cache invalidates on any of them. */
@@ -65,14 +68,24 @@ export function getActiveChecksStatus(state: ActiveChecksStatusState): CheckStat
 }
 
 function computeActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus | null {
-  const activeWorktree = state.activeWorktreeId
-    ? (getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(state.activeWorktreeId) ?? null)
-    : null
+  const { activeWorktreeId, activeWorkspaceExecutionHostId } = state
+  if (!activeWorktreeId) {
+    return null
+  }
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const activeWorktree =
+    (activeWorkspaceExecutionHostId
+      ? findIndexedWorktreeOwnerForHost(
+          worktreesByRepo,
+          activeWorktreeId,
+          activeWorkspaceExecutionHostId
+        )
+      : null) ?? getIndexedWorktreeMap(worktreesByRepo).get(activeWorktreeId)
   if (!activeWorktree) {
     return null
   }
 
-  const activeRepo = getIndexedRepoMap(state.repos).get(activeWorktree.repoId)
+  const activeRepo = reviewRepositoryOf(getIndexedRepoMap(state.repos), activeWorktree)
   if (!activeRepo) {
     return null
   }

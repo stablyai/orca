@@ -6,11 +6,14 @@ import type {
   CreateVenvResult,
   PythonEnvironment,
   PythonEnvironments
-} from '../../shared/editor/notebooks/notebook-kernel-types'
-import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
+} from '#shared/editor/notebooks/notebook-kernel-types'
+import { venvInterpreterSegments } from '#shared/editor/notebooks/notebook-venv-location'
+import { errorMessage } from '#shared/errors/error-message'
 import { translateMain } from '../i18n/main-i18n'
 
-const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
+// JSON's ASCII escapes keep Windows code-page output safe for the UTF-8 reader.
+const PROBE =
+  'import json, platform, sys; print(json.dumps([sys.executable, platform.python_version()]))'
 const PROBE_TIMEOUT_MS = 10_000
 const WORKSPACE_ENV_DIRS = ['.venv', '.conda']
 const INSTALL_TIMEOUT_MS = 10 * 60_000
@@ -60,10 +63,18 @@ async function probe(
       args: [...args, '-c', PROBE],
       timeoutMs: PROBE_TIMEOUT_MS
     })
-    const [executable, version] = result.stdout.trim().split(/\r?\n/)
-    return result.code === 0 && executable && version
-      ? { path: executable, name: name(executable), version }
-      : null
+    if (result.code !== 0) {
+      return null
+    }
+    const data: unknown = JSON.parse(result.stdout)
+    if (!Array.isArray(data) || data.length !== 2) {
+      return null
+    }
+    const [executable, version] = data
+    if (typeof executable !== 'string' || !executable || typeof version !== 'string' || !version) {
+      return null
+    }
+    return { path: executable, name: name(executable), version }
   } catch {
     return null
   }
@@ -173,10 +184,6 @@ function failureDetail(result: ProcessResult): string {
       })
 }
 
-function errorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export async function installIpykernel(python: string): Promise<{ ok: boolean; detail: string }> {
   const run = (args: string[], timeoutMs = INSTALL_TIMEOUT_MS) =>
     runProcess({ program: python, args, timeoutMs })
@@ -185,7 +192,10 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
     let installed = await run(pipInstall)
     // uv environments may omit pip; bootstrap it with stdlib ensurepip.
     if (installed.code !== 0 && installed.stderr.includes('No module named pip')) {
-      await run(['-m', 'ensurepip'])
+      const bootstrap = await run(['-m', 'ensurepip'])
+      if (bootstrap.code !== 0) {
+        return { ok: false, detail: failureDetail(bootstrap) }
+      }
       installed = await run(pipInstall)
     }
     if (installed.code !== 0) {
@@ -197,7 +207,7 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
       ? { ok: true, detail: '' }
       : { ok: false, detail: failureDetail(imported) }
   } catch (error) {
-    return { ok: false, detail: errorDetail(error) }
+    return { ok: false, detail: errorMessage(error) }
   }
 }
 
@@ -219,7 +229,7 @@ export async function createNotebookVenv(
         return { ok: false, detail: failureDetail(created) }
       }
     } catch (error) {
-      return { ok: false, detail: errorDetail(error) }
+      return { ok: false, detail: errorMessage(error) }
     }
   }
   const installed = await installIpykernel(interpreter)

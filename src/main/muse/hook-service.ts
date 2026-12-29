@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import type { ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
 
 // Muse allowlists hook environment variables; persist Orca coordinates to preserve attribution.
@@ -6,7 +7,10 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '../../shared/errors/error-message'
+import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -16,10 +20,9 @@ import {
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -43,15 +46,18 @@ import {
   readMuseSettingsSource,
   serializeMuseSettings
 } from './hook-config-json'
+import {
+  managedMuseAccountConfigHomes,
+  readManagedMuseAccountConfigHomes
+} from './muse-managed-account-env'
 
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('muse'),
+      buildWindowsCmdPaneEarlyExitLine(),
+      buildWindowsAgentHookPostCommand('muse'),
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -79,14 +85,20 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 }
 
 function readManagedHooksFile(managedHooksPath: string): string | null {
-  if (!existsSync(managedHooksPath)) {
-    return ''
-  }
   try {
     return readFileSync(managedHooksPath, 'utf-8')
-  } catch {
-    return null
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? '' : null
   }
+}
+
+function settingsError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
+  return hooksJsonErrorStatus(
+    'muse',
+    configPath,
+    'Could not read Muse settings.json',
+    errors.length > 0
+  )
 }
 
 function buildStatus(
@@ -154,18 +166,16 @@ export class MuseHookService {
     }
   }
 
-  getStatus(): AgentHookInstallStatus {
-    const configPath = getMuseConfigPath()
+  getStatus(options?: { configHome?: string }): AgentHookInstallStatus {
+    return this.getStatusForPath(getMuseConfigPath(options?.configHome))
+  }
+
+  private getStatusForPath(configPath: string): AgentHookInstallStatus {
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const pointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -180,18 +190,27 @@ export class MuseHookService {
     )
   }
 
-  install(): AgentHookInstallStatus {
-    const configPath = getMuseConfigPath()
-    const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+  ensureInstalledForConfigHome(configHome: string): AgentHookInstallStatus {
+    const trimmed = configHome.trim()
+    if (!trimmed) {
+      return this.getStatus()
+    }
+    const status = this.getStatus({ configHome: trimmed })
+    if (status.state === 'installed' && existsSync(getMuseManagedScriptPath())) {
+      return status
+    }
+    return this.install({ configHome: trimmed })
+  }
+
+  private installConfigPath(
+    configPath: string,
+    managedHooksPath: string,
+    publishShared: boolean
+  ): AgentHookInstallStatus {
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const existingPointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -206,21 +225,66 @@ export class MuseHookService {
         detail: `managed_hooks_path points at ${existingPointer}; leaving the user's managed hooks untouched`
       }
     }
-    const scriptPath = getMuseManagedScriptPath()
-    const command = getMuseManagedCommand(scriptPath)
-    // Publish script/hooks before settings can point at them.
-    writeManagedScript(scriptPath, getManagedScript())
-    writeHooksJson(
-      managedHooksPath,
-      { hooks: {} },
-      {
-        serialized: buildMuseManagedHooksFile(command)
-      }
-    )
+    if (publishShared) {
+      const scriptPath = getMuseManagedScriptPath()
+      const command = getMuseManagedCommand(scriptPath)
+      // Publish script/hooks before settings can point at them.
+      writeManagedScript(scriptPath, getManagedScript())
+      writeHooksJson(
+        managedHooksPath,
+        { hooks: {} },
+        {
+          serialized: buildMuseManagedHooksFile(command)
+        }
+      )
+    }
     writeHooksJson(configPath, source.config, {
       serialized: serializeMuseSettings(source.text, managedHooksPath)
     })
-    return this.getStatus()
+    return this.getStatusForPath(configPath)
+  }
+
+  install(options?: { configHome?: string }): AgentHookInstallStatus {
+    const managedHooksPath = getMuseManagedHooksPath()
+    if (options?.configHome !== undefined) {
+      const trimmed = options.configHome.trim()
+      if (!trimmed) {
+        return this.getStatus()
+      }
+      return this.installConfigPath(getMuseConfigPath(trimmed), managedHooksPath, true)
+    }
+    let defaultStatus: AgentHookInstallStatus | undefined
+    let defaultThrown: unknown
+    try {
+      defaultStatus = this.installConfigPath(getMuseConfigPath(), managedHooksPath, true)
+    } catch (error) {
+      defaultThrown = error
+    }
+    let sharedPublished = defaultStatus?.state === 'installed'
+    for (const configHome of managedMuseAccountConfigHomes()) {
+      try {
+        const profileStatus = this.installConfigPath(
+          getMuseConfigPath(configHome),
+          managedHooksPath,
+          !sharedPublished
+        )
+        if (profileStatus.state === 'installed') {
+          sharedPublished = true
+        } else if (profileStatus.state === 'error') {
+          console.warn(
+            '[muse] Failed to install managed hooks for Muse account:',
+            profileStatus.configPath,
+            profileStatus.detail
+          )
+        }
+      } catch (error) {
+        console.warn('[muse] Failed to install managed hooks for Muse account:', error)
+      }
+    }
+    if (defaultThrown !== undefined) {
+      throw defaultThrown
+    }
+    return defaultStatus!
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
@@ -276,23 +340,19 @@ export class MuseHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }
 
-  remove(): AgentHookInstallStatus {
-    const configPath = getMuseConfigPath()
-    const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+  private removeFromConfigPath(
+    configPath: string,
+    managedHooksPath: string
+  ): AgentHookInstallStatus | null {
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     // Builds before the env-var cleanup dropped only the pointer; finish those too.
     const pointer = source.config.managed_hooks_path
@@ -301,10 +361,67 @@ export class MuseHookService {
         serialized: serializeMuseSettings(source.text, undefined)
       })
     }
+    return null
+  }
+
+  remove(): AgentHookInstallStatus {
+    const managedHooksPath = getMuseManagedHooksPath()
+    let defaultError: AgentHookInstallStatus | null = null
+    let defaultThrown: unknown
     try {
-      if (existsSync(managedHooksPath)) {
-        unlinkSync(managedHooksPath)
+      defaultError = this.removeFromConfigPath(getMuseConfigPath(), managedHooksPath)
+    } catch (error) {
+      defaultThrown = error
+    }
+    const { configHomes, incomplete } = readManagedMuseAccountConfigHomes()
+    let managedProfileFailed = incomplete
+    let firstManagedError: AgentHookInstallStatus | null = null
+    for (const configHome of configHomes) {
+      try {
+        const profileError = this.removeFromConfigPath(
+          getMuseConfigPath(configHome),
+          managedHooksPath
+        )
+        if (profileError) {
+          managedProfileFailed = true
+          firstManagedError ??= profileError
+          console.warn(
+            '[muse] Failed to remove managed hooks for Muse account:',
+            profileError.configPath,
+            profileError.detail
+          )
+        }
+      } catch (error) {
+        managedProfileFailed = true
+        firstManagedError ??= {
+          agent: 'muse',
+          state: 'error',
+          configPath: getMuseConfigPath(configHome),
+          managedHooksPresent: true,
+          detail: errorMessage(error)
+        }
+        console.warn('[muse] Failed to remove managed hooks for Muse account:', error)
       }
+    }
+    if (defaultThrown !== undefined) {
+      throw defaultThrown
+    }
+    if (defaultError) {
+      return defaultError
+    }
+    if (managedProfileFailed) {
+      return (
+        firstManagedError ?? {
+          agent: 'muse',
+          state: 'error',
+          configPath: getMuseConfigPath(),
+          managedHooksPresent: true,
+          detail: 'Could not remove Orca managed hooks from all Muse accounts'
+        }
+      )
+    }
+    try {
+      unlinkSync(managedHooksPath)
     } catch {}
     return this.getStatus()
   }

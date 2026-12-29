@@ -9,7 +9,7 @@ import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import type { buildNotificationOptions } from './notification-options'
+import type { buildNotificationOptions } from '../../notifications/notification-options'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
@@ -20,7 +20,7 @@ import {
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
 import {
   resolveNotificationWorkspace,
-  type NotificationWorkspaceRuntime
+  type NotificationWorkspaceLookup
 } from './notification-owner-routing'
 import {
   openNotificationClickRoute,
@@ -36,7 +36,7 @@ export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
   settings: NotificationSettings,
-  runtime?: NotificationWorkspaceRuntime
+  catalog?: NotificationWorkspaceLookup
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -100,7 +100,7 @@ export function deliverNativeNotification(
     args.worktreeId && sharedNotificationShareId
       ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
       : args.worktreeId
-  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
+  const workspaceIdentity = resolveNotificationWorkspace(args, catalog)
   const clickRoute = resolveNotificationClickRoute(
     worktreeId,
     args.paneKey,

@@ -1,6 +1,10 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { readCodexTurnStatus } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { codexTurnOutcome } from '../journal/codex-structured-journal-translation-turns'
+import { readOversizedPrimaryTurn } from './codex-kept-turn-pages'
+import type { SavedCodexRows } from './codex-kept-saved-items'
 import {
   loadedChildren,
   loadedThreadIds,
@@ -37,12 +41,13 @@ import {
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 
 const PRIMARY_RETRY_MS = 500
+const LIST_TURNS = 'thread/turns/list'
 const LOADED_TURN_TIMEOUT_MS = 10_000
 const SKIPPED_READ_CONCURRENCY = 8
 const KEPT_UNREACHABLE_DETAIL =
   "Orca couldn't reconnect to this chat's agent, which is still running. Send again to reconnect."
 
-type Connection = Pick<CodexAppServerConnection, 'request'>
+type Connection = Pick<CodexAppServerConnection, 'request' | 'relay'>
 
 /** What a kept agent says of itself at reattach: each thread's turns and its children. */
 export type KeptCodexSnapshot = {
@@ -56,11 +61,7 @@ export type KeptCodexSnapshot = {
 
 export type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
 
-/**
- * One thread's latest turn whole (its messages' numbering, running commands and state). One turn
- * read per thread: a read rebuilds the thread's history in the agent, so it is never repeated.
- * Only the chat's own read is required; any other that fails is logged and left out.
- */
+/** Only the chat's own read is required. Any other that fails is logged and left out. */
 export async function readKeptThread(input: {
   connection: Connection
   translator: Pick<CodexJournalTranslator, 'seedKeptTurns'>
@@ -69,7 +70,11 @@ export async function readKeptThread(input: {
   /** Already read (an idle loaded child's); otherwise read beside its turn. */
   source?: ChildSource | null
   savedTurn?: SavedTurnTiming
+  savedRunning?: ReadonlySet<string>
+  savedRows?: SavedCodexRows
+  savedHelpers?: ReadonlySet<string>
   timeoutMs: number
+  signal?: AbortSignal
   onError: (threadId: string, error: unknown) => void
 }): Promise<ThreadRead> {
   const { connection, threadId, timeoutMs } = input
@@ -81,7 +86,7 @@ export async function readKeptThread(input: {
   const latest = (ms: number) =>
     connection
       .request(
-        'thread/turns/list',
+        LIST_TURNS,
         { threadId, sortDirection: 'desc', limit: 1, itemsView: 'full' },
         { timeoutMs: ms }
       )
@@ -89,26 +94,58 @@ export async function readKeptThread(input: {
         const data = readRecord(page).data
         return readRecord(Array.isArray(data) ? data[0] : null)
       })
+  let paged = false
+  const primary = async () => {
+    const retryMs = Math.min(timeoutMs, SOFT_READ_TIMEOUT_MS)
+    const deadline = Date.now() + timeoutMs + retryMs
+    for (let attempt = 0; ; attempt++) {
+      input.signal?.throwIfAborted()
+      try {
+        return await latest(attempt === 0 ? timeoutMs : retryMs)
+      } catch (error) {
+        if (error instanceof CodexAppServerFrameSizeError && error.method === LIST_TURNS) {
+          paged = true
+          return readOversizedPrimaryTurn(input, deadline)
+        }
+        if (attempt > 0) {
+          throw error
+        }
+        input.onError(threadId, error)
+        await new Promise((resolve) => setTimeout(resolve, PRIMARY_RETRY_MS))
+      }
+    }
+  }
   const [turn, source] = await Promise.all([
-    input.primary
-      ? latest(timeoutMs).catch(async (error: unknown) => {
-          input.onError(threadId, error)
-          await new Promise((resolve) => setTimeout(resolve, PRIMARY_RETRY_MS))
-          // Bounded, so a wedged agent holds a launch slot only a little past one request.
-          return latest(Math.min(timeoutMs, SOFT_READ_TIMEOUT_MS))
-        })
-      : soft(latest(timeoutMs), {}),
+    input.primary ? primary() : soft(latest(timeoutMs), {}),
     input.primary || input.source !== undefined
       ? (input.source ?? null)
       : soft(readSource(connection, threadId, timeoutMs), null)
   ])
+  input.signal?.throwIfAborted()
   if (typeof turn.id !== 'string') {
     return { turn: null, source }
   }
   const status = readCodexTurnStatus(turn)
   const running = status === 'inProgress'
   const at = (field: string) => (typeof turn[field] === 'number' ? turn[field] : null)
-  const saved = input.savedTurn ? await input.savedTurn(turn.id) : {}
+  const items = (Array.isArray(turn.items) ? turn.items : []).flatMap(
+    (value) => readCodexThreadItem(value) ?? []
+  )
+  const { savedOutcome, ...saved } = (await input.savedTurn?.(turn.id, items.length === 0)) ?? {}
+  input.signal?.throwIfAborted()
+  // Shared servers don't replay completions. A snapshot alone can't settle missing replies or tool results.
+  if (paged && connection.relay?.rebuilt) {
+    const savedRunning = input.savedRunning
+    if (
+      !savedRunning ||
+      (!running && savedOutcome !== codexTurnOutcome(status)) ||
+      items.some(
+        (item) => item.status !== 'inProgress' && savedRunning.has(`${threadId}\u0000${item.id}`)
+      )
+    ) {
+      throw new Error('Missing saved completion in oversized Codex turn')
+    }
+  }
   const codexStart = at('startedAt')
   input.translator.seedKeptTurns(threadId, [
     {
@@ -119,9 +156,6 @@ export async function readKeptThread(input: {
       ...saved
     }
   ])
-  const items = (Array.isArray(turn.items) ? turn.items : []).flatMap(
-    (value) => readCodexThreadItem(value) ?? []
-  )
   return {
     turn: {
       threadId,
@@ -154,7 +188,11 @@ export async function readKeptCodexSnapshot(input: {
   /** The app-server runs for this chat alone (never a shared one). */
   ownServer: boolean
   savedTurn?: SavedTurnTiming
+  savedRunning?: ReadonlySet<string>
+  savedRows?: SavedCodexRows
+  savedHelpers?: ReadonlySet<string>
   timeoutMs: number
+  signal?: AbortSignal
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
   const seen = new Set<string>()
@@ -165,15 +203,18 @@ export async function readKeptCodexSnapshot(input: {
   // Only a chat's own app-server's loaded threads are all its agents; a shared one holds others'.
   // Asked beside the first reads; what it adds comes last, after every child something named.
   const loading = input.ownServer
-    ? loadedThreadIds(input.connection, SOFT_READ_TIMEOUT_MS).catch((error: unknown) => {
-        input.onError(input.threadId, error)
-        return []
-      })
+    ? loadedThreadIds(input.connection, SOFT_READ_TIMEOUT_MS, input.signal).catch(
+        (error: unknown) => {
+          input.onError(input.threadId, error)
+          return []
+        }
+      )
     : Promise.resolve([])
   const readWave = async (
     wave: { threadId: string; source?: ChildSource | null }[],
     timeoutMs = input.timeoutMs
   ) => {
+    input.signal?.throwIfAborted()
     // Once per thread: the chat's own can be named twice (directly and by carried root work).
     const inWave = new Set<string>()
     const fresh = wave.filter(({ threadId }) => {
@@ -203,6 +244,10 @@ export async function readKeptCodexSnapshot(input: {
       primary: threadId === input.threadId,
       ...(source !== undefined ? { source } : {}),
       ...(threadId === input.threadId && input.savedTurn ? { savedTurn: input.savedTurn } : {}),
+      ...(input.savedRunning ? { savedRunning: input.savedRunning } : {}),
+      ...(input.savedRows ? { savedRows: input.savedRows } : {}),
+      ...(input.savedHelpers ? { savedHelpers: input.savedHelpers } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
       timeoutMs,
       onError: input.onError
     })
@@ -299,13 +344,19 @@ export async function openKeptCodexState(input: {
   chatKey: string
   threadId: string
   journal: {
-    reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
+    reads: Pick<
+      StructuredAgentSessionHistoryJournal['reads'],
+      'itemBody' | 'visitItems' | 'historyItems'
+    >
   } | null
   timeoutMs: number
+  signal?: AbortSignal
   /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
   helpersLater?: boolean
+  /** Helpers that have a saved card; absent when the cards are unread. */
+  savedHelpers?: ReadonlySet<string>
   onError: (threadId: string, error: unknown) => void
-}): Promise<KeptCodexSnapshot> {
+}): Promise<KeptCodexSnapshot & { runningTools?: ReadonlySet<string> }> {
   const { connection, translator, journal } = input
   const seedsNow = (threadId?: string) => !input.helpersLater || threadId === input.threadId
   const saved =
@@ -315,10 +366,20 @@ export async function openKeptCodexState(input: {
   translator.seedSavedRows(saved?.historyRows)
   const snapshot = await readKeptCodexSnapshot({
     ...input,
-    ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
+    ...(journal
+      ? {
+          savedTurn: savedTurnTiming(journal.reads, input.chatKey, input.threadId),
+          savedRows: { sessionId: input.chatKey, reads: journal.reads }
+        }
+      : {}),
+    ...(saved ? { savedRunning: saved.running } : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ownServer: connection.relay?.ownServer === true
   }).catch(async (error: unknown) => {
+    // Whoever aborted closes the agent or hands it over; keeping it here would hide it from Stop.
+    if (input.signal?.aborted) {
+      throw error
+    }
     input.onError(input.threadId, error)
     await connection.relay?.keep?.()
     throw new AgentSessionStartFailure(
@@ -339,5 +400,5 @@ export async function openKeptCodexState(input: {
     snapshot.turns,
     (connection.relay?.openWork()?.command ?? open)?.filter(([threadId]) => seedsNow(threadId))
   )
-  return open ? { ...snapshot, open } : snapshot
+  return open && saved ? { ...snapshot, open, runningTools: saved.running } : snapshot
 }

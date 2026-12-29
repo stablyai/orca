@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 
 export type MobileDictationLeaveHold = {
   holdsLeave: boolean

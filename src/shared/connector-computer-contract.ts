@@ -6,12 +6,13 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 const MAX_COMPUTERS = 100
 const MAX_OPEN_REQUESTS = 20
-const MAX_REMOVED_SESSIONS = 200
+export const MAX_REMOVED_SESSIONS = 200
 
 const Id = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
 const Name = lazyZodSchema(() => z.string().min(1).max(200))
 const Time = lazyZodSchema(() => z.number().int().nonnegative())
-const SessionId = lazyZodSchema(() => z.string().min(1).max(256))
+const PhonePass = lazyZodSchema(() => z.string().min(1).max(4096))
+export const SessionId = lazyZodSchema(() => z.string().min(1).max(256))
 // wss only; plain ws only to loopback, for local runs (the contract's WakeUrlSchema).
 const WakeUrl = lazyZodSchema(() =>
   z
@@ -30,6 +31,8 @@ export type ComputerRefusal =
   | 'not_this_account'
   | 'failed'
   | 'expired'
+  | 'bad_pass'
+  | 'pass_expired'
 
 /** PUT `${computers}/this`: this computer, as the account's phones list it. */
 export type ComputerRegisterRequest = {
@@ -46,6 +49,7 @@ export const PendingComputerOpenSchema = lazyZodSchema(() =>
     accountId: z.string().min(1).max(128),
     sessionId: SessionId,
     sealKey: PublicKey,
+    phonePass: PhonePass.optional().catch(undefined),
     deviceName: Name.optional(),
     expiresAt: Time
   })
@@ -64,6 +68,9 @@ export const ComputerRegisterSchema = lazyZodSchema(() =>
         asks.flatMap((ask) => PendingComputerOpenSchema.safeParse(ask).data ?? [])
       ),
     removedSessionIds: z.array(SessionId).max(MAX_REMOVED_SESSIONS),
+    // Teammates' phones, let into a shared agent; an older cloud leaves it out, which is not empty. Read
+    // by its own reader (teammate-phones.ts), so a broken one never costs the rest of the answer.
+    removedShareSessionIds: z.unknown().optional(),
     wake: z
       .object({
         wakeUrl: WakeUrl,
@@ -82,27 +89,42 @@ const ListedComputerSchema = lazyZodSchema(() =>
     publicKey: PublicKey,
     unavailable: Reason.optional(),
     online: z.boolean(),
-    lastActiveAt: Time
+    // Unreadable, it must not cost the row.
+    lastActiveAt: Time.optional().catch(undefined)
   })
 )
 
-/** GET `${computers}`, by a phone. Rows that are all unreadable are refused, never read as none. */
+export type ListedComputer = z.infer<typeof ListedComputerSchema>
+
+const KeyedRowSchema = lazyZodSchema(() => z.object({ publicKey: PublicKey }))
+
+/**
+ * GET `${computers}`, by a phone. `unreadableKeys` are on the account though the rest of their row can't
+ * be read; `complete` is false when not even the key can, as then one more computer is on it.
+ */
 export const ComputersSchema = lazyZodSchema(() =>
-  z.object({
-    v: z.literal(1),
-    serverNow: Time,
-    computers: z
-      .array(z.unknown())
-      .max(MAX_COMPUTERS)
-      .refine(
-        (rows) => !rows.length || rows.some((row) => ListedComputerSchema.safeParse(row).success)
-      )
-      .transform((rows) => rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? []))
-  })
+  z
+    .object({
+      v: z.literal(1),
+      serverNow: Time,
+      computers: z.array(z.unknown()).max(MAX_COMPUTERS)
+    })
+    .transform(({ serverNow, computers: rows }) => {
+      const computers = rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? [])
+      const keys = rows.flatMap((row) => KeyedRowSchema.safeParse(row).data?.publicKey ?? [])
+      const readable = new Set(computers.map((one) => one.publicKey))
+      return {
+        serverNow,
+        computers,
+        unreadableKeys: keys.filter((key) => !readable.has(key)),
+        complete: keys.length === rows.length
+      }
+    })
 )
+export type ComputersAnswer = z.infer<typeof ComputersSchema>
 
 /** POST `${computers}/<computer id>/open`, by a phone. */
-export type ComputerOpenAsk = { v: 1; sealKey: string; deviceName?: string }
+export type ComputerOpenAsk = { v: 1; sealKey: string; phonePass?: string; deviceName?: string }
 export const ComputerOpenAskedSchema = lazyZodSchema(() =>
   z.object({ requestId: Id, serverNow: Time, expiresAt: Time.optional() })
 )

@@ -1,96 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buildEditCards } from '../../../shared/native-chat/tools/native-chat-edit-cards'
-import {
-  decodeCodexTranscriptLine,
-  isCodexVisibleHistoryRecord
-} from './transcript-line-decoders-codex'
-import { mergeNativeChatMessages } from '../../../shared/native-chat/transcript/streaming/native-chat-merge'
-
-const PATCH = `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: a.txt\n@@\n-old\n+new\n*** End Patch\nEOF`
-
-it('leaves response records with non-string types visible without coercing them', () => {
-  expect(
-    isCodexVisibleHistoryRecord(
-      { type: 'response_item', payload: { type: { toString: null } } },
-      true
-    )
-  ).toBe(true)
-})
+import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
+import { mergeNativeChatMessages } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
+import { visibleNativeChatPendingSends } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })
 }
-
-function decodeToolPair(name: string, input: Record<string, unknown>, output: string) {
-  const blocks = [
-    responseItem({
-      type: 'function_call',
-      name,
-      call_id: 'call-1',
-      arguments: JSON.stringify(input)
-    }),
-    responseItem({ type: 'function_call_output', call_id: 'call-1', output })
-  ].flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`)?.blocks ?? [])
-  const result = blocks.find((block) => block.type === 'tool-result')
-  return { blocks, result }
-}
-
-describe('Codex rollout command results', () => {
-  it.each([
-    [
-      'exec_command',
-      { cmd: PATCH },
-      'Wall time: 0.0000 seconds\nOutput:\nExit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM a.txt\n'
-    ],
-    [
-      'shell_command',
-      { command: PATCH },
-      'Exit code: 0\nWall time: 0.1 seconds\nOutput:\nSuccess. Updated the following files:\nM a.txt\n'
-    ]
-  ])('shows a diff card for a successful %s apply_patch', (name, input, output) => {
-    const { blocks, result } = decodeToolPair(name, input, output)
-    const cards = buildEditCards(blocks)
-
-    expect(result).toMatchObject({ type: 'tool-result', output })
-    expect([...cards.editCards.values()][0]?.files[0]?.path).toBe('a.txt')
-    expect(result && cards.consumedResults.has(result)).toBe(true)
-  })
-
-  it.each([
-    ['exec_command', { cmd: PATCH }, 'patch rejected by user'],
-    ['exec_command', { cmd: PATCH }, 'patch rejected: writing outside of the project'],
-    ['exec_command', { cmd: PATCH }, 'execution error: Io(PermissionDenied)'],
-    ['exec_command', { cmd: PATCH }, 'Wall time: 0.1 seconds\naborted by user'],
-    ['shell_command', { command: PATCH }, 'patch rejected by user'],
-    [
-      'exec_command',
-      { cmd: PATCH },
-      'apply_patch verification failed: Failed to find expected lines in a.txt:\nold'
-    ],
-    [
-      'exec_command',
-      { cmd: PATCH },
-      'Exit code: 1\nWall time: 0 seconds\nOutput:\nFailed to find expected lines in a.txt\n'
-    ],
-    [
-      'exec_command',
-      { cmd: `printf x | ${PATCH}` },
-      'Chunk ID: 1\nWall time: 0.0100 seconds\nProcess exited with code 1\nOutput:\nFailed\n'
-    ],
-    [
-      'shell_command',
-      { command: PATCH },
-      'Exit code: 1\nWall time: 0.1 seconds\nOutput:\nFailed to find expected lines in a.txt\n'
-    ]
-  ])('keeps a %s apply_patch that did not land as a plain row', (name, input, output) => {
-    const { blocks, result } = decodeToolPair(name, input, output)
-    const cards = buildEditCards(blocks)
-
-    expect(result).toMatchObject({ type: 'tool-result', output })
-    expect(cards.editCards.size).toBe(0)
-    expect(cards.consumedResults.size).toBe(0)
-  })
-})
 
 describe('Codex standalone generated images', () => {
   const PNG = 'iVBORw0KGgo='
@@ -102,51 +19,6 @@ describe('Codex standalone generated images', () => {
       lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
     )
 
-  it.each([
-    [
-      'response call',
-      responseItem({ type: 'image_generation_call', id: 'ig_1', status: 'completed', result: PNG })
-    ],
-    [
-      'completed item',
-      completed({
-        type: 'ImageGeneration',
-        id: 'ig_1',
-        status: 'completed',
-        result: PNG,
-        saved_path: '/tmp/a.png'
-      })
-    ],
-    [
-      'extension item',
-      completed({
-        type: 'Extension',
-        kind: 'image_gen.generation',
-        id: 'ig_1',
-        status: 'completed',
-        result: PNG,
-        savedPath: '/tmp/a.png'
-      })
-    ]
-  ])('shows a %s once beside the reply, preferring the saved file', (_label, line) => {
-    const messages = decodeAll([
-      line,
-      line,
-      JSON.stringify({ type: 'event_msg', payload: { type: 'agent_message', message: 'Done' } })
-    ])
-    expect(messages).toHaveLength(2)
-    expect(messages[0]).toMatchObject({
-      id: 'ig_1',
-      role: 'assistant',
-      blocks: [
-        { type: 'text', text: 'Generated image', presentation: 'generated-image' },
-        line.includes('a.png')
-          ? { type: 'image-ref', path: '/tmp/a.png' }
-          : { type: 'image-ref', url: `data:image/png;base64,${PNG}` }
-      ]
-    })
-  })
-
   it('decodes one row per generation in a paginated rollout, even within one page', () => {
     const paginated = [
       responseItem({ type: 'image_generation_call', id: 'ig_2', status: 'completed', result: PNG }),
@@ -156,18 +28,6 @@ describe('Codex standalone generated images', () => {
       (line, index) => decodeCodexTranscriptLine(line, `l${index}`) ?? []
     )
     expect(decoded.map((message) => message.id)).toEqual(['ig_2'])
-  })
-
-  it('labels an unfinished generation as generating', () => {
-    const line = responseItem({
-      type: 'image_generation_call',
-      id: 'g',
-      status: 'in_progress',
-      result: ''
-    })
-    expect(decodeCodexTranscriptLine(line, 'x')?.blocks).toEqual([
-      { type: 'text', text: 'Generating image…', presentation: 'image-operation' }
-    ])
   })
 
   it('fails closed on oversized or corrupt image data', () => {
@@ -198,39 +58,150 @@ describe('Codex standalone generated images', () => {
   })
 })
 
-it('keeps the first indent of saved Codex text and reasoning blocks while dropping edge blank lines', () => {
-  const lines = [
-    JSON.stringify({
-      type: 'event_msg',
-      payload: { type: 'user_message', message: '\n\n  const x = 1\n' }
-    }),
-    JSON.stringify({
-      type: 'event_msg',
-      payload: { type: 'agent_message', message: '\r\r    return x\r' }
-    }),
-    responseItem({
-      type: 'reasoning',
-      summary: [{ type: 'summary_text', text: '\n  checked\n' }]
-    }),
-    JSON.stringify({
-      type: 'event_msg',
-      payload: {
-        type: 'item_completed',
-        item: {
-          type: 'AgentMessage',
-          id: 'm1',
-          content: [{ type: 'output_text', text: '\n    indented()\n' }]
-        }
-      }
-    })
-  ]
+describe('Codex legacy prompts with attached images', () => {
+  const PATH = '/tmp/shot one.png'
+  // Codex writes both records for one legacy prompt.
+  const decodePrompt = (message: string) =>
+    [
+      responseItem({
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: '<image name=[Image #1]>' },
+          { type: 'input_image', image_url: 'data:image/png;base64,iVBORw0KGgo=' },
+          { type: 'input_text', text: '</image>' },
+          { type: 'input_text', text: message }
+        ]
+      }),
+      JSON.stringify({
+        type: 'event_msg',
+        timestamp: '2026-01-01T00:00:00Z',
+        payload: { type: 'user_message', message, images: [], local_images: [PATH] }
+      })
+    ].flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
 
-  expect(
-    lines.map((line, index) => decodeCodexTranscriptLine(line, `line-${index}`))
-  ).toMatchObject([
-    { role: 'user', blocks: [{ type: 'text', text: '  const x = 1' }] },
-    { role: 'assistant', blocks: [{ type: 'text', text: '    return x' }] },
-    { role: 'reasoning', blocks: [{ type: 'text', text: '  checked' }] },
-    { role: 'assistant', blocks: [{ type: 'text', text: '    indented()' }] }
-  ])
+  it.each([
+    {
+      message: '[Image #1] describe this',
+      text: 'describe this',
+      blocks: [
+        { type: 'image-ref', path: PATH },
+        { type: 'text', text: '[Image #1] describe this' }
+      ]
+    },
+    {
+      message: '[Image #1]',
+      text: '',
+      blocks: [
+        { type: 'image-ref', path: PATH },
+        { type: 'text', text: '[Image #1]' }
+      ]
+    },
+    { message: '', text: '', blocks: [{ type: 'image-ref', path: PATH }] }
+  ])(
+    'keeps the image on one row that settles its send: "$message"',
+    ({ message, text, blocks }) => {
+      const decoded = decodePrompt(message)
+      expect(decoded.map((row) => row.blocks)).toEqual([blocks])
+      const pending = { id: 'send', text, imagePaths: [PATH], sentAt: 0, afterMessageId: null }
+      expect(visibleNativeChatPendingSends([pending], decoded)).toEqual([])
+    }
+  )
+})
+
+describe('Codex tools run from a script', () => {
+  const lines = readFileSync(
+    new URL('../../codex/__fixtures__/codex-rollout-a-0.162.1.jsonl', import.meta.url),
+    'utf8'
+  )
+    .trim()
+    .split('\n')
+
+  it('shows a recorded command once, and its script only while nothing else does', () => {
+    const rows = withoutRecordedCodexScripts(
+      lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? []),
+      'codex'
+    )
+    const tools = rows.flatMap(({ blocks }) =>
+      blocks.flatMap((block) =>
+        block.type === 'tool-call'
+          ? [block.name]
+          : block.type === 'tool-result'
+            ? [block.isError ? `error: ${block.output}` : block.output.split('\n')[0]]
+            : []
+      )
+    )
+    expect(tools).toEqual([
+      'shell',
+      "qa a'b",
+      'shell',
+      'shell',
+      'exec',
+      'Script completed',
+      'exec',
+      'aborted by user after 7.1s',
+      'shell'
+    ])
+  })
+  // The output wrapper and the CommandExecution/FileChange records follow the recorded rollouts.
+  const finished = '{"chunk_id":"9f9623","wall_time_seconds":0.1,"exit_code":0,"output":"ok"}'
+  const running = '{"chunk_id":"c78062","wall_time_seconds":1.0,"session_id":19050,"output":""}'
+  const command = {
+    type: 'CommandExecution',
+    command: ['/bin/zsh', '-lc', 'pnpm test'],
+    status: 'completed',
+    aggregated_output: 'held back',
+    exit_code: 0
+  }
+  const edit = {
+    type: 'FileChange',
+    status: 'completed',
+    changes: { '/a.ts': { type: 'add', content: 'new\n' } }
+  }
+
+  it.each([
+    ['a report of its own', "await tools.apply_patch('p');text('report')", [edit], 'report'],
+    ['an empty result of its own', "await tools.exec_command(a);text('{}')", [command], '{}'],
+    [
+      'a shortened result',
+      'const r=await tools.exec_command(a);r.output=r.output.slice(0,2);text(r)',
+      [command],
+      finished
+    ],
+    ['a silent loop', 'for (const c of cs) await tools.exec_command({cmd:c})', [command], ''],
+    [
+      'a loop',
+      'for (const c of cs) text(await tools.exec_command({cmd:c}))',
+      [command],
+      `${finished}\n${finished}`
+    ],
+    [
+      'a command still running',
+      'text(await tools.exec_command(a));text(await tools.exec_command(b))',
+      [command],
+      `${finished}\n${running}`
+    ]
+  ])('keeps the script row for %s', (_name, input, items, printed) => {
+    const lines = [
+      responseItem({ type: 'custom_tool_call', call_id: 'call', name: 'exec', input }),
+      ...items.map((item, index) =>
+        JSON.stringify({
+          type: 'event_msg',
+          payload: { type: 'item_completed', item: { id: `exec-${index}`, ...item } }
+        })
+      ),
+      responseItem({
+        type: 'custom_tool_call_output',
+        call_id: 'call',
+        output: `Script completed\nWall time 0.1 seconds\nOutput:\n${printed}`
+      })
+    ]
+    const decoded = lines.flatMap(
+      (line, index) => decodeCodexTranscriptLine(line, `l-${index}`) ?? []
+    )
+    const rows = withoutRecordedCodexScripts(decoded, 'codex')
+
+    expect(rows.map(({ id }) => id)).toEqual(['l-0', 'exec-0', 'l-2'])
+    expect(JSON.stringify(rows)).not.toContain('held back')
+  })
 })

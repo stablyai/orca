@@ -1,8 +1,14 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
-import type { TreeNode } from '../tree/file-explorer-types'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { dirname } from '@/lib/path'
+import { useAppStore } from '@/store'
+import { onFileExplorerPathMove } from '@/lib/files/explorer/file-explorer-path-moves'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { isExplorerDirectoryVisible } from '../navigation/file-explorer-display-root'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import {
   createEmptyFileExplorerSelection,
   createSingleFileExplorerSelection,
@@ -33,7 +39,9 @@ type UseFileExplorerSelectionResult = {
 export function useFileExplorerSelection(
   rowProjection: FileExplorerRowProjection,
   isMac: boolean,
-  pathOwner: LocalPathOpenOwner
+  pathOwner: LocalPathOpenOwner,
+  activeWorktreeId: string | null,
+  displayRootPath: string | null
 ): UseFileExplorerSelectionResult {
   const [selectionState, setSelectionState] = useState(createEmptyFileExplorerSelection)
   const selectionStateRef = useRef(selectionState)
@@ -44,6 +52,26 @@ export function useFileExplorerSelection(
   useLayoutEffect(() => {
     pathOwnerRef.current = pathOwner
   }, [pathOwner])
+
+  useEffect(
+    () =>
+      onFileExplorerPathMove(({ worktreeId, fromPath, toPath }) => {
+        if (worktreeId !== activeWorktreeId) {
+          return
+        }
+        const expanded = useAppStore.getState().expandedDirs[worktreeId] ?? new Set<string>()
+        // A selected row in a closed folder is out of sight but would still be dragged along.
+        const isShown = (path: string): boolean =>
+          isExplorerDirectoryVisible(dirname(path), expanded, displayRootPath, displayRootPath)
+        setSelectionState((prev) =>
+          updateFileExplorerSelectionPaths(prev, (path) => {
+            const movedPath = rebasePathInsideRoot(path, fromPath, toPath)
+            return movedPath && isShown(movedPath) ? movedPath : path
+          })
+        )
+      }),
+    [activeWorktreeId, displayRootPath]
+  )
 
   const setSingleSelectedPath = useCallback((value: React.SetStateAction<string | null>) => {
     setSelectionState((prev) => {
@@ -121,7 +149,7 @@ export function useFileExplorerSelection(
       ? rowProjectionRef.current.getRowsByPaths(selectedPaths)
       : []
     const actionNodes = selectedNodes.length > 0 ? selectedNodes : [node]
-    void window.api.ui.writeClipboardText(
+    void copyPathText(
       formatFileExplorerPathsForClipboard(actionNodes, pathKind, pathOwnerRef.current)
     )
   }, [])

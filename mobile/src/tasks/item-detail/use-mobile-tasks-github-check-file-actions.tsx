@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
@@ -25,6 +26,8 @@ const rerunChecksFailed = (): string =>
   translate('tasks.itemActions.rerunChecksFailed', 'Failed to rerun checks')
 const addReviewCommentFailed = (): string =>
   translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')
+const updateReviewThreadFailed = (): string =>
+  translate('tasks.itemActions.updateReviewThreadFailed', 'Failed to update review thread')
 const errorMessageOr = (err: unknown, fallback: () => string): string =>
   err instanceof Error ? err.message : fallback()
 
@@ -101,7 +104,7 @@ export function useMobileTasksGithubCheckFileActions<
         return
       }
       triggerError()
-      setError(errorMessageOr(err, rerunChecksFailed))
+      setError(errorMessageOr(err, rerunChecksFailed), item)
     } finally {
       finish()
     }
@@ -123,7 +126,8 @@ export function useMobileTasksGithubCheckFileActions<
         translate(
           'tasks.itemActions.syncViewedStateUnavailable',
           'Unable to sync viewed state for this pull request.'
-        )
+        ),
+        item
       )
       return
     }
@@ -177,71 +181,72 @@ export function useMobileTasksGithubCheckFileActions<
       setError(
         errorMessageOr(err, () =>
           translate('tasks.itemActions.updateViewedStateFailed', 'Failed to update viewed state')
-        )
+        ),
+        item
       )
     } finally {
       finish()
     }
   }
 
-  const toggleGitHubReviewThread = async (item: GitHubTaskItem, comment: DetailComment) => {
-    if (!client || item.source.type !== 'pr' || !comment.threadId) {
-      return
-    }
-    const resolve = !comment.isResolved
-    const finish = tryBeginMutation()
-    if (!finish) {
-      return
-    }
-    setError('')
-    const isCurrent = claimPublication(item, detailPayload)
-    try {
-      const reply = await githubReviewThreadResolve.request(
-        client,
-        {
-          repo: `id:${item.source.repoId}`,
-          threadId: comment.threadId,
-          prRepo: requireGitHubTaskTarget(item.source).repository,
-          resolve
-        },
-        { timeoutMs: 30_000 }
-      )
-      if (githubReviewThreadResolve.interpret(reply) !== true) {
-        throw new Error(
-          resolve
-            ? translate('tasks.itemActions.resolveThreadFailed', 'Failed to resolve thread')
-            : translate('tasks.itemActions.reopenThreadFailed', 'Failed to reopen thread')
-        )
-      }
-      if (!isCurrent()) {
+  // Every comment row depends on this; a new identity re-renders the whole discussion.
+  const toggleGitHubReviewThread = useCallback(
+    async (item: GitHubTaskItem, comment: DetailComment) => {
+      if (!client || item.source.type !== 'pr' || !comment.threadId) {
         return
       }
-      setDetailPayload((current) =>
-        current?.provider === 'github' && current.targetKey === githubTaskKey(item.source)
-          ? {
-              ...current,
-              comments: current.comments.map((candidate) =>
-                candidate.threadId === comment.threadId
-                  ? { ...candidate, isResolved: resolve }
-                  : candidate
-              )
-            }
-          : current
-      )
-    } catch (err) {
-      if (!isCurrent()) {
+      const resolve = !comment.isResolved
+      const finish = tryBeginMutation()
+      if (!finish) {
         return
       }
-      triggerError()
-      setError(
-        errorMessageOr(err, () =>
-          translate('tasks.itemActions.updateReviewThreadFailed', 'Failed to update review thread')
+      setError('')
+      const isCurrent = claimPublication(item, detailPayload)
+      try {
+        const reply = await githubReviewThreadResolve.request(
+          client,
+          {
+            repo: `id:${item.source.repoId}`,
+            threadId: comment.threadId,
+            prRepo: requireGitHubTaskTarget(item.source).repository,
+            resolve
+          },
+          { timeoutMs: 30_000 }
         )
-      )
-    } finally {
-      finish()
-    }
-  }
+        if (githubReviewThreadResolve.interpret(reply) !== true) {
+          throw new Error(
+            resolve
+              ? translate('tasks.itemActions.resolveThreadFailed', 'Failed to resolve thread')
+              : translate('tasks.itemActions.reopenThreadFailed', 'Failed to reopen thread')
+          )
+        }
+        if (!isCurrent()) {
+          return
+        }
+        setDetailPayload((current) =>
+          current?.provider === 'github' && current.targetKey === githubTaskKey(item.source)
+            ? {
+                ...current,
+                comments: current.comments.map((candidate) =>
+                  candidate.threadId === comment.threadId
+                    ? { ...candidate, isResolved: resolve }
+                    : candidate
+                )
+              }
+            : current
+        )
+      } catch (err) {
+        if (!isCurrent()) {
+          return
+        }
+        triggerError()
+        setError(errorMessageOr(err, updateReviewThreadFailed), item)
+      } finally {
+        finish()
+      }
+    },
+    [claimPublication, client, detailPayload, setDetailPayload, setError, tryBeginMutation]
+  )
 
   const loadGitHubFileContents = async (item: GitHubTaskItem, file: GitHubDetailFile) => {
     if (
@@ -256,7 +261,8 @@ export function useMobileTasksGithubCheckFileActions<
         translate(
           'tasks.itemActions.loadFileContentsUnavailable',
           'Unable to load file contents for this pull request.'
-        )
+        ),
+        item
       )
       return
     }
@@ -294,7 +300,8 @@ export function useMobileTasksGithubCheckFileActions<
       setError(
         errorMessageOr(err, () =>
           translate('tasks.itemActions.loadFileContentsFailed', 'Failed to load file contents')
-        )
+        ),
+        item
       )
     } finally {
       request.finish()
@@ -330,7 +337,8 @@ export function useMobileTasksGithubCheckFileActions<
         translate(
           'tasks.itemActions.missingPrHeadSha',
           'Unable to comment without the PR head SHA.'
-        )
+        ),
+        item
       )
       return
     }
@@ -385,7 +393,7 @@ export function useMobileTasksGithubCheckFileActions<
         return
       }
       triggerError()
-      setError(errorMessageOr(err, addReviewCommentFailed))
+      setError(errorMessageOr(err, addReviewCommentFailed), item)
     } finally {
       finish()
     }

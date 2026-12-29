@@ -14,14 +14,39 @@ import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
-  OwnershipReleaseResponse
+  OwnershipReleaseResponse,
+  TabSpotQuestion,
+  TabWorkspaceSpot,
+  WindowDropTab,
+  WindowDropHighlightRequest,
+  WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
+
+import type {
+  FloatingRowEvent,
+  FloatingRowMessage
+} from '../../../shared/window-ownership/floating-drag-row-contract'
 
 export type WindowOwnershipApi = {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
   dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
+  /** Where the window under this point would put the tab in one of its workspaces. */
+  tabSpot?: (
+    screenX: number,
+    screenY: number,
+    tab: WindowDropTab
+  ) => Promise<TabWorkspaceSpot | null>
+  onTabSpotAsked?: (callback: (question: TabSpotQuestion | null) => void) => () => void
+  answerTabSpot?: (seq: number, spot: TabWorkspaceSpot | null) => void
+  updateDropHighlight?: (request: WindowDropHighlightRequest | null) => void
+  /** Present only where a floating dragged row is supported. */
+  floatingRow?: {
+    readonly send: (message: FloatingRowMessage) => void
+    readonly onEvent: (callback: (event: FloatingRowEvent) => void) => () => void
+  }
+  onDropHighlightChanged?: (callback: (state: WindowDropHighlight | null) => void) => () => void
   listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void
@@ -29,7 +54,13 @@ export type WindowOwnershipApi = {
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (
     workspace: WindowWorkspaceRef,
-    options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+    options?: {
+      focus?: boolean
+      tabId?: string
+      portUrl?: string
+      revealFolderPath?: string
+      providesInitialSurface?: boolean
+    }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void

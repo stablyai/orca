@@ -1,6 +1,6 @@
 import type { Dirent } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { antigravityConversationDirFromTranscriptPath } from './session-scanner-antigravity-paths'
 

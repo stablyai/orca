@@ -57,6 +57,10 @@ function OriginalDragSource({
   if (!src) {
     return null
   }
+  // The original can finish loading between pressing a composer thumbnail and starting the drag.
+  const syncDraggable = (target: HTMLImageElement): void => {
+    target.draggable = !target.parentElement?.draggable || (src === ready && isLoaded(target))
+  }
   return (
     <img
       alt=""
@@ -64,9 +68,12 @@ function OriginalDragSource({
       className="absolute inset-0 size-full opacity-0"
       ref={image}
       fetchPriority="high"
+      onLoad={(event) => syncDraggable(event.currentTarget)}
       onPointerDown={(event) => {
         if (event.button === 0) {
-          event.currentTarget.setPointerCapture(event.pointerId)
+          const target = event.currentTarget
+          syncDraggable(target)
+          target.setPointerCapture(event.pointerId)
         }
       }}
       onDragStart={(event) => {
