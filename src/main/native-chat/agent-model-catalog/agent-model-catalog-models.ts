@@ -143,6 +143,8 @@ export function mergedAgentModelCatalogModels(
     } = model
     return {
       ...rest,
+      // A running chat's rows cannot say this; only the listing knows the CLI.
+      ...(listed?.terminalIgnoresEffort ? { terminalIgnoresEffort: true as const } : {}),
       ...(chatEfforts && efforts === keptEfforts ? { chatEfforts } : {}),
       // Efforts stay unknown only when neither listing knows this model's menu.
       ...(effortsKnown === false ? { effortsKnown } : {}),
