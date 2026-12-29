@@ -4,9 +4,17 @@ import { app } from './repoint.mjs'
 import { cases, verdict } from './mv.mjs'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { moveRecords } from './released.mjs'
 const { step, log, js, sleep } = q, J = (x, n = 1500) => (JSON.stringify(x) ?? 'undefined').slice(0, n), D = 'qarun', DIR = join(q.here, 'plugin-ws'), KEY = 'local.qa-ws', w = 'w91805', tag = 'pws', up = () => q.running().split(',').includes(D), norm = (p) => String(p ?? '').replaceAll('\\', '/')
+/** documented: editor.open adds the tab, workspace.open shows the workspace. With another workspace in front the file must be the one on the host, and there once the workspace is shown */
+const later = (call, front, shown) => async (n, e, id, want, t, x) => { log(`${n}: right after editor.open with Home in front: active ${t.active}, text ${J(x)}, files ${J(t.files)}`); const o = call('workspace.open', { workspaceId: id }); await sleep(5000); const x2 = await shown(), t2 = await front(); await q.shot(n.replace(/\W+/g, '-') + '-shown'); verdict(`${n}: the file opened with another workspace in front is there with its text once the workspace is shown`, !!e.ok && !!o.ok && x2.some((y) => y.includes(want)) && (!/^old id/.test(n) || !t.files.some(([p]) => /wsl\.localhost/i.test(p ?? ''))), { e, o, activeBefore: t.active, textBefore: x, active: t2.active, text: x2, files: t2.files }) }
+/** control: a project in C:\\ on this computer, no WSL host. Runs on main too */
+async function local(call, list, front) {
+  const WIN = `C:\\qa-${w}\\win`, g = (...a) => q.sh('git', ['-C', WIN, ...a]); q.sh('cmd', ['/c', `mkdir ${WIN}`]); writeFileSync(WIN + '\\a.txt', 'base win\n'); for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'base']]) g(...a)
+  const p = await q.addProject(WIN, 'git'); await q.openWorkspace(p.id); await sleep(3000); const id = list('local').workspaces.find((x) => norm(x.path).endsWith(`/qa-${w}/win`))?.id; if (!id) throw new Error('SETUP: the local project is not in the list')
+  const home = list('home').workspaces.find((x) => /projects[\\/]Home$/.test(x.path))?.id, shown = () => js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\\u00a0/g,' ').slice(0,80))`); log('Home ' + J(call('workspace.open', { workspaceId: home }))); await sleep(5000); log('in front ' + (await front()).active); const e = call('editor.open', { workspaceId: id, path: 'a.txt' }); await sleep(6000); await later(call, front, shown)('local project in C:', e, id, 'base win', await front(), await shown())
+}
 export async function run(undone = false) {
   app(); q.hold(D); await cases(['plugin and WSL host', async () => {
     log(q.guest(D, 'guest-811.sh', w, 'unused' + w, '', '')); const env = {}; for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|GH_|NODE_OPTIONS$)/i.test(k)) env[k] = v
@@ -17,6 +25,8 @@ export async function run(undone = false) {
     const front = () => js(`const f=(g().openFiles||[]).map(f=>[f.filePath??f.path??null,f.worktreeId??null]);return {active:g().activeWorktreeId,host:g().activeWorktreeHostId??g().activeWorktreeExecutionHostId??null,files:f,title:document.body.innerText.includes('base cw')}`)
     await step('start app', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics)
     const real = await q.mainJs(`return require('electron').app.getPath('userData')`); env.ORCA_USER_DATA_PATH = real
+    const loadPlugin = async () => { const first = orca('plugin', 'dev', 'load', DIR), print = first.text.match(/--approve (\S+?)["'\s`]/)?.[1] ?? first.text.match(/"fingerprint":\s*"([^"]+)"/)?.[1]; log('load ' + first.text.slice(0, 500)); if (print) log('approve ' + orca('plugin', 'dev', 'load', DIR, '--approve', print).text.slice(0, 400)); await sleep(3000) }
+    if (undone === 'local') { await loadPlugin(); return await local(call, list, front) }
     await step('project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(x=>x.path)`, { p: `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\cw` }))
     log('folder workspace ' + J(await js(`const r=await g().addRepoPath(A.p+'\\\\in','git');await zz(3000);await g().createProjectGroup('grp','local');await zz(1500);const p=g().projectGroups.find(x=>x.name==='grp');await g().moveProjectToGroup(g().repos.find(x=>x.id===r.id),p.id);await zz(1000);const f=await window.api.folderWorkspaces.create({projectGroupId:p.id,name:'fwx',folderPath:A.p}).catch(e=>String(e.message));await zz(3000);return f`, { p: `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\grp` }), 500))
     const first = orca('plugin', 'dev', 'load', DIR), print = first.text.match(/--approve (\S+?)["'\s`]/)?.[1] ?? first.text.match(/"fingerprint":\s*"([^"]+)"/)?.[1]; log('load ' + first.text.slice(0, 500)); if (print) log('approve ' + orca('plugin', 'dev', 'load', DIR, '--approve', print).text.slice(0, 400)); await sleep(3000)
@@ -41,11 +51,11 @@ export async function run(undone = false) {
       const e = call('editor.open', { workspaceId: id, path }); await sleep(6000); const t = await front(), x = await shown(); await q.shot(`${n[0]}-editor`); verdict(`${n}: editor.open opens the file with its text`, !!e.ok && x.some((y) => y.includes(want)), { e, text: x, files: t.files })
       log(`Home first ${J(await home())}`); const e2 = call('editor.open', { workspaceId: id, path }); await sleep(5000); log(`${n}: editor.open with Home in front: ${J(e2)} then ${J((await front()).active)} ${J(await shown())}`)
     }
-    const oldFolder = l0.workspaces.find((x) => x.kind === 'folder' && norm(x.path).endsWith(`/${w}/grp`))?.id; log('ids from before the move ' + J([old, oldFolder]))
+    const opensLater = later(call, front, shown); const oldFolder = l0.workspaces.find((x) => x.kind === 'folder' && norm(x.path).endsWith(`/${w}/grp`))?.id; log('ids from before the move ' + J([old, oldFolder]))
     for (const [n, id, path, want, active] of [['old id, project', old, 'a.txt', 'base cw', `/${w}/cw`], ['old id, folder', oldFolder, 'in/a.txt', 'grp/in', `folder:${rid(fw?.id)}`]]) {
       if (!id) { verdict(n, null, 'no id from before the move'); continue }
       log(`Home first ${J(await home())}`); const o = call('workspace.open', { workspaceId: id }); await sleep(5000); const so = await front(); await q.shot(n.replace(/\W+/g, '-') + '-open'); verdict(`${n}: workspace.open shows the moved workspace`, !!o.ok && String(so.active).includes(active), { o, active: so.active, host: so.host })
-      log(`Home first ${J(await home())}`); const e = call('editor.open', { workspaceId: id, path }); await sleep(6000); const t = await front(), x = await shown(); await q.shot(n.replace(/\W+/g, '-') + '-editor'); verdict(`${n}: editor.open opens the file on the host`, !!e.ok && x.some((y) => y.includes(want)) && !t.files.some(([p]) => /wsl\.localhost/i.test(p ?? '')), { e, active: t.active, text: x, files: t.files })
+      log(`Home first ${J(await home())}`); const e = call('editor.open', { workspaceId: id, path }); await sleep(6000); const t = await front(), x = await shown(); await q.shot(n.replace(/\W+/g, '-') + '-editor'); await opensLater(n, e, id, want, t, x)
     }
     const quiet = async (ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (up()) return Date.now() - t; await sleep(700) } return null }, states = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state,x.detail??null])`).catch(String), ids = [['project', b.id, 'a.txt'], ['folder workspace', fw?.id, 'in/a.txt'], ['old id, project', old, 'a.txt'], ['old id, folder', oldFolder, 'in/a.txt']]
     const refused = (t) => { for (const [n, id, path] of ids) for (const [m, p] of [['workspace.open', { workspaceId: id }], ['editor.open', { workspaceId: id, path }]]) { const r = call(m, p); verdict(`${t}, ${n}: ${m} is refused, "That WSL host is not running"`, !!r.error && /That WSL host is not running/.test(r.error), r) } }

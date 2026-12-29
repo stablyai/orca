@@ -1,1 +1,1 @@
-[{"name": "odv-folder", "sha": "32a2df478292c61eb6a10a84a585c787caf77883", "plain": true}]
+[{"name": "off50", "sha": "c759be5c86ce1a78adc747e5751654c89dfbf73b", "tree": "ab628006d656f4930ad772196e28c4f9d0dce9a0", "serverOnly": true, "rounds": ["o50-update", "o50-chatmove"]}, {"name": "pws", "sha": "653bf91009aff04645538e28a6e9ab0aa6d9b55e", "plain": true}, {"name": "pws-local-pr", "sha": "653bf91009aff04645538e28a6e9ab0aa6d9b55e", "plain": true}, {"name": "pws-local-main", "sha": "61fef52f1f5c3441bd01ead5c645bf0c1bef14d7", "plain": true}]
