@@ -29457,7 +29457,6 @@
       "notSignedIn": "{{agent}} ficou sem uso disponível. Suas outras contas precisam fazer login novamente antes que o Orca possa alternar.",
       "couldNotCheck": "Não foi possível verificar as outras contas de {{agent}}, então este chat permanece nesta conta.",
       "historyCannotMove": "{{agent}} ficou sem uso disponível, mas este chat não pode continuar em outra conta. Inicie um novo chat para usar outra conta.",
-      "onwardMoved": "{{from}} está desconectado. Alternado para {{to}}.",
       "onwardStopped": "{{from}} está desconectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}."
     },
@@ -30485,6 +30484,8 @@
       "terminalEqualizePaneSizes": "Igualar o tamanho dos painéis",
       "terminalExpandPane": "Expandir / recolher painel",
       "chatFind": "Localizar no chat",
+      "chatIncreaseEffort": "Aumentar o esforço de raciocínio",
+      "chatDecreaseEffort": "Diminuir o esforço de raciocínio",
       "terminalToggleNativeChat": "Alternar entre a interface de chat e o terminal",
       "terminalClosePane": "Fechar painel ativo",
       "terminalCopySessionId": "Copiar ID da Sessão",
