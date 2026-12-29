@@ -94,11 +94,15 @@ describe('BOT_LARK_METHODS', () => {
     ctx = {
       runtime: {
         larkHost: host,
-        bots: {
-          list: () => bots,
-          update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
-            bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
-            return bots.find((b) => b.id === id)
+        parts: {
+          bots: {
+            records: {
+              list: () => bots,
+              update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
+                bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
+                return bots.find((b) => b.id === id)
+              }
+            }
           }
         }
       }
@@ -111,7 +115,7 @@ describe('BOT_LARK_METHODS', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext whose host must be recovered from unreadable credentials.
     return {
       runtime: {
-        bots: ctx.runtime.bots,
+        parts: { bots: { records: ctx.runtime.parts.bots.records } },
         larkHost: null,
         larkHostLifecycle: {
           ensureStarted: async () => ({

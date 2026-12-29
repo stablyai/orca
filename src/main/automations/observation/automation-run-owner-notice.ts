@@ -257,8 +257,8 @@ export function createRuntimeTerminalBlockedNotifier(
     parts: {
       orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
       mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      bots: { records: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] } }
     }
-    bots?: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] }
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]
 ) {
@@ -270,7 +270,7 @@ export function createRuntimeTerminalBlockedNotifier(
         const recipient = resolveAutomationRunNoticeRecipient(
           run,
           automation,
-          runtime.bots?.list() ?? []
+          runtime.parts.bots.records.list()
         )
         if (!recipient) {
           return
