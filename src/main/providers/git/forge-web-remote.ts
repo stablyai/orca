@@ -16,7 +16,7 @@ function isOnServer(gitea: GiteaRepoRef, serverUrl: string): boolean {
   const web = new URL(`${gitea.webBaseUrl}/`)
   const server = new URL(`${serverUrl}/`)
   return gitea.explicitHttpRemote
-    ? web.port === server.port && web.pathname.startsWith(server.pathname)
+    ? web.port === server.port && web.pathname === server.pathname
     : web.pathname === '/' || web.pathname === server.pathname
 }
 
