@@ -47,7 +47,7 @@ async function withTeams<T>(
     onlyReads?: boolean
   } = {}
 ): Promise<BotSlackResult<T>> {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const cloud = context.runtime.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   if (!cloud || account === null) {
@@ -219,7 +219,9 @@ export const BOT_TEAMS_METHODS = [
         {
           // Switched off again: what was saved must still come off this computer.
           whenOff: async (accountChanged) => {
-            const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+            const bot = context.runtime.parts.bots.records
+              .list()
+              .find((entry) => entry.id === botId)
             const saved =
               bot &&
               (botTeamsCompanies(bot).some((link) => link.companyId === companyId) ||

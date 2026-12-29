@@ -53,7 +53,10 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
 }
 
 /** Without bots there is no handover; with them it needs the whole runtime. */
-export type ClosingBotSideChatRuntime = OrcaRuntimeService | { bots?: undefined }
+export type ClosingBotSideChatRuntime = OrcaRuntimeService | { parts?: { bots?: undefined } }
+
+const runsBots = (rt: ClosingBotSideChatRuntime | undefined): rt is OrcaRuntimeService =>
+  Boolean(rt?.parts?.bots)
 
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
@@ -61,10 +64,10 @@ export function prepareClosingBotSideChatHandover(
   rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
-  if (skip || !rt?.bots) {
+  if (skip || !runsBots(rt)) {
     return null
   }
-  const bot = botOfSession(rt.bots, sessionId, host)
+  const bot = botOfSession(rt.parts.bots.records, sessionId, host)
   const root = bot ? toOrcaId(sessionId) : null
   const isHome = Boolean(bot && root && botHomeOfSession(bot, root, rootOf) !== null)
   if (!bot || !root || isHome || suppressed.has(bot.id)) {
