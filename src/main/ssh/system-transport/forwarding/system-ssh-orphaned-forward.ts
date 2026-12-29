@@ -4,7 +4,6 @@ import { standaloneForwardPort } from '../system-ssh-args'
 import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
 import { getFreshShellForegroundSnapshot } from '#shared/process-observation/tables/process-table-snapshot-reader'
 import { readWindowsProcessTableFresh } from '../../../windows/windows-process-table'
-import { windowsDiscovery } from '../../../worker-thread-child-process/windows-discovery'
 import {
   PROCESS_START_TIME_TOLERANCE_MS,
   readProcessStartTimeMs
@@ -35,13 +34,7 @@ const DEFAULT_DEPS: OrphanedForwardDeps = {
   kill: (pid, signal) => {
     process.kill(pid, signal)
   },
-  async readStartTimeMs(pid) {
-    if (process.platform === 'win32' && windowsDiscovery) {
-      const result = await windowsDiscovery.query({ kind: 'identity', pid }).catch(() => null)
-      return result?.kind === 'identity' ? result.born : null
-    }
-    return readProcessStartTimeMs(pid)
-  },
+  readStartTimeMs: (pid) => readProcessStartTimeMs(pid),
   async readLinuxArgv(pid) {
     const line = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
     return line.endsWith('\0') ? line.slice(0, -1).split('\0') : null
@@ -216,7 +209,8 @@ export async function stopOrphanedOrcaSshForward(
   if (!orphan) {
     return false
   }
-  return stopForward(orphan, localPort, await deps.readStartTimeMs(orphan.pid), find, deps)
+  const started = orphan.creationTimeMs ?? (await deps.readStartTimeMs(orphan.pid))
+  return stopForward(orphan, localPort, started, find, deps)
 }
 
 export async function stopLeftoverOrcaSshForwards(
@@ -225,9 +219,6 @@ export async function stopLeftoverOrcaSshForwards(
   function parentGone(ppid: number, command?: string): boolean {
     if (ppid === process.pid) {
       return false
-    }
-    if (deps.platform === 'win32') {
-      return command === undefined
     }
     if (ppid <= 1) {
       return !command || !/(?:^|[/("])(?:orca|electron)\b/i.test(command)
@@ -253,9 +244,8 @@ export async function stopLeftoverOrcaSshForwards(
     if (!args) {
       continue
     }
-    const started =
-      deps.platform === 'win32' ? row.creationTimeMs : await deps.readStartTimeMs(row.pid)
-    if (started == null || started >= beforeCapture) {
+    const started = await deps.readStartTimeMs(row.pid)
+    if (started === null || started >= beforeCapture) {
       continue
     }
     if (deps.platform === 'linux') {

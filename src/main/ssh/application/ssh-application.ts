@@ -81,7 +81,10 @@ export async function startSshApplication({
     setConnectionManager(new SshConnectionManager(callbacks))
     // Window re-registration must not re-gate hosts already signed in during this process.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
-    if (getSshTargetRegistryStore()!.listTargets().length > 0) {
+    if (
+      (process.platform === 'darwin' || process.platform === 'linux') &&
+      getSshTargetRegistryStore()!.listTargets().length > 0
+    ) {
       setTimeout(() => {
         void import('../system-transport/forwarding/system-ssh-orphaned-forward')
           .then(({ stopLeftoverOrcaSshForwards }) => stopLeftoverOrcaSshForwards())
