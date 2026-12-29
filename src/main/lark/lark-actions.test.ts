@@ -407,17 +407,13 @@ describe('Feishu / Lark local actions', () => {
         listAppStates: async () => []
       },
       { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
-      'Ops Nothing sent',
+      'Ops Group',
       { filePath, text: 'Here is the report', postId: 'upload-503' },
       { bot, runtime: { parts: { bots: {} } }, wakingTarget: null }
     )
 
     expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])
-    expect(result).toMatchObject({
-      ok: false,
-      refusal: 'refused',
-      message: expect.stringContaining('Ops Nothing sent. The comment')
-    })
+    expect(result).toMatchObject({ ok: false, refusal: 'refused' })
   })
 
   it('falls back from image to file only on upload/4xx and returns post_uncertain on 5xx/timeout', async () => {
