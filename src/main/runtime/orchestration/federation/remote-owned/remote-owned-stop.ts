@@ -15,6 +15,7 @@ import type { RemoteForwardKey } from './remote-forward-caller'
 import { failedStartOutcome, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { sendOwedRemoteStop } from './remote-owed-actions'
 import { remoteServerName } from './remote-owned-reads'
+import { isRemoteStartBeingSent } from './remote-starts-being-sent'
 
 const EndedWithoutResult = lazyZodSchema(() =>
   z.object({ state: z.enum(['failed', 'stopped', 'abandoned']) })
@@ -113,6 +114,10 @@ export async function abandonRemoteWorker(
 ): Promise<unknown> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   let retry = retireNeverSentReservation(db, taskId, dispatchId)
+  if (retry && isRemoteStartBeingSent(db, retry.request_key)) {
+    // Not lost: asking under its key would cancel it.
+    retry = undefined
+  }
   let answer: unknown
   let unanswered: unknown
   try {

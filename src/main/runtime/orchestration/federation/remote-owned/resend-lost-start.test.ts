@@ -205,6 +205,28 @@ async function loseRetry(retry: Promise<unknown>, sent: typeof replies): Promise
   await failed
 }
 
+it('leaves a retry still being resent to run when the attempt it retries is abandoned', async () => {
+  const { taskId, dispatchId, retry } = await endedAttempt()
+  vi.mocked(server.runtime.parts.launches.createTerminal).mockClear()
+  replies = [
+    new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
+      pairingStage: 'runtime'
+    })
+  ]
+  const live = retry('request_live')
+  await vi.waitFor(() => expect(replies).toEqual([]), { timeout: 20_000, interval: 1 })
+
+  replies = ['answered']
+  expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })
+  expect(replies).toEqual([])
+  expect(taskStatus(taskId)).toBe('dispatched')
+
+  replies = ['answered']
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(await live).toMatchObject({ state: 'ready', taskId })
+  expect(server.runtime.parts.launches.createTerminal).toHaveBeenCalledTimes(1)
+})
+
 it('frees a Task whose lost retry the server never took, and refuses that retry if it arrives late', async () => {
   const { taskId, dispatchId, retry } = await endedAttempt()
   const dropped = new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
