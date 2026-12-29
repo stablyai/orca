@@ -29,7 +29,9 @@ vi.mock('electron', () => ({
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => chatHost.current
 }))
-vi.mock('./repos-changed-notification', () => ({ notifyReposChanged: () => undefined }))
+vi.mock('../../runtime/events/repos-changed-notification', () => ({
+  notifyReposChanged: () => undefined
+}))
 vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
 vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
   detectGitRemoteIdentity: async () => null,

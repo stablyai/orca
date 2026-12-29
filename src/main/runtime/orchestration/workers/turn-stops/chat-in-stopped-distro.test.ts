@@ -8,6 +8,7 @@ import {
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import type * as DistroCatalog from '../../../../wsl/discovery/distro-catalog'
+import { noteWslDistroWoken } from '../../../../wsl/discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../../../../wsl/discovery/wsl-running-distro-cache'
 import {
   continueStructuredAgentSessionsAtLaunch,
@@ -29,6 +30,7 @@ const RUNNING = testOrcaSessionId('6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const RESTING = testOrcaSessionId('7a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const UNANSWERED = testOrcaSessionId('9a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const OUTSIDE = testOrcaSessionId('5a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+const REASKED = testOrcaSessionId('4a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const CUT = testOrcaSessionId('8a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 
 const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
@@ -150,6 +152,52 @@ it.each([
     expect(current.dispatch).toHaveBeenCalledTimes(1)
   }
 )
+
+it('stops naming held mail as next to a client that read while the distro was asked again', async () => {
+  const current = await chatIn('asked-again', REASKED)
+  const { delivery } = mailTo(REASKED)
+  const working = await current.workingSend()
+  await nowRunning([])
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  await current.send('Please continue', 'queue-if-active', {
+    internal: true,
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId: 'dispatch' }
+    }
+  }).result
+  await current.settleAccepted(working, 'turn')
+  const next = async () => {
+    const read = await current.host.history({ sessionId: REASKED, direction: 'tail' })
+    return read.ok ? read.page.nextQueuedMessageId : undefined
+  }
+  await eventually(async () => expect(await next()).toBeNull())
+
+  const asked = Promise.withResolvers<string[]>()
+  list.mockClear()
+  list.mockReturnValue(asked.promise)
+  noteWslDistroWoken('asked-again')
+  // Settling another mailbox makes the chat's held mail look again.
+  delivery.forgetSession(REASKED)
+  await eventually(() => expect(list).toHaveBeenCalled())
+  let shown: string | null | undefined
+  await current.host.subscribe({
+    id: 'client',
+    sessionId: REASKED,
+    emit: (event) => {
+      shown = 'nextQueuedMessageId' in event ? event.nextQueuedMessageId : shown
+    }
+  })
+  const [card] = await current.drafts()
+  await eventually(() => expect(shown).toBe(card!.messageId))
+
+  asked.resolve([])
+  await eventually(() => expect(shown).toBeNull())
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
+  await nowRunning(['asked-again'])
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+})
 
 it.each([
   { found: 'after one failed list', sessionId: UNANSWERED },
