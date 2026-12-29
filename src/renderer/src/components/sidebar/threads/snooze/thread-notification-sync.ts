@@ -219,6 +219,7 @@ function queue(
     // Clocks differ between computers, ages do not: the younger choice wins.
     if (
       !reply.applied &&
+      current() &&
       typeof reply.revision === 'number' &&
       typeof reply.ageMs === 'number' &&
       until > Date.now() &&
