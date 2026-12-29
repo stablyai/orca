@@ -343,6 +343,72 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(patches[1]?.browserAnnotationsRemove).toEqual(['remote-page-1'])
     overlaySync.dispose()
   })
+
+  it('retries failed annotation sets and removals on the next flush and clears clean pages on initial sync', async () => {
+    const remotePage: BrowserPage = {
+      id: 'remote-page-2',
+      workspaceId: 'remote-btab-2',
+      worktreeId: WORKTREE_ID,
+      url: 'http://localhost:3000',
+      title: 'Dev App',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1,
+      browserRuntimeEnvironmentId: ENV_ID
+    }
+    const note = browserPageNote('remote-page-2', 'fix spacing')
+    const base = makeBaseState()
+    const cleanState: AppState = {
+      ...base,
+      browserPagesByWorkspace: { 'remote-btab-2': [remotePage] },
+      remoteBrowserPageHandlesByPageId: {
+        'remote-page-2': { environmentId: ENV_ID, remotePageId: 'remote-page-2' }
+      },
+      browserAnnotationsByPageId: {}
+    }
+    const withNote: AppState = {
+      ...cleanState,
+      browserAnnotationsByPageId: { 'remote-page-2': [note] }
+    }
+
+    const patches: PureClientDesktopOverlayPatch[] = []
+    let rejectNext = false
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+        if (rejectNext) {
+          rejectNext = false
+          return Promise.reject(new Error('transient ipc failure'))
+        }
+        return Promise.resolve()
+      }
+    })
+
+    // Initial sync with a clean page emits a removal so pre-freeze clears propagate to main.
+    overlaySync.sync(cleanState, true)
+    expect(patches[0]?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+
+    // Reject an annotation set, then verify the next flush retries it.
+    rejectNext = true
+    overlaySync.sync(withNote, true)
+    await Promise.resolve()
+    overlaySync.flush(withNote)
+    expect(patches[2]?.browserAnnotationsSet).toEqual({
+      'remote-page-2': { worktreeId: WORKTREE_ID, annotations: [note] }
+    })
+
+    // Reject an annotation removal, then verify the next flush retries it.
+    rejectNext = true
+    overlaySync.sync(cleanState, true)
+    await Promise.resolve()
+    overlaySync.flush(cleanState)
+    expect(patches[4]?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+    overlaySync.dispose()
+  })
 })
 
 describe('flushPureClientDesktopOverlays', () => {

@@ -9,7 +9,9 @@ import {
 import {
   OWNERSHIP_NOTES_SEND_TARGETS_REQUEST_CHANNEL,
   OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
+  parseOwnershipNotesSendTargetsReply,
   type OwnershipNotesSendTargetsQuery,
+  type OwnershipSendNotesSettledNotice,
   type OwnershipSendNotesToAgentRequest,
   type WindowLocalNotesSendTarget
 } from '#shared/window-ownership/window-ownership-notes-send'
@@ -186,6 +188,76 @@ describe('createWorkspaceNotesSendRouter', () => {
     })
     expect(fallback).toEqual({ status: 'sent' })
 
+    router.dispose()
+  })
+
+  it('notifies the asking window when a timed-out send settles late and parses all agent dot states', async () => {
+    expect(
+      parseOwnershipNotesSendTargetsReply({
+        requestId: 'req-1',
+        targets: [
+          { ...SAMPLE_TARGET, dotState: 'unconfirmed' },
+          { ...SAMPLE_TARGET, paneKey: 'chat:sess-2', dotState: 'permission' }
+        ]
+      })?.targets.map((entry) => entry.dotState)
+    ).toEqual(['unconfirmed', 'permission'])
+
+    const main = makeFakeWindow(MAIN_WINDOW_KEY, 1)
+    const tabBrowser = makeFakeWindow('tab-browser', 2)
+    const windows = new Map([
+      [main.windowKey, main],
+      [tabBrowser.windowKey, tabBrowser]
+    ])
+    const snapshot: WindowOwnershipSnapshot = {
+      claims: [],
+      ownerByWorkspace: { [WS_ID]: MAIN_WINDOW_KEY },
+      splitByWorkspace: {
+        [WS_ID]: [{ windowKey: 'tab-browser', tabIds: ['tab-b'] }]
+      }
+    }
+    const lateNotices: { askingWindowKey: string; notice: OwnershipSendNotesSettledNotice }[] = []
+    const router = createWorkspaceNotesSendRouter({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      claimsSnapshot: () => snapshot,
+      resolveWindow: (key) => windows.get(key)?.handle ?? null,
+      notifyLateSendSettled: (askingWindowKey, notice) => {
+        lateNotices.push({ askingWindowKey, notice })
+      },
+      sendTimeoutMs: 15,
+      lateSendGraceMs: 500
+    })
+
+    let capturedRequestId = ''
+    main.onSendNotes = (request) => {
+      capturedRequestId = request.requestId
+    }
+
+    const timedOut = await router.sendNotes('tab-browser', {
+      windowKey: MAIN_WINDOW_KEY,
+      workspace: { hostId: HOST, workspaceKey: WS_KEY },
+      paneKey: SAMPLE_TARGET.paneKey,
+      target: SAMPLE_TARGET.messageTarget,
+      prompt: 'Slow structured chat send'
+    })
+    expect(timedOut).toEqual({
+      status: 'unconfirmed',
+      code: 'cross-window-send-timeout',
+      deliveryId: capturedRequestId
+    })
+
+    // Spoofed late reply is ignored; authentic late reply notifies the asking window.
+    router.handleSendReply(999, { requestId: capturedRequestId, result: { status: 'sent' } })
+    expect(lateNotices).toEqual([])
+    router.handleSendReply(main.webContentsId, {
+      requestId: capturedRequestId,
+      result: { status: 'sent' }
+    })
+    expect(lateNotices).toEqual([
+      {
+        askingWindowKey: 'tab-browser',
+        notice: { deliveryId: capturedRequestId, result: { status: 'sent' } }
+      }
+    ])
     router.dispose()
   })
 })

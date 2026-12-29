@@ -9,6 +9,7 @@ import {
   OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL,
   OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL,
   OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL,
   parseNotesWorkspaceRef,
   parseOwnershipAgentLaunchAck,
   parseOwnershipAgentLaunchRequest,
@@ -116,6 +117,22 @@ export function installDesktopWindowOwnershipIpc(deps: {
   const notesSendRouter = createWorkspaceNotesSendRouter({
     ownerOf: (ws) => core.ownerOf(ws),
     claimsSnapshot: () => core.claimsSnapshot(),
+    notifyLateSendSettled: (askingWindowKey, notice) => {
+      const entry = appWindowByKey(askingWindowKey)
+      if (!entry || isAppWindowRendererCrashed(entry)) {
+        return
+      }
+      const win = entry.window
+      const contents = win.webContents
+      if (win.isDestroyed() || contents.isDestroyed()) {
+        return
+      }
+      try {
+        contents.send(OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL, notice)
+      } catch {
+        // Ignore send failures if the asking window closed concurrently.
+      }
+    },
     resolveWindow: (windowKey) => {
       const entry = appWindowByKey(windowKey)
       if (!entry || isAppWindowRendererCrashed(entry)) {

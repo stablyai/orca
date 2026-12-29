@@ -262,13 +262,28 @@ export function applyOverlayPatchToEntry(
     }
     clearStale('browserTabMeta', wsId)
   }
+  // One window owns a browser page at a time; sets and owned clears supersede any live sibling copy.
+  const clearOtherAnnotationCopies = (pageId: string): void => {
+    for (const [otherKey, otherBucket] of Object.entries(entry.byWindow)) {
+      if (otherKey === windowKey || isStagedDraftsKey(otherKey)) {
+        continue
+      }
+      if (pageId in otherBucket.browserAnnotations) {
+        delete otherBucket.browserAnnotations[pageId]
+        changed = true
+        if (isOverlayBucketEmpty(otherBucket)) {
+          delete entry.byWindow[otherKey]
+        }
+      }
+    }
+  }
   if (
     applyBrowserAnnotationOverlayPatch(
       bucket,
       patch,
       notClosed.browserAnnotation,
       handOffToMigrated,
-      clearStale
+      clearOtherAnnotationCopies
     )
   ) {
     changed = true
@@ -286,7 +301,7 @@ function applyBrowserAnnotationOverlayPatch(
   patch: PureClientDesktopOverlayPatch,
   isHeldElsewhere: (pageId: string) => boolean,
   handOffToMigrated: (kind: 'browserAnnotations', key: string) => void,
-  clearStale: (kind: 'browserAnnotations', key: string) => void
+  clearOtherCopies: (pageId: string) => void
 ): boolean {
   let changed = false
   for (const [pageId, notes] of Object.entries(patch.browserAnnotationsSet ?? {})) {
@@ -295,7 +310,7 @@ function applyBrowserAnnotationOverlayPatch(
         bucket.browserAnnotations[pageId] = notes
         changed = true
       }
-      clearStale('browserAnnotations', pageId)
+      clearOtherCopies(pageId)
     }
   }
   for (const pageId of patch.browserAnnotationsRemove ?? []) {
@@ -307,7 +322,7 @@ function applyBrowserAnnotationOverlayPatch(
       delete bucket.browserAnnotations[pageId]
       changed = true
     }
-    clearStale('browserAnnotations', pageId)
+    clearOtherCopies(pageId)
   }
   return changed
 }

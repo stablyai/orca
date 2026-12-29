@@ -138,6 +138,10 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
       url: 'http://localhost:5173',
       title: 'Vite Dev Server'
     })
+    expect(firstPatch.browserTabsByWorktree?.[WT]?.[0]).toMatchObject({
+      url: 'http://localhost:5173',
+      title: 'Vite Dev Server'
+    })
 
     // 2. Host reclaims and server publishes the recovered live generation.
     const afterFirst: WebSessionTabsSyncState = { ...initial, ...firstPatch }
@@ -153,5 +157,17 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
       browserHostGeneration: 2,
       pageHostGeneration: 2
     })
+  })
+
+  it('ignores non-staged handles belonging to another environment or remote page', () => {
+    const otherEnvState = makeState({ environmentId: 'env-other', remotePageId: 'page-dev' })
+    const patch = adoptFrameDrawnClientHostedBrowserHandles(
+      otherEnvState,
+      makeSnapshot(RESTORED_BROWSER_CLIENT_HOST_ID, 0, 0),
+      ENV,
+      WT
+    )
+    expect(patch).toEqual({})
+    expect(mocks.reclaimed).toEqual([])
   })
 })

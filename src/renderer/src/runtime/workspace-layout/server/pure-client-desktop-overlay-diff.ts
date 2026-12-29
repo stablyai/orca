@@ -173,17 +173,32 @@ export function diffDraftOverlayEntries(
   }
 }
 
-function collectNonDesktopAnnotations(
-  state: AppState,
-  pages: readonly BrowserPage[],
-  worktreeId: string,
-  sentAnnotations: Map<string, TrackedAnnotations>,
-  activeAnnotationPageIds: Set<string>,
-  browserAnnotationsSet: Record<string, PureClientBrowserAnnotations>
-): void {
+function collectNonDesktopAnnotations(options: {
+  readonly state: AppState
+  readonly pages: readonly BrowserPage[]
+  readonly worktreeId: string
+  readonly sentAnnotations: Map<string, TrackedAnnotations>
+  readonly activeAnnotationPageIds: Set<string>
+  readonly browserAnnotationsSet: Record<string, PureClientBrowserAnnotations>
+  readonly cleanInitialPageIds: Set<string>
+  readonly isInitialSync: boolean
+}): void {
+  const {
+    state,
+    pages,
+    worktreeId,
+    sentAnnotations,
+    activeAnnotationPageIds,
+    browserAnnotationsSet,
+    cleanInitialPageIds,
+    isInitialSync
+  } = options
   for (const page of pages) {
     const notes = state.browserAnnotationsByPageId[page.id]
     if (!notes || notes.length === 0) {
+      if (isInitialSync) {
+        cleanInitialPageIds.add(page.id)
+      }
       continue
     }
     activeAnnotationPageIds.add(page.id)
@@ -201,7 +216,11 @@ export function diffBrowserOverlayEntries(
   environmentId: string,
   sentPages: Map<string, TrackedPages>,
   sentMeta: Map<string, PureClientDesktopBrowserTabMeta>,
-  sentAnnotations = new Map<string, TrackedAnnotations>()
+  sentAnnotations = new Map<string, TrackedAnnotations>(),
+  options?: {
+    readonly isInitialSync?: boolean
+    readonly pendingAnnotationRemovals?: Set<string>
+  }
 ): Pick<
   PureClientDesktopOverlayPatch,
   | 'browserPagesSet'
@@ -216,9 +235,10 @@ export function diffBrowserOverlayEntries(
   const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const browserTabMetaRemove: string[] = []
   const browserAnnotationsSet: Record<string, PureClientBrowserAnnotations> = {}
-  const browserAnnotationsRemove: string[] = []
   const activePageWorktreeById = new Map<string, string>()
   const activeAnnotationPageIds = new Set<string>()
+  const cleanInitialPageIds = new Set<string>()
+  const isInitialSync = options?.isInitialSync === true
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
     if (!pages || pages.length === 0) {
@@ -232,14 +252,16 @@ export function diffBrowserOverlayEntries(
       continue
     }
     if (!areDesktopPages(state, pages)) {
-      collectNonDesktopAnnotations(
+      collectNonDesktopAnnotations({
         state,
         pages,
         worktreeId,
         sentAnnotations,
         activeAnnotationPageIds,
-        browserAnnotationsSet
-      )
+        browserAnnotationsSet,
+        cleanInitialPageIds,
+        isInitialSync
+      })
       continue
     }
     activePageWorktreeById.set(wsId, worktreeId)
@@ -303,12 +325,12 @@ export function diffBrowserOverlayEntries(
       browserTabMetaRemove.push(wsId)
     }
   }
-  for (const pageId of sentAnnotations.keys()) {
-    if (!activeAnnotationPageIds.has(pageId)) {
-      sentAnnotations.delete(pageId)
-      browserAnnotationsRemove.push(pageId)
-    }
-  }
+  const browserAnnotationsRemove = collectRemovedAnnotationPageIds(
+    sentAnnotations,
+    activeAnnotationPageIds,
+    cleanInitialPageIds,
+    options?.pendingAnnotationRemovals
+  )
   return {
     ...(Object.keys(browserPagesSet).length > 0 ? { browserPagesSet } : {}),
     ...(browserPagesRemove.length > 0 ? { browserPagesRemove } : {}),
@@ -317,6 +339,35 @@ export function diffBrowserOverlayEntries(
     ...(Object.keys(browserAnnotationsSet).length > 0 ? { browserAnnotationsSet } : {}),
     ...(browserAnnotationsRemove.length > 0 ? { browserAnnotationsRemove } : {})
   }
+}
+
+function collectRemovedAnnotationPageIds(
+  sentAnnotations: Map<string, TrackedAnnotations>,
+  activeAnnotationPageIds: ReadonlySet<string>,
+  cleanInitialPageIds: ReadonlySet<string>,
+  pendingAnnotationRemovals?: Set<string>
+): string[] {
+  const removed = new Set<string>()
+  for (const pageId of sentAnnotations.keys()) {
+    if (!activeAnnotationPageIds.has(pageId)) {
+      sentAnnotations.delete(pageId)
+      removed.add(pageId)
+    }
+  }
+  for (const pageId of cleanInitialPageIds) {
+    if (!activeAnnotationPageIds.has(pageId)) {
+      removed.add(pageId)
+    }
+  }
+  if (pendingAnnotationRemovals) {
+    for (const pageId of pendingAnnotationRemovals) {
+      if (!activeAnnotationPageIds.has(pageId)) {
+        removed.add(pageId)
+      }
+      pendingAnnotationRemovals.delete(pageId)
+    }
+  }
+  return [...removed]
 }
 
 /** Only workspaces this window draws: its copy of another window's workspace is stale. */

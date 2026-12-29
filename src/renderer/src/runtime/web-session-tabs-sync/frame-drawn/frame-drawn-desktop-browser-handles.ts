@@ -12,6 +12,7 @@ import type {
 import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
+import { mirrorWorkspaceFromActivePage } from '@/store/slices/browser/pages/browser-page-records'
 import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/web-session-browser-placement'
 import { findBrowserWorkspaceForRemotePage } from '../tab-projection/mirrored-browser-tabs'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
@@ -41,6 +42,7 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
   const relayedWsl = Boolean(parseRelayedWslHostEnvironmentId(environmentId))
   let handles = state.remoteBrowserPageHandlesByPageId
   let pagesByWorkspace = state.browserPagesByWorkspace
+  const hydratedWorkspaceIds = new Set<string>()
   for (const tab of snapshot.tabs) {
     if (!isReadyBrowserTab(tab) || tab.placement?.kind !== 'client') {
       continue
@@ -54,6 +56,14 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
     }
     const { workspace, page } = matched
     const pageId = page.id
+    const handle = handles[pageId]
+    if (
+      handle &&
+      !handle.staged &&
+      (handle.environmentId !== environmentId || handle.remotePageId !== tab.browserPageId)
+    ) {
+      continue
+    }
     const hydratedPage = hydratePlaceholderClientPage(page, tab)
     if (hydratedPage) {
       if (pagesByWorkspace === state.browserPagesByWorkspace) {
@@ -66,9 +76,9 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
       pagesByWorkspace[workspace.id] = (pagesByWorkspace[workspace.id] ?? []).map((entry) =>
         entry.id === pageId ? hydratedPage : entry
       )
+      hydratedWorkspaceIds.add(workspace.id)
     }
 
-    const handle = handles[pageId]
     const next = buildUpdatedFrameClientHandle({
       snapshot,
       tab,
@@ -107,7 +117,20 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
   if (pagesByWorkspace !== state.browserPagesByWorkspace) {
     patch.browserPagesByWorkspace = pagesByWorkspace
   }
-  return patch
+  if (hydratedWorkspaceIds.size === 0) {
+    return patch
+  }
+  return {
+    ...patch,
+    browserTabsByWorktree: {
+      ...state.browserTabsByWorktree,
+      [worktreeId]: (state.browserTabsByWorktree[worktreeId] ?? []).map((entry) =>
+        hydratedWorkspaceIds.has(entry.id)
+          ? mirrorWorkspaceFromActivePage(entry, pagesByWorkspace[entry.id] ?? [])
+          : entry
+      )
+    }
+  }
 }
 
 function buildUpdatedFrameClientHandle({
@@ -129,6 +152,13 @@ function buildUpdatedFrameClientHandle({
   environmentId: string
   ownHostId: string | null
 }): { handle: RemoteBrowserPageHandle; shouldReclaim: boolean } | null {
+  if (
+    handle &&
+    !handle.staged &&
+    (handle.environmentId !== environmentId || handle.remotePageId !== remotePageId)
+  ) {
+    return null
+  }
   const nextPresentation = browserInitializationPresentation(snapshot, tab, handle)
   const nextProfileId = tab.browserProfileId ?? handle?.browserProfileId
   const placedHere =

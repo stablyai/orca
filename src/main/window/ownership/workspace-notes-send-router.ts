@@ -11,6 +11,7 @@ import {
   type CrossWindowNotesSendTarget,
   type OwnershipNotesSendTargetsQuery,
   type OwnershipNotesSendTargetsReply,
+  type OwnershipSendNotesSettledNotice,
   type OwnershipSendNotesToAgentInput,
   type OwnershipSendNotesToAgentReply,
   type OwnershipSendNotesToAgentRequest,
@@ -19,7 +20,9 @@ import {
 } from '#shared/window-ownership/window-ownership-notes-send'
 
 const TARGETS_QUERY_TIMEOUT_MS = 2_000
-const NOTES_SEND_TIMEOUT_MS = 20_000
+// Exceeds the 30s structured-send budget so normal deliveries settle directly.
+const NOTES_SEND_TIMEOUT_MS = 45_000
+const LATE_SEND_SETTLE_GRACE_MS = 60_000
 
 export type WorkspaceNotesSendTargetWindow = {
   readonly webContentsId: number
@@ -32,13 +35,24 @@ export type WorkspaceNotesSendRouterDeps = {
   readonly ownerOf: (ws: WorkspaceIdentity) => string
   readonly claimsSnapshot: () => Promise<WindowOwnershipSnapshot> | WindowOwnershipSnapshot
   readonly resolveWindow: (windowKey: string) => WorkspaceNotesSendTargetWindow | null
+  readonly notifyLateSendSettled?: (
+    askingWindowKey: string,
+    notice: OwnershipSendNotesSettledNotice
+  ) => void
   readonly targetsTimeoutMs?: number
   readonly sendTimeoutMs?: number
+  readonly lateSendGraceMs?: number
 }
 
 type PendingRequest<T> = {
   readonly webContentsId: number
   readonly settle: (value: T) => void
+}
+
+type LateSendEntry = {
+  readonly askingWindowKey: string
+  readonly targetWebContentsId: number
+  readonly timer: ReturnType<typeof setTimeout>
 }
 
 export type WorkspaceNotesSendRouter = {
@@ -60,9 +74,27 @@ export function createWorkspaceNotesSendRouter(
 ): WorkspaceNotesSendRouter {
   const targetsTimeoutMs = deps.targetsTimeoutMs ?? TARGETS_QUERY_TIMEOUT_MS
   const sendTimeoutMs = deps.sendTimeoutMs ?? NOTES_SEND_TIMEOUT_MS
+  const lateSendGraceMs = deps.lateSendGraceMs ?? LATE_SEND_SETTLE_GRACE_MS
   const pendingTargets = new Map<string, PendingRequest<readonly WindowLocalNotesSendTarget[]>>()
   const pendingSends = new Map<string, PendingRequest<OwnershipSendNotesToAgentResult>>()
+  const lateSendSettles = new Map<string, LateSendEntry>()
   let disposed = false
+
+  const rememberLateSend = (
+    requestId: string,
+    askingWindowKey: string,
+    targetWebContentsId: number
+  ): void => {
+    const existing = lateSendSettles.get(requestId)
+    if (existing) {
+      clearTimeout(existing.timer)
+    }
+    const timer = setTimeout(() => {
+      lateSendSettles.delete(requestId)
+    }, lateSendGraceMs)
+    timer.unref?.()
+    lateSendSettles.set(requestId, { askingWindowKey, targetWebContentsId, timer })
+  }
 
   const siblingWindowKeysFor = async (
     askingWindowKey: string,
@@ -78,15 +110,18 @@ export function createWorkspaceNotesSendRouter(
     return [...keys]
   }
 
-  const requestFromWindow = <T>(
-    pendingMap: Map<string, PendingRequest<T>>,
-    target: WorkspaceNotesSendTargetWindow,
-    channel: string,
-    requestId: string,
-    payload: unknown,
-    timeoutMs: number,
-    fallback: T
-  ): Promise<T> => {
+  const requestFromWindow = <T>(options: {
+    readonly pendingMap: Map<string, PendingRequest<T>>
+    readonly target: WorkspaceNotesSendTargetWindow
+    readonly channel: string
+    readonly requestId: string
+    readonly payload: unknown
+    readonly timeoutMs: number
+    readonly fallback: T
+    readonly timeoutFallback?: T
+    readonly onTimeout?: () => void
+  }): Promise<T> => {
+    const { pendingMap, target, channel, requestId, payload, timeoutMs, fallback } = options
     if (disposed || target.isDestroyed()) {
       return Promise.resolve(fallback)
     }
@@ -108,7 +143,10 @@ export function createWorkspaceNotesSendRouter(
         resolve(value)
       }
       const unsubscribeGone = target.onceGone(() => settle(fallback))
-      const timer = setTimeout(() => settle(fallback), timeoutMs)
+      const timer = setTimeout(() => {
+        options.onTimeout?.()
+        settle(options.timeoutFallback ?? fallback)
+      }, timeoutMs)
       timer.unref?.()
       pendingMap.set(requestId, { webContentsId: target.webContentsId, settle })
       try {
@@ -136,15 +174,15 @@ export function createWorkspaceNotesSendRouter(
           }
           const requestId = randomUUID()
           const query: OwnershipNotesSendTargetsQuery = { requestId, workspace }
-          const targets = await requestFromWindow<readonly WindowLocalNotesSendTarget[]>(
-            pendingTargets,
+          const targets = await requestFromWindow<readonly WindowLocalNotesSendTarget[]>({
+            pendingMap: pendingTargets,
             target,
-            OWNERSHIP_NOTES_SEND_TARGETS_REQUEST_CHANNEL,
+            channel: OWNERSHIP_NOTES_SEND_TARGETS_REQUEST_CHANNEL,
             requestId,
-            query,
-            targetsTimeoutMs,
-            []
-          )
+            payload: query,
+            timeoutMs: targetsTimeoutMs,
+            fallback: []
+          })
           return targets.map((entry) => ({ ...entry, windowKey }))
         })
       )
@@ -174,15 +212,23 @@ export function createWorkspaceNotesSendRouter(
       }
       const requestId = randomUUID()
       const request: OwnershipSendNotesToAgentRequest = { ...input, requestId }
-      return await requestFromWindow<OwnershipSendNotesToAgentResult>(
-        pendingSends,
+      return await requestFromWindow<OwnershipSendNotesToAgentResult>({
+        pendingMap: pendingSends,
         target,
-        OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
+        channel: OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
         requestId,
-        request,
-        sendTimeoutMs,
-        { status: 'status-unavailable', code: 'cross-window-send-timeout' }
-      )
+        payload: request,
+        timeoutMs: sendTimeoutMs,
+        fallback: { status: 'unconfirmed', code: 'target-window-gone' },
+        timeoutFallback: {
+          status: 'unconfirmed',
+          code: 'cross-window-send-timeout',
+          deliveryId: requestId
+        },
+        onTimeout: () => {
+          rememberLateSend(requestId, askingWindowKey, target.webContentsId)
+        }
+      })
     },
 
     handleTargetsReply(senderWebContentsId, reply) {
@@ -195,10 +241,23 @@ export function createWorkspaceNotesSendRouter(
 
     handleSendReply(senderWebContentsId, reply) {
       const pending = pendingSends.get(reply.requestId)
-      if (!pending || pending.webContentsId !== senderWebContentsId) {
+      if (pending) {
+        if (pending.webContentsId !== senderWebContentsId) {
+          return
+        }
+        pending.settle(reply.result)
         return
       }
-      pending.settle(reply.result)
+      const late = lateSendSettles.get(reply.requestId)
+      if (!late || late.targetWebContentsId !== senderWebContentsId) {
+        return
+      }
+      clearTimeout(late.timer)
+      lateSendSettles.delete(reply.requestId)
+      deps.notifyLateSendSettled?.(late.askingWindowKey, {
+        deliveryId: reply.requestId,
+        result: reply.result
+      })
     },
 
     dispose() {
@@ -211,6 +270,10 @@ export function createWorkspaceNotesSendRouter(
         pending.settle({ status: 'status-unavailable', code: 'router-disposed' })
       }
       pendingSends.clear()
+      for (const late of lateSendSettles.values()) {
+        clearTimeout(late.timer)
+      }
+      lateSendSettles.clear()
     }
   }
 }

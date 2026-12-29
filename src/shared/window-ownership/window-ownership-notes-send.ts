@@ -1,5 +1,6 @@
 import type { AgentDotState } from '../agent-dot-state'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
+import { AGENT_LIST_STATUS_RANK } from '../agent-status/presentation/agent-list-status'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 import type { WindowWorkspaceRef } from './window-claims'
@@ -10,6 +11,7 @@ export const OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL = 'ownership:notesSendTa
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL = 'ownership:sendNotesToAgent'
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL = 'ownership:sendNotesToAgentRequest'
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL = 'ownership:sendNotesToAgentReply'
+export const OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL = 'ownership:sendNotesToAgentSettled'
 
 export type CrossWindowNotesMessageTarget =
   | { readonly kind: 'terminal'; readonly tabId: string; readonly leafId: string }
@@ -72,6 +74,8 @@ export type OwnershipSendNotesToAgentResult = {
   readonly status: OwnershipSendNotesToAgentStatus
   readonly code?: string
   readonly disabledReason?: string
+  /** Set when the router timed out before the receiver finished, so a late reply can reconcile delivery. */
+  readonly deliveryId?: string
 }
 
 export type OwnershipSendNotesToAgentReply = {
@@ -79,17 +83,10 @@ export type OwnershipSendNotesToAgentReply = {
   readonly result: OwnershipSendNotesToAgentResult
 }
 
-const VALID_DOT_STATES = new Set<string>([
-  'working',
-  'monitoring',
-  'blocked',
-  'waiting',
-  'done',
-  'interrupted',
-  'failed',
-  'idle',
-  'unverifiable'
-])
+export type OwnershipSendNotesSettledNotice = {
+  readonly deliveryId: string
+  readonly result: OwnershipSendNotesToAgentResult
+}
 
 const VALID_SEND_STATUSES = new Set<string>([
   'sent',
@@ -148,7 +145,7 @@ function parseWindowLocalNotesSendTarget(raw: unknown): WindowLocalNotesSendTarg
     typeof raw.tabTitle !== 'string' ||
     typeof raw.name !== 'string' ||
     typeof raw.dotState !== 'string' ||
-    !VALID_DOT_STATES.has(raw.dotState) ||
+    !Object.hasOwn(AGENT_LIST_STATUS_RANK, raw.dotState) ||
     (raw.status !== 'eligible' && raw.status !== 'disabled') ||
     (raw.timestampMs !== null &&
       (typeof raw.timestampMs !== 'number' || !Number.isFinite(raw.timestampMs))) ||
@@ -165,7 +162,7 @@ function parseWindowLocalNotesSendTarget(raw: unknown): WindowLocalNotesSendTarg
     agentType: raw.agentType as AgentType | null | undefined,
     tabTitle: raw.tabTitle,
     name: raw.name,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against VALID_DOT_STATES.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against exhaustive AGENT_LIST_STATUS_RANK keys.
     dotState: raw.dotState as AgentDotState,
     timestampMs: raw.timestampMs,
     status: raw.status,

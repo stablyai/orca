@@ -12,10 +12,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import {
-  activeAgentNotesSendFailureMessage,
-  type ActiveAgentNotesSendResult
-} from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
+import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
   deriveNotesSendAgentTargets,
@@ -40,6 +37,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
 import React, { useCallback } from 'react'
+import { executeReviewNotesSend, type ReviewNotesSendOutcome } from './review-notes-send-delivery'
 import { useCrossWindowNotesSendTargets, useNotesSendTargets } from './use-notes-send-targets'
 
 export function ReviewNotesSendMenuContent({
@@ -79,58 +77,24 @@ export function ReviewNotesSendMenuContent({
 
   const runNotesSend = useCallback(
     (
-      send: () => Promise<{
-        status: ActiveAgentNotesSendResult['status']
-        code?: string
-        disabledReason?: string
-      }>,
+      send: () => Promise<ReviewNotesSendOutcome>,
       onSent: () => void,
       options: { explicitTarget?: boolean; structured?: boolean } = {}
     ) => {
-      // Settle the loading toast in place: immediate sends can resolve before Sonner mounts, racing a separate dismissal.
-      const pending = toast.loading(
-        t('auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea', 'Sending notes...')
-      )
-
-      const sending = Promise.resolve()
-        .then(send)
-        .then((result) => {
-          if (result.status === 'sent') {
-            onSent()
-            toast.success(
-              t('auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9', 'Notes sent.'),
-              { id: pending }
-            )
-            return
-          }
-
-          if (options.structured && result.status === 'unconfirmed') {
-            const notify = onUnconfirmed ?? toast.dismiss
-            notify(pending)
-            return
-          }
-
-          // Use a typed toast update; toast.message preserves the loading spinner.
-          toast.info(
-            result.disabledReason ??
-              activeAgentNotesSendFailureMessage(result.status, {
-                explicitTarget: options.explicitTarget,
-                code: result.code
-              }),
-            { id: pending }
-          )
-        })
-        .catch(() => {
-          console.error('Failed to send notes:', { code: 'runtime-unverifiable' })
-          toast.error(
-            activeAgentNotesSendFailureMessage('status-unavailable', {
-              explicitTarget: options.explicitTarget,
-              code: 'runtime-unverifiable'
-            }),
-            { id: pending }
-          )
-        })
-      onPromptHandedOff?.(sending)
+      executeReviewNotesSend({
+        send,
+        onSent,
+        onPromptHandedOff,
+        onUnconfirmed,
+        labels: {
+          sending: t(
+            'auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea',
+            'Sending notes...'
+          ),
+          sent: t('auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9', 'Notes sent.')
+        },
+        options
+      })
     },
     [onPromptHandedOff, onUnconfirmed, t]
   )

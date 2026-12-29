@@ -85,6 +85,7 @@ export function createPureClientDesktopOverlaySync(
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentAnnotations = new Map<string, TrackedAnnotations>()
+  const failedAnnotationRemovals = new Set<string>()
   const sentSelection = new Map<string, PureClientTabSelection>()
 
   const clearTimer = (): void => {
@@ -128,6 +129,7 @@ export function createPureClientDesktopOverlaySync(
     > = {}
     if (
       !initializedSent ||
+      failedAnnotationRemovals.size > 0 ||
       state.browserPagesByWorkspace !== flushedPages ||
       state.remoteBrowserPageHandlesByPageId !== flushedHandles ||
       state.browserAnnotationsByPageId !== flushedAnnotations ||
@@ -142,7 +144,11 @@ export function createPureClientDesktopOverlaySync(
         environmentId,
         sentPages,
         sentMeta,
-        sentAnnotations
+        sentAnnotations,
+        {
+          isInitialSync: !initializedSent,
+          pendingAnnotationRemovals: failedAnnotationRemovals
+        }
       )
     }
     let selectionPatch: Pick<PureClientDesktopOverlayPatch, 'tabSelectionSet'> = {}
@@ -186,7 +192,16 @@ export function createPureClientDesktopOverlaySync(
         for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
           sentDrafts.delete(tabKey)
         }
+        for (const pageId of Object.keys(patch.browserAnnotationsSet ?? {})) {
+          sentAnnotations.delete(pageId)
+        }
+        for (const pageId of patch.browserAnnotationsRemove ?? []) {
+          failedAnnotationRemovals.add(pageId)
+        }
         flushedOpenFiles = null
+        if (patch.browserAnnotationsSet || patch.browserAnnotationsRemove) {
+          flushedAnnotations = null
+        }
         return false
       }
     )
@@ -222,6 +237,7 @@ export function createPureClientDesktopOverlaySync(
   const flush = async (state: AppState): Promise<boolean> => {
     if (
       pendingState !== null ||
+      failedAnnotationRemovals.size > 0 ||
       state.browserPagesByWorkspace !== flushedPages ||
       state.remoteBrowserPageHandlesByPageId !== flushedHandles ||
       state.browserAnnotationsByPageId !== flushedAnnotations ||

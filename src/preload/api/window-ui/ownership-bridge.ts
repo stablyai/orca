@@ -26,6 +26,7 @@ import {
   OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL,
   OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL,
   OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL,
   type OwnershipAgentLaunchRequest,
   type OwnershipCreatedElsewhereNotice,
   type OwnershipHeldInputSettledNotice,
@@ -33,6 +34,7 @@ import {
   type OwnershipMovedNotice,
   type OwnershipNotesSendTargetsQuery,
   type OwnershipReleaseRequest,
+  type OwnershipSendNotesSettledNotice,
   type OwnershipSendNotesToAgentRequest,
   type WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -143,6 +145,13 @@ export const ownershipApi: WindowOwnershipApi = {
   },
   replySendNotesToAgent: (reply) => {
     ipcRenderer.send(OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL, reply)
+  },
+  onSendNotesSettled: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      notice: OwnershipSendNotesSettledNotice
+    ): void => callback(notice)
+    return subscribeToIpc(OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL, listener)
   },
   onRelease: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: OwnershipReleaseRequest): void =>

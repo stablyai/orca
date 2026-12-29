@@ -18,6 +18,7 @@ import type {
   OwnershipNotesSendTargetsReply,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse,
+  OwnershipSendNotesSettledNotice,
   OwnershipSendNotesToAgentInput,
   OwnershipSendNotesToAgentReply,
   OwnershipSendNotesToAgentRequest,
@@ -90,6 +91,7 @@ export type WindowOwnershipApi = {
     callback: (request: OwnershipSendNotesToAgentRequest) => void
   ) => () => void
   replySendNotesToAgent?: (reply: OwnershipSendNotesToAgentReply) => void
+  onSendNotesSettled?: (callback: (notice: OwnershipSendNotesSettledNotice) => void) => () => void
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
   onHeldInputSettled?: (callback: (notice: OwnershipHeldInputSettledNotice) => void) => () => void
