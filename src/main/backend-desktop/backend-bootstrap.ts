@@ -84,7 +84,7 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
-          ...(role === 'runtime' ? { desktopLaunchId } : {}),
+          ...(role === 'runtime' ? { desktopLaunchId, desktopPid: process.pid } : {}),
           ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.

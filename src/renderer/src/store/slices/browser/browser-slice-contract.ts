@@ -274,6 +274,7 @@ export type BrowserSlice = {
     sessionPartition?: string | null
   ) => void
   browserSessionProfiles: BrowserSessionProfile[]
+  pendingBrowserProfileLists: Partial<Record<ExecutionHostId, true>>
   browserSessionProfilesByHostId: Partial<Record<ExecutionHostId, BrowserSessionProfile[]>>
   browserSessionHostIdOverride: ExecutionHostId | null
   setBrowserSessionHostId: (hostId: ExecutionHostId) => Promise<void>
