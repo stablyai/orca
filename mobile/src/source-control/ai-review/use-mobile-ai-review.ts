@@ -181,22 +181,26 @@ export function useMobileAiReview(
     })
   }, [active, client, refreshFindings, worktree])
 
+  // Reopening the sheet loads again; only the newest load's reviewers or error may land.
+  const reviewersRequest = useRef(0)
   const load = useCallback(() => {
     if (!client) {
       return
     }
     setError(null)
+    const request = ++reviewersRequest.current
     const owns = owner()
+    const current = () => request === reviewersRequest.current && owns()
     aiReviewReviewersRun
       .request(client, { worktree }, { timeoutMs: CALL_TIMEOUT_MS })
       .then((reply) => {
         const next = aiReviewReviewersRun.interpret(reply).reviewers
-        if (owns()) {
+        if (current()) {
           setReviewers(next)
         }
       })
       .catch((caught: unknown) => {
-        if (owns()) {
+        if (current()) {
           setError(failure(caught))
         }
       })
