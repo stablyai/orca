@@ -130,7 +130,8 @@ export function hasComposerModalUnsavedDraft(
     cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
     Boolean(cardProps.branchNameOverride?.trim()) ||
     (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
-    cardProps.smartNameSelection !== null ||
+    // A linked item is compared above; what is left is a picked branch.
+    (cardProps.smartNameSelection !== null && !cardProps.linkedWorkItem) ||
     (cardProps.setupDecision ?? null) !== (cardProps.defaultSetupDecision ?? null) ||
     Boolean(cardProps.sparseSelectedPresetId) ||
     Boolean(pickerDraft?.pendingArguments?.trim() || pickerDraft?.arguments?.trim())

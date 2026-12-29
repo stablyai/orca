@@ -56,6 +56,8 @@ type ComposerBodyProps = {
   onDraftChange?: (draft: StartPageDraft) => void
   /** Told whether a create still runs, which has to finish before the form can go. */
   onBusyChange?: (busy: boolean) => void
+  /** Told whether closing the dialog would lose something the user entered. */
+  onUnsavedDraftChange?: (hasUnsavedDraft: boolean) => void
 }
 
 function useComposerLaunch(
@@ -65,6 +67,7 @@ function useComposerLaunch(
     taskBox,
     onDraftChange,
     onBusyChange,
+    onUnsavedDraftChange,
     onClose,
     isSubmissionCancelled,
     isInFront
@@ -130,8 +133,8 @@ function useComposerLaunch(
     readAgentPick,
     choice: launchSelection.choice,
     readPickerInputs,
-    // A stopped create is worth finding again under the name it came with.
-    changed: typed || composer.hasStoppedForSetup,
+    // A linked item or a stopped create is worth finding again under the name it came with.
+    changed: typed || cardProps.smartNameSelection !== null || composer.hasStoppedForSetup,
     onDraftChange,
     onClose,
     isCancelled: isSubmissionCancelled,
@@ -217,6 +220,7 @@ function useComposerLaunch(
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
+  useEffect(() => onUnsavedDraftChange?.(typed), [typed, onUnsavedDraftChange])
   return { agent, typed, page, submission, addProject, addingProject, folder, setFolder }
 }
 
