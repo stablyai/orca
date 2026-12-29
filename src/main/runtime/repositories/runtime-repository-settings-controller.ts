@@ -134,6 +134,11 @@ export class RuntimeRepositorySettingsController {
     assertWslMoveRepoWritable(store, repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
+    // The host is part of the project's ID: adding it to a saved parent would strand its settings, secrets and bots.
+    if (sanitizedUpdates.upstream && repo.upstream && !repo.upstream.host) {
+      const { host: _host, ...hostless } = sanitizedUpdates.upstream
+      sanitizedUpdates.upstream = hostless
+    }
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
       sanitizedUpdates.worktreeBasePath = undefined
     }
