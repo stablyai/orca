@@ -162,7 +162,21 @@ const DIALOG_TEXT_MAX = 10_240
  * them can go away while the page waits for an answer; one inside another site's frame could.
  */
 function isOwnFrame(frame: Electron.WebFrameMain, pageOrigin: string): boolean {
-  return frame.origin === pageOrigin && (!frame.parent || isOwnFrame(frame.parent, pageOrigin))
+  if (frame.origin !== pageOrigin) {
+    return false
+  }
+  // Every opaque origin reads 'null', so for a frame it proves nothing.
+  return !frame.parent || (pageOrigin !== 'null' && isOwnFrame(frame.parent, pageOrigin))
+}
+
+function ownSenderFrame(event: Electron.IpcMainEvent): Electron.WebFrameMain | null {
+  try {
+    const frame = event.senderFrame
+    return frame && isOwnFrame(frame, event.sender.mainFrame.origin) ? frame : null
+  } catch {
+    // A frame that is already gone throws when read.
+    return null
+  }
 }
 
 /**
@@ -174,7 +188,7 @@ export function runBrowserWindowPrompt(
   message: unknown,
   defaultText: unknown
 ): void {
-  const { sender, senderFrame: frame } = event
+  const frame = ownSenderFrame(event)
   // The page is blocked until it gets a reply, so every way out of the dialog has to call this.
   const answer: RunDialogCallback = (accepted, text) => {
     event.returnValue = accepted ? text : null
@@ -185,8 +199,7 @@ export function runBrowserWindowPrompt(
     messageText: sliceAtCodeUnitLimit(String(message), DIALOG_TEXT_MAX),
     defaultPromptText: sliceAtCodeUnitLimit(String(defaultText), DIALOG_TEXT_MAX)
   }
-  const mayAsk = frame !== null && isOwnFrame(frame, sender.mainFrame.origin)
-  if (!mayAsk || !sender.emit('-run-dialog', info, answer)) {
+  if (!frame || !event.sender.emit('-run-dialog', info, answer)) {
     answer(false, '')
   }
 }
