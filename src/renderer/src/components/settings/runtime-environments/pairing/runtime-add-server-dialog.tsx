@@ -1,4 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Dialog,
@@ -37,6 +38,7 @@ export function RuntimeAddServerDialog({
 }: RuntimeAddServerDialogProps): React.JSX.Element {
   const t = useTranslate()
   const takenNames = useAppStoreKey('runtimeEnvironments')
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => name !== '' || accessLink !== '')
   return (
     <Dialog
       open={open}
@@ -46,7 +48,12 @@ export function RuntimeAddServerDialog({
         }
       }}
     >
-      <DialogContent scrollable onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        scrollable
+        onCloseAutoFocus={onCloseAutoFocus}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.settings.serverList.addTitle', 'Add server')}
