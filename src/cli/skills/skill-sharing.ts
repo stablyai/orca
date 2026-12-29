@@ -128,7 +128,7 @@ async function callShare(
   }
 ): Promise<RuntimeRpcSuccess<AgentSkillShareOperation>> {
   try {
-    return await ctx.client.call<AgentSkillShareOperation>('skills.share', params, {
+    return await ctx.client.call('skills.share', params, {
       timeoutMs: SHARE_TIMEOUT_MS
     })
   } catch (error) {
