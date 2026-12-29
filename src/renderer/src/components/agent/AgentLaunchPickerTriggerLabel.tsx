@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode, Ref } from 'react'
+import type { ComponentProps, ReactElement, ReactNode, Ref } from 'react'
 import { ChevronDown, MessageSquare, SquareTerminal, Terminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -79,6 +79,7 @@ export function AgentLaunchPickerTrigger({
   muted,
   surface,
   terminalBadge = false,
+  effortOf,
   isDefault = false,
   onSetDefault,
   onTriggerEnter,
@@ -101,7 +102,7 @@ export function AgentLaunchPickerTrigger({
   onSetDefault?: () => void
   onTriggerEnter?: () => void
   onTypeahead: (key: string) => void
-}) {
+} & Pick<ComponentProps<typeof NativeChatModelPillLabel>, 'effortOf'>) {
   return (
     <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
       <DropdownMenuTrigger asChild>
@@ -138,6 +139,7 @@ export function AgentLaunchPickerTrigger({
               icon={icon}
               modelLabel={label}
               optionsLabel={detail}
+              effortOf={effortOf}
               badge={
                 terminalBadge ? (
                   <OpensInTerminal>
