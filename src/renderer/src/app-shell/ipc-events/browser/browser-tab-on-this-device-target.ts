@@ -14,7 +14,10 @@ import {
 } from '#shared/execution-host/execution-host'
 import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import type { Worktree } from '#shared/worktree/types'
-import { wslMovedRepoOfLocalWorktree } from '#shared/wsl-move/wsl-moved-project'
+import type { BrowserTabCreateRequest } from '#shared/browser/workspaces/browser-tab-create-request'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isBrowserWorkspaceOwnedByPairedServer } from './browser-request-workspace-owner'
 import { translate } from '@/i18n/i18n'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
@@ -34,50 +37,46 @@ function identityKeys(row: Worktree, hostId: ExecutionHostId): string[] {
   return row.identity ? [row.identity.key, ...named] : named
 }
 
-/** The workspace a CLI selector names, from the rows this window has; `mainWorktreeId` is main's own match. */
+/** The workspace a CLI selector names, from the rows this window has, or else main's own match. */
 export function thisDeviceTargetForSelector(
-  state: Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces' | 'wslMovedProjects'>,
-  selector: string,
-  mainWorktreeId: string | undefined
-): ThisDeviceTarget {
-  const name = selector.startsWith('id:') ? selector.slice(3) : selector
-  const matches: ThisDeviceTarget[] = []
+  state: Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups'>,
+  {
+    thisDeviceSelector,
+    worktreeId
+  }: Pick<BrowserTabCreateRequest, 'thisDeviceSelector' | 'worktreeId'>
+): ThisDeviceTarget | undefined {
+  if (!thisDeviceSelector) {
+    return undefined
+  }
+  const name = thisDeviceSelector.startsWith('id:')
+    ? thisDeviceSelector.slice(3)
+    : thisDeviceSelector
+  // By host and id: one host's row can be listed twice.
+  const matches = new Map<string, ThisDeviceTarget>()
+  if (worktreeId) {
+    matches.set(LOCAL_EXECUTION_HOST_ID, { worktreeId })
+  }
+  const addNamed = (hostId: ExecutionHostId, id: string, path: string, keys: string[]): void => {
+    if ([id, path, `path:${path}`, ...keys.map((key) => `identity:${key}`)].includes(name)) {
+      matches.set(`${hostId} ${id}`, { worktreeId: id, executionHostId: hostId })
+    }
+  }
   for (const row of Object.values(selectWorktreesByRepo(state)).flat()) {
     const host = parseExecutionHostId(row.hostId)
-    if (host?.kind !== 'runtime') {
-      // Main still knows a moved project's old workspace, whose key its new one may share.
-      if (
-        row.id === mainWorktreeId &&
-        !wslMovedRepoOfLocalWorktree(state.wslMovedProjects, row.id)
-      ) {
-        matches.push({ worktreeId: row.id })
-      }
-      continue
-    }
-    const names = [
-      row.id,
-      row.path,
-      `path:${row.path}`,
-      ...identityKeys(row, host.id).map((key) => `identity:${key}`)
-    ]
-    if (names.includes(name)) {
-      matches.push({ worktreeId: row.id, executionHostId: host.id })
+    if (host?.kind === 'runtime') {
+      addNamed(host.id, row.id, row.path, identityKeys(row, host.id))
     }
   }
   for (const folder of selectFolderWorkspaces(state) ?? []) {
-    const key = folderWorkspaceKey(folder.id)
-    const host = parseExecutionHostId(folder.executionHostId)
-    if (
-      host?.kind === 'runtime' &&
-      [key, folder.folderPath, `path:${folder.folderPath}`].includes(name)
-    ) {
-      matches.push({ worktreeId: key, executionHostId: host.id })
+    const hostId = getFolderWorkspaceHostId(folder, state.projectGroups)
+    if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+      addNamed(hostId, folderWorkspaceKey(folder.id), folder.folderPath, [])
     }
   }
-  if (matches.length > 1) {
+  if (matches.size > 1) {
     throw new Error('selector_ambiguous')
   }
-  const match = matches[0] ?? (mainWorktreeId ? { worktreeId: mainWorktreeId } : undefined)
+  const [match] = matches.values()
   if (!match) {
     throw new Error('selector_not_found')
   }
@@ -86,7 +85,8 @@ export function thisDeviceTargetForSelector(
 
 /** Checks that a page on this computer's network may open in the workspace, and names its host. */
 export function assertThisDeviceTarget(
-  state: WorktreeOperationRouteState & Pick<AppState, 'wslHostStatuses'>,
+  state: Omit<WorktreeOperationRouteState, 'runtimeEnvironments'> &
+    Pick<AppState, 'wslHostStatuses' | 'runtimeEnvironments'>,
   target: ThisDeviceTarget
 ): ThisDeviceTarget {
   const owner = resolveOwner(state, {
@@ -111,8 +111,11 @@ export function assertThisDeviceTarget(
     return target
   }
   const { environmentId } = authority.endpoint
-  const wslHost = state.wslHostStatuses[environmentId]
-  if (wslHost && wslHost.state !== 'ready') {
+  const isWslHost = state.runtimeEnvironments.some(
+    (entry) => entry.id === environmentId && isWslHostRuntimeEnvironment(entry)
+  )
+  // No status yet means it has not connected since Orca started.
+  if (isWslHost && state.wslHostStatuses[environmentId]?.state !== 'ready') {
     throw new Error(
       translate(
         'browser.request.wslHostNotRunning',
@@ -124,4 +127,18 @@ export function assertThisDeviceTarget(
     worktreeId: target.worktreeId,
     executionHostId: toRuntimeExecutionHostId(environmentId)
   }
+}
+
+/** Why a create may not open here: a paired server's pages are its own, unless asked for this device. */
+export function createsOnPairedServer(
+  state: WorktreeOperationRouteState,
+  data: Pick<BrowserTabCreateRequest, 'onThisDevice' | 'worktreeId'>,
+  worktreeId: string
+): boolean {
+  // Only the fallback: main resolved an explicit id against its own catalog already.
+  return (
+    !data.onThisDevice &&
+    !data.worktreeId &&
+    isBrowserWorkspaceOwnedByPairedServer(state, worktreeId)
+  )
 }

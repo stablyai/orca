@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { runInRemoteCliBrowserScope } from '../../desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  MOVED_REPO,
+  seedRecordedWslMove
+} from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { resolveWorkspaceForThisDevice } from './browser-tab-on-this-device'
 import { RuntimeBrowserTabCreation } from './browser-tab-creation'
 
 // A page on this device reaches this computer's localhost, so only its own user's command may ask.
@@ -27,5 +32,23 @@ describe('a browser tab on this device', () => {
 
   it('is taken from this computer', async () => {
     await expect(create()).rejects.toThrow('reached the workspace')
+  })
+
+  it('never opens in the workspace a recorded move left on this computer', async () => {
+    const seeded = await seedRecordedWslMove(MOVED_REPO)
+    const old = `${MOVED_REPO.id}::${MOVED_REPO.path}`
+    const found = (instanceId?: string) => ({
+      resolveBrowserWorkspace: async () => ({ id: old, hostId: 'local' as const, instanceId })
+    })
+    try {
+      expect(await resolveWorkspaceForThisDevice(found('i1'), `id:${old}`)).toEqual({
+        selector: 'identity:wt2:local:i1'
+      })
+      await expect(resolveWorkspaceForThisDevice(found(), `id:${old}`)).rejects.toThrow(
+        'selector_not_found'
+      )
+    } finally {
+      await seeded.cleanup()
+    }
   })
 })

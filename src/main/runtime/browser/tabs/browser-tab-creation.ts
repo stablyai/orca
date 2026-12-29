@@ -124,11 +124,14 @@ export class RuntimeBrowserTabCreation {
       selectsHostList: caller?.selectsHostList
     })
     // #21353: every placement must accept folder workspaces.
-    const worktree = params.worktree
-      ? await (onThisDevice
-          ? resolveWorkspaceForThisDevice(this.host, params.worktree)
-          : this.host.resolveBrowserWorkspace(params.worktree))
-      : undefined
+    const deviceWorkspace =
+      onThisDevice && params.worktree
+        ? await resolveWorkspaceForThisDevice(this.host, params.worktree)
+        : undefined
+    const worktree =
+      params.worktree && !onThisDevice
+        ? await this.host.resolveBrowserWorkspace(params.worktree)
+        : deviceWorkspace?.workspace
     const signal = checkedBrowserCommandSignal(caller?.signal)
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
@@ -203,7 +206,7 @@ export class RuntimeBrowserTabCreation {
         afterTabId,
         hostId: worktree?.hostId,
         onThisDevice,
-        ...(onThisDevice ? { thisDeviceSelector: params.worktree } : {}),
+        thisDeviceSelector: deviceWorkspace?.selector,
         signal
       }
     )

@@ -1,4 +1,17 @@
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  folderIdOfSelector,
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '#shared/workspace/identity/workspace-scope'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import {
+  isWslMoveWorkspaceHostOwned,
+  wslMoveHostDistro
+} from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { WORKSPACE_ON_OTHER_RUNTIME } from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { BrowserError } from '../../../browser/browser-error'
 import { remoteCliBrowserScopeWorkspaceId } from '../../desktop-browser-bridge/remote-cli-browser-scope'
@@ -24,21 +37,48 @@ export function assertOpensOnThisDevice(
   }
 }
 
+type ThisDeviceWorkspace = {
+  /** This runtime's own match; absent when only the window can know the workspace. */
+  workspace?: { id: string; hostId?: ExecutionHostId }
+  /** What the window looks up among its paired hosts' workspaces. */
+  selector: string
+}
+
 /** A workspace this runtime does not own is left to the window, which lists its paired hosts' too. */
 export async function resolveWorkspaceForThisDevice(
   host: Pick<RuntimeBrowserCommandHost, 'resolveBrowserWorkspace'>,
   selector: string
-): Promise<{ id: string; hostId?: ExecutionHostId } | undefined> {
+): Promise<ThisDeviceWorkspace> {
+  const folderWorkspaceId = folderIdOfSelector(selector)
+  // Asked first: resolving a moved folder's old row would look for its folder in the stopped distro.
+  if (folderWorkspaceId && wslMoveHostDistro({ folderWorkspaceId })) {
+    return { selector: folderWorkspaceKey(folderWorkspaceId) }
+  }
+  let workspace: Awaited<ReturnType<typeof host.resolveBrowserWorkspace>>
   try {
-    return await host.resolveBrowserWorkspace(selector)
+    workspace = await host.resolveBrowserWorkspace(selector)
   } catch (error) {
     if (
       error instanceof Error &&
       (error.message === WORKSPACE_SELECTOR_NOT_FOUND ||
         error.message === WORKSPACE_ON_OTHER_RUNTIME)
     ) {
-      return undefined
+      return { selector }
     }
     throw error
+  }
+  const { id, hostId = LOCAL_EXECUTION_HOST_ID, instanceId } = workspace
+  if (hostId !== LOCAL_EXECUTION_HOST_ID || !isWslMoveWorkspaceHostOwned(id)) {
+    return { workspace, selector }
+  }
+  // The desktop keeps a moved project's rows; the workspace on the host has the same instance id.
+  if (parseWorkspaceKey(id)?.type === 'folder') {
+    return { selector: id }
+  }
+  if (!instanceId) {
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+  }
+  return {
+    selector: `identity:${canonicalWorktreeIdentity({ worktreeId: id, executionHostId: hostId, instanceId })}`
   }
 }
