@@ -7,8 +7,7 @@ import {
   isRowAboveReader,
   markLayoutCommitted,
   noteReaderTravel,
-  readerMovedBeforeCommit,
-  readScrollerNow
+  readerMovedBeforeCommit
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -172,7 +171,7 @@ export function useNativeChatTranscriptWindow({
     endAlign,
     isAlignHeld,
     pinsGrowthAbove,
-    releaseEndPin
+    releaseIndexTarget
   } = useNativeChatViewportAlign({
     scrollRef,
     virtualizer,
@@ -197,7 +196,7 @@ export function useNativeChatTranscriptWindow({
     if (readerMovedBeforeCommit(instance)) {
       return false
     }
-    if (pinsGrowthAbove(item, instance)) {
+    if (pinsGrowthAbove(item.index)) {
       return true
     }
     return (
@@ -281,18 +280,15 @@ export function useNativeChatTranscriptWindow({
       ) {
         return
       }
-      endAlign()
-      virtualizer.cancelScroll()
-      readScrollerNow(virtualizer)
+      releaseIndexTarget()
       if (readerTakeoverFrameRef.current !== null) {
         return
       }
-      // Rebase applies next frame; replace its target until then so every takeover gesture wins.
       readerTakeoverFrameRef.current = window.requestAnimationFrame(() => {
         readerTakeoverFrameRef.current = null
       })
     },
-    [endAlign, scrollRef, virtualizer]
+    [releaseIndexTarget, scrollRef, virtualizer]
   )
 
   // Release the virtualizer’s held jump target so later measurements cannot undo reader movement.
@@ -326,7 +322,6 @@ export function useNativeChatTranscriptWindow({
     alignToViewportTop,
     isAlignPending,
     cancelAlign,
-    releaseEndPin,
     scrollToEnd,
     restoreScrollOffset,
     markProgrammaticScroll: programmaticScrollMarks.mark,

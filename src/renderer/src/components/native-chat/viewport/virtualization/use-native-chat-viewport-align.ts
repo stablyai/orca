@@ -1,10 +1,12 @@
 // Instant jumps still settle as virtualized rows are measured; retain the target until arrival.
 
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import type { Virtualizer } from '@tanstack/react-virtual'
 import {
   heldOffset,
-  jumpToRow
+  isJumpInFlight,
+  jumpToRow,
+  readScrollerNow
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
@@ -53,13 +55,15 @@ function rectOffsetWithin(element: HTMLElement, container: HTMLElement): number 
   )
 }
 
-type HeldAlign = (
-  | { index: number; edge: NativeChatAlignEdge; key: VirtualItem['key'] }
-  | { offset: number }
-) & {
-  arrived: boolean
-  /** The row's index in the list being measured, which `index` follows at the commit. */
-  measured?: { list: unknown; index: number }
+/** `index` is the row's place in the current list, `aimed` its place when the view was last put there. */
+type HeldRow = { index: number; aimed: number; edge: NativeChatAlignEdge; key: string }
+type HeldAlign = HeldRow | { offset: number }
+
+function indexNow(held: HeldRow, itemKeys: readonly string[]): number {
+  if (itemKeys[held.index] !== held.key) {
+    held.index = itemKeys.indexOf(held.key)
+  }
+  return held.index
 }
 
 export function useNativeChatViewportAlign({
@@ -92,13 +96,13 @@ export function useNativeChatViewportAlign({
   /** Whether the view is still the jump's: settling, or resting where it landed. */
   isAlignHeld: () => boolean
   /**
-   * Whether a resize of this row moves the held jump's row, visible or not: for an end-aligned jump
-   * that row or any above it, else a row above it measured for the first time. The row is held by
-   * key, so rows inserted or removed before it don't retarget the hold.
+   * Whether a resize of the row at this index moves the held row: itself if end-aligned, or any
+   * above it, visible or not. The row is held by key, so rows inserted or removed before it
+   * don't retarget the hold; once it is no longer drawn the hold ends.
    */
-  pinsGrowthAbove: (item: VirtualItem, instance: Virtualizer<HTMLDivElement, Element>) => boolean
-  /** A reader acting on the content owns what it moves: an end-aligned jump stops holding its row. */
-  releaseEndPin: () => void
+  pinsGrowthAbove: (index: number) => boolean
+  /** The view stays where it is, and is no longer the jump's. */
+  releaseIndexTarget: () => void
 } {
   /** The row or offset `alignToViewportTop` scrolled to, until something else takes the scroll. */
   const alignRef = useRef<HeldAlign | null>(null)
@@ -108,12 +112,9 @@ export function useNativeChatViewportAlign({
 
   const releaseIndexTarget = useCallback(() => {
     alignRef.current = null
-    // The virtualizer keeps reconciling its index target; rebase it where the view is.
-    const container = scrollRef.current
-    if (container && virtualizer.scrollElement) {
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
-    }
-  }, [scrollRef, virtualizer])
+    virtualizer.cancelScroll()
+    readScrollerNow(virtualizer)
+  }, [virtualizer])
 
   // Read actual geometry; stale scroll marks/end events can precede the jump’s first frame.
   const isOnTarget = useCallback(
@@ -141,15 +142,15 @@ export function useNativeChatViewportAlign({
       !container ||
       held === null ||
       !('index' in held) ||
-      itemKeys[held.index] === held.key
+      indexNow(held, itemKeys) === held.aimed
     ) {
       return
     }
-    held.index = itemKeys.indexOf(String(held.key))
-    if (held.index === -1 || !isOnTarget(held, container)) {
+    if (held.index === -1 || !(isJumpInFlight(virtualizer) || isOnTarget(held, container))) {
       releaseIndexTarget()
       return
     }
+    held.aimed = held.index
     jumpToRow(virtualizer, held.index, held.edge)
   }, [isOnTarget, isVisible, itemKeys, releaseIndexTarget, scrollRef, virtualizer])
 
@@ -176,9 +177,9 @@ export function useNativeChatViewportAlign({
         }
         alignRef.current = {
           index,
+          aimed: index,
           edge,
-          key: virtualizer.options.getItemKey(index),
-          arrived: false
+          key: String(virtualizer.options.getItemKey(index))
         }
         jumpToRow(virtualizer, index, edge)
         return
@@ -190,7 +191,7 @@ export function useNativeChatViewportAlign({
       const start = offset - drawnAbove
       const top =
         edge === 'end' ? Math.max(0, start + element.offsetHeight - container.clientHeight) : start
-      alignRef.current = { offset: top, arrived: false }
+      alignRef.current = { offset: top }
       if (virtualizer.scrollElement) {
         virtualizer.scrollToOffset(top, { align: 'start', behavior: 'auto' })
         return
@@ -208,48 +209,31 @@ export function useNativeChatViewportAlign({
   const isAlignPending = useCallback(() => {
     const pending = alignRef.current
     const container = scrollRef.current
-    if (pending === null || !container) {
+    if (pending === null || !container || isOnTarget(pending, container)) {
       return false
     }
-    const isThere = isOnTarget(pending, container)
-    if (pending.arrived && !isThere) {
+    if (!isJumpInFlight(virtualizer)) {
       // The view left without a tracked gesture (scrollbar or selection drag).
       alignRef.current = null
     }
-    pending.arrived = pending.arrived || isThere
-    return !pending.arrived
-  }, [isOnTarget, scrollRef])
+    return alignRef.current !== null
+  }, [isOnTarget, scrollRef, virtualizer])
 
   const endAlign = useCallback(() => {
     alignRef.current = null
   }, [])
   const isAlignHeld = useCallback(() => alignRef.current !== null, [])
   const pinsGrowthAbove = useCallback(
-    (item: VirtualItem, instance: Virtualizer<HTMLDivElement, Element>) => {
+    (index: number) => {
       const held = alignRef.current
       if (held === null || !('index' in held)) {
         return false
       }
-      const list = instance.options.getItemKey
-      if (held.measured?.list !== list) {
-        // One scan per new list, not one per row.
-        const rows = instance.measurementsCache
-        const isInPlace = rows[held.index]?.key === held.key
-        const index = isInPlace ? held.index : rows.findIndex((row) => row.key === held.key)
-        held.measured = { list, index }
-      }
-      return held.edge === 'end'
-        ? item.index <= held.measured.index
-        : item.index < held.measured.index && !instance.itemSizeCache.has(item.key)
+      const heldIndex = indexNow(held, itemKeys)
+      return held.edge === 'end' ? index <= heldIndex : index < heldIndex
     },
-    []
+    [itemKeys]
   )
-  const releaseEndPin = useCallback(() => {
-    const held = alignRef.current
-    if (held !== null && 'index' in held && held.edge === 'end') {
-      releaseIndexTarget()
-    }
-  }, [releaseIndexTarget])
 
   return {
     alignToViewportTop,
@@ -257,6 +241,6 @@ export function useNativeChatViewportAlign({
     endAlign,
     isAlignHeld,
     pinsGrowthAbove,
-    releaseEndPin
+    releaseIndexTarget
   }
 }
