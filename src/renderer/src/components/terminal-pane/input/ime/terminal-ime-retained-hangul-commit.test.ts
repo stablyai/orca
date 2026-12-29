@@ -166,6 +166,26 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
     expect(emitted.join('')).toBe('ㅋㅋ\x7f카')
   })
 
+  it('replaces a jamo once when a cancelled preedit came before it', async () => {
+    const { textarea, emitted } = pane
+    composition(textarea, 'compositionstart')
+    compositionText(textarea, 0, 'ㅎ')
+    keydown(textarea, 'Backspace', 'Backspace', 229)
+    compositionText(textarea, 0, '')
+    composition(textarea, 'compositionend', '')
+    keydown(textarea, 'ㅋ', 'KeyZ', 90)
+    plainCommit(textarea, 'ㅋ')
+    await nextEventLoop()
+    keydown(textarea, 'ㅏ', 'KeyK', 229)
+    textarea.setSelectionRange(0, 1)
+    composition(textarea, 'compositionstart')
+    compositionText(textarea, 0, '카')
+    composition(textarea, 'compositionend', '카')
+    await nextEventLoop()
+
+    expect(emitted.join('')).toBe('ㅋ\x7f카')
+  })
+
   async function rebuildJamo() {
     keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
     pane.textarea.setSelectionRange(1, 2)

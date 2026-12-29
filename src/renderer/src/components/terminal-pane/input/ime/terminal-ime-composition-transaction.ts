@@ -10,7 +10,7 @@ const XTERM_COMPOSITION_TRANSACTION_SETTLED_EVENT = 'xterm-composition-transacti
 export type TerminalImeCompositionTransaction = {
   /** True from xterm accepting a composition until its finalizer settles it; xterm owns commits meanwhile. */
   isPending: () => boolean
-  /** Text of the ended composition xterm has yet to send; empty once settled. */
+  /** Text of the ended composition xterm has yet to send; empty once settled or when it ended without text. */
   pendingText: () => string
   /** Sends a commit that landed after its composition settled; returns true when it consumed the event. */
   claimLateCommit: (event: InputEvent) => boolean
@@ -70,7 +70,7 @@ export function installTerminalImeCompositionTransaction(args: {
   }
   const onCompositionEnd = (event: Event): void => {
     const endData = event instanceof CompositionEvent ? event.data : ''
-    acceptedText = endData || preedit
+    acceptedText = endData
     // The preedit left the field without committing anything, so its text is still owed.
     awaitingLateCommit =
       composing &&

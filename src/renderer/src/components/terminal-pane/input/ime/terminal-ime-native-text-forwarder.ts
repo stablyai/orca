@@ -275,9 +275,7 @@ export function installTerminalImeNativeTextForwarder(args: {
     if (compositionTransaction.isPending() && event.inputType === 'insertText' && pendingCommit) {
       settleCommit(pendingCommit, null)
       pendingCommit = null
-      // On macOS a plain jamo can follow the syllable before its finalizer runs.
-      // Let xterm reconcile it now: a subsequent IME input can flush only the
-      // syllable, skipping the intervening jamo (#88540).
+      // macOS: xterm must see a jamo here, or the next IME input flushes the syllable without it (#88540).
       if (!(args.subscribeToTerminalData && event.data && isHangulJamoKeyText(event.data))) {
         event.stopImmediatePropagation()
       }
