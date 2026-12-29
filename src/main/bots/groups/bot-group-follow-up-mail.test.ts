@@ -56,9 +56,9 @@ function open() {
     ]
   }
   const runtime = {
-    bots,
     notifyBotGroupsChanged: () => {},
     parts: {
+      bots: { records: bots },
       orchestration: { getOrchestrationDb: () => db },
       window: { windowOwnership: { isFrozenForQuit: () => false } }
     }

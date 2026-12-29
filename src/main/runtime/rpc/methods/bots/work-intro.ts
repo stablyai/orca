@@ -88,11 +88,13 @@ async function prepareTip(
   const owed = (state: BotWorkIntro | undefined): state is BotWorkTopic[] =>
     Array.isArray(state) && !state.includes(topic)
   // Finding the writer reads the database, so not once the owner was told.
-  const writer = owed(await decideBotWorkIntro(runtime, runtime.bots.list())) ? findWriter() : null
+  const writer = owed(await decideBotWorkIntro(runtime, runtime.parts.bots.records.list()))
+    ? findWriter()
+    : null
   if (!writer) {
     return null
   }
-  const tip = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot))[topic].introTip
+  const tip = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(writer.bot))[topic].introTip
   if (tip === null) {
     return null
   }
