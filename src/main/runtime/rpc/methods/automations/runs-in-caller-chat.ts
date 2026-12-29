@@ -107,7 +107,7 @@ export async function targetInCallerChat(
   }
   const toConversation =
     once &&
-    runtime
+    runtime.parts.bots
       .getExternalConversationSeam()
       ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {
