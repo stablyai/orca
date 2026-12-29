@@ -67,6 +67,11 @@ const issuesPage = (fetchWorkItems: () => Promise<typeof ITEMS>): typeof addOpen
     interact: openIssues
   })
 export const issuesOpen = defineFixture(issuesPage(async () => ITEMS))
+export const issuesBlocked = defineFixture(
+  issuesPage(async () =>
+    ITEMS.map((item) => (item.number === 1188 ? { ...item, openBlockerCount: 1 } : item))
+  )
+)
 export const issuesEmpty = defineFixture(issuesPage(async () => []))
 export const issuesLoading = defineFixture(issuesPage(() => new Promise(() => {})))
 let searching = false

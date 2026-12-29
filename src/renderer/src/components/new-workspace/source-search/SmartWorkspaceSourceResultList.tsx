@@ -3,6 +3,7 @@ import { CircleAlert } from 'lucide-react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import { TaskPageGitHubBlockedBadge } from '@/components/task-page/github/listing/task-page-github-blocked-badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -365,6 +366,7 @@ export function SmartWorkspaceSourceResultList({
                     }
                     showJiraSiteContext={showJiraSiteContext}
                   />
+                  {row.kind === 'github' ? <TaskPageGitHubBlockedBadge item={row.item} /> : null}
                   {startPage ? <RowMeta row={row} /> : null}
                   {isLinked?.(row) ? (
                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">
