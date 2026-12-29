@@ -100,7 +100,6 @@ export function SkillBundleInstallFlow(props: {
       replaceSkillIds.size > 0 ||
       environmentId !== 'local' ||
       scope !== 'global' ||
-      workspace !== '' ||
       executionTarget !== null ||
       (providerChoice !== null &&
         (providerChoice.size !== defaultProviders.size ||

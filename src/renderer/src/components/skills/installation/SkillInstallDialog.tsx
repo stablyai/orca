@@ -285,7 +285,6 @@ export function SkillInstallDialog({
         (hasManualLink ||
           environmentId !== 'local' ||
           scope !== 'global' ||
-          workspace !== '' ||
           executionTarget !== null ||
           (providerChoice !== null &&
             (providerChoice.size !== defaultProviders.size ||
