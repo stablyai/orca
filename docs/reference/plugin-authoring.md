@@ -606,7 +606,8 @@ temporary folder workspace and removes both afterwards (`copy: true` in the resu
 tab stays open with them. Before each `key`, Orca moves focus into the editor (what was focused,
 or what the last click or drag hit), so a canvas that keeps focus to itself still gets the key.
 Without `--act` it opens the file itself, leaves its buffer alone, and closes the tab if the shot
-opened it.
+opened it. If the shot added the file's folder as a project, it removes that project afterwards (the
+folder on disk stays), unless something else is open in it, as an `--in-place` tab is.
 The PNG is always written (`.orca/shots/<plugin-key>-<editor>.png` unless `--out`), but the
 command exits 1 and prints `errors` when the editor threw, was blocked by its content policy, or
 never asked for its document within 5 seconds. `--json` prints `{ path, editorId, filePath, width,
