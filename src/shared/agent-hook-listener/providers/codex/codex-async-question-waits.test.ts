@@ -52,6 +52,24 @@ function asked({ tool_name, tool_input }: { tool_name: string; tool_input: unkno
   return { tool_name, tool_input }
 }
 
+it('keeps the task prompt when an async question is answered', () => {
+  // Why: the reply arrives as UserPromptSubmit, and its wrapper used to become the sidebar's task label.
+  const report = workingBehindQuestion()
+  const answer = {
+    answer: 'SQLite',
+    question: 'SQLite or Postgres?',
+    questionItemId: JSON.stringify(['request_user_input_async', 'question-1', 0])
+  }
+  const resumed = report({
+    hook_event_name: 'UserPromptSubmit',
+    prompt: `<send_user_message_question_reply>${JSON.stringify([answer])}</send_user_message_question_reply>`
+  })
+  expect(resumed).toMatchObject({ state: 'working', prompt: 'Build the cache' })
+
+  const done = report({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
+  expect(done).toMatchObject({ state: 'done', prompt: 'Build the cache' })
+})
+
 it('keeps the first of two approvals when the second resolves first', () => {
   const report = workingBehindQuestion()
   const build = bash('rm -rf build', 'build')

@@ -36,6 +36,7 @@ import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission
 import { readTurnlessPost } from './turnless-post-placeholder'
 import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-turn-order'
 import { createClaudeClearSessionContext } from '../providers/claude/lifecycle/claude-clear-session'
+import { isCodexAsyncQuestionReply } from '../providers/codex/codex-async-questions'
 
 /** A sandboxed agent's hook that arrives after its end; with no process recorded, only its session tells. */
 function isLateSandboxedHook(
@@ -245,12 +246,18 @@ export function normalizeHookPayload(
   if (!turnOrder) {
     return null
   }
+  const codexQuestionReply =
+    source === 'codex' &&
+    eventName === 'UserPromptSubmit' &&
+    isCodexAsyncQuestionReply(state, paneKey, hookPayloadRecord)
   const dispatched = normalizeProviderEvent({
     state,
     source,
     eventName: turnOrder.eventName,
     opensTurn: turnOrder.opensTurn,
-    promptText: extractedPrompt.text,
+    promptText: codexQuestionReply
+      ? (state.lastPromptByPaneKey.get(paneKey) ?? '')
+      : extractedPrompt.text,
     paneKey,
     hookPayload: turnOrder.hookPayload,
     envelope: record,
@@ -292,7 +299,8 @@ export function normalizeHookPayload(
         ? hasExplicitAmpPrompt(eventName, extractedPrompt.text, hookPayloadRecord)
           ? true
           : undefined
-        : hasExplicitUserPrompt(
+        : !codexQuestionReply &&
+          hasExplicitUserPrompt(
             source,
             dispatched.eventName,
             extractedPrompt,

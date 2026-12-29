@@ -246,21 +246,39 @@ function openCall(
   })
 }
 
-// Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
+export function isCodexAsyncQuestionReply(
+  state: HookListenerState,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): boolean {
+  const calls = state.codexAsyncQuestionsByPaneKey.get(paneKey)?.calls
+  if (!calls?.size || readString(hookPayload, 'agent_id')) {
+    return false
+  }
+  const sessionId = readString(hookPayload, 'session_id')
+  const leadSessionId = state.codexLeadStateByPaneKey.get(paneKey)?.sessionId
+  if (sessionId && leadSessionId && sessionId !== leadSessionId) {
+    return false
+  }
+  return (
+    readReply(readString(hookPayload, 'prompt'))?.some(([callId, index]) =>
+      calls.get(callId)?.unanswered.has(index)
+    ) ?? false
+  )
+}
+
 function answerCalls(state: HookListenerState, paneKey: string, prompt: string | undefined): void {
   const calls = state.codexAsyncQuestionsByPaneKey.get(paneKey)?.calls
-  const body = prompt?.trim()
   if (!calls) {
     return
   }
+  const replies = readReply(prompt)
   // A plain message answers or abandons them all, as native chat's transcript scan reads it.
-  if (!body?.startsWith(REPLY_OPEN) || !body.endsWith(REPLY_CLOSE)) {
+  if (!replies) {
     state.codexAsyncQuestionsByPaneKey.delete(paneKey)
     return
   }
-  for (const [callId, index] of readReplyItems(
-    body.slice(REPLY_OPEN.length, -REPLY_CLOSE.length)
-  )) {
+  for (const [callId, index] of replies) {
     const call = calls.get(callId)
     call?.unanswered.delete(index)
     if (call?.unanswered.size === 0) {
@@ -272,6 +290,15 @@ function answerCalls(state: HookListenerState, paneKey: string, prompt: string |
   }
 }
 
+function readReply(prompt: string | undefined): [string, number][] | undefined {
+  const body = prompt?.trim()
+  if (body?.startsWith(REPLY_OPEN) && body.endsWith(REPLY_CLOSE)) {
+    return readReplyItems(body.slice(REPLY_OPEN.length, -REPLY_CLOSE.length))
+  }
+  return undefined
+}
+
+// Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
 function readReplyItems(json: string): [string, number][] {
   const items = parseJson(json)
   if (!Array.isArray(items)) {
