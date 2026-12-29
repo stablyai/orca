@@ -7,6 +7,8 @@ import {
   filesHaveSameBytes,
   findLinkedParent,
   linkedParentIdentity,
+  isUnreadableLinkError,
+  UNREADABLE_LINK_FINGERPRINT,
   gitPathFingerprint,
   pathStatFingerprint,
   resolveContainedHostTarget,
@@ -98,6 +100,16 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
+      if (isUnreadableLinkError(error)) {
+        this.entries.set(hostPath, {
+          ...loc,
+          kind: 'symlink',
+          target: null,
+          preFingerprint: UNREADABLE_LINK_FINGERPRINT,
+          ...extra
+        })
+        return
+      }
       // Rollback deletes what it finds at a path recorded as absent.
       if (!isDefinitiveAbsence(error)) {
         throw error
@@ -165,17 +177,24 @@ export class RawWorkspaceBackup {
       if (!ancestor) {
         throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
-      try {
-        const info = await lstat(ancestor.hostPath)
-        if (!info.isDirectory()) {
-          await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
-          return true
+      const isDirectory = await lstat(ancestor.hostPath).then(
+        (info) => info.isDirectory(),
+        (error: unknown) => {
+          if (isUnreadableLinkError(error)) {
+            return false
+          }
+          if (!isDefinitiveAbsence(error)) {
+            throw error
+          }
+          return null
         }
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          throw error
-        }
+      )
+      if (isDirectory === null) {
         return false
+      }
+      if (!isDirectory) {
+        await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
+        return true
       }
     }
     return false

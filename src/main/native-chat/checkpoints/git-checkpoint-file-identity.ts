@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
@@ -14,12 +15,23 @@ export {
 
 const CHUNK_BYTES = 64 * 1024
 
+/** Windows' answer to `lstat` of a Linux symlink, which it can neither read nor follow. */
+export function isUnreadableLinkError(error: unknown): boolean {
+  return hasErrorCode(error, 'EISDIR')
+}
+
+/** Stands for any such link, whose target is not known. */
+export const UNREADABLE_LINK_FINGERPRINT = 'unreadable-link'
+
 /** Lossless bigint stat tuple (`dev:ino:mode:size:mtimeNs:ctimeNs`) for file-identity checks. Throws when it can't look. */
 export async function pathStatFingerprint(hostPath: string): Promise<string> {
   try {
     const info = await lstat(hostPath, { bigint: true })
     return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
   } catch (error) {
+    if (isUnreadableLinkError(error)) {
+      return UNREADABLE_LINK_FINGERPRINT
+    }
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
@@ -44,6 +56,9 @@ export async function findLinkedParent(entry: HostLocation): Promise<string | nu
         return parent
       }
     } catch (error) {
+      if (isUnreadableLinkError(error)) {
+        return parent
+      }
       if (!isDefinitiveAbsence(error)) {
         throw error
       }
@@ -328,6 +343,10 @@ export async function canSafelyOverwriteForRollback(
       return 'already-original'
     }
     return (await isEmptyDirectoryTree(entry.hostPath)) ? 'overwrite' : 'conflict'
+  }
+  if (entry.kind === 'symlink' && currentFingerprint === UNREADABLE_LINK_FINGERPRINT) {
+    // Git may have changed where it leads.
+    return 'conflict'
   }
   if (
     (entry.kind === 'file' || entry.kind === 'symlink') &&

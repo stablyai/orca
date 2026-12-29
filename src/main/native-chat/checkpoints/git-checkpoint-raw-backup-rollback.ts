@@ -27,7 +27,12 @@ export type BackupEntry =
       /** The link it was behind already: Git for Windows lists files through a junction. */
       linkedParent: string | null
     })
-  | (EntryLocation & { kind: 'symlink'; target: string; preFingerprint: string })
+  | (EntryLocation & {
+      kind: 'symlink'
+      /** Null for a Linux link that Windows cannot read. */
+      target: string | null
+      preFingerprint: string
+    })
 
 /**
  * Best-effort per-entry rollback (LIFO); enforces workspace containment and byte-exact ownership.
@@ -61,6 +66,9 @@ async function rollbackEntry(entry: BackupEntry): Promise<void> {
   if (verdict === 'conflict') {
     throw new Error(`Skipped rollback for unproven/concurrently modified path: ${entry.hostPath}`)
   }
+  if (entry.kind === 'symlink' && entry.target === null) {
+    throw new Error(`Cannot put back a Linux link: ${entry.hostPath}`)
+  }
   await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
   if (entry.kind === 'absent') {
     await rm(entry.hostPath, { recursive: true, force: true })
@@ -79,7 +87,7 @@ async function rollbackEntry(entry: BackupEntry): Promise<void> {
   if (entry.kind === 'moved') {
     await rename(entry.backupPath, entry.hostPath)
   } else if (entry.kind === 'symlink') {
-    await symlink(entry.target, entry.hostPath)
+    await symlink(entry.target!, entry.hostPath)
   } else {
     await copyFile(
       entry.backupPath,

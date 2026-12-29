@@ -20,10 +20,19 @@ import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 const race = vi.hoisted((): { beforeMkdir: (() => Promise<void>) | null } => ({
   beforeMkdir: null
 }))
+// Linux links as Windows sees them over the \\wsl.localhost share.
+const share = vi.hoisted((): { hidesLinks: boolean } => ({ hidesLinks: false }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   const mocked = {
     ...actual,
+    lstat: async (file: string, options: { bigint: true }) => {
+      const info = await actual.lstat(file, options)
+      if (share.hidesLinks && info.isSymbolicLink()) {
+        throw Object.assign(new Error(`EISDIR: ${file}`), { code: 'EISDIR' })
+      }
+      return info
+    },
     mkdir: async (...args: Parameters<typeof actual.mkdir>) => {
       await race.beforeMkdir?.()
       return actual.mkdir(...args)
@@ -37,6 +46,7 @@ const roots: string[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
   race.beforeMkdir = null
+  share.hidesLinks = false
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
   }
@@ -185,3 +195,23 @@ it('puts a moved file back behind a junction that is still there', async () => {
   await expect(backup.rollback()).resolves.toEqual({ failed: 0, errors: [] })
   expect(await readFile(path.join(docs, 'new.txt'), 'utf8')).toBe('new\n')
 })
+
+// Creating a symlink on Windows needs extra permissions.
+it.skipIf(process.platform === 'win32')(
+  'backs up a folder that a Linux link replaced, and admits that it cannot put the link back',
+  async () => {
+    const { workspace, docs, backup } = await backedUpGuide()
+    const link = path.join(workspace, 'manual')
+    await symlink('docs', link)
+    share.hidesLinks = true
+
+    await backup.capturePath(workspace, 'manual/guide.txt')
+    await expect(backup.verifyPreRestoreUnchanged()).resolves.toBeUndefined()
+    await expect(backup.rollback()).resolves.toEqual({ failed: 0, errors: [] })
+
+    await rm(link)
+    await mkdir(link)
+    await expect(backup.rollback()).resolves.toMatchObject({ failed: 1 })
+    expect(await readFile(path.join(docs, 'guide.txt'), 'utf8')).toBe('guide\n')
+  }
+)
