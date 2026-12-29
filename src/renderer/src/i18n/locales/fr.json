@@ -23166,7 +23166,7 @@
         "startProgramMissingStep": "Vérifiez que {{agent}} y démarre dans un terminal, puis renvoyez votre message.",
         "startNotAllowed": "Orca n'a pas été autorisé à exécuter un programme ou à utiliser un dossier sur l'ordinateur qui exécute ce chat.",
         "startNotAllowedStep": "Vérifiez-y les autorisations, puis renvoyez votre message.",
-        "startStorageFull": "L'ordinateur qui exécute ce chat n'a plus d'espace de stockage.",
+        "startStorageFull": "Orca n'a plus d'espace de stockage sur l'ordinateur qui exécute ce chat.",
         "startStorageFullStep": "Libérez-en, puis renvoyez votre message.",
         "startFolderNotPrivate": "Le dossier {{folder}} du dossier de données d'Orca n'est pas privé.",
         "startFolderNotPrivateStep": "Faites en sorte que seul l'utilisateur qui exécute Orca en soit propriétaire et puisse l'ouvrir, puis renvoyez votre message.",

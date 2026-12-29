@@ -2805,7 +2805,7 @@
         "startProgramMissingStep": "Check that {{agent}} starts in a terminal there, then send your message again.",
         "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
         "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
-        "startStorageFull": "The computer running this chat has no storage space left.",
+        "startStorageFull": "Orca has no storage space left on the computer running this chat.",
         "startStorageFullStep": "Free some up, then send your message again.",
         "startTimedOut": "{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).",
         "startTimedOutKeepsHappening": "If this keeps happening, the computer running this chat may be overloaded.",

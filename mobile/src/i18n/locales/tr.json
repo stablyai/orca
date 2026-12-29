@@ -4479,7 +4479,7 @@
       "startProgramMissingStep": "{{agent}} uygulamasının orada bir terminalde başladığını kontrol edin, ardından mesajınızı tekrar gönderin.",
       "startNotAllowed": "Orca, bu sohbetin çalıştığı bilgisayarda bir programı çalıştırma veya bir klasörü kullanma iznine sahip değil.",
       "startNotAllowedStep": "Oradaki izinleri kontrol edin, ardından mesajınızı tekrar gönderin.",
-      "startStorageFull": "Bu sohbetin çalıştığı bilgisayarda depolama alanı kalmadı.",
+      "startStorageFull": "Bu sohbetin çalıştığı bilgisayarda Orca için depolama alanı kalmadı.",
       "startStorageFullStep": "Biraz yer açın, ardından mesajınızı tekrar gönderin.",
       "startFolderNotPrivate": "Orca veri klasöründeki {{folder}} klasörü özel değil.",
       "startFolderNotPrivateStep": "Klasörün sahibi yalnızca Orca’yı çalıştıran kullanıcı olsun ve klasörü yalnızca o açabilsin, ardından mesajınızı tekrar gönderin.",

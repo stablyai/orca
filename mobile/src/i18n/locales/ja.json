@@ -4551,7 +4551,7 @@
       "startProgramMissingStep": "そのコンピュータのターミナルで {{agent}} が起動するか確認してから、メッセージをもう一度送信してください。",
       "startNotAllowed": "このチャットを実行しているコンピュータで、Orca にプログラムを実行する権限またはフォルダーを使用する権限がありません。",
       "startNotAllowedStep": "そのコンピュータの権限を確認してから、メッセージをもう一度送信してください。",
-      "startStorageFull": "このチャットを実行しているコンピュータに、空き容量がありません。",
+      "startStorageFull": "このチャットを実行しているコンピュータに、Orca が使える空き容量がありません。",
       "startStorageFullStep": "空き容量を増やしてから、メッセージをもう一度送信してください。",
       "startFolderNotPrivate": "Orca のデータフォルダーにある {{folder}} フォルダーが非公開になっていません。",
       "startFolderNotPrivateStep": "Orca を実行しているユーザーだけが所有し、開けるようにしてから、メッセージをもう一度送信してください。",

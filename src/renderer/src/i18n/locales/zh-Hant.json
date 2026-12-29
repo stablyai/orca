@@ -23449,7 +23449,7 @@
         "startProgramMissingStep": "請檢查 {{agent}} 能否在該電腦的終端機中啟動，然後重新傳送你的訊息。",
         "startNotAllowed": "在執行此聊天的電腦上，Orca 沒有權限執行某個程式或使用某個資料夾。",
         "startNotAllowedStep": "請檢查該電腦上的權限，然後重新傳送你的訊息。",
-        "startStorageFull": "執行此聊天的電腦沒有剩餘的儲存空間。",
+        "startStorageFull": "在執行此聊天的電腦上，Orca 沒有剩餘的儲存空間。",
         "startStorageFullStep": "請釋出一些空間，然後重新傳送你的訊息。",
         "startFolderNotPrivate": "Orca 資料目錄中的 {{folder}} 資料夾不是私人的。",
         "startFolderNotPrivateStep": "請設定為僅執行 Orca 的使用者擁有並可開啟，然後重新傳送你的訊息。",

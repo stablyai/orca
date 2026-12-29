@@ -25438,7 +25438,7 @@
         "startProgramMissingStep": "Verifique se {{agent}} inicia em um terminal nele e envie sua mensagem novamente.",
         "startNotAllowed": "O Orca não teve permissão para executar um programa ou usar uma pasta no computador que executa este chat.",
         "startNotAllowedStep": "Verifique as permissões nele e envie sua mensagem novamente.",
-        "startStorageFull": "O computador que executa este chat está sem espaço de armazenamento.",
+        "startStorageFull": "O Orca está sem espaço de armazenamento no computador que executa este chat.",
         "startStorageFullStep": "Libere espaço e envie sua mensagem novamente.",
         "startFolderNotPrivate": "A pasta {{folder}} na pasta de dados do Orca não é privada.",
         "startFolderNotPrivateStep": "Deixe que somente o usuário que executa o Orca seja o dono e possa abri-la e envie sua mensagem novamente.",

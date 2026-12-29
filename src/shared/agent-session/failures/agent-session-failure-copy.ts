@@ -48,7 +48,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   startNotAllowed:
     "Orca wasn't allowed to run a program or use a folder on the computer running this chat.",
   startNotAllowedStep: 'Check the permissions there, then send your message again.',
-  startStorageFull: 'The computer running this chat has no storage space left.',
+  startStorageFull: 'Orca has no storage space left on the computer running this chat.',
   startStorageFullStep: 'Free some up, then send your message again.',
   startFolderNotPrivate: "The {{folder}} folder in Orca's data folder isn't private.",
   startFolderNotPrivateStep:

@@ -4558,7 +4558,7 @@
       "startProgramMissingStep": "Prüfe, ob {{agent}} dort in einem Terminal startet, und sende deine Nachricht dann erneut.",
       "startNotAllowed": "Orca durfte auf dem Computer, auf dem dieser Chat läuft, ein Programm nicht ausführen oder einen Ordner nicht verwenden.",
       "startNotAllowedStep": "Prüfe dort die Berechtigungen und sende deine Nachricht dann erneut.",
-      "startStorageFull": "Der Computer, auf dem dieser Chat läuft, hat keinen Speicherplatz mehr.",
+      "startStorageFull": "Orca hat auf dem Computer, auf dem dieser Chat läuft, keinen Speicherplatz mehr.",
       "startStorageFullStep": "Gib etwas frei und sende deine Nachricht dann erneut.",
       "startFolderNotPrivate": "Der Ordner {{folder}} im Datenordner von Orca ist nicht privat.",
       "startFolderNotPrivateStep": "Sorge dafür, dass nur der Benutzer, der Orca ausführt, ihn besitzt und öffnen kann, und sende deine Nachricht dann erneut.",

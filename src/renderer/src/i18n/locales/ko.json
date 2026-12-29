@@ -22268,7 +22268,7 @@
         "startProgramMissingStep": "그 컴퓨터의 터미널에서 {{agent}}이(가) 시작되는지 확인한 다음 메시지를 다시 보내세요.",
         "startNotAllowed": "이 채팅을 실행하는 컴퓨터에서 Orca에 프로그램을 실행하거나 폴더를 사용할 권한이 없습니다.",
         "startNotAllowedStep": "그 컴퓨터의 권한을 확인한 다음 메시지를 다시 보내세요.",
-        "startStorageFull": "이 채팅을 실행하는 컴퓨터에 남은 저장 공간이 없습니다.",
+        "startStorageFull": "이 채팅을 실행하는 컴퓨터에 Orca가 쓸 수 있는 저장 공간이 없습니다.",
         "startStorageFullStep": "공간을 확보한 다음 메시지를 다시 보내세요.",
         "startFolderNotPrivate": "Orca 데이터 폴더의 {{folder}} 폴더가 비공개 상태가 아닙니다.",
         "startFolderNotPrivateStep": "Orca를 실행하는 사용자만 소유하고 열 수 있게 한 다음 메시지를 다시 보내세요.",
