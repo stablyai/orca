@@ -31158,7 +31158,6 @@
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",
     "reasoning": "Razonamiento",
-    "openInTerminal": "Abrir en terminal",
     "commandNotRunnable": "El comando no se puede ejecutar",
     "otherAgents": "Otros agentes",
     "terminalIgnoresModel": "{{agent}} usa su propio modelo en la terminal. Tu selección se aplica a los chats.",
@@ -37944,6 +37943,7 @@
     "taskPlaceholderFiles": "Describe una tarea, @ para archivos",
     "baseBranchLookupFailedHelp": "Inténtalo de nuevo o elige otra rama de partida en Opciones.",
     "missingBaseBranchHelp": "Crea un commit inicial (por ejemplo, en main) o elige otra rama de partida en Opciones y vuelve a intentarlo.",
+    "moreProjects": "+{{count}} más",
     "projectOrFolder": "Proyecto o carpeta",
     "clearProject": "Trabajar sin proyecto",
     "startFrom": "Empezar desde",
@@ -37987,6 +37987,8 @@
     "noMatchesHelp": "Prueba con menos palabras o pega un enlace.",
     "showClosedIssues": "Mostrar issues cerrados",
     "showClosedPullRequests": "Mostrar fusionados y cerrados",
-    "noTypedSources": "Aún no hay issues ni pull requests"
+    "noTypedSources": "Aún no hay issues ni pull requests",
+    "alwaysStartNew": "¿Empezar siempre en un nuevo espacio de trabajo?",
+    "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?"
   }
 }

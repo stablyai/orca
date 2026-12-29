@@ -26264,7 +26264,12 @@
         "workflowsRegion": "Рабочие процессы",
         "tasksRegion": "Фоновые задачи",
         "doneCount": "Завершено: {{count}}",
-        "workflowAgentCount": "Агенты: {{done}}/{{total}}"
+        "workflowAgentCount": "Агенты: {{done}}/{{total}}",
+        "commandUnavailable": "Команда недоступна",
+        "copyFailed": "Не удалось скопировать",
+        "loadingCommand": "Загрузка команды",
+        "output": "Вывод",
+        "preview": "Предпросмотр"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",
@@ -27446,7 +27451,8 @@
         "localOnlyNotice": "Настройки совместимости применяются только к этому компьютеру. {{host}} хранит собственные настройки."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Доступные переменные окружения"
+        "availableEnvVars": "Доступные переменные окружения",
+        "saveFailed": "Настройки хуков для {{name}} могли не сохраниться. Проверьте их и повторите попытку."
       },
       "RepositoryHooksSection": {
         "folderRunPolicyDescription": "Поведение по умолчанию при создании нового рабочего пространства.",
@@ -30633,6 +30639,9 @@
     "remoteUpdateBusy": "Этот сервер уже обновляется. Проверьте снова, когда обновление завершится.",
     "releaseNotReady": {
       "title": "Обновление пока недоступно"
+    },
+    "ready": {
+      "cliBusy": "Ожидание завершения обновления локального CLI агента"
     }
   },
   "jira": {
@@ -35530,7 +35539,8 @@
       "errors": {
         "notFound": "Этот вебхук был удалён.",
         "unavailable": "Вебхуки сейчас недоступны.",
-        "signedOut": "Приостановлено, пока вы не вошли в Orca."
+        "signedOut": "Приостановлено, пока вы не вошли в Orca.",
+        "goneOrNotShared": "Этот вебхук был удалён или у вас нет к нему доступа."
       },
       "calls": {
         "refused": "Отклонено ×{{count}}",
@@ -37246,7 +37256,6 @@
     "contactGroup": "Группа ботов",
     "contactBot": "Бот",
     "reasoning": "Рассуждения",
-    "openInTerminal": "Открыть в терминале",
     "commandNotRunnable": "Команда не запускается",
     "otherAgents": "Другие агенты",
     "terminalIgnoresModel": "{{agent}} использует в терминале собственную модель. Ваш выбор действует для чатов.",
@@ -37369,7 +37378,12 @@
       "deleteOld": "Удалить старую модель",
       "deleteFailed": "Не удалось удалить {{model}}.",
       "dismiss": "Закрыть",
-      "cancelDownload": "Отменить загрузку"
+      "cancelDownload": "Отменить загрузку",
+      "english": "Английский",
+      "european": "25 европейских",
+      "cjk": "CJK + английский",
+      "allLanguages": "Все ~100 языков",
+      "advanced": "Настройки → Голос · Облако и расширенные"
     }
   },
   "renderer": {
@@ -38616,6 +38630,7 @@
     "taskPlaceholderFiles": "Опишите задачу, @ для файлов",
     "baseBranchLookupFailedHelp": "Попробуйте ещё раз или выберите другую базовую ветку в параметрах.",
     "missingBaseBranchHelp": "Создайте первый коммит (например, в main) или выберите другую базовую ветку в параметрах и повторите попытку.",
+    "moreProjects": "Ещё {{count}}",
     "projectOrFolder": "Проект или папка",
     "clearProject": "Работать без проекта",
     "startFrom": "Начать с",
@@ -38659,6 +38674,50 @@
     "noMatchesHelp": "Попробуйте меньше слов или вставьте ссылку.",
     "showClosedIssues": "Показать закрытые задачи",
     "showClosedPullRequests": "Показать слитые и закрытые",
-    "noTypedSources": "Задач и пул-реквестов пока нет"
+    "noTypedSources": "Задач и пул-реквестов пока нет",
+    "hostUpdate": {
+      "updateAndSend": "Обновить и отправить",
+      "updateAndStart": "Обновить и запустить",
+      "retry": "Повторить обновление",
+      "gettingReady": "Подготовка",
+      "restarting": "Перезапуск",
+      "updating": "Обновление",
+      "updatingProgress": "Обновление {{percent}}%",
+      "stepDownload": "На {{host}} откройте {{url}}",
+      "stepInstall": "Установите Orca поверх старой версии",
+      "stepOpen": "Снова откройте Orca",
+      "hostRestarting": "Перезапуск Orca на {{host}}",
+      "hostUpdating": "Обновление Orca на {{host}}",
+      "checking": "Проверка обновлений на {{host}}…",
+      "checkFailed": "Не удалось проверить обновления на {{host}}",
+      "failed": "Не удалось обновить Orca на {{host}}",
+      "chat": "Откроется в терминале на {{host}}",
+      "tooOld": "Версия Orca на {{host}} слишком старая",
+      "dontSend": "Не отправлять",
+      "sendsAfter": "Останьтесь здесь — сообщение отправится, когда {{host}} вернётся в сеть",
+      "review": "Обновить…",
+      "firstDisconnects_one": "Может отключить {{count}} терминал на {{host}}",
+      "firstDisconnects_few": "Может отключить {{count}} терминала на {{host}}",
+      "firstDisconnects_many": "Может отключить {{count}} терминалов на {{host}}",
+      "firstDisconnects_other": "Может отключить {{count}} терминалов на {{host}}",
+      "first": "Сначала обновит Orca на {{host}}",
+      "updateForChat": "Обновить для чата",
+      "update": "Обновить",
+      "byHand": "Обновить вручную",
+      "details": "Подробнее",
+      "showSteps": "Показать шаги",
+      "title": "Обновить Orca на {{host}}",
+      "disconnects_one": "Orca перезапустится на этом хосте, из-за чего {{count}} открытый терминал может ненадолго отключиться.",
+      "disconnects_few": "Orca перезапустится на этом хосте, из-за чего {{count}} открытых терминала могут ненадолго отключиться.",
+      "disconnects_many": "Orca перезапустится на этом хосте, из-за чего {{count}} открытых терминалов могут ненадолго отключиться.",
+      "disconnects_other": "Orca перезапустится на этом хосте, из-за чего {{count}} открытых терминалов могут ненадолго отключиться.",
+      "updateAnyway": "Всё равно обновить",
+      "copyFailed": "Не удалось скопировать шаги.",
+      "copied": "Скопировано",
+      "copySteps": "Скопировать шаги",
+      "notSent": "Orca на {{host}} обновлена, но задача не была отправлена. Проверьте параметры под ней и отправьте снова."
+    },
+    "alwaysStartNew": "Всегда начинать в новом рабочем пространстве?",
+    "alwaysStartLast": "Всегда начинать в последнем рабочем пространстве?"
   }
 }

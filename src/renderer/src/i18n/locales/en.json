@@ -31040,7 +31040,6 @@
     "contactGroup": "Bot group",
     "contactBot": "Bot",
     "reasoning": "Reasoning",
-    "openInTerminal": "Open in terminal",
     "commandNotRunnable": "Command can’t run",
     "otherAgents": "Other agents",
     "terminalIgnoresModel": "{{agent}} uses its own model in the terminal. Your pick applies to chats.",
@@ -37291,6 +37290,7 @@
     "taskPlaceholderFiles": "Describe a task, @ for files",
     "baseBranchLookupFailedHelp": "Try again, or pick another branch to start from in Options.",
     "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.",
+    "moreProjects": "+{{count}} more",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",
@@ -37372,6 +37372,8 @@
       "copied": "Copied",
       "copySteps": "Copy steps",
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
-    }
+    },
+    "alwaysStartNew": "Always start in a new workspace?",
+    "alwaysStartLast": "Always start in your last workspace?"
   }
 }
