@@ -458,6 +458,12 @@ export function NativeChatComposerField({
                     '[[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:not(:has([data-native-chat-question-card]))_&]:max-h-[max(4.5rem,calc(3lh+0.5rem))]',
                   // A room's own hint is a reminder, not a status, so it reads paler than faint text.
                   showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
+                  docked &&
+                    !disabled &&
+                    !placeholderHint &&
+                    !placeholderSuggestion &&
+                    !afterStop &&
+                    'native-chat-composer-hint',
                   !launch &&
                     (editSession
                       ? 'min-h-7 pointer-coarse:min-h-11'

@@ -254,6 +254,19 @@
   );
 }
 
+/* Fit whole lines in the empty field (min-h-12 minus pt-1) without moving the caret or adding a scrollbar. */
+@supports (-webkit-line-clamp: round(down, 1rem / 1lh)) {
+  .native-chat-composer-hint > p.is-editor-empty:only-child::before {
+    position: absolute;
+    inset-inline: calc(var(--spacing) * 2);
+    height: auto;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: clamp(1, round(down, var(--spacing) * 11 / 1lh), 2);
+  }
+}
+
 @media (width >= 40rem) {
   :is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
     --chat-lane-gutter: calc(var(--spacing) * 4);
