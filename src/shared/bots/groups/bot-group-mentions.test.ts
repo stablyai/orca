@@ -33,6 +33,7 @@ it.each([
   ['https://x.org/?q=+@everyone then @Alice', true],
   ['[docs](https://x.org),@Alice review', true],
   ['<https://x.org>,@Alice review', true],
+  ['https://x.org/a(详情，请@Alice检查)', true],
   ['www.example.org?to=@everyone', false],
   ['example.org#@everyone', false],
   ['[profile](https://example.org/@Alice) and @Alice', true],
