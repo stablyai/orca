@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Locate timers and listeners causing full module resets
+run-name: Compare lazy AppImage lease cleanup on ten Linux test files
 on:
   workflow_dispatch:
 
@@ -9,13 +9,15 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check reasons for module resets on ${{ matrix.os }}
+    name: AppImage cleanup and worker resets on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
+          - os: ubuntu-24.04
+            order: parent-first
           - os: ubuntu-24.04-arm
             order: head-first
     timeout-minutes: 32
@@ -33,20 +35,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 313feb7920cd3d082ba1eba321cd9351902e7b36
+          ref: fc7abd0092999a1b491be062de19d259d6e9e96f
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Measure shared-worker teardown on ten existing test files
+      - name: Time the unmodified worker then count resets separately
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 313feb7920cd3d082ba1eba321cd9351902e7b36
-          test "$(git rev-parse HEAD^)" = 0e76d8009cadc9ddb60022557f6d0b9bcf8c353c
-          export RUNDIR="$RUNNER_TEMP/test-reset"
+          test "$(git rev-parse HEAD)" = fc7abd0092999a1b491be062de19d259d6e9e96f
+          test "$(git rev-parse HEAD~1)" = 569920d7f2b6a88ab80af5e890d4ade8c5f2cf93
+          export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -104,30 +106,17 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/measure.py" <<'PROBE'
-          from pathlib import Path
-          import subprocess as sp,os,re,sys,json,collections
-          d=Path(os.environ['RUNDIR'])
-          p=Path('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
-          before=p.read_bytes()
-          targets=(d/'targets').read_text().splitlines()
-          assert len(targets)==10 and all(Path(f).is_file()for f in targets)
-          e=dict(os.environ,NO_COLOR='1')
-          for k in ('CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
-           e.pop(k,None)
-          try:
-           sp.run([sys.executable,d/'instrument.py',p,p],check=True,timeout=15)
-           cmd=['pnpm','test',*targets,'--maxWorkers=1','--reporter=verbose']
-           path=d/'trace.log'
-           with path.open('w')as f:
-            proc=sp.run([sys.executable,d/'meter.py','trace','setup',*cmd],env=e,stdout=f,stderr=sp.STDOUT,timeout=490)
-           text=re.sub(r'\x1B\[[0-9;]*m','',path.read_text())
-           print(text[-900:])
-           if proc.returncode:sys.exit(proc.returncode)
-           for line in text.splitlines():
-            if 'TRACE_FILE ' in line or 'TRACE_LEAK ' in line: print('Found',line[:2048])
-          finally:
-           p.write_bytes(before)
+          cat > "$RUNDIR/targets" <<'PROBE'
+          src/main/automations/observation/runtime-bot-run-observer.test.ts
+          src/main/automations/observation/runtime-chat-run-observer.test.ts
+          src/main/backend/backend-skills-ipc-registration.test.ts
+          src/main/runtime/rpc/dispatch/bot-share-agent-choice.test.ts
+          src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
+          src/main/runtime/rpc/methods/bots/items/close-acts-for.test.ts
+          src/main/runtime/session-tabs/publication/session-tabs-sliced-collection.test.ts
+          src/main/window/runtime-notifier/process-runtime-notifier.test.ts
+          src/main/workspaces/cleanup/workspace-cleanup-folder-group-invariants.test.ts
+          src/main/workspaces/cleanup/workspace-cleanup-session-evidence.test.ts
           PROBE
           cat > "$RUNDIR/instrument.py" <<'PROBE'
           from pathlib import Path
@@ -164,27 +153,109 @@ jobs:
             console.error('TRACE_FILE '+JSON.stringify([label,leaks.process.length,leaks.globals.length,evaluatedBefore.size]))""")
           output.write_text(s)
           PROBE
-          cat > "$RUNDIR/targets" <<'PROBE'
-          src/main/automations/observation/runtime-bot-run-observer.test.ts
-          src/main/automations/observation/runtime-chat-run-observer.test.ts
-          src/main/backend/backend-skills-ipc-registration.test.ts
-          src/main/runtime/rpc/dispatch/bot-share-agent-choice.test.ts
-          src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
-          src/main/runtime/rpc/methods/bots/items/close-acts-for.test.ts
-          src/main/runtime/session-tabs/publication/session-tabs-sliced-collection.test.ts
-          src/main/window/runtime-notifier/process-runtime-notifier.test.ts
-          src/main/workspaces/cleanup/workspace-cleanup-folder-group-invariants.test.ts
-          src/main/workspaces/cleanup/workspace-cleanup-session-evidence.test.ts
+          cat > "$RUNDIR/measure.py" <<'PROBE'
+          from pathlib import Path
+          import subprocess as sp,os,re,sys,json,statistics as st
+          d=Path(os.environ['RUNDIR'])
+          p=Path('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
+          src=Path('src/main/cli/appimage/appimage-generation-lease.ts')
+          original=p.read_bytes()
+          code={'before':sp.check_output(['git','show','HEAD^:'+str(src)]),'after':src.read_bytes()}
+          assert code['before']!=code['after']
+          targets=(d/'targets').read_text().splitlines()
+          assert len(targets)==10 and all(Path(f).is_file()for f in targets)
+          env=dict(os.environ,NO_COLOR='1')
+          for k in ('CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
+           env.pop(k,None)
+          order=['before','after']
+          if env['PAIR']=='head-first':order.reverse()
+          def run(kind,label):
+           src.write_bytes(code[label])
+           cmd=['pnpm','test',*targets,'--maxWorkers=1','--reporter=verbose']
+           if kind!='trace':cmd=[sys.executable,d/'meter.py',kind,label,*cmd]
+           log=d/(kind+'-'+label+'.log')
+           with log.open('w')as f:
+            proc=sp.run(cmd,env=env,stdout=f,stderr=sp.STDOUT,timeout=490)
+           text=re.sub(r'\x1B\[[0-9;]*m','',log.read_text(errors='replace'))
+           print('Observation',kind,label,' '.join(line.strip()for line in text.splitlines() if re.search(r'(Test Files|Tests)\s+\d+ passed',line))[:175])
+           if proc.returncode or not re.search(r'Test Files\s+10 passed',text) or not re.search(r'Tests\s+33 passed',text):
+            print(text[-1350:]);raise AssertionError((label,kind,proc.returncode))
+           if kind=='trace':
+            files=[json.loads(row.split('TRACE_FILE ',1)[1])for row in text.splitlines() if 'TRACE_FILE [' in row]
+            origin=[row for row in text.splitlines()if 'TRACE_LEAK [' in row and 'appimage-generation-lease' in row]
+            resets=text.count('TRACE_RESET_ALL')
+            print('Reset counts',label,'files',len(files),'full resets',resets,'AppImage listeners',len(origin),'payload',files)
+            assert len(files)==10
+            return resets,len(origin)
+           row=json.loads((d/'metrics').read_text().splitlines()[-1])
+           print('Result',kind,label,{k:round(row[k],3) for k in fields},flush=True)
+           return row
+          fields=('wall','cpu','pss','rss','memorySeconds','writes')
+          try:
+           for label in order:
+            src.write_bytes(code[label])
+            tmp=d/label
+            tmp.mkdir()
+            sp.run(['node','--import','tsx','--conditions=orca-source',d/'lease.mjs',tmp,label],check=True,env=dict(env,TSX_TSCONFIG_PATH=str(Path('config/tsconfig.node.json').resolve())),timeout=30)
+            assert {k:Path(v).exists() for k,v in json.loads((tmp/'files.json').read_text()).items()}=={'own1':False,'own2':False,'foreign':True}
+            print('PASS real exit cleanup and foreign retention',label)
+            run('warm',label)
+           data={k:[] for k in order}
+           for i,pair in enumerate((order,order[::-1])):
+            for label in pair:data[label].append(run('repeat'+str(i+1),label))
+           for field in fields:
+            a,b=[st.mean(row[field]for row in data[key]) for key in ('before','after')]
+            print('Average',field,round(a,3),'to',round(b,3),'percent',round((b/a-1)*100,2)if a else None)
+           sp.run([sys.executable,d/'instrument.py',p,p],check=True,timeout=15)
+           check='    resetAllModules(mocker.evaluatedModules)\n'
+           assert p.read_text().count(check)==1
+           p.write_text(p.read_text().replace(check,"    console.error('TRACE_RESET_ALL')\n"+check))
+           resets={label:run('trace',label)for label in order}
+           assert resets['before'][1]>0 and resets['after'][1]==0
+           print('PASS unchanged results and no unnecessary lease listener',resets)
+          finally:
+           p.write_bytes(original)
+           src.write_bytes(code['after'])
+          PROBE
+          cat > "$RUNDIR/lease.mjs" <<'PROBE'
+          import {createRequire} from 'node:module'
+          import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
+          import {join} from 'node:path'
+          import assert from 'node:assert/strict'
+          const [root,label]=process.argv.slice(2)
+          const req=createRequire(join(process.cwd(),'package.json'))
+          const tracked=[]
+          process.on('newListener',(event,fn)=>{
+           if(event==='exit'&&new Error().stack?.includes('appimage-generation-lease')) tracked.push(fn)
+          })
+          const {leaseAppImageGenerationForCurrentProcess:lease}=req('./src/main/cli/appimage/appimage-generation-lease.ts')
+          const atImport=label==='before'?1:0
+          const check=n=>{assert.equal(tracked.length,n);for (const fn of tracked)assert(process.listeners('exit').includes(fn))}
+          check(atImport)
+          const exe=(gen,dir=root)=>join(dir,'a'.repeat(24),gen.repeat(24),'orca-ide')
+          const execPath=exe('b')
+          assert.equal(await lease({execPath,platform:'win32'}),null)
+          assert.equal(await lease({execPath,platform:'darwin'}),null)
+          assert.equal(await lease({execPath:join(root,'orca-ide')}),null)
+          const reader={readStartTicks:()=>({status:'present',startTicks:'200'}),readBootId:async()=>'test'}
+          assert.equal(await lease({execPath,reader:{...reader,readBootId:async()=>undefined}}),null)
+          writeFileSync(join(root,'blocked'),'x')
+          assert.equal(await lease({execPath:exe('b',join(root,'blocked')),reader}),null)
+          const foreign=await lease({execPath,reader,pid:process.pid+1000000})
+          assert(foreign&&existsSync(foreign))
+          check(atImport)
+          const [own1,own2,again]=await Promise.all([lease({execPath}),lease({execPath:exe('c')}),lease({execPath})])
+          assert(own1&&own2&&own1!==own2&&own1===again)
+          for(const f of [own1,own2,foreign])assert(existsSync(f))
+          check(1)
+          writeFileSync(join(root,'files.json'),JSON.stringify({foreign,own1,own2}))
+          console.log('PASS',label,'hooks after import and no-op paths',atImport,'after concurrent own leases',tracked.length)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          d="$RUNDIR"
-          python3 -u "$d/measure.py"
+          python3 -u "$RUNDIR/measure.py"
+          git diff --exit-code -- config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs src/main/cli/appimage/appimage-generation-lease.ts
           PROBE
 
-          if [[ $RUNNER_OS = Linux ]];then
-            cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
-          else
-            bash "$RUNDIR/paired.sh"
-          fi
+          cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
