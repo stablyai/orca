@@ -140,7 +140,7 @@ type RestoreState = Pick<
 export function restoreRecentlyClosedTabPosition(
   getState: () => RestoreState,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   position?: RecentlyClosedTabPosition
 ): void {
   if (!position) {
@@ -153,22 +153,23 @@ export function restoreRecentlyClosedTabPosition(
     ? position.groupId
     : undefined
   if (position.isPinned) {
-    pinReopenedTab(getState, worktreeId, entityId, groupId)
+    pinReopenedTab(getState, worktreeId, entity, groupId)
   }
-  restoreHere(getState, worktreeId, entityId, position)
+  restoreHere(getState, worktreeId, entity, position)
   // Main moves the reopened tab to where the window shows it, wherever that came from.
-  recordReopenedTabPosition(getState(), worktreeId, entityId, { ...position, groupId })
+  recordReopenedTabPosition(getState(), worktreeId, entity, { ...position, groupId })
 }
 
 function findReopenedTab(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   groupId: string | undefined
 ) {
   return (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
     (candidate) =>
-      candidate.entityId === entityId && (groupId === undefined || candidate.groupId === groupId)
+      (typeof entity === 'string' ? candidate.entityId === entity : candidate.id === entity.id) &&
+      (groupId === undefined || candidate.groupId === groupId)
   )
 }
 
@@ -176,11 +177,11 @@ function findReopenedTab(
 function pinReopenedTab(
   getState: () => RestoreState,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   groupId: string | undefined
 ): void {
   const state = getState()
-  const tab = findReopenedTab(state, worktreeId, entityId, groupId)
+  const tab = findReopenedTab(state, worktreeId, entity, groupId)
   if (tab && !tab.isPinned) {
     state.pinTab(tab.id, {
       recordInteraction: false,
@@ -193,22 +194,23 @@ function pinReopenedTab(
 function restoreHere(
   getState: () => RestoreState,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   position: RecentlyClosedTabPosition
 ): void {
   const state = getState()
   const order = state.tabBarOrderByWorktree?.[worktreeId]
   // Chats are placed by their group alone; this order never lists them.
   const isChat =
-    findReopenedTab(state, worktreeId, entityId, undefined)?.contentType === 'agent-session'
+    findReopenedTab(state, worktreeId, entity, undefined)?.contentType === 'agent-session'
   if (order && !isChat && typeof state.setTabBarOrder === 'function') {
+    const entityId = typeof entity === 'string' ? entity : entity.entityId
     state.setTabBarOrder(worktreeId, insertTabAtRecentlyClosedPosition(order, entityId, position))
   }
 
   if (position?.groupIndex === undefined) {
     return
   }
-  const unifiedTab = findReopenedTab(getState(), worktreeId, entityId, position.groupId)
+  const unifiedTab = findReopenedTab(getState(), worktreeId, entity, position.groupId)
   if (!unifiedTab) {
     return
   }
@@ -251,10 +253,10 @@ function indexInPinRun(
 function recordReopenedTabPosition(
   state: RestoreState,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   { groupId, isPinned }: RecentlyClosedTabPosition
 ): void {
-  const tab = findReopenedTab(state, worktreeId, entityId, groupId)
+  const tab = findReopenedTab(state, worktreeId, entity, groupId)
   const group = tab
     ? (state.groupsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === tab.groupId)
     : undefined

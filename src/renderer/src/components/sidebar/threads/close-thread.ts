@@ -16,7 +16,7 @@ import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-struc
 import { withLocalSessionTabCloseOwner } from '@/runtime/web-session-tabs-sync/closing/local-session-tab-close-owner'
 import {
   structuredAgentSessionFocusOwner,
-  structuredAgentSessionOwnerForTab,
+  findChatTabOnHost,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
@@ -110,15 +110,7 @@ async function planThreadClose(thread: SidebarThread, record: SavedThread): Prom
   }
   if (chat) {
     const { environmentId } = structuredAgentSessionFocusOwner(target)
-    const tab = () => {
-      const state = useAppStore.getState()
-      return state.unifiedTabsByWorktree[workspace]?.find(
-        (item) =>
-          item.contentType === 'agent-session' &&
-          item.entityId === chat &&
-          structuredAgentSessionOwnerForTab(state, item) === host
-      )
-    }
+    const tab = () => findChatTabOnHost(useAppStore.getState(), workspace, chat, host)
     const hostTab = () => {
       const tabId = tab()?.id
       if (!tabId) {
