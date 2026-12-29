@@ -21,11 +21,9 @@ export function terminalAgentChoices(
     return choices
   }
   // Ultracode is chat-only: a terminal keeps just the level chosen beside it.
-  const { effort, ...rest } = options
-  return {
-    ...choices,
-    options: effort === undefined || effort === 'ultracode' ? rest : { ...rest, effort }
-  }
+  const { effort: saved, ...rest } = options
+  const effort = saved !== 'ultracode' ? saved : ultracode === 'false' ? 'xhigh' : undefined
+  return { ...choices, options: effort === undefined ? rest : { ...rest, effort } }
 }
 
 export type AgentLaunchChoices = Partial<Record<TuiAgent, AgentModelOptionChoices>>

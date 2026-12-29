@@ -29,11 +29,12 @@ export function withChatModel(
   options: Readonly<Record<string, string>> | undefined,
   chat: Readonly<Record<string, string>> | undefined
 ): Record<string, string> {
-  const { model: _model, effort: _effort, ...rest } = options ?? {}
+  const { model: _model, effort: _effort, ultracode: _ultracode, ...rest } = options ?? {}
   return {
     ...rest,
     ...(chat?.model ? { model: chat.model } : {}),
-    ...(chat?.effort ? { effort: chat.effort } : {})
+    ...(chat?.effort ? { effort: chat.effort } : {}),
+    ...(chat?.ultracode ? { ultracode: chat.ultracode } : {})
   }
 }
 

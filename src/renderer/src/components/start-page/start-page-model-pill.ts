@@ -18,7 +18,7 @@ type Options = Readonly<Record<string, string>>
 
 /** Without a listed model a chat draws no controls, yet it starts with the level and Fast chosen for it. */
 function chosenWithoutControls(
-  { effort, fastMode }: Options,
+  { effort, fastMode, ultracode }: Options,
   catalog: AgentSessionOptionCatalog | null | undefined,
   say: NativeChatSessionOptionSay
 ): SessionOptionDescriptor[] {
@@ -39,6 +39,15 @@ function chosenWithoutControls(
         currentValue: effort,
         choices: [listed ?? { value: effort, label: effort }]
       }
+    })
+  }
+  if (ultracode === 'true') {
+    drawn.push({
+      ...base,
+      id: 'ultracode',
+      label: 'Ultracode',
+      category: 'mode',
+      kind: { type: 'boolean', currentValue: true }
     })
   }
   if (fastMode === 'true') {

@@ -18,7 +18,8 @@ import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agen
 import { beginClaudeOptionMutation } from '../turns/claude-structured-execution-observations'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
-  CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS
+  CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+  CLAUDE_ULTRACODE_ANY_LEVEL
 } from '../../cli-capabilities/claude-cli-flag-support'
 
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -27,10 +28,26 @@ export function claudeEffortLevel(value: string) {
   return value === 'ultracode' ? 'xhigh' : EFFORT_LEVELS.find((level) => level === value)
 }
 
+/** False once the CLI's version proves Ultracode still replaces the level, so only the old effort sets it. */
+export async function claudeKeepsLevelUnderUltracode(
+  session: Pick<ClaudeSession, 'cliFlag'>
+): Promise<boolean> {
+  const fact = await session.cliFlag?.(
+    CLAUDE_ULTRACODE_ANY_LEVEL,
+    CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+    false
+  )
+  return fact !== 'unsupported'
+}
+
 /** What a level write says about Ultracode. Claude leaves it on when a level it already runs at arrives
  *  alone, so a known setting goes along; an `ultracode` effort is how older clients turn it on. */
-function ultracodeBesideEffort(session: ClaudeSession, value: string): { ultracode?: boolean } {
-  const own = session.options.get('ultracode')
+function ultracodeBesideEffort(
+  session: ClaudeSession,
+  value: string,
+  keepsLevel: boolean
+): { ultracode?: boolean } {
+  const own = keepsLevel ? session.options.get('ultracode') : undefined
   if (own !== undefined) {
     return { ultracode: own === 'true' }
   }
@@ -42,7 +59,7 @@ function ultracodeBesideEffort(session: ClaudeSession, value: string): { ultraco
     return { ultracode: on }
   }
   // Turned on outside this chat's own choices: a new level alone would turn it off.
-  return session.appliedOptions?.ultracode ? { ultracode: true } : {}
+  return keepsLevel && session.appliedOptions?.ultracode ? { ultracode: true } : {}
 }
 
 const OPTION_ORDER = ['model', 'effort', 'ultracode', 'fastMode'] as const
@@ -169,8 +186,10 @@ export async function setClaudeStructuredOption(
       'this Claude Code version cannot change effort or Fast mode in a running chat; update Claude Code'
     )
   }
+  const keepsLevel = input.key !== 'effort' || (await claudeKeepsLevelUnderUltracode(session))
   // Read before the write retires the evidence it rests on.
-  const beside = input.key === 'effort' ? ultracodeBesideEffort(session, input.value) : {}
+  const beside =
+    input.key === 'effort' ? ultracodeBesideEffort(session, input.value, keepsLevel) : {}
   const apply =
     input.key === 'model'
       ? () => session.connection.setModel(input.value, { timeoutMs })

@@ -34,7 +34,11 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import {
+  claudeKeepsLevelUnderUltracode,
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -81,7 +85,11 @@ export async function applyClaudeMessageOptions(
   throwIfSignalAborted(signal)
   const ultracode = takesFlagSettings ? options.ultracode : undefined
   // Before the level, whose write repeats it.
-  if (ultracode !== undefined && session.appliedInputOptions.get('ultracode') !== ultracode) {
+  if (
+    ultracode !== undefined &&
+    session.appliedInputOptions.get('ultracode') !== ultracode &&
+    (await claudeKeepsLevelUnderUltracode(session))
+  ) {
     await waitForPromiseWithSignal(
       setClaudeStructuredOption(session, { key: 'ultracode', value: ultracode }, timeoutMs).catch(
         (error: unknown) => keptCliRefusedFlagSettings(session, error)
