@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Plus, Trash } from 'lucide-react'
-import { toast } from 'sonner'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AiReviewCustomReviewer } from '#shared/ai-review/ai-review-types'
 import { DEFAULT_AI_REVIEW_PROMPT_TEMPLATE } from '#shared/ai-review/ai-review-prompt'
@@ -11,10 +10,8 @@ import { Textarea } from '../../ui/textarea'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
 import { getAiReviewSettingsSearchEntry } from './commit-message-ai-search'
-import { errorMessage } from '#shared/errors/error-message'
+import { writeAiReviewSettings } from '@/components/ai-review/ai-review-settings-write'
 
 // Literal syntax the user types, not prose to translate.
 const PROMPT_PLACEHOLDERS = ['range', 'files', 'untracked', 'patch']
@@ -24,22 +21,6 @@ const CUSTOM_COMMAND_EXAMPLE = ['my-reviewer', '--json', '{prompt}'].join(' ')
 
 type Props = {
   settings: GlobalSettings
-}
-
-type AiReviewSettingsValue = NonNullable<GlobalSettings['aiReview']>
-
-// Module scope, so a remounted section still waits for the saves an earlier mount queued.
-let saveQueue: Promise<unknown> = Promise.resolve()
-// A save another settings write overtakes is persisted but never published to the store, so the
-// next save starts from what the host acknowledged, unless the store has moved on since.
-let acknowledged: {
-  value: AiReviewSettingsValue
-  stored: AiReviewSettingsValue | undefined
-} | null = null
-
-function latestAiReviewSettings(): AiReviewSettingsValue {
-  const stored = useAppStore.getState().settings?.aiReview
-  return acknowledged && stored === acknowledged.stored ? acknowledged.value : (stored ?? {})
 }
 
 // AiReviewCustomReviewerSchema's limits: the host drops a longer entry that Settings would still list.
@@ -78,36 +59,6 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
   const [draft, setDraft] = useState({ label: '', command: '' })
   const [adding, setAdding] = useState(false)
   const custom = saved.customReviewers ?? []
-  // Saves run one at a time, each built from the settings the previous one left, so quick edits
-  // never undo each other. Only a prompt edit writes the prompt; a failed save is reported and the
-  // typed values stay for a retry.
-  const write = (
-    change: (latest: AiReviewSettingsValue) => Partial<AiReviewSettingsValue>
-  ): Promise<boolean> => {
-    const run = saveQueue
-      .then(() => {
-        const latest = latestAiReviewSettings()
-        const storedAtStart = useAppStore.getState().settings?.aiReview
-        return appStoreActions.updateSettingsOrThrow(
-          { aiReview: { ...latest, ...change(latest) } },
-          (saved) => {
-            // Another client's change that reached the store meanwhile is newer than this reply.
-            const stored = useAppStore.getState().settings?.aiReview
-            acknowledged = stored === storedAtStart ? { value: saved.aiReview ?? {}, stored } : null
-          }
-        )
-      })
-      .then(
-        () => true,
-        (error: unknown) => {
-          toast.error(errorMessage(error))
-          return false
-        }
-      )
-    saveQueue = run
-    return run
-  }
-
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
@@ -135,7 +86,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
             const submitted = unsaved
             const text = submitted.text
             const promptTemplate = text.trim() ? text : undefined
-            void write(() => ({ promptTemplate })).then((ok) => {
+            void writeAiReviewSettings(() => ({ promptTemplate })).then((ok) => {
               if (ok) {
                 setSynced((current) => ({ ...current, text }))
                 setUnsaved((current) => (current === submitted ? null : current))
@@ -165,7 +116,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
                 label: reviewer.label
               })}
               onClick={() =>
-                void write((latest) => ({
+                void writeAiReviewSettings((latest) => ({
                   customReviewers: (latest.customReviewers ?? []).filter(
                     (entry) => entry.id !== reviewer.id
                   )
@@ -209,7 +160,7 @@ function AiReviewSettings({ settings }: Props): React.JSX.Element {
               setAdding(true)
               const label = submitted.label.trim()
               // The typed reviewer stays in the fields until it is saved; a newer draft is never cleared.
-              void write((latest) => {
+              void writeAiReviewSettings((latest) => {
                 const listed = latest.customReviewers ?? []
                 return {
                   customReviewers: [
