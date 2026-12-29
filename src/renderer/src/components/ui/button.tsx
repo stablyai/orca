@@ -10,6 +10,9 @@ const outlineButtonClasses =
 const mutedGhostButtonClasses =
   'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50'
 
+const choiceToggleClasses =
+  'transition-none aria-pressed:border-ring aria-pressed:bg-secondary aria-pressed:text-foreground dark:aria-pressed:border-ring dark:aria-pressed:bg-secondary'
+
 const disabledOnAccentButtonClasses =
   'disabled:bg-accent disabled:text-muted-foreground disabled:opacity-100 disabled:hover:bg-accent disabled:hover:text-muted-foreground'
 
@@ -68,6 +71,8 @@ const buttonVariants = cva(
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
         // `ghost-muted` at body weight for a choice under the start page's box, filled while its list is open.
         'choice-chip': `${mutedGhostButtonClasses} font-normal aria-expanded:bg-accent aria-expanded:text-foreground`,
+        'choice-toggle': `${outlineButtonClasses} dark:bg-transparent ${choiceToggleClasses}`,
+        'choice-toggle-quiet': `${mutedGhostButtonClasses} border border-transparent ${choiceToggleClasses}`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
@@ -186,6 +191,7 @@ const buttonVariants = cva(
         // A ghost name inside a row label: `inline`'s height, padded so its hover fill clears the text.
         inlineChip: 'h-6 gap-1 px-1.5',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
+        choice: 'h-7 gap-1.5 px-2 text-[13px] font-normal',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
         // `toolbar` that collapses to a 28px square icon button below 480px.

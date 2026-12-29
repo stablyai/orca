@@ -8,6 +8,17 @@ import {
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
+    const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
+    expect(readingsAt(text, text.indexOf('&'))).toEqual([
+      { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
+    ])
+    const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
+    expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
+      { pathText: '/work/R&D/a?b.cjs', line: 2, column: 9 }
+    ])
+  })
+
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
     const text =
       '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
