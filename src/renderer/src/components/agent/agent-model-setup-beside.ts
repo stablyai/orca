@@ -17,54 +17,48 @@ const fitsBeside = (): boolean => window.matchMedia(BESIDE).matches
 
 export const useSetupFitsBeside = (): boolean => useSyncExternalStore(subscribeToWidth, fitsBeside)
 
-/** Lets the pointer cross other rows on its way straight to the setup; anything else switches immediately. */
+/** Lets the pointer cross other rows on its way to the setup; resting on one switches to it. */
 export function usePointerHeadedToSetup(
   setup: RefObject<HTMLDivElement | null>,
   anchor: RefObject<HTMLDivElement | null>
 ) {
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const prev = useRef<{ x: number; y: number } | null>(null)
+  const left = useRef<{ x: number; y: number } | null>(null)
   const stop = (): void => {
     clearTimeout(settle.current)
-    prev.current = null
+    left.current = null
   }
   useEffect(() => () => clearTimeout(settle.current), [])
   return {
     stop,
     headed: (event: ReactPointerEvent): boolean => {
       clearTimeout(settle.current)
-      const last = prev.current
-      const x = event.clientX
-      const y = event.clientY
-      prev.current = { x, y }
-      const content = setup.current?.closest<HTMLElement>('[data-side]')
-      const side = content?.getAttribute('data-side')
-      const card = setup.current?.closest<HTMLElement>('[data-agent-model-setup-card]') ?? content
+      const { clientX: x, clientY: y } = event
       const row = event.target instanceof Element ? event.target.closest('[cmdk-item]') : null
-      if (!card || !side || !row || row === anchor.current || !last) {
+      if (row && row === anchor.current) {
+        left.current = { x, y }
         return false
       }
-      const dx = x - last.x
-      const dy = y - last.y
-      const toward = side === 'left' ? -dx : dx
-      if (toward <= 1 || toward <= Math.abs(dy) * 0.5) {
+      const from = left.current
+      const card = setup.current?.closest<HTMLElement>('[data-agent-model-setup-card]')
+      const rect = card?.getBoundingClientRect()
+      if (!row || !from || !rect?.width || (card && getComputedStyle(card).opacity === '0')) {
         return false
       }
-      const rect = card.getBoundingClientRect()
-      if (rect.width === 0 || rect.height === 0 || getComputedStyle(card).opacity === '0') {
-        return false
-      }
-      const edgeX = side === 'left' ? rect.right : rect.left
-      const steps = (edgeX - last.x) / dx
-      if (steps <= 0) {
-        return false
-      }
-      const hitY = last.y + dy * steps
-      if (hitY < rect.top - 12 || hitY > rect.bottom + 12) {
+      // Inside the triangle from where it left the row to the card's near corners.
+      const edge = rect.left > from.x ? rect.left : rect.right
+      const along = (x - from.x) / (edge - from.x)
+      if (
+        along <= 0 ||
+        along > 1 ||
+        y < from.y + along * (rect.top - 12 - from.y) ||
+        y > from.y + along * (rect.bottom + 12 - from.y)
+      ) {
+        left.current = null
         return false
       }
       settle.current = setTimeout(() => {
-        prev.current = null
+        left.current = null
         row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
       }, 80)
       return true

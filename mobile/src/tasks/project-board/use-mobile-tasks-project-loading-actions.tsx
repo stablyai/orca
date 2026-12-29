@@ -22,8 +22,21 @@ import {
   githubProjectViewListRead,
   githubProjectViewTableRead
 } from './mobile-task-project-board-operations'
+import type { ProjectBoardRepositories } from './use-project-board-repositories'
+import type { ProjectBoardRows } from './use-project-board-rows'
+import type { ProjectBoardSettings } from './use-project-board-settings'
+import type { ProjectBoardState } from './use-project-board-state'
 
-export function useMobileTasksProjectLoadingActions(model: TaskPaginationActionsModel) {
+export function useMobileTasksProjectLoadingActions(
+  model: Pick<
+    TaskPaginationActionsModel,
+    'client' | 'connState' | 'taskStateHydrated' | 'tasksSupported'
+  > &
+    ProjectBoardState &
+    Pick<ProjectBoardRepositories, 'activeGitHubProject' | 'activeGitHubProjectHost'> &
+    Pick<ProjectBoardRows, 'activeGitHubProjectViewId'> &
+    Pick<ProjectBoardSettings, 'persistGitHubProjectSettings'>
+) {
   const {
     activeGitHubProject,
     activeGitHubProjectHost,
@@ -32,9 +45,7 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     connState,
     githubProjectPasteInput,
     githubProjectSettings,
-    loadTasks,
     persistGitHubProjectSettings,
-    repoListReload,
     setAppliedGithubProjectSearch,
     setGithubProjectError,
     setGithubProjectLoading,
@@ -345,21 +356,12 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     tasksSupported
   ])
 
-  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
-  const refreshTasks = useCallback(() => {
-    void repoListReload().catch(() => {})
-    void loadTasks({ silent: true, wakeWslDistro: true })
-  }, [loadTasks, repoListReload])
   return {
-    ...model,
     loadGitHubProjects,
     loadGitHubProjectViews,
     loadGitHubProjectTable,
     commitGitHubProjectView,
     selectGitHubProject,
-    resolveGitHubProjectFromInput,
-    refreshTasks
+    resolveGitHubProjectFromInput
   }
 }
-
-export type ProjectLoadingActionsModel = ReturnType<typeof useMobileTasksProjectLoadingActions>

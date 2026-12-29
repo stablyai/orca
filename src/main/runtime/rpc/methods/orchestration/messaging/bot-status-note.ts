@@ -119,7 +119,7 @@ export async function statusNoteInstead(
   const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
   // Only the creator can reply to an ask (reply-follow-up), so asks hold its status, never its worker's.
   if (!acting.worker && (!sameBot || askerSessionId)) {
-    const store = runtime.botItems.store()
+    const store = runtime.parts.bots.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)
       : null
@@ -150,7 +150,7 @@ async function recordBotStatusNote(
   if (mail.images?.length) {
     throw new OrchestrationError('invalid_argument', STATUS_FILES_REFUSAL)
   }
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   const item = await statusItem(runtime, store, acting, mail.item)
   const text = `Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
   await store.orcaComment(item.uid, text, 'bot-status')
@@ -178,7 +178,7 @@ async function statusItem(
   const chatOpen = (limit = CANDIDATES_SHOWN) =>
     store.list({
       botId: acting.bot.id,
-      chatIds: [runtime.botItems.chatRootOf(acting.sessionId)],
+      chatIds: [runtime.parts.bots.botItems.chatRootOf(acting.sessionId)],
       statuses: BOT_ITEM_OPEN_STATUSES,
       limit
     })

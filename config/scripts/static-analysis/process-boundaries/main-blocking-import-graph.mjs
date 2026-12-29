@@ -42,8 +42,8 @@ const externalNativeAddons = {
 }
 
 const KNOWN_TARGET = 'main-blocking-known-target'
-// Hides the extension: esbuild would treat a stub named `.mts` as an ES module and check its export names.
-const STUB_SUFFIX = '#stub'
+// esbuild retains the original specifier on every edge, so all known files can share one CommonJS module.
+const STUB = { path: 'stub', namespace: KNOWN_TARGET }
 const ENTRY_NAME = 'main-blocking-import-graph-entry.js'
 
 /** Edges of `files` from a real esbuild bundle. `resolveKnown` answers keep it from loading files beyond `files`. */
@@ -72,9 +72,7 @@ async function collectEsbuildImportGraph(
         if (target === undefined) {
           return undefined
         }
-        return target === null
-          ? { path: specifier, external: true }
-          : { path: target + STUB_SUFFIX, namespace: KNOWN_TARGET }
+        return target === null ? { path: specifier, external: true } : STUB
       })
       // Not external: esbuild lists even unused imports of external files. CommonJS accepts any imported name.
       pluginBuild.onLoad({ filter: /.*/, namespace: KNOWN_TARGET }, () => ({
@@ -121,23 +119,28 @@ async function collectEsbuildImportGraph(
     ]
   })
   const graph = new Map()
-  const knownPrefix = `${KNOWN_TARGET}:`
+  const stubPath = `${STUB.namespace}:${STUB.path}`
   for (const [file, info] of Object.entries(result.metafile.inputs)) {
-    if (file === ENTRY_NAME || file.startsWith(knownPrefix)) {
+    if (file === ENTRY_NAME || file === stubPath) {
       continue
     }
+    const importer = relative(file)
     const targets = []
     for (const edge of info.imports ?? []) {
-      if (edge.path.startsWith(knownPrefix)) {
-        targets.push(edge.path.slice(knownPrefix.length, -STUB_SUFFIX.length))
+      if (!edge.external && edge.path === stubPath) {
+        const target = edge.original && resolveKnown(importer, edge.original)
+        if (!target) {
+          throw new Error(`main-blocking-import-graph: missing import target in ${importer}`)
+        }
+        targets.push(target)
       } else if (!edge.external) {
         targets.push(relative(edge.path))
       } else if (edge.path !== '<runtime>') {
         // `<runtime>` is esbuild's own helper code.
-        onExternalImport?.(relative(file), edge.path, edge.kind)
+        onExternalImport?.(importer, edge.path, edge.kind)
       }
     }
-    graph.set(relative(file), targets)
+    graph.set(importer, targets)
   }
   const unread = files.filter((file) => !graph.has(file))
   if (unread.length > 0) {

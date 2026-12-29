@@ -32,7 +32,7 @@ function pairedPersonOf(context: RpcContext): BotChatPerson | null {
   if (!claim?.id) {
     return null
   }
-  const hostAccountId = context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+  const hostAccountId = context.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null
   if (hostAccountId && claim.id === hostAccountId) {
     return null
   }
@@ -142,7 +142,9 @@ export async function itemsClearToOf(
   if (at === null) {
     throw new BotItemError('invalid_argument', 'clearedThrough takes an event id such as e41.')
   }
-  return at > 0 ? Math.min(at, await context.runtime.botItems.store().latestEventId(botId)) : 0
+  return at > 0
+    ? Math.min(at, await context.runtime.parts.bots.botItems.store().latestEventId(botId))
+    : 0
 }
 
 /**
