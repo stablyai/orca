@@ -173,7 +173,7 @@ describe('conversation reference RPC', () => {
       {
         agent: 'cursor',
         codexHome: null,
-        file: { path: filePath, mtimeMs: 1, modifiedAt: new Date(1).toISOString() }
+        file: { path: filePath, mtimeMs: 1, modifiedAt: '1970-01-01T00:00:00.001Z' }
       },
       process.platform
     )
