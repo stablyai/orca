@@ -206,11 +206,7 @@ export function BotGroupChat({
       if (!group) {
         return
       }
-      void callBotRpc<{ results: { ok: boolean; refusal?: { message: string } }[] }>(
-        group,
-        'bots.groups.stop',
-        { groupId: group.id, botId, threadId }
-      )
+      void callBotRpc(group, 'bots.groups.stop', { groupId: group.id, botId, threadId })
         .then(({ results }) => {
           for (const result of results) {
             if (!result.ok) {

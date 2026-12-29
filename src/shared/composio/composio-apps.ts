@@ -66,6 +66,20 @@ export type ComposioKey = {
   events?: ComposioEventsPlace | null
 }
 
+/**
+ * - `none`: the project sends its events nowhere yet, or to Orca's hook before its secret is on it.
+ * - `ours`: they already come to Orca's Composio events hook, signed.
+ * - `other`: they go somewhere else, which setting this up replaces.
+ */
+export type ComposioEventsTarget = 'none' | 'ours' | 'other'
+
+export type ComposioEventsStatus = {
+  target: ComposioEventsTarget
+  on: boolean
+  /** The project's events hook, the address the by-hand steps paste; unsigned until a setup ends. */
+  ingress?: { hookId: string; signed: boolean }
+}
+
 export type ComposioAppPage = { apps: ComposioApp[]; nextCursor: string | null }
 
 /** An app sign-in Orca is waiting on, which a Connect started. */

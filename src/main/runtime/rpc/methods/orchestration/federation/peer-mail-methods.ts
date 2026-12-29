@@ -1,4 +1,5 @@
 import type { RpcContext } from '../../../core'
+import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGeneratedId } from '../../../../orchestration/db/generated-id'
@@ -101,7 +102,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: PeerMailDeliverParams,
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
@@ -157,12 +158,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       const teammate = workspaceTeammateOf(ctx)
       const senderForSnapshot =
         teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
-      const runtimeId =
-        typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+      const runtimeId = runtime.parts.host.getRuntimeId()
       const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, senderForSnapshot, {
-        ownInstallationId: runtimeId
-          ? getPublishedHostDescriptor(runtimeId)?.installationId
-          : undefined,
+        ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
         teammate: teammate !== null
       })
       const routed = await deliverPeerMailToBot(
@@ -201,7 +199,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: PeerMailPullParams,
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
@@ -288,7 +286,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: PeerMailAckParams,
     handler: (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)

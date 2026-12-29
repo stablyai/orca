@@ -79,7 +79,7 @@ export function withGroupRoomChats(
 export function listLocalBotGroupsForOwnership(
   runtime: OrcaRuntimeService
 ): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
-  if (!runtime.bots.enabled()) {
+  if (!runtime.parts.bots.records.enabled()) {
     return []
   }
   try {
@@ -188,7 +188,7 @@ export class BotGroupRuntime {
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.ownershipGroupRefsCache = null
-    this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+    this.runtime.parts.bots.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
   }
 
   ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
@@ -217,7 +217,7 @@ export class BotGroupRuntime {
       members.find((member) => member.sessionId === sessionId)?.botId ??
       (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
       members[0]?.botId
-    const bot = this.runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = this.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
   }
 
@@ -287,7 +287,7 @@ export class BotGroupRuntime {
     stopBotGroup(this, groupId, botId, threadId)
   /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
   resumePending(isCurrent: () => boolean): void {
-    if (!isCurrent() || !this.runtime.bots.enabled()) {
+    if (!isCurrent() || !this.runtime.parts.bots.records.enabled()) {
       return
     }
     for (const { message, turn } of this.store.pending()) {

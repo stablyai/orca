@@ -41,8 +41,8 @@ export type AutomationRunWaitingChatHost = {
 }
 
 export type AutomationRunWaitingTerminals = {
-  getTerminalHandleForPaneKey(paneKey: string): string | null
   parts: {
+    records: { getTerminalHandleForPaneKey(paneKey: string): string | null }
     input: {
       getTerminalInteractiveWait(
         handle: string
@@ -153,7 +153,7 @@ async function deriveTerminalRunWaiting(
   if (!run.terminalPaneKey || !deps.terminals) {
     return undefined
   }
-  const handle = deps.terminals.getTerminalHandleForPaneKey(run.terminalPaneKey)
+  const handle = deps.terminals.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey)
   if (!handle) {
     return undefined
   }

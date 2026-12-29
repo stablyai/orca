@@ -226,7 +226,7 @@ export function sendPointToPointMessage(args: {
       ? db.messages.commitMessageMutation(commitMessage)
       : commitMessage()
   // While new work is paused the new mail is held, so the running turn finishes.
-  if (params.interrupt && !isNewWorkPaused(runtime.peekStore()?.getSettings?.())) {
+  if (params.interrupt && !isNewWorkPaused(runtime.parts.host.peekStore()?.getSettings?.())) {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
     const interrupt = interruptWorkerTurnAndNudge(
       db,

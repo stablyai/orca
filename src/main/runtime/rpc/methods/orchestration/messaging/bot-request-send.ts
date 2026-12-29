@@ -132,10 +132,10 @@ async function admitBotRequestMail(
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
     assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
-    const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
-          enabled: runtime.bots.enabled(),
+          enabled: runtime.parts.bots.records.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
           toOtherChat: landsInOtherChat,
@@ -143,7 +143,7 @@ async function admitBotRequestMail(
           fromWorker: acting.worker !== undefined,
           inGroup
         })
-      : botNotFound(receiving.bot.name, runtime.bots.list())
+      : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }
@@ -165,7 +165,9 @@ async function admitBotRequestMail(
     check(landsInOtherChat)
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
-  const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
+  const item = params.item
+    ? await resolveItem(runtime.parts.bots.botItems.store(), params.item)
+    : null
   const record: BotRequestRecord = {
     ...(groupScope
       ? {
@@ -246,7 +248,7 @@ async function admitBotRequestMail(
     depth: record.depth,
     record: JSON.stringify(record)
   }
-  const paused = () => isNewWorkPaused(runtime.peekStore()?.getSettings?.())
+  const paused = () => isNewWorkPaused(runtime.parts.host.peekStore()?.getSettings?.())
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
   const admit = (address: string, reserved = false, held?: HeldChat | null) => {

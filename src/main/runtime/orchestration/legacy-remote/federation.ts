@@ -52,7 +52,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           'Federated worker attachment requires a durable retry request.'
         )
       }
-      if (isNewWorkPaused(runtime.peekStore()?.getSettings?.())) {
+      if (isNewWorkPaused(runtime.parts.host.peekStore()?.getSettings?.())) {
         // A receipt, because a home server reads an error code it does not know as an unknown outcome.
         return {
           dispatchId: params.dispatchId,
@@ -120,7 +120,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           taskId: params.taskId,
           homePeerFingerprint: orchestrationMutation.callerFingerprint,
           protocolVersion: params.protocolVersion,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           depth: params.depth,
           mutationReceipt: orchestrationMutation
         })
@@ -275,7 +275,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           dispatchId: params.dispatchId,
           state: attachment.state,
           stage: attachment.stage,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           worktreeId: worktree.id,
           terminalHandle,
           setup,
@@ -289,7 +289,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         return failFederatedAttachmentWithReceipt({
           db,
           dispatchId: params.dispatchId,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           failedStage,
           error,
           setup,

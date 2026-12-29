@@ -11,6 +11,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 export type LaunchOptionsStageTarget = {
+  expectedHomeKey?: string
   sessionId: string
   targetSelection: StructuredAgentSessionTargetSelection | null
 }

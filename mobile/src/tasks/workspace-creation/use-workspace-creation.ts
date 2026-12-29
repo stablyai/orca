@@ -1,4 +1,4 @@
-import type { ProjectMetadataLoadingModel } from '../project-board/use-mobile-tasks-project-metadata-loading'
+import type { ItemDetailMetadataEffectsModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useMobileTasksWorkspaceCreateActions } from './use-mobile-tasks-workspace-create-actions'
 import {
   useMobileTasksWorkspaceCreateProjection,
@@ -11,7 +11,7 @@ import type { WorkspaceCreationState } from './use-workspace-creation-state'
 
 /** What creating a workspace takes from the Tasks screen; nothing else of the screen reaches it. */
 export type WorkspaceCreationScreen = Pick<
-  ProjectMetadataLoadingModel,
+  ItemDetailMetadataEffectsModel,
   | 'client'
   | 'hostCapabilities'
   | 'hostId'

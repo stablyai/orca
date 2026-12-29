@@ -39,7 +39,11 @@ function claudeComposer(beforeCursor = '', afterCursor = ''): string {
   )
 }
 
-async function claudeWithMail() {
+/** Claude's full-screen mode hides the native cursor, and paints no caret while its pane is unfocused. */
+const unfocusedComposer: typeof claudeComposer = (beforeCursor, afterCursor) =>
+  `\x1b[?1049h\x1b[?1004h\x1b[?25l${claudeComposer(beforeCursor, afterCursor)}`
+
+async function claudeWithMail(composer = claudeComposer) {
   vi.useFakeTimers()
   const db = createDatabase('orca-unsent-draft-mail-hold-')
   const { runtime, write } = await createRuntime(db, {
@@ -54,14 +58,14 @@ async function claudeWithMail() {
   }
   write.mockImplementation((_ptyId: string, data: string) => {
     if (isMailboxPointer(data)) {
-      runtime.parts.ingestion.onPtyData(PTY_ID, claudeComposer(data.trim()), ++sequence)
+      runtime.parts.ingestion.onPtyData(PTY_ID, composer(data.trim()), ++sequence)
     } else if (data === '\r') {
-      runtime.parts.ingestion.onPtyData(PTY_ID, claudeComposer(), ++sequence)
+      runtime.parts.ingestion.onPtyData(PTY_ID, composer(), ++sequence)
     }
     return true
   })
   await runtime.parts.queries.listTerminals()
-  await paint(claudeComposer())
+  await paint(composer())
   await vi.advanceTimersByTimeAsync(4_000)
   const run = createBoundRun(db, 'Unsent draft')
   return {
@@ -77,20 +81,41 @@ async function claudeWithMail() {
   }
 }
 
-it('never submits a draft the user left unsent, however old, and delivers once it is gone', async () => {
-  const claude = await claudeWithMail()
+it.each([
+  { box: 'focused', composer: claudeComposer },
+  { box: 'full-screen, unfocused', composer: unfocusedComposer }
+])('never submits a draft left unsent in a $box box, however old', async ({ composer }) => {
+  const claude = await claudeWithMail(composer)
   try {
-    claude.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'do not deploy unless ')
-    await claude.paint(claudeComposer('do not deploy unless '))
+    claude.runtime.parts.records.terminalRunFacts.recordInput(
+      PTY_ID,
+      'driving',
+      'do not deploy unless '
+    )
+    await claude.paint(composer('do not deploy unless '))
     const deliveredAt = claude.sendMail()
 
     await vi.advanceTimersByTimeAsync(45 * MINUTE)
     expect(claude.write).not.toHaveBeenCalled()
     expect(deliveredAt()).toBeNull()
 
-    await claude.paint(claudeComposer())
+    await claude.paint(composer())
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(claude.write)).toBe(1)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
+it('does not hold mail for an undimmed suggestion in an unfocused full-screen box', async () => {
+  const claude = await claudeWithMail(unfocusedComposer)
+  try {
+    claude.runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'fix the build\r')
+    await claude.paint(unfocusedComposer('', 'run the tests'))
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(deliveredAt()).toEqual(expect.any(String))
   } finally {
     claude.db.close()
@@ -103,7 +128,7 @@ it.each([
   { shown: "Orca's own notice", before: 'You have 1 message.', after: '', writer: 'notice' }
 ])('still delivers after ten minutes over $shown', async ({ before, after, writer }) => {
   const claude = await claudeWithMail()
-  const facts = claude.runtime.terminalRunFacts
+  const facts = claude.runtime.parts.records.terminalRunFacts
   try {
     facts.recordInput(PTY_ID, 'driving', 'fix the build\r')
     if (writer === 'orchestration') {

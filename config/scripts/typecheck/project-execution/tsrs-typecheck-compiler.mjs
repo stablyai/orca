@@ -37,7 +37,7 @@ export function supportsTsrs(platform = process.platform, arch = process.arch) {
   )
 }
 
-export function resolveTsrsLauncher(root) {
+export function resolveTsrsLauncher(root, command = 'tsrs') {
   let manifestPath
   try {
     manifestPath = createRequire(join(root, 'package.json')).resolve('tsrs/package.json')
@@ -47,7 +47,7 @@ export function resolveTsrsLauncher(root) {
     })
   }
   const { bin, version } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  return { launcher: join(dirname(manifestPath), bin.tsrs), version }
+  return { launcher: join(dirname(manifestPath), bin[command]), version }
 }
 
 export function resolveTsrsTypecheckCommand(config, root) {

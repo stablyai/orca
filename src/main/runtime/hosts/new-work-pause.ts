@@ -24,7 +24,7 @@ const QUIET_CHECK_MS = 5_000
 const AGENT_LIMIT = 10_000
 
 const pausedAt = (runtime: OrcaRuntimeService) =>
-  newWorkPausedAt(runtime.peekStore()?.getSettings?.())
+  newWorkPausedAt(runtime.parts.host.peekStore()?.getSettings?.())
 const clock = (at: number) => new Date(at).toLocaleString()
 
 /** Refuses work an agent would start here while new work is paused. */
@@ -46,7 +46,7 @@ export async function pauseNewWork(runtime: OrcaRuntimeService): Promise<NewWork
 }
 
 async function savePause(runtime: OrcaRuntimeService, at: number | null): Promise<void> {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   if (!store.updateSettingsAndFlush) {
     throw new Error('This Orca host cannot save a pause.')
   }
@@ -85,15 +85,16 @@ export function announceStillPaused(runtime: OrcaRuntimeService): void {
 
 function notify(runtime: OrcaRuntimeService, id: string, title: string, body: string): void {
   console.log(`[new-work-pause] ${title}. ${body}`)
-  runtime.dispatchOwnerNotice(
+  runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
     { id, title, body },
-    runtime.requireStore().getSettings().notifications
+    runtime.parts.host.requireStore().getSettings().notifications
   )
 }
 
 export async function readNewWorkPause(runtime: OrcaRuntimeService): Promise<NewWorkPauseStatus> {
   const at = pausedAt(runtime)
-  const due = at === null ? [] : runtime.parts.commands.automation.service?.dueAutomations()
+  const due =
+    at === null ? [] : runtime.parts.commands.automationController.service?.dueAutomations()
   return {
     pausedAt: at,
     ...(await readRunningWork(runtime)),
@@ -112,7 +113,7 @@ async function readRunningWork(runtime: OrcaRuntimeService) {
   if (hasPendingOrchestrationRequests()) {
     running.push('a worker start or message still being prepared')
   }
-  const starting = commands.automation.service?.startsInProgress ?? 0
+  const starting = commands.automationController.service?.startsInProgress ?? 0
   if (starting) {
     running.push(`${starting} automation start or precheck`)
   }
@@ -198,9 +199,9 @@ function releaseHeldMail(runtime: OrcaRuntimeService, since: number): string[] {
 }
 
 async function runHeldAutomations(runtime: OrcaRuntimeService, since: number): Promise<string[]> {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const resumedAt = Date.now()
-  await runtime.parts.commands.automation.service?.evaluateDueRuns()
+  await runtime.parts.commands.automationController.service?.evaluateDueRuns()
   const names = new Map(store.listAutomations().map(({ id, name }) => [id, name]))
   // A start stopped after its precheck was created before the pause.
   const heldSince = since - MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS * 1000

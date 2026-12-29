@@ -30,6 +30,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-party'
 import {
   admitChatAssignee,
+  refuseChatInStoppedDistro,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
@@ -71,9 +72,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       const assignee = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
       const chatAssignee = assigneeParty ? chatAssigneeOf(assigneeParty) : null
-      if (chatAssignee) {
-        await admitChatAssignee(runtime, chatAssignee, db)
-      }
+      const chatSession = chatAssignee ? await admitChatAssignee(runtime, chatAssignee, db) : null
 
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
@@ -117,7 +116,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         : runtime.parts.orchestration.getOrchestrationDispatchAuthority(to)
       const assigneePaneKey = sessionOnly
         ? undefined
-        : (dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey(to) ?? undefined)
+        : (dispatchAuthority?.paneKey ?? runtime.parts.records.getTerminalPaneKey(to) ?? undefined)
       const processIncarnation =
         dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
           ? dispatchAuthority.processIncarnation
@@ -125,7 +124,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       // Resolve dispatch authority on both sides; pane lookup alone misses window-graph-only handles.
       const callerPane = params.from
         ? (runtime.parts.orchestration.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
-          runtime.getTerminalPaneKey(params.from) ??
+          runtime.parts.records.getTerminalPaneKey(params.from) ??
           null)
         : null
       if (params.inject && chatAssignee) {
@@ -166,6 +165,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           'stable_pane_required',
           `Terminal ${to} has no stable pane/process incarnation for lifecycle authority.`
         )
+      }
+
+      if (params.inject && chatSession) {
+        await refuseChatInStoppedDistro(chatSession.sessionId)
       }
 
       revalidateLegacyCoordinator?.()
@@ -227,7 +230,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
                     ctx.id,
                     cliTarget,
                     params.devMode,
-                    runtime
+                    runtime.parts.host
                   ),
                   operationId: orchestrationMutation?.requestId ?? ctx.id
                 }

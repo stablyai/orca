@@ -53,9 +53,11 @@ export function FolderWorkspaceNestedReposSection({
   const hasRepos = Boolean(snapshot && snapshot.repositories.length > 0)
 
   return (
-    <Collapse open={hasRepos} className="shrink-0 empty:hidden">
+    <Collapse open={hasRepos} className="-mb-2.5 shrink-0">
       {snapshot && snapshot.repositories.length > 0 ? (
-        <RepositoryStatusList snapshot={snapshot} />
+        <div className="pb-2.5">
+          <RepositoryStatusList snapshot={snapshot} />
+        </div>
       ) : null}
     </Collapse>
   )

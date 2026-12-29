@@ -166,6 +166,10 @@ function mergeConfirmMessage(
   return t('tasks.hostedMerge.confirmGitHubMerge', 'Merge PR #{{number}}?', { number })
 }
 
+export function getMergeWaitsHint(t: Translate): string {
+  return t('tasks.hostedReview.detailsNotLoaded', "Details haven't loaded yet.")
+}
+
 export function getHostedMergeConfirmMessage(t: Translate, pending: PendingHostedMerge): string {
   return mergeConfirmMessage(t, pending.item.provider, pending.method, pending.item.source.number)
 }
