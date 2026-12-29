@@ -1,4 +1,5 @@
 import { projectOpenThreads } from './open-thread-records'
+import { noClosedChoices } from './snooze/closed-choices'
 import { movedRecordLookup, sentRecords } from './thread-keys'
 import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
@@ -269,7 +270,7 @@ it('settles a deleted chat when its last activity follows it to another workspac
         stableRows: new WeakMap(),
         keepOpenThreads: true
       },
-      new Map(),
+      noClosedChoices,
       new Set()
     )
 
