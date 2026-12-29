@@ -158,7 +158,8 @@ export function isPhoneFinishSnoozed(
 /** Whether the news in an agent's current row can wait until its thread wakes. */
 export function isAgentRowSnoozed(
   store: Store & Pick<RuntimeStore, 'getSettings'>,
-  row: AgentStatusIpcPayload
+  row: AgentStatusIpcPayload,
+  dispatch: string | undefined
 ): boolean {
   const rows = read(store)
   if (
@@ -175,7 +176,7 @@ export function isAgentRowSnoozed(
     outcome: agentMainAgentVerdict(row) ?? undefined,
     agent: row.agentType,
     provider: row.providerSession?.id,
-    dispatch: row.orchestration?.dispatchId,
+    dispatch,
     ...threadMessageIdentity(row, row.receivedAt, true),
     faultAt: row.turnEndedAt ?? row.mainAgent?.stateStartedAt ?? row.stateStartedAt,
     requests: terminalNotificationRequests(row.state, row)

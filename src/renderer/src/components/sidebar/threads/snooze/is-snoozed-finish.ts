@@ -9,6 +9,7 @@ import {
 } from '#shared/notifications/thread-snooze'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import type { SavedThread, WorkerRequests } from '../thread-record'
 import { useUnifiedThreads, type UnifiedThreads } from '../unified/unified-threads-store'
 import { notificationIdentity } from './notification-identity'
@@ -123,35 +124,41 @@ export function isSnoozedFinishBell(workspace: string, paneKey: string | undefin
   if (paneKey === undefined || !entry || entry.state === 'working') {
     return false
   }
-  const identity = { workspace, agent: entry.agentType, provider: entry.providerSession?.id }
+  const now = Date.now()
+  const snoozes = bellSnoozes(app, paneKey, now).filter((row) =>
+    matchesFinish(row, {
+      workspace,
+      agent: entry.agentType,
+      provider: entry.providerSession?.id
+    })
+  )
+  if (!snoozes.length) {
+    return false
+  }
   const news = {
-    ...identity,
     ...threadMessageIdentity(entry, entry.updatedAt, true),
+    agent: entry.agentType,
+    provider: entry.providerSession?.id,
     state: entry.state,
     outcome: agentMainAgentVerdict(entry) ?? undefined,
     faultAt: entry.turnEndedAt ?? entry.mainAgent?.stateStartedAt ?? entry.stateStartedAt,
     requests: terminalNotificationRequests(entry.state, entry)
   }
-  const now = Date.now()
+  return snoozes.some((row) => isQuietThreadFinish(row, news))
+}
+
+function bellSnoozes(app: AppState, pane: string, now: number) {
   if (isSecondaryAppWindow()) {
     const { activeOrcaProfileId: profile, settings } = app
-    return (
-      !!profile &&
-      settings?.experimentalUnifiedSidebar === true &&
-      readSharedSnoozes(profile, now).some(
-        (row) =>
-          row.pane === paneKey && matchesFinish(row, identity) && isQuietThreadFinish(row, news)
-      )
-    )
+    return profile && settings?.experimentalUnifiedSidebar === true
+      ? readSharedSnoozes(profile, now).filter((row) => row.pane === pane)
+      : []
   }
   const { records, snoozedPanes } = useUnifiedThreads.getState()
-  const record = snoozedPanes.has(paneKey) ? records.get(paneKey) : undefined
-  return (
-    !!record &&
-    (record.snoozedUntil ?? 0) > now &&
-    matchesFinish(record, identity) &&
-    isQuietThreadFinish(notificationIdentity(record), news)
-  )
+  const record = snoozedPanes.has(pane) ? records.get(pane) : undefined
+  return record && (record.snoozedUntil ?? 0) > now
+    ? [{ ...notificationIdentity(record), host: record.host, workspace: record.workspace }]
+    : []
 }
 
 /** A notification can be the only observation of a question that was answered immediately. */

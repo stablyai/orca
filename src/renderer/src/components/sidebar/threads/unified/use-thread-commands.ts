@@ -101,6 +101,26 @@ export function useThreadCommands(owner: Owner) {
   return commands.actions
 }
 
+/** A snoozed row shows no unread, so its workspace and the Dock must not either. */
+function readSnoozed({ paneKey, unread, worktree, tab }: SidebarThread) {
+  const { terminalLayoutsByTabId, unreadTerminalTabs } = useAppStore.getState()
+  // The tab's bell in a split may be another pane's.
+  const rang =
+    !!unreadTerminalTabs[tab.id] && terminalLayoutsByTabId[tab.id]?.root?.type !== 'split'
+  if (unread) {
+    appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+  }
+  if (unread || rang) {
+    appStoreActions.readOnScreenAttention(
+      {
+        workspaceIds: [worktree.id],
+        targets: rang ? [{ worktreeId: worktree.id, tabId: tab.id }] : []
+      },
+      { screenArrived: false, markersRead: true }
+    )
+  }
+}
+
 function threadCommands(profile: Owner['profile']) {
   const t = translate
   let latest: Owner | null = null
@@ -288,13 +308,8 @@ function threadCommands(profile: Owner['profile']) {
         snoozedUntil: until,
         ...snoozeBaseline({ ...live, waitingWorkerRequests: owner.waiting?.get(paneKey)?.requests })
       })
-      // Its row shows no unread until it wakes, so its workspace and the Dock must not either.
-      if (asleep && live.unread) {
-        appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
-        appStoreActions.readOnScreenAttention(
-          { workspaceIds: [live.worktree.id], targets: [] },
-          { screenArrived: false, markersRead: true }
-        )
+      if (asleep) {
+        readSnoozed(live)
       }
       return asleep
     },

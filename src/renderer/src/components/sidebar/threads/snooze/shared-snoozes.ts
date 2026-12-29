@@ -6,7 +6,7 @@ import { notificationIdentity } from './notification-identity'
 import { visitSnoozes, type SnoozeOrder } from './snooze-order'
 
 export type SharedSnooze = ThreadNotificationIdentity &
-  Pick<SavedThread, 'host' | 'workspace'> & { pane: string; until: number }
+  Pick<SavedThread, 'host' | 'workspace'> & { pane: string; until: number; revision: number }
 
 const storageKey = (profile: string) => `orca.sharedThreadSnoozes.v1.${JSON.stringify(profile)}`
 
@@ -27,7 +27,8 @@ export function shareSnoozes(
       host: record.host,
       workspace: record.workspace,
       pane: record.boundPane ?? record.pane,
-      until
+      until,
+      revision: record.snoozeChangedAt ?? until
     })
     return true
   }
@@ -56,10 +57,10 @@ function readRows<T extends { pane: string; until: number }>(key: string, now: n
   }
 }
 
-type EndedSnooze = Pick<SharedSnooze, 'host' | 'pane' | 'until' | 'sentAt'>
+type EndedSnooze = Pick<SharedSnooze, 'host' | 'pane' | 'until' | 'revision'>
 const endedKey = (profile: string) => `orca.endedThreadSnoozes.v1.${JSON.stringify(profile)}`
 const isSame = (a: EndedSnooze, b: EndedSnooze) =>
-  a.pane === b.pane && a.host === b.host && a.until === b.until && a.sentAt === b.sentAt
+  a.pane === b.pane && a.host === b.host && a.revision === b.revision
 
 export function readSharedSnoozes(profile: string, now: number): SharedSnooze[] {
   const rows = readRows<SharedSnooze>(storageKey(profile), now)
@@ -69,9 +70,12 @@ export function readSharedSnoozes(profile: string, now: number): SharedSnooze[] 
 
 /** The main window may be closed or not see the question, and would keep sharing the snooze. */
 export function endSharedSnooze(profile: string, snooze: SharedSnooze, now: number): void {
-  const { host, pane, until, sentAt } = snooze
+  const { host, pane, until, revision } = snooze
   try {
-    const ended = [...readRows<EndedSnooze>(endedKey(profile), now), { host, pane, until, sentAt }]
+    const ended = [
+      ...readRows<EndedSnooze>(endedKey(profile), now),
+      { host, pane, until, revision }
+    ]
     window.localStorage.setItem(endedKey(profile), JSON.stringify(ended))
   } catch {
     // Without storage nothing was shared either.

@@ -76,6 +76,8 @@ export type SidebarFactsDeps = {
   resolveWorkspaceIdentity(worktreeId: string, hostId?: ExecutionHostId | null): WorkspaceIdentity
   resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId: string | null): string
   agentTransitions: AgentTransitionDetector
+  /** The dispatch a worker's pane is running. */
+  dispatchOf(paneKey: string): string | undefined
   terminalActivity: WindowlessTerminalActivity
   terminalRunFacts: Pick<TerminalRunFactsRegister, 'onInput'>
   onClientEvent: RuntimeClientEventBus['on']
@@ -138,7 +140,7 @@ export class SidebarFacts {
         this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
       isSnoozed: (paneKey) => {
         const row = store && deps.agentTransitions.latestRow(paneKey)
-        return !!row && isAgentRowSnoozed(store, row)
+        return !!row && isAgentRowSnoozed(store, row, deps.dispatchOf(paneKey))
       },
       onStampsWritten: (worktreeId) => {
         deps.worktrees.invalidateResolved()
