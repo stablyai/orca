@@ -7,6 +7,7 @@ import type { AgentSessionWriteFailure } from '../../../../../../shared/agent-se
 import type { StructuredAgentSessionFirstMessage } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createStructuredAgentSessionOperationId } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
+  type DelayedChatTarget,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment,
   type StructuredAgentSessionTargetSelection
@@ -44,6 +45,13 @@ export type StructuredAgentSessionSendInput = {
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
+  /** When the person armed the timer, for remote pairing checks across the delay. */
+  scheduledAt?: number
+  delayDeadline?: number
+  /** A delayed message can be dismissed from another window while waiting behind a send. */
+  admitAfterWait?: () => Promise<boolean>
+  issueTimer?: () => Promise<boolean>
+  delayed?: DelayedChatTarget
   /** Asks the host to hold it as a card while the agent works; decided once, at the send. */
   delivery?: 'queue-if-active'
   /** The composer's model and effort for the turn it starts, read once at the send. */
@@ -81,6 +89,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
+  delay?: { ms: number; target: DelayedChatTarget }
 }
 
 export type StructuredAgentSessionReservedSend = {
@@ -130,6 +139,10 @@ export function takeStructuredAgentSessionSendSlot(
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
+    ...(input.scheduledAt !== undefined ? { dispatchQueuedAt: input.scheduledAt } : {}),
+    ...(input.delayDeadline !== undefined ? { delayDeadline: input.delayDeadline } : {}),
+    ...(input.delayed ? { delayed: input.delayed } : {}),
+    ...(input.issueTimer ? { issueTimer: input.issueTimer } : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),

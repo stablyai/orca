@@ -1,3 +1,4 @@
+import type { DelayedChatTarget } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -20,6 +21,7 @@ export type JournalSendAdmission = {
   expectedContinuationLaunch?: JournalContinuationLaunch
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  delayed?: DelayedChatTarget
 }
 
 export type JournalSendAdmissionResult =

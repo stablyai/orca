@@ -24,6 +24,8 @@ import {
 type Scene = {
   /** The worker island's list open instead of its folded pill. */
   open?: boolean
+  delay?: 'menu' | 'pending' | 'edit' | 'hold' | 'cancel'
+  ru?: boolean
   /** A question card stands in for the composer, as a chat's does. */
   question?: boolean
   /** Only the composer and the usage-limit card: every other neighbour off. */
@@ -153,6 +155,8 @@ function scene(
   width: number,
   {
     open = false,
+    delay,
+    ru,
     question = false,
     bare = false,
     usage,
@@ -195,7 +199,7 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: <RealComposer {...delayedExample(delay)} />,
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -205,11 +209,88 @@ function scene(
       </div>
     ),
     interact: async (frame) => {
-      await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
+      await setRendererUiLanguage(ru ? 'ru' : zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
+      if (delay === 'edit') {
+        frame.querySelector<HTMLButtonElement>('[data-chat-timer-edit]')?.click()
+      }
+      if (delay === 'menu') {
+        frame.querySelector<HTMLButtonElement>('[data-composer-control="send-in"] button')?.click()
+      }
       await (prompt === 'folded' ? foldQuestion(frame) : bare ? undefined : showJumpToLatest(frame))
     }
   })
 }
+
+function delayedExample(delay: Scene['delay']) {
+  if (!delay) {
+    return {}
+  }
+  const text = 'Check the last 20 seconds of server logs for the Save error.'
+  const noop = () => {}
+  return delay === 'menu'
+    ? {
+        draft: text,
+        sendIn: { target: { agent: 'codex', epoch: 'demo', turnId: 'running' }, send: noop }
+      }
+    : {
+        timers: [
+          {
+            id: 'demo',
+            revision: 1,
+            dueAt: Date.now() + 15000,
+            text,
+            steer: true,
+            state: delay === 'hold' || delay === 'cancel' ? ('held' as const) : ('armed' as const),
+            unsaved:
+              delay === 'hold' || delay === 'cancel'
+                ? { intent: delay, retry: async () => true }
+                : undefined,
+            attachmentCount: 0,
+            sendNow: async () => {},
+            pause: async () => true,
+            save: async () => true,
+            cancel: async () => true,
+            detach: noop
+          }
+        ]
+      }
+}
+
+export const timerPauseRu320 = scene(320, {
+  usage: back,
+  stopped: false,
+  bare: true,
+  ru: true,
+  delay: 'hold'
+})
+export const timerCancel390 = scene(390, {
+  usage: back,
+  stopped: false,
+  bare: true,
+  delay: 'cancel'
+})
+export const timerPause720 = scene(720, { usage: back, stopped: false, bare: true, delay: 'hold' })
+export const timer320 = scene(320, { usage: back, stopped: false, delay: 'pending' })
+export const timer390 = scene(390, { usage: back, stopped: false, delay: 'pending' })
+export const timer720 = scene(720, { usage: back, stopped: false, delay: 'pending' })
+export const timerEdit390 = scene(390, { usage: back, stopped: false, bare: true, delay: 'edit' })
+export const timerEditRu320 = scene(320, {
+  usage: back,
+  stopped: false,
+  bare: true,
+  ru: true,
+  delay: 'edit'
+})
+export const timerMenu320 = scene(320, { usage: back, stopped: false, bare: true, delay: 'menu' })
+export const timerMenuRu320 = scene(320, {
+  usage: back,
+  stopped: false,
+  bare: true,
+  delay: 'menu',
+  ru: true
+})
+export const timerMenu390 = scene(390, { usage: back, stopped: false, bare: true, delay: 'menu' })
+export const timerMenu720 = scene(720, { usage: back, stopped: false, bare: true, delay: 'menu' })
 
 export const limit320 = scene(320, { usage: limitHit })
 export const limit390 = scene(390, { usage: limitHit })

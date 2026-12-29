@@ -1,3 +1,4 @@
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { afterEach, expect, it } from 'vitest'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
@@ -8,9 +9,11 @@ import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD,
+  hostTestOperationId,
   hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
+  QUEUED_RIG_CALLER,
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
@@ -55,6 +58,27 @@ async function turnWithUnread(
   await eventually(() => expect(texts(current)).toEqual(['work on this', 'unread']))
   return current
 }
+
+it('refuses a delayed steer that would reach a different turn, even behind an unread message', async () => {
+  const current = await turnWithUnread('steer')
+  const { page } = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  const send = (turnId: string, epoch = page.epoch) =>
+    current.host.send(QUEUED_RIG_CALLER, {
+      ...structuredAgentSessionMessageSendMutation({
+        sessionId: SESSION,
+        expectedRuntimeFence: 1,
+        clientOperationId: hostTestOperationId(),
+        body: hostTestMessage('check the new logs'),
+        delayed: { epoch, agent: 'codex', turnId }
+      }),
+      userSend: true
+    })
+  expect(await send('earlier-turn')).toMatchObject({ ok: false })
+  expect(await send('turn-of-working', 'earlier-chat')).toMatchObject({ ok: false })
+  expect(await current.drafts()).toEqual([])
+  expect(await send('turn-of-working')).toMatchObject({ ok: true })
+  expect(await current.drafts()).toHaveLength(1)
+})
 
 function texts(current: QueuedMessageTestRig): string[] {
   return current.dispatch.mock.calls.flatMap(([{ body }]) =>

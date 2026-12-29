@@ -46,6 +46,18 @@ import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewin
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
+function delayedSendTarget(
+  agent: string,
+  epoch: string | null,
+  turnId: string | null,
+  canSchedule: boolean,
+  canSteer: boolean
+) {
+  return canSchedule && epoch
+    ? { epoch, agent, ...(canSteer && turnId ? { turnId } : {}) }
+    : undefined
+}
+
 export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) {
   const {
     agent,
@@ -199,11 +211,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       loadOlder
     }
   })
-  const send = (...input: Parameters<typeof sends.send>) =>
+  const admitsSend = () =>
     // Legacy: an older host refuses sends while a command runs; removable once those hosts age out.
     (!commandPending.current || hostStatesTurnScopes(transportState.journalItems)) &&
-    rewind.admitsSend() &&
-    sends.send(...input)
+    rewind.admitsSend()
+  const send = (...input: Parameters<typeof sends.send>) => admitsSend() && sends.send(...input)
+  const schedule = (...input: Parameters<typeof sends.schedule>) =>
+    admitsSend() && sends.schedule(...input)
   const threadGoal = useStructuredAgentSessionThreadGoal({
     journalItems: transportState.journalItems,
     journalEpoch: state.epoch,
@@ -291,6 +305,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     prompts,
     awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
+    timers: sends.timers,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
     heldNotices: held.notices,
     /** False for a new chat's placeholder: nothing of it is read from its host. */
@@ -302,6 +317,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
     submissions: transcript.submissions,
     send,
+    schedule,
     isWorking,
     sendsWait: transportState.sendsWait,
     queueSendsNext: transportState.queueSendsNext,
@@ -324,6 +340,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation,
     /** A plain send would queue: the host takes it, the setting or a waiting command asks, and no unanswerable prompt blocks it. */
     sendsQueue: structuredAgentSessionSendQueues(queue),
+    delayTarget: delayedSendTarget(
+      agent,
+      state.epoch,
+      transportState.turnId,
+      liveQueue && queueCapability === 'supported' && !stopControl.stopping,
+      options.liveSteering && !prompts.length
+    ),
     /** What a plain send does now, and whether its alternate would send any differently. */
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
     cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>

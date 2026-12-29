@@ -23,6 +23,8 @@ import {
   type StructuredAgentSessionSendInput
 } from './structured-agent-session-send-slot'
 import {
+  chatSendTimers,
+  pendingChatTimerSave,
   clearStructuredAgentSessionPendingSends,
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
@@ -277,12 +279,20 @@ export function settleStructuredAgentSessionSendsFromJournal(
 
 /** Stop returns unissued sends silently; issued requests settle from their answer without retry. */
 export function stopStructuredAgentSessionSends(sessionId: string): void {
+  pendingChatTimerSave(sessionId)?.abort()
+  for (const timer of chatSendTimers(sessionId)) {
+    void timer.pause()
+  }
   for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
     stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
   }
 }
 
 export function dropStructuredAgentSessionSends(sessionId: string): void {
+  pendingChatTimerSave(sessionId)?.abort()
+  for (const timer of chatSendTimers(sessionId)) {
+    void timer.cancel()
+  }
   for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
     const runtime = runtimes.get(entry.clientMessageId)
     reservations.get(entry.clientMessageId)?.drop()

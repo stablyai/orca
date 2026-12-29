@@ -1,4 +1,5 @@
 import type {
+  DelayedChatTarget,
   structuredAgentSessionSendBody,
   StructuredAgentSessionTargetSelection
 } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -18,6 +19,9 @@ export type StructuredAgentSessionPendingSend = {
   queuedAt: number
   /** Staged uploads join the dispatch queue only after their files are ready. */
   dispatchQueuedAt?: number
+  delayDeadline?: number
+  issueTimer?: () => Promise<boolean>
+  delayed?: DelayedChatTarget
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
@@ -54,7 +58,27 @@ export type StructuredAgentSessionPendingSend = {
   replyCustody?: () => number | null
 }
 
+export type DelayedChatSend = {
+  revision: number
+  scope?: string
+  id: string
+  dueAt: number
+  text: string
+  steer: boolean
+  state: 'armed' | 'held' | 'sending' | 'unknown'
+  attachmentCount: number
+  unsaved?: { intent: 'hold' | 'cancel'; retry: () => Promise<boolean> }
+  cancel: () => Promise<boolean>
+  /** Only a pause taken by this editor may resume when its signal aborts. */
+  pause: (editor?: AbortSignal) => Promise<boolean>
+  save: (text: string, delayMs?: number) => Promise<boolean>
+  sendNow: () => Promise<void>
+  detach: (pageHide?: true) => void
+}
+
 type SessionSends = {
+  timerSave?: AbortController | null
+  timers?: readonly DelayedChatSend[]
   entries: readonly StructuredAgentSessionPendingSend[]
   /** Why the last message went back to the composer; cleared by the next send. */
   notice: string | null
@@ -115,6 +139,16 @@ export function getStructuredAgentSessionPendingSends(
   sessionId: string
 ): readonly StructuredAgentSessionPendingSend[] {
   return sessions.get(sessionId)?.entries ?? EMPTY_STRUCTURED_AGENT_SESSION_SENDS
+}
+
+const NO_TIMERS: readonly DelayedChatSend[] = []
+
+export function pendingChatTimerSave(sessionId: string) {
+  return sessions.get(sessionId)?.timerSave
+}
+
+export function chatSendTimers(sessionId: string): readonly DelayedChatSend[] {
+  return sessions.get(sessionId)?.timers ?? NO_TIMERS
 }
 
 export function structuredAgentSessionSendsWatched(sessionId: string): boolean {
@@ -191,7 +225,12 @@ export function releaseRecordedStructuredAgentSessionSends(sessionId: string): v
   publishStructuredAgentSessionSends(sessionId, {
     entries: entries.length === 0 ? EMPTY_STRUCTURED_AGENT_SESSION_SENDS : entries
   })
-  if (entries.length === 0 && state.listeners.size === 0 && state.holds === 0) {
+  if (
+    entries.length === 0 &&
+    !state.timers?.length &&
+    state.listeners.size === 0 &&
+    state.holds === 0
+  ) {
     sessions.delete(sessionId)
   }
 }

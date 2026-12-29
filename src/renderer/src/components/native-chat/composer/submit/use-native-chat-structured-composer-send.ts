@@ -110,6 +110,12 @@ export function useNativeChatStructuredComposerSend({
         pickedModeSkill,
         structuredTransport
       )
+      if (
+        intent?.delay &&
+        (hostCommand || interactionPrefix || structuredTransport.sessionPending)
+      ) {
+        return false
+      }
       if (interactionPrefix && pendingModeScopeRef.current === draftScopeKey) {
         return false
       }
@@ -292,12 +298,14 @@ export function useNativeChatStructuredComposerSend({
             returnDraft()
             return false
           }
-          transferred = true
-          completeNativeChatStructuredUserAction(
-            agent,
-            structuredTransport,
-            revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
-          )
+          transferred = !intent?.delay
+          if (transferred) {
+            completeNativeChatStructuredUserAction(
+              agent,
+              structuredTransport,
+              revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
+            )
+          }
           consume()
           forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))
           return true

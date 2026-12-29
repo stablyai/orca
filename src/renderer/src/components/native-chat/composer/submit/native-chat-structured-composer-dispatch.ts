@@ -93,13 +93,13 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
+    'alternate' | 'delay' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
   > & { interactionModeCommand?: string; onLaunchAbandoned?: () => void } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
   const { interactionModeCommand, ...sendIntent } = intent
-  if (!interactionModeCommand) {
+  if (!interactionModeCommand && !intent.delay) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&
       skills.some((skill) => prompt.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase())
@@ -144,7 +144,7 @@ export async function dispatchNativeChatStructuredComposerText(
     Object.keys(request).length > 0
       ? transport.send(sendText, attachments, request)
       : transport.send(sendText, attachments)
-  if (admission instanceof Promise) {
+  if (admission instanceof Promise && !intent.delay) {
     onPending?.()
   }
   const requiresSession =
@@ -161,6 +161,6 @@ export async function dispatchNativeChatStructuredComposerText(
             "Can't send right now — wait for the current action to finish"
           ))
         : null,
-    revealsTranscript: accepted === true
+    revealsTranscript: !intent.delay && accepted === true
   }
 }

@@ -47,6 +47,7 @@ export type ChainedSendReservation = {
   clientMessageId: string
   outcome: Promise<StructuredAgentSessionSendOutcome>
   legacy: () => void
+  release: () => void
   active: () => boolean
   prepare: (
     input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
@@ -70,11 +71,17 @@ export function enqueueChainedSend(
 
   if (!input.prepareAttachments) {
     const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.outcome)
-    void (predecessor ?? Promise.resolve()).then(() => {
+    void (predecessor ?? Promise.resolve()).then(async () => {
       if (!reservation.active()) {
         return
       }
-      reservation.send(input.target)
+      if (input.admitAfterWait && !(await input.admitAfterWait().catch(() => false))) {
+        reservation.release()
+        return
+      }
+      if (reservation.active()) {
+        reservation.send(input.target)
+      }
     })
     return
   }

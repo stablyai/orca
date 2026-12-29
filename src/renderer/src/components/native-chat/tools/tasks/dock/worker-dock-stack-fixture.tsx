@@ -3,6 +3,7 @@ import { NativeChatThreadGoalBanner } from '../../../session/goals/NativeChatThr
 import { NativeChatFindBar } from '../../../viewport/find/NativeChatFindBar'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
+import type { NativeChatComposerFieldProps } from '../../../native-chat-composer-field-props'
 import { NativeChatComposerField } from '../../../composer/editor/NativeChatComposerField'
 
 // Dev-only: the worker tray, goal banner and find bar the dock stack fixtures share.
@@ -137,13 +138,17 @@ const noop = () => {}
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 /** The real message box, so row edges are measured against what a chat draws. */
-export function RealComposer() {
+export function RealComposer({
+  draft = '',
+  ...timing
+}: Partial<Pick<NativeChatComposerFieldProps, 'draft' | 'timers' | 'sendIn'>> = {}) {
   return (
     <div data-native-chat-composer-scope="fixture:dock-alignment">
       <NativeChatComposerField
         draftScopeKey="fixture:dock-alignment"
         textareaRef={{ current: null }}
-        draft=""
+        draft={draft}
+        {...timing}
         disabled={false}
         hasPty
         canSend
@@ -154,7 +159,7 @@ export function RealComposer() {
         imageAttachments={[]}
         sendButtonDisabled={false}
         isWorking={false}
-        hasDraft={false}
+        hasDraft={Boolean(draft)}
         attachDisabled={false}
         dictationDisabled={false}
         isDictating={false}

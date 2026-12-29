@@ -143,6 +143,7 @@ export function useNativeChatComposerEditSession({
     draftScopeKey === structuredAgentSessionDraftScopeKey(structuredTransport.sessionId) &&
     !disabled &&
     !submission.goalActive &&
+    !intent?.delay &&
     !intent?.alternate &&
     sendUnshownChatDraft(agent, structuredTransport)
   const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey, sendUnshown)
