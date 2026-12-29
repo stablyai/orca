@@ -210,7 +210,7 @@ export function ProjectMemberCard({
                     }
                   }}
                   placeholder={t('settings.project.members.defaultRemotePlaceholder', 'origin')}
-                  className="h-6 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                  className="h-6 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                   aria-label={t('settings.project.members.defaultRemoteAria', 'Default git remote')}
                 />
               </label>
@@ -227,7 +227,7 @@ export function ProjectMemberCard({
                     }
                   }}
                   placeholder={t('settings.project.members.defaultBasePlaceholder', 'Default')}
-                  className="h-6 w-32 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                  className="h-6 w-32 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                   aria-label={t(
                     'settings.project.members.defaultBaseBranchAria',
                     'Default base branch'
