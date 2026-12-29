@@ -29,6 +29,8 @@ vi.mock('../bots/chats/bot-session-tabs', () => ({
     bots && sessionId === 'session-1' ? { id: 'bot-1', name: 'Scout' } : null
 }))
 vi.mock('../bots/turns/bot-turn-for', () => ({ botTurnFor: botTurnForMock }))
+// The shared teammate has full access: the read is for nobody else.
+vi.mock('../bots/turns/bot-read-for', () => ({ readIsForAnother: async () => false }))
 
 type ActionRequestLog = {
   v?: number
