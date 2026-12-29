@@ -23,7 +23,6 @@
 1 src/shared/plugins/contributions/plugin-custom-editor-contribution.ts
 1 src/shared/plugins/contributions/plugin-event-contribution.ts
 2 src/shared/plugins/contributions/plugin-font-contribution.ts
-1 src/shared/plugins/contributions/plugin-hook-contribution.ts
 1 src/shared/plugins/contributions/plugin-mcp-server-contribution.ts
 1 src/shared/plugins/contributions/plugin-new-file-contribution.ts
 1 src/shared/plugins/contributions/plugin-panel-contribution.ts

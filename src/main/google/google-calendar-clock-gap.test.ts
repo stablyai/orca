@@ -3,6 +3,19 @@ import { GoogleToolError } from './google-api-client'
 import { parseEventTime } from './google-event-time'
 import { windowBound } from './google-time-zone'
 
+it('uses the first occurrence of a repeated time unless an offset selects the second', () => {
+  const zone = 'Europe/Berlin'
+  const local = '2027-10-31T02:30'
+  expect(parseEventTime(local, zone, '--start')).toEqual({
+    kind: 'time',
+    ms: Date.parse('2027-10-31T00:30:00Z')
+  })
+  expect(windowBound(`${local}+01:00`, zone, false)).toBe('2027-10-31T01:30:00.000Z')
+  expect(windowBound('2027-04-04T01:45', 'Australia/Lord_Howe', false)).toBe(
+    '2027-04-03T14:45:00.000Z'
+  )
+})
+
 describe('a wall-clock time the zone skips', () => {
   it('is refused as an event time, and bounds a window at the clock change', () => {
     for (const [value, zone, change] of [

@@ -17,6 +17,7 @@ import {
   disposePtyExitListener,
   disposePtyListeners,
   ptyAgentSessionIds,
+  ptyLastRecognizedForeground,
   ptyForceKillTimers,
   ptyPhysicalExits,
   ptyProcesses,
@@ -229,7 +230,8 @@ async function shutdownTrackedPty(
     // Typed agents also detach tool process groups; immediate close must snapshot before root exit.
     await killWithDescendantSweep(proc.pid, signalRoot, {
       ownsRoot: () => ptyProcesses.get(id) === proc,
-      terminateOwnedTree: () => terminatePtyJob(proc),
+      terminateOwnedTree: () =>
+        terminatePtyJob(proc, isAgent || ptyLastRecognizedForeground.get(id)?.pid != null),
       terminateDescendants: (snapshot) =>
         excludeCodexManagedDaemons(snapshot)
           .then((owned) => terminateShutdownDescendants(owned, shellIsRootChild))
