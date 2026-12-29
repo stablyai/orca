@@ -10,6 +10,7 @@ import { OrchestrationError } from '../../../../../../orchestration/orchestratio
 import { resolveLocalWorkspaceRuntime } from '../../../../../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getWorktreeCreationLayout } from '../../../../../../../workspaces/paths/worktree-logic'
 import { blockedWslDistroForPath } from '../../../../../../../wsl/filesystem/wsl-path-blocked-distro'
+import { isAgentTerminal } from '../../../../../callers/agent-command'
 import { refuseChatInStoppedDistro } from '../../../chat-assignee-admission'
 import { resolveExistingWorkerWorkspace } from '../placement/folder-worktree-placement'
 import type { LocalWorkerStartRequest } from '../worker-start-input'
@@ -71,11 +72,7 @@ async function isKnownAgent(caller: WorkerCaller): Promise<boolean> {
   if (sessionCallerOf(caller.callerSession) || caller.helperCreator) {
     return true
   }
-  const { records, agents } = caller.runtime.parts
-  const { paneKey, terminalHandle } = caller.coordinator ?? {}
-  // A restart gives the pane a new handle; its shell keeps the old one.
-  const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
-  return !!handle && (await agents.isTerminalRunningAgent(handle))
+  return isAgentTerminal(caller.runtime, caller.coordinator ?? {})
 }
 
 /** Every folder the start touches, with the distro its programs run in. */
