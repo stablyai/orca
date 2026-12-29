@@ -74,10 +74,7 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
     return { kind: 'asker', asker: { kind: 'unknown' }, ...(wokenAt ? { wokenAt } : {}) }
   }
   // A teammate typing in any chat of a shared agent (the owner's included) asks as themself.
-  const typist =
-    body.memorySource || !lookups.bot?.shares?.length
-      ? null
-      : botMessageTypist(lookups.bot, body.typedBy)
+  const typist = body.memorySource ? null : botMessageTypist(lookups.bot ?? null, body.typedBy)
   if (typist && typist !== 'owner') {
     return { kind: 'asker', asker: typist }
   }

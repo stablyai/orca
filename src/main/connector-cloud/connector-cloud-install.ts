@@ -157,6 +157,8 @@ export function createConnectorCloud({
     }).unref?.()
   }
   const muteDeps = threadMuteDeps(runtime, store)
+  const endDevices = async (botId: string, accountId: string): Promise<boolean> =>
+    (await runtime.parts.host.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false
   function botInventory() {
     const bots = sharedBots()
     const enabled = runtime.parts.bots.records.enabled()
@@ -243,7 +245,7 @@ export function createConnectorCloud({
       // A name for somebody of the team who has not answered: the team's list has it.
       shareResolved: async (delivery) =>
         runtime.parts.bots.botTeamEveryone?.offers(delivery) === true ||
-        (await shares.resolveBotShareInvite(runtime.parts.bots.records, delivery)),
+        (await shares.resolveBotShareInvite(runtime.parts.bots.records, delivery, endDevices)),
       shareAccept: async (delivery) => {
         await runtime.parts.bots.botTeamEveryone?.answered(delivery)
         return await shares.acceptBotShare(
@@ -256,9 +258,7 @@ export function createConnectorCloud({
               }
               return await runtime.parts.host.botShareDevices.mintBotShareOffer(ask)
             },
-            revokeDevices: async (botId, accountId) =>
-              (await runtime.parts.host.botShareDevices?.revokeBotShareDevices(botId, accountId)) ??
-              false,
+            revokeDevices: endDevices,
             putOffer: (...offer) =>
               shares.putBotShareOffer(runtime.parts.bots.getConnectorCloud(), ...offer),
             markAccepted: (answer) =>

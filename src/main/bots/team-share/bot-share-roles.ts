@@ -82,6 +82,13 @@ export class BotShareRoles {
     return this.standingOf(person).role
   }
 
+  /** Whether a known person may not change a bot that has a team: a Member, and anybody without the bot
+   *  now. For a bot without a known team, only somebody whose team can't be read. */
+  mayOnlyUse(person: Person): boolean {
+    const access = this.accessOf(person)
+    return access !== 'full' && (access !== 'none' || this.teamOf(person.botId) !== undefined)
+  }
+
   /** `roleOf` as the team was last read; absent while that can't be read, when nobody's is certain. */
   teamRoleNow(person: Person): TeamRole | undefined {
     return this.teamOf(person.botId) ? this.roleOf(person) : undefined

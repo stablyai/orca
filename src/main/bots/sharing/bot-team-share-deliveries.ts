@@ -8,6 +8,7 @@ import {
   withBotSharesReached,
   type BotShareAnswer
 } from '#shared/bots/sharing/bot-team-shares'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
 import type { Bot } from '#shared/bot-types'
 import * as z from 'zod'
@@ -36,7 +37,8 @@ type ShareAccept = Extract<ConnectorDelivery, { kind: 'share_accept' }>
 /** Rewrites the invite as the account; false once it was removed or is another email's. */
 export async function resolveBotShareInvite(
   bots: SharedBotsEditor,
-  delivery: ShareResolved
+  delivery: ShareResolved,
+  endDevices: BotShareAcceptDeps['revokeDevices']
 ): Promise<boolean> {
   const bot = bots.list().find((entry) => entry.id === delivery.botId)
   const shares = bot?.shares ?? []
@@ -46,6 +48,17 @@ export async function resolveBotShareInvite(
   }
   if (next === shares) {
     return true
+  }
+  // They had it through the team: nothing that lets them in outlasts that share. Ended before the write,
+  // so a crash between them leaves no more than they had.
+  const throughTeam = shares.some(
+    (share) =>
+      share.kind === 'account' &&
+      share.accountId === delivery.accountId &&
+      isTeamShareId(share.shareId)
+  )
+  if (throughTeam) {
+    await endDevices(bot.id, delivery.accountId)
   }
   let resolved = false
   // Applied again to the list as saved, so a removal that landed meanwhile wins.
