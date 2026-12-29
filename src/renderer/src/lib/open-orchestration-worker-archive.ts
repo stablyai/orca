@@ -185,12 +185,9 @@ async function resolvePinnedRedirectTarget(args: {
     args.originTarget.kind === 'environment' ? args.originTarget.environmentId : null
   if (originEnvId !== null) {
     try {
-      const localStatus = await callRuntimeRpc<{ peerFingerprint?: string }>(
-        { kind: 'local' },
-        'status.get',
-        undefined,
-        { timeoutMs: 5_000 }
-      )
+      const localStatus = await callRuntimeRpc({ kind: 'local' }, 'status.get', undefined, {
+        timeoutMs: 5_000
+      })
       if (localStatus?.peerFingerprint === args.pairedServerFingerprint) {
         return { kind: 'local' }
       }
