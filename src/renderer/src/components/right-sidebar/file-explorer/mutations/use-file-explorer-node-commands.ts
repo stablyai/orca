@@ -105,6 +105,7 @@ export function useFileExplorerNodeCommands({
     containerRef,
     rowProjection,
     activeWorktreeId,
+    scrollToIndex,
     requestDeleteAll
   })
   useFileExplorerKeys({

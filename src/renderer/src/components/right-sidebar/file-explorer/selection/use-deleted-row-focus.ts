@@ -8,11 +8,13 @@ export function useDeletedRowFocus({
   containerRef,
   rowProjection,
   activeWorktreeId,
+  scrollToIndex,
   requestDeleteAll
 }: {
   containerRef: RefObject<HTMLDivElement | null>
   rowProjection: FileExplorerRowProjection
   activeWorktreeId: string | null
+  scrollToIndex: (index: number) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
 }): (nodes: TreeNode[]) => void {
   const deletingRef = useRef<{ worktreeId: string | null; paths: string[]; index: number } | null>(
@@ -34,12 +36,15 @@ export function useDeletedRowFocus({
     deletingRef.current = null
     const lastIndex = rowProjection.getVisibleCount() - 1
     if (lastIndex >= 0 && document.activeElement === document.body) {
+      const index = Math.min(deleting.index, lastIndex)
+      // The first deleted row can be outside the drawn rows.
+      scrollToIndex(index)
       createFileExplorerRowFocusController(
         () => containerRef.current,
         () => containerRef.current?.contains(document.activeElement) === true
-      ).focusRowAtIndex(Math.min(deleting.index, lastIndex))
+      ).focusRowAtIndex(index)
     }
-  }, [activeWorktreeId, containerRef, rowProjection])
+  }, [activeWorktreeId, containerRef, rowProjection, scrollToIndex])
 
   return useCallback(
     (nodes) => {
