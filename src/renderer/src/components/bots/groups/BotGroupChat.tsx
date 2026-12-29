@@ -39,6 +39,7 @@ import {
 } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
+import { BotGroupCompactMenu } from './BotGroupCompactMenu'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -261,6 +262,7 @@ export function BotGroupChat({
     jumpToLatest()
     setLatestAsked(null)
   }, [jumpToLatest])
+  const headerActions: React.ReactNode[] = []
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -280,6 +282,18 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
+  if (group && transport.conversationCommands?.includes('compact') && group.members.length > 0) {
+    headerActions.push(
+      <BotGroupCompactMenu
+        key="compact"
+        group={group}
+        bots={localBots}
+        sessions={sessions}
+        post={post}
+        disabled={!data || Boolean(transport.sendBlockedReason)}
+      />
+    )
+  }
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
@@ -296,7 +310,9 @@ export function BotGroupChat({
             ))
           : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader group={group} title={roomName} />
+          <BotGroupChatHeader group={group} title={roomName}>
+            {headerActions.length ? headerActions : null}
+          </BotGroupChatHeader>
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>
