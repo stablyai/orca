@@ -20,10 +20,11 @@ export const PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH = 64
 
 /** Longest text a pattern may match; longer matches are never links anyway. */
 const PATTERN_MAX_MATCH = PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH
-/** Upper bound on backtracking steps per start position: choice paths × longest match. */
+/** Upper bound on backtracking steps per start position: choice paths × atoms one path tries. */
 const PATTERN_MAX_WORK = 2000
 
-type PatternCost = { paths: number; length: number }
+/** `steps` counts zero-width atoms and groups too, which cost time without adding to `length`. */
+type PatternCost = { paths: number; length: number; steps: number }
 
 class PatternRefused extends Error {}
 
@@ -33,8 +34,8 @@ const FIXED_ESCAPE_LENGTH: Readonly<Record<string, number>> = { x: 4, u: 6, c: 3
 
 /**
  * Why bounded quantifiers only: with no `*`, `+` or `{m,}` the regex has a finite choice tree, so
- * the steps one start position can take are at most (choice paths × longest match), whatever the
- * text. That bound is computed here and capped, which rules out catastrophic backtracking (nested,
+ * the steps one start position can take are at most (choice paths × atoms per path), whatever
+ * the text. That bound is computed here and capped, which rules out catastrophic backtracking (nested,
  * adjacent or alternated repeats) by construction rather than by listing bad shapes.
  */
 function patternCost(source: string): PatternCost {
@@ -54,7 +55,7 @@ function patternCost(source: string): PatternCost {
         }
       }
       i++
-      return { paths: 1, length: 1 }
+      return { paths: 1, length: 1, steps: 1 }
     }
     if (char === '\\') {
       const next = source[i + 1] ?? ''
@@ -64,7 +65,7 @@ function patternCost(source: string): PatternCost {
       const braced = (next === 'p' || next === 'P' || next === 'u') && source[i + 2] === '{'
       // Why whole: `\x31` is one character; counting `3` and `1` as atoms would inflate the cost.
       i = braced ? source.indexOf('}', i) + 1 : i + (FIXED_ESCAPE_LENGTH[next] ?? 2)
-      return { paths: 1, length: ZERO_WIDTH_ESCAPES.has(next) ? 0 : 1 }
+      return { paths: 1, length: ZERO_WIDTH_ESCAPES.has(next) ? 0 : 1, steps: 1 }
     }
     if (char === '(') {
       i++
@@ -78,10 +79,10 @@ function patternCost(source: string): PatternCost {
       }
       const inner = alternation()
       i++
-      return inner
+      return { ...inner, steps: inner.steps + 1 }
     }
     i++
-    return { paths: 1, length: 1 }
+    return { paths: 1, length: 1, steps: 1 }
   }
   const quantified = (): PatternCost => {
     const base = atom()
@@ -111,14 +112,15 @@ function patternCost(source: string): PatternCost {
     for (let count = min; count <= max && paths <= PATTERN_MAX_WORK; count++) {
       paths += base.paths ** count
     }
-    return { paths, length: base.length * max }
+    return { paths, length: base.length * max, steps: base.steps * max }
   }
   const sequence = (): PatternCost => {
-    const cost = { paths: 1, length: 0 }
+    const cost = { paths: 1, length: 0, steps: 0 }
     while (i < source.length && source[i] !== '|' && source[i] !== ')') {
       const part = quantified()
       cost.paths = Math.min(cost.paths * part.paths, PATTERN_MAX_WORK + 1)
       cost.length += part.length
+      cost.steps += part.steps
     }
     return cost
   }
@@ -129,6 +131,7 @@ function patternCost(source: string): PatternCost {
       const branch = sequence()
       cost.paths = Math.min(cost.paths + branch.paths, PATTERN_MAX_WORK + 1)
       cost.length = Math.max(cost.length, branch.length)
+      cost.steps = Math.max(cost.steps, branch.steps)
     }
     return cost
   }
@@ -142,13 +145,14 @@ function patternCost(source: string): PatternCost {
  * longest match exceed a small budget.
  */
 export function pluginChatLinkPatternProblem(source: string): string | null {
+  // Why first: zod still refines an over-long string, and deep nesting overflows the parser below.
+  if (source.length > PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH) {
+    return `must be at most ${PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH} characters`
+  }
   try {
     new RegExp(source, 'u')
   } catch (error) {
     return `is not a valid regular expression: ${errorMessage(error)}`
-  }
-  if (new RegExp(`^(?:${source})$`, 'u').test('')) {
-    return 'must not match empty text'
   }
   let cost: PatternCost
   try {
@@ -162,8 +166,12 @@ export function pluginChatLinkPatternProblem(source: string): string | null {
   if (cost.length > PATTERN_MAX_MATCH) {
     return `must not match more than ${PATTERN_MAX_MATCH} characters`
   }
-  if (cost.paths * cost.length > PATTERN_MAX_WORK) {
+  if (cost.paths * cost.steps > PATTERN_MAX_WORK) {
     return 'has too many ways to match; use fewer optional parts or smaller ranges'
+  }
+  // Why last: this runs the pattern, so its cost must already be known to be small.
+  if (new RegExp(`^(?:${source})$`, 'u').test('')) {
+    return 'must not match empty text'
   }
   return null
 }
