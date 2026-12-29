@@ -93,12 +93,12 @@ export function onwardSwitchMeta(
   return {
     ...(onwardFrom ? { onwardFrom } : {}),
     ...(onwardHop !== undefined ? { onwardHop } : {}),
-    reasonResult: (reason: AutomaticAccountSwitchSkipReason) =>
-      onward && stop
+    reasonResult: (reason: AutomaticAccountSwitchSkipReason, capped?: typeof cuts) =>
+      (onward || capped) && stop
         ? stopOnwardSwitchCuts(
             stop.settings(),
             stop.provider,
-            cuts,
+            capped ?? cuts,
             cutIdOf,
             reason,
             onwardFrom,
@@ -120,7 +120,8 @@ export function filterManagedSwitchCuts(
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
-): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
+) {
+  const capped: AutomaticAccountSwitchCut[] = []
   const eligible = cuts.filter((c) => {
     if (
       !isEligibleSwitchChain(c.cut.chain) ||
@@ -131,15 +132,24 @@ export function filterManagedSwitchCuts(
       return false
     }
     const cutId = cutIdOf(c)
+    const selected = c.onward?.accountId === id
+    if (selected && !isOnwardSwitchCutEligible(handled, cutId, id, accountCount)) {
+      if (isOnwardSwitchCutEligible(handled, cutId, id, accountCount, { maxHops: Infinity })) {
+        capped.push(c)
+      }
+      return false
+    }
     return c.onward
-      ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
+      ? selected
       : cutResetAt(c.cut, now) > now &&
           switchCutMatchesSelection(c, id) &&
           !hasRoom?.(c) &&
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
-  return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }
+  const stopOnly = !eligible.length && capped.length > 0
+  const pending = stopOnly ? capped : eligible.filter((c) => Boolean(c.onward) === onward)
+  return { onward: onward || stopOnly, pending, capped: stopOnly ? [] : capped, stopOnly }
 }
 
 export async function markManagedOnwardSignedOut(

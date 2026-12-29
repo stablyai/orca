@@ -94,6 +94,20 @@ export const automaticSwitchCutIdentity = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
+function onwardFailures(
+  onward: boolean,
+  affected: AutomaticAccountSwitchCut[],
+  capped: AutomaticAccountSwitchCut[],
+  active: { lastAuthenticatedAt: number } | undefined,
+  isCurrent: AutomaticAccountSwitchRequest['isCurrent']
+) {
+  const cappedFailures = capped.filter(
+    (c) => active && active.lastAuthenticatedAt <= c.onward!.signedOutAt && isCurrent(c)
+  )
+  const failures = onward ? affected.concat(cappedFailures) : cappedFailures
+  return { failures, cappedFailures }
+}
+
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
   deps: Deps
@@ -127,7 +141,7 @@ export async function switchAccountAfterLimit(
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
-  const { onward, pending } = filterManagedSwitchCuts(
+  const { onward, pending, capped, stopOnly } = filterManagedSwitchCuts(
     cuts,
     after,
     now,
@@ -178,12 +192,13 @@ export async function switchAccountAfterLimit(
       : undefined,
     { provider, settings: deps.settings, saveState: deps.saveState }
   )
-  if (onward && id !== null && active) {
+  const { failures, cappedFailures } = onwardFailures(onward, affected, capped, active, isCurrent)
+  if (failures.length && id !== null && active) {
     const next = await markManagedOnwardSignedOut(
       provider,
       id,
       active,
-      affected,
+      failures,
       after,
       () => isCurrent(trigger),
       deps
@@ -191,7 +206,14 @@ export async function switchAccountAfterLimit(
     if (!next) {
       return stop?.('person_or_newer_work')
     }
+    if (stopOnly) {
+      return reasonResult('no-other-account')
+    }
     settings = next
+    if (cappedFailures.length) {
+      reasonResult('no-other-account', cappedFailures.filter(isCurrent))
+      settings = deps.settings()
+    }
     accounts = deps.lane.accounts(settings) ?? []
     paused = readPausedAccountIds(settings, provider)
   }
