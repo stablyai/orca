@@ -53,6 +53,7 @@ type AddsReplaces = AddedReplyField<PluginHostListEntry['commands'][number], 're
 
 /** Optional to clients because older hosts lack them; this version sends them for a valid plugin. */
 type AlwaysSent =
+  | 'chatLinks'
   | 'customEditors'
   | 'execution'
   | 'fonts'
