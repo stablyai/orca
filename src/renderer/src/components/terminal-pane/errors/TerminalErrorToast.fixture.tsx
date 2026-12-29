@@ -56,6 +56,7 @@ export const hostStoppedIdle = defineFixture({
         error={RUNTIME_IDLE_STOPPED_MESSAGE}
         paneOnClient={false}
         onDismiss={() => {}}
+        onConnectHost={async () => true}
       />
     </div>
   )
