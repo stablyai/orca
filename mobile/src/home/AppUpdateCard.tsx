@@ -305,10 +305,12 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     opacity: 0
   },
   webDismissFocused: {
-    top: spacing.md,
-    right: spacing.md,
+    position: 'relative',
     width: 32,
     height: 32,
+    flexShrink: 0,
+    marginLeft: spacing.xsm,
+    marginRight: spacing.md,
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center',
