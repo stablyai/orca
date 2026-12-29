@@ -4999,7 +4999,6 @@
         "9b11cd233f": "MR !{{value0}} fermée",
         "60c13320c4": "Commentaire en ligne ajouté",
         "ffdd9a78e1": "Les refs de diff de la MR sont indisponibles pour les commentaires en ligne.",
-        "00d0d25825": "Le fichier, la ligne et le commentaire sont requis.",
         "ceaf7c30c7": "L'id de reviewer est indisponible pour cet utilisateur GitLab.",
         "f7cb495a12": "{{value0}} relancé",
         "98718490e4": "Le titre de la MR est requis.",

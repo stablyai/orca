@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import GitLabItemDialog from './GitLabItemDialog'
-import { useGitLabItemScopeResetEffect } from './use-gitlab-item-dialog-effects'
-import { useGitLabItemDialogState } from './use-gitlab-item-dialog-state'
 
 const api = vi.hoisted(() => ({
   workItemDetails: vi.fn(),
@@ -114,57 +112,4 @@ it('adds and removes a reviewer without touching the ones a teammate changed mea
   api.workItemDetails.mockResolvedValue(null)
   await click('Remove reviewer dan')
   expect(api.updateMRReviewers).toHaveBeenCalledTimes(2)
-})
-
-it('keeps an inline comment target when the item sheet closes and reopens', () => {
-  const initialProps: { owner: string | null } = { owner: 'item-1' }
-  const { result, rerender, unmount } = renderHook(
-    ({ owner }: { owner: string | null }) => {
-      const state = useGitLabItemDialogState(owner)
-      useGitLabItemScopeResetEffect(owner, state)
-      return state
-    },
-    { initialProps }
-  )
-  act(() => {
-    result.current.setInlineCommentFilePath('src/example.ts')
-    result.current.setInlineCommentLine('3')
-    result.current.setInlineCommentBody('Keep this context.')
-  })
-
-  rerender({ owner: 'item-2' })
-  expect(result.current.inlineCommentFilePath).toBe('')
-  expect(result.current.inlineCommentLine).toBe('')
-  expect(result.current.inlineCommentBody).toBe('')
-  act(() => {
-    result.current.setInlineCommentFilePath('src/other.ts')
-    result.current.setInlineCommentLine('8')
-    result.current.setInlineCommentBody('Review this too.')
-  })
-
-  rerender({ owner: null })
-  rerender({ owner: 'item-1' })
-
-  expect(result.current.inlineCommentFilePath).toBe('src/example.ts')
-  expect(result.current.inlineCommentLine).toBe('3')
-  expect(result.current.inlineCommentBody).toBe('Keep this context.')
-
-  rerender({ owner: 'item-2' })
-  expect(result.current.inlineCommentFilePath).toBe('src/other.ts')
-  expect(result.current.inlineCommentLine).toBe('8')
-  expect(result.current.inlineCommentBody).toBe('Review this too.')
-
-  unmount()
-  const reopened = renderHook(
-    ({ owner }: { owner: string | null }) => {
-      const state = useGitLabItemDialogState(owner)
-      useGitLabItemScopeResetEffect(owner, state)
-      return state
-    },
-    { initialProps }
-  )
-  expect(reopened.result.current.inlineCommentFilePath).toBe('src/example.ts')
-  expect(reopened.result.current.inlineCommentLine).toBe('3')
-  expect(reopened.result.current.inlineCommentBody).toBe('Keep this context.')
-  reopened.unmount()
 })

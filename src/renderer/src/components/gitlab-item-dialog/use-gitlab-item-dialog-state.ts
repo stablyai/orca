@@ -1,5 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  hasUnsentReviewText,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import type {
@@ -32,7 +35,8 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [error, setError] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
   const comment = useUnsentReviewText(`gitlab\0${detailsOwner}\0comment`)
-  const inlineComment = useUnsentReviewText(`gitlab\0${detailsOwner}\0inline`)
+  const inlineCommentKey = `gitlab\0${detailsOwner}\0inline`
+  const inlineComment = useUnsentReviewText(inlineCommentKey)
   const [resolvingThreadId, setResolvingThreadId] = useState<string | null>(null)
   const [editingDetails, setEditingDetails] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -47,12 +51,22 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [reviewerDraftId, setReviewerDraftId] = useState('')
   const inlineCommentDraft = useSyncExternalStore(
     useCallback(
-      (listener: () => void) => inlineCommentDrafts.subscribeKey(detailsOwner ?? '', listener),
-      [detailsOwner]
+      (listener: () => void) => {
+        const unsubscribe = inlineCommentDrafts.subscribeKey(detailsOwner ?? '', listener)
+        return () => {
+          unsubscribe()
+          if (detailsOwner && !hasUnsentReviewText(inlineCommentKey)) {
+            inlineCommentDrafts.delete(detailsOwner)
+          }
+        }
+      },
+      [detailsOwner, inlineCommentKey]
     ),
     () => (detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined)
   )
-  const inlineCommentFilePath = inlineCommentDraft?.filePath ?? ''
+  // A kept file may have left the merge request since.
+  const inlineCommentFilePath =
+    details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)?.path ?? ''
   const inlineCommentLine = inlineCommentDraft?.line ?? ''
   const setInlineCommentFilePath = useCallback(
     (filePath: string) => {
@@ -78,6 +92,15 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     },
     [detailsOwner]
   )
+  const clearInlineCommentTarget = useCallback(
+    (posted: InlineCommentDraft) => {
+      const current = detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined
+      if (detailsOwner && current?.filePath === posted.filePath && current.line === posted.line) {
+        inlineCommentDrafts.delete(detailsOwner)
+      }
+    },
+    [detailsOwner]
+  )
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
@@ -93,6 +116,7 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     actionInFlight,
     bodyDraft,
     claimDetailsOwner,
+    clearInlineCommentTarget,
     commentDraft: comment.body,
     commentSubmitting: comment.sending,
     details,
