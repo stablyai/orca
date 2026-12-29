@@ -8,10 +8,12 @@ export function readLocalAgentInventoryOutcome(
   state: AppState,
   worktreeId: string | null | undefined,
   failedContextKeys: ReadonlySet<string>,
-  keptThroughFailure: WeakSet<TuiAgent[]>
+  keptThroughFailure: WeakSet<TuiAgent[]>,
+  includeDisabled = false
 ): { ids: TuiAgent[] | null; state: 'pending' | 'successful' | 'failed' } {
   const key = localAgentInventoryContextKey(
-    getLocalAgentPreflightContext(state, undefined, undefined, worktreeId)
+    getLocalAgentPreflightContext(state, undefined, undefined, worktreeId),
+    includeDisabled
   )
   const ids = state.localDetectedAgentIdsByContext[key] ?? null
   const inFlight =
