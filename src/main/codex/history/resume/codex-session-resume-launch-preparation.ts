@@ -159,7 +159,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
 
   async function prepareCodexSessionResumeForLaunch(
     args: Parameters<PrepareCodexSessionResume>[0],
-    systemOnly = false
+    systemOnly?: boolean
   ): ReturnType<PrepareCodexSessionResume> {
     const runtimeHome = deps.getRuntimeHome()
     const initialSettings = deps.getSettings()
@@ -372,7 +372,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
     let preparation = await prepareCodexSessionResume(resume)
     // Codex can still require the original account path after sharing stops.
-    if (preparation.outcome === 'fresh' && saved && systemPath && transcriptPath) {
+    if (preparation.outcome === 'fresh' && systemPath && transcriptPath) {
       if (savedHome) {
         const restored = await restoreAccountRollout(
           savedHome,
