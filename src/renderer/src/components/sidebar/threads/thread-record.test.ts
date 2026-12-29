@@ -2,9 +2,14 @@ import { rollbackReplacement } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
 import {
-  pendingLaunchForPane,
+  matchesDoneChoice,
+  launchForPane,
   mergeThread,
   migrateThreadKeys,
+  movedRecordLookup,
+  sentRecords,
+  tabRecord,
+  transferTabChoice,
   type SavedThread
 } from './thread-record'
 
@@ -52,6 +57,23 @@ it('keeps a same-turn Done choice when the provider ID arrives before the pane c
   expect(mergeThread({ ...session, turn: 500 }, session, pending, 500, false).done).toBe(false)
 })
 
+it('keeps Undo on a late provider and turn clock without undoing a newer choice', () => {
+  const choice: SavedThread = {
+    ...session,
+    key: '["local","w","terminal","codex","pane"]',
+    provider: null,
+    turn: 0,
+    at: 150,
+    done: true,
+    completionAt: 300
+  }
+  const reported = mergeThread(session, undefined, choice, 350, false)
+  expect(matchesDoneChoice(reported, choice)).toBe(true)
+  expect(matchesDoneChoice({ ...reported, completionAt: 400 }, choice)).toBe(false)
+  expect(matchesDoneChoice({ ...reported, turn: 450 }, choice)).toBe(false)
+  expect(matchesDoneChoice({ ...reported, pane: 'another' }, choice)).toBe(false)
+})
+
 it('keeps deletion when a delayed provider ID joins a newer snapshot of the same turn', () => {
   const deleted = {
     ...session,
@@ -94,6 +116,54 @@ it('retains the exact unconfirmed process across same-turn updates and provider 
   ).toBeUndefined()
 })
 
+it('keeps Done and Undo when a bound launch reports an existing session mid-write', () => {
+  const launch: SavedThread = {
+    ...session,
+    key: '["local","w","terminal","codex","launch-tab"]',
+    pane: 'launch-tab',
+    tabOnly: true,
+    boundPane: 'pane',
+    provider: null,
+    turn: undefined,
+    at: 50,
+    done: true,
+    completionAt: 150
+  }
+  const rows = new Map([
+    [launch.key, launch],
+    [session.key, session]
+  ])
+  const saving = new Set([launch.key])
+  const candidates = migrateThreadKeys(rows, saving).tabChoices.get('pane')
+  const tab = { id: 'tab', createdAt: 50 }
+  const choice = launchForPane(session, tab, candidates)
+  if (!choice) {
+    throw new Error('The session lost its launch choice')
+  }
+  expect(launchForPane({ ...session, pane: 'split' }, tab, candidates)).toBeUndefined()
+  expect(launchForPane({ ...session, agent: 'claude' }, tab, candidates)).toBeUndefined()
+  expect(launchForPane(session, { ...tab, createdAt: 250 }, candidates)).toBeUndefined()
+  expect(transferTabChoice({ ...session, turn: 160 }, choice, false).done).toBe(false)
+  const first = transferTabChoice(
+    { ...session, key: '["local","w","terminal","codex","pane"]', provider: null, at: 75, turn: 0 },
+    choice,
+    false
+  )
+  expect(mergeThread(session, session, first, 250, false).done).toBe(true)
+  expect(mergeThread({ ...session, turn: 160 }, undefined, first, 250, false).done).toBe(false)
+  const held = transferTabChoice(session, choice, true)
+  expect(held.key).toBe(launch.key)
+  rows.set(held.key, held)
+  const pending = migrateThreadKeys(rows, saving)
+  expect(pending.removed).toEqual([])
+  expect(pending.heldKeys).toEqual([session.key])
+  const committed = migrateThreadKeys(rows, new Set())
+  expect(committed.removed).toEqual([launch.key])
+  const reported = committed.rows.get(session.key)
+  expect(reported).toMatchObject({ done: true, completionAt: 150, turn: 100, at: 200 })
+  expect(reported && matchesDoneChoice(reported, launch)).toBe(true)
+})
+
 it('transfers an unresolved launch stop only to its original pane and tab lifetime', () => {
   const launch: SavedThread = {
     ...session,
@@ -103,12 +173,26 @@ it('transfers an unresolved launch stop only to its original pane and tab lifeti
     turn: undefined,
     pendingClose: { kind: 'terminal', pane: 'pane', handle: 'first', ptyId: 'pty1' }
   }
-  const rows = new Map([[launch.key, launch]])
-  const lookup = (key: string) => rows.get(key)
+  const candidates = migrateThreadKeys(new Map([[launch.key, launch]]), new Set()).tabChoices.get(
+    'pane'
+  )
   const tab = { id: 'tab', createdAt: 200 }
-  expect(pendingLaunchForPane(session, tab, lookup)?.pendingClose).toBe(launch.pendingClose)
-  expect(pendingLaunchForPane({ ...session, pane: 'split' }, tab, lookup)).toBeUndefined()
-  expect(pendingLaunchForPane(session, { ...tab, createdAt: 300 }, lookup)).toBeUndefined()
+  const placeholder = { ...launch, pendingClose: undefined, tabOnly: true as const }
+  expect(tabRecord({ ...placeholder, boundPane: 'split' }, launch)).toBeNull()
+  expect(tabRecord({ ...placeholder, boundPane: 'pane' }, launch)?.pendingClose?.kind).toBe(
+    'terminal'
+  )
+  expect(launchForPane(session, tab, candidates)?.pendingClose).toBe(launch.pendingClose)
+  expect(launchForPane({ ...session, pane: 'split' }, tab, candidates)).toBeUndefined()
+  expect(launchForPane(session, { ...tab, createdAt: 300 }, candidates)).toBeUndefined()
+  const before = { ...placeholder, boundPane: 'pane', done: true, completionAt: 250 }
+  const marker = { ...before, pendingClose: launch.pendingClose }
+  const reported = transferTabChoice(session, marker, false)
+  expect(rollbackReplacement(new Map([[session.key, reported]]), before, marker)).toMatchObject({
+    done: true,
+    completionAt: 250,
+    pendingClose: undefined
+  })
 })
 
 it('rolls back a failed close reservation after a title and provider update', () => {
@@ -124,4 +208,17 @@ it('rolls back a failed close reservation after a title and provider update', ()
   })
   rows.set(session.key, { ...latest, pendingClose: { ...stop } })
   expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
+})
+
+it('moves the record of a tab dragged to another workspace, so none is left to resume twice', () => {
+  const saved = { ...session, pane: 'tab:leaf', done: true, title: 'Named' }
+  const live = { ...saved, workspace: 'b', key: '["local","b","terminal","codex","session"]' }
+  const rows = new Map([[saved.key, saved]])
+  const movedRecord = movedRecordLookup(rows, new Map())
+  expect(movedRecord(live)).toBe(saved)
+  expect(movedRecord({ ...live, pane: 'resumed:leaf' })).toBeUndefined()
+  expect(movedRecord({ ...saved, provider: 'next', key: 'next' })).toBeUndefined()
+  // Another window shows workspace b, so this one never sees the tab arrive.
+  expect([...sentRecords(rows, new Map(), new Map([['tab', 'b']]))]).toEqual([[saved.key, live]])
+  expect(sentRecords(rows, new Map(), new Map([['other', 'b']])).size).toBe(0)
 })
