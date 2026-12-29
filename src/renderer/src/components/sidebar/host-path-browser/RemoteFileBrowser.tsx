@@ -270,6 +270,7 @@ export function RemoteFileBrowser({
     discardPreview,
     resolvedPath,
     pathFlavor,
+    fetchListing,
     navigate,
     navigateInto,
     navigateUp,
