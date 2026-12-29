@@ -73,6 +73,24 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   return opened ? roomId : null
 }
 
+/** The thread returned by this operation holds the previous chat. Open the main tab itself. */
+export async function startBotGroupMain(group: BotGroup, title: string): Promise<void> {
+  const intent = watchChatOpenIntent()
+  try {
+    const { group: saved } = await callBotGroupRpc(group, 'bots.groups.newThread', {
+      groupId: group.id,
+      archiveMain: { revision: group.revision, title },
+      openTab: false
+    })
+    await refreshBotHostGroups(group.hostId)
+    if (!intent.moved()) {
+      await openBotGroup(saved, saved.id)
+    }
+  } finally {
+    intent.stop()
+  }
+}
+
 /** A new thread in the group, opened in its own room tab beside the others. `beforeOpen` runs once
  *  the thread is there; its own navigation goes through `navigate`, so it does not cancel the open.
  *  `opens` is asked before the host and after that: false leaves the user where they are. */

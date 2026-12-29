@@ -25,9 +25,9 @@ export type { PendingGroupTurn } from './bot-group-messages-db'
 export type { UnreadBotGroupRoomMailRow } from './bot-group-peer-mail-db'
 export type BotGroupLatestOrder =
   | { post: number }
-  | { after: number; reply: number; tie?: number }
+  | { after: number; reply: number; tie?: number; threadId?: string }
   /** An answer from mail, by its reply order: after the group's newest line now, unless a line said later stands. */
-  | { mail: number }
+  | { mail: number; threadId?: string }
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
@@ -114,29 +114,130 @@ function ensureBotGroupTables(db: Database.Database): boolean {
 
 export class UnreadableBotGroupError extends Error {}
 
+/** Only the group row changes on rotation. Keep every session beside its original
+ *  message key on disk, even for readers that don't know about mainRooms.
+ *  The UI sees the current room as the default and the original one as a tab. */
+function swapMainSeats(group: BotGroup, writing: boolean): BotGroup | undefined {
+  const ids = group.mainRooms
+  if (!ids) {
+    return group
+  }
+  const from = writing ? ids.initial : ids.current
+  const to = writing ? ids.current : ids.initial
+  const slots = group.threads?.filter((thread) => thread.id === from)
+  if (
+    slots?.length !== 1 ||
+    !slots[0].archivedMain ||
+    group.threads?.some((thread) => thread.id === to)
+  ) {
+    return undefined
+  }
+  const { members, formerSessionIds, ...rest } = group
+  const { members: swapped, formerSessionIds: prior, ...tab } = slots[0]
+  return {
+    ...rest,
+    members: swapped,
+    ...(prior && { formerSessionIds: prior }),
+    threads: group.threads?.map((thread) =>
+      thread === slots[0]
+        ? { ...tab, id: to, members, ...(formerSessionIds && { formerSessionIds }) }
+        : thread
+    )
+  }
+}
+
 export class BotGroupRecordStore {
   constructor(private readonly db: Database.Database) {}
 
+  private readonly rooms = new Map<string, BotGroup['mainRooms']>()
+
+  private readGroup(record: BotGroup): BotGroup | undefined {
+    const group = swapMainSeats(record, false)
+    if (group) {
+      this.rooms.set(group.id, group.mainRooms)
+      return withoutClearedRoster(group)
+    }
+    this.rooms.delete(record.id)
+    return undefined
+  }
+
+  private roomKeys(id: string, readingRows = false): BotGroup['mainRooms'] {
+    // Recovery can find a message or intent before the first group listing on startup.
+    if (!this.rooms.has(id) && this.readBotGroupRecord(id) === 'unreadable' && !readingRows) {
+      throw new UnreadableBotGroupError('Could not verify the group record.')
+    }
+    return this.rooms.get(id)
+  }
+
+  storedThreadId(groupId: string, threadId?: string): string | undefined {
+    const ids = this.roomKeys(groupId)
+    if (!ids) {
+      return threadId
+    }
+    if (threadId === ids.current || threadId === '') {
+      throw new Error('This thread is no longer in the group.')
+    }
+    return threadId === undefined ? ids.current : threadId === ids.initial ? undefined : threadId
+  }
+
+  visibleThreadId(groupId: string, threadId?: string): string | undefined {
+    // Recovery skips unreadable groups individually, without blocking other pending work.
+    const ids = this.roomKeys(groupId, true)
+    if (!ids) {
+      return threadId
+    }
+    return threadId === undefined ? ids.initial : threadId === ids.current ? undefined : threadId
+  }
+
   readBotGroupsIncludingLegacy(): (BotGroup | LegacyBotGroup)[] {
-    return readRecords(this.db, true)
+    return readRecords(this.db, true).map((record) => {
+      if (!('folderWorkspaceId' in record)) {
+        return record
+      }
+      const group = this.readGroup(record)
+      if (!group) {
+        throw new UnreadableBotGroupError('Could not verify the group record.')
+      }
+      return group
+    })
   }
 
   listBotGroups(strict = false, possibleSessionId?: string): BotGroup[] {
-    return readRecords(this.db, strict, possibleSessionId).flatMap((group) =>
-      'folderWorkspaceId' in group ? [withoutClearedRoster(group)] : []
-    )
+    return readRecords(this.db, strict, possibleSessionId).flatMap((record) => {
+      if (!('folderWorkspaceId' in record)) {
+        return []
+      }
+      const group = this.readGroup(record)
+      if (!group && strict) {
+        throw new UnreadableBotGroupError('Could not verify the group record.')
+      }
+      return group ? [group] : []
+    })
   }
 
   listBotGroupListing(): BotGroup[] {
+    // Only a post owns its sequence. A legacy reply can be anchored in a different room.
     const rows = this.db
-      .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
+      .prepare(`SELECT group_id, sidebar_order, latest,
+        CASE WHEN json_valid(latest) THEN coalesce(json_extract(latest, '$.mainRoom'), '') END AS main_room,
+        CASE WHEN json_valid(latest) THEN coalesce(json_extract(latest, '$.threadId'),
+          CASE WHEN json_extract(latest, '$.tie') = -1 THEN
+            (SELECT json_extract(record, '$.threadId') FROM bot_group_messages
+             WHERE group_id = bot_group_sidebar.group_id AND sequence = json_extract(latest, '$.sequence'))
+          END,
+          '') END AS source_room FROM bot_group_sidebar`)
       .all()
     const sidebar = new Map(rows.map((row) => [row.group_id, row]))
     return this.listBotGroups().map((group) => {
       const row = sidebar.get(group.id)
-      const latest = row?.latest
-        ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)).data
-        : null
+      const previousMain =
+        group.mainRooms &&
+        group.mainRooms.current !== row?.main_room &&
+        (row?.source_room === '' || row?.source_room === row?.main_room)
+      const latest =
+        row?.latest && !previousMain
+          ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)).data
+          : null
       return {
         ...group,
         ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
@@ -159,6 +260,8 @@ export class BotGroupRecordStore {
     const sequence = mail ? 0 : 'post' in order ? order.post : order.after
     const tie = mail ? order.mail : 'post' in order ? -1 : order.reply
     const replyTie = 'after' in order ? order.tie : undefined
+    // A reply's ordering anchor can point at the newest post in a different room.
+    const threadId = 'post' in order ? undefined : (order.threadId ?? '')
     if (tie > MAX_REPLY_ORDER || (replyTie !== undefined && replyTie > MAX_REPLY_ORDER)) {
       throw new RangeError('Invalid group reply order.')
     }
@@ -177,7 +280,15 @@ export class BotGroupRecordStore {
       )
       .run(
         groupId,
-        JSON.stringify({ ...latest, text, sequence, tie, replyTie }),
+        JSON.stringify({
+          ...latest,
+          text,
+          sequence,
+          tie,
+          replyTie,
+          threadId,
+          mainRoom: this.roomKeys(groupId)?.current
+        }),
         mail ? 1 : 0,
         Date.now()
       )
@@ -194,7 +305,7 @@ export class BotGroupRecordStore {
       return 'missing'
     }
     const group = BotGroupSchema.safeParse(parseRecord(row.record)).data
-    return group && group.id === id ? withoutClearedRoster(group) : 'unreadable'
+    return group && group.id === id ? (this.readGroup(group) ?? 'unreadable') : 'unreadable'
   }
 
   getBotGroup(id: string): BotGroup {
@@ -213,11 +324,16 @@ export class BotGroupRecordStore {
   }
 
   putBotGroup(group: BotGroup | LegacyBotGroup): void {
+    const stored = 'folderWorkspaceId' in group ? swapMainSeats(group, true) : group
+    if (!stored) {
+      throw new UnreadableBotGroupError('Could not verify the group record.')
+    }
     this.db
       .prepare(
         'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
       )
-      .run(group.id, JSON.stringify({ ...group, remoteMembers: group.remoteMembers ?? [] }))
+      .run(group.id, JSON.stringify({ ...stored, remoteMembers: group.remoteMembers ?? [] }))
+    this.rooms.set(group.id, group.mainRooms)
   }
 
   deleteBotGroup(groupId: string): void {
@@ -237,6 +353,7 @@ export class BotGroupRecordStore {
         this.db.prepare(statement).run(groupId)
       }
     })
+    this.rooms.delete(groupId)
   }
 
   // A damaged revision or roster does not obscure an otherwise verifiable home.

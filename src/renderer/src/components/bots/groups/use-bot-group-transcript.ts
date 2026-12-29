@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotRef } from '@/lib/bot-hosts'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { botErrorText } from '../core/bot-presentation'
 import { botGroupRoomConcerned } from '../../../../../shared/bots/core/bot-change-scope'
@@ -53,7 +53,7 @@ function writeCachedTranscript(key: string, transcript: BotGroupTranscript): voi
  *  names none), older pages on request.
  *  A thread's room is read when `threadId` is set. */
 export function useBotGroupTranscript(
-  group: BotRef | undefined,
+  group: BotGroup | undefined,
   threadId: string | undefined,
   isVisible: boolean,
   setError: (message: string | null) => void
@@ -65,7 +65,15 @@ export function useBotGroupTranscript(
   const awaited = useRef<(() => boolean) | null>(null)
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
-  const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
+  // The tab ID survives a new main chat. Do not paint the old cached page while reading the new seats.
+  const mainSeat = !threadId ? group?.members[0]?.sessionId : undefined
+  const sameRoom =
+    data !== null &&
+    data.group.id === groupId &&
+    data.group.hostId === hostId &&
+    (threadId !== undefined ||
+      data.group.revision >= (group?.revision ?? 0) ||
+      data.group.members[0]?.sessionId === mainSeat)
   const active =
     sameRoom && (data.messages.length === 0 || data.messages.at(-1)?.threadId === threadId)
       ? data
@@ -122,7 +130,7 @@ export function useBotGroupTranscript(
       earlier.current = awaited.current = null
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
+  }, [apply, groupId, hostId, threadId, mainSeat, isVisible, setError])
   const stopLoading = useCallback(() => {
     awaited.current = null
   }, [])
@@ -144,5 +152,5 @@ export function useBotGroupTranscript(
     awaited.current = reached
     ask()
   }, [])
-  return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
+  return { data: active, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

@@ -14,6 +14,7 @@ import {
   type PendingGroupTurn
 } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import {
+  type BotGroupReplyIntent,
   MAX_REPLY_ORDER,
   replyOrderSeed
 } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
@@ -81,7 +82,9 @@ export class BotGroupStore {
   }
 
   pendingReplyIntents(...args: Parameters<BotGroupDb['replyIntents']['listBotGroupReplyIntents']>) {
-    return this.backend.replyIntents.listBotGroupReplyIntents(...args)
+    return this.backend.replyIntents
+      .listBotGroupReplyIntents(...args)
+      .map((intent) => this.visible(intent))
   }
 
   deleteReplyIntent(order: number): void {
@@ -131,6 +134,20 @@ export class BotGroupStore {
     this.backend.records.putBotGroup(group)
   }
 
+  private stored<T extends { groupId: string; threadId?: string }>(row: T): T {
+    const threadId = this.backend.records.storedThreadId(row.groupId, row.threadId)
+    return threadId === row.threadId ? row : { ...row, threadId }
+  }
+
+  private visible<T extends { groupId: string; threadId?: string }>(row: T): T {
+    const threadId = this.backend.records.visibleThreadId(row.groupId, row.threadId)
+    return threadId === row.threadId ? row : { ...row, threadId }
+  }
+
+  private visibleMessage(row: BotGroupMessage | null): BotGroupMessage | null {
+    return row && this.visible(row)
+  }
+
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */
   deleteGroup(groupId: string): void {
     this.backend.records.deleteBotGroup(groupId)
@@ -141,39 +158,56 @@ export class BotGroupStore {
     limit = 40,
     beforeSequence = Number.MAX_SAFE_INTEGER
   ): BotGroupMessage[] {
-    return this.backend.messages.listBotGroupMessages(groupId, limit, beforeSequence)
+    return this.backend.messages
+      .listBotGroupMessages(groupId, limit, beforeSequence)
+      .map((message) => this.visible(message))
   }
 
-  /** One room's messages: a thread's, or the original room's when `threadId` is absent. */
+  /** One room's messages: a thread's, or the current main room's when `threadId` is absent. */
   roomMessages(
     groupId: string,
     threadId: string | undefined,
     limit = 40,
     beforeSequence = Number.MAX_SAFE_INTEGER
   ): BotGroupMessage[] {
-    return this.backend.messages.listBotGroupRoomMessages(groupId, threadId, limit, beforeSequence)
+    const key = this.backend.records.storedThreadId(groupId, threadId)
+    return this.backend.messages
+      .listBotGroupRoomMessages(groupId, key, limit, beforeSequence)
+      .map((message) => this.visible(message))
   }
 
-  get roomReplies(): BotGroupReplyStore {
-    return this.backend.replies
+  readonly roomReplies: Pick<
+    BotGroupReplyStore,
+    'latestBotGroupReplyId' | 'listBotGroupRoomReplyWakes'
+  > = {
+    latestBotGroupReplyId: (groupId, threadId) =>
+      this.backend.replies.latestBotGroupReplyId(
+        groupId,
+        this.backend.records.storedThreadId(groupId, threadId)
+      ),
+    listBotGroupRoomReplyWakes: (groupId, threadId, range) =>
+      this.backend.replies.listBotGroupRoomReplyWakes(
+        groupId,
+        this.backend.records.storedThreadId(groupId, threadId),
+        range
+      )
   }
-  reserveReplyIntent(
-    ...args: Parameters<BotGroupDb['replyIntents']['reserveBotGroupReplyIntent']>
-  ) {
-    return this.backend.replyIntents.reserveBotGroupReplyIntent(...args)
+
+  reserveReplyIntent(intent: BotGroupReplyIntent) {
+    return this.visible(this.backend.replyIntents.reserveBotGroupReplyIntent(this.stored(intent)))
   }
 
   message(id: string): BotGroupMessage | null {
-    return this.backend.messages.getBotGroupMessage(id)
+    return this.visibleMessage(this.backend.messages.getBotGroupMessage(id))
   }
 
   /** The post that asked this remote question. */
   remoteAskMessage(requestId: string): BotGroupMessage | null {
-    return this.backend.messages.getBotGroupRemoteAskMessage(requestId)
+    return this.visibleMessage(this.backend.messages.getBotGroupRemoteAskMessage(requestId))
   }
 
   operationMessage(operationId: string): BotGroupMessage | null {
-    return this.backend.messages.getBotGroupOperationMessage(operationId)
+    return this.visibleMessage(this.backend.messages.getBotGroupOperationMessage(operationId))
   }
 
   /** Stores a post with each turn's pending context, owed until native admission. */
@@ -183,7 +217,9 @@ export class BotGroupStore {
     sidebarPreview?: (post: BotGroupMessage) => string
   ): BotGroupMessage {
     if (!sidebarPreview) {
-      const stored = this.backend.messages.appendBotGroupMessage(message, contexts)
+      const stored = this.visible(
+        this.backend.messages.appendBotGroupMessage(this.stored(message), contexts)
+      )
       this.nextPost.sequence = stored.sequence
       this.nextPost = { sequence: Number.MAX_SAFE_INTEGER }
       return stored
@@ -203,7 +239,7 @@ export class BotGroupStore {
   /** Stores a line as the room's newest, in place of any saved under its id, and takes its turns
    *  over from the lines that held them. */
   repost(message: Omit<BotGroupMessage, 'sequence'>): BotGroupMessage {
-    this.backend.replies.releaseBotGroupMessage(message)
+    this.backend.replies.releaseBotGroupMessage(this.stored(message))
     return this.append(message)
   }
 
@@ -234,7 +270,9 @@ export class BotGroupStore {
 
   /** Every turn, in any group, whose native admission is still owed. */
   pending(): PendingGroupTurn[] {
-    return this.backend.messages.listPendingBotGroupTurns()
+    return this.backend.messages
+      .listPendingBotGroupTurns()
+      .map(({ message, turn }) => ({ message: this.visible(message), turn }))
   }
 
   pendingContext(operationId: string): string | null {
@@ -255,6 +293,6 @@ export class BotGroupStore {
 
   /** The newest line a member's mail turn took `mailId` on: its id is `mail:<sessionId>:<ids>[#n]`. */
   mailLine(sessionId: string, mailId: string): BotGroupMessage | null {
-    return this.backend.messages.findBotGroupMailLine(sessionId, mailId)
+    return this.visibleMessage(this.backend.messages.findBotGroupMailLine(sessionId, mailId))
   }
 }

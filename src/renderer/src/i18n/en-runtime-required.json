@@ -1883,6 +1883,8 @@
       "groupImagesTooMany": "Group messages take up to {{max}} images.",
       "groupLocalOnly": "Groups currently support bots on this local execution host only.",
       "groupMailNeverStarted": "This mail never started a turn.",
+      "groupMainBusy": "Wait for the main chat to finish its work and send pending messages before starting a new one.",
+      "groupMainHasAutomation": "The automation \"{{name}}\" targets this main chat. Change its destination before starting a new main chat.",
       "groupMentionAmbiguous": "Correct the ambiguous bot mention before sending.",
       "groupMentionUnavailable": "Correct the unavailable or ambiguous bot mention before sending.",
       "groupMessageIdReused": "Message identity was already used.",

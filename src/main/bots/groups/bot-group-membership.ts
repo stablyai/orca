@@ -7,9 +7,12 @@ import {
   type BotGroup,
   type BotGroupCreate,
   type BotGroupMember,
+  type BotGroupNewThread,
   type BotGroupUpdate
 } from '../../../shared/bots/groups/bot-group'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
+import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 import { botChatReads } from '../chats/bot-chat-reads'
 import type { BotGroupTurnStretch } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { groupTakesOver } from './bot-group-follow-up-delivery'
@@ -96,13 +99,16 @@ export async function updateBotGroup(
     const joiningBots = bots.filter(
       (bot) => !previous.members.some((member) => member.botId === bot.id)
     )
-    // A bot that joins gets a session in every room, as each room's members do.
+    // Keep the roster index aligned without giving new or returning bots access to past main chats.
     const joining: BotGroupMember[][] = []
     const permissions = newBotGroupSeatPermissions(groups.runtime)
     try {
       if (joiningBots.length > 0) {
-        for (const _room of botGroupRoomMembers(previous)) {
-          joining.push(await startMembers(groups, joiningBots, permissions))
+        joining.push(await startMembers(groups, joiningBots, permissions))
+        for (const thread of previous.threads ?? []) {
+          joining.push(
+            thread.archivedMain ? [] : await startMembers(groups, joiningBots, permissions)
+          )
         }
       }
       const roster = (room: readonly BotGroupMember[], fresh: readonly BotGroupMember[]) =>
@@ -164,13 +170,77 @@ export async function removeBotFromGroups(groups: BotGroupRuntime, botId: string
   }
 }
 
-/** Another room in the group: every current member on a fresh session, as a new chat starts. */
+// Automation targets are stored outside the room transaction and follow a seat's session ID.
+function requireUnboundMain(groups: BotGroupRuntime, group: BotGroup): void {
+  const seats = new Set(group.members.map((member) => member.sessionId))
+  const bound = groups.runtime.parts.commands.automations
+    .list()
+    .find(({ bot }) => bot?.runsIn === 'chat' && bot.chat && seats.has(bot.chat.sessionId))
+  if (bound) {
+    throw new BotFailureError('groupMainHasAutomation', { name: bound.name })
+  }
+}
+
+/** The old seats keep their sessions and work links. Do not move a running room or an
+ *  outstanding send: delivery may already have captured the main room as its destination. */
+async function requireIdleMain(groups: BotGroupRuntime, group: BotGroup) {
+  const inMain = (post: { groupId: string; threadId?: string } | null) =>
+    post?.groupId === group.id && !post.threadId
+  if (
+    groups.store.pending().some(({ message }) => inMain(message)) ||
+    [...groups.deliveries].some((id) => inMain(groups.store.operationMessage(id)))
+  ) {
+    throw new BotFailureError('groupMainBusy')
+  }
+  const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
+  for (const { sessionId } of group.members) {
+    const reads = journalSqlReads(host.deps.journalDatabase.readers, sessionId)
+    const work = await host.currentWork(sessionId)
+    // A send that left the group outbox can still be waiting in the member's own queue.
+    const queue = await reads.queue({ kind: 'list', facts: { reopenFloor: null } })
+    if (
+      work?.working() ||
+      work?.hasActionablePrompt() ||
+      queue.kind !== 'list' ||
+      queue.cards.length ||
+      (await reads.pendingSubmissions()).length
+    ) {
+      throw new BotFailureError('groupMainBusy')
+    }
+  }
+  for (const { sessionId } of group.members) {
+    const status = host.readStatusSummary(sessionId)
+    const work = host.publishedWork(sessionId)
+    if (
+      work?.working ||
+      work?.actionablePrompts.length ||
+      host.hasChildWorkOpen(sessionId) ||
+      status?.awaitsAnswer ||
+      status?.usageLimitContinue
+    ) {
+      throw new BotFailureError('groupMainBusy')
+    }
+  }
+}
+
+/** Start fresh in a new thread, or put the existing main room there and start fresh in main. */
 export function createBotGroupThread(
   groups: BotGroupRuntime,
-  groupId: string
+  groupId: string,
+  archiveMain?: z.infer<typeof BotGroupNewThread>['archiveMain']
 ): Promise<{ group: BotGroup; threadId: string }> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const previous = groups.store.get(groupId)
+    if (archiveMain) {
+      if (previous.revision !== archiveMain.revision) {
+        throw new BotFailureError('groupChanged')
+      }
+      if (previous.remoteMembers?.length) {
+        throw new BotFailureError('groupLocalOnly')
+      }
+      requireUnboundMain(groups, previous)
+      await requireIdleMain(groups, previous)
+    }
     if (previous.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeThread')
     }
@@ -180,12 +250,40 @@ export function createBotGroupThread(
     )
     const permissions = newBotGroupSeatPermissions(groups.runtime)
     const members = await startMembers(groups, bots, permissions)
-    const threadId = `bot-group-thread-${randomUUID()}`
-    const group: BotGroup = {
-      ...previous,
-      threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
-    }
+    // The previous main keeps its own storage key as its tab ID on every later rotation.
+    const threadId =
+      archiveMain && previous.mainRooms
+        ? previous.mainRooms.current
+        : `bot-group-thread-${randomUUID()}`
+    const thread = { id: threadId, createdAt: Date.now(), members }
+    const { formerSessionIds, ...main } = previous
+    const threads = previous.threads ?? []
+    const group: BotGroup = archiveMain
+      ? {
+          ...main,
+          revision: previous.revision + 1,
+          mainRooms: {
+            initial: previous.mainRooms?.initial ?? threadId,
+            current: `bot-group-thread-${randomUUID()}`
+          },
+          members,
+          threads: [
+            ...threads,
+            {
+              ...thread,
+              archivedMain: true,
+              title: archiveMain.title,
+              members: previous.members,
+              ...(formerSessionIds && { formerSessionIds })
+            }
+          ]
+        }
+      : { ...previous, threads: [...threads, thread] }
     try {
+      if (archiveMain) {
+        await requireIdleMain(groups, previous)
+        requireUnboundMain(groups, previous)
+      }
       groups.store.put(group)
     } catch (error) {
       await closeSessions(groups, members)

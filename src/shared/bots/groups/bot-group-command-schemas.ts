@@ -83,7 +83,11 @@ export const BotGroupStop = lazyZodSchema(() =>
 )
 
 export const BotGroupNewThread = lazyZodSchema(() =>
-  GroupId.extend({ openTab: z.boolean().optional() })
+  GroupId.extend({
+    openTab: z.boolean().optional(),
+    /** Make the current main room the new thread, with fresh seats in its place. */
+    archiveMain: z.object({ revision: Revision.shape.revision, title: ThreadName }).optional()
+  })
 )
 
 /** A thread named by hand. */

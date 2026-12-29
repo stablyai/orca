@@ -2,7 +2,15 @@
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import {
+  ChevronDown,
+  MessageSquare,
+  MessageSquarePlus,
+  MoreHorizontal,
+  Settings,
+  Trash2,
+  Users
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +28,7 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import {
   BotGroupRoomUnavailableError,
   openBotGroup,
+  startBotGroupMain,
   selectActiveBotGroupRoomId
 } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
@@ -53,6 +62,7 @@ const LazyBotGroupMembersDialog = lazy(() =>
 import { BotPanelHostLine } from '../panel/BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
 import { BotItemsFilterChip } from '../items/list/BotItemsFilter'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useBotGroupDelete } from './use-bot-group-delete'
 
 /** The header's picture slot, a bot header's `size-9`. */
@@ -143,6 +153,36 @@ const createUncountedTurnsSelector = () =>
       )
   )
 
+function useNewMainChat(group: BotGroup) {
+  const t = useTranslate()
+  const confirm = useConfirmationDialog()
+  return async () => {
+    if (
+      !(await confirm({
+        title: t('bots.groups.newMainTitle', 'Start a new main chat in {{name}}?', {
+          name: group.name
+        }),
+        description: t(
+          'bots.groups.newMainDescription',
+          'The current chat will move to the Chats menu. Members start with empty conversations and keep their saved memories. Other threads and reply settings stay the same.'
+        ),
+        confirmLabel: t('bots.groups.newMainConfirm', 'Start new main chat'),
+        confirmVariant: 'default'
+      }))
+    ) {
+      return
+    }
+    const title = t('bots.groups.previousMain', 'Previous main chat · {{number}}', {
+      number: (group.threads?.length ?? 0) + 1
+    })
+    try {
+      await startBotGroupMain(group, title)
+    } catch (error) {
+      toast.error(botErrorMessage(error))
+    }
+  }
+}
+
 export function BotGroupPanelHeader({
   group,
   members,
@@ -181,6 +221,7 @@ export function BotGroupPanelHeader({
   const working = membersWorking + uncounted.working
   const [managing, setManaging] = useState(false)
   const deleteGroup = useBotGroupDelete()
+  const newMain = useNewMainChat(group)
   const names = members.slice(0, NAMED).map((bot) => bot.name)
   const membersLabel =
     members.length > NAMED
@@ -345,6 +386,15 @@ export function BotGroupPanelHeader({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
+            {group.hostId === 'local' && !group.remoteMembers?.length ? (
+              <DropdownMenuItem
+                disabled={offline || !group.members.length}
+                onSelect={() => void newMain()}
+              >
+                <MessageSquarePlus />
+                {t('bots.groups.newMainMenu', 'New main chat…')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={() => setManaging(true)}>
               <Users />
               {t('bots.groups.manageMembersMenu', 'Manage members…')}

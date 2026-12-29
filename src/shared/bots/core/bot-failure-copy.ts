@@ -83,6 +83,10 @@ export const BOT_FAILURE_COPY = {
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
   groupReplierGone: 'Choose a current member in Room replies.',
+  groupMainBusy:
+    'Wait for the main chat to finish its work and send pending messages before starting a new one.',
+  groupMainHasAutomation:
+    'The automation "{{name}}" targets this main chat. Change its destination before starting a new main chat.',
   groupEmptyBeforeThread: 'Every bot has left this group. Add a bot before starting a thread.',
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:

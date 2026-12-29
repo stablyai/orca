@@ -87,6 +87,19 @@ export function botGroupRoom(group: BotGroup, threadId: string | undefined): Bot
   if (!thread) {
     throw new Error('This thread is no longer in the group.')
   }
+  if (thread.archivedMain) {
+    const { replyMode } = group
+    return {
+      ...group,
+      members: thread.members,
+      remoteMembers: undefined,
+      replyMode:
+        replyMode.kind === 'bot' &&
+        !thread.members.some((member) => member.botId === replyMode.botId)
+          ? { kind: 'mentions' }
+          : replyMode
+    }
+  }
   return { ...group, members: thread.members }
 }
 
