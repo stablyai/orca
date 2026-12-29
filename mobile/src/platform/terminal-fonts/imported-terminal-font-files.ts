@@ -3,6 +3,7 @@ import { Directory, File, Paths } from 'expo-file-system'
 import { encodeBase64 } from '../../mobile-web-shell/bridge/screencast/bridge-screencast-encoder'
 import { saveImportedTerminalFontChoice } from '../../storage/preferences'
 import {
+  hasFontFileSignature,
   IMPORTED_TERMINAL_FONT_FILE_NAME_PATTERN,
   importedTerminalFontExtension,
   importedTerminalFontFromBase64,
@@ -66,6 +67,15 @@ export async function readImportedTerminalFontChunk(
   }
 }
 
+async function stagedFileIsFont(file: File): Promise<boolean> {
+  const handle = file.open()
+  try {
+    return hasFontFileSignature(await handle.readBytes(Math.min(4, handle.size ?? 0)))
+  } finally {
+    handle.close()
+  }
+}
+
 export async function importTerminalFontFile(): Promise<TerminalFontImportResult> {
   const picked = await DocumentPicker.getDocumentAsync({
     type: '*/*',
@@ -79,7 +89,7 @@ export async function importTerminalFontFile(): Promise<TerminalFontImportResult
   const staged = new File(asset.uri)
   try {
     const extension = importedTerminalFontExtension(asset.name)
-    if (!extension) {
+    if (!extension || !(await stagedFileIsFont(staged))) {
       return { status: 'unsupported' }
     }
     if ((asset.size ?? staged.size) > MAX_IMPORTED_TERMINAL_FONT_BYTES) {

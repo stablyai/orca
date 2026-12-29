@@ -13,16 +13,40 @@ function sharedFaces(): Map<string, SharedFace> {
   return (sharedFacesById ??= new Map())
 }
 
+// Why: rows take their height from the first family that covers a space, so an icon-only
+// file leading the stack would restyle every line of the picked font.
+const BEYOND_LATIN_RANGE = 'U+80-10FFFF'
+
+function drawsLatin(family: string): boolean {
+  const context = document.createElement('canvas').getContext('2d')
+  if (!context) {
+    return true
+  }
+  const width = (fallback: string) => {
+    context.font = `40px "${family}", ${fallback}`
+    return context.measureText('W').width
+  }
+  return width('monospace') === width('serif')
+}
+
+async function loadFace(family: string, source: string): Promise<FontFace> {
+  const face = await new FontFace(family, source).load()
+  document.fonts.add(face)
+  if (drawsLatin(family)) {
+    return face
+  }
+  // A second face, not `face.unicodeRange =`: Chrome 124 keeps a loaded face's first range.
+  const ranged = await new FontFace(family, source, { unicodeRange: BEYOND_LATIN_RANGE }).load()
+  document.fonts.delete(face)
+  document.fonts.add(ranged)
+  return ranged
+}
+
 function acquireFace(id: string, source: string): SharedFace {
   let shared = sharedFaces().get(id)
   if (!shared) {
     const family = `Orca Imported Font ${++nextImportedFamilyId}`
-    const face = new FontFace(family, `url(${source})`)
-    const loaded = face.load().then((ready) => {
-      document.fonts.add(ready)
-      return ready
-    })
-    shared = { family, loaded, refs: 0 }
+    shared = { family, loaded: loadFace(family, `url(${source})`), refs: 0 }
     sharedFaces().set(id, shared)
   }
   shared.refs++

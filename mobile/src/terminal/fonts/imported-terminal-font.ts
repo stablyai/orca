@@ -29,6 +29,13 @@ export function importedTerminalFontExtension(name: string): string | null {
     : null
 }
 
+const FONT_FILE_SIGNATURES = ['\x00\x01\x00\x00', 'true', 'OTTO', 'wOFF', 'wOF2']
+
+/** Whether a file opens like a font; the extension alone lets any renamed file through. */
+export function hasFontFileSignature(head: Uint8Array): boolean {
+  return FONT_FILE_SIGNATURES.includes(String.fromCharCode(...head.slice(0, 4)))
+}
+
 export function parseImportedTerminalFontChoice(
   raw: string | null
 ): ImportedTerminalFontChoice | null {
