@@ -21,7 +21,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { AgentPickerModelGroups } from '../../../../agent/AgentPickerModelGroups'
+import { AgentPickerModelGroups } from '@/components/agent/AgentPickerModelGroups'
 import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
