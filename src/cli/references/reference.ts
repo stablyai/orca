@@ -19,6 +19,8 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { resolveCallerDistroPathSelector } from '../workspace-selection/wsl-caller-path-selector'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { printResult } from '../output/command-result-output'
 import {
   assertReferenceWritesSupported,
@@ -51,6 +53,13 @@ async function callReference<Method extends 'reference.list' | 'reference.find'>
     if (error.code === 'selector_ambiguous' && params.worktree === 'current') {
       const worktree = await resolveCurrentWorktreeSelector(cwd, client)
       return await client.call<RpcResultByMethod[Method]>(method, { ...params, worktree })
+    }
+    // A drive-letter cwd does not tell the runtime which distro owns a Linux path.
+    if (error.code === 'selector_not_found' && params.worktree && getWslCallerDistro(cwd)) {
+      const worktree = await resolveCallerDistroPathSelector(params.worktree, cwd, client)
+      if (worktree !== params.worktree) {
+        return await client.call<RpcResultByMethod[Method]>(method, { ...params, worktree })
+      }
     }
     throw error
   }

@@ -3,12 +3,15 @@ import type { RuntimeClient } from '../runtime/client'
 import { BROWSER_TAB_HANDLERS } from '../browser/browser-tab'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 
-function clientWith(paths: { worktrees: string[]; folders?: string[] }): RuntimeClient {
+function clientWith(paths: {
+  worktrees: { path: string; taskFolderRoot?: string }[]
+  folders?: string[]
+}): RuntimeClient {
   const call = vi.fn(async (method: string) => {
     if (method === 'worktree.list') {
       return {
         result: {
-          worktrees: paths.worktrees.map((path) => ({ path })),
+          worktrees: paths.worktrees,
           totalCount: paths.worktrees.length,
           truncated: false
         }
@@ -35,7 +38,7 @@ describe('resolveCallerDistroPathSelector from a WSL shell on a drive path', () 
     Object.defineProperty(process, 'platform', { value: 'win32' })
     vi.stubEnv('ORCA_CLI_WSL_DISTRO', 'Ubuntu')
     const client = clientWith({
-      worktrees: ['\\\\wsl.localhost\\Ubuntu\\home\\u\\proj'],
+      worktrees: [{ path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\proj' }],
       folders: ['\\\\wsl.localhost\\Ubuntu\\home\\u\\folder']
     })
 
@@ -45,6 +48,33 @@ describe('resolveCallerDistroPathSelector from a WSL shell on a drive path', () 
     await expect(
       resolveCallerDistroPathSelector('path:/home/u/folder', 'C:\\Users\\u', client)
     ).resolves.toBe('path:\\\\wsl.localhost\\Ubuntu\\home\\u\\folder')
+  })
+
+  it('resolves a Task Folder root in the caller distro and refuses conflicting stored paths', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    vi.stubEnv('ORCA_CLI_WSL_DISTRO', 'Ubuntu')
+    const cwd = 'C:\\Users\\u'
+    const root = '\\\\wsl.localhost\\Ubuntu\\tasks\\fix-login'
+    const worktrees = [
+      { path: `${root}\\web`, taskFolderRoot: root },
+      { path: '\\\\wsl.localhost\\Debian\\tasks\\fix-login' }
+    ]
+    const client = clientWith({ worktrees })
+    await expect(
+      resolveCallerDistroPathSelector('path:/tasks/fix-login', cwd, client)
+    ).resolves.toBe(`path:${root}`)
+    await expect(resolveCallerDistroPathSelector('/tasks/fix-login', cwd, client)).resolves.toBe(
+      `path:${root}`
+    )
+    await expect(
+      resolveCallerDistroPathSelector('path:/tasks/fix-login/web', cwd, client)
+    ).resolves.toBe(`path:${root}\\web`)
+    const conflict = clientWith({ worktrees, folders: ['\\\\wsl$\\Ubuntu\\tasks\\fix-login'] })
+    await expect(
+      resolveCallerDistroPathSelector('path:/tasks/fix-login', cwd, conflict)
+    ).rejects.toMatchObject({
+      code: 'selector_ambiguous'
+    })
   })
 })
 
