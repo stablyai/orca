@@ -24474,6 +24474,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Aún no hay salida.",
+        "copyFailed": "No se pudo copiar",
+        "loadingCommand": "Cargando comando",
+        "output": "Salida",
+        "preview": "Vista previa",
         "notNow": "Ahora no",
         "retry": "Reintentar",
         "dismiss": "Descartar",
@@ -24558,6 +24562,7 @@
         "elsewhereSpoken_many": "{{count}} trabajadores en ejecución en otros chats",
         "otherChats": "Otros chats",
         "untitledChat": "Chat sin título",
+        "commandUnavailable": "Comando no disponible",
         "copyCommand": "Copiar comando",
         "subagentResultUnavailable": "Resultado del subagente no disponible",
         "subagentsRegion": "Subagentes",
@@ -25409,6 +25414,7 @@
         }
       },
       "voice": {
+        "setupFailed": "No se pudo configurar el dictado.",
         "dictationLanguage": {
           "unsupported": "{{model}} no admite {{language}}, así que detecta el idioma por sí mismo.",
           "auto": "Detectar automáticamente",
@@ -25472,6 +25478,7 @@
             "parakeetV3": "Rápido. {{languages}} idiomas europeos.",
             "parakeetV2": "Rápido. Solo inglés, y el más preciso en él.",
             "parakeetUnifiedEn": "Solo inglés. Las palabras aparecen mientras hablas.",
+            "qwen3Asr": "Detecta automáticamente {{languages}} idiomas, incluidos cantonés e hindi.",
             "whisperTiny": "La descarga más pequeña. Bueno para probar el dictado.",
             "whisperTurbo": "La mayoría de idiomas, unos 100. Lento sin GPU.",
             "senseVoice": "Rápido. Para chino, japonés y coreano.",
@@ -25614,7 +25621,8 @@
         "localOnlyNotice": "Los ajustes de compatibilidad solo se aplican a este equipo. {{host}} conserva sus propios ajustes."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Variables de entorno disponibles"
+        "availableEnvVars": "Variables de entorno disponibles",
+        "saveFailed": "Es posible que la configuración de hooks de {{name}} no se haya guardado. Revísala e inténtalo de nuevo."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Aprobar",
@@ -30101,6 +30109,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Esperando a que termine la actualización de la CLI del agente local"
+    },
     "releaseNotReady": {
       "title": "Aún sin actualización"
     },
@@ -34741,6 +34752,7 @@
       "hostNeedsUpdate": "Tu Orca necesita una actualización antes de que {{bot}} pueda hacer esto.",
       "errors": {
         "notFound": "Este webhook se eliminó.",
+        "goneOrNotShared": "Este webhook se eliminó o no se compartió contigo.",
         "unavailable": "Los webhooks no están disponibles ahora mismo.",
         "signedOut": "En pausa mientras la sesión de Orca está cerrada."
       },
@@ -36735,6 +36747,11 @@
       "installTooltip": "Descarga única · {{size}} MB",
       "downloading": "Configurando el dictado",
       "downloadingTooltip": "{{done}} de {{size}} MB",
+      "english": "Inglés",
+      "european": "25 idiomas europeos",
+      "cjk": "CJK + inglés",
+      "allLanguages": "Todos los ~100 idiomas",
+      "advanced": "Configuración → Voz · Nube y avanzado",
       "ready": "El dictado está listo. Pulsa <kbd></kbd>",
       "readyNoShortcut": "El dictado está listo.",
       "failed": "La descarga se detuvo. Revisa tu conexión.",
@@ -37987,6 +38004,44 @@
     "showClosedIssues": "Mostrar issues cerrados",
     "showClosedPullRequests": "Mostrar fusionados y cerrados",
     "noTypedSources": "Aún no hay issues ni pull requests",
+    "hostUpdate": {
+      "updateAndSend": "Actualizar y enviar",
+      "updateAndStart": "Actualizar e iniciar",
+      "retry": "Reintentar actualización",
+      "gettingReady": "Preparando",
+      "restarting": "Reiniciando",
+      "updating": "Actualizando",
+      "updatingProgress": "Actualizando {{percent}} %",
+      "stepDownload": "En {{host}}, abre {{url}}",
+      "stepInstall": "Instala Orca sobre la versión anterior",
+      "stepOpen": "Vuelve a abrir Orca",
+      "hostRestarting": "Reiniciando Orca en {{host}}",
+      "hostUpdating": "Actualizando Orca en {{host}}",
+      "checking": "Comprobando actualizaciones para {{host}}…",
+      "checkFailed": "No se pudieron comprobar las actualizaciones para {{host}}",
+      "failed": "No se pudo actualizar Orca en {{host}}",
+      "chat": "Se abre en una terminal en {{host}}",
+      "tooOld": "Orca en {{host}} es demasiado antiguo",
+      "dontSend": "No enviar",
+      "sendsAfter": "Quédate aquí para enviar cuando {{host}} vuelva a estar disponible",
+      "review": "Actualizar…",
+      "firstDisconnects_one": "Puede desconectar {{count}} terminal en {{host}}",
+      "firstDisconnects_other": "Puede desconectar {{count}} terminales en {{host}}",
+      "first": "Actualiza primero Orca en {{host}}",
+      "updateForChat": "Actualizar para chatear",
+      "update": "Actualizar",
+      "byHand": "Actualizar manualmente",
+      "details": "Detalles",
+      "showSteps": "Mostrar pasos",
+      "title": "Actualizar Orca en {{host}}",
+      "disconnects_one": "Orca se reinicia allí, lo que puede desconectar {{count}} terminal abierta durante un momento.",
+      "disconnects_other": "Orca se reinicia allí, lo que puede desconectar {{count}} terminales abiertos durante un momento.",
+      "updateAnyway": "Actualizar de todos modos",
+      "copyFailed": "No se pudieron copiar los pasos.",
+      "copied": "Copiado",
+      "copySteps": "Copiar pasos",
+      "notSent": "Orca en {{host}} está actualizado, pero tu tarea no se envió. Revisa las opciones de abajo y luego envíala."
+    },
     "alwaysStartNew": "¿Empezar siempre en un nuevo espacio de trabajo?",
     "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?"
   }
