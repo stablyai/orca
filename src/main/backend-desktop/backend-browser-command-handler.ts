@@ -1,3 +1,4 @@
+import { runHostedBridgeCommand } from './backend-bridge-commands'
 import {
   browserHostUnavailable,
   type BrowserServiceRequest,
@@ -178,9 +179,11 @@ export async function handleBrowserCommand(
             : Reflect.apply(commands[command], commands, args)
         )
       )
-    const value: unknown = await (control && snapshot
-      ? desktopBrowserCall.run({ control, snapshot }, run)
-      : run())
+    const execute = () =>
+      control && snapshot ? desktopBrowserCall.run({ control, snapshot }, run) : run()
+    const value: unknown = await (request.bridgeCommandId === undefined
+      ? execute()
+      : runHostedBridgeCommand(request.bridgeCommandId, execute))
     return { ok: true, value }
   } catch (error) {
     if (error instanceof Error && 'code' in error && typeof error.code === 'string') {

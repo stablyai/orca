@@ -27,30 +27,39 @@ export type DesktopBrowserBridgeHostControlDeps = {
   } | null
   /** Clears the agent marking from tabs this host was driving. */
   endHostActivity(targetId: string): void
+  notice?: { seen(id: string): boolean; remember(id: string): void }
+  disallow?(targetId: string): Promise<boolean>
 }
 
 /** Fire-and-forget: the host's command never waits on the notice or on anyone answering it. */
 export function noticeDesktopBrowserBridgeHostControl(
-  host: { targetId: string; hostLabel: string },
+  host: { targetId: string; hostLabel: string; canDisallow?: boolean },
   getMainWindow: () => BrowserWindow | null,
-  deps: Pick<DesktopBrowserBridgeHostControlDeps, 'settings' | 'targets'>
+  deps: Pick<DesktopBrowserBridgeHostControlDeps, 'settings' | 'targets' | 'notice'>
 ): void {
   const noticed = deps.settings?.getSettings().desktopBrowserBridgeNoticedTargetIds ?? []
-  if (!deps.settings || noticed.includes(host.targetId)) {
+  if (
+    deps.notice
+      ? deps.notice.seen(host.targetId)
+      : !deps.settings || noticed.includes(host.targetId)
+  ) {
     return
   }
   const contents = getMainWindow()?.webContents
   if (!contents || contents.isDestroyed()) {
     return
   }
-  deps.settings.updateSettings({
+  deps.notice?.remember(host.targetId)
+  deps.settings?.updateSettings({
     desktopBrowserBridgeNoticedTargetIds: [...noticed, host.targetId].slice(-MAX_NOTICED_HOSTS)
   })
   const target = deps.targets?.getTarget(host.targetId)
   const notice: DesktopBrowserBridgeHostNotice = {
     targetId: host.targetId,
     hostLabel: host.hostLabel,
-    canDisallow: target !== undefined && !isRuntimeOwnedSshTarget(target)
+    canDisallow: deps.targets
+      ? target !== undefined && !isRuntimeOwnedSshTarget(target)
+      : host.canDisallow === true
   }
   contents.send(DESKTOP_BROWSER_BRIDGE_HOST_NOTICE_CHANNEL, notice)
 }
@@ -88,9 +97,15 @@ export function registerDesktopBrowserBridgeHostControlIpc(
       stopDesktopBrowserBridgeHost(targetId, deps())
     }
   })
-  ipcMain.handle(DESKTOP_BROWSER_BRIDGE_HOST_DISALLOW_CHANNEL, (_event, targetId: unknown) =>
-    typeof targetId === 'string' && targetId
-      ? disallowDesktopBrowserBridgeHost(targetId, deps())
-      : false
-  )
+  ipcMain.handle(DESKTOP_BROWSER_BRIDGE_HOST_DISALLOW_CHANNEL, (_event, targetId: unknown) => {
+    if (typeof targetId !== 'string' || !targetId) {
+      return false
+    }
+    const control = deps()
+    if (!control.disallow) {
+      return disallowDesktopBrowserBridgeHost(targetId, control)
+    }
+    stopDesktopBrowserBridgeHost(targetId, control)
+    return control.disallow(targetId)
+  })
 }

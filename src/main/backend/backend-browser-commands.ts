@@ -1,3 +1,4 @@
+import { remoteCliBrowserCommandId } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
@@ -32,6 +33,7 @@ import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/brow
 import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
 
 export type BrowserCommandRequest = {
+  bridgeCommandId?: string
   viewer?: { id: string; pairedDeviceId?: string; isBotShare?: boolean }
   snapshot?: BrowserHostSnapshot
   command: BrowserCommandName
@@ -167,6 +169,7 @@ export function backendBrowserCommands(
   livePages?: ReadonlyMap<string, unknown>
 ): RuntimeBrowserCommands {
   async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
+    const bridgeCommandId = remoteCliBrowserCommandId()
     const kind = browserCommandArguments[command]
     let signal: AbortSignal | undefined
     switch (kind) {
@@ -209,6 +212,7 @@ export function backendBrowserCommands(
           ...data
         } = params
         const request: BrowserCommandRequest = {
+          bridgeCommandId,
           command,
           args: [data],
           caller: currentRpcCallRecord()
@@ -226,7 +230,12 @@ export function backendBrowserCommands(
       kind === 'admit' || command === 'browserStop' || command === 'browserGrabCancel'
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
-    const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    const request: BrowserCommandRequest = {
+      bridgeCommandId,
+      command,
+      args,
+      caller: currentRpcCallRecord()
+    }
     if (host) {
       request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages)
     }

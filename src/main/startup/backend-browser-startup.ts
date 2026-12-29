@@ -1,3 +1,6 @@
+import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { disposeDesktopBrowserBridgeControl } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
@@ -57,6 +60,35 @@ export function startBackendBrowserStartup(
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
+  let manager: DesktopBrowserBridgeManager | undefined
+  let starting = false
+  let hasSettings = false
+  async function syncBridge() {
+    if (disposed || !hasSettings || starting) {
+      return
+    }
+    if (manager) {
+      manager.reconcile()
+      return
+    }
+    starting = true
+    try {
+      await whenBackendTeamCapabilitiesReady()
+      if (disposed || !areBackendTeamCapabilitiesKnown()) {
+        return
+      }
+      const { prepareBackendBrowserBridge } = await import('./backend-browser-bridge')
+      const install = await prepareBackendBrowserBridge(nativeSettings)
+      if (!disposed && areBackendTeamCapabilitiesKnown()) {
+        manager = install()
+      }
+    } catch {
+      console.warn('[desktop-browser-bridge] Failed to start browser bridge')
+    } finally {
+      starting = false
+    }
+  }
+  const offRules = onTeamCapabilitiesInvalidated(() => void syncBridge())
   let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
@@ -176,6 +208,10 @@ export function startBackendBrowserStartup(
 
     onSettingsSnapshot(next) {
       if (!disposed) {
+        if (!hasSettings) {
+          hasSettings = true
+          void syncBridge()
+        }
         const candidate = next ?? nativeSettings.getSettings()
         syncExtensions(candidate.browserExtensionsEnabled !== false)
         confirmedAgentBrowserUseEnabled =
@@ -202,6 +238,10 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
+      offRules()
+      if (manager) {
+        disposeDesktopBrowserBridgeControl()
+      }
       disposeSsh?.()
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
