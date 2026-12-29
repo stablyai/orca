@@ -73,6 +73,8 @@ it.each([
   ['Is a reply needed? No.NO_REPLY', 'Is a reply needed? No.'],
   ['Done!NO_REPLY', 'Done!'],
   ['完成。NO_REPLY', '完成。'],
+  ['请注意。NO_REPLY是静默标记', '请注意。NO_REPLY是静默标记'],
+  ['説明！ NO_REPLYは制御用', '説明！ NO_REPLYは制御用'],
   ['確認！ **NO_REPLY**', '確認！'],
   ['確認？NO_REPLY', '確認？'],
   ['查看 `完成。NO_REPLY`。NO_REPLY', '查看 `完成。NO_REPLY`。'],
@@ -286,6 +288,8 @@ it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming',
     inActingTurn: false
   }
   expect(quietBotAnswer('完成。NO_RE', streamingRow).words).toBe('完成。')
+  const explanation = '请注意。NO_REPLY是静默标记'
+  expect(quietBotAnswer(explanation, streamingRow).words).toBe(explanation)
   expect(quietBotAnswer('```ts\nNO_REPLY', streamingRow)).toEqual({
     words: '```ts\nNO_REPLY',
     quiet: false,

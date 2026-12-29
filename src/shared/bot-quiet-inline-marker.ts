@@ -320,7 +320,7 @@ export function trailingInlineMarkerCut(
     message: string
     marker: string
     streamingLine: boolean
-    matchesMarker: (text: string) => boolean
+    matchesMarker: (text: string, punctuation: string) => boolean
     isCodeLine?: () => boolean
   }
 ): number {
@@ -350,7 +350,7 @@ export function trailingInlineMarkerCut(
       const lead = MARKER_DRESSING.exec(spacedToken)![0].length
       if (
         spacedToken[lead] === marker[0] &&
-        matchesMarker(spacedToken) &&
+        matchesMarker(spacedToken, line[wsStart]!) &&
         !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
         !insideInlineCode(line, wsStart, streamingLine, options.message) &&
         !isCodeLine?.()
@@ -375,7 +375,7 @@ export function trailingInlineMarkerCut(
       continue
     }
     const token = line.slice(punctIndex + 1)
-    return matchesMarker(token) &&
+    return matchesMarker(token, line[punctIndex]!) &&
       isBalancedInlineMarker(token, marker, streamingLine) &&
       hasGluedSentencePrefix(line, tokenStart, punctIndex, marker) &&
       !insideInlineCode(line, punctIndex, streamingLine, options.message) &&
