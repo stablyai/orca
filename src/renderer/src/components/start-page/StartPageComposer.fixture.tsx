@@ -202,6 +202,14 @@ export const projectsOpen = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
 })
+async function openAgentPicker(): Promise<void> {
+  document
+    .querySelector('[data-agent-launch-picker-trigger]')
+    ?.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+    )
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
 export const pickerOpen = defineFixture({
   ...FRAME,
   render: () => (
@@ -209,14 +217,7 @@ export const pickerOpen = defineFixture({
       <StartPage initialTask={TASK} />
     </div>
   ),
-  interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger]')
-      ?.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
-      )
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
+  interact: openAgentPicker
 })
 export const pickerOpenNoBots = defineFixture({
   ...FRAME,
@@ -228,14 +229,7 @@ export const pickerOpenNoBots = defineFixture({
       />
     </div>
   ),
-  interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger]')
-      ?.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
-      )
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
+  interact: openAgentPicker
 })
 export const onMain = defineFixture({
   ...FRAME,

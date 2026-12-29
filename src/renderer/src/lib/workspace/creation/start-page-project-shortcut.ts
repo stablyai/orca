@@ -32,11 +32,11 @@ export function requestStartPageProjectShortcut(
   if (typeof action === 'number') {
     return false
   }
+  const previous = pending.get(page)
   const { resumed } = currentStartPage(page).draft.resume
-  if (action === 'search' && isPlainRecord(resumed) && resumed.contact) {
+  if (action === 'search' && !previous && isPlainRecord(resumed) && resumed.contact) {
     return false
   }
-  const previous = pending.get(page)
   pending.set(
     page,
     action === 'search' && previous && previous !== 'search' ? 'chat-then-search' : action
@@ -44,14 +44,25 @@ export function requestStartPageProjectShortcut(
   return true
 }
 
-export function registerStartPageProjectPicker(scope: string, handle: Handler): () => void {
+export function registerStartPageProjectPicker(
+  scope: string,
+  handle: Handler,
+  surface: 'contact' | 'project' = 'project'
+): () => void {
   pickers.set(scope, handle)
   const page = shownStartPage(useAppStore.getState().startPages)
   if (page && startPageDraftScope(page) === scope) {
     const action = pending.get(page)
-    if (action) {
+    if (action && !(surface === 'contact' && action === 'search')) {
       pending.delete(page)
-      handle(action)
+      // Clearing a contact mounts the project picker, which can then open search.
+      if (surface === 'contact' && action === 'chat-then-search') {
+        if (handle('chat')) {
+          pending.set(page, 'search')
+        }
+      } else {
+        handle(action)
+      }
     }
   }
   return () => {

@@ -111,7 +111,10 @@ export function useStartPageContactPicker({
     return true
   })
   useLayoutEffect(
-    () => (hasContact ? registerStartPageProjectPicker(draftScopeKey, switchToChat) : undefined),
+    () =>
+      hasContact
+        ? registerStartPageProjectPicker(draftScopeKey, switchToChat, 'contact')
+        : undefined,
     [hasContact, draftScopeKey, switchToChat]
   )
   return { choices, picture }
