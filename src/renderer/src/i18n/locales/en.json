@@ -3601,6 +3601,16 @@
           "projects": "projects",
           "archive": "archive"
         }
+      },
+      "newAgentLoader": {
+        "title": "New agent loader",
+        "description": "Show moving dots instead of a spinning ring while an agent works.",
+        "kw": {
+          "loader": "loader",
+          "spinner": "spinner",
+          "animation": "animation",
+          "working": "working"
+        }
       }
     },
     "recoverServer": {
