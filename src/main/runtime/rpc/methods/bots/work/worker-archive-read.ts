@@ -150,7 +150,7 @@ export async function readBotWorkerArchive(
   if (options.isPeerCaller) {
     return unavailable(params.dispatchId, 'forbidden')
   }
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const host = options.host ?? runtimeBotPlacedDispatchHost(runtime)
   const placedResult = await resolveBotPlacedDispatch(host, params.botId, params.dispatchId)
   if (placedResult.kind === 'bot_not_found') {

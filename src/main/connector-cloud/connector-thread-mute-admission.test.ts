@@ -296,9 +296,8 @@ function leaver(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
   const context = {
     runtime: {
-      bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      requireStore: () => store,
+      parts: { bots: { records: { enabled: () => true } }, host: { requireStore: () => store } },
       // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
       getExternalConversationSeam: () => ({

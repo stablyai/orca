@@ -134,6 +134,7 @@ export async function startFederatedWorker(
     taskParentId: params.parent,
     taskRunId: runId,
     retryOf: params.retryOf,
+    handoffMessageId: args.handoffMessageId,
     startOptions: {
       on: server.environmentId,
       serverName: server.name,
@@ -148,7 +149,7 @@ export async function startFederatedWorker(
       setup: setupDecision,
       setupSource: createsWorktree ? creationSetupSource : 'existing_worktree'
     },
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     federation: {
       environmentId: server.environmentId,

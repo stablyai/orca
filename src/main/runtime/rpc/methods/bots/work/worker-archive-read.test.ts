@@ -218,7 +218,7 @@ afterEach(() => {
 describe('bots.workerArchiveRead (#88729)', () => {
   it('enforces bot-scoped, owner-only access and refuses cross-bot, peer, and deleted-chat reads', async () => {
     const f = setup()
-    vi.spyOn(f.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     const botA = makeBot('bot-a', 'folder-a')
     const botB = makeBot('bot-b', 'folder-b')
     const host = makeHost({
@@ -317,7 +317,7 @@ describe('bots.workerArchiveRead (#88729)', () => {
 
   it('distinguishes separate attempts sharing the exact same worktree path and reports completeness accurately', async () => {
     const f = setup()
-    vi.spyOn(f.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     const bot = makeBot('bot-a', 'folder-a')
     const host = makeHost({
       fixture: f,
@@ -441,7 +441,7 @@ describe('bots.workerArchiveRead (#88729)', () => {
 
   it('serves terminal-only archives with pagination and reports missing/never-started/active states cleanly', async () => {
     const f = setup()
-    vi.spyOn(f.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     const bot = makeBot('bot-a', 'folder-a')
     const host = makeHost({
       fixture: f,

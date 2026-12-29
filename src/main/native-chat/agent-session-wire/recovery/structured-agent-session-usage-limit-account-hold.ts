@@ -4,6 +4,7 @@ import {
   signedOutCutFence
 } from '../../../providers/accounts/automatic-switch-onward'
 import {
+  demandReadingShowsRoom,
   demandReadingSpentUntil,
   type AccountQuotaDemand
 } from '../../../../shared/agent-accounts/next-account-in-order'
@@ -291,6 +292,16 @@ export class UsageLimitAccountHolds {
       !!reading &&
       now - reading.updatedAt <= STALE_THRESHOLD_MS &&
       demandReadingSpentUntil(withoutResetWindows(reading, now), this.demands.get(id)) !== undefined
+    )
+  }
+
+  /** The account's reading is recent and shows room. */
+  readsRoom(id: string, now: number): boolean {
+    const reading = this.scopes.get(id)?.account?.read()
+    return (
+      !!reading &&
+      now - reading.updatedAt <= STALE_THRESHOLD_MS &&
+      demandReadingShowsRoom(reading, this.demands.get(id), now)
     )
   }
 

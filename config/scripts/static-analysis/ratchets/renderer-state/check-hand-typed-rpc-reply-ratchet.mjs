@@ -11,41 +11,72 @@ import {
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 const RENDERER_ROOT = 'src/renderer/src'
+const WEB_ROOT = `${RENDERER_ROOT}/web`
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
   'accounts',
+  'agent',
+  'agentHooks',
   'agentSession',
+  'agentTeams',
   'artifacts',
   'automation',
   'bots',
   'browser',
   'computer',
   'connector',
+  'desktop',
+  'diagnostics',
+  'emulator',
   'files',
   'folderWorkspace',
   'git',
   'google',
   'jira',
   'linear',
+  'managedServer',
+  'mcpServers',
+  'orcaAccount',
   'orchestration',
   'pairing',
   'plugins',
+  'preflight',
   'project',
   'projectGroup',
   'projectHostSetup',
+  'reference',
   'repo',
+  'runtime',
+  'session',
+  'settings',
+  'skills',
+  'speech',
   'ssh',
   'status',
   'terminal',
+  'terminalDaemon',
+  'webhooks',
+  'window',
   'workspaceCleanup',
+  'workspacePorts',
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
   // Its `result` is a loose object, so a row could not name the fields the CLI reads.
   'connector.act',
+  // An older host omits the owner of a skill source.
+  'skills.discover',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
+])
+const WEB_UNMAPPED_METHODS = new Set([
+  // `jira.${method}`, whose reply `jiraCall` takes from the map by the same type parameter.
+  'jira.',
+  // An older host omits the owner of a skill source, which the preload API requires.
+  'skills.discover',
+  // Hosts send summaries, which the preload API promises as full targets.
+  'ssh.listTargetSummaries'
 ])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 /** Renderer helpers that take the host, then the method; one name per line, sorted. */
@@ -58,6 +89,14 @@ const RENDERER_CALLS = new Set([
   'callRuntimeRpcResponse',
   'callStructuredAgentSession'
 ])
+/** Orca Web's helpers, which take the method first; one name per line, sorted. */
+const WEB_CALLS = new Set([
+  'callRuntimeEnvelope',
+  'callRuntimeResult',
+  'callRuntimeResultWithOwner'
+])
+/** Methods, not functions, that take the RPC method first; one name per line, sorted. */
+const MEMBER_CALLS = new Set(['call', 'callForCreate', 'callForRecovery', 'callOptional'])
 const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
 /** Domains (`git`, `jira`…) with at least one reply in RpcResultByMethod. */
@@ -75,9 +114,13 @@ function calledMethod(node) {
     if (RENDERER_CALLS.has(node.expression.text)) {
       return node.arguments[1]
     }
+    if (WEB_CALLS.has(node.expression.text)) {
+      return node.arguments[0]
+    }
     return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
   }
-  return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'call'
+  return ts.isPropertyAccessExpression(node.expression) &&
+    MEMBER_CALLS.has(node.expression.name.text)
     ? node.arguments[0]
     : undefined
 }
@@ -166,7 +209,7 @@ function collect(root) {
       ...readTrackedSourcesMatching(
         root,
         [RENDERER_ROOT],
-        [...RENDERER_CALLS],
+        [...RENDERER_CALLS, ...WEB_CALLS, ...MEMBER_CALLS].filter((name) => name !== 'call'),
         isProductTypeScriptPath
       ),
       ...readTrackedSourcesMatching(
@@ -179,7 +222,12 @@ function collect(root) {
     (text, file) =>
       file.startsWith(`${CLI_ROOT}/`)
         ? countHandTypedReplies(text, file, CLI_DOMAINS, CLI_UNMAPPED_METHODS)
-        : countHandTypedReplies(text, file, domains)
+        : countHandTypedReplies(
+            text,
+            file,
+            domains,
+            file.startsWith(`${WEB_ROOT}/`) ? WEB_UNMAPPED_METHODS : undefined
+          )
   )
 }
 

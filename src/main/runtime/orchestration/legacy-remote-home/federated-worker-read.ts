@@ -50,8 +50,7 @@ export async function readFederatedWorkerOutput(args: {
     return legacy
   }
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationReadOutput answers this shape.
-    const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
+    const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadOutput',
       {
@@ -63,7 +62,7 @@ export async function readFederatedWorkerOutput(args: {
       15_000,
       undefined,
       { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-    )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
+    )
     capabilities.remember(
       args.federated.peer_fingerprint,
       remote.runtimeEpoch,

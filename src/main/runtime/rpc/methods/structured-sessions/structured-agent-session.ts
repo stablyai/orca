@@ -165,7 +165,11 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       // A teammate sleeps their own list's chats in their agent's Home; the owner sleeps them all.
-      const list = callerListIn(ctx.runtime.bots.list(), params.workspaceId, ctx.callerScope)
+      const list = callerListIn(
+        ctx.runtime.parts.bots.records.list(),
+        params.workspaceId,
+        ctx.callerScope
+      )
       const member =
         list === 'host'
           ? undefined
@@ -182,9 +186,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       if (installed) {
         return installed.sleepWorkspace(params.workspaceId, params.markAsleep, undefined, member)
       }
-      let store: Awaited<ReturnType<typeof ctx.runtime.openAgentSessionRecordStore>>
+      let store: Awaited<ReturnType<typeof ctx.runtime.parts.host.openAgentSessionRecordStore>>
       try {
-        store = await ctx.runtime.openAgentSessionRecordStore()
+        store = await ctx.runtime.parts.host.openAgentSessionRecordStore()
       } catch (error) {
         const appeared = getStructuredAgentSessionHost()
         if (appeared) {

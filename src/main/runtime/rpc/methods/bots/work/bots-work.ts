@@ -16,12 +16,12 @@ function callerOf(callerSessionId: string | undefined, context: RpcContext): str
 function botOf(params: { botId?: string; callerSessionId?: string }, context: RpcContext): Bot {
   const { runtime } = context
   const caller = callerOf(params.callerSessionId, context)
-  const callerBot = caller ? botOfSession(runtime.bots, caller) : null
+  const callerBot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   if (callerBot && params.botId && params.botId !== callerBot.id) {
     throw new InvalidArgumentError('A bot can reach only its own work.')
   }
   const bot = params.botId
-    ? runtime.bots.list().find((entry) => entry.id === params.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
     : callerBot
   if (!bot) {
     throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
@@ -37,7 +37,7 @@ export const BOT_WORK_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotWorkList,
     handler: async (params, context): Promise<BotWorkListResult> => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const bot = botOf(params, context)
       return { items: await context.runtime.botWork.list(bot.id), botName: bot.name }
     }
@@ -49,9 +49,11 @@ export const BOT_WORK_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotWorkForget,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const caller = callerOf(params.callerSessionId, context)
-      const botId = caller ? botOfSession(context.runtime.bots, caller)?.id : undefined
+      const botId = caller
+        ? botOfSession(context.runtime.parts.bots.records, caller)?.id
+        : undefined
       return { forgotten: caller ? await context.runtime.botWork.forget(caller, botId) : false }
     }
   }),

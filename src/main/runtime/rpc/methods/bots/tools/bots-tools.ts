@@ -62,7 +62,7 @@ const botToolSignInFolder = (botId: string): string =>
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
-  const bots = rt.bots.list()
+  const bots = rt.parts.bots.records.list()
   const current = bots.find((entry) => entry.id === bot.id)
   return toolsHomeFor(rt, agent, {
     botId: bot.id,
@@ -214,10 +214,6 @@ export const BOT_TOOLS_METHODS = [
         'config' in params
           ? resolveBotToolInput(params.config)
           : botToolServerOf(params.source, params.name)
-      const share = context.callerScope?.kind === 'bot-share' ? context.callerScope : null
-      if (share && !share.workspaceTier && 'command' in given) {
-        throw new InvalidArgumentError('Only the host owner can add command-type MCP servers.')
-      }
       const cli = await botToolsHome(context.runtime, bot)
       const tool = await notifyAfterToolWrite(context, bot, () =>
         addSortedBotTool(cli, given, context.signal)
@@ -268,12 +264,6 @@ export const BOT_TOOLS_METHODS = [
     params: BotToolUpdate,
     handler: async (params, context) => {
       refuseFromLook(params, context)
-      const share = context.callerScope?.kind === 'bot-share' ? context.callerScope : null
-      if (share && !share.workspaceTier && 'command' in params.config) {
-        throw new InvalidArgumentError(
-          'Only the host owner can configure command-type MCP servers.'
-        )
-      }
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
       const server = await notifyAfterToolWrite(context, bot, () =>

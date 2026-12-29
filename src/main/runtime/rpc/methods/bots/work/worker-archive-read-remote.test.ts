@@ -187,7 +187,7 @@ afterEach(() => {
 describe('bots.workerArchiveRead remote and federation (#88729)', () => {
   it('reads paired-server remote_dispatches archives pinned to original execution host and refuses host mismatch', async () => {
     const f = setup()
-    vi.spyOn(f.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     const bot = makeBot('bot-a', 'folder-a')
     const host = makeHost({
       fixture: f,
@@ -301,7 +301,7 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
 
   it('never writes peer epochs or falls back to live output on federated archive-only reads', async () => {
     const f = setup()
-    vi.spyOn(f.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     const bot = makeBot('bot-a', 'folder-a')
     const host = makeHost({
       fixture: f,

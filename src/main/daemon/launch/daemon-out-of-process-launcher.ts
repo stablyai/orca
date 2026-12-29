@@ -11,6 +11,7 @@ import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
+import { noteDaemonStartStage } from '../observability/daemon-start-failure-event'
 import { watchBunDaemonCrashes } from './bun-daemon-crash'
 import * as serverHost from '../executable-host/linux/orcad-bun-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
@@ -82,6 +83,7 @@ export function createOutOfProcessLauncher(
         )
       try {
         const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
+        const noteStage = isTerminalDaemon ? noteDaemonStartStage : () => {}
         const crashes = isTerminalDaemon
           ? await watchBunDaemonCrashes(
               runtimeDir,
@@ -255,6 +257,7 @@ export function createOutOfProcessLauncher(
           replaceReason,
           crashes?.onIncumbentReplaced ?? onIncumbentReplaced
         )
+        noteStage('check_running')
         const preservedHandle = await prepareDaemonReplacement({
           runtimeDir,
           socketPath,
@@ -271,6 +274,7 @@ export function createOutOfProcessLauncher(
           restartOwnerStopped,
           isRestartCanceled,
           isRestartInFlight: policy.isRestartInFlight,
+          preserveUnresponsiveWork: policy.preserveUnresponsiveWork,
           adoptionIdentity,
           releaseAdoptionClient,
           takeAdoptionClient,
@@ -288,6 +292,7 @@ export function createOutOfProcessLauncher(
           generation = resolveGeneration()
         }
 
+        noteStage('launch')
         const launchGeneration = await refreshAppImageGeneration()
         generationLaunch.warnAppImageGenerationFallback(generation, appImage !== null)
         let launched: launchedChild.LaunchedDaemonChild

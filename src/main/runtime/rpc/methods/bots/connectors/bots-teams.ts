@@ -7,7 +7,7 @@ import {
   type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
-import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   BotTeamsBot,
@@ -20,6 +20,7 @@ import {
   withBotsCloudClient,
   type BotsCloudClient
 } from '../../../../../connector-cloud/bots-cloud-client'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import {
@@ -46,7 +47,7 @@ async function withTeams<T>(
     onlyReads?: boolean
   } = {}
 ): Promise<BotSlackResult<T>> {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const cloud = context.runtime.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   if (!cloud || account === null) {
@@ -62,7 +63,7 @@ async function withTeams<T>(
       if (!features) {
         return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.unreachable }
       }
-      if (!features.has(CONNECTOR_CLOUD_TEAMS_FEATURE)) {
+      if (!listsTeams(features)) {
         return whenOff?.(accountChanged) ?? { ok: false, error: BOT_TEAMS_OFF }
       }
       return onlyReads
@@ -120,13 +121,23 @@ const notSaved = (accountChanged: () => boolean) => ({
 })
 
 export const BOT_TEAMS_METHODS = [
+  // The one question before every other: asked for the computer, never for each assistant.
+  defineMethod({
+    name: 'bots.teams.offered',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
+    params: null,
+    handler: (_params, context): Promise<RpcResultByMethod['bots.teams.offered']> =>
+      withTeams(context, async () => ({ ok: true, value: undefined }), { onlyReads: true })
+  }),
   defineMethod({
     name: 'bots.teams.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsBot,
-    handler: ({ botId }, context) =>
+    handler: ({ botId }, context): Promise<RpcResultByMethod['bots.teams.state']> =>
       withTeams(context, async (client, accountChanged) => {
         const asked = teamsDisconnects()
         const state = await client.teamsState(botId)
@@ -151,7 +162,10 @@ export const BOT_TEAMS_METHODS = [
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsSetUp,
     // Waited for, cancelled and (without a loopback) redeemed as any trip, through `bots.connect.*`.
-    handler: ({ botId, switchAccount = false, returnTo, clientLoopback }, context) =>
+    handler: (
+      { botId, switchAccount = false, returnTo, clientLoopback },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.setUp']> =>
       withTeams(context, async (client, accountChanged) => {
         const said: Partial<ConnectorBotTeamsSetupResponse> = {}
         const trip = await startConnectorTrip(
@@ -178,7 +192,10 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsCompany,
-    handler: ({ botId, companyId }, context) => {
+    handler: (
+      { botId, companyId },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.disconnect']> => {
       const forget = async (
         accountChanged: () => boolean,
         left?: ConnectorBotTeamsRemoveResponse
@@ -202,7 +219,9 @@ export const BOT_TEAMS_METHODS = [
         {
           // Switched off again: what was saved must still come off this computer.
           whenOff: async (accountChanged) => {
-            const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+            const bot = context.runtime.parts.bots.records
+              .list()
+              .find((entry) => entry.id === botId)
             const saved =
               bot &&
               (botTeamsCompanies(bot).some((link) => link.companyId === companyId) ||
@@ -219,7 +238,7 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsCompany,
-    handler: ({ botId, companyId }, context) =>
+    handler: ({ botId, companyId }, context): Promise<RpcResultByMethod['bots.teams.file']> =>
       lookUp(context, (client) => client.teamsFile(botId, companyId))
   }),
   defineMethod({
@@ -237,7 +256,10 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsPeople,
-    handler: ({ botId, companyId, query }, context) =>
+    handler: (
+      { botId, companyId, query },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.people']> =>
       lookUp(context, (client) => client.teamsPeople(botId, companyId, query))
   }),
   // "It's me": links the person who pressed it in Teams to this Orca's own account.

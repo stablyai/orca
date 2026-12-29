@@ -101,8 +101,25 @@ describe('orca bot chats close', () => {
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
-      bots: { list: () => bots, assertEnabled: () => {} },
       parts: {
+        bots: { records: { list: () => bots, assertEnabled: () => {} } },
+        records: {
+          teammateOfTerminalHandle: (handle: string) =>
+            handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
+        },
+        host: {
+          requireStore: () => ({
+            getWorkspaceSession: () => ({
+              unifiedTabs: {
+                [botLoc().workspaceId]: [...pinned].map((entityId) => ({
+                  contentType: 'agent-session',
+                  entityId,
+                  isPinned: true
+                }))
+              }
+            })
+          })
+        },
         orchestration: {
           getExistingOrchestrationDb: () => d,
           getOrchestrationDb: () => d
@@ -123,19 +140,6 @@ describe('orca bot chats close', () => {
           }
         }
       },
-      teammateOfTerminalHandle: (handle: string) =>
-        handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
-      requireStore: () => ({
-        getWorkspaceSession: () => ({
-          unifiedTabs: {
-            [botLoc().workspaceId]: [...pinned].map((entityId) => ({
-              contentType: 'agent-session',
-              entityId,
-              isPinned: true
-            }))
-          }
-        })
-      }),
       listAutomations: () => automations,
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
