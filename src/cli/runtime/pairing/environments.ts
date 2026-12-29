@@ -21,6 +21,8 @@ export type EnvironmentAddResult = {
   environment: PublicKnownRuntimeEnvironment
   /** The code was for a saved server, whose pairing it replaced in place. */
   updatedExisting?: true
+  /** Saved without the server's answer: it could not be reached, or could not check the code. */
+  unconfirmed?: true
 }
 
 export type EnvironmentRemoveResult = {
