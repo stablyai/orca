@@ -354,7 +354,7 @@ describe('RewindCheckpointService', () => {
   )
 
   // Windows has no folder modes.
-  it.skipIf(process.platform === 'win32').each(['tracked', 'untracked'])(
+  it.skipIf(process.platform === 'win32').each(['tracked', 'untracked', 'cached untracked'])(
     'never overwrites or moves a user file in a %s folder that Git could not open at capture',
     async (kind) => {
       const repo = await createRepo()
@@ -370,6 +370,15 @@ describe('RewindCheckpointService', () => {
       const { storage } = createSqliteStorage()
       const service = new RewindCheckpointService(storage, silentLogger)
       await chmod(folder, 0)
+      if (kind === 'cached untracked') {
+        await git(repo, ['config', 'core.untrackedCache', 'true'])
+        // Git caches only folders older than the index.
+        const old = new Date('2024-01-01T00:00:00Z')
+        await utimes(folder, old, old)
+        await utimes(repo, old, old)
+        await git(repo, ['status'])
+      }
+      const indexBefore = await readFile(path.join(repo, '.git', 'index'))
       await service.captureTurnBaseline({
         sessionId: 'sess-1',
         itemId: 'orca:send:m1',
@@ -392,6 +401,8 @@ describe('RewindCheckpointService', () => {
           ? { ok: false, reason: 'checkpoint-unavailable' }
           : { ok: true, keptFilesOfUnknownAge: true }
       )
+      const indexAfter = await readFile(path.join(repo, '.git', 'index'))
+      expect(indexAfter.equals(indexBefore)).toBe(true)
       expect(await readFile(file, 'utf8')).toBe('user text\n')
       expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe(
         kind === 'tracked' ? 'agent\n' : 'v1\n'

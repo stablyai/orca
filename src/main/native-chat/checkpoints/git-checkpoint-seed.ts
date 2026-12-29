@@ -52,6 +52,8 @@ export async function resolveCleanHead(
       [
         '-c',
         'core.fsmonitor=false',
+        '-c',
+        'core.untrackedCache=false',
         ...disableLfsFilterConfigArgs(lfsFilters),
         'status',
         '--porcelain=v2',
