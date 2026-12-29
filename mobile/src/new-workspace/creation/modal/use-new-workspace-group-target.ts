@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   createdWorkspaceWarning,
   type CreatedWorkspaceWarning
@@ -17,7 +17,9 @@ import {
   type HostProjectGroup
 } from '../../../project-admission/use-host-project-groups'
 import type { ProjectAdmissionHost } from '../../../project-admission/use-project-admission-hosts'
+import { phoneNativeChatDefault } from '../../../session/agent-launch/phone-native-chat-default'
 import { getNewWorkspaceRunTarget } from '../../source-selection/presentation/new-workspace-project-targets'
+import { keepUnsentPrompt } from '../unsent-prompt'
 import { createGroupWorkspace } from '../group-workspace-create'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { uncertainCreateMessage } from '../runtime/new-workspace-create-copy'
@@ -60,13 +62,14 @@ export function useNewWorkspaceGroupPick(args: {
     return groups.map((entry) => {
       const hostId = entry.host.executionHost ?? LOCAL_EXECUTION_HOST_ID
       const count = counts.get(`${hostId}\n${entry.group.id}`) ?? 0
+      const projects =
+        count === 1
+          ? t('newWorkspace.groupProjects_one', 'Group · {{count}} project', { count })
+          : t('newWorkspace.groupProjects_other', 'Group · {{count}} projects', { count })
       return {
         id: `group:${entry.key}`,
         label: entry.group.name,
-        detail:
-          count === 1
-            ? t('newWorkspace.groupProjects_one', 'Group · {{count}} project', { count })
-            : t('newWorkspace.groupProjects_other', 'Group · {{count}} projects', { count }),
+        detail: entry.host.executionHost ? `${projects} · ${entry.host.label}` : projects,
         group: entry
       }
     })
@@ -111,6 +114,12 @@ export function useGroupWorkspaceCreate(args: {
   group: HostProjectGroup | null
   name: string
   agent: TuiAgent | '__blank__'
+  hostId: string | undefined
+  prompt: string
+  sessionOptions?: Readonly<Record<string, string>>
+  /** The group computer's settings, as it sent them. */
+  hostSettings: unknown
+  settleDraft: (promptSent: boolean) => Promise<string | undefined>
   setError: (error: string) => void
   onCreated: (
     worktreeId: string,
@@ -120,12 +129,14 @@ export function useGroupWorkspaceCreate(args: {
   ) => void
   onClose: () => void
 }) {
+  const inFlight = useRef(false)
   const [creating, setCreating] = useState(false)
   async function create(): Promise<void> {
     const { group } = args
-    if (!group || creating) {
+    if (!group || inFlight.current) {
       return
     }
+    inFlight.current = true
     setCreating(true)
     args.setError('')
     try {
@@ -133,7 +144,10 @@ export function useGroupWorkspaceCreate(args: {
         client: group.host.client,
         projectGroupId: group.group.id,
         name: args.name.trim(),
-        agent: args.agent === '__blank__' ? null : args.agent
+        agent: args.agent === '__blank__' ? null : args.agent,
+        prompt: args.prompt.trim(),
+        sessionOptions: args.sessionOptions,
+        nativeChatDefault: await phoneNativeChatDefault(args.hostSettings)
       })
       if ('error' in result) {
         triggerError()
@@ -142,14 +156,24 @@ export function useGroupWorkspaceCreate(args: {
         return
       }
       triggerSuccess()
+      const { promptNotSent, promptUnconfirmed, ...made } = result
+      const kept = promptNotSent
+        ? await keepUnsentPrompt(args.hostId, made, args.prompt)
+        : { started: made, handedOver: !promptUnconfirmed }
+      const draftWarning = await args.settleDraft(kept.handedOver && args.agent !== '__blank__')
+      const created = kept.started
+      if (draftWarning) {
+        created.warning = [created.warning, draftWarning].filter(Boolean).join(' ')
+      }
       args.onClose()
       args.onCreated(
-        result.worktreeId,
-        result.name,
-        createdWorkspaceWarning(result.warning),
+        created.worktreeId,
+        created.name,
+        createdWorkspaceWarning(created.warning),
         group.host.executionHost
       )
     } finally {
+      inFlight.current = false
       setCreating(false)
     }
   }

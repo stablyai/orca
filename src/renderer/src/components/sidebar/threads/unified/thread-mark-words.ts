@@ -17,6 +17,8 @@ export function threadMarkWords(
     case 'blocked':
     case 'permission':
       return [t('sidebar.cardSlot.needsYou', 'Needs you'), 'text-agent-question-text']
+    case 'woke':
+      return [t('threads.snooze.woke', 'Woke'), 'text-foreground']
     case 'limited':
       return [t('threads.limited', 'Limited'), 'text-agent-question-text']
     case 'failed':
