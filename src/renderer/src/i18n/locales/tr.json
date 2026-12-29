@@ -28459,11 +28459,11 @@
     },
     "inputAriaLabel": "Terminal girişi",
     "close": {
-      "workerTitle": "Bu alt ajan durdurulsun mu?",
-      "workerSplit": "Bu sekmede bir alt ajan var · Panelleri tek tek kapatın",
-      "workerGroup": "Bu panelde bir alt ajan var · Sekmeleri tek tek kapatın",
-      "workerBulk": "Sabitlenmiş sekmeler ve alt ajan terminalleri açık kalacak.",
-      "workerOnly": "Alt ajan terminalleri açık kalır",
+      "workerTitle": "Bu çalışan durdurulsun mu?",
+      "workerSplit": "Bu sekmede bir çalışan var · Panelleri tek tek kapatın",
+      "workerGroup": "Bu panelde bir çalışan var · Sekmeleri tek tek kapatın",
+      "workerBulk": "Sabitlenmiş sekmeler ve çalışan terminalleri açık kalacak.",
+      "workerOnly": "Çalışan terminalleri açık kalır",
       "queuedTitle": "Bu sekmelerdeki işler durdurulsun mu?",
       "stopAll": "{{total}} sekmenin tümünü durdur",
       "chat": "Sohbet"
