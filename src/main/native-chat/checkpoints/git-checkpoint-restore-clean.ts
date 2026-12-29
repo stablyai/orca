@@ -1,7 +1,10 @@
 import { rm } from 'node:fs/promises'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
-import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-clean-discovery'
+import {
+  discoverCleanTargetsPreservingLfs,
+  type UnopenedFolders
+} from './git-checkpoint-clean-discovery'
 import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { isCaseVariantGitAttributesPath } from './git-checkpoint-lfs-filters'
 import {
@@ -85,6 +88,7 @@ export async function cleanByAtomicMove(input: {
   backup: RawWorkspaceBackup
   assertFolderHolds?: () => Promise<void>
   findOlderFiles?: FindOlderFiles
+  unopened?: UnopenedFolders
 }): Promise<boolean> {
   const { targets, keptFolderTargets, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
@@ -127,6 +131,7 @@ export async function cleanWithoutBackup(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   findOlderFiles?: FindOlderFiles
+  unopened?: UnopenedFolders
 }): Promise<boolean> {
   const { targets, keptFiles, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
@@ -178,6 +183,7 @@ export async function runRestoreCleanPasses(input: {
   assertFolderHolds?: () => Promise<void>
   recreateWorkspace: () => Promise<unknown>
   findOlderFiles?: FindOlderFiles
+  unopened?: UnopenedFolders
 }): Promise<void> {
   await input.recreateWorkspace()
   if (input.backup) {

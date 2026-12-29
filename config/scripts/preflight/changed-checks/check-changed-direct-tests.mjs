@@ -95,14 +95,8 @@ export function splitUnitTestInputs(files, listDirectory = () => []) {
   return { related, colocated: [...colocated].sort() }
 }
 
-// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-function selectDirectTests(root, related, { mobileOnly, includeUntracked }) {
-  const direct = new Set(related.filter(isUnitTestFile))
-  const sources = related.filter((file) => !isUnitTestFile(file))
-  if (sources.length === 0) {
-    return { files: [...direct], error: null }
-  }
-  const grep = spawnSync(
+function grepTestFiles(root, { mobileOnly, includeUntracked }, syntax, pattern) {
+  return spawnSync(
     'git',
     [
       'grep',
@@ -110,9 +104,9 @@ function selectDirectTests(root, related, { mobileOnly, includeUntracked }) {
       ...(includeUntracked ? ['--untracked', '--no-recurse-submodules'] : []),
       '-l',
       '-z',
-      '-E',
+      syntax,
       '-e',
-      importerPattern(sources),
+      pattern,
       '--',
       ...(mobileOnly
         ? [':(glob)mobile/**/*.test.*']
@@ -129,6 +123,22 @@ function selectDirectTests(root, related, { mobileOnly, includeUntracked }) {
     ],
     { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
+}
+
+// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
+function selectDirectTests(root, related, options) {
+  const direct = new Set(related.filter(isUnitTestFile))
+  const sources = related.filter((file) => !isUnitTestFile(file))
+  if (sources.length === 0) {
+    return { files: [...direct], error: null }
+  }
+  const pattern = importerPattern(sources)
+  // Long alternations are slow on macOS. Git may be built without PCRE support.
+  const preferPcre = process.platform === 'darwin'
+  let grep = grepTestFiles(root, options, preferPcre ? '-P' : '-E', pattern)
+  if (preferPcre && grep.status !== null && grep.status > 1) {
+    grep = grepTestFiles(root, options, '-E', pattern)
+  }
   // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
   if (grep.status !== 0 && grep.status !== 1) {
     return {

@@ -208,6 +208,7 @@ export function createConnectorCloud({
             : undefined
         ])
       },
+      sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
       runTrigger: (delivery) =>
