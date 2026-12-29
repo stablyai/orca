@@ -59,6 +59,7 @@ import {
 } from './daemon-failed-init'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { requireDaemonLaunchNonce } from './daemon-restart-teardown'
+import { clearSilentDaemon } from '../../launch/silent-daemon'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
 import {
@@ -112,6 +113,7 @@ export async function initDaemonPtyProvider(
     return
   }
   const runtimeDir = getRuntimeDir()
+  clearSilentDaemon()
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,

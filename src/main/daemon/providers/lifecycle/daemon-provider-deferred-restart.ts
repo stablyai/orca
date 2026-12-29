@@ -42,6 +42,7 @@ import {
   assertDaemonEndpointOwner,
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
+import { SilentDaemonAnsweredError } from '../../launch/silent-daemon'
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
 import {
   getDaemonPidPath,
@@ -271,6 +272,16 @@ export function confirmedDaemonLeftToReplace(
     : undefined
 }
 
+const askAgain = (
+  { confirmedDaemon }: RestartOptions,
+  retired: RestartOptions['confirmedRetired']
+): Extract<RestartDaemonResult, { status: 'confirmation-required' }> => ({
+  status: 'confirmation-required',
+  killedCount: 0,
+  adopted: confirmedDaemon,
+  retired
+})
+
 export async function prepareDaemonRestart(
   installed: boolean,
   options: RestartOptions,
@@ -299,6 +310,9 @@ export async function prepareDaemonRestart(
       'The retired macOS terminal service changed before restart'
     )
   }
+  if (options.onlyIfSilent && !start) {
+    return askAgain(options, retired)
+  }
   if (!start) {
     if (options.confirmedRetired && !options.confirmedDaemon) {
       throw new DaemonEndpointOwnershipError('Terminal service changed during restart')
@@ -324,9 +338,18 @@ export async function prepareDaemonRestart(
     ? await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, options.confirmedDaemon, {
         isCanceled: isRestartCanceled,
         ownedLaunchNonce: options.confirmedDaemon.launchNonce,
+        onlyIfSilent: options.onlyIfSilent,
         waitForProcessExit: true
+      }).catch((error: unknown) => {
+        if (error instanceof SilentDaemonAnsweredError) {
+          return null
+        }
+        throw error
       })
     : null
+  if (options.onlyIfSilent && !stopped?.cleaned) {
+    return askAgain(options, retired)
+  }
   const local = getLocalPtyProvider()
   const countLocalTerminals = async (): Promise<number> =>
     local instanceof LocalPtyProvider ? (await local.listProcesses()).length : 0
