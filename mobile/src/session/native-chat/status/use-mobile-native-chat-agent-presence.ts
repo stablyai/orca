@@ -112,12 +112,17 @@ export function useMobileNativeChatAgentPresence(args: {
           !running &&
           reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS))
       setWatchdog(chatAgent)
+      // The watchdog's exit names the session that ended; the phone's own one stands in without it.
+      const exitedSession = hostSawExit && chatAgent?.sessionId ? chatAgent : null
       setPresence((current) =>
         nextNativeChatAgentPresence(current, {
           agentGone,
           agentRunning: running && !hostSawExit,
           ...(chatAgent?.exit ? { exitCode: chatAgent.exit.exitCode } : {}),
-          sessionId: sessionIdRef.current,
+          sessionId: exitedSession?.sessionId ?? sessionIdRef.current,
+          ...(exitedSession?.transcriptPath
+            ? { transcriptPath: exitedSession.transcriptPath }
+            : {}),
           now: Date.now()
         })
       )
