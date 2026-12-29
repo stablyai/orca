@@ -16,7 +16,10 @@ import type {
 } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import { resolveCodexPaneLaunchAccount } from '../../codex/configuration/homes/codex-pane-launch-account'
 import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account-management/runtime-selection'
-import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
+import {
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../codex/configuration/homes/codex-home-paths'
 import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../shell-startup/codex-home-wsl-env'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -234,13 +237,20 @@ export function codexAccountOfLaunchHome(args: {
     return null
   }
   const selected = selectedCodexAccountId(args.settings, args.target)
+  const steadySelection = args.selectedBefore === selected ? selected : undefined
+  // Orca's shared home holds the System default login.
+  const unclaimedHomeAccountId = codexHomePathsEqual(
+    args.launchCodexHomePath,
+    resolveOrcaManagedCodexHomePath()
+  )
+    ? null
+    : steadySelection
   return resolveCodexPaneLaunchAccount({
     launchCodexHomePath: args.launchCodexHomePath,
     systemCodexHomePath: getSystemCodexHomePath(),
     settings: args.settings,
     target: args.target,
-    unclaimedHomeAccountId:
-      !args.pinnedByResume && args.selectedBefore === selected ? selected : undefined
+    unclaimedHomeAccountId: args.pinnedByResume ? undefined : unclaimedHomeAccountId
   })
 }
 
