@@ -148,6 +148,7 @@ export const wslMoveSchema = lazyZodSchema(() =>
 export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
   'connect',
   'project_opened',
+  'launch_check',
   'startup',
   'user',
   'timer'

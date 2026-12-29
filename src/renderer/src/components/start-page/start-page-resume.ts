@@ -43,6 +43,7 @@ type StartPageResumeInput = {
   cardProps: ComposerCardProps
   form: ComposerSnapshotSource
   projectGroupId: string | null
+  awaitingProjectChoice: boolean
   resumed: Omit<NonNullable<ComposerModalData['resumed']>, 'choices' | 'openedName'>
 }
 
@@ -52,22 +53,24 @@ export function startPageResume({
   cardProps,
   form,
   projectGroupId,
+  awaitingProjectChoice,
   resumed
 }: StartPageResumeInput): ComposerModalData {
   const { selectedProjectId, selectedRepoExecutionHostId, repoId } = cardProps
   return {
-    // Shown before its project's computer answers, the form has not found the saved project yet.
-    initialRepoId: repoId || modalData.initialRepoId,
+    // Keep a late project unless an explicit host pick superseded it.
+    initialRepoId: awaitingProjectChoice ? undefined : repoId || modalData.initialRepoId,
     initialProjectGroupId: projectGroupId ?? undefined,
-    initialWorkspaceTarget: projectGroupId
-      ? undefined
-      : selectedProjectId && selectedRepoExecutionHostId
-        ? {
-            projectId: selectedProjectId,
-            hostId: selectedRepoExecutionHostId,
-            projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-          }
-        : modalData.initialWorkspaceTarget,
+    initialWorkspaceTarget:
+      projectGroupId || awaitingProjectChoice
+        ? undefined
+        : selectedProjectId && selectedRepoExecutionHostId
+          ? {
+              projectId: selectedProjectId,
+              hostId: selectedRepoExecutionHostId,
+              projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+            }
+          : modalData.initialWorkspaceTarget,
     initialEphemeralVmRecipeId: form.ephemeralVmRecipeId ?? undefined,
     initialBaseBranch: cardProps.baseBranch,
     initialBaseBranchStartPoint: form.baseBranchStartPoint,
