@@ -1,5 +1,6 @@
-// Snoozing items from a menu: a Snooze submenu with Later today, Tomorrow, Monday and Pick a time…,
-// Unsnooze while snoozed, and the Snooze until dialog. The item keeps its status; the bot isn't mailed.
+// Snoozing items from a menu: a Snooze submenu with In 1 hour, Later today, Tomorrow, Monday and
+// Pick a time…, Unsnooze while snoozed, and the Snooze until dialog. The item keeps its status; the
+// bot isn't mailed.
 import { createContext, useContext, useMemo, useState } from 'react'
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,7 +18,8 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isBotItemSnoozed, type BotItem } from '../../../../../../shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
-  botItemSnoozePresets
+  botItemSnoozePresets,
+  botItemSnoozePresetUntil
 } from '../../../../../../shared/bots/items/bot-item-snooze'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { botItemsByBot, snoozeBotItems } from '../list/use-bot-items'
@@ -109,7 +111,7 @@ export function BotItemSnoozeMenuItems({
           disabled={disabled}
           onSelect={() => {
             if (!disabled) {
-              snoozing.snooze(items, preset.at)
+              snoozing.snooze(items, botItemSnoozePresetUntil(preset))
             }
           }}
         >

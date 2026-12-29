@@ -1191,6 +1191,7 @@
       "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
       "checkingSnapshot": "正在检查文件快照…",
       "filesRestoreFailedAfterRewind": "聊天已回退，但无法还原工作区文件。磁盘上的文件更改已保留。",
+      "filesKeptAfterRewind": "部分文件已保留，因为 Orca 无法判断它们在这条消息之前是否已存在。",
       "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的文件可能只还原了一部分。原文件的备份已保留在 {{backupDir}} 中",
       "filesRestorePartialAfterRewind": "聊天已回退，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
     },
@@ -6659,7 +6660,8 @@
       "closeIssueTitle": "关闭议题",
       "closeIssueConfirm": "确定关闭议题 #{{number}}？",
       "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？"
+      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
+      "detailsNotLoaded": "详情尚未加载。"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
@@ -6880,6 +6882,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暂停",
     "mobile": {
       "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请在电脑上将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先在电脑上转换：{{command}}",
       "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在电脑上以其 Windows 驱动器路径打开，或从 Orca 中移除。",
@@ -7521,6 +7524,11 @@
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDetail": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
+      "useWorkers": "使用工作者智能体",
+      "trackTasks": "跟踪任务和问题",
+      "onlyForBot": "仅适用于 {{name}}",
+      "resetToDefault": "重置为默认值",
+      "default": "默认",
       "staleTitle": "多久后将事项标记为长期无活动",
       "staleDetail": "超过此时长没有活动即标记为长期无活动。计划中的事项为 3 倍时长",
       "staleNever": "从不",
@@ -8535,7 +8543,8 @@
         "later": "今天晚些时候",
         "monday": "周一",
         "week": "一周后",
-        "inHours": "{{count}} 小时后"
+        "inHours_one": "{{count}} 小时后",
+        "inHours_other": "{{count}} 小时后"
       },
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
@@ -8662,6 +8671,7 @@
       "controlBriefIfAddedOnHost": "你添加的人可以在{{computer}}上以你的身份操作",
       "yourComputer": "你的电脑",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
+      "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
       "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",
@@ -9460,7 +9470,7 @@
       "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
-      "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",
+      "toolSignInAddressWrong": "该地址与本次登录不匹配。请粘贴登录后浏览器最后显示的地址，或重新登录。",
       "toolSignInEnded": "登录已经结束或超时。请用“连接”重新开始",
       "toolNotFound": "这个机器人没有名为 {{name}} 的工具",
       "toolNeedsNoSignIn": "{{name}} 使用已保存的值，无需登录",
@@ -10083,6 +10093,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "personHome": "{{name}} 的 Home",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",

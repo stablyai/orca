@@ -65,7 +65,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BotShareProvisionPhoneParams,
     handler: async (params, context) => {
-      const devices = context.runtime.botShareDevices
+      const devices = context.runtime.parts.host.botShareDevices
       if (!devices) {
         throw new Error('share_phone_refused')
       }
@@ -80,7 +80,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     params: BotShareRevokePhoneParams,
     handler: async ({ deviceId }, context) => {
       const revoked =
-        (await context.runtime.botShareDevices?.revokeBotSharePhone(
+        (await context.runtime.parts.host.botShareDevices?.revokeBotSharePhone(
           shareComputer(context),
           deviceId
         )) ?? false

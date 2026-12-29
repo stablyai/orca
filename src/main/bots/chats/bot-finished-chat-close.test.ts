@@ -101,19 +101,18 @@ describe('closeFinishedBotChat', () => {
       bots: [bot],
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
+    const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
     const runtime = asRuntime({
-      bots: {
-        list: () => bg.bots,
-        assertEnabled: () => {},
-        workChoices: () => choices
-      },
-      requireStore: () =>
-        withCatalogReads({
-          getFolderWorkspaces: () => bg.folders,
-          getBots: () => bg.bots,
-          getBotsIncludingPending: () => bg.bots
-        }),
       parts: {
+        bots: { records },
+        host: {
+          requireStore: () =>
+            withCatalogReads({
+              getFolderWorkspaces: () => bg.folders,
+              getBots: () => bg.bots,
+              getBotsIncludingPending: () => bg.bots
+            })
+        },
         orchestration: {
           getExistingOrchestrationDb: () => d,
           getOrchestrationDb: () => d
