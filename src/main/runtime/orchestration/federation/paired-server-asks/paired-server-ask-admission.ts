@@ -35,7 +35,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   const { rootSession: _root, ...ask } = parsed.data
   const decline = () => declineHeldPairedServerAsk(runtime, row)
   // Its agent is gone: an address by its id would fall back to a name match on another agent.
-  if (!runtime.bots.list().some((bot) => bot.id === row.bot_id)) {
+  if (!runtime.parts.bots.records.list().some((bot) => bot.id === row.bot_id)) {
     decline()
     return
   }

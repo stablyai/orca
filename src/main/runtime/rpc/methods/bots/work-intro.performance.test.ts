@@ -12,8 +12,8 @@ afterEach(() => vi.restoreAllMocks())
 async function chatAndTurnReads(botWorkIntro: BotWorkIntro): Promise<[number, number]> {
   const runtime = new OrcaRuntimeService(null)
   const bot = makeTestBot({ id: 'bot-1' })
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([bot])
-  vi.spyOn(runtime.bots, 'workChoices').mockReturnValue({
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([bot])
+  vi.spyOn(runtime.parts.bots.records, 'workChoices').mockReturnValue({
     codeWork: 'workers',
     questions: 'needs-you'
   })

@@ -7,6 +7,7 @@ import {
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import {
   decideWorkerStartMode,
@@ -16,13 +17,15 @@ import {
 /** Workers started from a persistent agent's home, and every worker under them at any depth, start
  *  as chats: the home's own chats start the lineage, and each worker passes its Dispatch's stamp on. */
 export function startsInChatLineage(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & Parameters<typeof resolveDispatchCreator>[0],
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } } & Parameters<
+    typeof resolveDispatchCreator
+  >[0],
   db: OrchestrationDb,
   params: { from?: string; retryOf?: string; chatLineage?: true },
   caller: OrchestrationEntryCaller | undefined,
   followUpOf?: string
 ): boolean {
-  if (isInBotHome(runtime.bots, sessionCallerOf(caller))) {
+  if (isInBotHome(runtime.parts.bots.records, sessionCallerOf(caller))) {
     return true
   }
   // A paired Orca's start continues its lineage here; nobody else can claim one.
