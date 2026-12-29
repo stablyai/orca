@@ -1,4 +1,8 @@
 import type { WebContents } from 'electron'
+import {
+  TWO_FRAMES_SCRIPT,
+  withoutBrowserPinchZoom
+} from '../guest-lifecycle/input/browser-pinch-zoom'
 
 // Electron's offscreen compositor (Linux, Windows) aborts main when a page capture is pending while the
 // page's viewport changes: the frame it draws at the old size for the capture is never swapped, and the
@@ -14,9 +18,6 @@ const NEW_SIZE_FRAME_LIMIT_MS = 500
 const FRAME_WAIT_WORLD_NAME = 'orca-viewport-frame-wait'
 // Covers both waits plus a slow viewport reply.
 const VIEWPORT_CHANGE_HOLD_LIMIT_MS = 5_000
-// The second frame starts only after the first, at the new size, was submitted.
-const TWO_FRAMES_SCRIPT =
-  'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
 
 const gates = new WeakMap<GatedPage, Gate>()
 
@@ -107,7 +108,8 @@ export async function captureOffscreenPage<T>(
 ): Promise<T> {
   const gate = gateFor(page)
   if (!gate) {
-    return capture()
+    // Chromium crops or tiles the image of an enlarged page.
+    return withoutBrowserPinchZoom(page, capture)
   }
   while (gate.viewportChange) {
     await gate.viewportChange

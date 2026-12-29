@@ -4,7 +4,7 @@ import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { RuntimeClientError } from '../connection/types'
 
 // `environment add` works offline; a short probe keeps an unreachable host from stalling it.
@@ -32,6 +32,7 @@ export async function probeCliPairingCode(
   offer: PairingOffer
   capabilities: readonly string[] | undefined
   runtimeId: string
+  hostPlatform?: NodeJS.Platform
 } | null> {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
@@ -42,9 +43,9 @@ export async function probeCliPairingCode(
   if (offer.scope === 'mobile') {
     throw mobileOnlyLink()
   }
-  let status: RuntimeRpcResponse<RuntimeStatus>
+  let status: RuntimeRpcResponse<RpcResultByMethod['status.get']>
   try {
-    status = await send<RuntimeStatus>(
+    status = await send<RpcResultByMethod['status.get']>(
       pairedRuntimeConnectionFromOffer(offer),
       'status.get',
       undefined,
@@ -79,5 +80,10 @@ export async function probeCliPairingCode(
   if (typeof status.result.runtimeId !== 'string' || status.result.runtimeId.length === 0) {
     return null
   }
-  return { offer, capabilities: status.result.capabilities, runtimeId: status.result.runtimeId }
+  return {
+    offer,
+    capabilities: status.result.capabilities,
+    runtimeId: status.result.runtimeId,
+    hostPlatform: status.result.hostPlatform
+  }
 }

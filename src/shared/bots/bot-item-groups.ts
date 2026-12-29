@@ -10,7 +10,7 @@ import {
   isBotItemStale,
   parseBotItemEventId,
   type BotItem
-} from './bot-items'
+} from './items/bot-items'
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5

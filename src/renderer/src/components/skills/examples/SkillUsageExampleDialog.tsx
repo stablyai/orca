@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
-import { Copy, type LucideIcon } from 'lucide-react'
+import { Check, Copy, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -49,13 +50,8 @@ export function SkillUsageExampleDialog(props: {
   const t = useTranslate()
   const { example, slashCommand, icon: Icon, open, onOpenChange } = props
 
-  const copyPrompt = async (prompt: string): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(prompt)
-      toast.success(
-        t('auto.components.settings.SkillUsageExampleDialog.copiedPrompt', 'Copied example prompt.')
-      )
-    } catch (error) {
+  const { copyText, status } = useClipboardTextCopyFeedback(open ? example.prompt : '', {
+    onCopyError: (error) =>
       toast.error(
         error instanceof Error
           ? error.message
@@ -64,9 +60,8 @@ export function SkillUsageExampleDialog(props: {
               'Failed to copy prompt.'
             )
       )
-    }
-  }
-
+  })
+  const CopyIcon = status === 'copied' ? Check : Copy
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[560px]">
@@ -103,19 +98,26 @@ export function SkillUsageExampleDialog(props: {
                 'Copy {{value0}} example prompt',
                 { value0: example.title }
               )}
-              onClick={() => void copyPrompt(example.prompt)}
+              onClick={() => void copyText()}
             >
-              <Copy className="size-3.5" />
+              <CopyIcon className="size-3.5" />
             </Button>
           </div>
         </div>
 
+        <span role="status" className="sr-only">
+          {status === 'copied' &&
+            t(
+              'auto.components.settings.SkillUsageExampleDialog.copiedPrompt',
+              'Copied example prompt.'
+            )}
+        </span>
         <DialogFooter className="gap-2 border-t border-border/60 bg-muted/10 px-6 py-4">
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             {t('auto.components.settings.SkillUsageExampleDialog.done', 'Done')}
           </Button>
-          <Button type="button" size="sm" onClick={() => void copyPrompt(example.prompt)}>
-            <Copy className="size-4" />
+          <Button type="button" size="sm" onClick={() => void copyText()}>
+            <CopyIcon className="size-4" />
             {t('auto.components.settings.SkillUsageExampleDialog.copyPrompt', 'Copy prompt')}
           </Button>
         </DialogFooter>

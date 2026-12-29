@@ -1,6 +1,6 @@
 import { useRef, useState, type RefObject } from 'react'
 import type { AntigravityAccountAction } from './AntigravityAgyAccountRows'
-import { documentShown } from './use-agy-login-change'
+import { documentShown } from '@/runtime/provider-accounts/sign-in/use-agy-login-change'
 
 type AccountAction = AntigravityAccountAction | 'Reorder'
 type AccountActionArgument = string | readonly string[]

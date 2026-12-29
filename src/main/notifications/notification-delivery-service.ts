@@ -5,13 +5,16 @@ import type {
   NotificationDispatchResult,
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  buildNotificationOptions,
-  notificationNeedsSlackReplyCheck
-} from '../ipc/notifications/notification-options'
+import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import type { ThreadNotification } from '#shared/notifications/thread-snooze'
+import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
-import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
+import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
+import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
+import {
+  notificationSlotKey,
+  reserveNotificationCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
@@ -30,9 +33,11 @@ export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
   findActiveWindow: (request?: NotificationDispatchRequest) => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
+  isAppFocused: () => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
-  dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
+  dispatchMobileNotification: RuntimeMobileNotificationController['dispatch'] | null
+  isPhoneFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readAuthorizationStatus: () => Promise<
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null
   >
@@ -68,7 +73,7 @@ export function createNotificationDeliveryService(
   deps: NotificationDeliveryDependencies
 ): NotificationDeliveryService {
   const recentDesktopNotifications = new Map<string, number>()
-  const recentMobileNotifications = new Map<string, number>()
+  const mobileFanout = new PhoneAlertFanout()
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
@@ -76,6 +81,27 @@ export function createNotificationDeliveryService(
       request.executionHost,
       request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
     ])
+
+  // Unkeyed worktree events collapse across sources, but a pane waiting for input yields only to its own alerts.
+  const reserveDesktopCooldown = (request: NotificationDispatchRequest): boolean => {
+    const now = deps.now()
+    const workspaceKey = dedupeKeyFor(request)
+    if (request.attentionKey || !request.paneKey) {
+      return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
+    }
+    const paneKey = notificationSlotKey(workspaceKey, request.paneKey)
+    const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
+    const cooldownKey = needsInput ? paneKey : workspaceKey
+    if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
+      return false
+    }
+    // Restart both windows so this pane's bell cannot repeat the alert.
+    for (const key of [workspaceKey, paneKey]) {
+      recentDesktopNotifications.delete(key)
+      recentDesktopNotifications.set(key, now)
+    }
+    return true
+  }
 
   const deliverNativeAndRecord = (
     request: NotificationDispatchRequest,
@@ -131,7 +157,9 @@ export function createNotificationDeliveryService(
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
+        // Linux reports a window on another virtual desktop as visible, so focus decides there.
+        const awayFromApp = deps.platform === 'linux' && !deps.isAppFocused()
+        if (awayFromApp || !deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
       }
@@ -172,61 +200,62 @@ export function createNotificationDeliveryService(
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
-      if (
+      const mobile =
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&
-        request.source !== 'test'
-      ) {
-        if (
-          reserveNotificationCooldown(
-            recentMobileNotifications,
-            JSON.stringify([
-              desktopAllowed,
-              request.source,
-              request.agentState,
-              dedupeKeyFor(request)
-            ]),
-            deps.now()
-          )
-        ) {
-          const options = readNotificationOptions()
-          const mobileWorktreeId = request.worktreeId
-            ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
-            : request.worktreeId
-          const mobileStructuredOrigin = request.structuredOrigin
-            ? {
-                ...request.structuredOrigin,
-                scope: {
-                  ...request.structuredOrigin.scope,
-                  workspaceId: unscopeSharedFolderWorkspaceKey(
-                    request.structuredOrigin.scope.workspaceId
-                  )
-                }
-              }
-            : undefined
-          deps.dispatchMobileNotification({
-            type: 'notification',
-            emittedAt: deps.now(),
-            source: request.source,
-            ...(!desktopAllowed ? { desktopAllowed: false } : {}),
-            title: options.title,
-            body: options.body,
-            worktreeId: mobileWorktreeId,
-            ...(request.workspaceExecutionHostId !== undefined
-              ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
-              : {}),
-            // The phone asks the execution host for tabs, which never name this window's mirror tabs.
-            ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
-            ...(request.executionHost ? { executionHost: request.executionHost } : {}),
-            ...(request.notificationId ? { notificationId: request.notificationId } : {}),
-            // Push needs real agent state to distinguish input/completion and silence running agents.
-            ...(request.agentState ? { agentState: request.agentState } : {}),
-            ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
-            ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
+        request.source !== 'test' &&
+        !(
+          request.source === 'agent-task-complete' &&
+          request.thread &&
+          request.paneKey &&
+          !request.executionHost &&
+          deps.isPhoneFinishSnoozed?.(request.paneKey, {
+            ...request.thread,
+            state: request.agentState,
+            agent: request.agentType,
+            outcome: request.agentTurnOutcome
           })
-          deps.recordAnnounced?.(request)
-        }
+        ) &&
+        mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
+      if (mobile && deps.dispatchMobileNotification) {
+        const options = readNotificationOptions()
+        const mobileWorktreeId = request.worktreeId
+          ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
+          : request.worktreeId
+        const mobileStructuredOrigin = request.structuredOrigin
+          ? {
+              ...request.structuredOrigin,
+              scope: {
+                ...request.structuredOrigin.scope,
+                workspaceId: unscopeSharedFolderWorkspaceKey(
+                  request.structuredOrigin.scope.workspaceId
+                )
+              }
+            }
+          : undefined
+        deps.dispatchMobileNotification({
+          type: 'notification',
+          emittedAt: deps.now(),
+          source: request.source,
+          ...(!desktopAllowed ? { desktopAllowed: false } : {}),
+          title: options.title,
+          body: options.body,
+          worktreeId: mobileWorktreeId,
+          ...(request.workspaceExecutionHostId !== undefined
+            ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
+            : {}),
+          // The phone asks the execution host for tabs, which never name this window's mirror tabs.
+          ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
+          ...(request.executionHost ? { executionHost: request.executionHost } : {}),
+          ...(request.notificationId ? { notificationId: request.notificationId } : {}),
+          // Push needs real agent state to distinguish input/completion and silence running agents.
+          ...(request.agentState ? { agentState: request.agentState } : {}),
+          ...mobile,
+          ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
+          ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
+        })
+        deps.recordAnnounced?.(request)
       }
 
       if (!desktopAllowed || hostMuted) {
@@ -250,17 +279,8 @@ export function createNotificationDeliveryService(
       }
 
       // Explicit Settings tests bypass burst deduplication.
-      if (request.source !== 'test') {
-        // Collapse unkeyed worktree events across sources; attention keys isolate their own repeats.
-        if (
-          !reserveNotificationCooldown(
-            recentDesktopNotifications,
-            dedupeKeyFor(request),
-            deps.now()
-          )
-        ) {
-          return { delivered: false, reason: 'cooldown' }
-        }
+      if (request.source !== 'test' && !reserveDesktopCooldown(request)) {
+        return { delivered: false, reason: 'cooldown' }
       }
 
       if (!deps.isNotificationSupported()) {

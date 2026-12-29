@@ -10,6 +10,40 @@ import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 
 type AdapterOptions = { socketPath: string; tokenPath: string; historyPath: string }
 type MockSubprocess = SubprocessHandle & { emitData: (data: string) => void }
+export type RecordingMockSubprocess = MockSubprocess & { readonly writes: string[] }
+
+export function createRecordingMockSubprocess(opts?: {
+  onWrite?: (data: string, emitData: (data: string) => void) => void
+}): RecordingMockSubprocess {
+  let onData: ((data: string) => void) | undefined
+  let onExit: ((code: number) => void) | undefined
+  const writes: string[] = []
+  const emitData = (data: string) => {
+    onData?.(data)
+  }
+  return {
+    pid: 999_999_999,
+    writes,
+    getForegroundProcess: () => null,
+    write(data) {
+      writes.push(data)
+      opts?.onWrite?.(data, emitData)
+    },
+    resize() {},
+    kill: () => onExit?.(0),
+    terminateOwnedTree: () => 'unavailable',
+    forceKill: () => onExit?.(137),
+    signal() {},
+    onData(callback) {
+      onData = callback
+    },
+    onExit(callback) {
+      onExit = callback
+    },
+    dispose() {},
+    emitData
+  }
+}
 
 function createMockSubprocess(): MockSubprocess {
   let onData: ((data: string) => void) | undefined

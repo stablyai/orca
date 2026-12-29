@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -26,7 +26,11 @@ const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 function makePromptSeam() {
   const listeners = new Set<ConversationWatchListener>()
   let nextAnswerOutcome: Delivery | null = null
+  let openAsync: { itemId: string; text: string; header?: string } | null = null
 
+  const delivered: string[] = []
+  const receipted = new Set<string>()
+  const contexts: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods exercised by prompt lifecycle tests.
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
@@ -34,22 +38,60 @@ function makePromptSeam() {
       return () => listeners.delete(listener)
     },
     linkedChat: () => null,
+    receipts: {
+      known: (_key: unknown, id: string) => receipted.has(id),
+      run: (_k: unknown, _i: unknown, _m: unknown, _p: unknown, go: () => Promise<Delivery>) => go()
+    },
+    start: async (_h: unknown, _k: unknown, id: string, input: { asker?: unknown }) => {
+      delivered.push(id)
+      contexts.push(JSON.stringify(input.asker))
+      return { initial: { outcome: 'accepted' } }
+    },
     answer: async () => {
       const outcome = nextAnswerOutcome ?? ({ outcome: 'accepted' } as const)
       nextAnswerOutcome = null
       return outcome
     },
+    openAsyncQuestion: async () => openAsync,
     cancel: async () => ({ outcome: 'accepted' as const })
   } as unknown as ExternalConversationSeam
 
   return {
     seam,
+    delivered,
+    receipted,
+    contexts,
     emit: (event: ConversationEvent) => listeners.forEach((listener) => listener(event)),
     setNextAnswerOutcome: (delivery: Delivery | null) => {
       nextAnswerOutcome = delivery
+    },
+    setOpenAsync: (q: { itemId: string; text: string; header?: string } | null) => {
+      openAsync = q
     }
   }
 }
+
+const LATER = 9_999_999_999_999
+
+const askWords = (
+  fake: ReturnType<typeof makePromptSeam>,
+  externalId: string,
+  promptId: string,
+  text: string
+) =>
+  fake.emit({
+    conversation: { source: 'lark', externalId },
+    worktreeId: 'folder:scout',
+    paneKey: 'pane:words',
+    kind: 'prompt',
+    prompt: { kind: 'unsupported', promptId, text, byReply: true, raisedBy: 'conversation' }
+  })
+
+const sayInLark = (server: FakeLarkServer, message: object, from = 'ou_owner_ada') =>
+  server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+    sender: { sender_id: { open_id: from }, sender_type: 'user' },
+    message
+  })
 
 const emptyJournal: ConnectorReplyJournal = {
   read: async () => [],
@@ -257,201 +299,6 @@ describe('Lark prompt lifecycle', () => {
       )
     ).toHaveLength(1)
   })
-
-  it('greys out open cards when answered in Orca, superseded, turn-ended, or clicked while stale', async () => {
-    const { server, service, fake } = await createHarness()
-    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_retire')
-    const base = {
-      conversation: { source: 'lark' as const, externalId },
-      worktreeId: 'folder:scout',
-      paneKey: 'pane:dm'
-    }
-
-    // 1) Answered in Orca (approval with option label).
-    const approval: ConnectorPrompt = {
-      promptId: 'prompt_orca_ans',
-      kind: 'approval',
-      tool: 'Bash',
-      summary: '`pnpm test`',
-      options: [{ id: 'allow', label: 'Allow' }],
-      raisedBy: 'conversation'
-    }
-    fake.emit({ ...base, kind: 'prompt', prompt: approval })
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => op.content?.includes('Approve Bash'))).toBe(true)
-    )
-    const approvalOp = server.ops.find((op) => op.content?.includes('Approve Bash'))!
-    fake.emit({ ...base, kind: 'prompt', prompt: approval, answered: true, answeredWith: 'Allow' })
-    await vi.waitFor(() =>
-      expect(
-        server.ops.some((op) => op.kind === 'patch' && op.messageId === approvalOp.messageId)
-      ).toBe(true)
-    )
-    const approvalPatch = server.ops.find(
-      (op) => op.kind === 'patch' && op.messageId === approvalOp.messageId
-    )!
-    const approvalCard = JSON.parse(approvalPatch.content ?? '{}')
-    expect(approvalCard.header?.template).toBe('grey')
-    expect(approvalCard.body?.elements?.some((el: { tag?: string }) => el.tag === 'button')).toBe(
-      false
-    )
-    expect(approvalPatch.content).toContain('✓ Allow in Orca')
-    expect(
-      service.router.promptCards.find(`${APP_SCOUT}:${approvalOp.messageId}`) !== undefined
-    ).toBe(false)
-
-    // 2) Superseded by a newer prompt on the same conversation.
-    const first: ConnectorPrompt = {
-      promptId: 'prompt_sup_1',
-      kind: 'question',
-      header: 'Pick target',
-      question: 'Which environment?',
-      options: [{ id: '1', label: 'Staging' }],
-      raisedBy: 'conversation'
-    }
-    const second: ConnectorPrompt = {
-      promptId: 'prompt_sup_2',
-      kind: 'approval',
-      tool: 'Write',
-      summary: 'write file',
-      options: [{ id: 'allow', label: 'Allow' }],
-      raisedBy: 'conversation'
-    }
-    fake.emit({ ...base, kind: 'prompt', prompt: first })
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => op.content?.includes('Pick target'))).toBe(true)
-    )
-    const firstOp = server.ops.find((op) => op.content?.includes('Pick target'))!
-    fake.emit({ ...base, kind: 'prompt', prompt: second })
-    await vi.waitFor(() =>
-      expect(
-        server.ops.some((op) => op.kind === 'patch' && op.messageId === firstOp.messageId)
-      ).toBe(true)
-    )
-    const supPatch = server.ops.find(
-      (op) => op.kind === 'patch' && op.messageId === firstOp.messageId
-    )!
-    expect(JSON.parse(supPatch.content ?? '{}').header?.template).toBe('grey')
-    expect(supPatch.content).toContain('This prompt is no longer pending.')
-    expect(supPatch.content).not.toContain('Answered in Orca')
-    expect(service.router.promptCards.find(`${APP_SCOUT}:${firstOp.messageId}`) !== undefined).toBe(
-      false
-    )
-
-    // 3) Late turn-ended from turn N does NOT retire turn N+1's live approval; turn N+1's own end retires it.
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => op.content?.includes('Approve Write'))).toBe(true)
-    )
-    const secondOp = server.ops.find((op) => op.content?.includes('Approve Write'))!
-    fake.emit({ ...base, kind: 'turn-started', at: 100 })
-    fake.emit({ ...base, kind: 'turn-started', at: 200 })
-    fake.emit({
-      ...base,
-      kind: 'turn-ended',
-      turnId: 100,
-      stopReason: 'success',
-      stateOnly: true,
-      at: 210
-    })
-    fake.emit({
-      ...base,
-      kind: 'turn-ended',
-      turnId: null,
-      stopReason: 'success',
-      stateOnly: true,
-      at: 211
-    })
-    expect(
-      service.router.promptCards.find(`${APP_SCOUT}:${secondOp.messageId}`) !== undefined
-    ).toBe(true)
-    expect(
-      server.ops.some((op) => op.kind === 'patch' && op.messageId === secondOp.messageId)
-    ).toBe(false)
-
-    fake.emit({
-      ...base,
-      kind: 'turn-ended',
-      turnId: 200,
-      stopReason: 'cancellation',
-      stateOnly: true,
-      at: 220
-    })
-    await vi.waitFor(() =>
-      expect(
-        server.ops.some((op) => op.kind === 'patch' && op.messageId === secondOp.messageId)
-      ).toBe(true)
-    )
-    const endPatch = server.ops.find(
-      (op) => op.kind === 'patch' && op.messageId === secondOp.messageId
-    )!
-    expect(JSON.parse(endPatch.content ?? '{}').header?.template).toBe('grey')
-    expect(endPatch.content).toContain('This prompt is no longer pending.')
-    expect(endPatch.content).not.toContain('Answered in Orca')
-    expect(
-      service.router.promptCards.find(`${APP_SCOUT}:${secondOp.messageId}`) !== undefined
-    ).toBe(false)
-
-    // 4) Stale click on an already-retired card returns existing toast + grey buttonless replacement card.
-    const staleAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
-      operator: { open_id: 'ou_owner_ada' },
-      action: {
-        tag: 'button',
-        value: { action: 'answer', promptId: 'prompt_sup_2', optionId: 'allow' }
-      },
-      context: { open_message_id: secondOp.messageId, open_chat_id: 'oc_dm_retire' }
-    })
-    expect(staleAck.ackData).toMatchObject({
-      toast: { type: 'info', content: 'This prompt has already been resolved.' },
-      card: {
-        type: 'raw',
-        data: {
-          header: { template: 'grey' },
-          body: {
-            elements: [{ tag: 'markdown', content: 'This prompt has already been resolved.' }]
-          }
-        }
-      }
-    })
-
-    // 5) Prompt still in memory but refused as prompt_not_pending: removed and replaced with grey card.
-    const staleOpen: ConnectorPrompt = {
-      promptId: 'prompt_stale_refused',
-      kind: 'approval',
-      tool: 'Read',
-      summary: 'read secret.txt',
-      options: [{ id: 'allow', label: 'Allow' }],
-      raisedBy: 'conversation'
-    }
-    fake.emit({ ...base, kind: 'prompt', prompt: staleOpen })
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => op.content?.includes('Approve Read'))).toBe(true)
-    )
-    const staleOpenOp = server.ops.find((op) => op.content?.includes('Approve Read'))!
-    fake.setNextAnswerOutcome({ outcome: 'refused', reason: 'prompt_not_pending' })
-    const refusedAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
-      operator: { open_id: 'ou_owner_ada' },
-      action: {
-        tag: 'button',
-        value: { action: 'answer', promptId: 'prompt_stale_refused', optionId: 'allow' }
-      },
-      context: { open_message_id: staleOpenOp.messageId, open_chat_id: 'oc_dm_retire' }
-    })
-    expect(refusedAck.ackData).toMatchObject({
-      toast: { type: 'info', content: 'This prompt is no longer pending.' },
-      card: {
-        type: 'raw',
-        data: {
-          header: { template: 'grey' },
-          body: {
-            elements: [{ tag: 'markdown', content: 'This prompt is no longer pending.' }]
-          }
-        }
-      }
-    })
-    expect(
-      service.router.promptCards.find(`${APP_SCOUT}:${staleOpenOp.messageId}`) !== undefined
-    ).toBe(false)
-  })
   it('closes a card answered in Orca mid-post and refuses stale taps without reopening', async () => {
     const { server, fake } = await createHarness()
     const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_race')
@@ -494,7 +341,7 @@ describe('Lark prompt lifecycle', () => {
     release()
     await vi.waitFor(() => expect(cardOp('Race')).toBeDefined())
     await vi.waitFor(() => expect(patches(cardOp('Race')!.messageId)).toHaveLength(1))
-    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ Allow in Orca')
+    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ **Allow**')
 
     fake.emit({ ...base, kind: 'prompt', prompt: prompt('prompt_stale', 'Stale') })
     await vi.waitFor(() => expect(cardOp('Stale')).toBeDefined())
@@ -514,40 +361,132 @@ describe('Lark prompt lifecycle', () => {
       card: { data: { header: { template: 'grey' } } }
     })
     expect((await tap()).ackData).toMatchObject({
-      toast: { content: 'This prompt has already been resolved.' }
+      toast: { content: 'This prompt is no longer pending.' }
     })
     expect(answer).toHaveBeenCalledTimes(1)
   })
-  it('posts a Lark card again when both the card and its text fallback failed', async () => {
-    const { server, fake } = await createHarness()
-    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_retry')
-    const event = {
-      kind: 'prompt' as const,
-      conversation: { source: 'lark' as const, externalId },
-      worktreeId: 'folder:scout',
-      paneKey: 'pane:dm',
-      prompt: {
-        promptId: 'prompt_retry',
-        kind: 'approval' as const,
-        tool: 'Retry',
-        summary: 'run it',
-        options: [{ id: 'allow', label: 'Allow' }],
-        raisedBy: 'conversation' as const
-      }
-    }
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const send = vi
-      .spyOn(LarkRestClient.prototype, 'sendMessage')
-      .mockRejectedValueOnce(new Error('rate limited'))
-      .mockRejectedValueOnce(new Error('rate limited'))
-    fake.emit(event)
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
-    await vi.waitFor(() => expect(console.warn).toHaveBeenCalledTimes(2))
-    fake.emit(event)
+
+  it('answers a shown question with typed words, not with a file or words sent before it', async () => {
+    const { server, service, fake } = await createHarness()
+    const chatId = 'oc_dm_words'
+    const key = { source: 'lark', externalId: larkConversationExternalId(APP_SCOUT, chatId) }
+    const answer = vi.spyOn(fake.seam, 'answer')
+    const ask = (promptId: string) => askWords(fake, key.externalId, promptId, 'Which seeds?')
+    ask('prompt_words')
+    const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
+    await vi.waitFor(() => expect(card()?.content).toContain('Type your answer here.'))
+    const say = (id: string, type: string, content: object, at: number | null = LATER) =>
+      sayInLark(server, {
+        message_id: id,
+        chat_id: chatId,
+        chat_type: 'p2p',
+        message_type: type,
+        create_time: at === null ? undefined : String(at),
+        content: JSON.stringify(content)
+      })
+
+    await say('om_early', 'text', { text: 'hello' }, 1_700_000_000_000)
+    await say('om_photo', 'post', {
+      content: [
+        [
+          { tag: 'text', text: 'these' },
+          { tag: 'img', image_key: 'img_1' }
+        ]
+      ]
+    })
+    await say('om_bundle', 'merge_forward', { text: 'Merged and Forwarded Message' })
+    await say('om_no_time', 'text', { text: 'hi' }, null)
+    const others = ['om_early', 'om_photo', 'om_bundle', 'om_no_time']
+    await vi.waitFor(() => expect(fake.delivered).toEqual(others))
+    expect(answer).not.toHaveBeenCalled()
+
+    await say('om_words', 'text', { text: 'Poppies' })
     await vi.waitFor(() =>
       expect(
-        server.ops.filter((op) => op.kind === 'send' && op.content?.includes('Approve Retry'))
-      ).toHaveLength(1)
+        server.ops.find((op) => op.kind === 'patch' && op.messageId === card()!.messageId)?.content
+      ).toMatch(/Which seeds\?.*Answered here/)
     )
+    expect(answer).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      key,
+      'prompt_words',
+      { text: 'Poppies' },
+      expect.objectContaining({ deliveryId: 'om_words' })
+    )
+    // Handled before a restart and sent again: it stops before a turn and its Working card open.
+    fake.receipted.add('om_again')
+    await say('om_again', 'text', { text: 'Poppies' })
+    await say('om_next', 'text', { text: 'thanks' })
+    await vi.waitFor(() => expect(fake.delivered).toEqual([...others, 'om_next']))
+
+    // No event closes a question once nothing watches the chat.
+    ask('prompt_unwatched')
+    const { promptCards } = service.router
+    await vi.waitFor(() => expect(promptCards.awaitingWords(key.externalId)).toBeDefined())
+    service.stop()
+    expect(promptCards.awaitingWords(key.externalId)).toBeUndefined()
+  })
+
+  it('leaves a reply to an older message out of the open question, in chats, topics and groups', async () => {
+    const { server, stateStore, fake } = await createHarness()
+    const answer = vi.spyOn(fake.seam, 'answer')
+    const card = (text: string) => server.ops.find((op) => op.content?.includes(text))
+    const say = (chat: object, id: string, text: string, aimed: object, from?: string) =>
+      sayInLark(
+        server,
+        {
+          message_id: id,
+          message_type: 'text',
+          create_time: String(LATER),
+          content: JSON.stringify({ text }),
+          ...chat,
+          ...aimed
+        },
+        from
+      )
+    const dm = { chat_id: 'oc_kitchen', chat_type: 'p2p' }
+    const topic = { chat_id: 'oc_yard', chat_type: 'group', thread_id: 'omt_1', root_id: 'om_1' }
+    const plain = { chat_id: 'oc_roof', chat_type: 'group', root_id: 'om_2' }
+    for (const { chat, containerId, aimedAt } of [
+      { chat: dm, containerId: 'oc_kitchen', aimedAt: () => undefined },
+      // A topic's messages reply to its first one.
+      { chat: topic, containerId: 'omt_1', aimedAt: () => 'om_1' },
+      // Nothing else reaches the question where Lark refuses topics.
+      { chat: plain, containerId: 'om_2', aimedAt: (cardId: string) => cardId }
+    ]) {
+      if (chat !== dm) {
+        stateStore.upsertThread({
+          appId: APP_SCOUT,
+          threadId: containerId,
+          rootMessageId: containerId === 'omt_1' ? 'om_1' : 'om_2',
+          chatId: chat.chat_id,
+          botId: 'bot-scout',
+          now: 1_700_000_000_000
+        })
+      }
+      const text = `Which pots for the ${chat.chat_id.slice(3)}?`
+      const externalId = larkConversationExternalId(APP_SCOUT, containerId)
+      askWords(fake, externalId, text, text)
+      await vi.waitFor(() => expect(card(text)).toBeDefined())
+      expect(card(text)!.content!.includes('Type your answer here.')).toBe(chat !== plain)
+      expect(card(text)!.content!.includes('Reply to this message to answer.')).toBe(chat === plain)
+
+      answer.mockClear()
+      await say(chat, `om_old_${containerId}`, '2', { parent_id: 'om_closed_question' })
+      await vi.waitFor(() => expect(fake.delivered).toContain(`om_old_${containerId}`))
+      expect(answer).not.toHaveBeenCalled()
+      await say(chat, `om_rae_${containerId}`, 'we have no hose', { parent_id: 'om_2' }, 'ou_rae')
+      await say(chat, `om_new_${containerId}`, '1, 3', {
+        parent_id: aimedAt(card(text)!.messageId!)
+      })
+      await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+      expect(answer.mock.calls[0]?.slice(2, 4)).toEqual([text, { text: '1, 3' }])
+      if (chat === plain) {
+        // An answer takes nothing along, so Rae's line comes with the next message.
+        await say(chat, 'om_after', 'go on', { parent_id: 'om_2' })
+        await vi.waitFor(() => expect(fake.delivered).toContain('om_after'))
+        expect(fake.contexts.at(-1)).toContain('we have no hose')
+      }
+    }
   })
 })

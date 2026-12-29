@@ -112,10 +112,13 @@ export default function TerminalSearch({
       if (inputRef) {
         inputRef.current = input
       }
-      input?.focus()
-      input?.select()
+      // The bar remounts in the active pane; only opening it takes the keyboard.
+      if (!searchStateRef.current.isOpen) {
+        input?.focus()
+        input?.select()
+      }
     },
-    [inputRef]
+    [inputRef, searchStateRef]
   )
 
   // One addon subscription tracks both panel and keyboard navigation.
@@ -135,7 +138,8 @@ export default function TerminalSearch({
 
   useEffect(() => {
     // Global match-navigation shortcuts read the same query as the panel.
-    searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex }
+    const previousSearch = searchStateRef.current
+    searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex, isOpen }
 
     if (!isOpen || !requestQuery) {
       if (hasSearchedRef.current) {
@@ -145,6 +149,10 @@ export default function TerminalSearch({
       return
     }
     if (searchAddon) {
+      if (previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex) {
+        // xterm can reuse highlights for the same query even after the matching options change.
+        searchAddon.clearDecorations()
+      }
       hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),
@@ -238,8 +246,9 @@ export default function TerminalSearch({
             <span
               id={statusId}
               role="status"
+              title={error ?? matchStatus ?? undefined}
               className={cn(
-                'min-w-0 flex-1 text-xs tabular-nums [overflow-wrap:anywhere] @[19rem]:px-1',
+                'min-w-0 flex-1 truncate text-xs tabular-nums @[19rem]:w-20 @[19rem]:flex-none @[19rem]:px-1 @[19rem]:text-right',
                 error ? 'text-destructive' : 'text-muted-foreground'
               )}
             >

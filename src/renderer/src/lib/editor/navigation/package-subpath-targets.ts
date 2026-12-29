@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+
 export type PackageSubpathMode = 'import' | 'require'
 const MAX_TARGETS_PER_RULE = 16
 const MAX_TARGET_LENGTH = 512
@@ -7,10 +9,6 @@ const ACTIVE_CONDITIONS = new Set(['types', 'browser', 'node', 'default'])
 const ENCODED_SEP_RE = /%(?:2f|5c)/i
 const DOT_SEGMENT_RE = /^(?:\.|%2e){1,2}$/i
 const ANY_MODULE_CONDITIONS: readonly string[] = ['import', 'require']
-
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function hasForbiddenSegments(text: string): boolean {
   return (

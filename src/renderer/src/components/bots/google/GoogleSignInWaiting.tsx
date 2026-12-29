@@ -3,10 +3,11 @@ import { finishGoogleSignInWithAddress, openGoogleSignInAgain } from './google-c
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { ConnectWaiting } from '../connector-connect-parts'
-import { SignInAddressPaste } from '../SignInAddressPaste'
+import { ConnectWaiting } from '../connectors/connector-connect-parts'
+import { SignInAddressPaste } from '../tools/SignInAddressPaste'
 import { GoogleAccessBlockedLine } from './GoogleSignInTrouble'
 import type { GoogleSignInState } from './use-google-sign-in'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** Connect Google waits on Google's page: what to do there, Open again, the paste-back, Cancel, and
  *  (given `onNewApp`) the way out of Google's Access blocked page. */
@@ -51,7 +52,7 @@ export function GoogleSignInWaiting({
             'After you click Allow, the page won’t load. Paste its address here.'
           )}
           onFinish={finishGoogleSignInWithAddress}
-          describeError={(error) => (error instanceof Error ? error.message : String(error))}
+          describeError={(error) => errorMessage(error)}
         />
       ) : null}
       {onNewApp ? <GoogleAccessBlockedLine onNewApp={onNewApp} /> : null}

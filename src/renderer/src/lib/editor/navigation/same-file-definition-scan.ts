@@ -1,12 +1,17 @@
-import type { Node } from '@vscode/tree-sitter-wasm'
+import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
+import { findNameBindings, findNameNodeAtCursor, findScope, isInScope } from './lexical-name-scope'
 import type {
   DefinitionSearchHost,
   ResolveDefinitionRequest,
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
+import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
   collectSymbolCaptures,
+  isCommonJsExportName,
+  isEcmascriptMember,
   nodeToSite,
   withParsedTree,
   type SymbolDefinitionSite
@@ -14,11 +19,16 @@ import {
 
 type SameFileDefinitionSite = SymbolDefinitionSite & {
   outOfScope?: boolean
+  /** A method or field that a plain name at the cursor cannot mean. */
+  needsReceiver?: boolean
+  isCommonJsExport?: boolean
 }
 
 type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
+  goPackageQualifier?: GoPackageQualifier | null
+  moduleQualifier?: ModuleQualifier | null
 }
 
 export type SameFileDefinitions = {
@@ -26,9 +36,11 @@ export type SameFileDefinitions = {
   ownDeclTargets: SymbolDefinitionTarget[]
   /** Definitions local to a function that does not contain the cursor. */
   outOfScopeTargets: SymbolDefinitionTarget[]
-  /** Real import / `export ... from` / macro statements that mention the symbol, joined in document order.
+  /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
+  goPackageQualifier: GoPackageQualifier | null
+  moduleQualifier: ModuleQualifier | null
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -46,6 +58,11 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
   javascript: ECMASCRIPT_FUNCTION_SCOPES,
   python: new Set(['function_definition'])
 }
+// A name bound inside one of these is not visible to the rest of the module or package.
+const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
+  python: new Set(['function_definition', 'class_definition']),
+  go: new Set(['block'])
+}
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -61,15 +78,25 @@ export async function lookupSameFileDefinitions(
         importStatementsText: null
       }
     : await scanFile(grammarId, sourceText, symbolName, lineNumber, column)
-  // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import.
-  const isMemberAccess = isMemberAccessAtCursor(request.lineText, column, symbolName)
+  const textBeforeSymbol = textBeforeSymbolAtCursor(request.lineText, column, symbolName)
+  // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import; `...name` is a spread.
+  const isMemberAccess = /(?<!\.)\.$/.test(textBeforeSymbol)
+  // An export binds no local name, and `service.save()` names another module's `save`.
+  const isOwnExportAccess = /(?<![.\w$])(?:module\.)?exports\.$/.test(textBeforeSymbol)
   const targets: SymbolDefinitionTarget[] = []
   const ownDeclTargets: SymbolDefinitionTarget[] = []
   const outOfScopeTargets: SymbolDefinitionTarget[] = []
-  for (const { outOfScope, ...site } of scan.sites) {
+  const receiverTargets: SymbolDefinitionTarget[] = []
+  for (const { outOfScope, needsReceiver, isCommonJsExport, ...site } of scan.sites) {
     const target = { filePath: request.filePath, relativePath: request.relativePath, ...site }
     if (isCursorInsideSite(lineNumber, column, site)) {
       ownDeclTargets.push(target)
+    } else if (isCommonJsExport) {
+      if (isOwnExportAccess) {
+        targets.push(target)
+      }
+    } else if (needsReceiver) {
+      receiverTargets.push(target)
     } else if (outOfScope && !isMemberAccess) {
       outOfScopeTargets.push(target)
     } else {
@@ -79,8 +106,10 @@ export async function lookupSameFileDefinitions(
   return {
     targets,
     ownDeclTargets,
-    outOfScopeTargets,
-    importStatementsText: scan.importStatementsText
+    outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
+    importStatementsText: scan.importStatementsText,
+    goPackageQualifier: scan.goPackageQualifier ?? null,
+    moduleQualifier: scan.moduleQualifier ?? null
   }
 }
 
@@ -90,45 +119,222 @@ export async function scanSameFileDefinitions(
   symbolName: string,
   lineNumber: number,
   column: number,
-  { moduleScopeImportsOnly = false }: { moduleScopeImportsOnly?: boolean } = {}
+  { moduleScopeOnly = false }: { moduleScopeOnly?: boolean } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
     return unavailable
   }
   const scopeTypes = FUNCTION_SCOPE_TYPES[grammarId]
+  const nonModuleScopeTypes = moduleScopeOnly ? NON_MODULE_SCOPE_TYPES[grammarId] : undefined
   return withParsedTree(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
         return unavailable
       }
-      const { definitionNodes, importNodes } = captures
+      const { importNodes } = captures
+      if (!moduleScopeOnly && captures.localFunctions?.length) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const local = findCSharpLocalFunction(user, captures.localFunctions)
+        if (local) {
+          return { sites: [nodeToSite(local)], importStatementsText: null }
+        }
+      }
+      // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
+      const isCppType =
+        grammarId === 'cpp' &&
+        /^(?:type|namespace)_identifier$/.test(
+          findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
+        )
+      const definitionNodes = keepReachablePrivateNames(
+        captures.definitionNodes,
+        lineNumber,
+        column
+      ).filter(
+        (node) =>
+          (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
+          !(isCppType && isNestedCppFunctionName(node))
+      )
+      const needsReceiver = scopeTypes
+        ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
+        : null
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
-        return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
-          ? { ...site, outOfScope: true }
-          : site
+        const outOfScope =
+          scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
+        if (!outOfScope && needsReceiver?.has(node.id)) {
+          return { ...site, needsReceiver: true }
+        }
+        if (isCommonJsExportName(node)) {
+          return { ...site, isCommonJsExport: true }
+        }
+        return outOfScope ? { ...site, outOfScope: true } : site
       })
+      const goPackageQualifier =
+        grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
+      // Only TypeScript, JavaScript and Python have function scopes here.
+      const moduleQualifier =
+        !moduleScopeOnly && scopeTypes && importNodes.length > 0
+          ? findModuleQualifier(
+              tree,
+              grammarId,
+              sourceText,
+              importNodes,
+              symbolName,
+              lineNumber,
+              column
+            )
+          : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null }
+        return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
       }
       const importStatementsText = importNodes
-        .filter((node) => !moduleScopeImportsOnly || !isInsidePythonLocalScope(node))
+        .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
+        // A Rust `mod net;` proves that `use net::Conn;` is local, so it stays for every symbol.
+        .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
-        .filter((statement) => statement.includes(symbolName))
         .join('\n')
-      return { sites, importStatementsText }
+      return { sites, importStatementsText, goPackageQualifier, moduleQualifier }
     },
     unavailable
   )
 }
 
-function isInsidePythonLocalScope(importNode: Node): boolean {
-  for (let node = importNode.parent; node; node = node.parent) {
-    if (node.type === 'function_definition' || node.type === 'class_definition') {
+/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
+function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
+  if (user?.type !== 'identifier') {
+    return null
+  }
+  const reference = user.parent?.type === 'generic_name' ? user.parent : user
+  const parent = reference.parent
+  if (
+    parent?.type !== 'invocation_expression' &&
+    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
+  ) {
+    return null
+  }
+
+  const byBlock = new Map<number, Node>()
+  let topLevel: Node | null = null
+  for (const name of names) {
+    const owner = name.parent?.parent
+    if (owner?.type === 'block') {
+      byBlock.set(owner.id, name)
+    } else if (owner?.type === 'global_statement') {
+      topLevel = name
+    }
+  }
+  for (let scope = parent.parent; scope; scope = scope.parent) {
+    // Top-level statements share a scope that does not extend into types in the same file.
+    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
+    if (!local) {
+      continue
+    }
+    // Variables and parameters cannot bind a name with explicit type arguments.
+    const statement = reference === user ? scope.childWithDescendant(user) : null
+    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+  }
+  return null
+}
+
+const CSHARP_BINDING_SCOPE =
+  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
+
+function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+  const symbol = user.text
+  const bindings = statement.descendantsOfType([
+    'variable_declarator',
+    'parameter',
+    'implicit_parameter',
+    'foreach_statement',
+    'catch_declaration',
+    'declaration_expression',
+    'declaration_pattern',
+    'recursive_pattern'
+  ])
+  return bindings.some((binding) => {
+    if (!binding) {
+      return false
+    }
+    if (binding.type === 'foreach_statement') {
+      return (
+        binding.childForFieldName('left')?.text === symbol &&
+        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
+      )
+    }
+    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
+    if (name?.text !== symbol) {
+      return false
+    }
+    // A pattern or out variable may occur deep inside an expression in a sibling function.
+    for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
+        return isInScope(scope, user)
+      }
+    }
+    return false
+  })
+}
+
+/** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
+function findMembersOutOfReach(
+  tree: Tree,
+  sourceText: string,
+  symbolName: string,
+  definitionNodes: Node[],
+  lineNumber: number,
+  column: number
+): Set<number> {
+  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+  const definitionIds = new Set(definitionNodes.map((node) => node.id))
+  if (!user || definitionIds.has(user.id) || !isPlainName(user)) {
+    return new Set()
+  }
+  const members = definitionNodes.filter(isMemberHiddenFrom(user))
+  // A parameter or loop variable has no definition to open, so an import must not answer for it.
+  const isLocalWithoutDefinition =
+    members.length > 0 &&
+    findNameBindings(sourceText, symbolName, user).some((node) => !definitionIds.has(node.id))
+  return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
+}
+
+function isNestedCppFunctionName(node: Node): boolean {
+  return node.type === 'identifier' && node.parent?.parent?.type === 'qualified_identifier'
+}
+
+function isPlainName(node: Node): boolean {
+  const { parent } = node
+  return (
+    /^(?:identifier|shorthand_property_identifier)$/.test(node.type) &&
+    !(parent?.type === 'attribute' && parent.childForFieldName('attribute')?.id === node.id) &&
+    !(parent?.type === 'keyword_argument' && parent.childForFieldName('name')?.id === node.id)
+  )
+}
+
+function isMemberHiddenFrom(user: Node): (nameNode: Node) => boolean {
+  return ({ parent: declaration }) => {
+    if (!declaration || isEcmascriptMember(declaration)) {
+      return declaration !== null
+    }
+    const scope = findScope(declaration)
+    return scope?.type === 'class_definition' && !isInScope(scope, user)
+  }
+}
+
+function isModuleLevelName(nameNode: Node, scopeTypes: ReadonlySet<string>): boolean {
+  // A Go method's name is a `field_identifier`, reachable only through its receiver.
+  return (
+    nameNode.type !== 'field_identifier' &&
+    !(nameNode.parent && isInsideScope(nameNode.parent, scopeTypes))
+  )
+}
+
+function isInsideScope(statement: Node, scopeTypes: ReadonlySet<string>): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
+    if (scopeTypes.has(node.type)) {
       return true
     }
   }
@@ -150,13 +356,41 @@ function isLocalToFunctionOutside(
   return false
 }
 
-function isMemberAccessAtCursor(lineText: string, column: number, symbolName: string): boolean {
-  const start = lineText.lastIndexOf(symbolName, column - 1)
-  if (start <= 0 || start + symbolName.length < column - 1) {
-    return false
+/** A `#name` means the one in the innermost class around the cursor that declares it. */
+function keepReachablePrivateNames(nameNodes: Node[], lineNumber: number, column: number): Node[] {
+  const classBodyOf = (node: Node) =>
+    node.type === 'private_property_identifier' ? node.parent?.parent : null
+  let innermost: Node | null = null
+  for (const node of nameNodes) {
+    const classBody = classBodyOf(node)
+    if (
+      classBody &&
+      isCursorInsideSite(lineNumber, column, nodeToSite(classBody)) &&
+      (!innermost || classBody.startIndex > innermost.startIndex)
+    ) {
+      innermost = classBody
+    }
   }
-  // `...name` is a spread, not member access.
-  return lineText[start - 1] === '.' && lineText[start - 2] !== '.'
+  return nameNodes.filter((node) => {
+    const classBody = classBodyOf(node)
+    return !classBody || classBody.id === innermost?.id
+  })
+}
+
+/** The editor's word at the cursor leaves out the `#` of a private class member. */
+export function privateNameAtCursor({
+  lineText,
+  column,
+  symbolName
+}: Pick<ResolveDefinitionRequest, 'lineText' | 'column' | 'symbolName'>): string | null {
+  return textBeforeSymbolAtCursor(lineText, column, symbolName).endsWith('#')
+    ? `#${symbolName}`
+    : null
+}
+
+function textBeforeSymbolAtCursor(lineText: string, column: number, symbolName: string): string {
+  const start = lineText.lastIndexOf(symbolName, column - 1)
+  return start <= 0 || start + symbolName.length < column - 1 ? '' : lineText.slice(0, start)
 }
 
 function isCursorInsideSite(line: number, column: number, site: SymbolDefinitionSite): boolean {

@@ -1,12 +1,19 @@
+import type { RuntimeAutomationCommands } from '../../../integrations/automations/runtime-automation-commands'
 import type { RpcContext } from '../../core'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { cloudEventRules } from '../../../../../shared/bot-event-sources'
 import { onceClaimed } from '../../../../../shared/automation-once'
+import { isLocalChatTrigger } from '#shared/automation-event-triggers'
+import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 
 /** Waits whose one run has started: each is deleted once that run finishes, not waiting meanwhile. */
 export function firedWaits(
-  runtime: Pick<RpcContext['runtime'], 'listAutomationRunsByAutomation'>,
+  runtime: {
+    parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'listRunsByAutomation'> } }
+  },
   automations: readonly Automation[]
 ): string[] {
   const waits = automations.filter((automation) => automation.once).map(({ id }) => id)
@@ -14,7 +21,7 @@ export function firedWaits(
     return []
   }
   try {
-    const runs = runtime.listAutomationRunsByAutomation(waits)
+    const runs = runtime.parts.commands.automations.listRunsByAutomation(waits)
     return waits.filter((id) => onceClaimed(runs.get(id) ?? []))
   } catch {
     // Unreadable run history must not fail the list; its waits read as before.
@@ -44,7 +51,7 @@ export async function triggerOmissions(
     return {}
   }
   try {
-    const omitted = await context.runtime.getConnectorCloud()?.omittedTriggers()
+    const omitted = await context.runtime.parts.bots.getConnectorCloud()?.omittedTriggers()
     if (!omitted?.length) {
       return {}
     }
@@ -60,9 +67,41 @@ export async function triggerOmissions(
       )
       return ids.length ? [[id, ids] as const] : []
     })
-    return entries.length ? { omittedTriggerIds: Object.fromEntries(entries) } : {}
+    return entries.length
+      ? ({ omittedTriggerIds: Object.fromEntries(entries) } satisfies AddedReplyField<
+          RpcResultByMethod['automation.create'],
+          'omittedTriggerIds'
+        >)
+      : {}
   } catch {
     // An unavailable connector must not turn a successful save into an error.
     return {}
   }
+}
+
+/** Why a just saved rule may never hear its messages; what the chat app can't say stays unsaid. */
+export async function hearingNotes(
+  { runtime, caller }: RpcContext,
+  { id, enabled, bot: target, on }: Automation
+) {
+  // Only the command line shows it, so no window or phone waits for the chat app.
+  if (!isAgentRpcCaller(caller) || !enabled) {
+    return {}
+  }
+  const bot = target && runtime.parts.bots.records.list().find((entry) => entry.id === target.botId)
+  const notes = bot
+    ? await Promise.all(
+        (on ?? []).filter(isLocalChatTrigger).map(async ({ source, subject, in: places = [] }) => {
+          const ask = getLocalChatActions(source)?.hearingNote
+          return await ask?.(runtime, bot, subject ? [subject] : places).catch(() => null)
+        })
+      )
+    : []
+  const said = [...new Set(notes.flatMap((note) => note ?? []))]
+  return said.length
+    ? ({ hearingNotes: { [id]: said.join('\n') } } satisfies AddedReplyField<
+        RpcResultByMethod['automation.create'],
+        'hearingNotes'
+      >)
+    : {}
 }
