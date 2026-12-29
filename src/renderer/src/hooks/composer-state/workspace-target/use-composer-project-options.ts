@@ -1,6 +1,11 @@
 import { useMemo } from 'react'
 import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '#shared/repository/repo-host-identity'
+import {
   buildNewWorkspaceCreateTargetOptions,
+  getProjectRowHostSetups,
   type BuildNewWorkspaceCreateTargetOptionsInput,
   type NewWorkspaceProjectOption
 } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -15,34 +20,42 @@ import {
 } from '../../../../../shared/project/grouping/project-grouping-settings'
 
 /** The composer's project picker, grouped with the viewer's own project grouping settings. */
-export function useNewWorkspaceCreateTargetOptions(
+export function useComposerProjectOptions(
   input: Omit<BuildNewWorkspaceCreateTargetOptionsInput, 'groupingSettings'> & {
-    selectedRepoId: string | undefined
     settings: ProjectGroupingClientSettings | null | undefined
   }
-): NewWorkspaceProjectOption[] {
-  const { projects, projectHostSetups, eligibleRepos, projectGroups, hosts, selectedRepoId } = input
+) {
+  const { projects, projectHostSetups, eligibleRepos, projectGroups, hosts } = input
   const groupingSettings = getProjectGroupingSettings(input.settings)
-  return useMemo(
-    () =>
+  return useMemo(() => {
+    const build = (repos: typeof eligibleRepos): NewWorkspaceProjectOption[] =>
       buildNewWorkspaceCreateTargetOptions({
         projects,
         projectHostSetups,
-        eligibleRepos: pickerRepos(eligibleRepos, selectedRepoId),
+        eligibleRepos: repos,
         projectGroups,
         hosts,
         groupingSettings
-      }),
-    [
-      eligibleRepos,
-      groupingSettings,
-      hosts,
-      projectGroups,
-      projectHostSetups,
-      projects,
-      selectedRepoId
-    ]
-  )
+      })
+    const listedRepos = pickerRepos(eligibleRepos)
+    const listed = build(listedRepos)
+    // Only an explicit selection can bring a hidden project back into its picker.
+    const forSelection = (id: string | undefined): NewWorkspaceProjectOption[] => {
+      const repos =
+        id && listedRepos !== eligibleRepos ? pickerRepos(eligibleRepos, id) : listedRepos
+      return repos.length === listedRepos.length ? listed : build(repos)
+    }
+    // Hiding one copy must not let its setup win through a visible copy with the same repo id.
+    const owners = new Set(listedRepos.map(getRepoHostIdentity))
+    const listedSetups = projectHostSetups.filter((setup) =>
+      owners.has(getRepoHostIdentityForParts(setup.repoId, setup.hostId))
+    )
+    const projectRows = {
+      eligibleRepos: listedRepos,
+      projectHostSetups: getProjectRowHostSetups(listed, listedSetups)
+    }
+    return { projectRows, listed, forSelection }
+  }, [eligibleRepos, groupingSettings, hosts, projectGroups, projectHostSetups, projects])
 }
 
 /** The composer's Run on rows, keeping one row per combined checkout on a host. */

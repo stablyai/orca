@@ -122,6 +122,7 @@ export function StartPageComposer({
   nameRow,
   box,
   projectSection,
+  runTargetSection,
   nameSection,
   memberBranchesSection,
   advancedSection,
@@ -269,7 +270,8 @@ export function StartPageComposer({
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
-          'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
+          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
+          contact || props.projectLocked ? 'pb-7' : 'pb-3',
           // A one-line menu or the dictation pill would cut the headline in half.
           '[[data-dictation-open]_&]:opacity-0',
           source?.menu && 'opacity-0'
@@ -279,6 +281,7 @@ export function StartPageComposer({
           ? t('startPage.chatWith', 'Chat with {{name}}', { name: contact.name })
           : t('startPage.title', 'What should we work on?')}
       </h1>
+      {contact || props.projectLocked ? null : projectSection}
       <div
         ref={box}
         data-start-page-box=""
@@ -385,7 +388,7 @@ export function StartPageComposer({
       {sources.menu}
       <div className="@container">
         <div data-start-page-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-2">
-          {contact ? null : projectSection}
+          {contact ? null : props.projectLocked ? projectSection : runTargetSection}
           {contact
             ? null
             : placement?.({
