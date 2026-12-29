@@ -284,5 +284,48 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
       )
     ).toBe(true)
     expect(translator.subagents.hasOpen).toBe(false)
+
+    // Preserves _meta.subagent.id when completion omits _meta, and extracts text from standard ACP content blocks.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-tools',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'call-meta-1',
+          title: 'Task',
+          status: 'in_progress',
+          _meta: { subagent: { id: 'agent-explicit-1', label: 'Audit' } }
+        }
+      },
+      340
+    )
+    expect(translator.subagents.openIds).toEqual(['agent-explicit-1'])
+    expect(translator.subagents.openNonStoppableIds).toEqual(['agent-explicit-1'])
+    translator.subagents.drainEvidence()
+
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-tools',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'call-meta-1',
+          status: 'completed',
+          content: [{ type: 'content', content: { type: 'text', text: 'Content-only reply' } }]
+        }
+      },
+      350
+    )
+    expect(translator.subagents.openIds).toEqual([])
+    expect(translator.subagents.drainEvidence()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'ended',
+          outcome: 'succeeded',
+          lastMessage: 'Content-only reply'
+        })
+      ])
+    )
   })
 })

@@ -53,19 +53,18 @@ function translateStatusPayload(
   }
 
   if (WORKING_STATUSES.has(rawStatus)) {
-    if (toolName) {
-      return {
-        ...shared,
-        hook_event_name: 'PreToolUse',
-        tool_name: toolName,
-        ...(toolInput !== undefined ? { tool_input: toolInput } : {})
-      }
-    }
-    // Keep the active turn's prompt and start time when a plain `working` repeats or follows `waiting`.
+    const toolFields = toolName
+      ? {
+          tool_name: toolName,
+          ...(toolInput !== undefined ? { tool_input: toolInput } : {})
+        }
+      : {}
+    // Keep the active turn's prompt and start time when a prompt-less working update arrives mid-turn;
+    // start a fresh turn when a prompt is given or the previous turn already finished.
     if (!prompt && turnActive) {
-      return { ...shared, hook_event_name: 'PreToolUse' }
+      return { ...shared, ...toolFields, hook_event_name: 'PreToolUse' }
     }
-    return { ...shared, hook_event_name: 'UserPromptSubmit' }
+    return { ...shared, ...toolFields, hook_event_name: 'UserPromptSubmit' }
   }
   if (QUESTION_STATUSES.has(rawStatus)) {
     return {

@@ -329,5 +329,17 @@ describe('/hook/custom multi-step transitions', () => {
       state: 'done',
       lastAssistantMessage: 'boom'
     })
+
+    // Tool-bearing working after completion starts a fresh turn (clearing prior prompt) and accepts ses_ session IDs.
+    expect(
+      (await postStatus({ status: 'working', toolName: 'Bash', sessionId: 'ses_custom123' })).status
+    ).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: '',
+      toolName: 'Bash',
+      providerSession: { id: 'ses_custom123' }
+    })
   })
 })

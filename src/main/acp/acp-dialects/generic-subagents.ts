@@ -160,6 +160,14 @@ function extractReplyText(rawOutput: unknown): string | undefined {
   return undefined
 }
 
+function extractContentText(content: ToolCallUpdate['content']): string | undefined {
+  const parts = content?.flatMap((block) =>
+    block.type === 'content' && block.content.type === 'text' ? [block.content.text] : []
+  )
+  const joined = parts?.length ? parts.join('\n').trim() : ''
+  return joined.length > 0 ? joined : undefined
+}
+
 function firstNonEmpty(values: readonly (string | undefined)[]): string | undefined {
   for (const value of values) {
     const trimmed = value?.trim()
@@ -174,7 +182,7 @@ function firstNonEmpty(values: readonly (string | undefined)[]): string | undefi
 export function genericToolSubagents(
   update: ToolCallUpdate,
   tool: AgentJournalToolCallItem,
-  context?: { pending?: boolean }
+  context?: { pending?: boolean; rememberedSubagentId?: string }
 ): AcpSubagentUpdate[] {
   const meta = subagentMetaSchema.safeParse(update._meta).data
   const hasExplicitMeta = Boolean(meta?.subagent_session_info || meta?.subagent)
@@ -183,12 +191,16 @@ export function genericToolSubagents(
   const hasSubagentInput = Boolean(
     firstNonEmpty([input?.subagent_type, input?.description, input?.prompt])
   )
-  if (!hasExplicitMeta && !(SUBAGENT_TOOL_NAMES.has(effectiveToolName) && hasSubagentInput)) {
+  if (
+    !hasExplicitMeta &&
+    !context?.rememberedSubagentId &&
+    !(SUBAGENT_TOOL_NAMES.has(effectiveToolName) && hasSubagentInput)
+  ) {
     return []
   }
 
-  const id = firstNonEmpty([meta?.subagent?.id]) ?? update.toolCallId
-  const output = extractReplyText(update.rawOutput)
+  const id = firstNonEmpty([meta?.subagent?.id, context?.rememberedSubagentId]) ?? update.toolCallId
+  const output = extractReplyText(update.rawOutput) ?? extractContentText(update.content)
   if (update.status === 'failed') {
     if (output && INTERRUPTED_RE.test(output)) {
       return [{ id, state: 'stopped', knownOnly: true }]

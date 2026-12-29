@@ -327,7 +327,7 @@ export type AcpDialect = AcpDialectBase & {
   toolSubagents?(
     update: ToolCallUpdate,
     tool: AgentJournalToolCallItem,
-    context?: { pending?: boolean }
+    context?: { pending?: boolean; rememberedSubagentId?: string }
   ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(

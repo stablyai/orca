@@ -37,6 +37,8 @@ type KnownSubagent = {
   ended?: NativeChatSubagentState
   /** Last known non-terminal state so label/token-only patches do not flip idle back to working. */
   liveState?: 'working' | 'idle'
+  /** Preserved across detach/reattach so tool-call subagents never become stoppable child sessions. */
+  stoppable?: false
 }
 
 type SubagentCall = { call: string; toolName: string; input: string | undefined }
@@ -94,6 +96,12 @@ export class AcpSubagents {
 
   get openIds(): string[] {
     return [...this.known].flatMap(([id, subagent]) => (subagent.ended ? [] : [id]))
+  }
+
+  get openNonStoppableIds(): string[] {
+    return [...this.known].flatMap(([id, subagent]) =>
+      !subagent.ended && subagent.stoppable === false ? [id] : []
+    )
   }
 
   dispose(): void {
@@ -188,6 +196,9 @@ export class AcpSubagents {
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
       if (!ending && (update.state === 'working' || update.state === 'idle')) {
         subagent.liveState = update.state
+      }
+      if (update.stoppable === false) {
+        subagent.stoppable = false
       }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
