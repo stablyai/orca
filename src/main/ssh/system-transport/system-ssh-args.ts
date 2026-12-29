@@ -378,7 +378,11 @@ export function standaloneForwardPort(args: readonly string[]): number | null {
   const gssapi =
     batch &&
     take('-o', 'GSSAPIAuthentication=yes', '-o', 'PreferredAuthentications=gssapi-with-mic')
-  if (!take('-T', '-S', 'none', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3')) {
+  if (!take('-T')) {
+    return null
+  }
+  take('-o', 'RemoteCommand=none')
+  if (!take('-S', 'none', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3')) {
     return null
   }
 
