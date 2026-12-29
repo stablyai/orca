@@ -30871,7 +30871,11 @@
       "finishedEarlierMove": "Orca가 {{distro}} 호스트로의 이전 이동을 마쳤습니다. 남은 프로젝트를 지금 이동하려면 '다시 확인'을 선택하세요.",
       "distroReplacedOrImported": "Orca가 마지막으로 사용한 이후 {{distro}}이(가) 교체 또는 복원되었거나 다시 가져온 배포판입니다. 원하는 배포판이라면 '호스트로 이동'을 선택해 프로젝트를 그곳으로 옮기세요. 원하지 않으면 Orca에서 호스트를 제거하세요. 배포판 안의 내용은 삭제되지 않습니다.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
-      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
+      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요.",
+      "autoMovedNoticeChats_one": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_one": "채팅 표시",
+      "autoMovedNoticeChats_other": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_other": "채팅 표시"
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",
@@ -34979,7 +34983,8 @@
         "settingUp": "설정 중",
         "reconnectAccount": "{{email}} 다시 연결",
         "chooseAccounts": "계정 선택…",
-        "accounts": "계정"
+        "accounts": "계정",
+        "whoNoteOwner": "{{name}}에게 요청할 수 있는 사람은 누구나 {{owner}} 님의 메일, 캘린더, 파일을 읽고 보내도록 시킬 수 있습니다."
       },
       "copied": "복사했습니다. Google 관리자에게 보내세요.",
       "share": {
@@ -36014,6 +36019,11 @@
         "ask": "{{owner}} 님에게 Microsoft에 한 번 로그인해 달라고 요청하세요. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다.",
         "unnamed": "이 봇의 소유자가 Microsoft에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다."
       }
+    },
+    "member": {
+      "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
+      "adminOnly": "관리자만 할 수 있습니다.",
+      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
     }
   },
   "plugins": {

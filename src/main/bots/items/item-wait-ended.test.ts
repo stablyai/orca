@@ -26,6 +26,12 @@ import { deleteAutomationRecordingCancelledWait } from '../automations/bot-wait-
 import { waitEndEffects, type WaitEndRuntime } from '../automations/bot-waits'
 
 type WaitCancelRuntime = Parameters<typeof deleteAutomationRecordingCancelledWait>[0]
+type HostRuntime = WaitEndRuntime & WaitCancelRuntime
+type HostAutomations = HostRuntime['parts']['commands']['automations']
+
+const withCalls = ({ parts }: HostRuntime, calls: Partial<HostAutomations>): HostRuntime => ({
+  parts: { ...parts, commands: { automations: { ...parts.commands.automations, ...calls } } }
+})
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -83,7 +89,7 @@ describe('a linked automation ending', () => {
   /** The host's calls, on the real store; `waitEnded` writes the items store as the host does. */
   function runtime(
     inAutomationLane: WaitCancelRuntime['parts']['bots']['inAutomationLane'] = (_id, run) => run()
-  ): WaitEndRuntime & WaitCancelRuntime {
+  ): HostRuntime {
     const show = (id: string) => {
       const found = store.listAutomations().find((automation) => automation.id === id)
       if (!found) {
@@ -97,11 +103,15 @@ describe('a linked automation ending', () => {
       return { removed: true, id }
     }
     return {
-      showAutomation: show,
-      listAutomationRuns: (id?: string) => store.listAutomationRuns(id),
-      deleteAutomation: remove,
-      removeEndedWait: remove,
       parts: {
+        commands: {
+          automations: {
+            show,
+            listRuns: (id?: string) => store.listAutomationRuns(id),
+            delete: remove,
+            removeEndedWait: remove
+          }
+        },
         bots: {
           inAutomationLane,
           botItems: { waitEnded: async (ended) => void items.waitEnded(ended) },
@@ -316,11 +326,7 @@ describe('a linked automation ending', () => {
       store.deleteAutomation(id)
       return { removed: true, id }
     }
-    const racingRuntime: WaitEndRuntime & WaitCancelRuntime = {
-      ...base,
-      deleteAutomation: gatedRemove,
-      removeEndedWait: gatedRemove
-    }
+    const racingRuntime = withCalls(base, { delete: gatedRemove, removeEndedWait: gatedRemove })
     service.once = waitEndEffects(racingRuntime, async () => undefined)
     service.start()
 
@@ -423,15 +429,14 @@ describe('a linked automation ending', () => {
         await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
 
         const removed = deleteAutomationRecordingCancelledWait(
-          {
-            ...base,
-            deleteAutomation: async (id) => {
+          withCalls(base, {
+            delete: async (id) => {
               if (removal === 'refused') {
                 throw new Error('owner changed')
               }
-              return await base.deleteAutomation(id)
+              return await base.parts.commands.automations.delete(id)
             }
-          },
+          }),
           automation.id,
           undefined
         ).catch(() => null)
@@ -461,24 +466,17 @@ describe('a linked automation ending', () => {
     store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
     const service = botService(() => Promise.reject(new Error('unexpected launch')))
     const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
-    const remove = (deleteAutomation: typeof base.deleteAutomation) =>
-      deleteAutomationRecordingCancelledWait(
-        {
-          ...base,
-          deleteAutomation
-        },
-        automation.id,
-        undefined
-      )
+    const remove = (calls: Partial<HostAutomations>) =>
+      deleteAutomationRecordingCancelledWait(withCalls(base, calls), automation.id, undefined)
     service.start()
     try {
       await vi.advanceTimersByTimeAsync(2 * TICK_MS)
       await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
-      await expect(remove(() => Promise.reject(new Error('owner changed')))).rejects.toThrow(
-        'owner changed'
-      )
+      await expect(
+        remove({ delete: () => Promise.reject(new Error('owner changed')) })
+      ).rejects.toThrow('owner changed')
       expect(signal?.aborted).toBe(false)
-      await remove((id) => base.deleteAutomation(id))
+      await remove({})
       expect(signal?.aborted).toBe(true)
     } finally {
       service.stop()
