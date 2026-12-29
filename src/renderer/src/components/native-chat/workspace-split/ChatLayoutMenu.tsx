@@ -80,7 +80,11 @@ function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => 
     )
   }
   const label = name.trim()
-  const save = list.layouts.some((item) => item.name === label)
+  const normalized = label.normalize('NFC')
+  const existing =
+    list.layouts.find((item) => item.name === label) ??
+    list.layouts.find((item) => item.name.normalize('NFC') === normalized)
+  const save = existing
     ? t('workspaceChatSplit.replace', 'Replace')
     : t('workspaceChatSplit.save', 'Save')
   const change = (layouts: ChatLayout[]) => {
@@ -120,8 +124,8 @@ function LayoutList({ split, close }: { split: WorkspaceChatSplit; close: () => 
           event.preventDefault()
           if (label) {
             change([
-              captureChatLayout(label, split),
-              ...list.layouts.filter((item) => item.name !== label)
+              captureChatLayout(existing?.name ?? label, split),
+              ...list.layouts.filter((item) => item !== existing)
             ])
           }
         }}
