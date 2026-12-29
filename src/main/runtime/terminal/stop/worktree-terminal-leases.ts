@@ -83,15 +83,16 @@ export class WorktreeTerminalLeases {
         throw error
       }
     }
-    if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
+    const currentSleep = this.sleepStates.get(key)
+    if (currentSleep?.phase === 'sleeping' || currentSleep?.phase === 'partial') {
       this.sleepStates.delete(key)
       this.emitClientEvent({
         type: 'worktreeTerminalSleepState',
-        worktreeId: sleepState.worktreeId,
-        generation: sleepState.generation,
+        worktreeId: currentSleep.worktreeId,
+        generation: currentSleep.generation,
         phase: 'woken',
-        ptyIds: sleepState.ptyIds,
-        terminalHandles: sleepState.terminalHandles
+        ptyIds: currentSleep.ptyIds,
+        terminalHandles: currentSleep.terminalHandles
       })
     }
     return release

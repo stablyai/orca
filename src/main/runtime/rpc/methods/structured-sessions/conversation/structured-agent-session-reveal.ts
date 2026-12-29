@@ -5,6 +5,7 @@ import { holdAgentSessionPublicationFence } from '../../../../agent-session/agen
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { StructuredWorkspaceUnavailable } from '../../../../session-tabs/chat/structured-workspace-authority'
 import { CheckoutIdentityChangedError } from '../../../../orchestration/workers/checkout-identity'
+import { isWorkspaceSelectorNotFound } from '../../../../workspaces/catalog/workspace-selector-candidates'
 import type { StructuredSessionWorkspaceRemovedDetails } from '../../../../../../shared/agent-session/view/open-structured-agent-session'
 // Republish an existing host-owned record's tab for history entries holding only session id; unpublished tabs disappear on sync.
 // Unlike ensure, read workspace/provider from host state so callers cannot redirect publication.
@@ -118,8 +119,18 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         )
         if (params.expectedWorktreeInstanceId) {
           const shown = await ctx.runtime.parts.catalog
-            .showManagedTerminalWorkspace(`id:${revealed.workspaceId}`, undefined, undefined, true)
-            .catch(() => null)
+            .showManagedTerminalWorkspace(
+              `id:${revealed.workspaceId}`,
+              record.location.executionHostId,
+              undefined,
+              true
+            )
+            .catch((error: unknown) => {
+              if (isWorkspaceSelectorNotFound(error)) {
+                return null
+              }
+              throw error
+            })
           if (!shown || shown.instanceId !== params.expectedWorktreeInstanceId) {
             throw new CheckoutIdentityChangedError()
           }

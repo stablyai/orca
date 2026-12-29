@@ -27,6 +27,12 @@ type PendingOpen = {
 // Taken before any await, so opens that overlap (desktop and phone) share one request and get one terminal.
 const pending = new Map<string, PendingOpen>()
 
+const PRE_EFFECT_REOPEN_ERROR_CODES = new Set([
+  'worker_asleep',
+  'worker_agent_unavailable',
+  'worker_unreachable'
+])
+
 function isBlockedByPending(entry: PendingOpen): boolean {
   return entry.uncertain || entry.hasOpened || entry.reopening > 0
 }
@@ -130,6 +136,10 @@ export async function openClosedWorkerTerminal(
       )
     } catch (error) {
       entry.reopening -= 1
+      if (error instanceof OrchestrationError && PRE_EFFECT_REOPEN_ERROR_CODES.has(error.code)) {
+        // Known pre-effect refusals do not start a terminal, so leave uncertainty state unchanged.
+        throw error
+      }
       if (!isPreSpawnCheckoutMismatch(error)) {
         entry.uncertain = true
         throw error

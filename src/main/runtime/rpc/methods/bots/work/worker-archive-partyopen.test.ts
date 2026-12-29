@@ -407,7 +407,25 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
       ok: false,
       refusal: { code: 'checkout_identity_changed', details: { effectsApplied: false } }
     })
-    expect(show).toHaveBeenCalledWith('id:repo::/wt/reused', undefined, undefined, true)
+    expect(show).toHaveBeenCalledWith('id:repo::/wt/reused', 'local', undefined, true)
     expect(publishTab).not.toHaveBeenCalled()
+  })
+
+  it('keeps pre-effect reopen refusals (worker_asleep) non-uncertain so later mismatch still reports effectsApplied=false', async () => {
+    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('pre-effect')
+    let currentInstance = 'inst-original'
+    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockImplementation(async () =>
+      ws(currentInstance)
+    )
+    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockResolvedValue({
+      ok: false,
+      reason: 'window_owns_wake'
+    })
+    await expect(partyOpen.handler(params, ctx)).rejects.toMatchObject({ code: 'worker_asleep' })
+    currentInstance = 'inst-replaced'
+    await expect(partyOpen.handler(params, ctx)).rejects.toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
   })
 })

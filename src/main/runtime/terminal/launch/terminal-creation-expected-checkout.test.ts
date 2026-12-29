@@ -360,6 +360,33 @@ describe('expected checkout enforcement (#89648)', () => {
     expect(h.providerSpawn).not.toHaveBeenCalled()
   })
 
+  it('emits only one woken event when two concurrent spawns wake the same sleeping workspace', async () => {
+    const events: unknown[] = []
+    const leases = new WorktreeTerminalLeases((event) => events.push(event))
+    const worktreeId = 'repo-1::/synthetic/wt-wake'
+    const target = spawnWorktreeTarget(worktreeId, null)!
+    leases.sleepStates.set(hostSleepKey('local', worktreeId), {
+      worktreeId,
+      generation: 1,
+      phase: 'sleeping',
+      ptyIds: [],
+      terminalHandles: [],
+      terminalHandlesByPtyId: {}
+    })
+    let releaseGate!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve
+    })
+    const a = leases.acquireSpawn(target, { beforeWake: () => gate })
+    const b = leases.acquireSpawn(target, { beforeWake: () => gate })
+    await Promise.resolve()
+    releaseGate()
+    const [releaseA, releaseB] = await Promise.all([a, b])
+    releaseA()
+    releaseB()
+    expect(events).toHaveLength(1)
+  })
+
   it('refuses legacy createdAt-only swap and stale SSH metadata lacking instanceId', async () => {
     const worktreeId = 'repo-1::/synthetic/wt-legacy'
     const h = makeDispatchHarness({
