@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { endThreadSnoozeOnNews, threadSnoozeState } from './thread-notification-snoozes'
+
+const pane = 'tab-1:leaf-1'
+const thread = { agent: 'claude', provider: 'session-1' }
+const HOUR = 60 * 60 * 1000
+
+let ui: Partial<PersistedUIState>
+const store = {
+  getActivityMarkRecords: () => ui,
+  getUI: undefined,
+  updateUI: (updates: Partial<PersistedUIState>) => {
+    ui = { ...ui, ...updates }
+  }
+}
+const saved = () => ui.threadNotificationSnoozes?.[pane]
+const now = 1_800_000_000_000
+
+const row = (fields: Partial<AgentStatusIpcPayload>): AgentStatusIpcPayload => ({
+  paneKey: pane,
+  worktreeId: 'repo::/work/a',
+  connectionId: null,
+  state: 'waiting',
+  prompt: 'Fix it',
+  agentType: 'claude',
+  providerSession: { key: 'session_id', id: 'session-1' },
+  receivedAt: now,
+  stateStartedAt: now,
+  ...fields
+})
+
+beforeEach(() => {
+  vi.useFakeTimers({ now })
+  ui = {
+    threadNotificationSnoozes: {
+      [pane]: {
+        until: now + HOUR,
+        revision: 1,
+        setAt: now - HOUR,
+        sentAt: now - 2 * HOUR,
+        ...thread
+      }
+    }
+  }
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('a snooze another computer set', () => {
+  it('outlasts questions that a hook answers at once, however many', () => {
+    for (const askedAt of [now, now + 2900]) {
+      vi.setSystemTime(askedAt)
+      expect(endThreadSnoozeOnNews(store, row({ stateStartedAt: askedAt }))).toBe(true)
+    }
+    vi.setSystemTime(now + 3000)
+    expect(endThreadSnoozeOnNews(store, row({ stateStartedAt: now + 2900 }))).toBe(true)
+    expect(saved()).toMatchObject({ until: now + HOUR })
+  })
+
+  it('ends on a question that stands, and says when', () => {
+    vi.setSystemTime(now + 3000)
+    expect(endThreadSnoozeOnNews(store, row({}))).toBe(false)
+    expect(saved()).toMatchObject({ cleared: true, returnedAt: now })
+  })
+
+  it('knows a question that already stood, however its sender named it', () => {
+    const standing = row({ stateStartedAt: now - 90 * 60 * 1000 })
+    expect(threadSnoozeState(saved(), thread, standing, now)).toEqual({ until: now + HOUR })
+  })
+
+  it('is left alone by another session in the pane, also one that has no name yet', () => {
+    const other = { providerSession: { key: 'session_id' as const, id: 'session-2' } }
+    vi.setSystemTime(now + 3000)
+    endThreadSnoozeOnNews(store, row(other))
+    endThreadSnoozeOnNews(store, row({ providerSession: undefined }))
+    expect(saved()).not.toHaveProperty('cleared')
+  })
+})

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -13,6 +13,7 @@ const thread = {
   pane: 'tab-1:leaf-1'
 }
 const id = 'thread'
+const NOW = 1_800_000_000_000
 
 let ui: Partial<PersistedUIState>
 let store: ThreadRecordStore
@@ -23,6 +24,7 @@ let close: () => Promise<ThreadClose>
 let changes: ThreadChanges
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW })
   ui = {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record store reads only these members.
   const runtimeStore = {
@@ -53,6 +55,10 @@ beforeEach(() => {
     markRead: () => {},
     workerQuestions: () => []
   })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 const choice = () => Object.values(store.records())[0]?.choice?.state
@@ -93,8 +99,8 @@ describe('thread changes', () => {
 
   it('undoes a snooze on a thread that was done some turns ago', async () => {
     await changes.change({ id, action: 'done' })
-    changes.noteTurn(thread, Date.now() + 500)
-    row = { ...row, turnStartedAt: Date.now() + 1000 }
+    changes.noteTurn(thread, NOW + 500)
+    row = { ...row, turnStartedAt: NOW + 1000 }
     const { change } = await changes.change({ id, action: 'snooze', forMs: 60_000 })
     await changes.change({ id, action: 'undo', expect: change })
     expect(store.savedSnooze(thread)?.row).toMatchObject({ cleared: true })
@@ -121,8 +127,8 @@ describe('thread changes', () => {
     close = async () => 'closed'
     await changes.change({ id, action: 'delete' })
     // Resumed from history on a computer, then worked on.
-    changes.noteTurn(thread, Date.now() + 1000)
-    row = { ...row, turnStartedAt: Date.now() + 1000 }
+    changes.noteTurn(thread, NOW + 1000)
+    row = { ...row, turnStartedAt: NOW + 1000 }
     const { change } = await changes.change({ id, action: 'done' })
     await changes.change({ id, action: 'undo', expect: change })
     expect(choice()).toBe('open')
