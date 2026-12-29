@@ -1,5 +1,16 @@
+import { appendFile, mkdtemp, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { NO_TRANSCRIPT_MESSAGES } from '../../transcripts/session-transcript-consumers'
+import {
+  NO_TRANSCRIPT_MESSAGES,
+  registerTranscriptConsumer,
+  type TranscriptMessage
+} from '../../transcripts/session-transcript-consumers'
+import {
+  readResumableTranscript,
+  type ResumableTranscriptRead
+} from '../../transcripts/session-transcript-reader'
 import {
   createSnapshottableCodexResumeState,
   restoreCodexSessionResumeState
@@ -23,7 +34,141 @@ function foldedSnapshot(): unknown {
   return state.snapshot?.()
 }
 
+function imageResponse(text = '[Image #1] describe this'): string {
+  return JSON.stringify({
+    timestamp: '2026-12-08T10:00:01Z',
+    type: 'response_item',
+    payload: {
+      type: 'message',
+      role: 'user',
+      content: [
+        { type: 'input_text', text: '<image name=[Image #1]>' },
+        { type: 'input_image', image_url: 'data:image/png;base64,iVBORw0KGgo=' },
+        { type: 'input_text', text: '</image>' },
+        { type: 'input_text', text }
+      ]
+    }
+  })
+}
+
+function imageEvent(message: string, localImages: string[]): string {
+  return JSON.stringify({
+    timestamp: '2026-12-08T10:00:02Z',
+    type: 'event_msg',
+    payload: { type: 'user_message', message, images: [], local_images: localImages }
+  })
+}
+
 describe('Codex resume snapshots', () => {
+  it('publishes each complete image prompt once across reads, even when repeated', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-codex-image-'))
+    const path = join(root, basename(FILE.path))
+    const messages: TranscriptMessage[] = []
+    const unregister = registerTranscriptConsumer({
+      beginRead: () => ({ message: (message) => messages.push(message), finish: () => {} })
+    })
+    let resume: ResumableTranscriptRead['resume'] = null
+    async function append(chunk: string) {
+      await appendFile(path, chunk)
+      const info = await stat(path)
+      const file = {
+        path,
+        sizeBytes: info.size,
+        mtimeMs: info.mtimeMs,
+        modifiedAt: info.mtime.toISOString()
+      }
+      const result = await readResumableTranscript({
+        candidate: { agent: 'codex', file, codexHome: null },
+        platform: 'linux',
+        resume,
+        stateFactory: (channel) => createSnapshottableCodexResumeState(file, null, channel)
+      })
+      resume = result.resume
+      return result.session
+    }
+    const event = imageEvent('[Image #1] describe this', ['/tmp/shot one.png'])
+    const prompt = {
+      role: 'user',
+      text: '[Image #1] describe this',
+      timestamp: '2026-12-08T10:00:01.000Z'
+    }
+    try {
+      await append(imageResponse())
+      expect(messages).toEqual([])
+      expect(await append('\n')).toMatchObject({
+        messageCount: 1,
+        previewMessages: [
+          { role: 'user', text: '<image name=[Image #1]> </image> [Image #1] describe this' }
+        ]
+      })
+      expect(messages).toEqual([prompt])
+      expect(await append(`${event}\n`)).toMatchObject({
+        messageCount: 1,
+        previewMessages: [{ role: 'user', text: '[Image #1] describe this' }]
+      })
+      expect(messages).toEqual([prompt])
+      expect(await append(`${imageResponse()}\n${event}\n`)).toMatchObject({
+        title: '[Image #1] describe this',
+        messageCount: 2,
+        previewMessages: [
+          { role: 'user', text: '[Image #1] describe this' },
+          { role: 'user', text: '[Image #1] describe this' }
+        ]
+      })
+      expect(messages).toEqual([prompt, prompt])
+    } finally {
+      unregister()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps a paired image-only prompt once in the preview and transcript', async () => {
+    const messages: TranscriptMessage[] = []
+    const state = createSnapshottableCodexResumeState(FILE, null, {
+      active: true,
+      push: (message) => messages.push(message)
+    })
+    state.consumeLine(imageResponse(''))
+    state.consumeLine(imageEvent('', ['one.png']))
+    expect(await state.finalize('linux')).toMatchObject({
+      messageCount: 1,
+      previewMessages: [{ role: 'user', text: '[Image #1]' }]
+    })
+    expect(messages).toEqual([
+      { role: 'user', text: '[Image #1]', timestamp: '2026-12-08T10:00:01.000Z' }
+    ])
+  })
+
+  it.each([
+    { message: '[Image #1] different prompt', paths: ['one.png'] },
+    { message: '[Image #1] describe this', paths: ['one.png', 'two.png'] }
+  ])(
+    'keeps both records when the image event differs ($message, $paths)',
+    async ({ message, paths }) => {
+      const messages: TranscriptMessage[] = []
+      const state = createSnapshottableCodexResumeState(FILE, null, {
+        active: true,
+        push: (message) => messages.push(message)
+      })
+      state.consumeLine(imageResponse())
+      expect(messages).toEqual([
+        { role: 'user', text: '[Image #1] describe this', timestamp: '2026-12-08T10:00:01.000Z' }
+      ])
+      state.consumeLine(imageEvent(message, paths))
+      expect(await state.finalize('linux')).toMatchObject({
+        messageCount: 2,
+        previewMessages: [
+          { role: 'user', text: '<image name=[Image #1]> </image> [Image #1] describe this' },
+          { role: 'user', text: message }
+        ]
+      })
+      expect(messages).toEqual([
+        { role: 'user', text: '[Image #1] describe this', timestamp: '2026-12-08T10:00:01.000Z' },
+        { role: 'user', text: message, timestamp: '2026-12-08T10:00:02.000Z' }
+      ])
+    }
+  )
+
   it('round-trips through JSON into an equivalent fold', () => {
     const snapshot = JSON.parse(JSON.stringify(foldedSnapshot()))
     const restored = restoreCodexSessionResumeState(FILE, null, NO_TRANSCRIPT_MESSAGES, snapshot)

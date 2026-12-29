@@ -9,7 +9,7 @@ import type { CodexSessionParseState } from './session-scanner-codex-parser'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
-const CODEX_SNAPSHOT_VERSION = 2
+const CODEX_SNAPSHOT_VERSION = 3
 
 const USAGE_FIELDS = [
   'inputTokens',
@@ -20,8 +20,8 @@ const USAGE_FIELDS = [
 ] as const
 
 export function codexParseStateSnapshot(state: CodexSessionParseState): unknown {
-  // Non-user transcripts stop after their first record; resuming them saves nothing.
-  if (state.nonUserOrigin !== null) {
+  // Never checkpoint between a legacy image response and its possible user event.
+  if (state.nonUserOrigin !== null || state.pendingImage) {
     return undefined
   }
   return {
@@ -50,31 +50,18 @@ export function readCodexParseStateSnapshot(
     !accumulator ||
     !isUsage(previousTotals) ||
     typeof sawSessionMeta !== 'boolean' ||
-    (inInitialContext !== undefined && typeof inInitialContext !== 'boolean') ||
+    typeof inInitialContext !== 'boolean' ||
     !isNullableString(historyMode) ||
     (titleSource !== null && titleSource !== 'meta' && titleSource !== 'user')
   ) {
     return null
-  }
-  if (inInitialContext === undefined && sawSessionMeta && historyMode !== 'paginated') {
-    // An old checkpoint can outlive its repaired row or end before the first turn.
-    const marker = '<environment_context>'
-    const hasRequest = titleSource === 'user' || accumulator.lastUserPrompt !== null
-    if (
-      !hasRequest ||
-      accumulator.title?.startsWith(marker) ||
-      accumulator.firstUserPrompt?.startsWith(marker) ||
-      accumulator.previewMessages.some((m) => m.role === 'user' && m.text.startsWith(marker))
-    ) {
-      return null
-    }
   }
   return {
     accumulator,
     previousTotals,
     nonUserOrigin: null,
     sawSessionMeta,
-    inInitialContext: inInitialContext ?? false,
+    inInitialContext,
     historyMode,
     titleSource
   }

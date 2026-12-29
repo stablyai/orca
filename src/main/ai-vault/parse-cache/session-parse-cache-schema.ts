@@ -70,6 +70,8 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     'codex_environment_context_rows_version',
     `instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '<environment_context> <cwd>') > 0`
   ],
+  // A double-counted image turn can have scrolled out of the cached preview.
+  ['codex_legacy_image_rows_version', `instr(rows.session, '"agent":"codex"') > 0`],
   // Orca context turns also counted toward messageCount, which no cached field reveals.
   ['antigravity_orca_context_rows_version', `instr(rows.session, '"agent":"antigravity"') > 0`],
   // Copilot rows that counted subagent turns; their resume points drop as orphans on open.

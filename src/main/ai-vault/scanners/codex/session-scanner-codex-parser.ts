@@ -8,9 +8,9 @@ import {
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { readCodexSessionIndexTitle } from './session-scanner-codex-title-index'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   accumulatorSessionIdentity,
   cloneSessionAccumulator,
@@ -22,7 +22,8 @@ import {
 import {
   consumeCodexCompletedMessage,
   consumeCodexLegacyEventMessage,
-  consumeCodexResponseMessage
+  consumeCodexResponseMessage,
+  consumeLegacyImageResponse
 } from './session-scanner-codex-message-records'
 import type {
   CodexUsageSnapshot,
@@ -38,7 +39,7 @@ import {
   subtractCodexUsage
 } from '../../parsing/session-scanner-token-values'
 import { asRecord, extractGitBranch, extractModel } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { readCodexTimelineOnlyRecord } from './session-scanner-codex-record-fast-path'
 import { extractCodexSessionMetadataTitle } from './session-scanner-codex-session-meta'
@@ -80,6 +81,7 @@ export type CodexSessionParseState = {
   sawSessionMeta: boolean
   inInitialContext: boolean
   historyMode: string | null
+  pendingImage?: ReturnType<typeof consumeLegacyImageResponse>
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
@@ -143,11 +145,44 @@ function consumeCodexSessionMeta(
   accumulator.branch = extractGitBranch(payload.git) ?? accumulator.branch
 }
 
+function flushImage(
+  state: CodexSessionParseState,
+  next?: Record<string, unknown> | null
+): string | null {
+  const pending = state.pendingImage
+  if (!pending) {
+    return null
+  }
+  state.pendingImage = undefined
+  const event = next?.type === 'event_msg' ? asRecord(next.payload) : null
+  if (
+    event?.type === 'user_message' &&
+    event.message === pending.message &&
+    Array.isArray(event.local_images) &&
+    event.local_images.length === pending.imageCount
+  ) {
+    return pending.displayText
+  }
+  if (
+    consumeCodexResponseMessage(
+      state.accumulator,
+      pending.payload,
+      pending.timestamp,
+      null,
+      'previewOnly'
+    )
+  ) {
+    state.titleSource = 'user'
+  }
+  return null
+}
+
 function consumeCodexRecordLine(state: CodexSessionParseState, line: string): void {
   if (state.nonUserOrigin) {
     return
   }
   const record = parseJsonObject(line)
+  const matchedImageText = flushImage(state, record)
   if (!record) {
     return
   }
@@ -179,6 +214,10 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     if (state.historyMode === 'paginated') {
       return
     }
+    state.pendingImage = consumeLegacyImageResponse(accumulator, payload, record.timestamp)
+    if (state.pendingImage) {
+      return
+    }
     const initialCwd = state.inInitialContext ? accumulator.cwd : null
     if (consumeCodexResponseMessage(accumulator, payload, record.timestamp, initialCwd)) {
       state.titleSource = 'user'
@@ -207,7 +246,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
 
   if (payload.type === 'user_message' || payload.type === 'agent_message') {
     state.inInitialContext = false
-    if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp)) {
+    if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp, matchedImageText)) {
       state.titleSource = 'user'
     }
     return
@@ -258,6 +297,7 @@ async function finalizeCodexParseState(
   }
   // Finalize a snapshot: the live state keeps accumulating appended lines.
   const snapshot = cloneCodexParseState(state)
+  flushImage(snapshot)
   // Recheck the signature-cached index: a title can arrive after the transcript stops growing.
   let titleKind: AiVaultSessionTitleKind =
     snapshot.titleSource === 'meta' && snapshot.accumulator.title ? 'named' : 'fallback'
@@ -292,6 +332,7 @@ export function codexResumeStateFromParseState(
         state.accumulator.messages.active && state.historyMode !== 'paginated'
       )
       if (timelineOnlyRecord) {
+        flushImage(state)
         updateTimeline(state.accumulator, timelineOnlyRecord.timestamp)
       } else {
         consumeCodexRecordLine(state, line.toString('utf8'))
