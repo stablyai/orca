@@ -164,7 +164,8 @@ export type AiVaultSession = {
   installedAgentCommand?: string
   /** Independently listed workers, distinct from on-demand child transcripts. */
   subagentSource?: 'orca' | 'codex'
-  subagent: AiVaultSessionSubagentInfo | null
+  /** Hosts before v1.4.133 omit it. */
+  subagent?: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {
     sessionId: string

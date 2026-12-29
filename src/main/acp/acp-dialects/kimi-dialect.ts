@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect, AcpDialectNotification, AcpRequestPresentation } from './acp-dialect'
+import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
+import { acpPermissionPresentationFromRequest } from '../requests/acp-timeline-requests'
 import { approvalNameFromToolCall, approvalRequestPresentation } from './acp-approval-presentation'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
@@ -105,10 +109,23 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 const APPROVAL_ACTION = /^Requesting approval to (.+)$/su
 
 // Approvals are titled with the bare tool name; the command or path is only in this action line.
-const approvalRequest = (method: string, params: unknown): AcpRequestPresentation | undefined =>
-  approvalRequestPresentation(method, params, (request) =>
-    approvalNameFromToolCall(APPROVAL_ACTION, request)
-  )
+function approvalRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
+  const request =
+    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
+  const action = request ? approvalNameFromToolCall(APPROVAL_ACTION, request) : undefined
+  if (!request || !action) {
+    return undefined
+  }
+  if (!isCommandToolName(request.toolCall.title ?? '')) {
+    return approvalRequestPresentation(method, params, () => action)
+  }
+  // A command approval shows the command itself as its detail, not as a description.
+  const presented = acpPermissionPresentationFromRequest(request)
+  if (presented.body.kind === 'approval') {
+    presented.body.detail = truncateToolDetail(action)
+  }
+  return presented
+}
 
 export const KIMI_ACP_DIALECT: AcpDialect = {
   // Kimi reports thought_level only for the running model; probe the others when picked.
