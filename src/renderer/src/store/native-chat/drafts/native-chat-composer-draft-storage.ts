@@ -260,7 +260,7 @@ export function parseStoredNativeChatComposerDraft(
   const owner = parseDraftOwner(value.owner)
   const launchMoveTarget = parseLaunchMoveTarget(value.launchMoveTarget)
   const span = value.paneTransferSpan
-  const parsedDocument = isEditorDocument(document) ? document : undefined
+  const parsedDocument = text !== '' && isEditorDocument(document) ? document : undefined
   const rawSkillOrigin =
     typeof value.skillOrigin === 'string' && value.skillOrigin !== ''
       ? value.skillOrigin
