@@ -26,7 +26,7 @@ import {
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import { getFolderWorkspaceCardPrDisplay } from '../../workspace-card/review/folder-workspace-card-pr-display'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
-import { isSelectedCard, type WorktreeItemRowContext } from './item-row'
+import type { WorktreeItemRowContext } from './item-row'
 import {
   isPinnedWorktreeRow,
   workspaceRowKey,
@@ -114,7 +114,7 @@ export function renderFolderWorkspaceOption(args: {
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
   const isInFront = isActiveWorktree && !ctx.startPageFocused
-  const isMultiSelected = isSelectedCard(ctx, folderWorktreeIdentity, isActiveWorktree)
+  const isMultiSelected = ctx.selectedWorktreeIds.has(folderWorktreeIdentity)
   const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
     scope: 'folder-workspace',
     folderWorkspaceId: row.folderWorkspace.id

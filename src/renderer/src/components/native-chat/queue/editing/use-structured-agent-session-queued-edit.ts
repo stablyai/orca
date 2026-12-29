@@ -5,7 +5,6 @@ import { queuedEditPublicationKey } from '../../../../../../shared/native-chat/i
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import type { AgentSessionQueuedMessageUpdateResult } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { agentSessionSendBodyFingerprint } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedCardOnScreen,
@@ -116,7 +115,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
     function settleResult(
       edit: Edit,
       attempt = edit.attempt,
-      result?: Awaited<ReturnType<typeof write<AgentSessionQueuedMessageUpdateResult>>>
+      result?: Awaited<ReturnType<typeof write<'agentSession.queuedMessageUpdate'>>>
     ) {
       if (
         edit.closed ||
@@ -260,7 +259,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
     }
     edit.attempt = attempt
     render(edit)
-    const result = await write<AgentSessionQueuedMessageUpdateResult>(
+    const result = await write(
       'agentSession.queuedMessageUpdate',
       'agentSession.queuedMessageUpdate',
       { messageId: edit.messageId, expectedBodyFingerprint: attempt.expected, ...input }

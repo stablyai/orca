@@ -162,7 +162,7 @@ export function initializeMainProcessRuntime(
   // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired.
   setWindowOwnershipReader(runtime.parts.window.windowOwnership)
   deps.registerCleanup(() => setWindowOwnershipReader(null))
-  providePairedDesktopComputerName(() => runtime.readMachineName())
+  providePairedDesktopComputerName(() => runtime.parts.host.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
   runtime.attachAgentStatusStore(agentHookServer)
   agentHookServer.subscribeEnrichedStatus((enriched) =>

@@ -1261,6 +1261,7 @@
       "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
       "checkingSnapshot": "ファイルスナップショットを確認中…",
       "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
+      "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
       "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
       "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
     },
@@ -1740,10 +1741,10 @@
       "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
       "title": "見回りはオフです",
       "meta_one": "直近の確認に失敗しました",
-      "meta_other": "直近 {{count}} 回の確認に失敗しました"
+      "meta_other": "直近 {{count}} 回の見回りに失敗しました"
     },
     "sharedHeld": {
-      "waiting": "{{owner}} さんのコンピューターを待機中",
+      "waiting": "{{owner}} さんのコンピュータの接続待ち",
       "notSent": "未送信",
       "notHeld": "再送信できませんでした",
       "waitingShort": "待機中",
@@ -2667,7 +2668,7 @@
       "steer": {
         "notAnswered": "未回答",
         "notAnsweredStop": "停止前に未回答",
-        "unread": "未読"
+        "unread": "読み取り待ち"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
@@ -2941,7 +2942,7 @@
       "handshakeTimeoutNextStep": "デスクトップで互換性のある Orca バージョンが実行されていることを確認し、再試行してください。",
       "healthy": "接続は正常です。",
       "healthyViaPath": "{{path}} 経由の接続は正常です。",
-      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に再試行して復旧します。",
+      "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に復旧を再試行するはずです。",
       "livenessTimeout": "{{path}} が認証済みヘルスチェックに応答しなくなりました。",
       "livenessTimeoutNextStep": "Orca は古いセッションを閉じて復旧を開始しました。",
       "noActionNeeded": "対応は不要です。",
@@ -2953,7 +2954,7 @@
       "relayDialClosedNextStep": "Relay の復旧が再試行されている間、Orca を開いたままにしてください。",
       "relayDialClosedRetry": "Relay がコード {{code}} で接続を閉じました。復旧を再試行します。",
       "relayHostOffline": "Relay は応答しましたが、デスクトップが接続されていません（終了コード {{code}}、ホストがオフライン）。",
-      "relayHostOfflineNextStep": "デスクトップが起動していること、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
+      "relayHostOfflineNextStep": "デスクトップがスリープしていないこと、Orca が実行中であること、および Orca Cloud にサインインしていることを確認してください。",
       "relayPending": "Relay 復旧が選択されていますが、より具体的な失敗理由はまだ記録されていません。",
       "relayPendingNextStep": "次の復旧イベントが記録されるまでこのページを開いたままにしてください。",
       "relayRecoveryInProgress": "Relay の復旧が進行中です。再試行中は Orca を開いたままにしてください。",
@@ -2965,7 +2966,7 @@
       "relayUnreachable": "スマートフォンから Relay セルに接続できませんでした（トランスポート終了コード {{code}}）。",
       "relayUnreachableNextStep": "このスマートフォンのネットワーク接続を確認してください。Relay 復旧は自動的に再試行されます。",
       "repairPhone": "このスマートフォンを再ペアリングしてください。",
-      "suspendedDial": "接続タイムアウト通知の配信が遅延しました。アプリが一時停止されていた可能性があります。",
+      "suspendedDial": "接続のタイムアウト処理が遅延しました。アプリが一時停止されていた可能性があります。",
       "suspendedDialNextStep": "Orca は接続を確認するために再接続しています。再試行中はアプリを開いたままにしてください。",
       "tailscaleTimeout": "保存された Tailscale エンドポイントがタイムアウト前に応答しませんでした。",
       "unknown": "記録されたイベントから単一の失敗原因を特定できません。",
@@ -3132,7 +3133,7 @@
       "clashTitleSeveral_one": "{{count}} 件のファイルが {{folder}} に既にあります",
       "clashTitleSeveral_other": "{{count}} 件のファイルが {{folder}} に既にあります",
       "lost_one": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
-      "lost_other": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
+      "lost_other": "スマートフォンが選択済みのファイルを保持できなくなったため、{{count}} 件のファイルはアップロードされませんでした。もう一度選んでください。",
       "nameTaken": "同じ名前があります · タップして選択",
       "workspaceRoot": "ワークスペースのルート",
       "lost": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
@@ -6722,7 +6723,8 @@
       "closeIssueTitle": "Issue を閉じる",
       "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
       "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？"
+      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
@@ -6943,6 +6945,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} は一時停止中です",
     "mobile": {
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。コンピュータで {{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先にコンピュータで変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。コンピュータで Windows ドライブのパスから開くか、Orca から削除してください。",
@@ -8328,7 +8331,7 @@
       "onLabel": "メモリーを整理",
       "schedule": "スケジュール",
       "repeat": "繰り返し",
-      "runAfter": "実行時刻"
+      "runAfter": "この時刻以降に実行"
     },
     "items": {
       "chat": {
@@ -8557,7 +8560,8 @@
         "later": "今日の夕方",
         "monday": "月曜日",
         "week": "1 週間後",
-        "inHours": "{{count}} 時間後"
+        "inHours_one": "{{count}} 時間後",
+        "inHours_other": "{{count}} 時間後"
       },
       "readFailedTitle": "項目を読み込めませんでした",
       "readFailedClosedPage": "クローズ済みの項目をこれ以上読み込めませんでした。",
@@ -9143,7 +9147,7 @@
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copyMessage": "メッセージをコピー",
       "seeMessage": "メッセージを見る",
-      "addStep": "作成したフォルダーを追加",
+      "addStep": "以前の bot が作成したフォルダーを追加してください",
       "removePath": "{{name}} を削除",
       "replyPlaceholder": "返信があれば貼り付けてください",
       "replyLabel": "その返信",
@@ -9255,6 +9259,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "personHome": "{{name}} のホーム",
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
@@ -9332,7 +9337,7 @@
       "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
-      "toolSignInAddressWrong": "サインイン完了後に表示されるアドレスではありません。サインインを最初からやり直し、完了後にブラウザに表示されたアドレスを貼り付けてください。",
+      "toolSignInAddressWrong": "このアドレスは今回のサインインと一致しません。サインイン後にブラウザが最後に表示したアドレスを貼り付けるか、サインインをやり直してください。",
       "toolSignInEnded": "サインインはすでに終了したか、タイムアウトしました。サインインを最初からやり直してください。",
       "toolNotFound": "このボットには {{name}} という名前のツールがありません。",
       "toolNeedsNoSignIn": "{{name}} は保存済みの値を使うため、サインインは不要です。",
@@ -9671,11 +9676,11 @@
     },
     "settingsPage": {
       "off": "オフ",
-      "lastLooked": "最後の見回り {{when}}",
+      "lastLooked": "前回の見回り {{when}}",
       "yesterdayAt": "昨日 {{time}}",
       "today": "今日",
       "yesterday": "昨日",
-      "lastTidied": "最後の整理 {{when}}"
+      "lastTidied": "前回の整理 {{when}}"
     },
     "whoCanAsk": {
       "cap": "ここでは最大 {{count}} 人までです。",
@@ -10369,7 +10374,7 @@
     "reenterHeader": "ヘッダーを再入力",
     "reenterHeadersNote": "保存すると、このサーバーの保存済みヘッダーがすべて置き換えられます。保存する前に、必要なヘッダーをすべて入力してください。",
     "reenterEnv": "環境変数の値を再入力",
-    "turnAllOff": "すべてオフ",
+    "turnAllOff": "すべてオフにする",
     "connecting": "{{host}} に接続中…",
     "addedMany": "{{count}} 件のサーバーを追加しました",
     "workspacesAddedLater": "今後追加されるワークスペース",
@@ -10619,7 +10624,7 @@
     "googleReadinessUnreachable": "Google に接続できませんでした。",
     "claudeUnrenderableContent": "Claude から、Orca がまだ表示できないコンテンツが送信されました",
     "commandNotStarted": "コマンドはまだ開始されていません。",
-    "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
+    "piDialogTooLarge": "Pi が要求したダイアログが大きすぎるか、同時に開けるダイアログの上限を超えたため、Orca がキャンセルしました。"
   },
   "workspaceRepos": {
     "defaults": "プロジェクトのデフォルト",
@@ -10666,7 +10671,7 @@
     }
   },
   "artifacts": {
-    "checkFailed": "アーティファクトの共有を確認できませんでした。もう一度試して、このコンピュータを確認してください。",
+    "checkFailed": "このコンピュータでアーティファクトの共有を確認できませんでした。もう一度お試しください。",
     "openError": "リンクを開けませんでした",
     "back": "アーティファクトに戻る",
     "phone": "スマートフォン用レイアウトを使用",
