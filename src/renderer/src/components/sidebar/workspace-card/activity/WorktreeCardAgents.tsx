@@ -27,6 +27,9 @@ import {
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import { closeAgentRow } from './close-agent-row'
+import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { workspaceHomeSessionId } from '#shared/bots/work/workspace-agent-resolution'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
@@ -129,6 +132,11 @@ function WorktreeCardAgentsBody({
 }) {
   const t = useTranslate()
   const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
+  const homeSessionId = workspaceHomeSessionId(
+    useBotForChatTab(worktreeId, executionHostId),
+    worktreeId
+  )
+  const homePaneKey = homeSessionId ? chatPaneKey(homeSessionId) : null
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
   const { sendPromptToSidebarAgentTarget: send } = appStoreActions
   const targets = useWorktreeAgentSendTargets(worktreeId)
@@ -148,6 +156,7 @@ function WorktreeCardAgentsBody({
       showAgentModels: display.showAgentModels,
       expansion,
       focusedPaneKey,
+      homePaneKey,
       onActivate,
       onDismiss: (paneKey: string) => closeAgentRow(worktreeId, paneKey),
       targets,
@@ -162,6 +171,7 @@ function WorktreeCardAgentsBody({
       display.showAgentModels,
       expansion,
       focusedPaneKey,
+      homePaneKey,
       onActivate,
       targets,
       onSend,
@@ -334,7 +344,11 @@ const AgentBranch = React.memo(function AgentBranch({
           {...common}
           now={context.now}
           onDismiss={archive.onArchive ?? context.onDismiss}
-          dismissAs={archive.dismissAs}
+          dismissAs={
+            archive.dismissAs === 'dismiss' && paneKey === context.homePaneKey
+              ? 'none'
+              : archive.dismissAs
+          }
           stateDotSize="sm"
           hideExpand
           hideLineageConnectors

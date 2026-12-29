@@ -9,29 +9,29 @@ import {
   closeUnmountedTerminalSplitPane,
   collectTerminalTabLeafIds
 } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { dismissAgent } from '../../threads/unified/use-row-archive'
 
 /** Closes the chat, tab or split pane behind an agent row; a row with nothing behind it is only dismissed. */
 export function closeAgentRow(worktreeId: string, paneKey: string): void {
   const state = useAppStore.getState()
-  const chat = getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).get(paneKey)
   const pane = parsePaneKey(
     state.agentStatusByPaneKey.projection.legacyPaneKey(paneKey, state.terminalLayoutsByTabId) ??
       paneKey
   )
   const tab =
-    chat?.worktreeId === worktreeId
-      ? chat
-      : state.unifiedTabsByWorktree[worktreeId]?.find(
-          ({ contentType, entityId }) => contentType === 'terminal' && entityId === pane?.tabId
-        )
+    getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree[worktreeId]).get(paneKey) ??
+    state.unifiedTabsByWorktree[worktreeId]?.find(
+      ({ contentType, entityId }) => contentType === 'terminal' && entityId === pane?.tabId
+    )
   if (!tab) {
     dismissAgent(paneKey)
     return
   }
   if (tab.contentType === 'terminal' && pane) {
-    const leafIds = collectTerminalTabLeafIds(state.terminalLayoutsByTabId[pane.tabId])
+    const leafIds = shownLeafIds(state.terminalLayoutsByTabId[pane.tabId])
     if (leafIds.size > 0 && !leafIds.has(pane.leafId)) {
       // Closing the tab would stop panes this row does not stand for.
       dismissAgent(paneKey)
@@ -48,6 +48,13 @@ export function closeAgentRow(worktreeId: string, paneKey: string): void {
   })
 }
 
+/** The drawn panes; a PTY binding can outlive its pane. */
+function shownLeafIds(layout: TerminalLayoutSnapshot | undefined): Set<string> {
+  return layout?.root
+    ? new Set(collectLayoutLeafIdsInOrder(layout.root))
+    : collectTerminalTabLeafIds(layout)
+}
+
 function closeSplitPane(worktreeId: string, tabId: string, leafId: string, rowKey: string): void {
   const paneKey = `${tabId}:${leafId}`
   guardRunningTerminalClose({
@@ -56,7 +63,7 @@ function closeSplitPane(worktreeId: string, tabId: string, leafId: string, rowKe
     worktreeId,
     onClose: () => {
       const state = useAppStore.getState()
-      const leafIds = collectTerminalTabLeafIds(state.terminalLayoutsByTabId[tabId])
+      const leafIds = shownLeafIds(state.terminalLayoutsByTabId[tabId])
       if (!leafIds.has(leafId)) {
         return
       }

@@ -141,13 +141,14 @@ export function guardRunningTerminalClose(params: {
         confirmClose(ptyIds)
         return
       }
-      // "Could not tell" must not kill a bound pty's work (#33265); layout-only ids are often stale leaves that never answer.
+      // "Could not tell" must not kill a bound pty's work (#33265); a tab's layout-only ids are often stale leaves that never answer, a split pane's is its own.
       const boundPtyIds = new Set(useAppStore.getState().ptyIdsByTabId?.[terminalTabId] ?? [])
       const busyPtyIds = probes
         .filter(
           (probe) =>
             probe.verdict === 'live' ||
-            (probe.verdict === 'unverifiable' && boundPtyIds.has(probe.ptyId))
+            (probe.verdict === 'unverifiable' &&
+              (leafId !== undefined || boundPtyIds.has(probe.ptyId)))
         )
         .map((probe) => probe.ptyId)
       if (busyPtyIds.length === 0) {
