@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+import type { TerminalCommandQuickCommand } from './terminal-quick-command-types'
 import {
+  buildTerminalQuickCommandInput,
   flattenTerminalQuickCommand,
   flattenTerminalQuickCommandForReportedShell,
   loadTerminalQuickCommands
@@ -209,6 +211,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'printf \'%s\' "$(echo \'"\')"; echo "done"'
   ],
   [
+    'default text of a variable',
+    'linux',
+    ["printf '[%s]' \"${missing:-first", 'second}"', 'ls'],
+    'printf \'[%s]\' "${missing:-first\nsecond}"; ls'
+  ],
+  [
     'fish blocks',
     'linux',
     ['switch x', 'case x in', 'b', 'end', 'function f', '{ c }', 'end', 'echo x=(', 'd', 'e', ')'],
@@ -405,4 +413,20 @@ it('keeps a command whose agent this version lacks until a version has it again'
       terminalQuickCommandsUnavailable: [known]
     })
   ).toEqual({ terminalQuickCommands: [claude, known] })
+})
+
+it.each([
+  ['a quote inside a substitution inside quotes', `printf '%s' "$(echo '"')"\necho "done"`],
+  ['an escaped dollar before a quote', `printf '%s' \\$'\\'\nprintf '%s' '\\'`]
+])('inserts a saved script without running it: %s', (_, command) => {
+  const saved: TerminalCommandQuickCommand = {
+    id: 'insert',
+    label: 'Insert',
+    scope: { type: 'global' },
+    action: 'terminal-command',
+    command,
+    appendEnter: false
+  }
+  const input = buildTerminalQuickCommandInput(flattenTerminalQuickCommand(saved, 'linux'), false)
+  expect(input).toBe(command.replace('\n', '; '))
 })

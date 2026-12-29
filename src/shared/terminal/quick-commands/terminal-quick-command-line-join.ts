@@ -46,6 +46,8 @@ const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
+// Where a line break is text. `${name:-text}` holds a word, too, in quotes or not.
+const HOLDS_TEXT = new Set([...QUOTES, '{'])
 
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line.
@@ -71,6 +73,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         (match) => match.index + match[0].length - 2
       )
     )
+    let escaped = -1
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
@@ -86,6 +89,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         }
       } else if (char === '\\') {
         index += 1
+        escaped = index
       } else if (char === '"' || char === '`') {
         if (inside === char) {
           open.pop()
@@ -98,7 +102,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
       } else if (inside === '"') {
         continue
       } else if (char === "'") {
-        open.push(line[index - 1] === '$' ? "$'" : "'")
+        open.push(line[index - 1] === '$' && escaped !== index - 1 ? "$'" : "'")
       } else if (inside === '{') {
         if (char === '}') {
           open.pop()
@@ -301,12 +305,12 @@ function splitOutsideQuotes(script: string): string[] {
   const rawLines = script.split('\n')
   const openSyntax = findOpenSyntax(rawLines)
   // A quote that never closes was misread, such as fish's `\'` in single quotes.
-  if (QUOTES.has(openSyntax.at(-1))) {
+  if (HOLDS_TEXT.has(openSyntax.at(-1))) {
     return rawLines
   }
   const lines: string[] = []
   rawLines.forEach((line, index) => {
-    if (index > 0 && QUOTES.has(openSyntax[index - 1])) {
+    if (index > 0 && HOLDS_TEXT.has(openSyntax[index - 1])) {
       lines[lines.length - 1] += `\n${line}`
     } else {
       lines.push(line)
