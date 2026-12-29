@@ -1,0 +1,76 @@
+# SCRATCH, never merged.
+name: scratch xterm costs
+on:
+  push:
+    branches: [nwparker/scratch-xterm-costs]
+permissions: { contents: read, actions: read }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    GH_TOKEN: '${{ github.token }}'
+  }
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        n: [1, 2]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
+    name: bench ${{ matrix.runner }} ${{ matrix.n }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 200
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build
+        run: |
+          set -euo pipefail
+          mkdir -p ~/w; pnpm build:packages
+          bash lab/costs/bundles.sh "$PWD/lab/costs" ~/w $(jq -r '.arms | to_entries[] | "\(.key)=\(.value)"' lab/costs/run.json | tr -d '\r')
+          node node_modules/electron/install.js; cp -R node_modules/electron/dist ~/w/electron; cp lab/costs/{run.py,electron-main.cjs} ~/w/
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3, package-manager-cache: false }
+      - name: Measure
+        run: |
+          set -euo pipefail
+          export ONLY=$(jq -c .only lab/costs/run.json); r=$(jq -r .rounds lab/costs/run.json | tr -d '\r')
+          arms=$(jq -r '["base","same"] + (.arms | keys_unsorted - ["base"]) | join(",")' lab/costs/run.json | tr -d '\r'); echo "$arms"
+          cd ~/w; m=1; [ ${{ matrix.n }} = 1 ] || m=0
+          $(command -v python3 || command -v python) run.py "$r" $m "costs-${{ matrix.runner }}-${{ matrix.n }}.json" "$arms"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'costs-${{ matrix.runner }}-${{ matrix.n }}',
+            path: '~/w/costs-*.json',
+            retention-days: 14
+          }
+      - if: failure()
+        run: tail -n 20 ~/w/logs/* || true
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        from: [10000, 15000, 20000, 25000, 30000, 35000]
+    name: compare ${{ matrix.from }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          set -euo pipefail
+          prepare() { (cd "$1" && pnpm install --frozen-lockfile --ignore-scripts && node node_modules/bun/install.js && node config/scripts/workspace-package-build/build-workspace-packages.mjs) > "$1.log" 2>&1 || { tail -40 "$1.log"; exit 1; }; }
+          for a in base fix; do c=$(jq -r .arms.$a lab/costs/run.json); git fetch -q --depth 1 origin $c; git worktree add -q --detach ../$a $c; prepare ../$a; done
+          bash xterm-fuzz/run.sh "$(realpath ../base)" "$(realpath ../fix)" ${{ matrix.from }} $((${{ matrix.from }} + 5000)) "$RUNNER_TEMP/fuzz"

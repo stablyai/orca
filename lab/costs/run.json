@@ -1,0 +1,14 @@
+{
+  "arms": {
+    "base": "936d16c9b179710a104ad5d117e773a95efef05b",
+    "pr": "e771668370112e1ac4f8abfa259a58676eebc413",
+    "fix": "ba0b694d54b42d035f994257763c87adf4a32fa4"
+  },
+  "rounds": 12,
+  "only": {
+    "page": "parse seq,read seq,parse logs,read logs,parse marks,read marks,parse wide,read wide,read tui,parse linkrow,read linkrow,open",
+    "bun": "parse logs,parse marks,snapshot marks,restore marks,parse wide,parse linkrow,open",
+    "node": "parse marks,snapshot marks,restore marks,snapshot linkrow,open",
+    "nodeFast": "parse seq,parse marks,snapshot marks,parse wide,snapshot wide,parse tui,parse linkrow"
+  }
+}

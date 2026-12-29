@@ -1,0 +1,6 @@
+import { Terminal } from '@SIDE@/src/packages/xterm/headless/source/index.ts'
+import { SerializeAddon } from '@SIDE@/src/packages/xterm/addons/addon-serialize/lib/addon-serialize.mjs'
+import { Unicode11Addon } from '@SIDE@/src/packages/xterm/addons/addon-unicode11/lib/addon-unicode11.mjs'
+import { main } from './core.ts'
+;(Terminal as any).setFastPath(true)
+main({ Terminal, Serialize: SerializeAddon, Unicode11: Unicode11Addon }, process.argv.slice(2))

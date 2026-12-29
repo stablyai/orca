@@ -1,0 +1,12 @@
+# LAB ONLY. bundles.sh <lab dir> <out dir> <name=commit>...   bench programs of src/packages/xterm at each commit.
+set -euo pipefail
+L=$1; O=$2; shift 2; X=; [ "${RUNNER_OS:-}" = Windows ] && X=.exe
+for A in "$@"; do K=${A%%=*}; C=${A#*=}
+  git fetch -q --depth=1 origin "$C"; git checkout -q "$C" -- src/packages/xterm; pnpm xterm build > /dev/null
+  cp "$L/bench.ts.txt" bench.ts; cp "$L/page.ts.txt" page.ts; cp "$L/work.ts.txt" work.ts
+  pnpm exec esbuild bench.ts --bundle --platform=node --format=cjs --outfile="$O/node-$K.cjs" --log-level=error
+  pnpm exec esbuild page.ts --bundle --platform=browser --format=iife --main-fields=module,main --outfile="$O/page-$K.js" --log-level=error
+  pnpm exec bun build bench.ts --compile --minify --trim --aot --conditions=orca-source --define __ORCA_BUN_AOT__=true --no-compile-autoload-dotenv --no-compile-autoload-bunfig --no-compile-function-source --outfile "$O/aot-$K$X"
+  rm bench.ts page.ts work.ts
+done
+sha256sum "$O"/node-*.cjs "$O"/page-*.js | awk '{print $1}' | sort | uniq -d | grep . && { echo 'two arms built the same program'; exit 1; } || true
