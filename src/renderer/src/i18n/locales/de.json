@@ -28594,7 +28594,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wurde nicht auf das neue Konto umgestellt",
-      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text."
+      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text.",
+      "descriptionUnnamed": "Der Prompt enthält möglicherweise nicht gesendeten Text."
     },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",

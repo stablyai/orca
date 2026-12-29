@@ -1,6 +1,7 @@
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
 import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentHeldForUnsentTextEvent } from '#shared/agent-accounts/usage-limited-switch'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
@@ -21,11 +22,14 @@ export function holdRestartsTypedInSince(
 }
 
 /** Says that a terminal, this window's or a paired host's, stayed on its account. */
-export function announceHeldTerminal(held: AgentHeldForUnsentTextEvent): void {
+export function announceHeldTerminal(
+  held: AgentHeldForUnsentTextEvent,
+  sourceHostId?: ExecutionHostId
+): void {
   void loadChunkWithRetry(() => import('./account-switch-toasts'), {
     reloadKey: 'account-switch-toasts'
   })
-    .then((toasts) => toasts.announceAgentHeldForUnsentText(held))
+    .then((toasts) => toasts.announceAgentHeldForUnsentText(held, sourceHostId))
     .catch((error: unknown) => console.error('Failed to announce a held restart:', error))
 }
 

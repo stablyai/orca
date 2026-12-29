@@ -153,7 +153,7 @@ export function registerRuntimeClientIpcBridge(
       useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
       return
     }
-    if (emitRuntimeClientWindowEvent(environmentId, event)) {
+    if (emitRuntimeClientWindowEvent(environmentId, event, followRelayedStream.isReady)) {
       return
     }
     if (event.type === 'botsChanged') {

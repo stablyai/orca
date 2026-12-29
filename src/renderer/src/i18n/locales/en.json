@@ -28625,7 +28625,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wasn't moved to the new account",
-      "description": "Its prompt in {{workspace}} may have unsent text."
+      "description": "Its prompt in {{workspace}} may have unsent text.",
+      "descriptionUnnamed": "Its prompt may have unsent text."
     },
     "directory": {
       "selected": "Current accounts",

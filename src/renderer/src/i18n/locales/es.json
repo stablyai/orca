@@ -27859,7 +27859,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} no se movió a la cuenta nueva",
-      "description": "Su prompt en {{workspace}} puede tener texto sin enviar."
+      "description": "Su prompt en {{workspace}} puede tener texto sin enviar.",
+      "descriptionUnnamed": "Su prompt puede tener texto sin enviar."
     },
     "wslAccountNotApplied": {
       "title": "No se aplicó la selección de cuenta en {{distro}}",

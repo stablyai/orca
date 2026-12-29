@@ -6,7 +6,10 @@ import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/se
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
@@ -19,7 +22,8 @@ import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
  *  and a paired machine's relay-host-list re-read; true when handled. */
 export function emitRuntimeClientWindowEvent(
   environmentId: string,
-  event: RuntimeClientEvent
+  event: RuntimeClientEvent,
+  isStreamReady: (environmentId: string) => boolean
 ): boolean {
   if (event.type === 'settingsChanged') {
     if (event.keys.includes('disabledTuiAgents')) {
@@ -62,8 +66,8 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'agentHeldForUnsentText') {
     // A WSL host paired directly and through its Windows machine sends it on both routes.
-    if (!isRelayedCopyOfDirectHost(environmentId)) {
-      announceHeldTerminal(event)
+    if (!directRouteDelivers(environmentId, isStreamReady)) {
+      announceHeldTerminal(event, toRuntimeExecutionHostId(environmentId))
     }
     return true
   }
@@ -74,8 +78,14 @@ export function emitRuntimeClientWindowEvent(
   return relistOnRelayHostsChanged(environmentId, event)
 }
 
-function isRelayedCopyOfDirectHost(environmentId: string): boolean {
-  return directHostByRelayedWslHost(useAppStore.getState(), readRuntimeStatuses()).has(
+/** Whether this is a relayed host whose direct pairing's stream is open; a link still opening delivers nothing yet. */
+function directRouteDelivers(
+  environmentId: string,
+  isStreamReady: (environmentId: string) => boolean
+): boolean {
+  const direct = directHostByRelayedWslHost(useAppStore.getState(), readRuntimeStatuses()).get(
     toRuntimeExecutionHostId(environmentId)
   )
+  const host = direct && parseExecutionHostId(direct)
+  return host?.kind === 'runtime' && isStreamReady(host.environmentId)
 }

@@ -6,7 +6,11 @@ import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-acc
 import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { useAppStore } from '@/store/index'
-import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getNotificationWorkspaceLabels,
+  workspaceNameOnHost
+} from '@/attention/notification-workspace-labels'
 import type { AccountSwitchCopy } from './account-switch-copy'
 
 /** Asks the server to restart the sessions it left running under Ask; resolves with what it did. */
@@ -254,22 +258,31 @@ export function announceHeldAccountSessions(args: {
   })
 }
 
-/** An agent stayed on its account because a restart could discard the text in its prompt. */
-export function announceAgentHeldForUnsentText({
-  agent,
-  worktreeId
-}: AgentHeldForUnsentTextEvent): void {
-  const workspace = getNotificationWorkspaceLabels(useAppStore.getState(), worktreeId).worktreeLabel
+/** An agent stayed on its account because a restart could discard the text in its prompt.
+ *  `sourceHostId`: the paired host that said so; without it, this window's own terminal. */
+export function announceAgentHeldForUnsentText(
+  { agent, worktreeId }: AgentHeldForUnsentTextEvent,
+  sourceHostId?: ExecutionHostId
+): void {
+  const state = useAppStore.getState()
+  const workspace = sourceHostId
+    ? workspaceNameOnHost(state, worktreeId, sourceHostId)
+    : getNotificationWorkspaceLabels(state, worktreeId).worktreeLabel
   toast.warning(
     translate('accounts.heldForUnsentText.title', "{{agent}} wasn't moved to the new account", {
       agent: tuiAgentDisplayName(agent) ?? agent
     }),
     {
-      description: translate(
-        'accounts.heldForUnsentText.description',
-        'Its prompt in {{workspace}} may have unsent text.',
-        { workspace }
-      )
+      description: workspace
+        ? translate(
+            'accounts.heldForUnsentText.description',
+            'Its prompt in {{workspace}} may have unsent text.',
+            { workspace }
+          )
+        : translate(
+            'accounts.heldForUnsentText.descriptionUnnamed',
+            'Its prompt may have unsent text.'
+          )
     }
   )
 }

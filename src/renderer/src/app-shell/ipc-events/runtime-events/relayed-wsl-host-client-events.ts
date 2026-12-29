@@ -212,11 +212,14 @@ export function createRelayedStreamFollower(
       held.set(environmentId, read)
     }
   }
+  /** Whether a directly paired host's current stream has opened. */
+  const isReady = (environmentId: string): boolean =>
+    currentNonRelayed.get(environmentId)?.ready === true
   const dispose = (environmentId: string): void => {
     everReadyNonRelayed.delete(environmentId)
     currentNonRelayed.delete(environmentId)
   }
-  return Object.assign(follow, { afterAdmission, dispose })
+  return Object.assign(follow, { afterAdmission, dispose, isReady })
 }
 
 /** A relayed stream's ok:false response or transport error also means the host may have stopped
