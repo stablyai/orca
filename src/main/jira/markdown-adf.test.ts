@@ -207,3 +207,8 @@ it('keeps every definition that no link shows as text where it was typed', async
     { type: 'paragraph', content: [{ type: 'text', text: 'End' }] }
   ])
 })
+
+it('preserves adjacent ordered lists and their starting numbers on read-back', async () => {
+  const doc = await markdownToAdf('1. Alpha\n2. Beta\n\n7) Gamma\n8) Delta\n\n1. Restart')
+  expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
+})

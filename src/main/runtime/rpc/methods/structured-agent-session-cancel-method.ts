@@ -7,6 +7,7 @@ import {
   requireStructuredCleanupHost,
   structuredCallerFor as callerFor
 } from './structured-sessions/creation/structured-agent-session-gate'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Stops a session's turn; a bot group's member session only for a caller in its group. */
 export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
@@ -15,7 +16,7 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
   share: SHARE_BY_ENVELOPE_SESSION,
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: CancelParams,
-  handler: async (params, ctx) => {
+  handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.cancel']> => {
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)
     return requireStructuredCleanupHost(ctx).mutations.cancel(callerFor(ctx), params, {
       // A group room shows no task strip, so nothing there could stop a spared task.

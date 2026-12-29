@@ -31,6 +31,7 @@ export function ComposerAgentPicker({
   onSetDefaultAgent,
   onOpenAgentSettings,
   onPicked,
+  disabled,
   modelPill,
   contacts = NO_CONTACTS,
   contact,
@@ -53,6 +54,7 @@ export function ComposerAgentPicker({
     /** Takes the focus once the menu closes, instead of the field itself. */
     onPicked?: () => void
     /** The model and options a new chat starts with, in place of the agent's name. */
+    disabled?: boolean
     modelPill?: { model: string; options: string }
     /** Bots and groups listed under the agents. */
     contacts?: readonly AgentPickerChoice[]
@@ -130,8 +132,10 @@ export function ComposerAgentPicker({
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker
+      disabled={disabled}
       inline={inline}
       modelPicker={inline === 'chip'}
+      agentsLoading={pending && agentSurfaceRows !== undefined}
       seedSource={inline === 'chip' ? 'chat' : 'configured'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
@@ -141,7 +145,8 @@ export function ComposerAgentPicker({
       cli={agentSurfaceRows?.selection.cli === true}
       getPendingEntries={pending ? getPendingEntries : undefined}
       setupDisabled={agentSetupDisabled}
-      onTriggerEnter={createDisabled ? undefined : create}
+      // The start page's button is a menu; its own Send and the task box create.
+      onTriggerEnter={createDisabled || inline === 'chip' ? undefined : create}
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}

@@ -2,12 +2,12 @@
 // the items the bot set to Needs you. Five rows, then Show N more or Show fewer; approvals never fold.
 // Rows leave as soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotSessionActivityRow } from '../../../../../shared/bots/work/bot-activity-model'
@@ -184,9 +184,11 @@ const NeedItem = memo(function NeedItem({
         <NeedRow
           kind="access"
           title={t('bots.needs.access', '{{person}} asked for access', {
-            person: request.requester.name || request.requester.handle
+            person: accessRequestPerson(request)
           })}
-          detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
+          detail={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
+            .filter(Boolean)
+            .join(' · ')}
           action={{
             label: t('bots.accessRequest.review', 'Review'),
             onOpen: () => reviewAccessRequest(request)
@@ -304,14 +306,16 @@ export function BotNeedsYouSection({
     return null
   }
   return (
-    <div ref={cardRef} className="flex flex-col gap-0.5" onFocus={onFocus} onBlur={onBlur}>
+    <div ref={cardRef} className="contents" onFocus={onFocus} onBlur={onBlur}>
       <NeedsYouRowCommit value={rowCommitted}>
-        <div role="list" aria-label={botItemGroupName('needs_you', t)} className="flex flex-col">
+        <div role="list" aria-label={botItemGroupName('needs_you', t)} className="contents">
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
             const isBackRow = 'item' in row && row.item.uid === backRow?.uid
-            // Folded asks stay mounted so a chat turning into an approval still sorts first.
-            const keepRowMounted = 'need' in row || isBackRow
+            // Only asks can turn into an approval while folded; items and stopped rows never do.
+            if (folded && !('need' in row) && !isBackRow) {
+              return null
+            }
             const body =
               'need' in row ? (
                 typeof bot === 'function' ? (
@@ -333,19 +337,19 @@ export function BotNeedsYouSection({
                 renderItem?.(row.item)
               )
             return (
-              <Collapse key={row.key} open={!folded} keepMounted={keepRowMounted}>
-                <div
-                  data-need-key={folded ? undefined : row.key}
-                  ref={isBackRow ? backRow?.ref : undefined}
-                  className="pb-0.5"
-                >
-                  {faces ? (
-                    <BotItemFaceFolded.Provider value={folded}>{body}</BotItemFaceFolded.Provider>
-                  ) : (
-                    body
-                  )}
-                </div>
-              </Collapse>
+              <div
+                key={row.key}
+                data-need-key={row.key}
+                ref={isBackRow ? backRow?.ref : undefined}
+                // Folded asks stay mounted so a chat turning into an approval still sorts first.
+                hidden={folded}
+              >
+                {faces ? (
+                  <BotItemFaceFolded.Provider value={folded}>{body}</BotItemFaceFolded.Provider>
+                ) : (
+                  body
+                )}
+              </div>
             )
           })}
         </div>

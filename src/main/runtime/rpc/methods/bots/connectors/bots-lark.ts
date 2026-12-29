@@ -40,6 +40,12 @@ import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+type ApprovalAdds<Field extends keyof ConnectorLarkCheckApprovalResult> = AddedReplyField<
+  ConnectorLarkCheckApprovalResult,
+  Field
+>
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -66,7 +72,7 @@ export const BOT_LARK_METHODS = [
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
-        const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
+        const bot = ctx.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
         return bot ? startLarkQrSession(bot, region, host ?? recovery) : fail('bot_not_found')
       })
   }),
@@ -82,7 +88,12 @@ export const BOT_LARK_METHODS = [
     ): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> => {
       holdToSharedAgent(ctx, larkQrBotId(sessionId))
       return larkRpc.withSetupHost(ctx, (host, recovery) =>
-        pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId, recovery)
+        pollLarkQrSession(
+          host,
+          (id, u) => ctx.runtime.parts.bots.records.update(id, u),
+          sessionId,
+          recovery
+        )
       )
     }
   }),
@@ -110,7 +121,7 @@ export const BOT_LARK_METHODS = [
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
-        const bots = ctx.runtime.bots.list()
+        const bots = ctx.runtime.parts.bots.records.list()
         const targetBot = bots.find((bot) => bot.id === params.botId)
         if (!targetBot) {
           return fail('bot_not_found')
@@ -143,7 +154,7 @@ export const BOT_LARK_METHODS = [
         try {
           const res = await saveAndConnectLarkApp(
             host,
-            (id, u) => ctx.runtime.bots.update(id, u),
+            (id, u) => ctx.runtime.parts.bots.records.update(id, u),
             {
               ...params,
               ...(!host && existingApp
@@ -194,7 +205,12 @@ export const BOT_LARK_METHODS = [
           return ok({
             paired: true,
             ownerOpenId: cred.ownerOpenId,
-            ...(live ? { app: toLarkAppStatus(live) } : {})
+            ...(live
+              ? ({ app: toLarkAppStatus(live) } satisfies AddedReplyField<
+                  { app?: ConnectorLarkAppStatus },
+                  'app'
+                >)
+              : {})
           })
         }
       )
@@ -221,8 +237,12 @@ export const BOT_LARK_METHODS = [
           })
         const probe = await client.probeAccess()
         const flags = {
-          ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
-          ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {})
+          ...(probe.appEnabled !== undefined
+            ? ({ appEnabled: probe.appEnabled } satisfies ApprovalAdds<'appEnabled'>)
+            : {}),
+          ...(probe.canSendReplies !== undefined
+            ? ({ canSendReplies: probe.canSendReplies } satisfies ApprovalAdds<'canSendReplies'>)
+            : {})
         }
         if (probe.status !== 'auth_error') {
           await host.updateAppMetadata(appId, {
@@ -231,13 +251,13 @@ export const BOT_LARK_METHODS = [
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           })
-          const savedEntry = ctx.runtime.bots
+          const savedEntry = ctx.runtime.parts.bots.records
             .list()
             .find((b) => b.id === cred.botId)
             ?.larkApps?.find((entry) => entry.appId === appId)
           const nextBotName = probe.botName ?? cred.botName
           if (nextBotName && nextBotName !== savedEntry?.botName) {
-            await ctx.runtime.bots
+            await ctx.runtime.parts.bots.records
               .update(cred.botId, (saved) => ({
                 larkApps: (saved.larkApps ?? []).map((entry) =>
                   entry.appId === appId ? { ...entry, botName: nextBotName } : entry
@@ -287,7 +307,7 @@ export const BOT_LARK_METHODS = [
         }
         host.router.clearPairingCode(appId)
         await host.disconnectApp(appId, { deleteCredentials: true })
-        await ctx.runtime.bots
+        await ctx.runtime.parts.bots.records
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).filter((entry) => entry.appId !== appId),
             members: saved.members.filter((m) => !(m.source === 'lark' && m.workspaceId === appId))

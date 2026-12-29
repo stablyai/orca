@@ -1,7 +1,7 @@
 const CHANNEL = 'orca-start-pages'
 const ANSWER_WAIT_MS = 400
 
-type Message = { wanted?: string; taken?: string; from: string }
+type Message = { wanted?: string; taken?: string; to?: string; from: string }
 
 const self = `${Date.now()}-${Math.random()}`
 /** Pages this window has, each with what gives it up again. */
@@ -80,7 +80,7 @@ function claimByAsking(key: string): Promise<boolean> {
       resolve(free)
     }
     const onAnswer = ({ data }: MessageEvent<Message>): void => {
-      if (data.taken === key) {
+      if (data.to === self && data.taken === key) {
         settle(false)
       }
     }
@@ -99,7 +99,7 @@ function openChannel(): BroadcastChannel | null {
     const { wanted, from } = data
     // Of two windows that ask at once, one has to give way.
     if (wanted !== undefined && (held.has(wanted) || (asking.has(wanted) && self < from))) {
-      opened.postMessage({ taken: wanted, from: self } satisfies Message)
+      opened.postMessage({ taken: wanted, to: from, from: self } satisfies Message)
     }
   })
   channel = opened

@@ -1,7 +1,6 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { Collapse } from '@/components/ui/collapse'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { LocalPortRow } from './local-port-row'
 
@@ -55,8 +54,8 @@ export function LocalPortSection({
           className={cn('shrink-0 transition-transform', !collapsed && 'rotate-90')}
         />
       </button>
-      <Collapse open={!collapsed} id={`local-port-section-${id}`}>
-        <div>
+      {!collapsed && (
+        <div id={`local-port-section-${id}`}>
           {ports.length > 0
             ? ports.map((port) => (
                 <LocalPortRow
@@ -70,7 +69,7 @@ export function LocalPortSection({
               ))
             : emptyText && <div className="py-1 text-xs text-muted-foreground">{emptyText}</div>}
         </div>
-      </Collapse>
+      )}
     </div>
   )
 }

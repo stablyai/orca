@@ -90,9 +90,9 @@ export class MuseMspSession {
   lane: JsonlRpcTimelineLane | undefined
   readonly heldSends = new Set<string>()
   private readonly sink: NonNullable<ReturnType<typeof providerTimelineSink>>
-  private prompts!: MuseMspPrompts
-  private subagents!: MuseMspSubagents
-  private timeline!: MuseMspTimeline
+  private prompts: MuseMspPrompts = undefined!
+  private subagents: MuseMspSubagents = undefined!
+  private timeline: MuseMspTimeline = undefined!
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
   private currentEffort: string | undefined

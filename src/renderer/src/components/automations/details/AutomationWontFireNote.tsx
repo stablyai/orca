@@ -1,7 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/class-names'
 import { manageConnectors } from '@/components/bots/connectors/bot-connector-descriptions'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useBotWebhooks } from '@/lib/bot-catalog'
@@ -56,10 +54,7 @@ export function AutomationWontFireMark({
 }
 
 /** The detail's quiet line under the title, with the way to add the connector. */
-export function AutomationWontFireNote({
-  automation,
-  className
-}: WontFireProps & { className?: string }): React.JSX.Element {
+export function AutomationWontFireNote({ automation }: WontFireProps): React.JSX.Element | null {
   const t = useTranslate()
   const bots = useBots(useBotsEnabled())
   const wontFire = automationWontFire(
@@ -68,21 +63,18 @@ export function AutomationWontFireNote({
     useBotWebhooks(automationBotHost(automation, bots)),
     useOrcaCloudSignedOut()
   )
+  if (!wontFire) {
+    return null
+  }
   return (
-    <Collapse open={Boolean(wontFire)}>
-      {wontFire ? (
-        <div className={className}>
-          <p className={cn('mt-1 flex items-center gap-1.5 text-xs text-muted-foreground')}>
-            <AttentionDot />
-            <span className="min-w-0 truncate">{wontFire.label}</span>
-            {wontFire.needsConnector ? (
-              <Button variant="link" size="xs" onClick={() => manageConnectors(wontFire.bot)}>
-                {t('automations.openConnectors', 'Open connectors')}
-              </Button>
-            ) : null}
-          </p>
-        </div>
+    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+      <AttentionDot />
+      <span className="min-w-0 truncate">{wontFire.label}</span>
+      {wontFire.needsConnector ? (
+        <Button variant="link" size="xs" onClick={() => manageConnectors(wontFire.bot)}>
+          {t('automations.openConnectors', 'Open connectors')}
+        </Button>
       ) : null}
-    </Collapse>
+    </p>
   )
 }

@@ -12,7 +12,6 @@ import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orch
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -147,7 +146,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       : getPresentNonBlankStringFlag(flags, 'id')
     const run = getPresentNonBlankStringFlag(flags, 'run')
     if (hasNote) {
-      const runtimeStatus = await client.call<RuntimeStatus>('status.get')
+      const runtimeStatus = await client.call('status.get')
       if (
         !runtimeStatus.result.capabilities?.includes(
           ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY

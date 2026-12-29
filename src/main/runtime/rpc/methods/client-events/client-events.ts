@@ -54,7 +54,9 @@ const legacyBotCounts = new WeakMap<BotNeedsYouCounts, Promise<BotNeedsYouCounts
 function legacyCountsForNotice(runtime: RpcContext['runtime'], counts: BotNeedsYouCounts) {
   let legacy = legacyBotCounts.get(counts)
   if (!legacy) {
-    legacy = runtime.botItems.needsYouCounts(counts.at, { legacy: true }).catch(() => null)
+    legacy = runtime.parts.bots.botItems
+      .needsYouCounts(counts.at, { legacy: true })
+      .catch(() => null)
     legacyBotCounts.set(counts, legacy)
   }
   return legacy
@@ -81,7 +83,7 @@ export const CLIENT_EVENT_METHODS = [
       const deliver = tracker ? tracker.orderedClientEvents(emit) : emit
       // The lists this caller's own tabs are: a teammate's in their agent's Home, else the host's.
       const tabLists = (list: string) =>
-        callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
+        callerTakesTabList(runtime.parts.bots.records.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
         let lastBotNotice = Promise.resolve()
@@ -193,7 +195,7 @@ export const CLIENT_EVENT_METHODS = [
           const state = getPublicSshState(getRegisteredSshState(target.id) ?? null)
           return state ? [{ targetId: target.id, state }] : []
         })
-        const settings = runtime.getClientSettings()
+        const settings = runtime.parts.host.getClientSettings()
         // Listen before snapshotting to close reload gaps without exposing HUB-private target configuration.
         emit({
           type: 'ready',

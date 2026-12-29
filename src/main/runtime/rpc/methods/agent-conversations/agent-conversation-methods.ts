@@ -56,7 +56,7 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
-      const resolved = await resolveAgentConversation(runtime, params.id)
+      const resolved = await resolveAgentConversation(runtime.parts.host, params.id)
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
@@ -71,7 +71,11 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult> =>
-      readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
+      readAgentConversation(
+        ctx,
+        await resolveAgentConversation(ctx.runtime.parts.host, params.id),
+        params
+      )
   }),
   defineMethod({
     name: 'agent.send',

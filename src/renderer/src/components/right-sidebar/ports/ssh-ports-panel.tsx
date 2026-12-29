@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
-import { Collapse } from '@/components/ui/collapse'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
 import type {
@@ -198,8 +197,8 @@ export function SshPortsPanel({
               )}
             />
           </button>
-          <Collapse open={!forwardedCollapsed} id="ssh-forwarded-ports-section">
-            <div>
+          {!forwardedCollapsed && (
+            <div id="ssh-forwarded-ports-section">
               {allForwards.map((entry) => (
                 <SshForwardedPortRow
                   key={entry.id}
@@ -217,7 +216,7 @@ export function SshPortsPanel({
                 />
               ))}
             </div>
-          </Collapse>
+          )}
         </div>
       )}
 
@@ -244,8 +243,8 @@ export function SshPortsPanel({
               )}
             />
           </button>
-          <Collapse open={!detectedCollapsed} id="ssh-detected-ports-section">
-            <div>
+          {!detectedCollapsed && (
+            <div id="ssh-detected-ports-section">
               {allDetected.map((port) => (
                 <SshDetectedPortRow
                   key={`${port.targetId}-${port.host}-${port.port}`}
@@ -254,7 +253,7 @@ export function SshPortsPanel({
                 />
               ))}
             </div>
-          </Collapse>
+          )}
         </div>
       )}
 
