@@ -13,8 +13,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function desktop() {
+function desktop(observing = false) {
   const voice = getDefaultVoiceSettings()
+  const closed = Promise.withResolvers<void>()
   const permission = Promise.withResolvers<string>()
   const downloads: string[] = []
   const transfers = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>()
@@ -44,7 +45,8 @@ function desktop() {
       },
       speech: {
         getCatalog: async ({ recommend }: { recommend?: boolean }) => (recommend ? catalog : []),
-        getModelStates: async () => [],
+        getModelStates: async () =>
+          observing ? [{ id: 'multilingual', status: 'downloading' }] : [],
         downloadModel: (id: string) => {
           downloads.push(id)
           const transfer = Promise.withResolvers<void>()
@@ -70,7 +72,10 @@ function desktop() {
         target = next
         phases.push(`${next.model.id} ${next.inline?.phase}`)
       },
-      () => cancel()
+      () => {
+        cancel()
+        closed.resolve()
+      }
     )
   })
   return {
@@ -81,7 +86,12 @@ function desktop() {
     permission,
     dispose,
     press: () => keyDown?.(),
+    closed: closed.promise,
     cancel: () => cancel(),
+    cancelShown: () => {
+      target?.inline?.cancel()
+      cancel()
+    },
     choose: (id: string) => target?.inline?.select(id)
   }
 }
@@ -177,12 +187,14 @@ it('retries the chosen model after a rejected transfer', async () => {
   host.dispose()
 })
 
-it('cancels the transfer if the user denies microphone access', async () => {
+it('cancels only the inline transfer once on microphone denial', async () => {
   const host = desktop()
   dispatchDictationControl('toggle')
   await vi.waitFor(() => expect(host.downloads).toEqual(['multilingual']))
   host.permission.resolve('denied')
-  await vi.waitFor(() => expect(host.downloads).toEqual(['multilingual', 'cancel multilingual']))
+  await host.closed
+  host.cancel()
+  expect(host.downloads).toEqual(['multilingual', 'cancel multilingual'])
   expect(host.voice).toMatchObject({ enabled: false, sttModel: '' })
   host.dispose()
 })
@@ -202,5 +214,27 @@ it('preserves a manual selection made while microphone permission is pending', a
   host.permission.resolve('granted')
   await vi.waitFor(() => expect(host.downloads).toEqual(['multilingual', 'cancel multilingual']))
   expect(host.voice).toMatchObject({ enabled: false, sttModel: 'english' })
+  host.dispose()
+})
+
+it('leaves a Settings download running after microphone denial and disposal', async () => {
+  const host = desktop(true)
+  dispatchDictationControl('toggle')
+  host.permission.resolve('denied')
+  await host.closed
+  host.cancel()
+  expect(host.phases).toEqual(['multilingual downloading'])
+  expect(host.downloads).toEqual([])
+  expect(host.voice.enabled).toBe(false)
+  host.dispose()
+})
+
+it('honors an explicit cancellation of the observed Settings download', async () => {
+  const host = desktop(true)
+  dispatchDictationControl('toggle')
+  host.permission.resolve('granted')
+  await vi.waitFor(() => expect(host.phases.at(-1)).toBe('multilingual tracking'))
+  host.cancelShown()
+  expect(host.downloads).toEqual(['cancel multilingual'])
   host.dispose()
 })

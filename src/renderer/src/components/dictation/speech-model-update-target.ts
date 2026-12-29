@@ -24,7 +24,9 @@ export type SpeechModelUpdateTarget = {
   model: SpeechModelManifest
   /** The retired model the selection replaced on load, still on disk. */
   retired?: SpeechModelManifest
+  checked?: { catalog: SpeechModelManifest[]; state: SpeechModelState | undefined }
   inline?: {
+    cancel: () => void
     phase: InlinePhase
     select: (id: string) => void
   }

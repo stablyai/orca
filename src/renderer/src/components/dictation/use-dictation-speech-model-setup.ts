@@ -100,10 +100,11 @@ export function useDictationSpeechModelSetup(
     if (!enabled || !sttModel || isSpeechModelKnownReady({ enabled, sttModel })) {
       return
     }
-    const timer = window.setTimeout(
-      () => void checkSpeechModelUpdate({ enabled, sttModel }),
-      PREFETCH_DELAY_MS
-    )
+    const timer = window.setTimeout(() => {
+      if (!cancelSetup.current) {
+        void checkSpeechModelUpdate({ enabled, sttModel })
+      }
+    }, PREFETCH_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [enabled, sttModel])
 

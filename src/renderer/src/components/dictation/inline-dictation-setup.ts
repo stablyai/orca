@@ -21,15 +21,14 @@ export function startInlineSetup(
   let enabled = initial.enabled
   const speech = window.api.speech
   let version = 0
-  let active = ''
+  let ownedModelId = ''
   let expected = initial.sttModel
   let permission: Promise<boolean> | undefined
   let pending = Promise.resolve()
-  const cancel = (): void => {
+  const cancel = (id = ownedModelId): void => {
     version++
-    if (active) {
-      const id = active
-      active = ''
+    ownedModelId = ''
+    if (id) {
       pending = Promise.all([pending, speech.cancelDownload(id)])
         .then(refresh)
         .catch(() => {})
@@ -58,7 +57,8 @@ export function startInlineSetup(
     return false
   }
   const key = speechCatalogKey(initial, language())
-  const catalog = loadSetupCatalog(key)
+  const checked = previous?.checked
+  const catalog = checked ? Promise.resolve(checked.catalog) : loadSetupCatalog(key)
   const unchanged = () =>
     enabled === read().enabled &&
     read().sttModel === expected &&
@@ -77,8 +77,11 @@ export function startInlineSetup(
     if (!models) {
       throw new Error('Speech catalog unavailable')
     }
+    const initialTarget = id ? undefined : previous
     const model =
-      models.find((entry) => entry.id === (id || expected)) ?? recommendedLocalModel(models)
+      initialTarget?.model ??
+      models.find((entry) => entry.id === (id || expected)) ??
+      recommendedLocalModel(models)
     if (!model) {
       return close('unavailable')
     }
@@ -86,7 +89,7 @@ export function startInlineSetup(
       show({
         model,
         retired: previous?.model.id === model.id ? previous.retired : undefined,
-        inline: { phase, select: choose }
+        inline: { phase, select: choose, cancel: () => cancel(model.id) }
       })
     publish('downloading')
     permission ??= request().catch(() => {
@@ -99,25 +102,32 @@ export function startInlineSetup(
       return false
     })
     try {
-      const states = await speech.getModelStates(model.id)
+      const snapshot = initialTarget?.checked
+      const state = snapshot
+        ? snapshot.state
+        : (await speech.getModelStates(model.id)).find((entry) => entry.id === model.id)
       if (!current()) {
         return
       }
       if (!unchanged()) {
         return close()
       }
-      const state = states.find((entry) => entry.id === model.id)
-      const needsDownload = model.provider === 'local' && !isSpeechModelReady(state)
-      if (needsDownload) {
-        active = model.id
+      const shouldDownload =
+        model.provider === 'local' && !isSpeechModelReady(state) && !isSpeechModelDownloading(state)
+      const download = async (): Promise<boolean> => {
+        ownedModelId = model.id
+        try {
+          await speech.downloadModel(model.id)
+          return true
+        } catch {
+          return false
+        } finally {
+          if (current()) {
+            ownedModelId = ''
+          }
+        }
       }
-      const transfer =
-        needsDownload && !isSpeechModelDownloading(state)
-          ? speech.downloadModel(model.id).then(
-              () => true,
-              () => false
-            )
-          : Promise.resolve(true)
+      const transfer = shouldDownload ? download() : true
       const granted = await permission
       if (!current()) {
         return
@@ -136,13 +146,12 @@ export function startInlineSetup(
       if (!current()) {
         return
       }
-      await refresh()
+      if (shouldDownload || !snapshot) {
+        await refresh()
+      }
       if (current()) {
         if (!unchanged()) {
           return close()
-        }
-        if (!isSpeechModelDownloading(state)) {
-          active = ''
         }
         publish(success ? 'tracking' : 'failed')
       }

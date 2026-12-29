@@ -80,7 +80,9 @@ export function DictationSetupPill({
     announced = t('speechModelUpdate.pill.downloading', 'Setting up dictation')
     closeLabel = t('speechModelUpdate.pill.cancelDownload', 'Cancel download')
     close = () => {
-      if (!inline) {
+      if (inline) {
+        inline.cancel()
+      } else {
         download.cancel()
       }
       onClose()
