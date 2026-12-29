@@ -182,7 +182,7 @@ function showMovedTab(
   const { hostId, workspaceKey } = workspace
   if (inOtherWindow || isHeldByTabWindow(workspace, tabId)) {
     void window.api?.ownership?.select(workspace, {
-      focus: inOtherWindow && focusOtherWindow,
+      focus: focusOtherWindow,
       tabId,
       providesInitialSurface: true
     })
