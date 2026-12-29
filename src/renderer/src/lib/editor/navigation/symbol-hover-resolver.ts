@@ -1,7 +1,7 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
 import { extractPythonDocstring } from './hover-python-docstring'
-import { countOpenParens, findSignatureHeaderBounds } from './hover-signature-parens'
+import { countOpenParens, findSignatureHeaderBounds, stripNonCode } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
@@ -28,7 +28,19 @@ const MAX_SIGNATURE_LINES = 6
 const MAX_SIGNATURE_CHARS = 600
 const MAX_PARAMETER_LIST_LINES = 40
 const MAX_PARAMETER_LIST_CHARS = 2000
-const HEADER_CLAUSE = /^[ \t]*(?:extends|implements|where)\s/
+const EXTENDS_OR_IMPLEMENTS_CLAUSE = /^[ \t]*(?:extends|implements)\s/
+const WHERE_CLAUSE = /^[ \t]*where\s/
+const SINGLE_LINE_CLAUSE_HEADER: Partial<Record<LanguageFamilyId, RegExp>> = {
+  ecmascript: /^[ \t]*(?:(?:export|default|declare|abstract)\s+)*(?:class(?:\s|$)|interface\s)/,
+  java: /^[ \t]*(?:(?:public|protected|private|abstract|static|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record)\s/,
+  php: /^[ \t]*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|enum)\s/,
+  rust: /^[ \t]*(?:(?:pub(?:\([^)]*\))?|default|const|async|unsafe|extern)\s+)*(?:fn|struct|enum|trait|type|union)\s/,
+  csharp:
+    /^[ \t]*(?:(?:public|private|protected|internal|static|abstract|sealed|partial|readonly|ref|unsafe|new|file)\s+)*(?:class|struct|interface|record|delegate)\s/
+}
+const CSHARP_NON_DECLARATION =
+  /^(?:return|throw|yield|await|from|join|let|var|const|case|if|while|for|foreach|switch|catch)\b/
+const CSHARP_GENERIC_METHOD_NAME = /[ \t][A-Za-z_@][\w.@]*<[A-Za-z_@][\w,\s@]*>$/
 // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
 const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'python',
@@ -109,8 +121,8 @@ export function extractDeclarationSnippet(
       bounded.endsWith('=') ||
       bounded.endsWith('|') ||
       (closedGenericOnLine && bounded.endsWith('&')) ||
-      ((closedGenericOnLine || (family === 'rust' && i === 0 && /\bfn\s/.test(bounded))) &&
-        HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64)))
+      ((closedGenericOnLine || i === 0) &&
+        hasFollowingHeaderClause(bounded, !closedGenericOnLine, sourceText, pos, family))
     const closesHeader =
       !hasOpenGeneric &&
       countOpenParens(sigLines.join('\n'), family) === 0 &&
@@ -142,6 +154,65 @@ export function extractDeclarationSnippet(
       family
     )
   return { signature: dedentedSig, docComment }
+}
+
+function isCSharpGenericMethodHeader(code: string): boolean {
+  if (!code.endsWith(')')) {
+    return false
+  }
+  let depth = 0
+  let open = -1
+  for (let i = code.length - 1; i >= 0; i -= 1) {
+    if (code[i] === ')') {
+      depth += 1
+    } else if (code[i] === '(') {
+      depth -= 1
+      if (depth === 0) {
+        open = i
+        break
+      }
+    }
+  }
+  if (open <= 0) {
+    return false
+  }
+  const beforeParams = code.slice(0, open).trim()
+  return (
+    beforeParams.endsWith('>') &&
+    !CSHARP_NON_DECLARATION.test(beforeParams) &&
+    !/[=;"'{}]/.test(beforeParams) &&
+    CSHARP_GENERIC_METHOD_NAME.test(beforeParams)
+  )
+}
+
+function hasFollowingHeaderClause(
+  line: string,
+  checkSingleLineHeader: boolean,
+  sourceText: string,
+  nextPos: number,
+  family: LanguageFamilyId
+): boolean {
+  const clause =
+    family === 'ecmascript' || family === 'java' || family === 'php'
+      ? EXTENDS_OR_IMPLEMENTS_CLAUSE
+      : family === 'rust' || family === 'csharp'
+        ? WHERE_CLAUSE
+        : null
+  if (!clause || nextPos >= sourceText.length) {
+    return false
+  }
+  const code = stripNonCode(line, family).trimEnd()
+  if (/[;{}]$/.test(code)) {
+    return false
+  }
+  if (
+    checkSingleLineHeader &&
+    !SINGLE_LINE_CLAUSE_HEADER[family]?.test(code) &&
+    !(family === 'csharp' && isCSharpGenericMethodHeader(code))
+  ) {
+    return false
+  }
+  return clause.test(sourceText.slice(nextPos, nextPos + 64))
 }
 
 function dedentLines(lines: readonly string[]): string[] {
