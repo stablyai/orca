@@ -19430,9 +19430,6 @@
             "33dca8bbbe": "Eine kurze Tour durch Orca, Arbeitsablauf für Arbeitsablauf.",
             "3567e147c8": "Orca kennenlernen"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Außerdem in diesem Arbeitsablauf"
-          },
           "FeatureWallRail": {
             "69ea857689": "Abgeschlossen",
             "7593d15f94": "Arbeitsabläufe"
@@ -31301,44 +31298,6 @@
       "ship": {
         "name": "Mit KI ausliefern",
         "description": "Commit- und PR-Entwürfe von KI vorbereiten lassen."
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Parallele Orchestrierung von Arbeitsbereichen"
-      },
-      "tile02": {
-        "title": "Terminal auf Ghostty-Niveau"
-      },
-      "tile03": {
-        "title": "GitHub & Linear, nativ integriert"
-      },
-      "tile04": {
-        "title": "Unterstützte CLI-Agenten"
-      },
-      "tile05": {
-        "title": "Integrierter Browser + Designmodus"
-      },
-      "tile06": {
-        "title": "Entfernte Arbeitsbereiche"
-      },
-      "tile07": {
-        "title": "Monaco-Editor, per Drag-and-drop zum Agenten"
-      },
-      "tile08": {
-        "title": "Inline-Review, zurück an den Agenten"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Für die Tastatur gemacht"
-      },
-      "tile11": {
-        "title": "Nutzung & Ratenlimits im Blick"
-      },
-      "tile12": {
-        "title": "PDFs, Bilder, CSV, Markdown"
       }
     }
   },

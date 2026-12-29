@@ -18260,9 +18260,6 @@
             "33dca8bbbe": "Orca 的一个简短的、逐个工作流程的浏览",
             "3567e147c8": "了解 Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "也在这个工作流程中"
-          },
           "FeatureWallRail": {
             "69ea857689": "已完成",
             "7593d15f94": "工作流程"
@@ -31252,44 +31249,6 @@
       "ship": {
         "name": "借助 AI 交付",
         "description": "让 AI 为你准备提交和 PR 草稿"
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "并行工作区编排"
-      },
-      "tile02": {
-        "title": "Ghostty 级终端"
-      },
-      "tile03": {
-        "title": "原生集成 GitHub 与 Linear"
-      },
-      "tile04": {
-        "title": "支持的 CLI 智能体"
-      },
-      "tile05": {
-        "title": "内嵌浏览器 + 设计模式"
-      },
-      "tile06": {
-        "title": "远程工作区"
-      },
-      "tile07": {
-        "title": "Monaco 编辑器，拖给智能体"
-      },
-      "tile08": {
-        "title": "行内评审，反馈给智能体"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "键盘优先"
-      },
-      "tile11": {
-        "title": "掌握用量与速率限制"
-      },
-      "tile12": {
-        "title": "PDF、图片、CSV、Markdown"
       }
     }
   },
