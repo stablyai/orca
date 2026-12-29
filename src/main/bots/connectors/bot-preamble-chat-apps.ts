@@ -5,7 +5,8 @@ const LEAVE_APPS: Partial<Record<ChatAppSource, string>> = {
   slack: 'Slack',
   lark: 'Lark',
   telegram: 'Telegram',
-  discord: 'Discord'
+  discord: 'Discord',
+  teams: 'Microsoft Teams'
 }
 
 function leaveThreadAppsPhrase(chatApps: readonly ChatAppSource[]): string | null {

@@ -27,6 +27,7 @@ import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
 } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { useNativeChatHostClockOffset } from '../../conversation/turns/native-chat-host-clock-context'
 import { useStructuredAgentSessionTransportState } from './use-structured-agent-session-transport-state'
 import {
   stopStructuredAgentSessionBackgroundTask,
@@ -88,6 +89,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled, agent)
+  const hostClockOffsetMs = useNativeChatHostClockOffset(
+    transportEnabled && target.kind === 'environment' ? state.hostClock : null
+  )
   const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
@@ -268,6 +272,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     latestTurn: transportState.latestTurn,
     /** The host's prompts still waiting on the person and its working answer. */
     hostWork: transportState.hostWork,
+    /** Client minus host clock, for background work that outlives its turn. */
+    hostClockOffsetMs,
     subagentRoster: transportState.subagentRoster,
     messages,
     status: transportEnabled ? state.status : 'ready',
