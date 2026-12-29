@@ -6,6 +6,9 @@ import type {
   BrowserDataImportResult,
   BrowserExtensionsImportCategoryResult
 } from '#shared/browser/import/browser-data-import-types'
+import { translateMain as t } from '../../i18n/main-i18n'
+import type { importBrowserExtensionsFromProfile } from './browser-extensions-import'
+import type { ExtensionsImportOptions } from './browser-extensions-staged-install'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import {
   isTeamBrowserCookieImportBlocked,
@@ -37,6 +40,27 @@ async function runIsolated<T>(fn: () => Promise<T>, onError: (error: string) => 
   }
 }
 
+function importExtensionsCategory(
+  browser: Parameters<typeof importBrowserExtensionsFromProfile>[0],
+  profileId: string,
+  options: ExtensionsImportOptions
+): Promise<BrowserExtensionsImportCategoryResult> {
+  return runIsolated<BrowserExtensionsImportCategoryResult>(
+    async () => {
+      const { importBrowserExtensionsFromProfile } = await import('./browser-extensions-import')
+      return importBrowserExtensionsFromProfile(browser, profileId, options)
+    },
+    (error) => ({
+      status: 'error',
+      installedCount: 0,
+      alreadyInstalledCount: 0,
+      installedNames: [],
+      skippedItems: [],
+      error
+    })
+  )
+}
+
 export async function importBrowserDataFromBrowser(
   request: BrowserDataImportRequest,
   deps: {
@@ -46,6 +70,12 @@ export async function importBrowserDataFromBrowser(
   }
 ): Promise<BrowserDataImportResult> {
   const { passwords, cookies, history, extensions } = request.categories
+  const extensionOptions = {
+    renderer: deps.renderer,
+    signal: deps.signal,
+    runId: request.runId,
+    extensionIds: request.extensionIds
+  }
   if (!passwords && !cookies && !history && !extensions) {
     return { ok: false, reason: 'Select at least one data category to import.' }
   }
@@ -57,6 +87,13 @@ export async function importBrowserDataFromBrowser(
   }
   if (deps.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
+  }
+
+  if (
+    request.browserFamily === 'folder' &&
+    (passwords || cookies || request.sshTargetId || request.sites)
+  ) {
+    return { ok: false, reason: 'Invalid browser folder import.' }
   }
 
   const categories: BrowserDataImportCategoryResults = {}
@@ -93,6 +130,45 @@ export async function importBrowserDataFromBrowser(
   inFlightImports.add(flightKey)
 
   try {
+    if (request.browserFamily === 'file') {
+      const { importSelectedFile } = await import('./browser-import-file')
+      return await importSelectedFile(deps.renderer, request, deps.signal)
+    }
+    if (request.browserFamily === 'folder') {
+      const { preparedImportFolder } = await import('./browser-import-folder')
+      const source = preparedImportFolder(deps.renderer, request.profileId, request.browserProfile)
+      if (
+        !source ||
+        (history && !source.history?.entries.length) ||
+        (extensions && !source.extensions.length)
+      ) {
+        return {
+          ok: false,
+          reasonCode: 'importSourceExpired',
+          reason: t('browser.import.folder.expired', 'Choose the profile folder again to continue.')
+        }
+      }
+      if (deps.signal?.aborted) {
+        return { ok: false, reason: 'Import was canceled.' }
+      }
+      if (history && source.history) {
+        categories.history = {
+          status: 'success',
+          importedCount: source.history.entries.length,
+          skippedCount: source.history.skippedCount,
+          entries: source.history.entries
+        }
+      }
+      if (extensions) {
+        categories.extensions = await importExtensionsCategory(
+          { family: 'folder', label: source.name, extensions: source.extensions },
+          request.profileId,
+          extensionOptions
+        )
+      }
+      return { ok: true, browserFamily: 'folder', browserLabel: source.name, categories }
+    }
+
     let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
       requireCookies: false
     })
@@ -175,25 +251,10 @@ export async function importBrowserDataFromBrowser(
       : Promise.resolve()
 
     const extensionsTask = extensions
-      ? runIsolated<BrowserExtensionsImportCategoryResult>(
-          async () => {
-            const { importBrowserExtensionsFromProfile } =
-              await import('./browser-extensions-import')
-            return importBrowserExtensionsFromProfile(browser, request.profileId, {
-              renderer: deps.renderer,
-              signal: deps.signal,
-              waitBeforePrompt: passwordsAndCookies
-            })
-          },
-          (error) => ({
-            status: 'error',
-            installedCount: 0,
-            alreadyInstalledCount: 0,
-            installedNames: [],
-            skippedItems: [],
-            error
-          })
-        ).then((result) => {
+      ? importExtensionsCategory(browser, request.profileId, {
+          ...extensionOptions,
+          waitBeforePrompt: passwordsAndCookies
+        }).then((result) => {
           categories.extensions = result
         })
       : Promise.resolve()
