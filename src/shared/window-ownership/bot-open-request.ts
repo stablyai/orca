@@ -1,5 +1,6 @@
 import { BOT_WORK_TOPICS } from '../bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import { isMarkdownFileLinkPath } from '../native-chat/file-access/native-chat-href-routing'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
@@ -95,7 +96,7 @@ function isMarkdownAnchorFor(path: string, value: unknown): value is string {
     isNonEmptyString(value) &&
     value.length <= MAX_MARKDOWN_ANCHOR_LENGTH &&
     !/\p{Cc}/u.test(value) &&
-    /\.mdx?$/i.test(path)
+    isMarkdownFileLinkPath(path)
   )
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, type RefObject } from 'react'
+import { isLinkOpenModifier } from '@/lib/links/link-open-request'
 import { appStoreActions } from '@/store/actions'
 import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
 
@@ -19,7 +20,7 @@ export function useDropHeldMarkdownAnchor(
     }
     // Same scope as the rich viewport: keys and clicks anywhere, scrolling only over this document.
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+      if (!isLinkOpenModifier(event)) {
         drop()
       }
     }

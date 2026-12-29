@@ -53,7 +53,7 @@ function routeNativeChatFileHref(
   base: string,
   { worktreePath, wslMove }: NativeChatFileLinkContext
 ): NativeChatHrefRoute {
-  const route = routeNativeChatHrefWithAnchor(href, true)
+  const route = routeNativeChatHrefWithAnchor(href)
   if (route.kind !== 'file') {
     return route
   }

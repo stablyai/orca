@@ -117,8 +117,7 @@ function linkedImagePreviews(
 }
 
 function fileRewrite(url: string | undefined): FileRewrite | null {
-  const route =
-    url && SCHEME_PREFIX_PATTERN.test(url) ? routeNativeChatHrefWithAnchor(url, true) : null
+  const route = url && SCHEME_PREFIX_PATTERN.test(url) ? routeNativeChatHrefWithAnchor(url) : null
   return route?.kind === 'file'
     ? {
         link: createNativeChatFileHref(formatFileLinkLocation(route), 'location', route.anchor),

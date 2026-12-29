@@ -27,10 +27,6 @@ const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
 export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 export const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
-const MARKDOWN_PATH_PATTERN = /\.mdx?$/i
-/** A line location that no slug text follows: `#L2-L5`, `#L2-L5,L9`; `#l2-cache` and `#l2-3-cache` are headings. */
-const LINE_LOCATION_FRAGMENT_PATTERN =
-  /^(?:L|line-?)\d+(?:C\d+)?(?:[-:,](?:L|line-?)?\d+(?:C\d+)?)?(?![\p{L}\p{M}\p{N}_-])/iu
 
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
@@ -66,12 +62,18 @@ export function decodeNativeChatLiteralFileHref(href: string): string | null {
   return decodeNativeChatFileHref(href, NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
 }
 
-export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
-  let decoded = hash
-  try {
-    decoded = decodeURIComponent(hash)
-  } catch {}
-  const match = /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?\b/i.exec(decoded)
+export function isMarkdownFileLinkPath(pathText: string): boolean {
+  return /\.(?:md|mdx|markdown)$/i.test(pathText)
+}
+
+export function parseNativeChatLineFragment(
+  hash: string,
+  requireCompleteFragment = false
+): LineHashLocation | null {
+  const pattern = requireCompleteFragment
+    ? /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i
+    : /^(?:L|line-?)([1-9]\d*)(?:C(\d+))?\b/i
+  const match = pattern.exec(decodeURIComponentOrOriginal(hash))
   return match ? { line: Number(match[1]), column: Number(match[2]) || null } : null
 }
 
@@ -91,15 +93,19 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(
   pathText: string,
+  encodedPathText: string,
   hash: string,
-  includeAnchor: boolean,
-  headingFirst: boolean
+  includeAnchor: boolean
 ): NativeChatHrefRoute {
-  const isHeading =
-    headingFirst &&
-    MARKDOWN_PATH_PATTERN.test(pathText) &&
-    !LINE_LOCATION_FRAGMENT_PATTERN.test(decodeURIComponentOrOriginal(hash))
-  const fragment = isHeading ? null : parseNativeChatLineFragment(hash)
+  const requireCompleteFragment =
+    includeAnchor &&
+    hash !== '' &&
+    isMarkdownFileLinkPath(
+      decodeURIComponentOrOriginal(
+        parseFileLinkLocation(encodedPathText)?.pathText ?? encodedPathText
+      )
+    )
+  const fragment = parseNativeChatLineFragment(hash, requireCompleteFragment)
   if (!fragment) {
     return {
       kind: 'file',
@@ -120,19 +126,13 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   return routeHref(href, false)
 }
 
-/** `headingFirst` reads a Markdown file's `#l2-cache` as a heading, not line 2. */
 export function routeNativeChatHrefWithAnchor(
-  href: string | null | undefined,
-  headingFirst = false
+  href: string | null | undefined
 ): NativeChatHrefRoute {
-  return routeHref(href, true, headingFirst)
+  return routeHref(href, true)
 }
 
-function routeHref(
-  href: string | null | undefined,
-  includeAnchor: boolean,
-  headingFirst = false
-): NativeChatHrefRoute {
+function routeHref(href: string | null | undefined, includeAnchor: boolean): NativeChatHrefRoute {
   let trimmed = href?.trim()
   if (!trimmed) {
     return { kind: 'none' }
@@ -194,7 +194,7 @@ function routeHref(
     if (!pathText) {
       return { kind: 'none' }
     }
-    return toFileRoute(pathText, url.hash.slice(1), includeAnchor, headingFirst)
+    return toFileRoute(pathText, url.pathname, url.hash.slice(1), includeAnchor)
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
   const decodedPathText = decodeURIComponentOrOriginal(pathText)
@@ -207,6 +207,6 @@ function routeHref(
     return { kind: 'none' }
   }
   return decodedPathText
-    ? toFileRoute(decodedPathText, hash, includeAnchor, headingFirst)
+    ? toFileRoute(decodedPathText, pathText, hash, includeAnchor)
     : { kind: 'none' }
 }

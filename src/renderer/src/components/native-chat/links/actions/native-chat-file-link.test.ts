@@ -74,14 +74,8 @@ describe('resolveNativeChatFileLink', () => {
       './한글%20%23draft.md#%EC%98%88%EC%82%B0',
       'file:///repo/plan.md#budget',
       'plan%23budget.md',
-      'src/a.ts#budget',
       'plan.md#l2-cache',
-      'plan.md#l2-3-cache',
-      'plan.md#l10%2D20-notes',
-      'plan.md#L10-L%32%30',
-      'plan.md#L10C5-L20C3',
-      'plan.md#L10-L20,L30-L40',
-      'plan.md#L10.'
+      'plan.md#L10C5-L20C3'
     ].map((url) => {
       const link = { type: 'link', url, children: [{ type: 'text', value: 'a' }] }
       linkNativeChatFilePaths(
@@ -104,14 +98,8 @@ describe('resolveNativeChatFileLink', () => {
       { ...top, absolutePath: '/repo/한글 #draft.md', anchor: '%EC%98%88%EC%82%B0' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'budget' },
       { ...top, absolutePath: '/repo/plan#budget.md' },
-      { ...top, absolutePath: '/repo/src/a.ts', anchor: 'budget' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-cache' },
-      { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-3-cache' },
-      { ...top, absolutePath: '/repo/plan.md', anchor: 'l10%2D20-notes' },
-      { absolutePath: '/repo/plan.md', line: 10, column: null },
-      { absolutePath: '/repo/plan.md', line: 10, column: 5 },
-      { absolutePath: '/repo/plan.md', line: 10, column: null },
-      { absolutePath: '/repo/plan.md', line: 10, column: null }
+      { absolutePath: '/repo/plan.md', line: 10, column: 5 }
     ])
   })
 })

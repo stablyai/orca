@@ -1072,7 +1072,8 @@
   align-items: center;
   justify-content: center;
 }
-.rich-markdown-code-block-wrapper:hover .code-block-copy-btn {
+.rich-markdown-code-block-wrapper:hover .code-block-copy-btn,
+.rich-markdown-code-block-wrapper .code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .rich-markdown-code-block-wrapper .code-block-copy-btn:hover {

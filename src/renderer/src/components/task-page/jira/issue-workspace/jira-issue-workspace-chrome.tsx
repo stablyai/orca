@@ -102,6 +102,7 @@ export function JiraIssueMetadataBar({
   transitionsLoading,
   transitionsError,
   reloadTransitions,
+  issueScope,
   priorities,
   sourceContext,
   owner,
@@ -114,6 +115,7 @@ export function JiraIssueMetadataBar({
   transitionsLoading: boolean
   transitionsError: string | null
   reloadTransitions: () => void
+  issueScope: string | null
   priorities: JiraPriority[]
   sourceContext?: TaskSourceContext | null
   owner: RuntimeClientTarget
@@ -136,6 +138,7 @@ export function JiraIssueMetadataBar({
         error={transitionsError}
         pending={pendingField !== null}
         onRetry={reloadTransitions}
+        issueScope={issueScope}
         onTransition={(updates, transition) =>
           mutateIssue('transition', updates, { status: transition.to })
         }

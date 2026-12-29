@@ -14,6 +14,9 @@ import {
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getLocalFloatingBrowserPageIds } from '@/app-shell/ipc-events/mobile-driver/mobile-driver-ipc-bridge'
+import { appStoreActions } from '@/store/actions'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
 import { useAppStore } from '@/store/index'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import {
@@ -96,6 +99,27 @@ export function registerBrowserStateIpcBridge(
       })
     })
   )
+  const pendingHistory: BrowserHistoryEdit[] = []
+  const unsubscribeHistoryEdits = window.api.session?.onBrowserHistoryEdited?.((edit) => {
+    if (useAppStore.getState().startupSessionHydrated) {
+      appStoreActions.applyBrowserHistoryEdit(edit)
+      return
+    }
+    // The startup snapshot can predate a peer edit. Replay edits in order once it is installed.
+    pendingHistory.push(edit)
+    if (pendingHistory.length === 1) {
+      const stop = subscribeAppStoreKeys(['startupSessionHydrated'], () => {
+        if (useAppStore.getState().startupSessionHydrated) {
+          stop()
+          pendingHistory.splice(0).forEach(appStoreActions.applyBrowserHistoryEdit)
+        }
+      })
+      unsubs.push(stop)
+    }
+  })
+  if (unsubscribeHistoryEdits) {
+    unsubs.push(unsubscribeHistoryEdits)
+  }
   const unsubscribeMetadata = window.api.browser.onGuestMetadata?.(acceptBrowserGuestMetadata)
   if (unsubscribeMetadata) {
     unsubs.push(() => {
