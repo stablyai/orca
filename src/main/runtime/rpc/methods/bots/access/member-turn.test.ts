@@ -366,6 +366,16 @@ it('refuses two Members in one turn what it refuses one, and saves no automation
   expect((await withHome(RANGER_THREAD)).home).toBe('ben')
 })
 
+it('still asks who wants it after Orca continued a turn of somebody it can’t name twice', async () => {
+  journals[RANGER_THREAD] = [
+    message('m1', { typedBy: { by: 'device', deviceId: 'd-x', own: false } }),
+    message('m2', { origin: 'restart-continuation' })
+  ]
+  const again = asMessage(message('m3', { origin: 'restart-continuation' }).body)
+  const said = await lines.line(RANGER_THREAD, again, false)
+  expect(said?.text).toContain('first ask who wants it')
+})
+
 it('keeps a Member’s rule when an Admin joins the turn Orca continued', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
   const goesOn = message('m2', { origin: 'restart-continuation' })

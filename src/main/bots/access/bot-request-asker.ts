@@ -176,7 +176,8 @@ export function readBotActingTurnWithin(
     newest = newest
       ? {
           ...newest,
-          carried: [...(newest.carried ?? []), ...turn.askedBy, ...(turn.carried ?? [])]
+          carried: [...(newest.carried ?? []), ...turn.askedBy, ...(turn.carried ?? [])],
+          ...(turn.typedByUnnamed ? { typedByUnnamed: true as const } : {})
         }
       : turn
     if (!lookups.onTeam || !window[0] || !isOrcasOwnMessage(window[0].body)) {
