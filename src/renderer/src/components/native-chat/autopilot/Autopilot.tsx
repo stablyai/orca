@@ -12,7 +12,6 @@ import {
   result,
   stages,
   phases,
-  tiers,
   type Choice,
   type Policy,
   type Run
@@ -45,6 +44,22 @@ export function Autopilot(props: Props) {
   )
 }
 
+function useLabels() {
+  const t = useTranslate()
+  const words: Record<string, string> = {
+    Plan: t('autopilot.plan', 'Plan'),
+    Implement: t('autopilot.implement', 'Implement'),
+    Verify: t('autopilot.check', 'Verify'),
+    Summarize: t('autopilot.summarize', 'Summarize'),
+    Direct: t('autopilot.direct', 'Direct'),
+    'Budget pressure': t('autopilot.pressure', 'Budget pressure'),
+    'Preferred model': t('autopilot.preferred', 'Preferred model'),
+    'Available fallback': t('autopilot.fallback', 'Available fallback'),
+    'Single turn': t('autopilot.single', 'Single turn'),
+    'Stage complexity': t('autopilot.complexity', 'Stage complexity')
+  }
+  return (word: string) => words[word] ?? word
+}
 function Panel({
   controller: c,
   harness,
@@ -52,6 +67,7 @@ function Panel({
   blocked,
   close
 }: Props & { close: () => void }) {
+  const label = useLabels()
   const { entries } = useHarnessSwitcherEntries(harness, undefined)
   const available = candidates(entries)
   const busy =
@@ -90,10 +106,10 @@ function Panel({
     start(true)
     set(
       [
-        pick.stage,
+        label(pick.stage),
         pick.chosen.label,
         pick.options.effort,
-        pick.reason,
+        label(pick.reason),
         `≈ ${run.spent} / ${run.policy.limit}`
       ]
         .filter(Boolean)
@@ -238,6 +254,12 @@ export function Settings({
   submit: (run: Run) => void
 }) {
   const t = useTranslate()
+  const label = useLabels()
+  const tiers = [
+    t('autopilot.lite', 'Lite'),
+    t('autopilot.standard', 'Standard'),
+    t('autopilot.flagship', 'Flagship')
+  ]
   const [brief, edit] = useState('')
   const [policy, update] = useState<Policy>({
     cross: false,
@@ -318,7 +340,7 @@ export function Settings({
       </label>
       {stages.map((stage) => (
         <label key={stage} className="grid grid-cols-[6rem_1fr] items-center">
-          {stage}
+          {label(stage)}
           <select
             className={select}
             value={policy.preferred[stage] ?? ''}
@@ -329,7 +351,7 @@ export function Settings({
               })
             }
           >
-            <option value="">Auto</option>
+            <option value="">{t('autopilot.auto', 'Auto')}</option>
             {pool
               .filter((c) => c.tier <= policy.ceiling)
               .map((c) => (
@@ -365,7 +387,9 @@ export function Settings({
       </details>
       <p className="text-muted-foreground">
         {preview
-          ? [run.phases.join(' → '), preview.chosen.label, preview.reason].join(' · ')
+          ? [run.phases.map(label).join(' → '), preview.chosen.label, label(preview.reason)].join(
+              ' · '
+            )
           : t('autopilot.noPick', 'No eligible model within budget.')}
       </p>
       <Button size="sm" disabled={busy || !run.brief || !preview} onClick={() => submit(run)}>

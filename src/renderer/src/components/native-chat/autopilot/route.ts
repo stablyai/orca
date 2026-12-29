@@ -8,7 +8,6 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import { contextTokensFromUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 
-export const tiers = ['Lite', 'Standard', 'Flagship']
 export const stages = ['Plan', 'Implement', 'Verify', 'Summarize'] as const
 type Stage = (typeof stages)[number] | 'Direct'
 export function candidates(entries: AgentPickerEntry[]) {
