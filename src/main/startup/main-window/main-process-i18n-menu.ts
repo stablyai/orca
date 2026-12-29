@@ -163,9 +163,10 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       if (!store) {
         void createBackendDesktopCoreCalls(state.backend)
           .toggleAppearance(key)
-          .catch((error: unknown) =>
+          .catch((error: unknown) => {
+            rebuildAppMenu()
             console.warn('[menu] Failed to toggle appearance setting:', error)
-          )
+          })
         return
       }
       toggleAppearanceSetting(store, key)
