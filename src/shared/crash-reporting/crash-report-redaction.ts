@@ -5,6 +5,7 @@ import type {
 } from './crash-reporting'
 import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
+  redactStackFramePaths,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
 import { holdsSecretKey, replaceSecretKeys } from '../observability/secret-key-shapes'
@@ -48,7 +49,7 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
   'gi'
 )
 
-// Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
+// Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
   // Redact file:// URLs before generic path rules; quoted first so spaces stay intact.
   /(["'`])file:\/\/(?:(?!\1)[^<>\n\r])+\1/gi,
@@ -117,6 +118,7 @@ export function sanitizeCrashReportString(
   for (const pattern of PRIVATE_KEY_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
+  sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-path]')
   }
