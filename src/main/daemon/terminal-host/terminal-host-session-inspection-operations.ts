@@ -90,7 +90,9 @@ export async function confirmTerminalHostShell(
   if (session?.isAlive !== true) {
     return false
   }
-  const confirmed = await session[proof]()
+  const confirmed = await (proof === 'confirmShellForeground'
+    ? session.confirmShellForeground()
+    : session.confirmMouseTrackingStale())
   return confirmed && sessions.get(sessionId) === session && session.isAlive
 }
 
