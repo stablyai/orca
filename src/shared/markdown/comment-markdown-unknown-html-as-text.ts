@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from '../text/html-entities'
 import { readStartTagAttributes } from '../text/html-start-tag-attributes'
 
 type MarkdownNode = {
@@ -28,6 +29,7 @@ const UNQUOTED_VALUE_SLASH_END_PATTERN = /=\s*[^\s"'=>]*\/>$/
 
 // These elements may legitimately omit their closing tags.
 const OPTIONAL_END_TAGS = new Set([
+  'p',
   'li',
   'dt',
   'dd',
@@ -44,10 +46,17 @@ const OPTIONAL_END_TAGS = new Set([
 // `<h1> is too big` and `<h1>, <h2>` name tags; `<p>Hello` and a tag ending its line are HTML.
 const PROSE_HTML_BLOCK_PATTERN = /^\s*<[^<>]*>(?:[^\S\n]+[^\s<]|\p{P})/u
 
-type OpenTags = Map<string, { offset: number; textOffsets: Set<number> }[]>
+const HTML_CONTAINERS = ['ul', 'ol', 'dl', 'table', 'ruby', 'div', 'blockquote']
+
+type OpenTag = { offset: number; textOffsets: Set<number> }
+type OpenTags = Map<string, OpenTag[]>
 
 function isUnknownTag(name: string | undefined, allowedTagNames: ReadonlySet<string>): boolean {
   return name !== undefined && !allowedTagNames.has(name.toLowerCase())
+}
+
+function isSelfClosing(tag: string): boolean {
+  return tag.endsWith('/>') && !UNQUOTED_VALUE_SLASH_END_PATTERN.test(tag)
 }
 
 /** Unknown tags, and allowed tags whose ignored `/>` would leave an empty or content-swallowing
@@ -62,10 +71,9 @@ function tagRendersAsText(
   }
   return (
     name !== undefined &&
-    tag.endsWith('/>') &&
+    isSelfClosing(tag) &&
     !tag.startsWith('</') &&
-    !SELF_CLOSING_ELEMENT_TAG_NAMES.has(name.toLowerCase()) &&
-    !UNQUOTED_VALUE_SLASH_END_PATTERN.test(tag)
+    !SELF_CLOSING_ELEMENT_TAG_NAMES.has(name.toLowerCase())
   )
 }
 
@@ -85,12 +93,31 @@ function isUndrawableVoidTag(tag: string, name: string): boolean {
     return false
   }
   const attrs = readStartTagAttributes(tag.slice(name.length + 1, -1))
-  return name === 'input'
-    ? attrs.get('type')?.toLowerCase() !== 'checkbox'
-    : !attrs.get('src')?.trim() && !attrs.get('srcset')?.trim()
+  if (name !== 'input') {
+    return !attrs.get('src')?.trim() && !attrs.get('srcset')?.trim()
+  }
+  const type = attrs.get('type') ?? ''
+  // HTML also accepts numeric references without a trailing semicolon.
+  const value = type.includes('&#')
+    ? decodeHtmlEntities(type.replace(/(&#(?:x[\da-f]+|\d+));?/gi, '$1;'))
+    : type
+  return !/^checkbox$/i.test(value)
 }
 
-type HtmlTags = { count: number; literal: number; textOffsets?: Set<number> }
+type HtmlTags = {
+  count: number
+  literal: number
+  textOffsets?: Set<number>
+  optional?: string
+  containers?: OpenTag[]
+}
+
+function sameContainers(a: HtmlTags, b: HtmlTags): boolean {
+  return (
+    a.containers?.length === b.containers?.length &&
+    !a.containers?.some((tag, index) => tag !== b.containers?.[index])
+  )
+}
 
 function classifyHtml(
   html: string,
@@ -98,6 +125,7 @@ function classifyHtml(
   open?: OpenTags,
   phrasing = false
 ): HtmlTags {
+  let optional: string | undefined
   let count = 0
   let literal = 0
   const textOffsets = open ? new Set<number>() : undefined
@@ -112,16 +140,31 @@ function classifyHtml(
       continue
     }
     const name = rawName.toLowerCase()
-    if (SELF_CLOSING_ELEMENT_TAG_NAMES.has(name) || OPTIONAL_END_TAGS.has(name)) {
+    const closing = tag.startsWith('</')
+    const optionalEnd = OPTIONAL_END_TAGS.has(name)
+    if (optionalEnd) {
+      // Track block tags only when their closers could consume an earlier inline name.
+      if (isSelfClosing(tag) || (!phrasing && !open.get(name)?.length)) {
+        continue
+      }
+      // Tag-shaped text inside a processing instruction or CDATA cannot pair with a real tag.
+      if (phrasing && tag.length !== html.length) {
+        textOffsets.add(offset)
+        continue
+      }
+      if (!closing && phrasing) {
+        optional = name
+      }
+    } else if (SELF_CLOSING_ELEMENT_TAG_NAMES.has(name)) {
       if (isUndrawableVoidTag(tag, name)) {
         textOffsets.add(offset)
       }
       continue
     }
-    if (tag.startsWith('</')) {
+    if (closing) {
       const partner = open.get(name)?.pop()
-      if (partner) {
-        partner.textOffsets.delete(partner.offset)
+      if (partner || optionalEnd) {
+        partner?.textOffsets.delete(partner.offset)
         continue
       }
     } else {
@@ -129,11 +172,38 @@ function classifyHtml(
       stack.push({ offset, textOffsets })
       open.set(name, stack)
     }
-    if (readsAsProse) {
+    if (readsAsProse && (!optionalEnd || phrasing)) {
       textOffsets.add(offset)
     }
   }
-  return { count, literal, textOffsets }
+  return { count, literal, textOffsets, optional }
+}
+
+function bareMention(
+  name: string,
+  children: MarkdownNode[],
+  index: number
+): 'plain' | 'punctuated' | undefined {
+  const before = children[index - 1]
+  const after = children[index + 1]
+  if (children[index].value?.length !== name.length + 2 || before?.type !== 'text') {
+    return
+  }
+  const left = before.value ?? ''
+  const right = after?.value ?? ''
+  if (after && after.type !== 'text') {
+    return
+  }
+  const wrapped = /[\p{Ps}\p{Pi}"']$/u.test(left)
+  if (!wrapped && !/\S[ \t]+$/.test(left)) {
+    return
+  }
+  if (!after || /^[ \t]/.test(right)) {
+    return wrapped ? 'punctuated' : 'plain'
+  }
+  const closing =
+    /^[\p{Pe}\p{Pf}\p{Terminal_Punctuation}]/u.test(right) || (wrapped && /^["']/.test(right))
+  return closing ? 'punctuated' : undefined
 }
 
 function replaceUnknownHtml(
@@ -155,10 +225,38 @@ function replaceUnknownHtml(
       return
     }
     const phrasing = PHRASING_PARENT_TYPES.has(parent.type)
+    let mentions: Map<string, HtmlTags> | undefined
     for (let index = 0; index < children.length; index++) {
       const child = children[index]
       if (child.type === 'html' && child.value) {
         const tags = classifyHtml(child.value, allowedTagNames, open, phrasing)
+        const name = tags.optional
+        if (name && open) {
+          // Optional endings are markup inside a real list or table, even if it closes later.
+          for (const key of HTML_CONTAINERS) {
+            const container = open.get(key)?.at(-1)
+            if (container) {
+              tags.containers ??= []
+              tags.containers.push(container)
+            }
+          }
+          const mention = bareMention(name, children, index)
+          if (mention === 'punctuated') {
+            mentions?.delete(name)
+          } else {
+            mentions ??= new Map()
+            const prior = mentions.get(name)
+            mentions.set(name, tags)
+            // Only unclosed openers in the same context suggest omitted endings.
+            if (prior?.textOffsets?.size && sameContainers(prior, tags)) {
+              prior.textOffsets.clear()
+              continue
+            }
+            if (!mention) {
+              continue
+            }
+          }
+        }
         if (tags.literal || tags.textOffsets?.size) {
           pending.push({ children, index, phrasing, tags })
         }
@@ -169,6 +267,9 @@ function replaceUnknownHtml(
   }
   visit(tree)
   for (const { children, index, phrasing, tags } of pending) {
+    if (tags.containers?.some((tag) => !tag.textOffsets.has(tag.offset))) {
+      continue
+    }
     const child = children[index]
     const literal = tags.literal + (tags.textOffsets?.size ?? 0)
     if (!literal || !child.value) {

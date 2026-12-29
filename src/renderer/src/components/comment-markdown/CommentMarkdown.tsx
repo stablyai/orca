@@ -146,8 +146,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   /** Selected fading words, whose groups keep their word elements while the window moves past. */
   fadeHold?: MarkdownFadeHold
   extension?: CommentMarkdownExtension
-  /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
-  unknownHtmlAsText?: boolean
+  /** Show unsupported HTML literally. Chat also keeps names of unpaired tags in prose. */
+  htmlAsText?: 'unknown' | 'unpaired'
   /** GitHub strikes ~single~ tildes and drops the `\` in `C:\app\.env`; agent text turns both off. */
   singleTildeStrikethrough?: boolean
 }
@@ -179,7 +179,7 @@ const CommentMarkdown = React.memo(
       fadeHold,
       extension,
       onCopy,
-      unknownHtmlAsText = false,
+      htmlAsText,
       singleTildeStrikethrough = true,
       ...rest
     },
@@ -252,16 +252,13 @@ const CommentMarkdown = React.memo(
       singleTildeStrikethrough
     ])
     const activeRemarkPlugins = React.useMemo(
-      () => (unknownHtmlAsText ? [remarkUnsupportedHtml, ...baseRemarkPlugins] : baseRemarkPlugins),
-      [baseRemarkPlugins, unknownHtmlAsText]
+      () => (htmlAsText ? [remarkUnsupportedHtml, ...baseRemarkPlugins] : baseRemarkPlugins),
+      [baseRemarkPlugins, htmlAsText]
     )
     // A streaming opener may still receive a closer. Keep the parser and unrelated blocks stable.
     const settledTagPlugins = React.useMemo(
-      () =>
-        unknownHtmlAsText && !singleTildeStrikethrough
-          ? [remarkChatTagNames, ...baseRemarkPlugins]
-          : undefined,
-      [baseRemarkPlugins, unknownHtmlAsText, singleTildeStrikethrough]
+      () => (htmlAsText === 'unpaired' ? [remarkChatTagNames, ...baseRemarkPlugins] : undefined),
+      [baseRemarkPlugins, htmlAsText]
     )
     const plainText = React.useMemo(() => runawayMarkdownListText(content), [content])
     const { blocks, repaired } = useMarkdownBlocks(
@@ -270,7 +267,7 @@ const CommentMarkdown = React.memo(
       math,
       activeRemarkPlugins,
       extension,
-      unknownHtmlAsText ? unknownHtmlRendersAsText : undefined
+      htmlAsText ? unknownHtmlRendersAsText : undefined
     )
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
