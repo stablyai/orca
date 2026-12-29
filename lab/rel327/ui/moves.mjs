@@ -77,16 +77,18 @@ export default async function moves(ctx) {
     n.card = (await ui.card('h1').innerText()).replace(/\s+/g, ' ')
     const t = Date.now()
     while (Date.now() - t < 120000 && r.active() === n.active) {
-      for (const name of [/^Update anyway/, /^Update( Orca on this host)?$/]) {
+      const dialog = await app.page.locator('[role=dialog]:visible, [role=alertdialog]:visible').count()
+      for (const name of [/^Update anyway/, /^Update server$/, ...(dialog ? [] : [/^Update( Orca on this host)?$/])]) {
         const b = app.page.getByRole('button', { name }).locator('visible=true').first()
         if ((await b.isVisible().catch(() => false)) && (await b.isEnabled().catch(() => false))) {
-          n.said = (await ui.card('h1').innerText()).replace(/\s+/g, ' ')
+          n.said = (await (dialog ? app.page.locator('[role=dialog]:visible, [role=alertdialog]:visible').last() : ui.card('h1')).innerText()).replace(/\s+/g, ' ').slice(0, 600)
           if (await b.click({ timeout: 3000 }).then(() => true, () => false)) n.pressed.push([Date.now() - t, String(name)])
           break
         }
       }
       await sleep(3000)
     }
+    n.dialogAfter = (await app.page.locator('[role=dialog]:visible, [role=alertdialog]:visible').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 600)
     n.now = r.active()
     if (n.now === n.active) fs.writeFileSync(`${OUT}/no-update.txt`, await app.page.locator('body').ariaSnapshot())
     await ui.clear()
