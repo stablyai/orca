@@ -1,13 +1,11 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
-import { isBackslashEscaped, splitAtProseUrlTerminators } from '../../text/prose-url-boundary'
+import { splitAtProseUrlTerminators } from '../../text/prose-url-boundary'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
-// Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
+// Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and Markdown emphasis out.
 const HTTP_URL_IN_TEXT_RE =
-  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
-
-const ITEM_NUMBER_WITH_EMPHASIS_RE = /\d(\*{1,2}|_{1,2})$/
+  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}*_~]/gi
 
 export type RepoSlug = {
   owner: string
@@ -117,31 +115,6 @@ function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
   }
 }
 
-function trimPairedEmphasis(match: RegExpExecArray): string {
-  const url = match[0]
-  const closer = ITEM_NUMBER_WITH_EMPHASIS_RE.exec(url)?.[1]
-  if (!closer) {
-    return url
-  }
-
-  const start = match.index - closer.length
-  const text = match.input
-  if (
-    start < 0 ||
-    !text.startsWith(closer, start) ||
-    text[start - 1] === closer[0] ||
-    isBackslashEscaped(text, start)
-  ) {
-    return url
-  }
-  // An underscore cannot open emphasis inside a word.
-  const before = text.slice(Math.max(0, start - 2), start)
-  if (closer[0] === '_' && before && !/[\s\p{P}\p{S}]$/u.test(before)) {
-    return url
-  }
-  return url.slice(0, -closer.length)
-}
-
 /** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
 export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
   const direct = parseGitHubIssueOrPRLink(input)
@@ -154,8 +127,8 @@ export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLin
   )
   const segments = splitAtProseUrlTerminators(normalized)
   for (let i = 0; i < segments.length; i += 2) {
-    for (const match of segments[i].matchAll(HTTP_URL_IN_TEXT_RE)) {
-      const link = parseGitHubIssueOrPRLink(trimPairedEmphasis(match))
+    for (const [url] of segments[i].matchAll(HTTP_URL_IN_TEXT_RE)) {
+      const link = parseGitHubIssueOrPRLink(url)
       if (link) {
         return link
       }
