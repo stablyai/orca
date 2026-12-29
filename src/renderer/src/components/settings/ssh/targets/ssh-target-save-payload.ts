@@ -9,6 +9,7 @@ import {
   isSshTargetConnectionDirty,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
+import { readPastedSshCommand } from '../../../ssh-host-form/pasted-ssh-command'
 import { translate } from '../../../../i18n/i18n'
 
 export type SshTargetSavePayload = {
@@ -21,9 +22,10 @@ type SshTargetSavePayloadResult =
   | { ok: false; field: 'host' | 'port'; error: string }
 
 export function buildSshTargetSavePayload(
-  form: EditingTarget,
+  draft: EditingTarget,
   openedForm?: EditingTarget
 ): SshTargetSavePayloadResult {
+  const form = readPastedSshCommand(draft)
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {

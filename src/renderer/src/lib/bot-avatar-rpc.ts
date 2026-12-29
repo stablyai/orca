@@ -15,7 +15,7 @@ function overPairedConnection(ref: BotRef): boolean {
 /** A square 512 px PNG (base64) becomes the bot's picture, kept in its home. */
 export async function uploadBotAvatar(ref: BotRef, png: string): Promise<Bot> {
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(ref, 'bots.avatar.upload', {
+    const { bot } = await callBotRpc(ref, 'bots.avatar.upload', {
       botId: ref.id,
       png: overPairedConnection(ref) ? await pairedHostAvatarPng(png) : png
     })
@@ -26,11 +26,14 @@ export async function uploadBotAvatar(ref: BotRef, png: string): Promise<Bot> {
   }
 }
 
+/** What a read without `catalogRevision` gets. */
+type AvatarPicture = { png: string | null }
+
 export type BotAvatarUploadRead = { png: string | null; verified: boolean }
 
 /** The uploaded picture as base64 PNG, or null when the bot has none. */
 export async function readBotAvatarPng(bot: BotRef): Promise<string | null> {
-  const { png } = await callBotRpc<{ png: string | null }>(bot, 'bots.avatar.read', {
+  const { png } = await callBotRpc<'bots.avatar.read', AvatarPicture>(bot, 'bots.avatar.read', {
     botId: bot.id
   })
   return png
@@ -41,7 +44,7 @@ export async function readBotAvatarUpload(
   bot: BotRef,
   expectedVersion: string
 ): Promise<BotAvatarUploadRead> {
-  const { png, avatar } = await callBotRpc<{ png: string | null; avatar?: string | null }>(
+  const { png, avatar } = await callBotRpc<'bots.avatar.read', AvatarPicture>(
     bot,
     'bots.avatar.read',
     { botId: bot.id }

@@ -2,7 +2,7 @@ import { readWslGuestPaneShellCwd } from '../../persistence/moving-wsl-projects/
 import type { WslMoveRestoreHintPane } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
 
-/** Each live bridge pane's shell folder, one process read per distro. */
+/** Each live bridge pane's shell folder by session, since a pane can move to another tab meanwhile; one process read per distro. */
 export async function readWslMovePaneShellCwds(
   panes: readonly WslMoveRestoreHintPane[]
 ): Promise<Map<string, string>> {
@@ -12,9 +12,11 @@ export async function readWslMovePaneShellCwds(
     const rows = await readWslGuestProcessTable(distro)
     for (const pane of panes) {
       const cwd =
-        rows && pane.wslDistro === distro ? readWslGuestPaneShellCwd(rows, pane.paneKey) : null
+        rows && pane.wslDistro === distro
+          ? readWslGuestPaneShellCwd(rows, pane.shellPaneKey ?? pane.paneKey)
+          : null
       if (cwd) {
-        cwds.set(pane.paneKey, cwd)
+        cwds.set(pane.sessionId, cwd)
       }
     }
   }

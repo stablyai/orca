@@ -8,6 +8,7 @@ import type {
   RuntimeTerminalWaitBlockedReason
 } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../../../../terminal/records/terminal-records-part'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   reportBlockedWorkerStart,
@@ -63,13 +64,13 @@ export function readinessStillPending(
 
 /** The PTY behind a waiting worker's pane: the one its launch created, else whatever backs the handle now. */
 export function workerPanePtyId(
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>,
+  runtime: { parts: { records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'> } },
   handle: string,
   readiness: WorkerReadinessWaitArgs
 ): string | null {
   return (
     (!readiness.reusesTerminal && freshLaunchPtyId(handle, readiness.creation)) ||
-    runtime.getTerminalPtyIdForHandle(handle)
+    runtime.parts.records.getTerminalPtyIdForHandle(handle)
   )
 }
 
@@ -306,6 +307,6 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }
