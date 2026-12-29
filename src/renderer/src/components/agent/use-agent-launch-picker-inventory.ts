@@ -57,7 +57,8 @@ import {
 } from './use-closed-agent-picker-inventory'
 import {
   currentAgentPickerAcquisition,
-  observeAgentPickerAcquisition
+  observeAgentPickerAcquisition,
+  prioritizeAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
@@ -97,9 +98,6 @@ export function useAgentLaunchPickerInventorySource(
     readLocalRuntimeCapabilityObservation
   )
   const selectedRef = useRef(selected)
-  useLayoutEffect(() => {
-    selectedRef.current = selected
-  }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
   const state = store.getState()
   const settings = context ? context.settings : state.settings
@@ -231,6 +229,12 @@ export function useAgentLaunchPickerInventorySource(
       observesHostCatalog
     ]
   )
+  useLayoutEffect(() => {
+    selectedRef.current = selected
+    if (open && viewActive && selected) {
+      prioritizeAgentPickerCatalog(key)
+    }
+  }, [key, open, selected, viewActive])
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
       ? agentPickerEntriesFromRows(
