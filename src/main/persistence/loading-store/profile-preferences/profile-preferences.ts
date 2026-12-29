@@ -21,7 +21,11 @@ import {
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
 import { getPersistedUI } from '../../applying-settings/ui-state-read'
-import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
+import {
+  updatePersistedUI,
+  type UIUpdateOperations,
+  type UIUpdateOptions
+} from '../../applying-settings/ui-state-update'
 import {
   recordFeatureInteraction as recordFeatureInteractionOperation,
   type FeatureInteractionOperations
@@ -166,8 +170,8 @@ export class ProfilePreferences {
     return getPersistedUI(state, activeViewPreference.get())
   }
 
-  updateUI(updates: Partial<PersistedState['ui']>): void {
-    updatePersistedUI(this.getUIUpdateOperations(), updates)
+  updateUI(updates: Partial<PersistedState['ui']>, options?: UIUpdateOptions): void {
+    updatePersistedUI(this.getUIUpdateOperations(), updates, options)
   }
 
   recordFeatureInteraction(id: FeatureInteractionId): PersistedState['ui'] {

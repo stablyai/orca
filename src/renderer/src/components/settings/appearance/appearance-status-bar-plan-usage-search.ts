@@ -209,6 +209,24 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
         'settings.appearance.statusBar.mistralVibeToggleDescription',
         'Monthly budget from the Vibe CLI.'
       )
+    },
+    {
+      id: 'qoder',
+      title: translate('auto.components.settings.appearance.search.qoderUsage', 'Qoder usage'),
+      description: translate(
+        'auto.components.settings.appearance.search.qoderUsageDescription',
+        'Show Qoder plan credits in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.qoder', 'qoder'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        ['auto.components.settings.appearance.search.de586def95', 'subscription']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.qoderToggleDescription',
+        'Plan credits from the Qoder CLI.'
+      )
     }
   ]
 }

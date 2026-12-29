@@ -6,6 +6,7 @@ import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-de
 import type { FullCycleDeps, FullCyclePreparation } from './service-full-cycle-preparation'
 import { resolveMistralVibeCycleState } from './service-mistral-vibe-usage-fetch'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import { resolveQoderCycleState } from './service-qoder-usage-fetch'
 import {
   applyStalePolicy,
   hasKnownProvenanceChange,
@@ -308,6 +309,25 @@ export class FullUsageCycle {
       deepseek,
       copilot,
       mistralVibe
+    })
+
+    // Qoder's PTY probe can be much slower; publish the completed providers before waiting on it.
+    const qoderSettled = await prepared.qoderResultPromise
+    if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
+      return
+    }
+    const qoder = resolveQoderCycleState({
+      enabledNow: gate.isEnabled('qoder'),
+      aborted: providerSignals.qoder.aborted,
+      settled: qoderSettled,
+      beforeFetch: previousState.qoder,
+      current: readings.current.qoder,
+      onSettled: (reading) => backoff.track('qoder', reading)
+    })
+    readings.update({
+      ...readings.current,
+      qoder
     })
   }
 }

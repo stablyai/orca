@@ -22,6 +22,10 @@ import type { PairingLocalUiField } from '../../../../../shared/remote-runtime/p
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
+import {
+  reconcileQoderStatusBarItemChoice,
+  reconcileQoderUsageFormatChoice
+} from '#shared/status-bar/qoder-status-bar-preferences'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
@@ -31,14 +35,15 @@ import { UI_STORAGE_KEY, readJson } from '../web-storage'
 
 export function mergeWebUIState(
   base: PersistedUIState,
-  updates: Partial<PersistedUIState>
+  updates: Partial<PersistedUIState>,
+  options?: { explicitQoderStatusBarChoice?: boolean }
 ): PersistedUIState {
   const { featureInteractionTelemetryBuckets: _reserved, ...safeUpdates } =
     updates as Partial<PersistedUIState> & {
       featureInteractionTelemetryBuckets?: unknown
     }
   void _reserved
-  return {
+  const merged: PersistedUIState = {
     ...base,
     ...safeUpdates,
     workspaceCleanup: mergeWorkspaceCleanupUIState(
@@ -63,6 +68,64 @@ export function mergeWebUIState(
       safeUpdates.statusBarUsageFormat ?? base.statusBarUsageFormat
     )
   }
+  let itemPreference = merged._qoderStatusBarItemPreference
+  let usageFormatBackup = merged._qoderStatusBarUsageFormatBackup
+  if (options?.explicitQoderStatusBarChoice) {
+    if (safeUpdates.statusBarItems !== undefined) {
+      itemPreference = safeUpdates.statusBarItems.includes('qoder')
+    }
+    if (safeUpdates.statusBarUsageFormat !== undefined) {
+      usageFormatBackup = normalizeStatusBarUsageFormat(safeUpdates.statusBarUsageFormat).byProvider
+        ?.qoder
+    }
+  }
+  const itemChoice = reconcileQoderStatusBarItemChoice(merged.statusBarItems, itemPreference)
+  const usageFormatChoice = reconcileQoderUsageFormatChoice(
+    merged.statusBarUsageFormat,
+    usageFormatBackup
+  )
+  const next: PersistedUIState = {
+    ...merged,
+    statusBarItems: itemChoice.items,
+    _qoderStatusBarItemPreference: itemChoice.preference,
+    statusBarUsageFormat: usageFormatChoice.format
+  }
+  if (usageFormatChoice.backup !== undefined) {
+    next._qoderStatusBarUsageFormatBackup = usageFormatChoice.backup
+  } else {
+    delete next._qoderStatusBarUsageFormatBackup
+  }
+  return next
+}
+
+function resolveHostQoderBackups(
+  local: PersistedUIState,
+  incoming: PairedUiState
+): { itemPreference?: boolean; formatBackup?: string } {
+  const hostSupportsBackups = incoming._qoderStatusBarItemPreference !== undefined
+  if (!hostSupportsBackups) {
+    // Pre-Qoder hosts never return these fields, so this browser remains the only store of Qoder choices.
+    return {
+      itemPreference: local._qoderStatusBarItemPreference,
+      formatBackup: local._qoderStatusBarUsageFormatBackup
+    }
+  }
+  const incomingItemPreference = incoming._qoderStatusBarItemPreference
+  const hostStrippedQoderItem =
+    incomingItemPreference === true && !incoming.statusBarItems?.includes('qoder')
+  const itemPreference = hostStrippedQoderItem
+    ? (local._qoderStatusBarItemPreference ?? incomingItemPreference)
+    : incomingItemPreference
+  const incomingFormat = normalizeStatusBarUsageFormat(incoming.statusBarUsageFormat)
+  const hostStrippedQoderFormat =
+    typeof incoming._qoderStatusBarUsageFormatBackup === 'string' &&
+    incomingFormat.byProvider?.qoder === undefined
+  const formatBackup = hostStrippedQoderFormat
+    ? local._qoderStatusBarUsageFormatBackup
+    : typeof incoming._qoderStatusBarUsageFormatBackup === 'string'
+      ? incoming._qoderStatusBarUsageFormatBackup
+      : undefined
+  return { itemPreference, formatBackup }
 }
 
 /** An older host's channel or tip may be gone here; it is still merged, and checked when the store reads it. */
@@ -70,6 +133,30 @@ export function mergeHostWebUIState(
   local: PersistedUIState,
   incoming: Omit<HostUiReply['ui'], 'releaseChannelOverride' | 'featureTipsSeenIds'>
 ): PersistedUIState {
+  const {
+    _qoderStatusBarItemPreference: _localQoderItemPreference,
+    _qoderStatusBarUsageFormatBackup: _localQoderFormatBackup,
+    ...localHostState
+  } = local
+  void _localQoderItemPreference
+  void _localQoderFormatBackup
+  const qoderBackups = resolveHostQoderBackups(local, incoming)
+  const {
+    _qoderStatusBarItemPreference: _incomingQoderItemPreference,
+    _qoderStatusBarUsageFormatBackup: _incomingQoderFormatBackup,
+    ...incomingHostState
+  } = incoming
+  void _incomingQoderItemPreference
+  void _incomingQoderFormatBackup
+  const hostBase: PersistedUIState = {
+    ...localHostState,
+    ...(qoderBackups.itemPreference !== undefined
+      ? { _qoderStatusBarItemPreference: qoderBackups.itemPreference }
+      : {}),
+    ...(qoderBackups.formatBackup !== undefined
+      ? { _qoderStatusBarUsageFormatBackup: qoderBackups.formatBackup }
+      : {})
+  }
   // All PersistedUIState members are optional; satisfies Record catches newly omitted keys that Pick would accept.
   const pinned = {
     automationHostFilter: local.automationHostFilter,
@@ -107,7 +194,7 @@ export function mergeHostWebUIState(
     usageMachine: local.usageMachine
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
-    ...mergeWebUIState(local, incoming),
+    ...mergeWebUIState(hostBase, incomingHostState),
     ...pinned,
     // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,

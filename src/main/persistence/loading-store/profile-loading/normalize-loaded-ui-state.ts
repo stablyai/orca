@@ -3,6 +3,7 @@ import {
   normalizeThreadReadFilter
 } from '../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
+import { reconcileQoderUsageFormatChoice } from '#shared/status-bar/qoder-status-bar-preferences'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
@@ -111,6 +112,18 @@ export function normalizeLoadedUiState(
   const usageDisplayNotices = resolveUsageDisplayNotices(parsed, normalizedOnboarding)
   // Why here: a headless serve never runs the renderer, and its usage fetches read this list.
   const statusBarDefaultOn = applyDefaultOnStatusBarItems(ui)
+  const qoderUsageFormat = reconcileQoderUsageFormatChoice(
+    ui?.statusBarUsageFormat,
+    ui?._qoderStatusBarUsageFormatBackup
+  )
+  const persistedUi = stripMainOwnedTelemetryMarkerFromUI(ui)
+  const {
+    _qoderStatusBarItemPreference: _storedQoderItemPreference,
+    _qoderStatusBarUsageFormatBackup: _storedQoderFormatBackup,
+    ...persistedUiWithoutQoderBackups
+  } = persistedUi
+  void _storedQoderItemPreference
+  void _storedQoderFormatBackup
   const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(ui?.activityMarkSeeds)
   if (
     ONE_SHOT_UI_STAMPS.some((stamp) => ui?.[stamp] !== true) ||
@@ -124,6 +137,7 @@ export function normalizeLoadedUiState(
     ui.usagePercentageDisplayChangeNoticeDismissed !==
       usageDisplayNotices.usagePercentageDisplayChangeNoticeDismissed ||
     statusBarDefaultOn.needsSave ||
+    qoderUsageFormat.needsSave ||
     cleanedActivityMarkSeeds !== ui.activityMarkSeeds
   ) {
     markNeedsSave()
@@ -133,7 +147,7 @@ export function normalizeLoadedUiState(
     worktreeCardProperties: getWorktreeCardModeProperties(
       loadedCompactWorktreeCards ? 'Compact' : 'Default'
     ),
-    ...stripMainOwnedTelemetryMarkerFromUI(ui),
+    ...persistedUiWithoutQoderBackups,
     ...(cleanedActivityMarkSeeds !== ui?.activityMarkSeeds && cleanedActivityMarkSeeds
       ? { activityMarkSeeds: [...cleanedActivityMarkSeeds] }
       : {}),
@@ -176,6 +190,11 @@ export function normalizeLoadedUiState(
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
+      : {}),
+    _qoderStatusBarItemPreference: statusBarDefaultOn.qoderItemPreference,
+    statusBarUsageFormat: qoderUsageFormat.format,
+    ...(qoderUsageFormat.backup !== undefined
+      ? { _qoderStatusBarUsageFormatBackup: qoderUsageFormat.backup }
       : {})
   }
 }

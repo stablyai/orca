@@ -37,6 +37,9 @@ type MainOwnedUIState =
   | 'usageMachine'
   // Teammates' own Activity marks: written only through agentActivity.mark on the host.
   | 'teammateActivityMarks'
+  // Host-owned rollback backups for Qoder status-bar preferences; older hosts preserve but clients must not write them.
+  | '_qoderStatusBarItemPreference'
+  | '_qoderStatusBarUsageFormatBackup'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

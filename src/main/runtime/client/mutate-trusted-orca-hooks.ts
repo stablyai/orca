@@ -10,6 +10,7 @@ import type {
   PersistedTrustedOrcaHooks
 } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { UIUpdateOptions } from '../../persistence/applying-settings/ui-state-update'
 
 type HookTrustStore = Pick<
   RuntimeStore,
@@ -135,7 +136,8 @@ function restoreUnchangedFields(
 
 async function runDurableUIUpdate(
   store: HookTrustStore,
-  computeUpdates: (current: PersistedUIState) => Partial<PersistedUIState> | null
+  computeUpdates: (current: PersistedUIState) => Partial<PersistedUIState> | null,
+  options?: UIUpdateOptions
 ): Promise<PersistedUIState> {
   if (!store.getUI || !store.updateUI) {
     throw new Error('runtime_unavailable')
@@ -154,7 +156,7 @@ async function runDurableUIUpdate(
       if (!updates) {
         return { value: previousUI, persist: false }
       }
-      store.updateUI!(updates)
+      store.updateUI!(updates, options)
       const appliedUI = store.getUI!()
       const keys = Object.keys(updates)
       return {
@@ -188,7 +190,8 @@ export function mutateStoreTrustedOrcaHooks(
 
 export function updateStoreUIWithHookTrust(
   store: HookTrustStore,
-  updates: Partial<PersistedUIState>
+  updates: Partial<PersistedUIState>,
+  options?: UIUpdateOptions
 ): Promise<PersistedUIState> {
-  return runDurableUIUpdate(store, () => updates)
+  return runDurableUIUpdate(store, () => updates, options)
 }

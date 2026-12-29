@@ -39,7 +39,10 @@ export function createWebAppApi(): Partial<PreloadApi> {
         for (const { state, hostId } of sessions) {
           storeWorkspaceSession(state, hostId)
         }
-        writeJson(UI_STORAGE_KEY, mergeWebUIState(readLocalWebUIState(), ui))
+        writeJson(
+          UI_STORAGE_KEY,
+          mergeWebUIState(readLocalWebUIState(), ui, { explicitQoderStatusBarChoice: true })
+        )
       },
       // Staging already wrote through to browser storage, so there is nothing left to join.
       awaitBeforeUnloadCheckpoint: () => Promise.resolve(),

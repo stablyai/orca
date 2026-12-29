@@ -200,6 +200,12 @@ export type PersistedUIState = {
   _deepseekStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
   _mistralVibeStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on Qoder status item. */
+  _qoderStatusBarDefaultAdded?: boolean
+  /** Main-owned Qoder item choice that older hosts preserve while dropping Qoder from statusBarItems. */
+  _qoderStatusBarItemPreference?: boolean
+  /** Main-owned Qoder format override that older hosts preserve while stripping qoder from byProvider. */
+  _qoderStatusBarUsageFormatBackup?: string
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]

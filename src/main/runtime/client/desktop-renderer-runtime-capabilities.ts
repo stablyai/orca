@@ -11,6 +11,7 @@ import {
 } from '#shared/automations/automation-runtime-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '#shared/git/commands/git-commit-action'
+import { QODER_STATUS_BAR_CLIENT_CAPABILITY } from '#shared/status-bar/qoder-status-bar-preferences'
 import { GIT_GRAPH_TAB_CAPABILITY } from '#shared/source-control/runtime/git-graph-capabilities'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
@@ -32,6 +33,7 @@ import {
 export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
+  QODER_STATUS_BAR_CLIENT_CAPABILITY,
   ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,

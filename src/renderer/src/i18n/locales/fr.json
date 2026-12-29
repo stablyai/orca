@@ -920,7 +920,8 @@
         "antigravityToggleDescription": "Utilisation de l’abonnement pour l’espace de travail actif.",
         "copilotToggleDescription": "Crédits IA restants sur votre compte Copilot CLI.",
         "deepseekToggleDescription": "Solde API prépayé.",
-        "mistralVibeToggleDescription": "Budget mensuel fourni par la CLI de Vibe."
+        "mistralVibeToggleDescription": "Budget mensuel fourni par la CLI de Vibe.",
+        "qoderToggleDescription": "Crédits du forfait de la CLI Qoder."
       },
       "menuBarIcon": {
         "description": "Accédez à Orca et consultez l’activité depuis la barre de menus macOS.",
@@ -7367,7 +7368,8 @@
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
             "useResetTooltip_many": "Utilise 1 réinitialisation sur {{count}}",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} réinitialisations disponibles · à réclamer dans Antigravity",
-            "mistralVibeUsageMenu": "Utilisation de Mistral Vibe"
+            "mistralVibeUsageMenu": "Utilisation de Mistral Vibe",
+            "qoderUsageMenu": "Utilisation de Qoder"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -12888,7 +12890,10 @@
             "mistralVibeUsage": "Utilisation de Mistral Vibe",
             "mistralVibeUsageDescription": "Afficher le budget mensuel de Mistral Vibe dans la barre d’état.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "qoderUsage": "Utilisation de Qoder",
+            "qoderUsageDescription": "Afficher les crédits du forfait Qoder dans la barre d’état.",
+            "qoder": "qoder"
           }
         },
         "auto": {

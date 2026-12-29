@@ -153,7 +153,9 @@ export class FullCyclePreparation {
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||
-        (!force && shouldSkipAutomatedFetch('mistral-vibe', readings.current.mistralVibe))
+        (!force && shouldSkipAutomatedFetch('mistral-vibe', readings.current.mistralVibe)),
+      qoderSkipped:
+        isBlocked('qoder') || (!force && shouldSkipAutomatedFetch('qoder', readings.current.qoder))
     }
     const codexFetchGated = codexDisabled || codexHome.skip
     const codexHomePath = codexHome.homePath

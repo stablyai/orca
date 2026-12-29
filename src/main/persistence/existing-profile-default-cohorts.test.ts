@@ -235,6 +235,93 @@ describe('existing-profile default cohorts', () => {
     }
   })
 
+  it('restores Qoder status-bar choices stripped by an older host while keeping intentional hide and format clear', async () => {
+    const shown = createStore()
+    const shownItems = shown.getUI().statusBarItems
+    expect(shownItems).toContain('qoder')
+    shown.updateUI({
+      statusBarItems: shownItems,
+      statusBarUsageFormat: { template: '', byProvider: { qoder: '{used}/{total}' } }
+    })
+    await shown.flushAsync()
+    await closeTestStores()
+
+    const savedShown = readPersistedState()
+    expect(savedShown.ui).toMatchObject({
+      _qoderStatusBarItemPreference: true,
+      _qoderStatusBarUsageFormatBackup: '{used}/{total}'
+    })
+    expect(savedShown.ui.statusBarUsageFormat?.byProvider?.qoder).toBe('{used}/{total}')
+
+    // Older hosts preserve unknown profile fields but strip qoder from statusBarItems and statusBarUsageFormat.
+    writeDataFile({
+      ...savedShown,
+      ui: {
+        ...savedShown.ui,
+        statusBarItems: savedShown.ui.statusBarItems.filter((item) => item !== 'qoder'),
+        statusBarUsageFormat: { template: 'old' }
+      }
+    })
+
+    const restored = createStore()
+    expect(restored.getUI().statusBarItems).toContain('qoder')
+    expect(restored.getUI().statusBarUsageFormat).toEqual({
+      template: 'old',
+      byProvider: { qoder: '{used}/{total}' }
+    })
+    await restored.flushAsync()
+    await closeTestStores()
+    expect(readPersistedState().ui.statusBarUsageFormat?.byProvider?.qoder).toBe('{used}/{total}')
+
+    const olderClient = createStore()
+    olderClient.updateUI(
+      {
+        statusBarItems: olderClient.getUI().statusBarItems.filter((item) => item !== 'qoder'),
+        statusBarUsageFormat: { template: 'older-client' }
+      },
+      { clientSupportsQoderStatusBarChoice: false }
+    )
+    await olderClient.flushAsync()
+    await closeTestStores()
+    const savedAfterOlderClient = readPersistedState()
+    expect(savedAfterOlderClient.ui.statusBarItems).toContain('qoder')
+    expect(savedAfterOlderClient.ui.statusBarUsageFormat).toEqual({
+      template: 'older-client',
+      byProvider: { qoder: '{used}/{total}' }
+    })
+    expect(savedAfterOlderClient.ui._qoderStatusBarItemPreference).toBe(true)
+    expect(savedAfterOlderClient.ui._qoderStatusBarUsageFormatBackup).toBe('{used}/{total}')
+
+    const hidden = createStore()
+    hidden.updateUI({
+      statusBarItems: hidden.getUI().statusBarItems.filter((item) => item !== 'qoder'),
+      statusBarUsageFormat: { template: '' }
+    })
+    await hidden.flushAsync()
+    await closeTestStores()
+
+    const savedHidden = readPersistedState()
+    expect(savedHidden.ui._qoderStatusBarItemPreference).toBe(false)
+    expect(savedHidden.ui._qoderStatusBarUsageFormatBackup).toBeUndefined()
+    writeDataFile({
+      ...savedHidden,
+      ui: {
+        ...savedHidden.ui,
+        statusBarItems: savedHidden.ui.statusBarItems.filter((item) => item !== 'qoder'),
+        statusBarUsageFormat: { template: '' }
+      }
+    })
+    const stillHidden = createStore()
+    expect(stillHidden.getUI().statusBarItems).not.toContain('qoder')
+    expect(stillHidden.getUI().statusBarUsageFormat?.byProvider?.qoder).toBeUndefined()
+    await stillHidden.flushAsync()
+    await closeTestStores()
+    const reloadedHidden = createStore()
+    expect(reloadedHidden.getUI().statusBarItems).not.toContain('qoder')
+    expect(reloadedHidden.getUI().statusBarUsageFormat?.byProvider?.qoder).toBeUndefined()
+    await reloadedHidden.flushAsync()
+  })
+
   it('defaults fresh, telemetry-only, and invalid agentsReadFilter controls to unread and persists explicit All', async () => {
     const fresh = createStore()
     expect(fresh.getUI().agentsReadFilter).toBe('unread')

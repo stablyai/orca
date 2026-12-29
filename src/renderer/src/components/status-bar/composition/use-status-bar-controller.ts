@@ -9,6 +9,7 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   isAntigravityStatusBarItemAvailable,
+  isQoderStatusBarItemAvailable,
   isStatusBarItemAvailable,
   isZcodeStatusBarItemAvailable
 } from './status-bar-agent-gating'
@@ -133,6 +134,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     detectedAgentIds,
     rateLimits.zcodePlanApiKeyConfigured
   )
+  const visibleQoder = visibleUsage('qoder', rateLimits.qoder)
+  const qoderAvailable = isQoderStatusBarItemAvailable(detectedAgentIds, visibleQoder)
   // Every meter the bar can show, including the ones the user unchecked.
   const availableUsageProviders = [
     cliUsage('claude', rateLimits.claude),
@@ -149,7 +152,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     zcodeAvailable ? visibleUsage('zcode', rateLimits.zcode) : null,
     cliUsage('muse', rateLimits.muse),
     visibleUsage('deepseek', rateLimits.deepseek),
-    visibleUsage('mistral-vibe', rateLimits.mistralVibe)
+    visibleUsage('mistral-vibe', rateLimits.mistralVibe),
+    qoderAvailable ? visibleQoder : null
   ].filter((p): p is ProviderRateLimits => p !== null)
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')

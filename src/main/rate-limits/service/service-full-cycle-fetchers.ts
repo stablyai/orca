@@ -122,6 +122,7 @@ export type StartFullCycleProviderFetchesArgs = {
   geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
   mistralVibeSkipped: boolean
+  qoderSkipped: boolean
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
@@ -141,6 +142,7 @@ export function startFullCycleProviderFetches(
   const boundSignal = (provider: GatedUsageProvider): AbortSignal =>
     AbortSignal.any([cycleSignal, providerSignals[provider]])
   const vibeSignal = boundSignal('mistral-vibe')
+  const qoderSignal = boundSignal('qoder')
   const cursorSignal = boundSignal('cursor')
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
@@ -159,6 +161,15 @@ export function startFullCycleProviderFetches(
             vibeSignal.aborted
               ? providerDisabledUsageSnapshot('mistral-vibe')
               : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
+        )
+      )
+  const qoderResultPromise = args.qoderSkipped
+    ? null
+    : settleSiblingProviderFetch(
+        import('../providers/qoder/qoder-usage-fetcher').then(({ fetchQoderRateLimits }) =>
+          qoderSignal.aborted
+            ? providerDisabledUsageSnapshot('qoder')
+            : fetchQoderRateLimits({ signal: qoderSignal })
         )
       )
   const cursorResultPromise = settleSiblingProviderFetch(
@@ -300,6 +311,7 @@ export function startFullCycleProviderFetches(
     geminiResultPromise,
     cursorResultPromise,
     mistralVibeResultPromise,
+    qoderResultPromise,
     zcodeResultPromise
   }
 }
