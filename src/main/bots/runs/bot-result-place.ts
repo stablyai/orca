@@ -20,6 +20,7 @@ import {
 } from '../../connector-cloud/connector-ref-resolution'
 import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
+  AmbiguousLocalPlaceError,
   getLocalChatActions,
   type LocalChatActionRuntime,
   type LocalResultPlace
@@ -83,6 +84,12 @@ export function resultPlaceLookup(
       }
     }
     const looks = await Promise.allSettled(others.map(findIn))
+    const several = looks.find(
+      (look) => look.status === 'rejected' && look.reason instanceof AmbiguousLocalPlaceError
+    )
+    if (several?.status === 'rejected') {
+      throw several.reason
+    }
     const found = looks.flatMap((look) => (look.status === 'fulfilled' ? [look.value] : []))
     if (found.length === 1 && found[0]) {
       return found[0]

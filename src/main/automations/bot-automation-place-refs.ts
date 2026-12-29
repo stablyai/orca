@@ -5,6 +5,7 @@ import {
   type AutomationCloudEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { explicitRefSourceOf } from '#shared/connectors/chat-app-registry'
 import { withTriggerNames } from '../../shared/automation-trigger-filters'
 import { assertWorkflowRepoRef, needsWorkflows } from '../../shared/automation-github-triggers'
 import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
@@ -249,7 +250,12 @@ async function resultRef(
     'channel' in saved === channel &&
     resultPlaceValue(saved) === value
   ) {
-    return next.ref ? next : saved
+    const app = next.ref === saved.ref ? null : explicitRefSourceOf(next.ref ?? '')
+    if (!channel || !app || app === 'slack') {
+      return next.ref ? next : saved
+    }
+    // Another place under the same words is a new choice.
+    return await findChannel(next.ref ?? value, () => cloudResultRef(resolve, botId, next))
   }
   const throughCloud = () => cloudResultRef(resolve, botId, next)
   return channel ? await findChannel(value, throughCloud) : await throughCloud()

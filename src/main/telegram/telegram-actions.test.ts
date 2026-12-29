@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
+import { withPatchPlaceRefs } from '../automations/bot-automation-place-refs'
 import { resultPlaceLookup } from '../bots/runs/bot-result-place'
 import { BotSchema, type Bot, type BotMember } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -482,6 +483,15 @@ describe('orca telegram actions via connector.act', () => {
     await expect(find(bot, [...asks(SAM), { kind: 'unknown' }], ref, noSlack)).rejects.toThrow(
       refusal
     )
+    // An edit that keeps the saved words but names another place is checked too.
+    const target = { botId: bot.id, runsIn: 'new' as const }
+    const saved = { on: [], bot: { ...target, resultsTo: { channel: 'C0123ABCD' } } }
+    const edit = { bot: { ...target, resultsTo: { channel: 'C0123ABCD', ref } } }
+    await expect(
+      withPatchPlaceRefs(null, bot.id, edit, saved, (...asked) =>
+        find(bot, asks(UNSEEN_MEMBER), ...asked)
+      )
+    ).rejects.toThrow(refusal)
     // The bot and its owner answer first; then Telegram gives no answer about the person.
     const isMember = vi
       .spyOn(host.getClient(SCOUT)!, 'getChatMember')

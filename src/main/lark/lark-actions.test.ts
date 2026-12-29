@@ -198,6 +198,7 @@ describe('Feishu / Lark local actions', () => {
       label: 'Ops Group (Lark group)',
       conversation: { source: 'lark', externalId: `${APP_ID}:${CHAT_ID}` }
     })
+    expect((await find(`feishu:${CHAT_ID}`)).ref).toBe(place.ref)
     expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_nora' })).toBe(true)
     expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_alex' })).toBe(false)
     // The same id in another app is another person.

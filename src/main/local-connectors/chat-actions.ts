@@ -31,6 +31,9 @@ export type LocalActionContext = {
 }
 
 /** A group a bot's results may go to, as its app names it. */
+/** The words name several places of an app; the message lists them. */
+export class AmbiguousLocalPlaceError extends Error {}
+
 export type LocalResultPlace = {
   ref: string
   label: string

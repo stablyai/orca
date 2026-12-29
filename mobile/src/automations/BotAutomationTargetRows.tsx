@@ -12,6 +12,8 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../src/shared/automations/bot-automation-target-edit'
+import { AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { botResultApps } from '../../../src/shared/connectors/chat-app-registry'
 import { botAutomationSetup } from '../../../src/shared/bots/settings/bot-agent-setup'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
@@ -130,7 +132,8 @@ export function BotAutomationTargetRows(props: {
   ]
 
   const choice = botResultsToChoice(target.resultsTo)
-  const channelApps = botResultApps(bot)
+  const anyApp = useRouteCapability(AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY)
+  const channelApps = botResultApps(bot).filter((app) => anyApp || app === 'slack')
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const threadReady = props.threadReplies && props.hasEventThread && target.runsIn === 'new'
   const icon = (Icon: typeof MessageSquare) => () => (

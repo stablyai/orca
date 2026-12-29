@@ -9,6 +9,8 @@ import { larkTriggerRef } from './lark-message-triggers'
 import type { LarkChatSummary, LarkRestClient } from './lark-rest-client'
 
 const MAX_GROUP_PAGES = 100
+// A chat id says no app, so the bot's own apps are searched for it.
+const SHORT_CHAT_REF = /^(?:lark|feishu):(oc_\w+)$/i
 
 /** The group as Lark lists those the app is in, which leaves direct messages out. */
 async function groupOf(
@@ -32,7 +34,8 @@ export async function larkResultPlace(
   bot: Bot,
   written: string
 ): Promise<LocalResultPlace> {
-  const { value: ref } = await larkTriggerRef(runtime, bot, 'place', written)
+  const [, chatOnly] = SHORT_CHAT_REF.exec(written.trim()) ?? []
+  const { value: ref } = await larkTriggerRef(runtime, bot, 'place', chatOnly ?? written)
   const dest = parseLarkRef(ref)
   const host = await resolveLarkHost(runtime)
   if (!host || dest?.kind !== 'chat') {

@@ -5,7 +5,10 @@ import {
   type LocalMessageTriggers
 } from '../local-connectors/message-triggers'
 import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/message-trigger-refs'
-import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
+import {
+  AmbiguousLocalPlaceError,
+  type LocalChatActionRuntime
+} from '../local-connectors/chat-actions'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { resolveLarkHost } from './lark-action-context'
 import { formatLarkAttachmentLines, listLarkMessageAttachments } from './lark-attachments'
@@ -137,7 +140,9 @@ export async function larkTriggerRef(
   }
   const target = await resolveLarkTarget(host, bot, written, { forTrigger: true })
   if ('refusal' in target) {
-    throw new Error(target.refusal.message)
+    throw target.sameName
+      ? new AmbiguousLocalPlaceError(target.refusal.message)
+      : new Error(target.refusal.message)
   }
   const { dest } = target
   const client = host.getRestClient(dest.appId)

@@ -24,12 +24,15 @@ import {
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
 import { botResultApps, type BotChatAppLinks } from '#shared/connectors/chat-app-registry'
+import { AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {
   attempted?: boolean
   target: AutomationBotTarget
-  bot: (Pick<Bot, 'name' | 'linear'> & BotChatAppLinks) | null
+  bot: (Pick<Bot, 'name' | 'linear' | 'hostId'> & BotChatAppLinks) | null
   /** Only connected apps' events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** The host, or its Orca Cloud, binds an event's run to its thread. */
@@ -54,7 +57,11 @@ export function AutomationBotTargetFields({
   const t = useTranslate()
   const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
   const botName = bot?.name ?? ''
-  const channelApps = bot ? botResultApps(bot) : []
+  const anyApp = useBotHostHas(
+    bot?.hostId ?? LOCAL_EXECUTION_HOST_ID,
+    AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY
+  )
+  const channelApps = bot ? botResultApps(bot).filter((app) => anyApp || app === 'slack') : []
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
