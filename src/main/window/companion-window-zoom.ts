@@ -37,8 +37,8 @@ export function installCompanionWindowZoom(
   const doubleTapDetector = new ModifierDoubleTapDetector()
   window.on('blur', () => doubleTapDetector.reset())
   window.webContents.on('before-input-event', (event, input) => {
-    // A key consumed by paste or composition cannot count toward a zoom gesture.
-    if (event.defaultPrevented || textInputOwnsComposition(input)) {
+    // An earlier listener (the popout's Cmd+V paste) already took this input.
+    if (event.defaultPrevented) {
       doubleTapDetector.reset()
       return
     }
@@ -46,10 +46,14 @@ export function installCompanionWindowZoom(
     if (type !== 'keyDown' && type !== 'keyUp') {
       return
     }
-    const detected = doubleTapDetector.process(
-      toModifierDoubleTapEvent({ ...input, type }),
-      Date.now()
-    )
+    // Composition breaks a gesture, but a zoom chord on a dead key still zooms.
+    const composing = textInputOwnsComposition(input)
+    if (composing) {
+      doubleTapDetector.reset()
+    }
+    const detected = composing
+      ? null
+      : doubleTapDetector.process(toModifierDoubleTapEvent({ ...input, type }), Date.now())
     if (type !== 'keyDown') {
       return
     }
