@@ -77,6 +77,7 @@ function useComposerLaunch(
     submitQuick,
     createDisabled: formDisabled,
     parentBranchPrefill,
+    readFilled,
     prompt,
     nameInputRef,
     selectAddedProjectRepo,
@@ -160,6 +161,7 @@ function useComposerLaunch(
       return
     }
     const createOptions = readCreateOptions()
+    const { autoFills, pullRequest } = readFilled()
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null && !terminalCommand,
@@ -170,7 +172,12 @@ function useComposerLaunch(
         if (isSubmissionCancelled()) {
           return
         }
-        const reopened = { ...snapshot, ...(prompt.value ? { initialPrompt: prompt.value } : {}) }
+        const reopened = {
+          ...snapshot,
+          initialGitHubWorkItem: pullRequest,
+          initialNoteIsAuto: autoFills.autoNote,
+          ...(prompt.value ? { initialPrompt: prompt.value } : {})
+        }
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
@@ -198,6 +205,7 @@ function useComposerLaunch(
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
+    readFilled,
     snapshot
   ])
   const submission = useCreateAfterEmojiShortcodes(
@@ -219,7 +227,9 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const composer = useComposerState({
     preparingWorkspace,
     initialName: modalData.prefilledName ?? '',
-    initialNote: modalData.recovery?.note ?? modalData.resumed?.choices?.note,
+    initialNote:
+      modalData.recovery?.note ?? modalData.initialNote ?? modalData.resumed?.choices?.note,
+    initialNoteIsAuto: modalData.initialNoteIsAuto ?? modalData.resumed?.choices?.autoNote,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
     initialTaskSourceContext: modalData.taskSourceContext ?? null,

@@ -52,7 +52,7 @@ async function readConnection(
       // A server may be off in one of the workspaces: offer none rather than guess.
       return { on: false }
     }
-    const response = await client.call<McpServerConnection>('mcpServers.connect', {
+    const response = await client.call('mcpServers.connect', {
       id: params.id,
       agent: params.agent,
       workspaceId,

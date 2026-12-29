@@ -169,7 +169,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         now: Date.now,
         host: () => runtimeConversationHost(runtime),
         bot: () =>
-          enabled() && runtime.bots.enabled()
+          enabled() && runtime.parts.bots.records.enabled()
             ? store.getBots().find((b) => b.id === binding.botId)
             : undefined,
         journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
