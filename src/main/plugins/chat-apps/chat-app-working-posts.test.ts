@@ -311,14 +311,15 @@ it('keeps the post of a question that comes while another one is looked at', asy
   const slowRead = Promise.withResolvers<void>()
   ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
-  let reads = 0
+  let looks = 0
   vi.spyOn(saved.journal, 'read').mockImplementation(async (...where) => {
     const rows = await read(...where)
-    await (++reads === 1 ? slowRead.promise : undefined)
+    // The look that finds the first question answered.
+    await (where[1]?.keys && rows.length === 0 && ++looks === 1 ? slowRead.promise : undefined)
     return rows
   })
   answer('q1')
-  await expect.poll(() => reads).toBe(1)
+  await expect.poll(() => looks).toBe(1)
   ask('q2')()
   slowRead.resolve()
   await settled()
