@@ -277,6 +277,21 @@ it.each<[string, Record<string, unknown>[], joined?: Record<string, unknown>]>([
   expect(await run('bots.memory.forget')).toBe('ran')
 })
 
+it('saves no automation in a turn two Members wrote in', async () => {
+  await saveTeam({ lea: 'member', ben: 'member' })
+  journals[RANGER_THREAD] = [
+    message('u0', typed('lea')),
+    {
+      ...message('t0'),
+      body: { kind: 'turn' as const, turnId: 'p0', state: 'running' as const, userItemId: 'u0' }
+    },
+    { ...message('j', typed('ben')), turnScope: { kind: 'turn' as const, turnItemId: 't0' } }
+  ]
+  await expect(withHome(RANGER_THREAD)).rejects.toThrow('send that again on its own')
+  journals[RANGER_THREAD] = [message('u1', typed('ben'))]
+  expect((await withHome(RANGER_THREAD)).home).toBe('ben')
+})
+
 it('keeps a Member’s rule when an Admin joins the turn Orca continued', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
   const goesOn = message('m2', { origin: 'restart-continuation' })

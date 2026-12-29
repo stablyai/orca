@@ -10,6 +10,7 @@ import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
+import { InvalidArgumentError } from '../../../core'
 import { readBotWriteTurn } from './write-turn'
 
 /** The team Member who alone wrote the chat's newest turn, by today's roles; null when anyone else did
@@ -39,8 +40,12 @@ export async function memberOfTurn(
     : null
 }
 
+const SEVERAL_MEMBERS =
+  'Several Members wrote in this turn, so Orca can’t tell whose automation this is. Ask whoever wants it to send that again on its own.'
+
 /** A Member with any part in the chat's newest turn: an automation made in it is theirs, whoever else
- *  wrote. Throws when the turn can't be read, so none is saved as the owner's by mistake. */
+ *  wrote. Throws when the turn can't be read or several Members wrote in it, so none is saved as the
+ *  wrong person's. */
 export async function memberInTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
@@ -49,9 +54,14 @@ export async function memberInTurn(
   const { shareRoles } = runtime.parts.bots.records
   const read = shareRoles.teamOf(botId) && (await readBotWriteTurn(runtime, sessionId, undefined))
   const wrote = read ? [...read.turn.askedBy, ...(read.turn.carried ?? [])] : []
-  const accountId = wrote
-    .map((asker) => teammateOf(asker)?.accountId)
-    .find((id) => id && shareRoles.teamRoleNow({ botId, accountId: id }) === 'member')
+  const [accountId, ...others] = new Set(
+    wrote
+      .map((asker) => teammateOf(asker)?.accountId)
+      .filter((id) => id && shareRoles.teamRoleNow({ botId, accountId: id }) === 'member')
+  )
+  if (others.length > 0) {
+    throw new InvalidArgumentError(SEVERAL_MEMBERS)
+  }
   return accountId ? { accountId } : null
 }
 
