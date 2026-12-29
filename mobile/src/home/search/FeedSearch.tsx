@@ -73,7 +73,8 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       return
     }
     openingRef.current = true
-    const lackBots = await savedFormsLackBots(data.sortedHosts.map(({ id }) => id))
+    // Only connected computers are offered in the launcher; an offline one's old page can't open.
+    const lackBots = await savedFormsLackBots(data.connectedHosts.map(({ id }) => id))
     openingRef.current = false
     if (lackBots) {
       setStartOpen(true)
