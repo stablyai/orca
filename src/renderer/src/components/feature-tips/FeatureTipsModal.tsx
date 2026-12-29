@@ -37,6 +37,23 @@ import { VoiceDictationTipDialog } from './VoiceDictationTipDialog'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 
+async function setUpVoiceFromTip(setPrimaryBusy: (busy: boolean) => void): Promise<void> {
+  setPrimaryBusy(true)
+  const readVoice = () => useAppStore.getState().settings?.voice ?? getDefaultVoiceSettings()
+  try {
+    const { setUpVoice } = await import('../settings/voice/first-run-setup')
+    await setUpVoice({
+      readVoice,
+      updateVoice: (updates) =>
+        appStoreActions.updateSettings({ voice: { ...readVoice(), ...updates } }),
+      refresh: appStoreActions.refreshModelStates,
+      markSeen: appStoreActions.markFeatureTipsSeen
+    })
+  } finally {
+    setPrimaryBusy(false)
+  }
+}
+
 export default function FeatureTipsModal(): JSX.Element | null {
   const t = useTranslate()
   const activeModal = useAppStoreKey('activeModal')
@@ -44,7 +61,6 @@ export default function FeatureTipsModal(): JSX.Element | null {
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStoreKey('settings')
-  const updateSettings = appStoreActions.updateSettings
   const seenTipIds = useAppStoreKey('featureTipsSeenIds')
   const featureInteractions = useAppStoreKey('featureInteractions')
   const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant') ?? 'none'
@@ -187,19 +203,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
         break
       }
       case 'enable-voice': {
-        setPrimaryBusy(true)
-        const readVoice = () => useAppStore.getState().settings?.voice ?? getDefaultVoiceSettings()
-        try {
-          const { setUpVoice } = await import('../settings/voice/first-run-setup')
-          await setUpVoice({
-            readVoice,
-            updateVoice: (updates) => updateSettings({ voice: { ...readVoice(), ...updates } }),
-            refresh: appStoreActions.refreshModelStates,
-            markSeen: markFeatureTipsSeen
-          })
-        } finally {
-          setPrimaryBusy(false)
-        }
+        await setUpVoiceFromTip(setPrimaryBusy)
         closeModal()
         openSettingsTarget({ pane: 'voice', repoId: null })
         openSettingsPage()

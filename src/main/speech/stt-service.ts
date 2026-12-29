@@ -1,5 +1,5 @@
-import { createSttGpuPolicy } from './stt-gpu-failure-marker'
-import { getSpeechEngineModulesDir } from './stt-worker-paths'
+import { speechGpuProbeAllowed } from './stt-gpu-failure-marker'
+import { resolveSpeechProbeDirectory } from './stt-worker-paths'
 import type { MessagePortMain } from 'electron'
 import {
   dictationVocabulary,
@@ -58,8 +58,9 @@ export function hasHardwareGpu(devices: readonly SpeechDevice[]): boolean {
 
 export async function probeSpeechGpu(
   spawn: SpawnSttWorkerProcess,
-  speechModulesDir = getSpeechEngineModulesDir()
+  modulesDir?: string
 ): Promise<boolean> {
+  const speechModulesDir = modulesDir ?? (await resolveSpeechProbeDirectory())
   if (!speechModulesDir) {
     return false
   }
@@ -115,9 +116,9 @@ export class SttService {
 
   private readonly detectGpu = createSpeechGpuDetector(() => probeSpeechGpu(this.state.spawnWorker))
 
-  hasSpeechGpu(): Promise<boolean> {
-    const policy = createSttGpuPolicy(this.state.modelManager.getModelsDir(), () => true)
-    return this.detectGpu(policy.allowGpu())
+  async hasSpeechGpu(): Promise<boolean> {
+    const allowed = await speechGpuProbeAllowed(this.state.modelManager.getModelsDir())
+    return this.detectGpu(allowed)
   }
 
   /** A recognizer loaded before the VAD landed cuts text only at stop; reload it once no dictation uses it. */

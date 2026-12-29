@@ -102,7 +102,12 @@ export function VoicePane({
     return () => {
       cancelled = true
     }
-  }, [needsSuggestion, settings.uiLanguage, voiceSettings.dictationLanguage, voiceSettings.speechGpu])
+  }, [
+    needsSuggestion,
+    settings.uiLanguage,
+    voiceSettings.dictationLanguage,
+    voiceSettings.speechGpu
+  ])
 
   useEffect(() => {
     let cancelled = false
@@ -132,23 +137,20 @@ export function VoicePane({
     return cleanup
   }, [refreshModelStates])
 
-  const setUpDictation = async (modelId?: string): Promise<void> => {
-    setPermissionPending(true)
-    try {
-      await setUpVoice({
-        readVoice: () => voiceSettingsRef.current,
-        updateVoice: updateVoiceSettings,
-        refresh: refreshModelStates,
-        markSeen: markFeatureTipsSeen,
-        catalog: loadedCatalog ?? undefined,
-        modelId
-      })
-    } finally {
-      if (mountedRef.current) {
-        setPermissionPending(false)
+  const setUpDictation = (modelId?: string): Promise<void> =>
+    setUpVoice({
+      readVoice: () => voiceSettingsRef.current,
+      updateVoice: updateVoiceSettings,
+      refresh: refreshModelStates,
+      markSeen: markFeatureTipsSeen,
+      catalog: loadedCatalog ?? undefined,
+      modelId,
+      setPending: (pending) => {
+        if (mountedRef.current) {
+          setPermissionPending(pending)
+        }
       }
-    }
-  }
+    })
 
   const toggleVoiceDictation = async (): Promise<void> => {
     permission.clear()

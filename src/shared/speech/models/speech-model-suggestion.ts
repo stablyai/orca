@@ -27,11 +27,7 @@ function suggestedId({
     dictationLanguage && dictationLanguage !== 'auto'
       ? [languageCode(dictationLanguage)]
       : preferences
-  if (
-    gpu &&
-    languages[0] === 'en' &&
-    preferences.every((language) => language === 'en')
-  ) {
+  if (gpu && languages[0] === 'en' && preferences.every((language) => language === 'en')) {
     return 'parakeet-unified-en-0.6b'
   }
   if (languages.every((language) => PARAKEET_V3_LANGUAGES.includes(language))) {

@@ -1,5 +1,5 @@
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { suggestSpeechModel } from '../../shared/speech/models/speech-model-suggestion'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { suggestSpeechModel } from '#shared/speech/models/speech-model-suggestion'
 import type { SpeechModelManifest, VoiceSettings } from '../../shared/speech/speech-types'
 import {
   DICTATION_LANGUAGES,

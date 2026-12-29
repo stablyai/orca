@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { MessagePortMain } from 'electron'
+import type * as TranscribeCpp from 'transcribe-cpp'
 import type { SpeechAudioPortMessage } from '../../shared/speech/speech-types'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
 import { createTranscribeCppRecognizer } from './stt-transcribe-cpp-recognizer'
@@ -141,7 +142,7 @@ function handleMessage(
     case 'probe-backends': {
       const entry = join(msg.speechModulesDir, 'transcribe-cpp', 'dist', 'index.js')
       return import(pathToFileURL(entry).href)
-        .then((engine: typeof import('transcribe-cpp')) => {
+        .then((engine: typeof TranscribeCpp) => {
           parentPort.post({ type: 'backends', devices: engine.getAvailableBackends() })
         })
         .catch(() => parentPort.post({ type: 'backends', devices: [] }))

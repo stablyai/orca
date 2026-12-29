@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { suggestSpeechModel } from '../../shared/speech/models/speech-model-suggestion'
-import { getDefaultVoiceSettings } from '../../shared/orca-profiles/constants'
+import { suggestSpeechModel } from '#shared/speech/models/speech-model-suggestion'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from './model-catalog'
 
 function pick(preferredLanguages: string[], gpu: boolean, extra = {}) {

@@ -27,7 +27,10 @@ describe('speech backend detection', () => {
 
   it('shares a pending probe but a later GPU failure overrides its result', async () => {
     const pending = Promise.withResolvers<boolean>()
-    const detect = createSpeechGpuDetector(() => pending.promise, { platform: 'linux', arch: 'x64' })
+    const detect = createSpeechGpuDetector(() => pending.promise, {
+      platform: 'linux',
+      arch: 'x64'
+    })
     expect(await detect(false)).toBe(false)
     const first = detect(true)
     expect(detect(true)).toBe(first)

@@ -1,3 +1,5 @@
+import { access } from 'node:fs/promises'
+import transcribeCppPackages from '#shared/speech/native-recognizer/transcribe-cpp-packages.json'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -42,6 +44,28 @@ export function getSpeechEngineModulesDir(): string | null {
       speechNodeModulesDirCandidates().find((dir) => hasSpeechEnginePackage(dir)) ?? null
   }
   return speechEngineModulesDir
+}
+
+export async function resolveSpeechProbeDirectory(): Promise<string | null> {
+  if (speechEngineModulesDir !== undefined) {
+    return speechEngineModulesDir
+  }
+  const packages: Record<string, string> = transcribeCppPackages
+  const native = packages[`${process.platform}-${process.arch}`]
+  if (!native) {
+    return null
+  }
+  for (const dir of speechNodeModulesDirCandidates()) {
+    try {
+      await access(join(dir, 'transcribe-cpp', 'package.json'))
+      await access(join(dir, native, 'contract.json'))
+      speechEngineModulesDir = dir
+      return dir
+    } catch {
+      // Development builds can have several node_modules roots.
+    }
+  }
+  return null
 }
 
 export function hasLocalSpeechRecognizer(): boolean {

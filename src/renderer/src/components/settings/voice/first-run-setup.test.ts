@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { setUpVoice } from './first-run-setup'
 
 afterEach(() => {

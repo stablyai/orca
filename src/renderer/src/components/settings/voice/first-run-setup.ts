@@ -1,6 +1,9 @@
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
 import { startSpeechModelDownload } from './speech-model-download'
-import { handleVoiceDictationToggle, voiceDictationPermissionToasts } from './voice-dictation-toggle'
+import {
+  handleVoiceDictationToggle,
+  voiceDictationPermissionToasts
+} from './voice-dictation-toggle'
 
 type SetupOptions = {
   readVoice: () => VoiceSettings
@@ -9,9 +12,19 @@ type SetupOptions = {
   markSeen: Parameters<typeof handleVoiceDictationToggle>[0]['markFeatureTipsSeen']
   modelId?: string
   catalog?: SpeechModelManifest[]
+  setPending?: (pending: boolean) => void
 }
 
-export async function setUpVoice({
+export async function setUpVoice(options: SetupOptions): Promise<void> {
+  options.setPending?.(true)
+  try {
+    await selectAndEnableVoice(options)
+  } finally {
+    options.setPending?.(false)
+  }
+}
+
+async function selectAndEnableVoice({
   readVoice,
   updateVoice,
   refresh,
@@ -38,7 +51,8 @@ export async function setUpVoice({
     await handleVoiceDictationToggle({
       voiceEnabled: false,
       markFeatureTipsSeen: markSeen,
-      requestMicrophonePermission: () => window.api.developerPermissions.request({ id: 'microphone' }),
+      requestMicrophonePermission: () =>
+        window.api.developerPermissions.request({ id: 'microphone' }),
       updateVoiceSettings: (updates) => {
         enabled = updates.enabled === true
       },
