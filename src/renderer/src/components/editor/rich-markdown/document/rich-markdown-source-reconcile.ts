@@ -30,6 +30,8 @@ export type ReconcileSerializedMarkdownParams = {
   roundTrip: ((markdown: string) => string | null) | null
   /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
   timeLeft?: () => number
+  /** Longer noncanonical text (UTF-16 length) keeps the canonical edit. */
+  maxLength?: number
 }
 
 export function restoreMarkdownSourceEol(markdown: string, source: string): string {
@@ -42,7 +44,8 @@ export function reconcileSerializedMarkdown({
   baseCanonical,
   edited,
   roundTrip,
-  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS
+  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS,
+  maxLength = RECONCILE_SIZE_CAP_CODE_UNITS
 }: ReconcileSerializedMarkdownParams): string {
   if (edited === baseCanonical) {
     return originalSource
@@ -70,10 +73,7 @@ export function reconcileSerializedMarkdown({
     return restoreEol(unprovedEdit + originalTrailingNewlines, eol)
   }
 
-  if (
-    Math.max(originalSource.length, baseCanonical.length, edited.length) >
-    RECONCILE_SIZE_CAP_CODE_UNITS
-  ) {
+  if (Math.max(originalSource.length, baseCanonical.length, edited.length) > maxLength) {
     return restoreEol(editedLf, eol)
   }
 
