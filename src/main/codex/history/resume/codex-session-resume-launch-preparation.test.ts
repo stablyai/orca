@@ -127,7 +127,6 @@ describe('R1490 real-start Codex resume routing', () => {
     expect(await readFile(rolloutB, 'utf8')).toBe(ROLLOUT_BYTES)
     expect(
       resolveCodexPaneLaunchAccount({
-        pinnedByResume: true,
         launchCodexHomePath: env.homeB,
         systemCodexHomePath: env.systemHome,
         settings: env.getSettings(),
