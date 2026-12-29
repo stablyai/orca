@@ -123,7 +123,16 @@ export function registerWslMoveWiring(
     relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
   })
   setWslMoveReloadableWindows(() =>
-    appRendererWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
+    appRendererWindows().map(({ window, trust }) => {
+      const reloadable = wslMoveReloadableWindow(window.webContents)
+      return trust === 'activity'
+        ? {
+            ...reloadable,
+            lockAndSave: () => Promise.resolve({ saved: true, unsavedFiles: [] }),
+            unsavedFiles: () => Promise.resolve([])
+          }
+        : reloadable
+    })
   )
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
