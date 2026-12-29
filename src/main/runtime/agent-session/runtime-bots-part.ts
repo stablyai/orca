@@ -143,7 +143,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.workspaces = new BotWorkspaces(deps, this.records, () => this.botChatTreeIndex)
     this.botGroupHomeIds = this.workspaces.groupHomeIds
-    this.connectorCloud = new ConnectorCloudLink(() => commands().automation)
+    this.connectorCloud = new ConnectorCloudLink(() => commands().automationController)
     this.questions = new AgentQuestionChecks(deps)
     this.externalConversations = deferredExternalConversations(host.store, host.service)
     this.markBotThreadSeen = this.externalConversations.threadSeen
