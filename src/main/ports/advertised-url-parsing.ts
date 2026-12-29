@@ -68,14 +68,15 @@ export class PtyBuffer {
 
   /** Retain incomplete URL/ANSI tails across PTY chunks; finalize through the last newline. */
   ingest(chunk: string): string {
+    // A terminal title can span the split. Strip controls once, with both parts together.
+    let prefix = ''
     // Finish the pending line before a large burst evicts its URL prefix.
     if (this.raw && this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
       const end = chunk.slice(0, PER_PTY_BUFFER_LIMIT).search(/[\r\n]/)
       if (end !== -1) {
-        const line = this.raw + chunk.slice(0, end + 1)
+        prefix = this.raw + chunk.slice(0, end + 1)
         this.raw = ''
-        const rest = this.ingest(chunk.slice(end + 1))
-        return mayContainHttpUrl(line) ? stripTerminalControls(line) + rest : rest
+        chunk = chunk.slice(end + 1)
       }
     }
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
@@ -84,7 +85,10 @@ export class PtyBuffer {
       const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
       if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
         this.raw = ''
-        return mayContainHttpUrl(suffix) ? stripTerminalControls(ownRetainedString(suffix)) : ''
+        const finalized = prefix + suffix
+        return mayContainHttpUrl(finalized)
+          ? stripTerminalControls(ownRetainedString(finalized))
+          : ''
       }
       this.raw = ownRetainedString(suffix)
     } else if (this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
@@ -92,15 +96,12 @@ export class PtyBuffer {
     } else {
       this.raw += chunk
     }
-    if (!chunkHasLineBreak) {
+    if (!chunkHasLineBreak && !prefix) {
       return ''
     }
-    const lastNewline = lastLineBreak(this.raw)
-    if (lastNewline === -1) {
-      return ''
-    }
-    const finalized = this.raw.slice(0, lastNewline + 1)
-    this.raw = this.raw.slice(lastNewline + 1)
+    const end = chunkHasLineBreak ? lastLineBreak(this.raw) + 1 : 0
+    const finalized = prefix + this.raw.slice(0, end)
+    this.raw = this.raw.slice(end)
     return mayContainHttpUrl(finalized) ? stripTerminalControls(finalized) : ''
   }
 }
