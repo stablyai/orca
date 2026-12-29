@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure graph construction with a shared esbuild module
+run-name: Measure snapshot interruption during a blocked read
 on:
   workflow_dispatch:
 
@@ -9,24 +9,15 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check exact dependency graphs on ${{ matrix.os }}
+    name: Blocked read and lease cleanup on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
-            order: head-first
-    timeout-minutes: 20
+        os: [windows-2022, ubuntu-24.04-arm, macos-15]
+    timeout-minutes: 7
     env:
-      PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
@@ -39,271 +30,214 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: a038e93f19894bdc51ecd74aae7fe18066cf0187
+          ref: 4dbfe85683d1fdf5a524744b3cdb20be34485fe1
           fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
+          sparse-checkout: |
+            config/scripts/static-analysis/tree-snapshot
+            config/scripts/typecheck/project-execution
+      - uses: actions/setup-node@v6
         with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
           node-version: '24'
-      - name: Match full graphs and measure the main and runtime checks
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Interrupt a blocked reader and verify cleanup
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a038e93f19894bdc51ecd74aae7fe18066cf0187
-          test "$(git rev-parse HEAD^)" = 5dfade0a79d6fa302647d3d09c4095fc859f8a07
-          export RUNDIR="$RUNNER_TEMP/export-scan"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
+          test "$(git rev-parse HEAD)" = 4dbfe85683d1fdf5a524744b3cdb20be34485fe1
+          test "$(git rev-parse HEAD^)" = 79e3593945792d63f722346a63ed6d959dab822a
+          export RUNDIR="$RUNNER_TEMP/interrupt"
+          mkdir -p "$RUNDIR"/{before,after}
+          for phase in before after; do
+            ref=HEAD
+            if [[ $phase = before ]]; then ref=HEAD^; fi
+            for file in tree-snapshot{,-reader}.mjs; do
+              git show "$ref:config/scripts/static-analysis/tree-snapshot/$file" > "$RUNDIR/$phase/$file"
+            done
+            for file in typecheck-host-memory-lease{,-store}.mjs; do
+              git show "$ref:config/scripts/typecheck/project-execution/$file" >"$RUNDIR/$phase/$file"
+            done
+          done
+          git show "HEAD:config/scripts/static-analysis/tree-snapshot/tree-snapshot-source.mjs" > "$RUNDIR/after/tree-snapshot-source.mjs"
+          cat > "$RUNDIR/signals.py" <<'PROBE'
+          from channel import Channel
           from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          import sys,time,subprocess,tempfile,os,signal
+          d=Path(__file__).resolve().parent
+          def attempt(rev,order,name):
+           with tempfile.TemporaryDirectory(dir=d) as tmp:
+            base=Path(tmp).resolve()
+            file=base/'blocked.ts';file.write_text("export const value = 1")
+            marker=base/'marker'
+            ready=base/'ready'
+            ch=Channel(base)
+            env=dict(os.environ,STUCK_PIPE=ch.pipe,TEMP=str(base),TMP=str(base),TMPDIR=str(base),STUCK_FILE=str(file),STUCK_MARKER=str(marker))
+            proc=subprocess.Popen(['node','--require',str(d/'block.cjs'),str(d/'run.mjs'),str(d/rev),str(base),order,name],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            start=time.monotonic()
+            try:
+             while not (marker.exists()and ready.exists()) and proc.poll() is None and time.monotonic()-start<7:time.sleep(.01)
+             if proc.poll() is not None:
+              print(proc.stderr.read().decode(errors='replace')[-700:],flush=True);raise AssertionError('unexpected early exit')
+             time.sleep(.06)
+             assert marker.read_text()=='entered' and ready.read_text() not in ['','0'], (marker.exists(),ready.exists())
+             t=time.monotonic()
+             if os.name=='nt':(base/'trigger').write_text('1')
+             else:proc.send_signal(getattr(signal,name))
+             try:proc.wait(timeout=1.4)
+             except subprocess.TimeoutExpired:pass
+             blocked=proc.poll() is None
+             remaining=len(list(base.glob('orca-tree-snapshot-*')))
+             leases=len(list((base/'lease').glob('*')))
+             if blocked:
+              try:ch.release()
+              except (OSError,BrokenPipeError):pass
+             code=proc.wait(timeout=4)
+             wait=round((time.monotonic()-t)*1000)
+             out=proc.stderr.read().decode(errors='replace')
+             expected={'SIGTERM':143,'SIGINT':130,'SIGHUP':129}[name] if os.name=='nt' else -getattr(signal,name)
+             note='waited for read' if blocked else 'prompt'
+             print('RESULT',rev,order,name,note,code,wait,'ms',remaining,'snapshots',leases,'leases',out[:90],flush=True)
+             if rev=='after':
+              assert code==expected and not leases and not list(base.glob('orca-tree-snapshot-*')),(code,expected,remaining,leases,out[-400:])
+             if os.name!='nt' and rev=='after':assert not blocked
+             if os.name=='nt':assert (base/'called').read_text()!='0'
+             return [rev,order,name,note,str(code),str(wait),str(remaining),str(leases)]
+            finally:
+             if proc.poll()is None:
+              proc.kill();proc.wait(timeout=4)
+             ch.close()
+             for pipe in [proc.stdout,proc.stderr]:
+              try:pipe.close()
+              except OSError:pass
+          rows=[]
+          for v in ['before','after']:
+           for order in (['early'] if v=='before'else['skip','early','late']):
+            for sig in (['SIGINT','SIGTERM'] if v=='before' else ['SIGINT','SIGTERM','SIGHUP']):rows.append(attempt(v,order,sig))
+          if 'GITHUB_STEP_SUMMARY'in os.environ:
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:
+            print('## Interruption during a blocked worker read','',('Windows dispatches Node signal events inside the child. POSIX sends real signals. A named pipe stays empty for 1.4 seconds or until the child exits. Counts reflect files remaining immediately before releasing the read, or at exit when that happened first.'),'','| Version | Lease | Signal | Exit behavior | Code | ms | Snapshot left | Leases left |','|---|---|---|---|---:|---:|---:|---:|',sep='\n',file=out)
+            for row in rows:print('| '+' | '.join(row)+' |',file=out)
           PROBE
-          cat > "$RUNDIR/graph.mjs" <<'PROBE'
+          cat > "$RUNDIR/channel.py" <<'PROBE'
+          import ctypes,os,uuid
+          class Channel:
+           def __init__(self,base):
+            if os.name=='nt':
+             import msvcrt
+             from ctypes import wintypes as w
+             self.pipe=r'\\.\pipe\orca-snapshot-'+uuid.uuid4().hex
+             api=ctypes.WinDLL('kernel32',use_last_error=True)
+             create=api.CreateNamedPipeW
+             create.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,w.DWORD,w.DWORD,w.DWORD,w.DWORD,ctypes.c_void_p]
+             create.restype=w.HANDLE
+             handle=create(self.pipe,2,0,1,4096,4096,0,None)
+             if handle==w.HANDLE(-1).value:raise ctypes.WinError(ctypes.get_last_error())
+             self.fd=msvcrt.open_osfhandle(handle,os.O_WRONLY|os.O_BINARY)
+            else:
+             self.pipe=str(base/'hold')
+             os.mkfifo(self.pipe)
+             self.fd=os.open(self.pipe,os.O_RDWR|os.O_NONBLOCK)
+           def release(self):
+            os.write(self.fd,b'x')
+           def close(self):
+            os.close(self.fd)
+          PROBE
+          cat > "$RUNDIR/block.cjs" <<'PROBE'
+          const {isMainThread}=require('node:worker_threads')
+          if(!isMainThread){
+           const fs=require('node:fs')
+           const path=require('node:path')
+           const read=fs.readSync
+           const open=fs.openSync
+           const readFile=fs.readFileSync
+           const target=process.env.STUCK_FILE
+           let file,blocked=false
+           function pause(){
+            if(blocked)return
+            blocked=true
+            try {
+             const pipe=open(process.env.STUCK_PIPE,fs.constants.O_RDONLY)
+             fs.writeFileSync(process.env.STUCK_MARKER,'entered')
+             if(read(pipe,Buffer.alloc(1),0,1,null)!==1)throw new Error('ended')
+             fs.closeSync(pipe)
+            }catch(e){
+             fs.writeFileSync(process.env.STUCK_MARKER,'error '+String(e))
+             throw e
+            }
+            fs.writeFileSync(process.env.STUCK_MARKER,'released')
+           }
+           fs.openSync=function(name,...args){
+            const fd=open(name,...args)
+            if(name===target)file=fd
+            return fd
+           }
+           fs.readSync=function(fd,...args){
+            if(fd===file)pause()
+            return read(fd,...args)
+           }
+           fs.readFileSync=function(p,...args){
+            if(p===target)pause()
+            return readFile(p,...args)
+           }
+          }
+          PROBE
+          cat > "$RUNDIR/run.mjs" <<'PROBE'
           import fs from 'node:fs'
+          import {syncBuiltinESMExports} from 'node:module'
+          import os from 'node:os'
           import path from 'node:path'
           import {pathToFileURL} from 'node:url'
-          import {performance} from 'node:perf_hooks'
-          import {createHash} from 'node:crypto'
-          import {strict as assert} from 'node:assert'
-          const root=process.cwd()
-          const dir=path.resolve('config/scripts/static-analysis/process-boundaries')
-          const mode=process.argv[2]
-          const test=process.argv[3]
-          const d=process.env.RUNDIR
-          const begin=performance.now()
-          const get=name=>import(pathToFileURL(path.join(dir,name+'.mjs')).href)
-          const mod=await get('main-blocking-import-graph')
-          const externally=[],scanned=[]
-          let graph
-          if(test==='runtime'){
-           const {defaultEntryPoints}=await get('check-runtime-electron-ratchet')
-           const files=defaultEntryPoints().map(file=>path.relative(root,path.resolve(root,file)).split(path.sep).join('/'))
-           graph=await mod.collectImportGraph(root,files,{onSource(f){scanned.push(f)},onExternalImport(...items){externally.push(items)}})
-          }else{
-           const {listTrackedFiles,readTrackedSourcesConcurrently}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs')).href)
-           const {isMainBlockingSource,MAIN_BLOCKING_WORKER_ENTRIES}=await get('main-blocking-source-paths')
-           const sources=await readTrackedSourcesConcurrently(root,['src/main','src/shared','src/preload'],isMainBlockingSource)
-           const entries=listTrackedFiles(root,Object.keys(MAIN_BLOCKING_WORKER_ENTRIES))
-           graph=await mod.collectImportGraph(root,[...sources.keys(),...entries],{sources,onSource(f){scanned.push(f)},onExternalImport(...items){externally.push(items)}})
+          const n=os.availableParallelism()
+          os.availableParallelism=()=>Math.min(n,2)
+          syncBuiltinESMExports()
+          const [dir,root,order,signal]=process.argv.slice(2)
+          const {createTreeSnapshot}=await import(pathToFileURL(path.join(dir,'tree-snapshot.mjs')).href)
+          const {acquireHostTypecheckLease}=await import(pathToFileURL(path.join(dir,'typecheck-host-memory-lease.mjs')).href)
+          const acquire=()=>acquireHostTypecheckLease({leaseDir:path.join(root,'lease'),heapGib:1,budgetGib:1})
+          if(order==='early')await acquire()
+          const work=createTreeSnapshot(root,['blocked.ts'])
+          if(order==='late')await acquire()
+          if(process.platform==='win32'){
+           const timer=setInterval(()=>{
+            if(!fs.existsSync(path.join(root,'trigger')))return
+            clearInterval(timer)
+            fs.writeFileSync(path.join(root,'called'),String(process.listenerCount(signal)))
+            process.emit(signal,signal)
+           },5)
+           timer.unref()
           }
-          const end=performance.now()
-          const listing=[...graph]
-          const targets=listing.reduce((n,[,v])=>n+v.length,0)
-          console.log('TIME',test,mode,Math.round(end-begin),Math.round(process.memoryUsage().rss/1048576))
-          const inputs=[listing,externally,scanned]
-          const bytes=JSON.stringify(inputs)
-          console.log('GRAPH',test,graph.size,targets,externally.length,scanned.length,createHash('sha256').update(bytes).digest('hex'))
-          if(process.env.RECORD)fs.writeFileSync(path.join(d,test+'-'+mode+'.graph'),bytes)
+          fs.writeFileSync(path.join(root,'ready'),String(process.listenerCount(signal)))
+          await work
           PROBE
-          cat > "$RUNDIR/aliases.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const d=process.env.RUNDIR
-          const src=path.resolve('config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs')
-          const {collectImportGraph}=await import(pathToFileURL(src).href)
-          const root=fs.realpathSync(fs.mkdtempSync(path.join(d,'subgraph ö-')))
-          const write=(p,s)=>{fs.mkdirSync(path.dirname(path.join(root,p)),{recursive:true});fs.writeFileSync(path.join(root,p),s)}
-          try{
-           write('package.json',JSON.stringify({imports:{'#shared/*':'./src/shared/*.ts'}}))
-           const files={
-            'src/shared/hello.ts':"export const hello=1",
-            'src/left/index.ts':"export const a=1",
-            'src/right.ts':"export const a=2",
-            'src/雪.ts':"export default 1",
-            'src/a/module.ts':"export const x=1",
-            'src/b/module.ts':"export const x=2",
-            'src/a/root.ts':"export const left=require('./module'); export const right=require('../b/module')",
-            'src/b/root.ts':"export const left=require('../a/module'); export const right=require('./module')",
-            'src/mixed.ts':"import {a} from './left'; import {a as b} from './right'; export const call=()=>[require('./雪'),a,b,import('./right.js'),import('#shared/hello')]",
-            'src/duplicates.ts':"export const result=[require('./left'),require('./right'),require('./left'),import('./left/index'),import('./right')]",
-            'src/reexports.ts':"export * from './left'; export {a} from './right'; export const fn=()=>import('./雪')",
-            'src/unused.ts':"import {a} from './left'; import {a as b} from './right'; if(false)require('./left'); export const needed=b",
-            'src/flags.ts':"if (false) require('./right'); export const good=require('./left'); if(process.env.TEST)require('./雪')",
-            'src/x.ts':"export const z= [require('electron'),require('node:fs'),require('./right'),require('node:path'),require('./left')]",
-            'src/nested/tsconfig.json':"{}",
-            'src/nested/more.ts':"export {a} from '../right'; export * from '../left'; import '../雪'",
-            'src/main.ts':"import './mixed';import './duplicates';import './a/root';import './b/root';import './reexports';import './unused';import './flags';import './x'; import './nested/more'"
-           }
-           for(const [k,v] of Object.entries(files))write(k,v)
-           const external=[]
-           const out=await collectImportGraph(root,['src/main.ts'],{onExternalImport(...args){external.push(args)}})
-           const graph=Object.fromEntries([...out].sort())
-           assert.deepEqual(graph['src/a/root.ts'],['src/a/module.ts','src/b/module.ts'])
-           assert.deepEqual(graph['src/b/root.ts'],['src/a/module.ts','src/b/module.ts'])
-           assert.deepEqual(graph['src/duplicates.ts'],['src/left/index.ts','src/right.ts','src/left/index.ts','src/left/index.ts','src/right.ts'])
-           assert.deepEqual(graph['src/unused.ts'],['src/right.ts'])
-           assert.deepEqual(graph['src/flags.ts'],['src/left/index.ts','src/雪.ts'])
-           assert.equal(external.some(([f,dep])=>f==='src/x.ts'&&dep==='electron'),true)
-           const obj=JSON.stringify([Object.fromEntries(out),external])
-           fs.writeFileSync(path.join(d,'edges-'+process.argv[2]+'.json'),obj)
-           write('src/bad.ts',"export const ok=require('./right');export const bad=()=>import('./missing-file')")
-           await assert.rejects(collectImportGraph(root,['src/bad.ts']),/missing-file/)
-           console.log('PASS',out.size,'modules',external.length,'externals, distinct and repeated specifiers, same basename across directories, Unicode, conditional imports and unresolved dependency')
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > "$RUNDIR/electron.mjs" <<'PROBE'
-          import {resolve,join,relative,sep} from 'node:path'
-          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
-          import {pathToFileURL} from 'node:url'
-          import {strict as assert} from 'node:assert'
-          const dir='config/scripts/static-analysis/process-boundaries/'
-          const {collectElectronImporters}=await import(pathToFileURL(resolve(dir+'check-runtime-electron-ratchet.mjs')).href)
-          const root=mkdtempSync(resolve('out/verify-import-boundary-'))
-          const files={
-           'entry.ts':"import './st';export {ok} from './parent';import './t'; import './unused'; import './native.cjs';import './sub/e'; import './resolve';import './dead'; import './absent';",
-           'st.ts':"export { app } from 'electron'",
-           't.ts':"import type { BrowserWindow } from 'electron'; export type T=BrowserWindow",
-           'unused.ts':"import { BrowserWindow } from 'electron'; export const count = 4",
-           'sub/tsconfig.json':'{}',
-           'sub/e.ts':"export const load=() => import('electron/renderer')",
-           'parent.ts':"export const ok=()=>import('./deep')",
-           'deep.ts':"import { BrowserWindow } from 'electron/main';export function create(){return BrowserWindow}",
-           'native.cjs':"module.exports = require('electron')",
-           'resolve.ts':"export const x = require.resolve('electron')",
-           'dead.ts':"if(false)require('electron')"
-          }
-          try{
-           for(const [file,source] of Object.entries(files)){
-            const p=join(root,file)
-            mkdirSync(resolve(p,'..'),{recursive:true})
-            writeFileSync(p,source)
-           }
-           const read = async()=> (await collectElectronImporters([join(root,'entry.ts')])).map(f=>relative(root,f).split(sep).join('/'))
-           await assert.rejects(read,/absent|resolve|not found/i)
-           writeFileSync(join(root,'absent.ts'),"export const ok=true")
-           const first=await read()
-           assert.deepEqual(first,['deep.ts','native.cjs','resolve.ts','st.ts','sub/e.ts','unused.ts'])
-           writeFileSync(join(root,'st.ts'),"export const app=0;")
-           writeFileSync(join(root,'t.ts'),"export function app(){return require('electron')}")
-           const second=await read()
-           assert.deepEqual(second,['deep.ts','native.cjs','resolve.ts','sub/e.ts','t.ts','unused.ts'])
-           console.log('PASS scanned source and esbuild fallback',JSON.stringify([first,second]))
-          }finally{rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > "$RUNDIR/results.py" <<'PROBE'
+          cat > "$RUNDIR/pipe-status.py" <<'PROBE'
+          from channel import Channel
           from pathlib import Path
-          from statistics import mean
-          import os,json
-          data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          assert len(data)==16
-          lines=['','### Full check time and process-tree cost','',
-          'Each row is the mean of two runs in reverse order. CI mode disables the local import and source analysis caches. Warm mode shares them across versions. Two CPUs. Peak includes anonymous PSS, swap and shared memory across the sampled processes.','',
-          '| Caches | Check | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---|---:|---:|---:|---:|---:|']
-          for mode in ['ci','warm']:
-           for job in ['runtime','main']:
-            for version in ['before','after']:
-             rows=[x for x in data if x['kind']==version and x['label']==f'{mode}-{job}']
-             assert len(rows)==2
-             values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
-             lines.append('| %s | %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,job,version,*values))
-          print(*lines,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:print(*lines,sep='\n',file=log)
-          PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          d="$RUNDIR"
-          file=config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
-          mkdir -p out
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          if [[ "$PAIR" = head-first ]];then a=after;b=before;else a=before;b=after;fi
-          select_revision(){
-           local rev=HEAD
-           if [[ "$1" = before ]];then rev=HEAD^;fi
-           git restore --source="$rev" --worktree -- "$file"
-          }
-          for version in "$a" "$b";do
-           select_revision "$version"
-           node_modules/.bin/bun "$d/aliases.mjs" "$version"
-           node_modules/.bin/bun "$d/electron.mjs" |tee "$d/electron-$version.log"
-           for mode in runtime main;do
-             RECORD=yes node_modules/.bin/bun "$d/graph.mjs" "$version" "$mode" |tee "$d/graph-$version-$mode.log"
-           done
-          done
-          cmp "$d/edges-before.json" "$d/edges-after.json"
-          cmp "$d/electron-before.log" "$d/electron-after.log"
-          for mode in runtime main;do
-           cmp "$d/$mode-before.graph" "$d/$mode-after.graph"
-           grep '^GRAPH ' "$d/graph-after-$mode.log" >> "$GITHUB_STEP_SUMMARY"
-          done
-          echo 'PASS ordered graph, external imports, visited sources, duplicate specifiers, same-name files, unresolved imports and Electron findings' |tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ $RUNNER_OS != Linux ]];then exit 0;fi
-          main=config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs
-          runtime=config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs
-          for mode in ci warm;do
-           if [[ "$mode" = warm ]];then
-            unset CI
-            select_revision "$b"
-            timeout 84s node_modules/.bin/bun "$runtime"
-            BUN_JSC_useFTLJIT=0 timeout 84s node_modules/.bin/bun "$main"
-           fi
-           for version in "$a" "$b" "$b" "$a";do
-            select_revision "$version"
-            timeout 90s python3 "$d/meter.py" "$version" "$mode-runtime" node_modules/.bin/bun "$runtime"
-            BUN_JSC_useFTLJIT=0 timeout 90s python3 "$d/meter.py" "$version" "$mode-main" node_modules/.bin/bun "$main"
-           done
-          done
-          python3 "$d/results.py"
+          import os,subprocess,tempfile,time
+          d=Path(__file__).parent
+          for rev in ['before','after']:
+           with tempfile.TemporaryDirectory(dir=d) as folder:
+            root=Path(folder)
+            f=root/'blocked.ts';f.write_text('x')
+            m=root/'marker'
+            ch=Channel(root)
+            child=subprocess.Popen(['node','--require',str(d/'block.cjs'),str(d/'run.mjs'),str(d/rev),folder,'early','SIGINT'],env=dict(os.environ,STUCK_FILE=str(f),STUCK_MARKER=str(m),TMPDIR=folder,TMP=folder,TEMP=folder,STUCK_PIPE=ch.pipe),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+             for i in range(300):
+              if m.is_file()or child.poll()is not None:break
+              time.sleep(.005)
+             time.sleep(.28)
+             print(rev,'blocked status',child.poll(),m.read_text()if m.exists() else 'no-read', 'ready',(root/'ready').read_text() if (root/'ready').exists()else 'not ready')
+             if child.poll()is None:
+              print('worker waiting',sorted(set(p.read_text()for p in Path('/proc',str(child.pid),'task').glob('*/wchan'))))
+             ch.release()
+             a,b=child.communicate(timeout=5)
+             print('exit',child.returncode,'marker',m.read_text()if m.exists()else None,'diagnostic',b[-166:])
+            finally:
+             ch.close()
+             if child.poll()is None:child.kill();child.wait()
           PROBE
 
-          if [[ $RUNNER_OS = Linux ]];then
-            cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 930s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
-          else
-            bash "$RUNDIR/paired.sh"
-          fi
+          python "$RUNDIR/pipe-status.py"
+          python "$RUNDIR/signals.py"
