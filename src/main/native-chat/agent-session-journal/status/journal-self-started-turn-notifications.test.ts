@@ -200,3 +200,74 @@ it('alerts with a reply whose turn end was never observed before the next turn r
     db.close()
   }
 })
+
+it('dates a quiet bot follow-up from the prior visible turn end', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.exec(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',0,1)`)
+    let sequence = 0
+    const write = (itemId: string, body: AgentJournalItemBody, turnItemId?: string): void =>
+      runJournalTransaction(db, () => {
+        sequence += 1
+        writeJournalDomainCurrentItem(db, target, {
+          item: {
+            itemId,
+            sequence,
+            revision: 1,
+            observedAt:
+              sequence === 3 ? 100 : sequence === 5 ? 200 : sequence === 7 ? 300 : sequence,
+            turnScope: turnItemId ? { kind: 'turn', turnItemId } : { kind: 'thread' },
+            body
+          },
+          hidden: false,
+          ownerFence: 1
+        })
+      })
+
+    const completedTurn = (
+      id: string,
+      userItemId: string,
+      completedAt: number
+    ): AgentJournalItemBody => ({
+      kind: 'turn',
+      turnId: id,
+      userItemId,
+      state: 'completed',
+      outcome: 'success',
+      completedAt
+    })
+
+    write('user-1', message('user', 'Check status'))
+    write('turn-1', completedTurn('turn-1', 'user-1', 100))
+    write('reply-1', message('assistant', 'Old visible reply'), 'turn-1')
+    write('turn-2', completedTurn('turn-2', 'turn-2', 200))
+    write('reply-2', message('assistant', 'NO_REPLY'), 'turn-2')
+
+    const afterFirstQuiet = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(afterFirstQuiet.quietAnswer).toBe(true)
+    expect(afterFirstQuiet.summary.lastAssistantMessage).toBe('Old visible reply')
+    expect(afterFirstQuiet.summary.statusStartedAt).toBe(100)
+
+    write('turn-3', completedTurn('turn-3', 'turn-3', 300))
+    write('reply-3', message('assistant', 'NO_REPLY'), 'turn-3')
+
+    const afterSecondQuiet = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(afterSecondQuiet.quietAnswer).toBe(true)
+    expect(afterSecondQuiet.summary.lastAssistantMessage).toBe('Old visible reply')
+    expect(afterSecondQuiet.summary.statusStartedAt).toBe(100)
+  } finally {
+    db.close()
+  }
+})

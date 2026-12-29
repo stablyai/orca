@@ -2,6 +2,8 @@ import type { ActivityMarks } from '../activity-marks/activity-mark-patch'
 
 export type AgentAttentionTurn = {
   stateStartedAt: number
+  quiet?: true
+  lastAssistantMessage?: string | null
   state?: string
   sessionBoundary?: boolean
   restoredUnconfirmed?: boolean
@@ -37,6 +39,9 @@ export function isWindowlessAgentUnread(
   marks: Pick<ActivityMarks, 'acknowledgedAgentsByPaneKey' | 'manuallyUnreadTurnsByPaneKey'>,
   paneKey: string
 ): boolean {
+  if (entry.quiet === true && !entry.lastAssistantMessage) {
+    return false
+  }
   if (entry.restoredUnconfirmed === true) {
     return false
   }

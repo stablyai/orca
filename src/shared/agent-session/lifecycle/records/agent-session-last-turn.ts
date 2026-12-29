@@ -10,6 +10,7 @@ export type AgentSessionLastTurn = {
   at: number
   prompt?: string
   reply?: string
+  quiet?: true
 }
 
 export const AGENT_SESSION_TURN_PREVIEW_CHARS = 280
@@ -32,7 +33,8 @@ export function isAgentSessionLastTurn(value: unknown): value is AgentSessionLas
       (typeof value.interruptedTurnKey === 'string' &&
         /^[a-f0-9]{64}$/.test(value.interruptedTurnKey))) &&
     (!('prompt' in value) || isPreview(value.prompt)) &&
-    (!('reply' in value) || isPreview(value.reply))
+    (!('reply' in value) || isPreview(value.reply)) &&
+    (!('quiet' in value) || value.quiet === undefined || value.quiet === true)
   )
 }
 

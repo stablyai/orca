@@ -165,6 +165,8 @@ export type AgentStatusEntry = {
   /** The main agent's own state; absent from old hosts and from writers that carry no main agent fact
    *  (OSC, launch seeds), where readers fall back to `state`. */
   mainAgent?: AgentMainAgentStatus
+  /** A settled structured turn produced no new user-facing answer. Older hosts omit it. */
+  quiet?: true
   /** The host's child-work views for this session, when it publishes them; child rows then read
    *  these instead of `subagents`. Absent from older hosts. */
   children?: AgentChildWorkView[]
@@ -229,6 +231,8 @@ export type AgentStatusPayload = {
   /** The main agent's own state and last-turn verdict. See AgentMainAgentStatus. Producers publish it
    *  beside the combined `state`; a reader that predates it keeps reading `state`. */
   mainAgent?: AgentMainAgentStatus
+  /** A settled structured turn produced no new user-facing answer. Older hosts omit it. */
+  quiet?: true
   /** The execution host awaits a launched Claude task’s wake-up or its finishing turn. */
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
   /** Whether the agent's input box holds unsent text, as the agent itself reports it (Pi); absent when
@@ -270,6 +274,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
     ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
+    ...(row.quiet ? { quiet: true as const } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
       ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
       : {}),
@@ -412,6 +417,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     subagents: normalizeAgentSubagentsField(obj.subagents),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
     mainAgent: normalizeMainAgentStatusField(obj.mainAgent),
+    ...(obj.quiet === true && state === 'done' ? { quiet: true as const } : {}),
     ...(obj.agentType === 'claude' &&
     state !== 'done' &&
     (obj.claudeTaskWakeupPending === 'notification' ||

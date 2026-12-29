@@ -103,6 +103,7 @@ export class StructuredStatusIngest {
         ? { backgroundCommands: childWorkBackgroundCommands(childWork) }
         : {}),
       mainAgent,
+      ...(summary.quiet ? { quiet: true as const } : {}),
       // Older readers use interrupted instead of mainAgent.
       interrupted: mainAgentTurnInterrupted(mainAgent),
       prompt: summary.latestPrompt,

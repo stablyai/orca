@@ -39,7 +39,7 @@ export function resolveQuietSqlAssistant(input: {
   blockingUser: JournalStatusItem | undefined
   latestRequest: StructuredAgentSessionLatestRequest | null
   latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
-}): { assistant: string; quietAnswer: boolean } {
+}): { assistant: string; quietAnswer: boolean; fallbackAssistantRow?: JournalStatusItem } {
   const { selects, floor, commands, bodyOf, latestRequest, latestTurnOrdinal } = input
   let { assistant, assistantRow } = input
   const keepAssistant = Boolean(assistantRow)
@@ -99,6 +99,7 @@ export function resolveQuietSqlAssistant(input: {
   // After a bot's quiet answer, its preview is its newest answer that said something.
   assistant = ''
   let fallbackAssistant = ''
+  let fallbackAssistantRow: JournalStatusItem | undefined
   let nextTurn: JournalStatusItem | undefined
   let nextTurnLoaded = false
   let boundaries: Iterator<JournalStatusItem> | undefined
@@ -115,7 +116,10 @@ export function resolveQuietSqlAssistant(input: {
     if (!prose.trim() || isQuietAssistantRow(item, prose)) {
       continue
     }
-    fallbackAssistant ||= prose
+    if (!fallbackAssistant) {
+      fallbackAssistant = prose
+      fallbackAssistantRow = { item, position }
+    }
     const scope = assistantRow?.item.turnScope
     if (
       !assistantRow ||
@@ -188,5 +192,9 @@ export function resolveQuietSqlAssistant(input: {
       break
     }
   }
-  return { assistant: keepAssistant ? assistant || fallbackAssistant : '', quietAnswer }
+  return {
+    assistant: keepAssistant ? assistant || fallbackAssistant : '',
+    quietAnswer,
+    ...(keepAssistant && quietAnswer && fallbackAssistantRow ? { fallbackAssistantRow } : {})
+  }
 }

@@ -182,6 +182,7 @@ export function buildAgentStatusLiveEntry(
     ...(payload.subagentObservation ? { subagentObservation: payload.subagentObservation } : {}),
     ...liveEntryChildFields(existing, payload),
     ...(mainAgent ? { mainAgent } : {}),
+    ...(payload.quiet ? { quiet: true as const } : {}),
     ...(providerSession ? { providerSession } : {}),
     ...(orcaSessionId !== undefined ? { orcaSessionId } : {}),
     ...(launchAttested !== undefined ? { launchAttested } : {}),

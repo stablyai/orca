@@ -101,6 +101,7 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
+    ...(state.quiet ? { quiet: true as const } : {}),
     ...(projected.turnOutcome === 'interruption' &&
       request?.kind === 'turn' && {
         interruptedTurnKey: createHash('sha256')

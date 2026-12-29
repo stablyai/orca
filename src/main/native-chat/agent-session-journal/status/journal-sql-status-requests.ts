@@ -49,6 +49,8 @@ export type JournalRequestStatus = {
   lastAssistantItemId?: string
   /** A bot's session: who sent its newest request, skipping Orca's own messages. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
+  /** The visible reply row retained as the preview after a quiet answer. */
+  fallbackAssistantRow?: JournalStatusItem
 }
 
 type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
@@ -266,6 +268,9 @@ export function readJournalSqlRequestStatus(
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(resolved.fallbackAssistantRow
+      ? { fallbackAssistantRow: resolved.fallbackAssistantRow }
+      : {}),
     ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
     ...(assistantRow && !resolved.quietAnswer
       ? { lastAssistantItemId: assistantRow.item.itemId }

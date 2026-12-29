@@ -31,13 +31,20 @@ type WindowlessContext = {
 }
 type TurnSource = Pick<
   RuntimeWorktreeAgentSource,
-  'state' | 'stateStartedAt' | 'attentionTurnAt' | 'restoredUnconfirmed'
+  | 'state'
+  | 'stateStartedAt'
+  | 'attentionTurnAt'
+  | 'restoredUnconfirmed'
+  | 'quiet'
+  | 'lastAssistantMessage'
 >
 
 function windowlessAttentionTurn(s: TurnSource) {
   return {
     state: s.state,
     stateStartedAt: s.stateStartedAt,
+    ...(s.quiet ? { quiet: true as const } : {}),
+    ...(s.lastAssistantMessage ? { lastAssistantMessage: s.lastAssistantMessage } : {}),
     ...(s.restoredUnconfirmed ? { restoredUnconfirmed: true as const } : {}),
     ...(s.attentionTurnAt !== undefined
       ? {

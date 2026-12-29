@@ -29,6 +29,7 @@ import {
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { turnEndedAt } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 
 import type { JournalStatusState } from './journal-status-state'
 import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
@@ -111,13 +112,17 @@ export function readJournalSqlStatusState(
       ? selects({ kind: 'turns', floor })[Symbol.iterator]().next().value?.item
       : undefined
   const timestampItems = status === 'attention' ? pending : latestTurn ? [latestTurn] : []
-  const statusStartedAt = structuredAgentSessionStatusStartedAt(
+  const computedStatusStartedAt = structuredAgentSessionStatusStartedAt(
     status,
     timestampItems,
     submissions,
     currentFence,
     request
   )
+  const statusStartedAt =
+    status === 'idle' && requests.quietAnswer === true
+      ? (quietFallbackStartedAt(state, requests.fallbackAssistantRow) ?? computedStatusStartedAt)
+      : computedStatusStartedAt
   const personSentAt = readJournalDomainPersonSentAt(
     state.scope,
     state.queueRevision,
@@ -167,4 +172,20 @@ export function readJournalSqlStatusState(
       ...awaited
     }
   }
+}
+
+function quietFallbackStartedAt(
+  state: JournalSqlStatusContext,
+  fallbackAssistantRow: ReturnType<typeof readJournalSqlRequestStatus>['fallbackAssistantRow']
+): number | undefined {
+  if (!fallbackAssistantRow) {
+    return undefined
+  }
+  const scope = fallbackAssistantRow.item.turnScope
+  if (scope?.kind !== 'turn') {
+    return fallbackAssistantRow.item.observedAt
+  }
+  const turnItem = state.displayed(scope.turnItemId)
+  const turn = readAgentJournalTurn(turnItem?.body)
+  return turnItem && turn ? turnEndedAt(turnItem, turn) : fallbackAssistantRow.item.observedAt
 }

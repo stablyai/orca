@@ -25,6 +25,7 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   orcaSessionId?: string
   prompt: string
   lastAssistantMessage: string | null
+  quiet?: true
   /** A bot chat's newest request from a person or automation, from its published summary. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
   toolName: string | null
