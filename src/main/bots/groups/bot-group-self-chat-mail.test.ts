@@ -43,10 +43,14 @@ function open() {
     ]
   }
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
+    parts: {
+      bots: { records: bots },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      }
+    },
     listAutomationRuns: () => [],
-    bots,
     notifyBotGroupsChanged: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads only the runtime ports above.

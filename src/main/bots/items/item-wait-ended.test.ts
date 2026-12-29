@@ -98,14 +98,14 @@ describe('a linked automation ending', () => {
       listAutomationRuns: (id?: string) => store.listAutomationRuns(id),
       deleteAutomation: remove,
       removeEndedWait: remove,
-      bots: { update: async () => undefined },
-      openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] }),
-      inAutomationLane: (_id, operation) => operation(),
-      botItems: {
-        waitEnded: async (ended) => {
-          items.waitEnded(ended)
+      parts: {
+        bots: { records: { update: async () => undefined } },
+        host: {
+          openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] })
         }
-      }
+      },
+      inAutomationLane: (_id, operation) => operation(),
+      botItems: { waitEnded: async (ended) => void items.waitEnded(ended) }
     }
   }
 

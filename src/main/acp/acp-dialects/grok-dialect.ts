@@ -84,6 +84,7 @@ function failureDetail(stopReason: string, result: string | null | undefined): s
 const queueSchema = lazyZodSchema(() =>
   z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
 )
+const windowTokens = lazyZodSchema(() => z.number().int().positive().optional().catch(undefined))
 const modelsSchema = lazyZodSchema(() =>
   z.object({
     currentModelId: z.string().optional(),
@@ -91,7 +92,9 @@ const modelsSchema = lazyZodSchema(() =>
       .array(
         z.object({
           modelId: z.string(),
-          _meta: z.object({ totalContextTokens: z.number().int().positive() }).optional()
+          _meta: z
+            .object({ contextWindow: windowTokens, totalContextTokens: windowTokens })
+            .nullish()
         })
       )
       .optional()
@@ -104,10 +107,11 @@ function contextWindow(models: unknown): number | undefined {
     return undefined
   }
   const { currentModelId, availableModels = [] } = parsed.data
-  return (
-    availableModels.find((model) => model.modelId === currentModelId)?._meta?.totalContextTokens ??
-    availableModels.find((model) => model._meta)?._meta?.totalContextTokens
-  )
+  const current = availableModels.find((model) => model.modelId === currentModelId)?._meta
+  if (current !== undefined) {
+    return current?.contextWindow ?? current?.totalContextTokens
+  }
+  return availableModels.find((model) => model._meta?.totalContextTokens)?._meta?.totalContextTokens
 }
 
 // Grok reports hook denial as cancellation with a verdict in _meta.

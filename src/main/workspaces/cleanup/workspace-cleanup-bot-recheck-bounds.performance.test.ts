@@ -200,9 +200,14 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies runtime methods invoked by collectWorkspaceCleanupWorkspaces.
     const runtime = {
-      parts: { commands: { hostPRCache }, overview: { getWorktreePs } },
-      getExistingOrchestrationDb,
-      readStoreInstallationId: async () => 'i1',
+      parts: {
+        host: {
+          readStoreInstallationId: async () => 'i1'
+        },
+        orchestration: { getExistingOrchestrationDb },
+        commands: { hostPRCache },
+        overview: { getWorktreePs }
+      },
       listConnectedClientSessions: () => [],
       getConnectedPairedServers: () => []
     } as unknown as OrcaRuntimeService
