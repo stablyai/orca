@@ -22,11 +22,14 @@ import {
  *  well, then its time. A command opens to what it ran and reported. */
 export function NativeChatBackgroundTaskRun({
   block,
-  showsCommand = true
+  showsCommand = true,
+  countsTime = true
 }: {
   block: NativeChatBackgroundTaskBlock
   /** False where the command is already shown above the row: output then reads open, without a disclosure. */
   showsCommand?: boolean
+  /** False where the block is read once: a running time would count on past the task's end. */
+  countsTime?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The sayer reads translate(); key the row on `t` so its words follow the UI language.
@@ -106,8 +109,8 @@ export function NativeChatBackgroundTaskRun({
             {stateWords}
           </span>
         )}
-        {/* A narrow pane drops the time; the details dialog reads its task once, so it can't count. */}
-        {working && showsCommand && block.startedAt !== undefined ? (
+        {/* A narrow pane drops the time; the state is the news. */}
+        {working && countsTime && block.startedAt !== undefined ? (
           <span className="hidden shrink-0 tabular-nums @xs/event-row:inline">
             <SubagentElapsed startedAt={block.startedAt} settledAt={null} counting />
           </span>
