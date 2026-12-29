@@ -194,7 +194,12 @@ function HarnessSwitcherBody({
   }, [target, displayedAgent])
   const displayedEntry = chatEntries.find((entry) => entry.agent === displayedAgent)
   let footerReason = lockReason
-  if (!footerReason && piEffortLimited && displayedAgent === activeAgent) {
+  if (
+    !footerReason &&
+    piEffortLimited &&
+    displayedAgent === activeAgent &&
+    !pendingIds.has(model.id)
+  ) {
     const effort = options.find((row) => row.id === 'effort')
     footerReason =
       nativeChatSessionOptionDisabledReason(effort?.disabledReason, say) ??

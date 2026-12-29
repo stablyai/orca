@@ -22,16 +22,9 @@ export function withPiSessionEfforts(
   }
   // With no writable levels the shared picker still shows the current value read-only.
   const available = effort?.settable && effort.kind.type === 'select' ? effort.kind.choices : []
-  const shared = listed.efforts.filter(({ value }) =>
+  const efforts = listed.efforts.filter(({ value }) =>
     available.some((choice) => choice.value === value)
   )
-  // Don't clamp a reported level to a different stop when the lists disagree.
-  const current =
-    effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
-      ? effort.kind.currentValue
-      : undefined
-  const efforts =
-    current && (shared.length === 1 || !shared.some(({ value }) => value === current)) ? [] : shared
   if (efforts.length === listed.efforts.length) {
     return entry
   }

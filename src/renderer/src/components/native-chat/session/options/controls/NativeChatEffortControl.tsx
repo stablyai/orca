@@ -10,7 +10,8 @@ import {
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
-  nativeChatSessionOptionLabel
+  nativeChatSessionOptionLabel,
+  selectedNativeChatChoice
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -106,10 +107,11 @@ export function NativeChatEffortControl({
   const level = ultracodeOn
     ? effortLevelUnderUltracode(stops, remembered)
     : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
-  // A current value outside the stops (set by Arguments) is announced by name, not as a level.
-  const unsetChoice = ultracodeOn
-    ? undefined
-    : choices.find((choice) => choice.value === current && !stops.includes(choice))
+  // Label an unlisted current value without making it a writable slider stop.
+  const unsetChoice =
+    current && !ultracodeOn && !stops.some((stop) => stop.value === current)
+      ? selectedNativeChatChoice(descriptor)
+      : undefined
   // A settled session that never reported its effort runs the agent's own default; say so rather
   // than a dash. Not while its levels are still loading, nor once the option is gone.
   const agentDefault =
@@ -147,7 +149,13 @@ export function NativeChatEffortControl({
                 ? say('notSet')
                 : undefined
         }
-        unsetText={agentDefault ? effortDefault() : undefined}
+        unsetText={
+          unsetChoice && !choices.some((choice) => choice.value === current)
+            ? nativeChatSessionChoiceShortLabel(unsetChoice, say, descriptor.id)
+            : agentDefault
+              ? effortDefault()
+              : undefined
+        }
         disabled={off}
         dimmed={ultracodeOn}
         busy={busy}
