@@ -9,7 +9,7 @@ import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants
 import {
   WHISPER_FILE_MODEL_ID,
   WHISPER_MODEL_FILE_MISSING_START_ERROR
-} from '../../../shared/speech/models/whisper-model-file'
+} from '#shared/speech/models/whisper-model-file'
 import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   getCatalogModel,

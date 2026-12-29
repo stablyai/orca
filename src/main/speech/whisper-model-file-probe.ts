@@ -5,7 +5,7 @@ import {
   WHISPER_MODEL_FILE_HEADER_BYTES,
   type WhisperModelFileFailure,
   type WhisperModelFileProbe
-} from '../../shared/speech/models/whisper-model-file'
+} from '#shared/speech/models/whisper-model-file'
 import type { SttRecognizerModelInfo } from './stt-recognizer'
 import type { SpawnSttWorkerProcess } from './stt-worker-process'
 import { initializeSttWorker, waitForSttWorkerReady } from './stt-worker-startup'

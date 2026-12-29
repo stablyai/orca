@@ -22,7 +22,7 @@ import {
 import {
   WHISPER_FILE_MODEL_ID,
   withWhisperModelFileLanguages
-} from '../../../../../shared/speech/models/whisper-model-file'
+} from '#shared/speech/models/whisper-model-file'
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 import { cancelSpeechModelDownload } from './speech-model-download'

@@ -1,6 +1,6 @@
 import { getDefaultVoiceSettings } from '../../shared/orca-profiles/constants'
 import type { VoiceSettings } from '../../shared/speech/speech-types'
-import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
+import { WHISPER_FILE_MODEL_ID } from '#shared/speech/models/whisper-model-file'
 import { getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import type { SttService } from './stt-service'

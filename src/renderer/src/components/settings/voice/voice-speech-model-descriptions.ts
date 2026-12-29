@@ -1,5 +1,5 @@
 import type { SpeechModelManifest } from '../../../../../shared/speech/speech-types'
-import { WHISPER_FILE_MODEL_ID } from '../../../../../shared/speech/models/whisper-model-file'
+import { WHISPER_FILE_MODEL_ID } from '#shared/speech/models/whisper-model-file'
 import type { Translate } from '@/i18n/use-translate'
 
 /** One line on what a model is good at; claims follow the catalog's languages and Orca's speech bench. */

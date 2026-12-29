@@ -25,7 +25,9 @@ export function suggestSpeechModel(
   // Setup downloads what it suggests, so a model read from the user's own file never qualifies.
   const offered = catalog.filter(
     (model) =>
-      model.provider === 'local' && isOfferedSpeechModel(model) && Boolean(model.downloadFiles?.length)
+      model.provider === 'local' &&
+      isOfferedSpeechModel(model) &&
+      Boolean(model.downloadFiles?.length)
   )
   const selected = offered.find((model) => model.id === selectedModelId)
   if (selected) {

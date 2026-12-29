@@ -8,7 +8,7 @@ import {
   SENSE_VOICE_DICTATION_LANGUAGES,
   WHISPER_LANGUAGES
 } from '../../shared/speech/models/dictation-language'
-import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
+import { WHISPER_FILE_MODEL_ID } from '#shared/speech/models/whisper-model-file'
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
 import { getSpeechModelErrorRates } from './speech-model-error-rates'

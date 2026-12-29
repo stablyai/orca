@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { hostDictationErrorMessage } from '../../../../shared/speech/dictation/host-dictation-error-messages'
 import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../../../shared/speech/models/speech-model-retirement'
-import { WHISPER_MODEL_FILE_MISSING_START_ERROR } from '../../../../shared/speech/models/whisper-model-file'
+import { WHISPER_MODEL_FILE_MISSING_START_ERROR } from '#shared/speech/models/whisper-model-file'
 
 export function openVoiceSettings(): void {
   useAppStore.getState().openSettingsTarget({ pane: 'voice', repoId: null })

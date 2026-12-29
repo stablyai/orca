@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { handleSettingsSet } from './settings-set-handler'
 

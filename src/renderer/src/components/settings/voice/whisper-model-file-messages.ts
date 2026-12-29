@@ -1,4 +1,4 @@
-import type { WhisperModelFileFailure } from '../../../../../shared/speech/models/whisper-model-file'
+import type { WhisperModelFileFailure } from '#shared/speech/models/whisper-model-file'
 import type { Translate } from '@/i18n/use-translate'
 
 /** Why a picked Whisper file was not kept, for the toast title. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getDefaultVoiceSettings } from '../../shared/orca-profiles/constants'
-import type { VoiceSettings } from '../../shared/speech/speech-types'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import { deleteLocalSpeechModel } from './speech-model-deletion'
 import { chooseWhisperModelFile } from './whisper-model-file-choice'
 

@@ -25,7 +25,7 @@ import * as files from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { removeSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
-import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
+import { WHISPER_FILE_MODEL_ID } from '#shared/speech/models/whisper-model-file'
 import { whisperModelFileState } from './whisper-model-file-state'
 
 type DownloadHandle = {

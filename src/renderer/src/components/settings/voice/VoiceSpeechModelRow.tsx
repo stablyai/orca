@@ -3,7 +3,7 @@ import {
   WHISPER_FILE_MODEL_ID,
   WHISPER_MODEL_FILE_MISSING_ERROR,
   whisperModelFileName
-} from '../../../../../shared/speech/models/whisper-model-file'
+} from '#shared/speech/models/whisper-model-file'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'

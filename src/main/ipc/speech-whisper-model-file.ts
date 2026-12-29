@@ -5,7 +5,7 @@ import { chooseWhisperModelFile } from '../speech/whisper-model-file-choice'
 import {
   WHISPER_MODEL_FILE_EXTENSIONS,
   type WhisperModelFileChoice
-} from '../../shared/speech/models/whisper-model-file'
+} from '#shared/speech/models/whisper-model-file'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 /** Main opens the picker, so only a file the user picked is ever loaded and saved. */

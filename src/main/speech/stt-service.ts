@@ -16,7 +16,7 @@ import type { SpawnSttWorkerProcess, SttWorkerRequest } from './stt-worker-proce
 import { prewarmSttModel } from './stt-session-prewarm'
 import { findSpeechEngineModulesDir, LOCAL_SPEECH_UNAVAILABLE_ERROR } from './stt-worker-paths'
 import { probeWhisperModelFile } from './whisper-model-file-probe'
-import type { WhisperModelFileProbe } from '../../shared/speech/models/whisper-model-file'
+import type { WhisperModelFileProbe } from '#shared/speech/models/whisper-model-file'
 import { startSttDictation } from './stt-session-start'
 import { createSttSessionState, sttEngineUsers, type SttSessionState } from './stt-session-state'
 import {

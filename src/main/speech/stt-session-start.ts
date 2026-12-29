@@ -3,7 +3,7 @@ import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../shared/speech/models/spee
 import {
   WHISPER_MODEL_FILE_MISSING_ERROR,
   WHISPER_MODEL_FILE_MISSING_START_ERROR
-} from '../../shared/speech/models/whisper-model-file'
+} from '#shared/speech/models/whisper-model-file'
 import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'

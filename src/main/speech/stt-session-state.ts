@@ -1,10 +1,10 @@
 import { voiceModelUnloadDelayMs } from '../../shared/speech/models/voice-model-unload'
-import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
+import { engineDictationLanguage } from '#shared/speech/models/dictation-language'
 import {
   WHISPER_FILE_MODEL_ID,
   withWhisperModelFileLanguages
-} from '../../shared/speech/models/whisper-model-file'
-import type { SpeechModelManifest } from '../../shared/speech/speech-types'
+} from '#shared/speech/models/whisper-model-file'
+import type { SpeechModelManifest } from '#shared/speech/speech-types'
 import type { ModelManager } from './model-manager'
 import type { OpenAiTranscriptionSession } from './openai-transcription-client'
 import type { SttEventSink } from './stt-service'
