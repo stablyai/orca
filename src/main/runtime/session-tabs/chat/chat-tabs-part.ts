@@ -223,7 +223,7 @@ export class ChatTabsPart implements ChatTabs {
     const { window, catalog } = this.deps
     const tabId = structuredAgentSessionHostTabId(sessionId)
     const notifier = window.windowNotifierFor(worktreeId)
-    notifier?.focusEditorTab?.(tabId, worktreeId, options)
+    notifier?.focusEditorTab(tabId, worktreeId, options)
     if (notifier && 'userInitiated' in options) {
       window.windowOwnership.focusSecondaryTabOwner(
         catalog.resolveWorkspaceIdentity(worktreeId),

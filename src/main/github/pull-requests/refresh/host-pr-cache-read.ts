@@ -267,21 +267,17 @@ export type HostPRBackfillRuntime = {
       }>
     }
   }
-  getRepoPRForBranch(
-    repoSelector: string,
-    branch: string,
-    linkedPRNumber?: number | null,
-    fallbackPRNumber?: number | null,
-    acceptMergedFallbackPR?: boolean,
-    currentHeadOid?: string | null,
-    reason?: 'visible',
-    userRefresh?: boolean,
-    clientKind?: undefined,
-    signal?: AbortSignal,
-    acceptRevalidationOnly?: boolean,
-    selected?: boolean,
+  getRepoPRForBranch(request: {
+    repoSelector: string
+    branch: string
+    linkedPRNumber: number
+    fallbackPRNumber: null
+    acceptMergedFallbackPR: false
+    currentHeadOid: string | null
+    reason: 'visible'
+    signal?: AbortSignal
     linkedPRUrl?: string
-  ): Promise<PRSnapshotReply>
+  }): Promise<PRSnapshotReply>
 }
 
 // Budgeted background reads share the coordinator's admission, pacing and rate-limit gates.
@@ -294,33 +290,15 @@ export function readHostPRForBackfill(
   signal?: AbortSignal,
   linkedPRUrl?: string
 ): Promise<PRSnapshotReply> {
-  if (linkedPRUrl) {
-    return runtime.getRepoPRForBranch(
-      repo.id,
-      branch,
-      linkedPR,
-      null,
-      false,
-      head,
-      'visible',
-      undefined,
-      undefined,
-      signal,
-      false,
-      false,
-      linkedPRUrl
-    )
-  }
-  return runtime.getRepoPRForBranch(
-    repo.id,
+  return runtime.getRepoPRForBranch({
+    repoSelector: repo.id,
     branch,
-    linkedPR,
-    null,
-    false,
-    head,
-    'visible',
-    undefined,
-    undefined,
-    signal
-  )
+    linkedPRNumber: linkedPR,
+    fallbackPRNumber: null,
+    acceptMergedFallbackPR: false,
+    currentHeadOid: head,
+    reason: 'visible',
+    signal,
+    linkedPRUrl
+  })
 }
