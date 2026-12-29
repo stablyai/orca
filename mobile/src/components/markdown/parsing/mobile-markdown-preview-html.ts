@@ -6,6 +6,7 @@ import {
   stripMobileMarkdownMarkupTags
 } from './mobile-markdown-preview-tag-stripper'
 import { headingLine, withHeadingBreaks } from './mobile-markdown-image-token'
+import { decodeMarkdownEntity } from '../../../../../src/shared/text/html-entities'
 import { escapeRegex } from '../../../../../src/shared/text/regex-escaping'
 
 export const RAW_LT = '\uE000ORCA_MD_ENTITY_RAW_LT\uE000'
@@ -35,8 +36,18 @@ function restoreEscapedHtmlEntities(value: string, keepLt: boolean): string {
   )
 }
 
+// Leave ASCII markup and &nbsp; to the existing escaping and whitespace rules.
+function decodeNamedCharacters(value: string): string {
+  return value.replace(/&[a-z][a-z0-9]*;/gi, (entity) => {
+    const decoded = decodeMarkdownEntity(entity)
+    return decoded.charCodeAt(0) > 0xa0 ? decoded : entity
+  })
+}
+
 function decodeHtmlEntities(value: string, preserveEscapedEntities = false): string {
-  const next = preserveEscapedEntities ? protectEscapedHtmlEntities(value) : value
+  const next = preserveEscapedEntities
+    ? protectEscapedHtmlEntities(value)
+    : decodeNamedCharacters(value)
 
   return next
     .replace(/&nbsp;/gi, ' ')
@@ -320,10 +331,12 @@ function restoreMarkdownCode(
 export function normalizeMobileMarkdownPreviewHtml(content: string, mark?: (s: string) => string) {
   const html = content.replace(/\r\n?/g, '\n')
   const { protectedText, codeSpans, placeholderPrefix } = protectMarkdownCode(html)
+  // Decode once before nested tags are stripped, so &amp;eacute; stays literal.
+  const decoded = decodeNamedCharacters(protectedText)
 
   // Normalize README HTML headers/badges for readable Preview; Source keeps exact bytes.
   let next = replaceMobileMarkdownPairedMarkupTags(
-    mark ? mark(protectedText) : protectedText,
+    mark ? mark(decoded) : decoded,
     ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
     (name, inner) => {
       const text = stripTags(normalizeInlineHtml(headingLine(inner), !!mark))
