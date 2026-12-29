@@ -1,6 +1,7 @@
 // `orca bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../bot-types'
+import { isLocalChatTrigger } from '../../automation-event-triggers'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
@@ -193,7 +194,7 @@ export function botConnectorServices(
     Bot,
     'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'google' | 'googleAccounts'
   > &
-    Partial<Pick<Bot, 'discordServers'>>,
+    Partial<Pick<Bot, 'discordServers' | 'teamsCompanies'>>,
   local: LocalSignIns,
   cloud?: readonly CloudSource[]
 ): BotConnectorService[] {
@@ -294,6 +295,10 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
 
 const AUTOMATION_WORKSPACE_SOURCES: ReadonlySet<string> = new Set(['slack', 'github', 'linear'])
 
+function isAutomationWorkspace(workspace: BotConnectorWorkspace): boolean {
+  return AUTOMATION_WORKSPACE_SOURCES.has(workspace.source) || isLocalChatTrigger(workspace)
+}
+
 function formatWorkspaceLines(workspaces: readonly BotConnectorWorkspace[]): string[] {
   return workspaces.flatMap((workspace) => [
     `${workspace.ref}  ${workspace.source}: ${workspace.label}`,
@@ -302,11 +307,9 @@ function formatWorkspaceLines(workspaces: readonly BotConnectorWorkspace[]): str
 }
 
 export function formatBotConnectors(view: BotConnectorsView): string {
-  const automationPlaces = formatWorkspaceLines(
-    view.workspaces.filter((workspace) => AUTOMATION_WORKSPACE_SOURCES.has(workspace.source))
-  )
+  const automationPlaces = formatWorkspaceLines(view.workspaces.filter(isAutomationWorkspace))
   const otherPlaces = formatWorkspaceLines(
-    view.workspaces.filter((workspace) => !AUTOMATION_WORKSPACE_SOURCES.has(workspace.source))
+    view.workspaces.filter((workspace) => !isAutomationWorkspace(workspace))
   )
   const placeLines =
     automationPlaces.length > 0

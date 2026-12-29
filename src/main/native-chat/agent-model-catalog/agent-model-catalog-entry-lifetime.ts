@@ -14,6 +14,7 @@ import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
 } from './agent-model-catalog-failures'
+import type { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
@@ -24,7 +25,6 @@ import {
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
-import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -113,7 +113,7 @@ type AgentModelCatalogSuccessState = {
   efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   now: () => number
   persistenceTtlMs: number
-  inputStampFor: (fingerprint: string) => string | null | undefined
+  inputs: AgentModelCatalogInputs
   persistence: AgentModelCatalogPersistence | null
   evict: () => void
 }
@@ -179,7 +179,7 @@ function keepStandingFallback(
   if (independentAgentModelCatalog(agent)) {
     return !settled || standing.discovered?.complete === true
   }
-  if (standing.inputStamp && standing.inputStamp !== state.inputStampFor(fingerprint)) {
+  if (standing.inputStamp && standing.inputStamp !== state.inputs.stampFor(fingerprint)) {
     return !settled
   }
   if (settled) {
@@ -266,7 +266,7 @@ function writeAgentModelCatalogSuccess(
     return null
   }
   const factsChanged = agentModelCatalogFactsChanged(previous, observed)
-  const stamp = state.inputStampFor(fingerprint) ?? undefined
+  const stamp = state.inputs.stampFor(fingerprint) ?? undefined
   const now = state.now()
   const entry =
     source === 'live'
@@ -302,6 +302,7 @@ function writeAgentModelCatalogSuccess(
 export function recordAgentModelCatalogConfiguredDefault(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
+    inputs: AgentModelCatalogInputs
     persistence: AgentModelCatalogPersistence | null
     notify: (fingerprint: string) => void
     now: () => number
@@ -315,8 +316,15 @@ export function recordAgentModelCatalogConfiguredDefault(
   if (!previous || !entry) {
     return
   }
+  const inputStamp =
+    state.inputs.lastStampFor(fingerprint) ?? previous.configured?.inputStamp ?? previous.inputStamp
+  const { configured } = entry
+  if (configured && !configured.fromDiscovery && inputStamp !== configured.inputStamp) {
+    entry.configured = { ...configured, inputStamp }
+  }
   state.entries.set(fingerprint, entry)
-  if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
+  // Only the configured choice persists here. Live effort declarations are display-only.
+  if (previous.configured !== entry.configured) {
     state.persistence?.save(() => [...state.entries.values()], [entry])
   }
   state.notify(fingerprint)

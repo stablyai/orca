@@ -1,5 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useMoveBackDestinationLabel } from '@/app-shell/chrome/window-move-back-action'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
@@ -56,10 +58,11 @@ export function useWslBridgeOfflineStep(
     removalPending,
     moving: dialogRuns || record?.state.kind === 'moving'
   })
+  const moveBackLabel = useMoveBackDestinationLabel()
   const step = next === 'drivePath' && !drive?.drivePath ? 'noDrivePath' : next
   return {
     step,
-    why: wslBridgeOfflineWhy(step, project, t),
+    why: wslBridgeOfflineWhy(step, project, moveBackLabel, t),
     moveStatus: step === 'move' ? wslMoveOfflineStatus(record, t) : null
   }
 }
@@ -67,9 +70,23 @@ export function useWslBridgeOfflineStep(
 function wslBridgeOfflineWhy(
   step: WslBridgeOfflineNextStep,
   { distro, why }: Pick<WslBridgeOfflineProject, 'distro' | 'why'>,
+  moveBackLabel: string,
   t: ReturnType<typeof useTranslate>
 ): string {
+  if ((step === 'move' || step === 'cannotMove') && isSecondaryAppWindow()) {
+    return t(
+      'wslMove.offline.mainWindowWhy',
+      'Orca no longer opens WSL projects from Windows, and moves to the {{distro}} host start in the main window. Choose “{{action}}” first. Your files stay where they are.',
+      { distro, action: moveBackLabel }
+    )
+  }
   switch (step) {
+    case 'notInstalled':
+      return t(
+        'wslMove.offline.notInstalledWhy',
+        'WSL no longer lists {{distro}} as installed, so Orca can’t open projects in it. If you install it again under the same name, choose Check again. Otherwise, you can remove this from Orca.',
+        { distro }
+      )
     case 'checking':
       return t(
         'wslMove.offline.noLongerOpens',

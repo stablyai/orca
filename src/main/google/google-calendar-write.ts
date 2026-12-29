@@ -137,7 +137,9 @@ export async function updateCalendarEvent(
     throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
   }
   const { calendar, event } = await targetEvent(api, args)
-  const timeZone = validTimeZone(args.tz) ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
+  const overrideZone = validTimeZone(args.tz)
+  const timeZone = overrideZone ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
+  const endTimeZone = overrideZone ?? event.end.timeZone ?? timeZone
   const patch: Record<string, unknown> = {}
   if (args.title !== undefined) {
     patch.summary = args.title.trim()
@@ -171,7 +173,7 @@ export async function updateCalendarEvent(
               minutes: null
             }
           : { end: null, minutes: length.minutes }
-    const times = startAndEnd(start, kept.end, kept.minutes, timeZone)
+    const times = startAndEnd(start, kept.end, kept.minutes, timeZone, endTimeZone)
     // PATCH merges start and end into the stored ones, so a switch clears the old kind's fields.
     const cleared = switched
       ? wasAllDay
@@ -183,7 +185,8 @@ export async function updateCalendarEvent(
   }
   if (args.with.length > 0 || args.without.length > 0) {
     const add = attendeeEmails(args.with)
-    const drop = new Set(attendeeEmails(args.without))
+    // A guest in both stays, with the stored answer.
+    const drop = new Set(attendeeEmails(args.without).filter((email) => !add.includes(email)))
     const kept = event.attendees.filter((attendee) => !drop.has(attendee.email.toLowerCase()))
     const known = new Set(kept.map((attendee) => attendee.email.toLowerCase()))
     patch.attendees = [

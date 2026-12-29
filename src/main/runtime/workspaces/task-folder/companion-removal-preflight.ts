@@ -14,8 +14,12 @@ import {
   assertRemovableSubmodules
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
+
+/** Another repository of the workspace holds work this delete may not discard. */
+export class CompanionChangesRefusal extends Error {}
 
 async function pathExists(file: string): Promise<boolean> {
   try {
@@ -72,8 +76,12 @@ export async function assertCompanionSubmodulesSafe(
 export async function assertCompanionMembersCleanForRemoval(args: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
+  taskFolderRoot?: string
+  worktreeId?: string
   force?: boolean
   discardSubmoduleWork?: boolean
+  /** A phone always forces, but its delete sheet never lists these repositories' changes. */
+  checkForcedChanges?: boolean
 }): Promise<void> {
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
   assertTaskFolderMembersOnlineForRemoval(args.members)
@@ -98,11 +106,14 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       }
       throw error
     }
-    if (args.force) {
+    if (args.force && !args.checkForcedChanges) {
       continue
     }
     if (!(await pathExists(member.checkoutPath))) {
-      unreadableMembers.push(member.displayName)
+      // A forced delete of a missing checkout loses nothing.
+      if (!args.force && !(await isTaskFolderMemberDeleted(member, args))) {
+        unreadableMembers.push(member.displayName)
+      }
       continue
     }
     try {
@@ -116,12 +127,12 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     }
   }
   if (dirtyMembers.length > 0) {
-    throw new Error(
+    throw new CompanionChangesRefusal(
       `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
     )
   }
   if (unreadableMembers.length > 0) {
-    throw new Error(
+    throw new CompanionChangesRefusal(
       `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or force-remove the workspace.`
     )
   }

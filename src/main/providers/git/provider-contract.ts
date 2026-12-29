@@ -112,7 +112,8 @@ export type IGitProvider = {
     worktreePath: string,
     branch: string,
     creation?: BranchSwitchCreation,
-    detached?: boolean
+    detached?: boolean,
+    leaveSubmodules?: boolean
   ): Promise<{ skippedPaths: string[] }>
   listLocalBranches(worktreePath: string): Promise<RuntimeGitLocalBranches>
   getBranchCompare(

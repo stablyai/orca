@@ -135,9 +135,9 @@ async function probeGuestEnvironment(
       distro &&
       result.code !== 127 &&
       !result.stderr.trim() &&
-      wslDistroStopSeenAt(distro) >= (diedSilentlyAt.get(distro) ?? -Infinity)
+      wslDistroStopSeenAt(distro) >= (diedSilentlyAt.get(cacheKey(distro)) ?? -Infinity)
     ) {
-      diedSilentlyAt.set(distro, performance.now())
+      diedSilentlyAt.set(cacheKey(distro), performance.now())
       recordWslDistroMayHaveStopped(distro)
     }
     // Only explicit no-usable-env exit 127 gets the longer rejected cooldown; other failures are transient.
@@ -152,7 +152,7 @@ async function probeGuestEnvironment(
 }
 
 function cacheKey(distro: string | undefined): string {
-  return distro ?? ''
+  return distro?.trim().toLowerCase() ?? ''
 }
 
 /** Resolved by the caller, so a probe starts wsl.exe in the same tick as the caller's running check. */

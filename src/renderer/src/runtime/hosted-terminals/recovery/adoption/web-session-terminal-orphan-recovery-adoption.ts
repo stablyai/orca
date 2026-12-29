@@ -1,3 +1,4 @@
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionClaim,
@@ -28,7 +29,6 @@ import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 // Request/protocol failures are stable; host state and transport failures can recover.
 const STABLE_ADOPTION_FAILURE_CODES = new Set([
-  'method_not_found',
   'capability_unsupported',
   'invalid_runtime_response'
 ])
@@ -56,7 +56,10 @@ export function isStableAdoptionFailure(error: unknown): boolean {
   if (isRecoverableRemoteRuntimeConnectionError(clientError)) {
     return false
   }
-  return [...STABLE_ADOPTION_FAILURE_CODES].some((code) => hasRuntimeRpcErrorCode(error, code))
+  return (
+    isRefusedByHost(error) ||
+    [...STABLE_ADOPTION_FAILURE_CODES].some((code) => hasRuntimeRpcErrorCode(error, code))
+  )
 }
 
 export function isRpcResponse(value: unknown): value is RuntimeRpcResponse<unknown> {
