@@ -29,6 +29,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import type { StartPageQuickTab } from '@/lib/workspace/creation/start-page-composer-props'
 import type { Worktree } from '#shared/worktree/types'
 
 const NO_WORKSPACES: readonly Worktree[] = []
@@ -127,7 +128,7 @@ async function openThread(
     intent?.stop()
   }
   // Out of sight, the page cannot show that what it sent did not get through.
-  if (sends && !isInFront() && !isCancelled()) {
+  if (sends && !options.quickTab && !isInFront() && !isCancelled()) {
     onClose((await sent.arrived) ? 'created' : 'unsent')
   }
 }
@@ -293,6 +294,19 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,
+    openQuickTab: (tab: StartPageQuickTab) => {
+      if (starting) {
+        return
+      }
+      // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
+      void whileStarting(setStarting, () =>
+        openThread(null, isCancelled, isInFront, onClose, {
+          agent: null,
+          quickTab: tab,
+          launch: { launchSource: 'new_workspace_composer' }
+        })
+      )
+    },
     starting,
     startDisabled: starting || (!projectless && cardProps.selectedRepoRequiresConnection)
   }
