@@ -13,7 +13,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
 import { snoozeBaseline } from '../snooze/thread-snooze'
 import { createNotificationWakes } from '../snooze/notification-wakes'
-import type { SnoozeFields } from '../snooze/snooze-history'
+import { hasNewMessage, type SnoozeFields } from '../snooze/snooze-history'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { useThreadsEngine } from '../use-threads-engine'
 import { prepareArchiveClose } from './close-archived-pane'
@@ -130,8 +130,11 @@ function threadCommands(profile: Owner['profile']) {
       .catch(() => undefined)
     if (!saved) {
       failed()
+      return false
     }
-    return !!saved && !notifications.waking(paneKey, saved)
+    const history = current()?.history
+    const live = history?.records.get(paneKey) ?? history?.savedRecord(saved.key)
+    return !notifications.waking(paneKey, saved) && (!live || !hasNewMessage(live, saved))
   }
   async function undo(choice: SavedThread, before: SavedThread, reopen?: SidebarThread) {
     const owner = current()
