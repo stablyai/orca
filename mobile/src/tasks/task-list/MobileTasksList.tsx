@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Text, View } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -204,8 +205,7 @@ function TaskRows({
           <Heading title={listHeading(model)} first />
         )
       }
-      refreshing={refreshing}
-      onRefresh={refreshTasks}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshTasks} />}
       onEndReached={
         canLoadMore
           ? () =>

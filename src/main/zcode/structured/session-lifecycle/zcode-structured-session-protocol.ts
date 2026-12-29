@@ -1,3 +1,4 @@
+import { zcodeRuntimePreferences } from '../launch/zcode-runtime-preferences'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type {
   StructuredAgentSessionCommandRun,
@@ -9,10 +10,8 @@ import type {
   ZcodeAppServerExit
 } from '../../app-server/zcode-app-server-connection-types'
 import { isZcodeSessionNotFound } from '../../app-server/zcode-app-server-errors'
-import {
-  buildZcodeProviderRuntimeHeadersReply,
-  type ZcodePlanCredentials
-} from '../credentials/zcode-account-config-push'
+import { buildZcodeProviderRuntimeHeadersReply } from '../credentials/zcode-account-config-push'
+import type { ZcodeSessionInstructions } from '../launch/zcode-structured-instructions'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import { permissionModeOfZcodeMode } from '../options/zcode-collaboration-modes'
 import type { ZcodeStructuredOptions } from '../options/zcode-structured-options'
@@ -34,9 +33,9 @@ export type ZcodeSessionProtocolContext = {
   readonly logger?: StructuredAgentSessionLogger
   readonly getLane: () => ZcodeStructuredLane | null
   readonly getPrompts: () => ZcodeStructuredPrompts | null
-  readonly getCredentials: () => ZcodePlanCredentials | null
   readonly getProviderSessionId: () => string | null
   readonly isClosedOrExited: () => boolean
+  readonly instructions?: ZcodeSessionInstructions
   readonly clearActiveCompact: () => void
   readonly getActiveCompact: () => StructuredAgentSessionCommandRun | null
   readonly onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
@@ -55,14 +54,7 @@ export function handleZcodeServerRequest(
   id: number | string
 ): void {
   if (method === 'session/requestRuntimePreferences') {
-    ctx.connection.respond(id, {
-      askUserQuestionAutoResolutionEnabled: false,
-      memoryEnabled: false,
-      nativeSearchEnhancementsEnabled: false,
-      toolSearchMode: 'off',
-      totalTokensReminderEnabled: false,
-      agentAlwaysBackgroundEnabled: true
-    })
+    ctx.connection.respond(id, zcodeRuntimePreferences(ctx.launch.unknownPreferences))
     return
   }
   if (method === 'session/readReplyLanguage') {
@@ -70,7 +62,7 @@ export function handleZcodeServerRequest(
     return
   }
   if (method === 'interaction/requestProviderRuntimeHeaders') {
-    const reply = buildZcodeProviderRuntimeHeadersReply(params, ctx.getCredentials())
+    const reply = buildZcodeProviderRuntimeHeadersReply(params, ctx.launch.account)
     const lane = ctx.getLane()
     if (reply.routedModel && lane) {
       const notices = lane.translator.noteRoutedModel(
@@ -116,6 +108,34 @@ export function handleZcodeServerRequest(
   ctx.connection.respondWithError(id, -32601, `Orca does not implement ZCode request "${method}"`)
 }
 
+function reportOptions(ctx: ZcodeSessionProtocolContext): void {
+  const catalogListing = ctx.options.catalogListing()
+  ctx.onLifecycle({
+    type: 'options-reported',
+    sessionId: ctx.sessionId,
+    fence: ctx.fence,
+    acquisitionGeneration: ctx.generation,
+    reportedOptions: ctx.options.reportedOptions(),
+    ...(catalogListing ? { catalogListing } : {})
+  })
+}
+
+function adoptSessionMode(
+  ctx: ZcodeSessionProtocolContext,
+  payload: Record<string, unknown>
+): void {
+  const mode = readString(payload.mode)
+  if (
+    typeof payload.planEnabled !== 'boolean' &&
+    mode !== 'plan' &&
+    permissionModeOfZcodeMode(mode) === undefined
+  ) {
+    return
+  }
+  ctx.options.modes.adopt(mode, payload.planEnabled)
+  reportOptions(ctx)
+}
+
 export function handleZcodeNotification(
   ctx: ZcodeSessionProtocolContext,
   method: string,
@@ -140,23 +160,16 @@ export function handleZcodeNotification(
       payloadRec && eventTurnId && !readString(payloadRec.turnId)
         ? { ...payloadRec, turnId: eventTurnId }
         : rawPayload
-    const reportedMode = payloadRec ? readString(payloadRec.mode) : undefined
-    const hasPlanFlag = payloadRec !== null && typeof payloadRec.planEnabled === 'boolean'
-    const hasKnownMode =
-      reportedMode === 'plan' || permissionModeOfZcodeMode(reportedMode) !== undefined
-    // Reflect live planEnabled / mode transitions (e.g. EnterPlanMode / ExitPlanMode) immediately.
-    if (type === 'session.updated' && payloadRec && (hasPlanFlag || hasKnownMode)) {
-      ctx.options.modes.adopt(reportedMode, payloadRec.planEnabled)
-      ctx.onLifecycle({
-        type: 'options-reported',
-        sessionId: ctx.sessionId,
-        fence: ctx.fence,
-        acquisitionGeneration: ctx.generation,
-        reportedOptions: ctx.options.reportedOptions(),
-        ...(ctx.options.catalogListing() ? { catalogListing: ctx.options.catalogListing() } : {})
-      })
+    if (type === 'message.upserted' && payloadRec?.compactBoundary) {
+      ctx.instructions?.compacted()
+    }
+    if (type === 'session.updated' && payloadRec) {
+      adoptSessionMode(ctx, payloadRec)
     }
     const translated = lane.translator.sessionEvent(type, payload, now)
+    if (translated.settledSend) {
+      ctx.instructions?.finishDelivery(translated.settledSend, true)
+    }
     if (translated.events.length > 0) {
       lane.applyAll(translated.events)
     }
@@ -176,6 +189,9 @@ export function handleZcodeNotification(
       ctx.getPrompts()?.withdrawByRequestId(translated.shouldWithdrawPromptRequestId)
     }
     if (translated.turnEnded && ctx.getActiveCompact()) {
+      if (type === 'turn.completed') {
+        ctx.instructions?.compacted()
+      }
       ctx.clearActiveCompact()
     }
     if (translated.shouldRefreshSubagents) {
@@ -193,14 +209,7 @@ export function handleZcodeNotification(
       if (usageEvents.length > 0) {
         lane.applyAll(usageEvents)
       }
-      ctx.onLifecycle({
-        type: 'options-reported',
-        sessionId: ctx.sessionId,
-        fence: ctx.fence,
-        acquisitionGeneration: ctx.generation,
-        reportedOptions: ctx.options.reportedOptions(),
-        ...(ctx.options.catalogListing() ? { catalogListing: ctx.options.catalogListing() } : {})
-      })
+      reportOptions(ctx)
     }
   }
 }
@@ -254,19 +263,7 @@ export function finishZcodeSessionExit(
 ): void {
   ctx.getPrompts()?.withdrawAll('agentEnded')
   const now = Date.now()
-  const lane = ctx.getLane()
-  if (lane) {
-    lane.apply({
-      type: 'session.ended',
-      verdict: facts.requestedClose
-        ? { state: 'interrupted', completedAt: now }
-        : { state: 'unverifiable' },
-      endedAt: now
-    })
-    lane.flush()
-    lane.subagents.noteSessionEnded(now)
-    lane.dispose()
-  }
+  ctx.getLane()?.finish(facts.requestedClose, now)
   const ended: StructuredAgentSessionEndedEvent = {
     type: 'ended',
     sessionId: ctx.sessionId,

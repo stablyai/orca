@@ -34,6 +34,8 @@ export function MonacoMarkdownAnnotationOverlay({
           startLine={commentPopover.startLine}
           top={commentPopover.top}
           left={commentPopover.left}
+          initialBody={commentPopover.body}
+          onBodyChange={commentPopover.onBodyChange}
           onCancel={() => setCommentPopover(null)}
           onSubmit={onSubmitMarkdownComment}
         />

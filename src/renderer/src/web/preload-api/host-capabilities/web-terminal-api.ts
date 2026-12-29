@@ -1,9 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { EMPTY_PTY_MAIN_DELIVERY_DIAGNOSTICS } from '../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import type {
-  SshConnectionState,
-  SshTarget
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
@@ -155,9 +152,7 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       if (!requireActiveEnvironmentOrNull()) {
         return {}
       }
-      const { labels } = await callRuntimeResult<{ labels: Record<string, string> }>(
-        'ssh.listRemovedTargetLabels'
-      )
+      const { labels } = await callRuntimeResult('ssh.listRemovedTargetLabels')
       return labels
     },
     addTarget: () =>
@@ -181,10 +176,10 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       }),
     resolveConfigHost: () => Promise.resolve(null),
     connect: async (args) => {
-      const { state } = await callRuntimeResult<{ state: SshConnectionState | null }>(
-        'ssh.connect',
-        { targetId: args.targetId, automatic: args.automatic }
-      )
+      const { state } = await callRuntimeResult('ssh.connect', {
+        targetId: args.targetId,
+        automatic: args.automatic
+      })
       return state
     },
     disconnect: () => Promise.resolve(),
@@ -192,10 +187,7 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       if (!requireActiveEnvironmentOrNull()) {
         return null
       }
-      const { state } = await callRuntimeResult<{ state: SshConnectionState | null }>(
-        'ssh.getState',
-        { targetId: args.targetId }
-      )
+      const { state } = await callRuntimeResult('ssh.getState', { targetId: args.targetId })
       return state
     },
     needsPassphrasePrompt: () => Promise.resolve(false),
