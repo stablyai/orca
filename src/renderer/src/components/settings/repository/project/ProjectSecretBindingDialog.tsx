@@ -5,6 +5,7 @@ import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/pro
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -88,28 +89,35 @@ export function ProjectSecretBindingDialog({
 
   const initialAws =
     defaultKind === 'aws-secrets-manager' ? splitAwsReference(initialReference) : null
+  const initialPrimaryInput =
+    defaultKind === 'aws-secrets-manager'
+      ? (initialAws?.secretId ?? '')
+      : defaultKind === 'onepassword'
+        ? (initialReference ??
+          (connectors?.onepassword?.vault ? `op://${connectors.onepassword.vault}/` : ''))
+        : ''
+  const initialAwsJsonKey = initialAws?.jsonKey ?? ''
 
   const [nameInput, setNameInput] = useState(initialSecretName)
   const [nameError, setNameError] = useState<string | null>(null)
   const [providerKind, setProviderKind] = useState<SelectableSecretProviderKind>(defaultKind)
   const [primaryInput, setPrimaryInput] = useState(() => {
-    if (defaultKind === 'aws-secrets-manager') {
-      return initialAws?.secretId ?? ''
-    }
-    if (defaultKind === 'onepassword') {
-      if (initialReference) {
-        return initialReference
-      }
-      return connectors?.onepassword?.vault ? `op://${connectors.onepassword.vault}/` : ''
-    }
-    return ''
+    return initialPrimaryInput
   })
   const [revealValue, setRevealValue] = useState(false)
-  const [awsJsonKey, setAwsJsonKey] = useState(() => initialAws?.jsonKey ?? '')
+  const [awsJsonKey, setAwsJsonKey] = useState(initialAwsJsonKey)
   const [awsRegion, setAwsRegion] = useState('')
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
   const primaryInputRef = useRef<HTMLInputElement>(null)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () =>
+      nameInput !== initialSecretName ||
+      providerKind !== defaultKind ||
+      primaryInput !== initialPrimaryInput ||
+      awsJsonKey !== initialAwsJsonKey ||
+      awsRegion !== ''
+  )
 
   const normalizedName = (isCreate ? nameInput : initialSecretName).trim().toUpperCase()
 
@@ -213,7 +221,12 @@ export function ProjectSecretBindingDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent size="form" busy={saving}>
+      <DialogContent
+        size="form"
+        busy={saving}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>
             {isCreate
