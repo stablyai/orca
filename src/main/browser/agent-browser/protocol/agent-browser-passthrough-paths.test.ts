@@ -90,4 +90,59 @@ describe('resolveAgentBrowserPassthroughPaths', () => {
     expect(splitAgentBrowserCommandLine(changed!)).toEqual(['pdf', 'C:\\caller\\a "b".pdf'])
     expect(unchanged).toBe(`fill @e1 'x y'`)
   })
+
+  it('resolves dash-prefixed positional paths after -- while preserving -- and non-path selectors', () => {
+    expect(
+      resolveAgentBrowserPassthroughPaths(['screenshot', 'body', '--', '--draft.png'], resolve)
+    ).toEqual(['screenshot', 'body', '--', '/caller/--draft.png'])
+    expect(
+      resolveAgentBrowserPassthroughPaths(['screenshot', '--', '--not-a-path'], resolve)
+    ).toEqual(['screenshot', '--', '--not-a-path'])
+    expect(resolveAgentBrowserPassthroughPaths(['pdf', '--', '-report.pdf'], resolve)).toEqual([
+      'pdf',
+      '--',
+      '/caller/-report.pdf'
+    ])
+    expect(resolveAgentBrowserPassthroughPaths(['pdf', '--', '--'], resolve)).toEqual([
+      'pdf',
+      '--',
+      '/caller/--'
+    ])
+    expect(
+      resolveAgentBrowserPassthroughPaths(['download', '@e5', '--', '--file.zip'], resolve)
+    ).toEqual(['download', '@e5', '--', '/caller/--file.zip'])
+    expect(
+      resolveAgentBrowserPassthroughPaths(
+        ['record', 'start', '--fps', '30', '--', '--demo.webm', 'https://x.test'],
+        resolve
+      )
+    ).toEqual(['record', 'start', '--fps', '30', '--', '/caller/--demo.webm', 'https://x.test'])
+  })
+
+  it('treats option names after -- as positional operands for positional commands and requotes changed batch steps', () => {
+    expect(
+      resolveAgentBrowserPassthroughPaths(['screenshot', '--', '--threshold', 'shot.png'], resolve)
+    ).toEqual(['screenshot', '--', '--threshold', '/caller/shot.png'])
+    expect(
+      resolveAgentBrowserPassthroughPaths(
+        ['profiler', 'stop', '--', '--categories', 'other.json'],
+        resolve
+      )
+    ).toEqual(['profiler', 'stop', '--', '/caller/--categories', 'other.json'])
+    expect(
+      resolveAgentBrowserPassthroughPaths(['wait', '--', '--download', 'foo.bin'], resolve)
+    ).toEqual(['wait', '--', '--download', '/caller/foo.bin'])
+
+    const [, changed, unchanged] = resolveAgentBrowserPassthroughPaths(
+      ['batch', 'screenshot body -- --draft.png', 'screenshot -- --not-a-path'],
+      resolve
+    )
+    expect(splitAgentBrowserCommandLine(changed ?? '')).toEqual([
+      'screenshot',
+      'body',
+      '--',
+      '/caller/--draft.png'
+    ])
+    expect(unchanged).toBe('screenshot -- --not-a-path')
+  })
 })
