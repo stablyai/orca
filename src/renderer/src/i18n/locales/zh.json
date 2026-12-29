@@ -2443,6 +2443,16 @@
           "projects": "项目",
           "archive": "归档"
         }
+      },
+      "newAgentLoader": {
+        "title": "新的智能体加载动画",
+        "description": "智能体工作时，用动态圆点代替旋转圆环。",
+        "kw": {
+          "loader": "加载动画",
+          "spinner": "旋转图标",
+          "animation": "动画",
+          "working": "工作中"
+        }
       }
     },
     "recoverServer": {

@@ -3599,6 +3599,16 @@
           "projects": "projeler",
           "archive": "arşiv"
         }
+      },
+      "newAgentLoader": {
+        "title": "Yeni ajan yükleyicisi",
+        "description": "Bir ajan çalışırken dönen halka yerine hareketli noktalar gösterir.",
+        "kw": {
+          "loader": "yükleyici",
+          "spinner": "döner simge",
+          "animation": "animasyon",
+          "working": "çalışıyor"
+        }
       }
     },
     "recoverServer": {
