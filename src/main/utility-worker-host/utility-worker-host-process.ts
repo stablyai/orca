@@ -22,6 +22,7 @@ import {
 export type Host = {
   child?: UtilityProcess
   ready: boolean
+  verifyingReady?: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
   readyTimer: ReturnType<typeof setTimeout>

@@ -20,7 +20,7 @@ import {
   readJournalReaderRequests
 } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-requests'
 import {
-  isInstalledBundleReplaced,
+  readInstalledBundleState,
   recordLaunchBundleIdentity
 } from '../startup/quit/installed-bundle-replacement'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
@@ -80,7 +80,7 @@ export function installElectronJournalReaderHost(): void {
     undefined,
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
     JOURNAL_READER_REPLY_CREDIT_BYTES,
-    isInstalledBundleReplaced
+    readInstalledBundleState
   )
   setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
     host.spawn({

@@ -76,8 +76,8 @@ export class UtilityWorkerHost {
     crashCap?: UtilityWorkerHostCrashCap,
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
     private readonly relayBudgetBytes?: number,
-    /** Checked once when starting a new host so a replaced bundle stays on the launch-time archive. */
-    private readonly shouldUseInProcess?: () => Promise<boolean>
+    /** Checked before launch and on ready so a replaced or missing bundle stays on the launch archive. */
+    private readonly checkBundleState?: () => Promise<'unchanged' | 'replaced' | 'missing'>
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -181,25 +181,15 @@ export class UtilityWorkerHost {
       readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
     }
     this.host = host
-    if (this.shouldUseInProcess) {
-      void this.shouldUseInProcess()
-        .catch(() => false)
-        .then((inProcess) => {
-          if (host.retired || quitting) {
-            return
-          }
-          if (inProcess) {
-            this.useInProcessOnly = true
-            this.moveQueuedInProcess(host)
-            return
-          }
-          try {
-            this.attachChild(host)
-          } catch {
-            this.backOff()
-            this.moveQueuedInProcess(host)
-          }
-        })
+    if (this.checkBundleState) {
+      this.verifyBundleUnchanged(host, () => {
+        try {
+          this.attachChild(host)
+        } catch {
+          this.backOff()
+          this.moveQueuedInProcess(host)
+        }
+      })
       return host
     }
     try {
@@ -209,6 +199,24 @@ export class UtilityWorkerHost {
       throw error
     }
     return host
+  }
+
+  private verifyBundleUnchanged(host: Host, onUnchanged: () => void): void {
+    void this.checkBundleState?.()
+      .catch(() => 'unchanged' as const)
+      .then((state) => {
+        if (host.retired || quitting) {
+          return
+        }
+        if (state !== 'unchanged') {
+          if (state === 'replaced') {
+            this.useInProcessOnly = true
+          }
+          this.moveQueuedInProcess(host)
+          return
+        }
+        onUnchanged()
+      })
   }
 
   private attachChild(host: Host): void {
@@ -230,6 +238,25 @@ export class UtilityWorkerHost {
     if (event.type === 'heap') {
       recordHostHeapSample(host, event.report, () => this.retireAndStop(host))
       recordUtilityWorkerHeapPressure(this.serviceName, event.report, [...host.workers.values()])
+      return
+    }
+    if (host.ready || host.verifyingReady) {
+      return
+    }
+    if (this.checkBundleState) {
+      host.verifyingReady = true
+      this.verifyBundleUnchanged(host, () => {
+        if (host.child) {
+          this.markHostReady(host)
+        }
+      })
+      return
+    }
+    this.markHostReady(host)
+  }
+
+  private markHostReady(host: Host): void {
+    if (!host.child) {
       return
     }
     clearTimeout(host.readyTimer)
