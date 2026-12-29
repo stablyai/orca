@@ -241,7 +241,15 @@ export function createProjectGroupMutationActions(
         }
       }
       const remaining = new Set(get().repos.map(getRepoHostIdentity))
-      for (const { id: projectId, hostId } of targets.projects) {
+      let requested = targets.projects
+      if (!ownerHostId) {
+        const selected = new Map(removable.map((row) => [row.id, getRepoExecutionHostId(row)]))
+        // Keep ambiguous members in the count when no host could be selected.
+        requested = requested.filter(
+          ({ id, hostId }) => !selected.has(id) || selected.get(id) === hostId
+        )
+      }
+      for (const { id: projectId, hostId } of requested) {
         const key = getRepoHostIdentityForParts(projectId, hostId)
         if (remaining.has(key)) {
           failedProjectRemovals.push({
@@ -256,7 +264,7 @@ export function createProjectGroupMutationActions(
       return {
         status: 'deleted-group',
         groupId,
-        requestedProjectIds,
+        requestedProjectIds: requested.map(({ id }) => id),
         removedProjectIds,
         failedProjectRemovals
       }
