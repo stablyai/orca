@@ -1006,6 +1006,83 @@ async function quittime() {
   await m.stopEverything()
 }
 /** 1.4.326 with long live terminals, on Node or on its own Bun service, to NEW, reopened, back to 1.4.326 and to NEW again. */
+async function closeAll() {
+  const list = () => m.cli(['terminal', 'list', '--json']).result?.terminals ?? []
+  for (const { handle } of list()) {
+    m.cli(['terminal', 'close', '--terminal', handle, '--json'])
+  }
+  await delay(3000)
+  say('terminals after closing them all:', list().length, 'shells', JSON.stringify(shellsNow()))
+}
+/** Login shells below any terminal service or terminal host of this machine. */
+function shellsNow() {
+  const all = sh('/bin/ps axww -o pid=,ppid=,args=').split('\n').map((l) => {
+    const [, pid, ppid, args] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l) ?? []
+    return { pid: Number(pid), ppid: Number(ppid), args }
+  })
+  const below = new Set([...m.daemons().map((d) => d.pid), ...sh('/usr/bin/pgrep -x orca-terminal-host').split('\n').map(Number)])
+  for (let grown = -1; grown !== below.size; ) {
+    grown = below.size
+    all.filter((x) => below.has(x.ppid)).forEach((x) => below.add(x.pid))
+  }
+  return all.filter((x) => below.has(x.pid) && /^-?(\S*\/)?(zsh|bash)( |$)/.test(x.args ?? '')).map(({ pid, args }) => ({ pid, args: args.slice(0, 80) }))
+}
+/** RULE.txt LEFTOVER. */
+async function leftover() {
+  m.serveHelper('')
+  for (const [from, to, kind] of [['1.4.326', '1.4.326', 'node'], ['1.4.326', '1.4.326', 'bun'], ['1.4.324', '1.4.326', 'node'], ['1.4.327', '1.4.327', 'node'], ['1.4.327', '1.4.327', 'bun'], ['1.4.326', '1.4.327', 'bun']]) {
+    const why = `${from === to ? to : `${from} to ${to}`} on ${kind}`
+    m.forget()
+    await m.stopEverything()
+    m.install(from)
+    await m.profile()
+    m.policy(1000, kind === 'node', kind === 'node')
+    await m.open()
+    project()
+    await m.term('a')
+    await m.term('b')
+    if (from !== to) {
+      await m.quit()
+      m.install(to)
+      await m.open()
+      await m.same(why)
+    }
+    if (kind === 'bun') {
+      await until(() => m.ready().some((f) => readFileSync(f, 'utf8').startsWith(to)), 240_000, 1000)
+    }
+    const row = { why }
+    for (const end of ['restart', 'close']) {
+      m.forget()
+      if (end === 'restart') {
+        await m.restart()
+        await delay(5000)
+      } else {
+        await m.open()
+        await delay(5000)
+        await closeAll()
+      }
+      await m.quit()
+      const t = Date.now(), first = m.daemons()
+      await delay(30_000)
+      row[end] = { service: first, after30s: m.daemons().map((d) => d.pid), shells: shellsNow() }
+      if (end === 'restart' && row.restart.shells.length) {
+        await delay(420_000 - (Date.now() - t))
+        row.restart.after420s = m.daemons().map((d) => d.pid)
+        // As when the user types exit: the last shell ends.
+        for (const x of shellsNow()) process.kill(exact(x.pid), 'SIGHUP')
+        const e = Date.now()
+        row.restart.goneMsAfterLastShell = (await until(() => !m.daemons().length, 420_000, 500)) ? Date.now() - e : null
+      }
+    }
+    say(`LEFTOVER ${JSON.stringify(row)}`)
+    const { restart: a, close: b } = row
+    verdict(first1(a) === kind, `${why}: the service left by "Restart terminals" runs on ${kind}`, first1(a))
+    verdict(!a.after30s.length || a.shells.length > 0, `${why}: a service is left only with a live shell`, JSON.stringify(a.shells))
+    verdict(!a.shells.length || a.goneMsAfterLastShell !== null, `${why}: it goes once its last shell ends`, a.goneMsAfterLastShell)
+    verdict(!b.after30s.length, `${why}: with every terminal closed nothing is left 30 s after the quit`, JSON.stringify(b.after30s))
+  }
+}
+const first1 = (x) => x.service.map((d) => d.runtime).join()
 async function takeover() {
   const shown = { ORCA_BACKGROUND_LAUNCH: '' }
   const version = (pid) => /--app-version (\S+)/.exec(sh(`/bin/ps -ww -o command= -p ${pid}`))?.[1] ?? '?'
@@ -1081,11 +1158,12 @@ async function takeover() {
     await m.open(shown)
     kept(`${NEW} again`, await every(`${NEW} again`))
     unmarked(`${NEW} again`)
-    // Everything ends: no process may be left.
+    // Everything ends: no process may be left. "Restart terminals" gives an open tab a new shell, so every terminal is closed after it.
     const all = [...shells(), loop.pid]
     m.forget()
     await m.restart()
     await delay(5000)
+    await closeAll()
     await m.quit()
     const rest = () => sh(`/bin/ps axww -o pid=,args= | grep -F -e '${m.APP}/' -e '${UD}/' | grep -v -e grep -e '/bin/sh'`)
     const t = Date.now()
@@ -1188,7 +1266,7 @@ async function killed() {
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

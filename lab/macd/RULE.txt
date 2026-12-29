@@ -134,3 +134,11 @@ KILLED  Added before any run. Is a Bun service that the app itself ends counted 
           the app ends it      "Restart terminals" in NEW, then NEW is started again. The log must name that very service as ended by force.
                                Without the fix: counted as a crash and v1.4.326 marked. With it: neither. Else the PR is not proven.
           it dies by itself    the lab kills the service, then NEW starts. Counted as a crash in BOTH builds; else the fix hides real crashes.
+
+LEFTOVER  Added after run 52586736135 (arm64 takeover) had FAILED "no process is left" twice, 421 and 423 s, and before any run of this part.
+          Cause found in its log: its last step was "Restart terminals", which gives an open tab a new shell; the quit then left that shell and
+          its new v1.4.327 service. That verdict stays. Repaired: takeover now closes every terminal before the last quit; its rule is unchanged, both
+          runs are reported. This part is the control: v1.4.326, 1.4.324 to 1.4.326, v1.4.327 and 1.4.326 to 1.4.327, on Node and on Bun.
+          "Restart terminals", quit: a service may stay only with a live shell, and must go within 7 min of that shell's end.
+          Reopened, every terminal closed, quit: no service 30 s later.
+          v1.4.327 failing where v1.4.326 passes, or Bun where Node passes = no-go, told at once. Both failing alike = reported as old.
