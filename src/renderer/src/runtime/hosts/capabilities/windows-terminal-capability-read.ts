@@ -44,8 +44,7 @@ export async function readWindowsTerminalCapabilities(
 
   const isAvailable = (
     method: 'host.wsl.isAvailable' | 'host.pwsh.isAvailable' | 'host.gitBash.isAvailable'
-  ): Promise<boolean> =>
-    callRuntimeRpc<boolean>(target, method, undefined, READ_OPTIONS).catch(() => false)
+  ): Promise<boolean> => callRuntimeRpc(target, method, undefined, READ_OPTIONS).catch(() => false)
 
   const [wslAvailable, wslDistros, pwshAvailable, gitBashAvailable, hostPlatform] =
     await Promise.all([
