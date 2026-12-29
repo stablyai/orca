@@ -267,7 +267,7 @@ export function beginDesktopCoreShutdown(
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
   const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
   const notificationDismissalClose = sessionsStopped.then(() =>
-    runtime?.closeNotificationDismissals()
+    runtime?.parts.events.mobileNotifications.closeDismissals()
   )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.

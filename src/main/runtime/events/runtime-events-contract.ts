@@ -1,4 +1,5 @@
 import type { ActivityMarks } from '#shared/agent-status/activity-marks/activity-mark-patch'
+import type { NotificationAttentionAcknowledgement } from '#shared/notifications/notification-settings-types'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeBots } from '../agent-session/runtime-bots-contract'
 import type { AgentListVerdictMirror } from '../client/agent-list-verdict-mirror'
@@ -8,6 +9,7 @@ import type { RuntimeSubscriptionRegistry } from '../client/runtime-subscription
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { Late } from '../parts/late'
 import type { RuntimeMobileNotificationController } from '../push/notifications/runtime-mobile-notification-controller'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 import type { TerminalOutput } from '../terminal/output/terminal-output-contract'
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceChangeNotices } from '../workspaces/catalog/workspace-change-notices'
@@ -43,6 +45,11 @@ export type RuntimeEvents = {
   emitWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void
   /** This host's MCP server list changed; its windows and every other client re-read it. */
   notifyMcpServersChanged(meta?: { displayOnly?: boolean }): void
+  /** An owner's read retires phone alerts and tells every client; a teammate's does nothing (rule 6). */
+  acknowledgeOwnerAttention(
+    acknowledgement: NotificationAttentionAcknowledgement,
+    reader: RpcCallerScope | undefined
+  ): void
 }
 
 export type RuntimeEventsDeps = {

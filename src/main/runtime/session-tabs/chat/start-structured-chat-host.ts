@@ -114,6 +114,6 @@ function sessionEventDeps(
     // Gives installed bots' older background chats their rows once the chat host is up.
     backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
-    reconcileStructuredPromptAttention: (state) => events.promptSettlements.settle(state)
+    settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
   } satisfies Partial<ChatHostBootstrap>
 }

@@ -20,7 +20,7 @@ export function registerStructuredPromptSettleHandlers(
       journalCursor?: unknown
     ): void => {
       if (isAgentSessionExecutionLocation(scope) && typeof sessionId === 'string' && sessionId) {
-        runtime?.reconcileStructuredPromptAttention({
+        runtime?.parts.events.promptSettlements.settle({
           scope,
           sessionId,
           pendingPromptIds: [],
