@@ -94,6 +94,13 @@ export const GOOGLE_SETUP_IPC_CHANNELS = [
 
 export const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
 
+export const VAST_INSTANCE_IPC_CHANNELS = [
+  'vast:hasKey',
+  'vast:saveKey',
+  'vast:clearKey',
+  'vast:listInstances'
+] as const
+
 export { AVATAR_GENERATION_IPC_CHANNELS }
 
 export function registerLazySecondaryIpcHandlers(
@@ -160,6 +167,10 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
     const { registerGoogleSetupHandlers } = await import('../google-setup')
     registerGoogleSetupHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(VAST_INSTANCE_IPC_CHANNELS, async (ipc) => {
+    const { registerVastInstanceHandlers } = await import('../vast-instances-ipc')
+    registerVastInstanceHandlers(ipc)
   })
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')

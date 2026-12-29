@@ -15,6 +15,8 @@ export function AddRemoteHostSshFormPanel({
   onSubmit,
   onCancel,
   onFillFromConfig,
+  onFillFromVast,
+  vastFilledName,
   serverLabel
 }: {
   form: EditingTarget
@@ -26,6 +28,10 @@ export function AddRemoteHostSshFormPanel({
   onCancel: () => void
   /** Absent for a server's host: this client's ~/.ssh/config says nothing about the server's. */
   onFillFromConfig?: () => void
+  /** Absent where there is no desktop app to hold the Vast.ai key. */
+  onFillFromVast?: () => void
+  /** The Vast.ai instance the form was filled from, until another source fills it. */
+  vastFilledName?: string | null
   /** Set when the host is saved on a paired server rather than on this client. */
   serverLabel?: string
 }): React.JSX.Element {
@@ -73,6 +79,16 @@ export function AddRemoteHostSshFormPanel({
         </p>
       ) : null}
 
+      {vastFilledName ? (
+        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
+          {t(
+            'auto.components.sidebar.AddRemoteHostDialog.vastFilled',
+            'Filled from Vast.ai instance {{value0}}. Its address can change when it restarts.',
+            { value0: vastFilledName }
+          )}
+        </p>
+      ) : null}
+
       <SshHostFields
         form={form}
         disabled={disabled}
@@ -89,22 +105,33 @@ export function AddRemoteHostSshFormPanel({
       />
 
       <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
-        {onFillFromConfig ? (
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto self-center justify-start p-0 text-xs text-muted-foreground hover:text-foreground"
-            onClick={onFillFromConfig}
-            disabled={disabled}
-          >
-            {t(
-              'auto.components.sidebar.AddRemoteHostDialog.fillFromSshConfig',
-              'Fill from ~/.ssh/config…'
-            )}
-          </Button>
-        ) : (
-          <span />
-        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 self-center">
+          {onFillFromConfig ? (
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              onClick={onFillFromConfig}
+              disabled={disabled}
+            >
+              {t(
+                'auto.components.sidebar.AddRemoteHostDialog.fillFromSshConfig',
+                'Fill from ~/.ssh/config…'
+              )}
+            </Button>
+          ) : null}
+          {onFillFromVast ? (
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              onClick={onFillFromVast}
+              disabled={disabled}
+            >
+              {t('auto.components.sidebar.AddRemoteHostDialog.fillFromVast', 'Fill from Vast.ai…')}
+            </Button>
+          ) : null}
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={onCancel} disabled={disabled}>
             {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}

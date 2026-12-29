@@ -33,6 +33,16 @@ The import reads `Host` blocks only. It adds each concrete alias of a `Host` lin
 
 When you remove a target that came from `~/.ssh/config` (in Settings, or with `orca host rm`), the passive import (on launch, **Sync ~/.ssh/config**, or **Add all**) does not add its alias back. **Restore removed hosts…** in Settings → Remote hosts brings it back.
 
+## Fill the form from a Vast.ai instance
+
+If you rent GPU machines on [Vast.ai](https://vast.ai), the add-host dialog can fill in an instance's SSH address for you. Click **Fill from Vast.ai…** at the bottom of the SSH host form, paste a Vast.ai API key the first time, pick a running instance, then review the form and **Save**.
+
+- Orca only reads your instance list. It never rents, starts, stops, or destroys an instance, so it cannot spend money on your account. A key restricted to reading instances is enough.
+- The key is stored encrypted on this computer and is never shown again; **Forget key** in the picker deletes it. If the computer has no secure storage, Orca does not save the key.
+- The instance must already accept your SSH key. Add your public key in Vast.ai before you rent, or attach it to the instance there.
+- Orca uses the address `vastai ssh-url` would: the machine's own mapped port when it has one, otherwise Vast.ai's SSH proxy. That address can change when the instance restarts; edit the saved host or fill the form again when it does.
+- This is available in the desktop app for hosts saved on this computer, not in the browser client or for a paired server's own hosts.
+
 ## Host key verification
 
 Orca checks built-in SSH connections against your effective OpenSSH `known_hosts` files and keys it previously saved. Existing matches connect silently. With the default policy, Orca accepts and remembers a host on first contact and shows its fingerprint; `StrictHostKeyChecking yes` rejects unknown hosts, while `no` / `off` accepts without saving a trust record.
