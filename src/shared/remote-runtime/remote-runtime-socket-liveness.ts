@@ -77,9 +77,6 @@ export function startRemoteRuntimeSocketLiveness(args: {
     const tickAt = now()
     const tickElapsedMs = tickAt - lastTickAt
     lastTickAt = tickAt
-    if (declareDeadIfHostReaped(tickAt)) {
-      return
-    }
     // Why: sleep and background throttling age sockets without giving them a chance to answer.
     if (tickElapsedMs < 0 || tickElapsedMs > pingIntervalMs * 1.5) {
       probeSentAt = tickAt
@@ -118,6 +115,7 @@ export function startRemoteRuntimeSocketLiveness(args: {
   }
 
   // Why: after a suspend the host has closed a socket this silent; probing it only delays the reconnect.
+  // Only an OS resume probe calls this: a late tick alone cannot tell a suspend from a forward clock step.
   function declareDeadIfHostReaped(atMs: number): boolean {
     if (atMs - (lastActivityAt ?? startedAt) < REMOTE_RUNTIME_HOST_REAP_SILENCE_MS) {
       return false

@@ -33,15 +33,19 @@ it('declares a socket dead at once when the OS resumes after the host reaped it'
   expect(deaths).toEqual(['silent_past_host_reap'])
 })
 
-it('declares it dead on the first late keepalive tick when no resume event arrives', () => {
+it('re-pings rather than drops a socket when the clock steps forward between ticks', () => {
   vi.useFakeTimers({ now: START })
-  const { deaths, liveness } = monitor()
+  const { deaths, ping, liveness } = monitor()
   liveness.noteActivity()
-  sleepFor(REMOTE_RUNTIME_HOST_REAP_SILENCE_MS)
+  vi.setSystemTime(Date.now() + REMOTE_RUNTIME_HOST_REAP_SILENCE_MS)
 
   vi.advanceTimersByTime(10_000)
+  liveness.notePong()
+  vi.advanceTimersByTime(30_000)
 
-  expect(deaths).toEqual(['silent_past_host_reap'])
+  expect(ping).toHaveBeenCalled()
+  expect(deaths).toEqual([])
+  liveness.stop()
 })
 
 it('probes rather than drops a socket after a suspend the host still tolerates', () => {
