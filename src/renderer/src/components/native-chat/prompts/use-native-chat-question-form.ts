@@ -15,7 +15,6 @@ import {
 
 // Answered or cancelled forms are never told they're done (a Cancel the host refuses keeps the card); keeping only
 // the newest few bounds them per chat.
-const QUESTION_FORMS = 'question-form:'
 const MAX_KEPT_QUESTION_FORMS = 4
 
 /** The card's step, picks and typed text, kept with its chat tab under the prompt's identity when it has one. */
@@ -32,8 +31,12 @@ export function useNativeChatQuestionForm({
   memoryKey?: string
   savedAnswer?: NativeChatQuestionAnswerDraftKey
 }) {
+  // Switching between blocking questions in a group must not evict an async answer.
+  const prefix = memoryKey?.startsWith('async-question:')
+    ? 'async-question-form:'
+    : 'question-form:'
   const memory = useNativeChatViewMemory<NativeChatQuestionForm>(
-    memoryKey === undefined ? undefined : `${QUESTION_FORMS}${memoryKey}`,
+    memoryKey === undefined ? undefined : `${prefix}${memoryKey}`,
     MAX_KEPT_QUESTION_FORMS
   )
   const [saved] = useState(
