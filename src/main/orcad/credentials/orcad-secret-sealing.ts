@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto'
+import { hasOrcadSealHeader, ORCAD_SEAL_HEADER as MAGIC } from '#shared/secure-storage/secret-store'
 
-// Leading NUL keeps sealed files distinguishable from legacy plaintext credentials.
-const MAGIC = Buffer.from([0x00, 0x4f, 0x48, 0x01])
 const IV_BYTES = 12
 const TAG_BYTES = 16
 const KEY_INFO = 'orca-headless-secret-store/v1'
@@ -24,10 +23,6 @@ export function sealOrcadSecret(key: Buffer, plainText: string): Buffer {
   cipher.setAAD(MAGIC)
   const body = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()])
   return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), body])
-}
-
-export function hasOrcadSealHeader(raw: Buffer): boolean {
-  return raw.subarray(0, MAGIC.length).equals(MAGIC)
 }
 
 export function openOrcadSecret(key: Buffer, sealed: Buffer): string {

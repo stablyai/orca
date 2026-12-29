@@ -1,8 +1,7 @@
 import { chmod, stat } from 'node:fs/promises'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore, hasOrcadSealHeader } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
-import { hasOrcadSealHeader } from '../orcad/credentials/orcad-secret-sealing'
 import {
   credentialDecryptionMessage,
   OTHER_COPY_QUALIFIER,

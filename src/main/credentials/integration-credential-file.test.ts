@@ -10,7 +10,7 @@ import {
 import {
   isIntegrationCredentialDecryptionError,
   linearCredentialErrorMessage
-} from '../../shared/secure-storage/integration-credential-errors'
+} from '#shared/secure-storage/integration-credential-errors'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
