@@ -213,6 +213,12 @@ function findArchViolation(filePath, targetArch, rootDir) {
   }
 }
 
+// The libc-openpty exception belongs to the binary's own ELF machine (the desktop scan also sees the riscv64 terminal
+// host inside the shipped template); an unreadable machine keeps the provider check active.
+function ptyProviderCheckApplies(filePath) {
+  return !ARCHS_WITH_PTY_SYMBOLS_IN_LIBC.has(ARCH_BY_ELF_MACHINE[readElfMachine(filePath)])
+}
+
 function isElfFile(filePath) {
   let fd
   try {
@@ -426,14 +432,11 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
     const floorViolations = findFloorViolations(versionNeeds, floor).filter(
       (need) => !isMuslTarget || !isLibstdcxxNode(need.name)
     )
-    // The PTY-provider exception belongs to the binary's own ELF machine: the desktop scan also sees the riscv64
-    // terminal host inside the shipped template. A null machine keeps the check active.
-    const binaryArch = ARCH_BY_ELF_MACHINE[readElfMachine(filePath)]
     // Inspect dynamic symbols only if relocated provider is absent from DT_NEEDED; healthy case avoids extra objdump.
     const providerViolations =
       !isStatic &&
       !isMuslTarget &&
-      !ARCHS_WITH_PTY_SYMBOLS_IN_LIBC.has(binaryArch) &&
+      ptyProviderCheckApplies(filePath) &&
       Object.values(RELOCATED_SYMBOL_PROVIDERS).some((library) => !neededLibraries.has(library))
         ? findMissingProviderDeps(readImportedSymbols(filePath, objdumpPath), neededLibraries)
         : []
@@ -486,6 +489,7 @@ module.exports = {
   readElfMachine,
   declaredArchFromPath,
   floorForBinary,
+  ptyProviderCheckApplies,
   findArchViolation,
   VERSION_FLOORS,
   FLOOR_LABEL,
