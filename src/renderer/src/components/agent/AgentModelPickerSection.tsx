@@ -72,7 +72,7 @@ export function AgentModelPickerSection({
           {section.title}
         </div>
       ) : null}
-      <CommandGroup className="py-0">
+      <CommandGroup>
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}

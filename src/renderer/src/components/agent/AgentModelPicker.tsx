@@ -440,7 +440,7 @@ export function AgentModelPicker({
         />
         <CommandList
           ref={list}
-          className="max-h-none min-h-0 flex-1 scroll-py-1 py-1"
+          className="max-h-none min-h-0 flex-1 scroll-py-1"
           onWheel={() => {
             browsed.current = true
           }}
