@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
@@ -67,6 +68,7 @@ export function structuredAgentSessionStatusSummary({
   now: () => number
 }): AgentSessionStatusSummary {
   const { openAsyncQuestion, ...projected } = state.summary
+  const request = state.latestRequest
   const skippedThrough = record?.asyncQuestionsSkippedThrough
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
   // Acknowledged record options remain authoritative across model switches.
@@ -74,6 +76,7 @@ export function structuredAgentSessionStatusSummary({
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
+  const ultracode = record?.options?.ultracode
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
   const interactionMode = record?.options?.interactionMode
@@ -98,6 +101,14 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
+    ...(projected.turnOutcome === 'interruption' &&
+      request?.kind === 'turn' && {
+        interruptedTurnKey: createHash('sha256')
+          .update(JSON.stringify([request.id, request.startedAt]))
+          .digest('hex')
+      }),
+    personSentAt: projected.personSentAt ?? 0,
+    ...(state.pendingPromptIds.length ? { pendingPromptIds: state.pendingPromptIds } : {}),
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
       ? { awaitsAnswer: true as const, awaitsQuestion: openAsyncQuestion }
       : {}),
@@ -124,6 +135,7 @@ export function structuredAgentSessionStatusSummary({
         }
       : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
@@ -211,6 +223,7 @@ export function renamedStructuredStatusSummary(
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,
+    ultracode: prevUltracode,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
@@ -221,6 +234,7 @@ export function renamedStructuredStatusSummary(
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevModel
   const effort = record ? record.options?.effort : prevEffort
+  const ultracode = record ? record.options?.ultracode : prevUltracode
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
@@ -235,6 +249,7 @@ export function renamedStructuredStatusSummary(
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(interactionMode ? { interactionMode } : {}),

@@ -14,7 +14,7 @@ import {
 import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
 import { landingCommand } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
-import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
+import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-group-files'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,

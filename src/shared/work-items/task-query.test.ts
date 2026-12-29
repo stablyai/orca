@@ -1,10 +1,37 @@
 import { expect, it } from 'vitest'
+import { getGitHubTaskKind, scopeGitHubTaskSearch } from './task-github-search'
 import {
   parseTaskQuery,
   serializeTaskQuery,
   stripRepoQualifiers,
   withQualifier
 } from './task-query'
+
+it('routes unscoped GitHub review searches to PRs without rewriting the filter', () => {
+  for (const filter of [
+    'review:changes_requested',
+    'review:approved',
+    'user-review-requested:@me',
+    'team-review-requested:acme/dev'
+  ]) {
+    const query = `is:open ${filter}`
+    expect(scopeGitHubTaskSearch(query, 'issues')).toBe(`is:pr ${query}`)
+    expect(getGitHubTaskKind(null, query)).toBe('prs')
+    expect(parseTaskQuery(query).freeText).toBe(filter)
+  }
+  expect(scopeGitHubTaskSearch('is:issue review:approved', 'issues')).toBe(
+    'is:issue review:approved'
+  )
+  for (const text of [
+    '"review:approved"',
+    '-review:approved',
+    'is:open NOT ( review:approved )',
+    'review:later',
+    'review:approved OR label:bug'
+  ]) {
+    expect(scopeGitHubTaskSearch(text, 'issues')).toBe(`is:issue ${text}`)
+  }
+})
 
 it('round-trips a Boolean group while stripping a top-level repo filter', () => {
   // Why: extracting an operand from the group changes the meaning of the GitHub search.
