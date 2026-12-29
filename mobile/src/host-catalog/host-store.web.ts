@@ -2,7 +2,7 @@ import { readPageHostProfile } from '../mobile-web-shell/bridge/page-lifecycle/p
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import * as z from 'zod'
-import { askApp, askAppFor } from '../mobile-web-shell/bridge/app-page/page-app-settings'
+import { askAppFor } from '../mobile-web-shell/bridge/app-page/page-app-settings'
 import {
   BridgeAppComputerSchema,
   type BridgeAppComputer
@@ -61,7 +61,9 @@ function appCatalogRead(): Promise<void> {
     return Promise.resolve()
   }
   // Its last read may have failed, and nothing else would make it try again.
-  void askApp({ action: 'reread-computers' }).catch(() => undefined)
+  void askAppFor({ action: 'reread-computers' }, AbortSignal.timeout(FIRST_READ_MS)).catch(
+    () => undefined
+  )
   return new Promise((resolve) => {
     const settle = (): void => {
       clearTimeout(timer)
