@@ -185,14 +185,12 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
 
   routePromptCancel = (): { kind: 'dismiss' } => ({ kind: 'dismiss' })
 
-  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) => {
-    const session = this.requireSession(input.sessionId, input.fence)
-    return session.answerPrompt(input)
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = async (input) => {
+    await this.requirePromptSession(input.sessionId, input.fence, input.itemId).answerPrompt(input)
   }
 
-  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) => {
-    const session = this.requireSession(input.sessionId, input.fence)
-    return session.dismissPrompt(input)
+  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
+    await this.requirePromptSession(input.sessionId, input.fence, input.itemId).dismissPrompt(input)
   }
 
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) => {
@@ -482,6 +480,14 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     const session = this.sessions.get(sessionId)
     if (!session || session.input.fence !== fence) {
       throw new Error(`No active Muse MSP session for ${sessionId} at fence ${fence}`)
+    }
+    return session
+  }
+
+  private requirePromptSession(sessionId: string, fence: number, itemId: string): MuseMspSession {
+    const session = this.sessions.get(sessionId)
+    if (!session || session.input.fence !== fence || !session.mspSessionId) {
+      throw new providerErrors.AgentSessionPromptUnavailableError(itemId)
     }
     return session
   }
