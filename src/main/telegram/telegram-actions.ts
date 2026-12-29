@@ -6,14 +6,24 @@ import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-c
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
-import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
+import {
+  abortedLocalAction,
+  type LocalChatActionRuntime,
+  type LocalChatActions,
+  type LocalResultPlace
+} from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { handleTelegramRead } from './telegram-action-read-download'
-import { isInGroup, telegramHearingNote, telegramTriggerRef } from './telegram-message-triggers'
+import {
+  isGroupMember,
+  isInGroup,
+  telegramHearingNote,
+  telegramTriggerRef
+} from './telegram-message-triggers'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
@@ -305,9 +315,33 @@ function resolveTarget(
   }
 }
 
+/** A group by name or ref, checked as `post` checks it: the bot is in it, and its owner is or chose it. */
+async function telegramResultPlace(
+  runtime: LocalChatActionRuntime,
+  bot: Bot,
+  written: string
+): Promise<LocalResultPlace> {
+  const { value: ref } = await telegramTriggerRef(runtime, bot, 'place', written)
+  const host = await resolveTelegramHost(runtime)
+  const links = host ? activeLinks(host, bot) : 'Telegram is not running on this host.'
+  if (!host || typeof links === 'string') {
+    throw new Error(String(links))
+  }
+  const known = resolveTarget(knownGroups(host, bot, links), ref)
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
+  const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)
+  if ('ok' in group) {
+    throw new Error(group.message.replace(' Nothing sent.', ''))
+  }
+  const { chatId, client, label } = group
+  // Telegram's user ids are the same in every connection.
+  return { ref, label, hasPerson: ({ userId }) => isGroupMember(client, chatId, userId) }
+}
+
 export const telegramChatActions: LocalChatActions = {
   source: 'telegram',
   triggerRef: telegramTriggerRef,
+  resultPlace: telegramResultPlace,
   hearingNote: telegramHearingNote,
   async places(bot) {
     return botTelegramBots(bot).map((tb) => ({
