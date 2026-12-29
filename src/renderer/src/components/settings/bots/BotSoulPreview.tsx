@@ -1,5 +1,6 @@
-import type { Root } from 'mdast'
-import { visit } from 'unist-util-visit'
+import type { Definition, FootnoteDefinition, Nodes, Root } from 'mdast'
+import { SKIP, visit } from 'unist-util-visit'
+import type { VFile } from 'vfile'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
@@ -8,12 +9,75 @@ import { createDocumentCommentMarkdownComponents } from '@/components/comment-ma
 import { useTranslate } from '@/i18n/use-translate'
 import { remarkGfmTagFilter } from '#shared/markdown/remark-gfm-tag-filter'
 
+// Markdown drops definitions that nothing shown refers to, but the bot reads them.
+function remarkUnusedDefinitionsAsWritten() {
+  return (tree: Root, file: VFile): void => {
+    const links = new Map<string, Definition>()
+    const footnotes = new Map<string, FootnoteDefinition>()
+    visit(tree, (node) => {
+      // Of two definitions with one name, Markdown uses the first.
+      if (node.type === 'definition' && !links.has(node.identifier)) {
+        links.set(node.identifier, node)
+      } else if (node.type === 'footnoteDefinition' && !footnotes.has(node.identifier)) {
+        footnotes.set(node.identifier, node)
+      }
+    })
+    if (links.size + footnotes.size === 0) {
+      return
+    }
+    const used = new Set<Nodes>()
+    const followReferences = (from: Root | FootnoteDefinition): void =>
+      visit(from, (node) => {
+        if (node.type === 'footnoteDefinition' && node !== from) {
+          return SKIP
+        }
+        if (node.type === 'linkReference' || node.type === 'imageReference') {
+          const link = links.get(node.identifier)
+          if (link) {
+            used.add(link)
+          }
+        } else if (node.type === 'footnoteReference') {
+          const footnote = footnotes.get(node.identifier)
+          if (footnote && !used.has(footnote)) {
+            used.add(footnote)
+            followReferences(footnote)
+          }
+        }
+        return undefined
+      })
+    followReferences(tree)
+    // Positions do not count a byte order mark.
+    const source = String(file).replace(/^\uFEFF/, '')
+    visit(tree, (parent) => {
+      if (
+        parent.type === 'root' ||
+        parent.type === 'listItem' ||
+        parent.type === 'blockquote' ||
+        parent.type === 'footnoteDefinition'
+      ) {
+        parent.children.forEach((node, index) => {
+          if (
+            (node.type === 'definition' || node.type === 'footnoteDefinition') &&
+            !used.has(node)
+          ) {
+            const value = source.slice(node.position?.start.offset, node.position?.end.offset)
+            parent.children[index] = { type: 'html', value }
+          }
+        })
+      }
+    })
+  }
+}
+
 // The bot reads tags and comments, so its owner must see them as written.
 function remarkHtmlAsWritten() {
   return (tree: Root): void =>
     visit(tree, 'html', (node, _index, parent) => {
       const isBlock =
-        parent?.type === 'root' || parent?.type === 'listItem' || parent?.type === 'blockquote'
+        parent?.type === 'root' ||
+        parent?.type === 'listItem' ||
+        parent?.type === 'blockquote' ||
+        parent?.type === 'footnoteDefinition'
       const escaped = node.value.replace(/&/g, '&amp;').replace(/</g, '&lt;')
       const text = `<span class="whitespace-pre-wrap">${escaped}</span>`
       node.value = isBlock ? `<p>${text}</p>` : text
@@ -23,7 +87,11 @@ function remarkHtmlAsWritten() {
 // Reading a SOUL.md must not fetch remote media, so pictures and videos stay links.
 const SOUL_MARKDOWN: CommentMarkdownExtension = {
   // The tag filter would escape `<script>` a second time.
-  remarkPlugins: [[remarkGfmTagFilter, false], remarkHtmlAsWritten],
+  remarkPlugins: [
+    [remarkGfmTagFilter, false],
+    remarkUnusedDefinitionsAsWritten,
+    remarkHtmlAsWritten
+  ],
   extraFlowSyntaxMarkers: [],
   sanitizeAttributes: {},
   components: {
