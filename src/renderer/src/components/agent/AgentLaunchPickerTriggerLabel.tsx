@@ -103,6 +103,7 @@ export function AgentLaunchPickerTrigger({
   onTriggerEnter?: () => void
   onTypeahead: (key: string) => void
 } & Pick<ComponentProps<typeof NativeChatModelPillLabel>, 'effortOf'>) {
+  const t = useTranslate()
   return (
     <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
       <DropdownMenuTrigger asChild>
@@ -115,7 +116,13 @@ export function AgentLaunchPickerTrigger({
           variant={inline === 'chip' ? 'ghost' : 'outline'}
           size={inline ? 'xs' : 'default'}
           className={
-            inline === 'chip' ? 'max-w-72' : inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'
+            inline === 'chip'
+              ? terminalBadge
+                ? 'max-w-80'
+                : 'max-w-72'
+              : inline
+                ? 'min-w-0 max-w-full'
+                : 'w-full min-w-0'
           }
           disabled={disabled || !settled}
           onKeyDown={(event) => {
@@ -142,11 +149,10 @@ export function AgentLaunchPickerTrigger({
               effortOf={effortOf}
               badge={
                 terminalBadge ? (
-                  <OpensInTerminal>
-                    <Badge variant="chip" className="ml-0.5">
-                      <Terminal />
-                    </Badge>
-                  </OpensInTerminal>
+                  <Badge variant="chip" className="ml-0.5">
+                    <Terminal />
+                    {agentSurfaceName('terminal', t)}
+                  </Badge>
                 ) : undefined
               }
               compactIcon={
@@ -154,7 +160,9 @@ export function AgentLaunchPickerTrigger({
                   <>
                     {icon}
                     <OpensInTerminal>
-                      <Terminal className="size-3.5 text-chat-foreground" />
+                      <Badge variant="chip">
+                        <Terminal />
+                      </Badge>
                     </OpensInTerminal>
                   </>
                 ) : (

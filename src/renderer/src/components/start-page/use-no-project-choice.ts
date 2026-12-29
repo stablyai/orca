@@ -11,25 +11,24 @@ import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-h
 /** The project chip's "No project": whether this machine has it, and which agents it would start. */
 export function useNoProjectChoice({
   enabled,
-  inProject,
-  startsWorkspace,
-  resumed
+  defaultToChat,
+  initialChoice
 }: {
   enabled: boolean
-  /** The page was opened from a project, or for one. */
-  inProject: boolean
-  startsWorkspace: boolean
-  resumed: boolean | undefined
+  defaultToChat: boolean
+  /** A saved choice or an explicit request to start in Chat. */
+  initialChoice: boolean | undefined
 }) {
   const hostId = useAppStoreFieldsWhen(enabled, workspaceOwnerKeys, projectlessThreadHostId, null)
   const host = hostId && !isWebClientLocation() ? parseRoutableExecutionHostId(hostId) : null
   // SSH machines cannot make such a thread's folder, and a new folder opens in the main window.
   const available = host !== null && host.kind !== 'ssh' && isMainWindow()
-  const [picked, choose] = useState<boolean | null>(resumed ?? null)
-  // The user's own choice stays where it cannot start, or the task would go to a project instead.
-  const selected =
-    host !== null &&
-    (picked === true || (available && (picked ?? (!inProject && !startsWorkspace))))
+  const [picked, choose] = useState(initialChoice)
+  // Wait for a compatible host, then keep Chat even if the project catalog arrives later.
+  if (picked === undefined && available && defaultToChat) {
+    choose(true)
+  }
+  const selected = host !== null && picked === true
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
   const agentRows = useMemo<ComposerAgentRows | null>(
     () =>
