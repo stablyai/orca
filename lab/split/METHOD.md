@@ -19,3 +19,5 @@ Two ways to start: `orca serve` and the SSH launch command. 20 start-only rounds
 5. `used`: after the first and second call of each method in `first.json`; the first call shows the wait for a file to load
 
 The client is a script, not the desktop app, so which files a real desktop loads is measured separately.
+
+Run 52446838930 was stopped before any of its numbers were read. Its split loaded the late files 3 seconds after start: the first HTTPS request needs undici, which sat among them. The next run measures a split without that, and keeps the late files open so replacing them is harmless.
