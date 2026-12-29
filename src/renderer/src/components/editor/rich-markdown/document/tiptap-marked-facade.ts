@@ -86,9 +86,15 @@ function joinWrappedTaskText(item: Tokens.ListItem): string {
   if (!item.task || (text?.type !== 'text' && text?.type !== 'paragraph')) {
     return item.raw
   }
-  // Marked also counts blocks indented as deep as the task's text as text, but Tiptap opens them as blocks.
-  const dedented = text.raw.trim().replace(/\n[ \t]+/g, '\n')
-  const paragraph = RICH_MARKDOWN_BLOCK_RULES.paragraph.exec(dedented)?.[0] ?? ''
+  // Marked reads blocks indented as deep as the task's text as text, but Tiptap dedents these lines and opens them.
+  const [firstLine, ...nextLines] = text.raw.trim().split('\n')
+  const sharedIndent = nextLines.reduce(
+    (indent, line) => (line.trim() ? Math.min(indent, line.search(/\S/)) : indent),
+    Infinity
+  )
+  const dedented = nextLines.map((line) => line.slice(sharedIndent)).join('\n')
+  const paragraph =
+    RICH_MARKDOWN_BLOCK_RULES.paragraph.exec(`${firstLine}\n${dedented.trimStart()}`)?.[0] ?? ''
   let breaks = paragraph.trim().split('\n').length - 1
   return item.raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
 }
