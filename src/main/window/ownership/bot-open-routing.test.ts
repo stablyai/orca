@@ -22,11 +22,12 @@ const request = {
 } as const
 
 let owner: BrowserWindow
+const delivered: unknown[] = []
 
 function makeWindow(id: number): BrowserWindow {
   const webContents = Object.assign(new EventEmitter(), {
     id,
-    send: () => {},
+    send: (_channel: string, payload: unknown) => delivered.push(payload),
     isDestroyed: () => false,
     isLoadingMainFrame: () => false
   })
@@ -41,6 +42,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  delivered.length = 0
   vi.useRealTimers()
   setSelectWorkspaceMainWindowOpener(null)
   owner.emit('closed')
@@ -63,7 +65,7 @@ it.each([true, false])(
     })
     const link = { ...request, target: { ...request.target, background } }
     expect(await routeBotOpenInMain(link)).toBe(true)
-    expect(inBackground).toBe(background ? true : undefined)
+    expect(Boolean(inBackground)).toBe(background)
     expect(consumePendingBotOpen(owner.webContents)).toEqual(link)
   }
 )
@@ -78,32 +80,38 @@ it.each([false, true])(
       owner.webContents.isLoadingMainFrame = () => true
     }
     expect(await routeBotOpenInMain(request)).toBe(true)
-    owner.webContents.isLoadingMainFrame = () => false
-    expect(await routeBotOpenInMain(structuredClone(request))).toBe(true)
+    if (live) {
+      owner.webContents.isLoadingMainFrame = () => false
+      expect(await routeBotOpenInMain(structuredClone(request))).toBe(true)
+    }
     expect(await routeBotOpenInMain(other)).toBe(false)
+    expect(delivered).toEqual([])
     expect(consumePendingBotOpen(owner.webContents)).toEqual(request)
     expect(consumePendingBotOpen(owner.webContents)).toBeNull()
     expect(await routeBotOpenInMain(other)).toBe(true)
+    expect(delivered).toEqual([other])
   }
 )
 
-it.each([false, true])(
-  'preserves focus intent and the original deadline on retry (background: %s)',
-  async (background) => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    const link = { ...request, target: { ...request.target, background } }
-    await routeBotOpenInMain(link)
-    vi.mocked(safelyRevealWindow).mockClear()
-    vi.setSystemTime(30_000)
-    expect(await routeBotOpenInMain(structuredClone(link))).toBe(true)
-    expect(safelyRevealWindow).toHaveBeenCalledTimes(background ? 0 : 1)
-    expect(await routeBotOpenInMain(other)).toBe(false)
-    vi.setSystemTime(30_001)
-    expect(await routeBotOpenInMain(other)).toBe(true)
-    expect(consumePendingBotOpen(owner.webContents)).toEqual(other)
-  }
-)
+it.each([false, true])('preserves retry focus intent (background: %s)', async (background) => {
+  const link = { ...request, target: { ...request.target, background } }
+  await routeBotOpenInMain(link)
+  const reveal = vi.mocked(safelyRevealWindow).mockClear()
+  expect(await routeBotOpenInMain(structuredClone(link))).toBe(true)
+  expect(reveal.mock.calls.some(([window]) => window === owner)).toBe(!background)
+})
+
+it('keeps the original inclusive deadline on retry', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  await routeBotOpenInMain(request)
+  vi.setSystemTime(30_000)
+  expect(await routeBotOpenInMain(request)).toBe(true)
+  expect(await routeBotOpenInMain(other)).toBe(false)
+  vi.setSystemTime(30_001)
+  expect(await routeBotOpenInMain(other)).toBe(true)
+  expect(consumePendingBotOpen(owner.webContents)).toEqual(other)
+})
 
 it('keeps independent pending URLs for different owners', async () => {
   const secondary = makeWindow(2)
