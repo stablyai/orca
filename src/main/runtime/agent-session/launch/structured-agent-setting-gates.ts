@@ -27,6 +27,7 @@ export function structuredAgentSettingGates(
   | 'resolveAgentFullAccess'
   | 'nativeChatClaudeArtifactTool'
   | 'nativeChatBackgroundCompaction'
+  | 'nativeChatFollowCodexProvider'
   | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
   | 'sidecarPromptSuggestions'
@@ -36,6 +37,7 @@ export function structuredAgentSettingGates(
     resolveAgentFullAccess: (agent) =>
       isTuiAgent(agent) && preModeChatGetsFullAccess(agent, getSettings(), process.platform),
     nativeChatClaudeArtifactTool: () => getSettings().nativeChatClaudeArtifactTool === true,
+    nativeChatFollowCodexProvider: () => getSettings().nativeChatFollowCodexProvider === true,
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
     piExtensionPolicy: () => {
       if (pendingAgentHookBirthProof()) {

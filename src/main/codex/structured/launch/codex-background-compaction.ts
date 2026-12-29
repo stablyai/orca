@@ -1,3 +1,4 @@
+import { codexProviderChanged } from './codex-provider-refresh'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -139,7 +140,8 @@ export async function codexSessionLaunchOutgrown(
   session: CodexSession | undefined,
   outdated: boolean,
   owes: () => Promise<boolean>,
-  backgroundCompaction?: () => boolean
+  backgroundCompaction?: () => boolean,
+  followProviderChanges?: () => boolean
 ): Promise<'pending' | boolean | undefined> {
   if (!session || session.ended) {
     return undefined
@@ -147,6 +149,17 @@ export async function codexSessionLaunchOutgrown(
   const relay = await session.connection.relay?.launchOutgrown?.(outdated, owes)
   if (relay !== undefined) {
     return relay
+  }
+  if (
+    session.providerSnapshot &&
+    followProviderChanges?.() &&
+    (await codexProviderChanged(session.codexHome, session.providerSnapshot))
+  ) {
+    if ((await owes()) || session.ended) {
+      return false
+    }
+    session.connection.markOutdated?.()
+    return true
   }
   if (
     !session.readOnly &&

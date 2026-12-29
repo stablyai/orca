@@ -25108,6 +25108,8 @@
         "claudeArtifactToolSearchArtifacts": "产物",
         "claudeArtifactToolSearchPublish": "发布",
         "claudeArtifactToolSearchTokens": "令牌",
+        "followCodexProviderTitle": "自动跟随 Codex 渠道变化",
+        "followCodexProviderCopy": "同名渠道的 API 地址或密钥更改后，每个空闲的 Codex 对话会在下次发消息时重新连接。新地址可能收到历史对话内容。",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "显示“在终端中打开副本”按钮",
         "continueInTerminalButtonSearchCli": "CLI",

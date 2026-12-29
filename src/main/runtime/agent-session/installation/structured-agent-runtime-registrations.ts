@@ -80,6 +80,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
   return new CodexStructuredSessionAdapter({
     providerInvocation,
     resolveAccountKind: deps.resolveCodexAccountKind,
+    ...(deps.nativeChatFollowCodexProvider
+      ? { followProviderChanges: deps.nativeChatFollowCodexProvider }
+      : {}),
     atRestCommands: createCodexAtRestSkillCatalog({
       ...providerInvocation,
       ...(deps.prepareCodexCatalogProbeHome

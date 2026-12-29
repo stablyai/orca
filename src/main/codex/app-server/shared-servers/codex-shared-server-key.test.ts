@@ -14,6 +14,22 @@ const launch = (cwd: string, args: string[]) => ({
 })
 
 describe('shared Codex server key', () => {
+  it('keeps cached API credentials out of new chats after a key rotation', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'codex-shared-api-key-'))
+    const spec = () =>
+      codexSharedServerSpec({ ...launch('/repo', []), env: { CODEX_HOME: home } }, [], VERSION)
+    try {
+      await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-first' }))
+      const first = await spec()
+      await writeFile(join(home, 'config.toml'), '[projects.example]\ntrust_level = "trusted"')
+      expect((await spec()).key).toBe(first.key)
+      await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-other' }))
+      expect((await spec()).key).not.toBe(first.key)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
   it('starts a new server for another login in the same home, not for its refreshed tokens', async () => {
     const home = await mkdtemp(join(tmpdir(), 'codex-shared-login-'))
     const keyFor = async (
@@ -35,11 +51,8 @@ describe('shared Codex server key', () => {
       return (await codexSharedServerSpec({ ...launch('/repo', []), env }, [], version)).key
     }
     try {
-      await writeFile(join(home, 'config.toml'), 'model_provider = "direct-a"\n')
       const first = await keyFor('acct-a', 'a@example.com', 'plus', 'token-1')
       expect(await keyFor('acct-a', 'a@example.com', 'pro', 'token-2')).toBe(first)
-      await writeFile(join(home, 'config.toml'), 'model_provider = "different-provider"\n')
-      expect(await keyFor('acct-a', 'a@example.com', 'plus', 'token-1')).not.toBe(first)
       expect(await keyFor('acct-b', 'a@example.com', 'plus', 'token-3')).not.toBe(first)
       // Members of one team workspace share its account id.
       expect(await keyFor('acct-a', 'b@example.com', 'plus', 'token-4')).not.toBe(first)

@@ -1,6 +1,7 @@
 import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured-connection-opener'
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
+import { readCodexProviderSnapshot } from '../launch/codex-provider-refresh'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import { settleCodexUnprovenCommands } from '../background-work/codex-background-terminals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -118,6 +119,11 @@ export async function openCodexStructuredSession(
   const { threadId } = opened
   start.setPrimaryThreadId(threadId)
   attempt.window.appliedSettings.observe(opened)
+  const providerSnapshot =
+    deps.followProviderChanges && !launch.readOnly && !opened.ephemeral
+      ? await wait(readCodexProviderSnapshot(launch.codexHome, opened.thread?.modelProvider))
+      : undefined
+  current()
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   const keptRunning = connection.relay?.reattached === true
   const rebuilt = connection.relay?.rebuilt === true
@@ -212,6 +218,7 @@ export async function openCodexStructuredSession(
     ...(prepared.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: prepared.backgroundCompactionApplied }
       : {}),
+    ...(providerSnapshot ? { providerSnapshot } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,

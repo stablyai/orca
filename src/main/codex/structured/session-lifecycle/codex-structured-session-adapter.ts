@@ -199,7 +199,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       this.sessions.get(id),
       outdated,
       owes,
-      this.deps.backgroundCompaction
+      this.deps.backgroundCompaction,
+      this.deps.followProviderChanges
     )
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
