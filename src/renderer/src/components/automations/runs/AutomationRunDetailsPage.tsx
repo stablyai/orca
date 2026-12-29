@@ -154,7 +154,8 @@ export function AutomationRunDetailsPage({
   }
 
   return (
-    <AutomationsPageFrame nav={nav}>
+    // Why: a fresh scroller per run; refocusing the already-focused title would not scroll it to the top.
+    <AutomationsPageFrame key={listedRun.id} nav={nav}>
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
