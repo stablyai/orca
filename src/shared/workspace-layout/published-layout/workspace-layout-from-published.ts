@@ -46,7 +46,8 @@ function layoutTab(tab: PublishedTab): LayoutTab {
       'forceHostRuntime',
       'startupCwd',
       'launchAgent',
-      'launchAgentCopy'
+      'launchAgentCopy',
+      'launchAgentCopiesByLeafId'
     ]),
     panes: {
       root: terminal.root ?? null,

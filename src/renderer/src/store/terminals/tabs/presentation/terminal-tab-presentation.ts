@@ -176,6 +176,7 @@ export function createTerminalTabPresentationActions(
         const {
           launchAgent: _launchAgent,
           launchAgentCopy: _copy,
+          launchAgentCopiesByLeafId: _copies,
           ...tabWithoutLaunchAgent
         } = currentTab
         void _launchAgent

@@ -1,4 +1,7 @@
-import { terminalTabSchema } from '#shared/workspace-session/workspace-session-schema'
+import {
+  terminalTabSchema,
+  workspaceSessionStateSchema
+} from '#shared/workspace-session/workspace-session-schema'
 import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { sleepingAgentSessionRecordSchema } from '#shared/workspace-session/workspace-session-sleeping-agents'
@@ -285,3 +288,58 @@ it('starts a saved copy tab without a provider session and refuses a missing cop
   })
   await expect(restore(true).started).rejects.toThrow('Unknown agent copy "claude.gateway"')
 })
+
+it.each(['codex', 'antigravity'] as const)(
+  'keeps the %s copy on its own split pane across Restart and reload',
+  async (agent) => {
+    const first = setupLayoutOwnerRuntime()
+    const tabId = 'tab-a'
+    const pane = { worktreeId: WORKTREE_ID, tabId, leafId }
+    const sibling = '33333333-3333-4333-8333-333333333333'
+    const id = `${agent}.gateway`
+    await first.runtime.parts.tabEdits.mainLayoutLaunchTabs.publish({
+      ...pane,
+      launchAgent: agent,
+      launchAgentCopy: id,
+      viewMode: 'terminal',
+      viewer: 'none'
+    })
+    await first.store.applyLayoutCommand({
+      type: 'splitPane',
+      workspace: WORKTREE_ID,
+      tabId,
+      leafId,
+      newLeafId: sibling,
+      direction: 'vertical'
+    })
+    const saved = workspaceSessionStateSchema.parse(JSON.parse(JSON.stringify(first.session())))
+    const start = (restart: boolean, deleted = false, target = pane) => {
+      const { runtime, store, spawn } = setupLayoutOwnerRuntime()
+      const copy = { id, agent, name: 'Gateway', args: '--verbose', env: { GATEWAY: 'yes' } }
+      Object.assign(store, { getSettings: () => ({ agentCopies: deleted ? [] : [copy] }) })
+      store.parts.sessionSnapshots.setWorkspaceSession(saved)
+      const panes = runtime.parts.restoredPanes
+      const started = restart
+        ? panes.startLayoutCommandPane(
+            { type: 'restartPane', workspace: WORKTREE_ID, tabId, paneKey, launchAgent: agent },
+            target
+          )
+        : panes.ensureRestoredPaneStarted(target)
+      return { started, spawn }
+    }
+    for (const restart of [true, false]) {
+      const { started, spawn } = start(restart)
+      await started
+      expect(spawn.mock.calls[0]?.[0]).toMatchObject({
+        env: expect.objectContaining({ GATEWAY: 'yes' }),
+        launchConfig: expect.objectContaining({ agentCopy: id })
+      })
+      const missing = start(restart, true)
+      await expect(missing.started).rejects.toThrow(`Unknown agent copy "${id}"`)
+      expect(missing.spawn).not.toHaveBeenCalled()
+    }
+    const shell = start(false, false, { ...pane, leafId: sibling })
+    await shell.started
+    expect(shell.spawn.mock.calls[0]?.[0]).not.toHaveProperty('launchConfig.agentCopy')
+  }
+)

@@ -71,6 +71,7 @@ function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPane
       direction,
       ...(equalize ? { equalize } : {}),
       ...(args.splitRollback ? { splitRollback: args.splitRollback } : {}),
+      ...(args.launchConfig?.agentCopy ? { launchAgentCopy: args.launchConfig.agentCopy } : {}),
       newLeafId: leafId
     }
   }

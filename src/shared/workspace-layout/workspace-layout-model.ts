@@ -45,6 +45,7 @@ export type LayoutTerminalCreation = Pick<
   | 'startupCwd'
   | 'launchAgent'
   | 'launchAgentCopy'
+  | 'launchAgentCopiesByLeafId'
 >
 
 export type LayoutTerminalTab = LayoutTabFields & {

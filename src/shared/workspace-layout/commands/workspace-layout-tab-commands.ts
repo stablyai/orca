@@ -71,7 +71,13 @@ export function createTerminalTab(
     ...(command.quickCommandLabel ? { quickCommandLabel: command.quickCommandLabel } : {}),
     ...(command.viewMode ? { viewMode: command.viewMode } : {}),
     kind: 'terminal',
-    terminal: { defaultTitle: `Terminal ${ordinal}`, ...command.creation },
+    terminal: {
+      defaultTitle: `Terminal ${ordinal}`,
+      ...command.creation,
+      ...(command.creation?.launchAgentCopy
+        ? { launchAgentCopiesByLeafId: { [leafId]: command.creation.launchAgentCopy } }
+        : {})
+    },
     panes: { root: { type: 'leaf', leafId } }
   }
   const placed = placeNewTab(workspace, command.workspace, tab, command, context)
@@ -203,7 +209,11 @@ export function setTabProps(
       ? {
           ...tab,
           ...props,
-          terminal: omitStoredFields(tab.terminal, ['launchAgent', 'launchAgentCopy'])
+          terminal: omitStoredFields(tab.terminal, [
+            'launchAgent',
+            'launchAgentCopy',
+            ...(tab.panes.root?.type === 'split' ? [] : ['launchAgentCopiesByLeafId' as const])
+          ])
         }
       : { ...tab, ...props }
   let updated = {

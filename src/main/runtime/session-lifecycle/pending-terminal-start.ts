@@ -55,6 +55,9 @@ export async function startPendingTerminal(
   const resolveLaunchScope = () =>
     catalog.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct, reopensPane: true })
   const fallbackLaunchAgent = tab.launchAgent ?? trigger.fallbackLaunchAgent
+  if (resumeStartup === undefined && tab.launchAgentCopy && !fallbackLaunchAgent) {
+    throw new Error(`Unknown agent copy "${tab.launchAgentCopy}"`)
+  }
   if (resumeStartup === undefined && fallbackLaunchAgent) {
     let workspace
     try {

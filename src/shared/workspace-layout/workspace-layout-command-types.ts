@@ -66,6 +66,7 @@ export type LayoutCommand =
       equalize?: boolean
       /** The new pane's id, when the runtime minted it before applying. */
       newLeafId?: string
+      launchAgentCopy?: string
     })
   | (On & {
       type: 'closePane'

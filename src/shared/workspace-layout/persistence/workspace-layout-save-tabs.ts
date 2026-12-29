@@ -76,7 +76,8 @@ export function saveTerminalRow(
       'forceHostRuntime',
       'startupCwd',
       'launchAgent',
-      'launchAgentCopy'
+      'launchAgentCopy',
+      'launchAgentCopiesByLeafId'
     ])
   }
 }

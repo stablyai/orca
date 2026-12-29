@@ -13,7 +13,8 @@ const TERMINAL_CREATION_FIELDS = [
   'forceHostRuntime',
   'startupCwd',
   'launchAgent',
-  'launchAgentCopy'
+  'launchAgentCopy',
+  'launchAgentCopiesByLeafId'
 ] as const satisfies readonly (keyof LayoutTerminalCreation)[]
 
 function contentFields(entry: Tab) {

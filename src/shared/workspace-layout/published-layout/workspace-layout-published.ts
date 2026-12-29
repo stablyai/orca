@@ -75,7 +75,12 @@ export type PublishedTerminal = {
   defaultTitle?: string
 } & Pick<
   LayoutTerminalCreation,
-  'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent' | 'launchAgentCopy'
+  | 'shellOverride'
+  | 'forceHostRuntime'
+  | 'startupCwd'
+  | 'launchAgent'
+  | 'launchAgentCopy'
+  | 'launchAgentCopiesByLeafId'
 >
 
 export type PublishedTab = {
@@ -219,7 +224,8 @@ function publishTab(
         'forceHostRuntime',
         'startupCwd',
         'launchAgent',
-        'launchAgentCopy'
+        'launchAgentCopy',
+        'launchAgentCopiesByLeafId'
       ])
     }
   }
