@@ -17729,7 +17729,6 @@
               "loadFailedOnMachine": "Could not load from {{machine}}: {{detail}}",
               "content": {
                 "755be805f6": "No comments",
-                "751f7c6e5c": "Showing first 100 comments per source",
                 "94557d68e2": "Comments",
                 "3fff651d32": "Add a PR comment",
                 "ea9fd5ed6a": "Start conversation...",
@@ -17744,7 +17743,6 @@
                 "d3923d18fe": "Go to comment",
                 "1abb17aac9": "More",
                 "74c6885b8a": "More comment actions",
-                "cbcc4ab3db": "Showing first 100 checks",
                 "0dca6bfab5": "Open check details",
                 "991f50c7e4": "No checks configured",
                 "checksUnresolvedStripHint": "These checks finished without a pass or fail verdict.",
