@@ -224,7 +224,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
-    const cloudHasTeams = listsTeams(runtime.getConnectorCloud()?.cloudFeatures())
+    const cloudHasTeams = listsTeams(runtime.parts.bots.getConnectorCloud()?.cloudFeatures())
     return {
       bot: bot.name,
       services: botConnectorServices(
