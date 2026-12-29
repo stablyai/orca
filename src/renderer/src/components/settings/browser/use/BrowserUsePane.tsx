@@ -25,9 +25,7 @@ import { BrowserUseExamples } from './BrowserUseExamples'
 import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
 import {
   ensureBrowserUseImportProfile,
@@ -39,6 +37,7 @@ import { appStoreActions } from '@/store/actions'
 type BrowserUseSetupProps = {
   /** The host the pane's host picker shows; the skill is checked and installed there. */
   hostId: ExecutionHostId
+  onImportCookies: (profileId: string) => void
   onConfigureMoreBrowsers?: () => void
   onOpenComputerUse?: () => void
 }
@@ -61,6 +60,7 @@ export function BrowserUseSetup(props: BrowserUseSetupProps): React.JSX.Element 
 
 function BrowserUseSetupContent({
   hostId,
+  onImportCookies,
   onConfigureMoreBrowsers,
   onOpenComputerUse
 }: BrowserUseSetupProps): React.JSX.Element {
@@ -72,19 +72,6 @@ function BrowserUseSetupContent({
   const browserSessionImportState = useAppStoreKey('browserSessionImportState')
   const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
-
-  const hostLabel = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
-  const parsedHostId = parseExecutionHostId(hostId)
-  const importDestinationRoute =
-    parsedHostId?.kind === 'ssh'
-      ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
-      : parsedHostId?.kind === 'runtime'
-        ? ({
-            kind: 'remote-runtime',
-            hostLabel,
-            environmentId: parsedHostId.environmentId
-          } as const)
-        : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)
 
@@ -253,7 +240,7 @@ function BrowserUseSetupContent({
           prepareImport={prepareImport}
           isImporting={isImporting}
           sourceLabel={sourceLabel}
-          destinationRoute={importDestinationRoute}
+          onImport={onImportCookies}
           onConfigureMoreBrowsers={onConfigureMoreBrowsers}
         />
       ) : null}

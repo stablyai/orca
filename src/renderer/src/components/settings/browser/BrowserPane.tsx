@@ -212,6 +212,10 @@ export function BrowserPane({
     [setBrowserSessionHostId]
   )
 
+  // One import dialog for the page, opened beside the profile it fills.
+  const [cookieImport, setCookieImport] = useState({ profileId: 'default', open: false })
+  const openCookieImport = (profileId: string): void => setCookieImport({ profileId, open: true })
+
   const requestSessionCookieScrollFrame = (callback: FrameRequestCallback): void => {
     let completed = false
     let frameId: number | undefined
@@ -229,7 +233,7 @@ export function BrowserPane({
     }
   }
 
-  const scrollToSessionCookies = (): void => {
+  const scrollToSessionCookies = (importProfileId?: string): void => {
     cancelBrowserSessionCookieScrollFrames(sessionCookieScrollFrameIdsRef)
     useAppStore.getState().setSettingsSearchQuery('')
     requestSessionCookieScrollFrame(() => {
@@ -239,6 +243,9 @@ export function BrowserPane({
           return
         }
         el.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'start' })
+        if (importProfileId !== undefined) {
+          openCookieImport(importProfileId)
+        }
       })
     })
   }
@@ -257,7 +264,8 @@ export function BrowserPane({
         <SettingsGroup>
           <BrowserUseSetup
             hostId={selectedBrowserSessionHostId}
-            onConfigureMoreBrowsers={scrollToSessionCookies}
+            onImportCookies={scrollToSessionCookies}
+            onConfigureMoreBrowsers={() => scrollToSessionCookies()}
             onOpenComputerUse={onOpenComputerUse}
           />
         </SettingsGroup>
@@ -374,6 +382,9 @@ export function BrowserPane({
               nonDefaultProfiles={nonDefaultProfiles}
               detectedBrowsers={detectedBrowsers}
               importState={browserSessionImportState}
+              cookieImport={cookieImport}
+              onImport={openCookieImport}
+              onImportClosed={() => setCookieImport((last) => ({ ...last, open: false }))}
               hostOptions={browserSessionHostOptions}
               selectedHostId={selectedBrowserSessionHostId}
               activeProfileId={activeBrowserSessionProfileId}
