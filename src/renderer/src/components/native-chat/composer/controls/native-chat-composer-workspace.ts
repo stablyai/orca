@@ -74,8 +74,9 @@ export function createNativeChatComposerWorkspaceSelector(
   } = {}
   return (state: AppState) => {
     const pendingOwner = creationId ? pendingChatAccountOwner(state, creationId) : undefined
-    const worktreeId = pendingOwner
-      ? pendingOwner.sourceWorktreeId
+    // The pending transport points at the source checkout until the new workspace is published.
+    const worktreeId = creationId
+      ? state.pendingWorktreeCreations[creationId]?.worktreeId
       : (target?.worktreeId ?? selectOwner(state))
     const unified = worktreeId ? workspaceTabs(state.unifiedTabsByWorktree, worktreeId) : undefined
     if (unifiedBucket !== unified) {
