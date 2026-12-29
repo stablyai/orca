@@ -35960,7 +35960,7 @@
         "otherHost": "This bot belongs to another computer. Connect it there.",
         "ownerSetsUp": "Only the owner of this bot can set it up in Teams for now.",
         "ownerUpdates": "The owner of this bot has to update Orca first.",
-        "signInBusy": "Somebody else is signing in to Microsoft for a bot of this owner. Try again in a few minutes.",
+        "signInBusy": "Somebody else is signing in on the computer of this bot’s owner. Try again in a few minutes.",
         "signInReplaced": "Your sign-in ended because another one for a bot of this owner began. Try again in a few minutes."
       },
       "connection": {

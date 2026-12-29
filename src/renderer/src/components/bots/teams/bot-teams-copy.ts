@@ -91,7 +91,7 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
     case 'sign_in_busy':
       return translate(
         'bots.teams.errors.signInBusy',
-        'Somebody else is signing in to Microsoft for a bot of this owner. Try again in a few minutes.'
+        'Somebody else is signing in on the computer of this bot’s owner. Try again in a few minutes.'
       )
     case 'rate_limited':
       return translate(

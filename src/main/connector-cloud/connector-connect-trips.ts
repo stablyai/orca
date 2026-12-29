@@ -22,6 +22,7 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 type TripAdds<Field extends keyof ConnectorTripStart> = AddedReplyField<ConnectorTripStart, Field>
 
 type Trip = {
+  startedBy?: string
   source: ConnectorConnectSource
   result: ConnectorTripResult | null
   ended: Promise<void>
@@ -30,7 +31,8 @@ type Trip = {
 // A client's wait returns before a paired connection's call deadline, and is asked again.
 const WAIT_SLICE_MS = 45_000
 
-// The newest trip per source, as connectConnector keeps one; older ids answer "expired".
+// The newest trip per source, as connectConnector keeps one, and somebody else's it took the place of,
+// which still says so; older ids answer "expired".
 const trips = new Map<string, Trip>()
 
 /** Starts a trip and answers its page once the host listens, or the trip's failure; `addAccess`
@@ -56,12 +58,15 @@ export async function startConnectorTrip(
     openExternal: async (url) => opened(url)
   })
   const tripId = randomUUID()
-  const trip: Trip = { source, result: null, ended: Promise.resolve() }
-  trip.ended = outcome.then((result) => {
-    trip.result = result
+  const { startedBy } = options
+  const trip: Trip = { source, startedBy, result: null, ended: Promise.resolve() }
+  trip.ended = outcome.then(async (result) => {
+    // A teammate's goes on in their own browser, and only this computer hears how it ends.
+    const end = startedBy && result.ok ? connectorReturnEnd(source, startedBy) : null
+    trip.result = end ? await end : result
   })
   for (const [id, other] of trips) {
-    if (other.source === source) {
+    if (other.source === source && (other.result || other.startedBy === startedBy)) {
       trips.delete(id)
     }
   }
@@ -89,40 +94,22 @@ export async function startConnectorTrip(
   return first.result.ok ? { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } : first.result
 }
 
-/** Waits a slice for the trip to end; a replaced or unknown trip has expired. */
+/** Waits a slice for the trip to end; a replaced or unknown one, or somebody else's, has expired. */
 export async function waitConnectorTrip(
   tripId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  startedBy?: string
 ): Promise<ConnectorTripWait> {
   const trip = trips.get(tripId)
-  return await waitSlice(
-    trip?.ended.then(() => trip.result),
-    signal
-  )
-}
-
-/** The same for the trip `startedBy` finishes in their own browser: done once it was redeemed or given up. */
-export async function waitConnectorReturn(
-  source: ConnectorConnectSource,
-  startedBy: string | undefined,
-  signal?: AbortSignal
-): Promise<ConnectorTripWait> {
-  return await waitSlice(connectorReturnEnd(source, startedBy) ?? undefined, signal)
-}
-
-async function waitSlice(
-  ended: Promise<ConnectorTripResult | null> | undefined,
-  signal?: AbortSignal
-): Promise<ConnectorTripWait> {
-  if (!ended) {
+  if (!trip || trip.startedBy !== startedBy) {
     return { state: 'done', result: { ok: false, error: 'expired' } }
   }
   let timer: ReturnType<typeof setTimeout> | undefined
-  const sliced = new Promise<null>((resolve) => {
-    timer = setTimeout(resolve, WAIT_SLICE_MS, null)
-    signal?.addEventListener('abort', () => resolve(null), { once: true })
+  const sliced = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, WAIT_SLICE_MS)
+    signal?.addEventListener('abort', () => resolve(), { once: true })
   })
-  const result = await Promise.race([ended, sliced])
+  await Promise.race([trip.ended, sliced])
   clearTimeout(timer)
-  return result ? { state: 'done', result } : { state: 'waiting' }
+  return trip.result ? { state: 'done', result: trip.result } : { state: 'waiting' }
 }

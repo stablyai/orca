@@ -375,11 +375,11 @@ export function connectorTripCalls(
   // A teammate's own trip on a shared bot's host, which takes nothing else of theirs.
   const shared = source === 'teams' ? sharedBotHostOf(hostId) : null
   const own = shared && {
-    wait: () =>
+    wait: (tripId: string) =>
       callRuntimeRpc(
         botHostTarget(hostId),
         'bots.teams.wait',
-        { botId: shared.botId },
+        { botId: shared.botId, tripId },
         { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
       ),
     cancel: () => call(hostId, 'bots.teams.cancel', { botId: shared.botId }, undefined, scope),

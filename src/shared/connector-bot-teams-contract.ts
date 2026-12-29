@@ -14,8 +14,8 @@ export const BOT_TEAMS_OFF = 'teams_off'
 /** The desktop's own code for a teammate's setup on a cloud that takes only the owner's. */
 export const BOT_TEAMS_OWNER_SETS_UP = 'owner_sets_up'
 
-/** And for one while somebody else's Teams sign-in runs on the owner's computer: the cloud keeps one per
- *  account, so a second would end the first. */
+/** And for one while somebody else's sign-in, for any service, runs on the owner's computer: the cloud
+ *  keeps one per account, so a second would end the first. */
 export const BOT_TEAMS_SIGN_IN_BUSY = 'sign_in_busy'
 
 /** The codes a Teams call can be refused with: the cloud's, and the desktop's own. */

@@ -302,7 +302,9 @@ const TRIP_ERRORS: ReadonlySet<string> = new Set([...CONNECTOR_CONNECT_ERRORS, '
 export const botShareTeamsTripAnswer = <T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
 ): { ok: true; value: T } | { ok: false; error: string } =>
-  !answer.ok && TRIP_ERRORS.has(answer.error) ? answer : botShareLocalConnectorAnswer(answer)
+  !answer.ok && TRIP_ERRORS.has(answer.error)
+    ? { ok: false, error: answer.error }
+    : botShareLocalConnectorAnswer(answer)
 
 /** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(

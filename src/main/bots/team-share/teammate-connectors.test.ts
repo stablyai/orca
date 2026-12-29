@@ -727,7 +727,7 @@ it('holds every connector call a teammate may make to the shared agent', async (
     'bots.teams.setUp': [(of) => of.agent],
     'bots.teams.redeem': [(of) => ({ ...of.agent, result: 'r'.repeat(43) })],
     'bots.teams.cancel': [(of) => of.agent],
-    'bots.teams.wait': [(of) => of.agent],
+    'bots.teams.wait': [(of) => ({ ...of.agent, tripId: crypto.randomUUID() })],
     'bots.teams.disconnect': [
       (of) => ({ ...of.agent, ...of.teams }),
       (of) => ({ ...own, ...of.teams })

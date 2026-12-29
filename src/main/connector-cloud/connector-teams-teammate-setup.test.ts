@@ -24,6 +24,7 @@ beforeEach(() => {
   features = new Set(['teams', 'teams.teammateSetup'])
   asked = []
   answers = {
+    [`${CONNECTOR_PATHS.github}/connect`]: { ok: true, value: PAGE },
     [`${TEAMS}/setup`]: { ok: true, value: PAGE },
     [`${TEAMS}/teammate-setup`]: { ok: true, value: PAGE }
   }
@@ -117,18 +118,30 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
   asked = []
   expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
   expect(asked).toEqual([])
-  expect(await setUp(BO)).toMatchObject({ ok: true })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a started trip's answer.
+  const { value } = (await setUp(BO)) as { value: { tripId: string } }
+  const endFor = (who: object) =>
+    call('bots.teams.wait', { botId: 'scout', tripId: value.tripId }, who)
+  expect(await endFor(CY)).toEqual({ state: 'done', result: expired })
   // The owner's that never started takes nothing away; once it has, the teammate's own window is told.
-  const waiting = call('bots.teams.wait', { botId: 'scout' }, BO)
+  const told = endFor(BO)
   answers[`${TEAMS}/setup`] = { ok: false, status: 429, error: 'rate_limited' }
   expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: false })
   expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
   answers[`${TEAMS}/setup`] = { ok: true, value: PAGE }
   expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: true })
   const replaced = { ok: false, error: 'sign_in_replaced' }
-  expect(await waiting).toEqual({ state: 'done', result: replaced })
+  expect(await told).toEqual({ state: 'done', result: replaced })
+  // Asked again after a dropped connection, it still says why.
+  expect(await endFor(BO)).toEqual({ state: 'done', result: replaced })
   expect(await setUp(BO)).toEqual({ ok: false, error: 'sign_in_busy' })
   await call('bots.connect.cancel', { source: 'teams' }, OWNER)
+
+  // The cloud keeps one sign-in per account, so the owner's for another service counts too.
+  const github = { source: 'github', switchAccount: false, returnTo: 'client' }
+  expect(await call('bots.connect.start', github, OWNER)).toMatchObject({ ok: true })
+  expect(await setUp(BO)).toEqual({ ok: false, error: 'sign_in_busy' })
+  await call('bots.connect.cancel', { source: 'github' }, OWNER)
 
   await setUp(BO)
   await call('bots.teams.cancel', { botId: 'scout' }, BO)

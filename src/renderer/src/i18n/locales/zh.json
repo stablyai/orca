@@ -35900,7 +35900,7 @@
         "unknownBot": "Orca Cloud 不认识这个 bot。请一分钟后重试。",
         "otherHost": "这个 bot 属于另一台电脑。请在那台电脑上连接。",
         "ownerSetsUp": "目前只有这个 bot 的所有者可以在 Teams 中设置它。",
-        "signInBusy": "其他人正在为这位所有者的 bot 登录 Microsoft。请几分钟后重试。",
+        "signInBusy": "其他人正在这个 bot 所有者的电脑上登录。请几分钟后重试。",
         "ownerUpdates": "这个 bot 的所有者需要先更新 Orca。",
         "signInReplaced": "由于这位所有者的 bot 开始了另一次登录，你的登录已结束。请几分钟后重试。"
       },

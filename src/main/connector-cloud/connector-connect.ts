@@ -94,11 +94,9 @@ export function connectorReturnEnd(
   return fallback && fallback.startedBy === startedBy ? fallback.ended.promise : null
 }
 
-/** Who began the trip now running or awaiting its return: `startedBy`, or 'owner'; null without one. */
-export function connectorTripStarter(source: ConnectorConnectSource): string | null {
-  const fallback = fallbacks.get(source)
-  const trip = running.get(source) ?? (fallback && fallback.until > Date.now() ? fallback : null)
-  return trip ? (trip.startedBy ?? 'owner') : null
+/** Who began the trips now running or awaiting their return, of any source: `startedBy`, or 'owner'. */
+export function connectorTripStarters(): string[] {
+  return [...running.values(), ...fallbacks.values()].map(({ startedBy }) => startedBy ?? 'owner')
 }
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused.
@@ -209,9 +207,9 @@ export async function connectConnector(
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
   let listening = false
   let fallback: Fallback | null = null
-  const clearFallback = (): void => {
+  const clearFallback = (error: string = FLOW_ERRORS.cancelled): void => {
     if (fallback && fallbacks.get(source) === fallback) {
-      endFallback(source, FLOW_ERRORS.cancelled)
+      endFallback(source, error)
     }
   }
 
@@ -248,6 +246,7 @@ export async function connectConnector(
     if (clientReturn) {
       const until = Date.now() + CONNECT_TIMEOUT_MS
       fallback = { until, loginKey, startedBy, ended: Promise.withResolvers() }
+      setTimeout(clearFallback, CONNECT_TIMEOUT_MS, EXPIRED).unref()
       fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)

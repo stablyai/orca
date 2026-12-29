@@ -35731,7 +35731,7 @@
         "unknownBot": "Orca Cloud bu botu tanımıyor. Bir dakika sonra yeniden deneyin.",
         "otherHost": "Bu bot başka bir bilgisayara ait. Bağlantıyı orada kurun.",
         "ownerSetsUp": "Şimdilik bu botu Teams’te yalnızca sahibi kurabilir.",
-        "signInBusy": "Şu anda başka biri bu sahibin bir botu için Microsoft’ta oturum açıyor. Birkaç dakika sonra yeniden deneyin.",
+        "signInBusy": "Şu anda bu botun sahibinin bilgisayarında başka biri oturum açıyor. Birkaç dakika sonra yeniden deneyin.",
         "ownerUpdates": "Önce bu botun sahibi Orca’yı güncellemeli.",
         "signInReplaced": "Bu sahibin bir botu için başka bir oturum açma başladığından sizinki sona erdi. Birkaç dakika sonra yeniden deneyin."
       },

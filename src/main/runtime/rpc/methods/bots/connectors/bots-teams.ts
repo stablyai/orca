@@ -17,7 +17,8 @@ import {
   BotTeamsLinkMe,
   BotTeamsPeople,
   BotTeamsRedeem,
-  BotTeamsSetUp
+  BotTeamsSetUp,
+  BotTeamsWait
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import {
   withBotsCloudClient,
@@ -34,12 +35,12 @@ import {
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import {
   cancelConnectorConnect,
-  connectorTripStarter,
+  connectorTripStarters,
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import {
   startConnectorTrip,
-  waitConnectorReturn
+  waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
@@ -206,8 +207,9 @@ export const BOT_TEAMS_METHODS = [
           return { ok: false, error: BOT_TEAMS_OWNER_SETS_UP }
         }
         // The owner is never kept waiting: once theirs has started, a teammate's ends and says so.
-        const running = connectorTripStarter('teams')
-        if (startedBy && running && accountOf(running) !== accountOf(startedBy)) {
+        const mine = (starter: string): boolean =>
+          accountOf(starter) === accountOf(startedBy ?? 'owner')
+        if (startedBy && !connectorTripStarters().every(mine)) {
           return { ok: false, error: BOT_TEAMS_SIGN_IN_BUSY }
         }
         const said: Partial<ConnectorBotTeamsSetupResponse> = {}
@@ -239,9 +241,9 @@ export const BOT_TEAMS_METHODS = [
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: BotTeamsBot,
-    handler: (_params, context): Promise<RpcResultByMethod['bots.teams.wait']> =>
-      waitConnectorReturn('teams', teammateOf(context), context.signal)
+    params: BotTeamsWait,
+    handler: ({ tripId }, context): Promise<RpcResultByMethod['bots.teams.wait']> =>
+      waitConnectorTrip(tripId, context.signal, teammateOf(context))
   }),
   defineMethod({
     name: 'bots.teams.redeem',

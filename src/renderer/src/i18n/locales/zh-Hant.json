@@ -35860,7 +35860,7 @@
         "unknownBot": "Orca Cloud 不認識這個 bot。請一分鐘後再試。",
         "otherHost": "這個 bot 屬於另一台電腦。請在那台電腦上連線。",
         "ownerSetsUp": "目前只有這個 bot 的擁有者可以在 Teams 中設定它。",
-        "signInBusy": "其他人正在為這位擁有者的 bot 登入 Microsoft。請幾分鐘後再試。",
+        "signInBusy": "其他人正在這個 bot 擁有者的電腦上登入。請幾分鐘後再試。",
         "ownerUpdates": "這個 bot 的擁有者需要先更新 Orca。",
         "signInReplaced": "由於這位擁有者的 bot 開始了另一次登入，你的登入已結束。請幾分鐘後再試。"
       },

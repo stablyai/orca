@@ -36543,7 +36543,7 @@
         "unknownBot": "O Orca Cloud não conhece este bot. Tente de novo em um minuto.",
         "otherHost": "Este bot pertence a outro computador. Conecte-o lá.",
         "ownerSetsUp": "Por enquanto, só o proprietário deste bot pode configurá-lo no Teams.",
-        "signInBusy": "Outra pessoa está entrando na Microsoft para um bot deste proprietário. Tente de novo em alguns minutos.",
+        "signInBusy": "Outra pessoa está fazendo login no computador do proprietário deste bot. Tente de novo em alguns minutos.",
         "ownerUpdates": "O proprietário deste bot precisa atualizar o Orca primeiro.",
         "signInReplaced": "Seu login terminou porque outro começou para um bot deste proprietário. Tente de novo em alguns minutos."
       },
