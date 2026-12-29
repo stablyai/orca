@@ -3,6 +3,9 @@ import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { expect, it } from 'vitest'
 import { chatMarkdownRemarkPlugins } from './chat-markdown-pipeline'
+import { nativeChatFindText } from '../native-chat/find/native-chat-find-text'
+import { linkNativeChatFilePaths } from '../native-chat/file-access/native-chat-file-link-tree'
+import { routeNativeChatHref } from '../native-chat/file-access/native-chat-href-routing'
 
 const chat = unified().use(remarkParse).use(chatMarkdownRemarkPlugins)
 
@@ -64,4 +67,21 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'Open %ProgramFiles(x86)%\\_Tools\\bin now'
   ])
   expect(drawn('%COMMONPROGRAMFILES(X86)%\\.cache')).toEqual(['%COMMONPROGRAMFILES(X86)%\\.cache'])
+})
+
+it('keeps a dot slash relative Windows path intact in chat text and links', () => {
+  const path = String.raw`./src\__tests__\x.ts`
+  const tree = chat.parse(path)
+  expect(drawn(path)).toEqual([path])
+  expect(nativeChatFindText(path, false)).toBe(path)
+  expect(drawn(`[x](${path})`)).toEqual([path, 'x'])
+  linkNativeChatFilePaths(tree, () => true, true)
+  const links: string[] = []
+  visit(tree, 'link', (node) => {
+    links.push(node.url)
+  })
+  expect(links.map((url) => routeNativeChatHref(url))).toEqual([
+    { kind: 'file', pathText: path, line: null, column: null }
+  ])
+  expect(drawn(String.raw`snake\_case`)).toEqual(['snake_case'])
 })
