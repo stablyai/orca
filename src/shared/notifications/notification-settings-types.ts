@@ -197,6 +197,7 @@ export type NotificationSoundDataResult =
       data: Uint8Array
       mimeType: string
       path: string
+      revision: string
     }
   | {
       ok: false
@@ -204,10 +205,16 @@ export type NotificationSoundDataResult =
     }
 
 export type NotificationSoundPathResult =
-  | { ok: true; path: string }
+  | { ok: true; path: string; revision: string }
   | {
       ok: false
-      reason: 'missing-path' | 'invalid-path' | 'unsupported-type' | 'focus-active'
+      reason:
+        | 'missing-path'
+        | 'invalid-path'
+        | 'unsupported-type'
+        | 'too-large'
+        | 'read-failed'
+        | 'focus-active'
     }
 
 export type NotificationPermissionStatusResult = {

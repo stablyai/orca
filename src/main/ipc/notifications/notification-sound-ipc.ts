@@ -15,11 +15,34 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const MAX_NOTIFICATION_SOUND_BYTES = 10 * 1024 * 1024
 
+async function inspectNotificationSound(
+  path: string
+): Promise<
+  | { ok: true; revision: string }
+  | { ok: false; reason: 'invalid-path' | 'too-large' | 'read-failed' }
+> {
+  try {
+    const file = await stat(path, { bigint: true })
+    if (!file.isFile()) {
+      return { ok: false, reason: 'invalid-path' }
+    }
+    if (file.size > MAX_NOTIFICATION_SOUND_BYTES) {
+      return { ok: false, reason: 'too-large' }
+    }
+    return {
+      ok: true,
+      revision: `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`
+    }
+  } catch {
+    return { ok: false, reason: 'read-failed' }
+  }
+}
+
 export function registerNotificationSoundHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  // Return paths so preload caching avoids repeat 10MB sound transfers.
+  // Return file metadata so unchanged sounds avoid repeat audio transfers.
   if (ipc === ipcMain) {
     ipcMain.removeHandler('notifications:resolveSoundPath')
   }
@@ -38,7 +61,8 @@ export function registerNotificationSoundHandlers(
       if (!NOTIFICATION_SOUND_MIME_BY_EXTENSION.has(extname(normalizedPath).toLowerCase())) {
         return { ok: false, reason: 'unsupported-type' }
       }
-      return { ok: true, path: normalizedPath }
+      const file = await inspectNotificationSound(normalizedPath)
+      return file.ok ? { ...file, path: normalizedPath } : file
     }
   )
 
@@ -58,17 +82,19 @@ export function registerNotificationSoundHandlers(
       return { ok: false, reason: 'unsupported-type' }
     }
 
-    try {
-      const fileStat = await stat(normalizedPath)
-      if (!fileStat.isFile()) {
-        return { ok: false, reason: 'invalid-path' }
-      }
-      if (fileStat.size > MAX_NOTIFICATION_SOUND_BYTES) {
-        return { ok: false, reason: 'too-large' }
-      }
+    const file = await inspectNotificationSound(normalizedPath)
+    if (!file.ok) {
+      return file
+    }
 
+    try {
       const data = await readFile(normalizedPath)
-      return { ok: true, data: new Uint8Array(data), mimeType, path: normalizedPath }
+      const afterRead = await inspectNotificationSound(normalizedPath)
+      // A replacement during the read must not be cached under the wrong revision.
+      if (!afterRead.ok || afterRead.revision !== file.revision) {
+        return { ok: false, reason: 'read-failed' }
+      }
+      return { ...file, data: new Uint8Array(data), mimeType, path: normalizedPath }
     } catch {
       return { ok: false, reason: 'read-failed' }
     }
