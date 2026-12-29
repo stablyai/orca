@@ -14,7 +14,8 @@ import {
 import {
   BOTTOM_DRAWER_EASING,
   BOTTOM_DRAWER_HIDE_DURATION_MS,
-  BOTTOM_DRAWER_SHOW_DURATION_MS
+  BOTTOM_DRAWER_SHOW_DURATION_MS,
+  TOP_SCROLL_EPSILON
 } from './bottom-drawer-constants'
 import {
   REDUCED_MOTION_DISMISS_FADE_MS,
@@ -28,8 +29,6 @@ import {
   bottomDrawerTravel,
   shouldDismissBottomDrawer
 } from './bottom-drawer-drag-motion'
-
-const TOP_SCROLL_EPSILON = 1
 
 /** The drawer's motion state: `progress` is its position (1 open), `fade` its opacity. */
 export type DrawerMotion = {
