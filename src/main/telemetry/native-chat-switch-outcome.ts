@@ -179,7 +179,7 @@ export function noteChatSwitchHandover(
 ): void {
   const recovery = continuations.get(sessionId)
   if (recovery) {
-    if (clientMessageId === recovery.messageId) {
+    if ((queuedMessageId ?? clientMessageId) === recovery.messageId) {
       recovery.submissionId = clientMessageId
       recovery.contextMissing = contextMissing
     } else {
@@ -236,10 +236,7 @@ function observeAttempt(
     const ownItem = itemKey.agentJournalSubmissionKey(submissionId ?? messageId)
     current.recorded ||= !!card || items.some((item) => item.itemId === ownItem)
     const dispatch = promptDispatches?.find(
-      (row) =>
-        (current.destination
-          ? row.clientMessageId
-          : (row.queuedMessageId ?? row.clientMessageId)) === messageId
+      (row) => (row.queuedMessageId ?? row.clientMessageId) === messageId
     )
     if (card?.state === 'withdrawn') {
       return finish(current, 'cancelled')

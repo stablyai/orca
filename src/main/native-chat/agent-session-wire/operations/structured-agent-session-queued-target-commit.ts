@@ -334,7 +334,7 @@ export function createHostSwitchHandoverHooks(
         ...(changedBy && { changedBy })
       })
       if (updated && recovering) {
-        watchOpenCodeContinuation(updated, submission.clientMessageId)
+        watchOpenCodeContinuation(updated, submission.queuedMessageId ?? submission.clientMessageId)
       }
       return updated ? 'ready' : retry()
     },

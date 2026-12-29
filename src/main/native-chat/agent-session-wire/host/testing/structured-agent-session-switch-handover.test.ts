@@ -1,3 +1,4 @@
+import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { createBotDefaultTargetResolver } from '../../../../bots/chats/bot-provider-switch-sync'
 import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -354,7 +355,8 @@ async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<vo
 describe('OpenCode account removal', () => {
   const id = '7c701342-5a86-4fb3-b1c8-2724337cdcec'
   const system = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
-  async function openChat(model?: string) {
+  const original = { kind: 'opencode', locator: { kind: 'managed', managedProfileId: id } } as const
+  async function openChat(model?: string, fromCodex = false) {
     const accounts = ['other', 'fake'].map((label) => ({
       id: crypto.randomUUID(),
       label,
@@ -371,21 +373,25 @@ describe('OpenCode account removal', () => {
         models: model ? [{ id: model, label: 'Fake M', isDefault: true, efforts: [] }] : [],
         current: { model }
       }),
-      attach: {
-        provider: 'opencode',
-        agent: 'opencode',
-        providerHandle: undefined,
-        accountHome: { kind: 'opencode', locator: { kind: 'managed', managedProfileId: id } }
-      },
+      attach: fromCodex
+        ? { provider: 'codex', agent: 'codex', providerHandle: undefined, accountHome: codexHome }
+        : {
+            provider: 'opencode',
+            agent: 'opencode',
+            providerHandle: undefined,
+            accountHome: original
+          },
       hostDeps: {
         agents,
         resolveSwitchAccountHome: async (agent, record, _mode, picked) =>
           agent === 'codex'
             ? codexHome
-            : replacementOpenCodeHome({}, picked, record.accountHome, {
-                list: () => ({ accounts, activeAccountId: accounts[0]!.id }),
-                environmentForAccount: () => ({})
-              })
+            : record.provider === 'codex'
+              ? original
+              : replacementOpenCodeHome({}, picked, record.accountHome, {
+                  list: () => ({ accounts, activeAccountId: accounts[0]!.id }),
+                  environmentForAccount: () => ({})
+                })
       }
     })
     const remove = async () => {
@@ -434,33 +440,49 @@ describe('OpenCode account removal', () => {
     await remove()
     await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
     expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({
-      locator: { managedProfileId: accounts[1]!.id }
+      locator: { managedProfileId: accounts[1]!.id, requiredIntegrations: ['fake', 'other'] }
     })
   })
 
-  it('keeps Home Chat on OpenCode after the owner dismissed the bot default and removed a login', async () => {
-    const { current, remove } = await openChat()
-    await current.workingSend()
-    const bot = makeTestBot({ agent: 'codex', chatAgent: 'opencode', chatSessionId: SESSION })
-    current.host.deps.resolveDefaultTargetSelection = createBotDefaultTargetResolver({
-      botOfRecord: () => bot,
-      getSettings: () => undefined
-    })
-    await current.store.updateRecord(SESSION, {
-      kind: 'staged-target-selection',
-      targetSelection: null,
-      dismissedAt: 10,
-      now: 10
-    })
-    await remove()
-    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
-    expect(current.store.getRecord(SESSION)).toMatchObject({
-      provider: 'opencode',
-      accountHome: system,
-      defaultSwitchDismissedAt: 10
-    })
-    expect(await listDividers(current)).toHaveLength(0)
-  })
+  it.each(['dismissed', 'confirmed'])(
+    'keeps the %s Home Chat choice through login recovery',
+    async (choice) => {
+      const confirmed = choice === 'confirmed'
+      const { current, remove } = await openChat(undefined, confirmed)
+      const bot = makeTestBot({
+        agent: 'codex',
+        chatAgent: confirmed ? 'codex' : 'opencode',
+        chatSessionId: SESSION
+      })
+      current.host.deps.resolveDefaultTargetSelection = createBotDefaultTargetResolver({
+        botOfRecord: () => bot,
+        getSettings: () => undefined
+      })
+      const key = botHomeSwitchKey(bot, 'opencode')
+      const targetSelection = confirmed ? { agent: 'opencode' as const } : null
+      const expected = confirmed ? { confirmedHomeKey: key } : { defaultSwitchDismissedAt: 10 }
+      current.host.deps.onProviderSwitched = Object.assign(() => {}, {
+        ownerHomeSwitchKey: () => key
+      })
+      await current.store.updateRecord(SESSION, {
+        kind: 'staged-target-selection',
+        targetSelection,
+        ...(confirmed ? { confirmedHomeKey: key } : { dismissedAt: 10 }),
+        now: 10
+      })
+      await current.workingSend({ targetSelection: targetSelection ?? undefined })
+      expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+      expect(current.store.getRecord(SESSION)).toMatchObject(expected)
+      await remove()
+      await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+      expect(current.store.getRecord(SESSION)).toMatchObject({
+        provider: 'opencode',
+        accountHome: system,
+        ...expected
+      })
+      expect(await listDividers(current)).toHaveLength(0)
+    }
+  )
 
   it('keeps a chosen default agent when removal interrupts the previous agent', async () => {
     const { current, remove } = await openChat()

@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -48,7 +49,8 @@ export function replacementOpenCodeHome(
     'list' | 'environmentForAccount'
   > = getManagedDataAccountService()
 ): OpenCodeAgentSessionAccountHome {
-  const { accounts, activeAccountId } = service.list('opencode')
+  const state = service.list('opencode')
+  const { accounts, activeAccountId } = state
   const paused = readPausedAccountIds(settings, 'opencode')
   const required = requiredIntegrations(home, model)
   const now = Date.now()
@@ -57,12 +59,24 @@ export function replacementOpenCodeHome(
       offersOpenCodeProviders(account.integrations, required) &&
       !profileSkipReason(account, paused, settings.accountCooldowns?.opencode ?? {}, now)
   )
-  const selected = eligible.find((account) => account.id === activeAccountId) ?? eligible[0]
-  if (!selected) {
-    return { kind: 'opencode', locator: { kind: 'unmanaged' } }
+  const active = eligible.findIndex((account) => account.id === activeAccountId)
+  if (active > 0) {
+    eligible.unshift(...eligible.splice(active, 1))
   }
-  service.environmentForAccount('opencode', selected.id)
-  return { kind: 'opencode', locator: { kind: 'managed', managedProfileId: selected.id } }
+  for (const { id } of eligible) {
+    try {
+      service.environmentForAccount('opencode', id, state)
+      return {
+        kind: 'opencode',
+        locator: { kind: 'managed', managedProfileId: id, requiredIntegrations: required }
+      }
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    }
+  }
+  return { kind: 'opencode', locator: { kind: 'unmanaged' } }
 }
 
 export async function stopOpenCodeChats(

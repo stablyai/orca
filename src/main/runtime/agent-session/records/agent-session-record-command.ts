@@ -288,11 +288,13 @@ export function applyAgentSessionRecordCommand(
       break
     case 'commit-provider-switch':
       next = applyAgentSessionProviderSwitchCommand(record, command)
-      if (
-        record.provider === command.commit.provider &&
-        record.defaultSwitchDismissedAt !== undefined
-      ) {
-        next.defaultSwitchDismissedAt = record.defaultSwitchDismissedAt
+      if (record.provider === command.commit.provider) {
+        if (record.defaultSwitchDismissedAt !== undefined) {
+          next.defaultSwitchDismissedAt = record.defaultSwitchDismissedAt
+        }
+        if (record.confirmedHomeKey !== undefined) {
+          next.confirmedHomeKey = record.confirmedHomeKey
+        }
       }
       break
     case 'clear-provider-handoff':
