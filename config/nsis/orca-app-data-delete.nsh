@@ -20,17 +20,17 @@
     ${if} $installMode == "all"
       SetShellVarContext current
     ${endIf}
-    ; Passed by variable: cmd would expand a % in the path itself and delete another folder.
+    ; Passed by variable: cmd would expand a % or ! in the path itself and delete another folder.
     StrCpy $0 $APPDATA
     System::Call 'kernel32::SetEnvironmentVariableW(w "ORCA_UNINSTALL_APPDATA", w r0)'
-    nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rd /s /q "%ORCA_UNINSTALL_APPDATA%\${APP_FILENAME}"'
+    nsExec::Exec '"$SYSDIR\cmd.exe" /d /v:off /c rd /s /q "%ORCA_UNINSTALL_APPDATA%\${APP_FILENAME}"'
     Pop $0
     !ifdef APP_PRODUCT_FILENAME
-      nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rd /s /q "%ORCA_UNINSTALL_APPDATA%\${APP_PRODUCT_FILENAME}"'
+      nsExec::Exec '"$SYSDIR\cmd.exe" /d /v:off /c rd /s /q "%ORCA_UNINSTALL_APPDATA%\${APP_PRODUCT_FILENAME}"'
       Pop $0
     !endif
     !ifdef APP_PACKAGE_NAME
-      nsExec::Exec '"$SYSDIR\cmd.exe" /d /c rd /s /q "%ORCA_UNINSTALL_APPDATA%\${APP_PACKAGE_NAME}"'
+      nsExec::Exec '"$SYSDIR\cmd.exe" /d /v:off /c rd /s /q "%ORCA_UNINSTALL_APPDATA%\${APP_PACKAGE_NAME}"'
       Pop $0
     !endif
     ${if} $installMode == "all"
