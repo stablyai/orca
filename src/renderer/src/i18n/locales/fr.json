@@ -29702,6 +29702,7 @@
       "createdBranchSkipped": "La configuration n’a pas été exécutée : la branche de cet espace de travail contient des commandes de configuration orca.yaml différentes de celles que vous avez approuvées.",
       "runFailed": "Impossible de lancer la configuration.",
       "changedAgain": "La configuration n'a pas été exécutée : l'orca.yaml de cet espace de travail a encore changé depuis votre vérification.",
+      "checkFailed": "La configuration n'a pas été exécutée : Orca n'a pas pu vérifier la configuration de {{repo}}.",
       "hostUnsupported": "Approuvé. Mettez à jour Orca sur l'hôte de l'espace de travail pour exécuter la configuration d'un espace de travail existant.",
       "reviewAction": "Vérifier la configuration",
       "branchDiffersTitle": "La branche de cet espace de travail a des commandes de configuration différentes",
