@@ -166,7 +166,7 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
   }
   const refusal = (
     owner: 'own' | 'orca' | 'unknown',
-    { error, text }: { error?: string; text: string },
+    { text, ...entry }: { error?: string; api_error_status?: number; text: string },
     model = '<synthetic>'
   ) => {
     const { items, send } = claudeChat({ cliOwner: () => owner })
@@ -179,7 +179,7 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     send({
       type: 'assistant',
       uuid: 'refused',
-      ...(error ? { error, is_api_error_message: true } : {}),
+      ...(entry.error ? { ...entry, is_api_error_message: true } : {}),
       message: { role: 'assistant', model, content: [{ type: 'text', text }] }
     })
     return items.map((item) => item.body).filter((body) => body.kind === 'status')
@@ -210,6 +210,11 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
   for (const error of ['invalid_request', 'unknown']) {
     const quoted = { error, text: `Earlier answer: ${tooOld.text}` }
     expect(JSON.stringify(refusal('own', quoted))).not.toContain('cliTooOld')
+  }
+  // A 403 is a sign-in answer, whatever its words and label.
+  for (const error of ['authentication_failed', 'unknown']) {
+    const forbidden = { error, api_error_status: 403, text: tooOld.text }
+    expect(JSON.stringify(refusal('own', forbidden))).not.toContain('cliTooOld')
   }
   // The model's own reply can start with the same words.
   expect(refusal('own', { text: tooOld.text }, 'claude-opus-5-5')).toEqual([])
