@@ -7,7 +7,6 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
-import { isDeepStrictEqual } from 'node:util'
 import {
   resultPlaceValue,
   withPatchPlaceRefs
@@ -131,15 +130,10 @@ export async function patchBotAutomationUpdate(
       bot && ((...asked) => lookups.resultPlaces(bot, updates.askers, ...asked))
     )
   )
-  // Whoever changes what is posted in the place it keeps must see that place too.
-  const kept = current.bot.resultsTo
-  if (
-    bot &&
-    updates.askers &&
-    typeof kept === 'object' &&
-    isDeepStrictEqual(patch.bot?.resultsTo ?? kept, kept)
-  ) {
-    const words = kept.ref ?? resultPlaceValue(kept)
-    await lookups.resultPlaces(bot, updates.askers, words, async () => kept)
+  // Whoever changes what is posted there must see the place, also one the edit keeps.
+  const place = patch.bot?.resultsTo ?? current.bot.resultsTo
+  if (bot && updates.askers && typeof place === 'object') {
+    const words = place.ref ?? resultPlaceValue(place)
+    await lookups.resultPlaces(bot, updates.askers, words, async () => place)
   }
 }
