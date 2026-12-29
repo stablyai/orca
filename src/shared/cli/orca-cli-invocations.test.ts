@@ -53,4 +53,30 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
       ['orchestration', 'check', '--wait']
     ])
   })
+
+  it('ignores unquoted shell comments starting a token while preserving quoted, escaped, and mid-word #', () => {
+    expect(orcaCliInvocations('orca orchestration check # --wait')).toEqual([
+      ['orchestration', 'check']
+    ])
+    expect(runsOrcaOrchestrationWait('orca orchestration check # --wait')).toBe(false)
+    expect(runsOrcaOrchestrationWait('# fallback; orca orchestration check --wait')).toBe(false)
+    expect(
+      runsOrcaOrchestrationWait('# fallback; not a command\norca orchestration check --wait')
+    ).toBe(true)
+    expect(
+      parseOrcaBrowserCommand('orca browser click --page p1 # --page p2')?.pageId
+    ).toBe('p1')
+    expect(
+      orcaCliInvocations('orca browser click --url https://example.com#section --page p1')
+    ).toEqual([['browser', 'click', '--url', 'https://example.com#section', '--page', 'p1']])
+    expect(orcaCliInvocations('orca type --input "# --wait" --page p1')).toEqual([
+      ['type', '--input', '# --wait', '--page', 'p1']
+    ])
+    expect(orcaCliInvocations("orca type --input '# --wait' --page p1")).toEqual([
+      ['type', '--input', '# --wait', '--page', 'p1']
+    ])
+    expect(orcaCliInvocations('orca type --input \\# --page p1')).toEqual([
+      ['type', '--input', '#', '--page', 'p1']
+    ])
+  })
 })
