@@ -111,7 +111,7 @@ function pathsEqualWindows(left: string | undefined, right: string | undefined):
   return normalizedLeft.length > 0 && normalizedLeft === normalizeWindowsPath(right)
 }
 
-function safeGetAppPath(name: 'appData' | 'desktop' | 'exe'): string | undefined {
+function safeGetAppPath(name: 'appData' | 'exe'): string | undefined {
   try {
     return app.getPath(name)
   } catch {
@@ -119,29 +119,24 @@ function safeGetAppPath(name: 'appData' | 'desktop' | 'exe'): string | undefined
   }
 }
 
-/** Per-user shortcuts only: an .ico in this user's AppData is unreadable to others sharing a link. */
+/** Only links in this user's AppData: a shared or synced (OneDrive) Desktop link would point others at an .ico they do not have. */
 function resolveWindowsAppShortcutPaths(): string[] {
   const appDataDir = safeGetAppPath('appData')
-  const desktopDir = safeGetAppPath('desktop')
-  const paths: string[] = []
-  if (appDataDir) {
-    const microsoftDir = win32Path.join(appDataDir, 'Microsoft')
-    paths.push(
-      win32Path.join(microsoftDir, 'Windows', 'Start Menu', 'Programs', WINDOWS_SHORTCUT_FILE_NAME),
-      win32Path.join(
-        microsoftDir,
-        'Internet Explorer',
-        'Quick Launch',
-        'User Pinned',
-        'TaskBar',
-        WINDOWS_SHORTCUT_FILE_NAME
-      )
+  if (!appDataDir) {
+    return []
+  }
+  const microsoftDir = win32Path.join(appDataDir, 'Microsoft')
+  return [
+    win32Path.join(microsoftDir, 'Windows', 'Start Menu', 'Programs', WINDOWS_SHORTCUT_FILE_NAME),
+    win32Path.join(
+      microsoftDir,
+      'Internet Explorer',
+      'Quick Launch',
+      'User Pinned',
+      'TaskBar',
+      WINDOWS_SHORTCUT_FILE_NAME
     )
-  }
-  if (desktopDir) {
-    paths.push(win32Path.join(desktopDir, WINDOWS_SHORTCUT_FILE_NAME))
-  }
-  return paths
+  ]
 }
 
 async function isNonEmptyFile(filePath: string): Promise<boolean> {
