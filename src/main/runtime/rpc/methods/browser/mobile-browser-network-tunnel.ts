@@ -140,7 +140,7 @@ export function createMobileBrowserTunnelMethods(
           unregisterFrames = registerBrowserTunnelFrameHandler((bytes) =>
             session.handleBinary(bytes)
           )
-          runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+          runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
           signal?.addEventListener('abort', cleanup, { once: true })
           void route.whenInvalidated?.then(cleanup)
           if (signal?.aborted) {
@@ -155,7 +155,7 @@ export function createMobileBrowserTunnelMethods(
         } finally {
           signal?.removeEventListener('abort', cleanup)
           // Retires the registration too, so a host-closed tunnel does not hold its entry until the connection ends.
-          runtime.cleanupSubscription(subscriptionId)
+          runtime.parts.events.subscriptions.cleanup(subscriptionId)
           cleanup()
         }
       }
@@ -167,7 +167,7 @@ export function createMobileBrowserTunnelMethods(
       callers: { phone: 'paired-desktop', teammate: 'refused' },
       params: MobileBrowserTunnelUnsubscribeParams,
       handler: (params, { runtime }) => {
-        runtime.cleanupSubscription(params.subscriptionId)
+        runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
         return { unsubscribed: true }
       }
     })

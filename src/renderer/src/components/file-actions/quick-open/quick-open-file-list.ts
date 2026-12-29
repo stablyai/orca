@@ -48,7 +48,7 @@ export type RuntimeFileListState = {
   operationOwner?: FileExplorerOperationOwner
   /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
   querySkipped?: boolean
-  /** The host's own search, for a capped listing requested with `whenCapped: 'search-host'`. */
+  /** The host's own search, for a capped listing requested with a `whenCapped` search. */
   hostSearch?: CappedListingHostSearch
 }
 
@@ -88,8 +88,9 @@ export function useRuntimeFileListForWorktree({
   query?: string
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host,
-   *  or keep the listing and also return the host's best-ranked matches for `query`. */
-  whenCapped?: 'filter-on-host' | 'search-host'
+   *  or keep the listing and also return the host's best-ranked matches for `query`.
+   *  `search-host` lists remote hosts in full too; `search-local-host` leaves them answering each query. */
+  whenCapped?: 'filter-on-host' | 'search-host' | 'search-local-host'
   /** Bump to force a fresh directory listing even when query and scope stay unchanged. */
   refreshNonce?: number
   /** Root-relative folder a paired host's path search is limited to. */
@@ -157,7 +158,7 @@ export function useRuntimeFileListForWorktree({
   const hostNameFilter =
     capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
   const cappedHostSearch = resolveCappedHostSearch(
-    enabled && capped === 'search-host',
+    enabled && (capped === 'search-host' || capped === 'search-local-host'),
     isRemoteHost,
     query
   )

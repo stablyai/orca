@@ -187,7 +187,11 @@ export function taskProjectRowReadMountAdapters(
       'mobile/src/tasks/project-board/use-project-row-editor-state.ts'
     )
     return mountModelHook(modules, context, {
-      useHook: (model: Parameters<typeof useLoading>[0]) => {
+      useHook: (
+        model: Parameters<typeof useLoading>[0] &
+          Parameters<typeof useLoading>[1] &
+          Parameters<typeof useLoading>[2]
+      ) => {
         const editors = useProjectRowEditorState(null)
         useCommittedOwnerProjection(context, {
           projectTitleDraft: editors.projectTitleDraft,
@@ -197,7 +201,7 @@ export function taskProjectRowReadMountAdapters(
           projectReviewersDraft: editors.projectReviewersDraft,
           projectFieldDrafts: editors.projectFieldDrafts
         })
-        return useLoading(model, editors.resetProjectRowDrafts)
+        return useLoading(model, model, model, editors.resetProjectRowDrafts)
       },
       fileOwner: true,
       fixture: {

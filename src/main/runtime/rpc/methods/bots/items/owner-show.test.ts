@@ -86,9 +86,13 @@ async function callOwnerShow(
   const params = method.params.parse(rawParams)
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [BOT] },
-      botItems: host,
-      parts: { orchestration: { openedDb, orchestrationDbPath } }
+      parts: {
+        bots: {
+          botItems: host,
+          records: { assertEnabled: () => {}, list: () => [BOT] }
+        },
+        orchestration: { openedDb, orchestrationDbPath }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.

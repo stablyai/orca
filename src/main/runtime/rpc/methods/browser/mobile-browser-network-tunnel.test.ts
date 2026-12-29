@@ -30,9 +30,13 @@ function runtime(
   const cleanups = new Map<string, () => void>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel method reads only these runtime members.
   return {
-    registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup),
-    cleanupSubscription: (id: string) => cleanups.get(id)?.(),
     parts: {
+      events: {
+        subscriptions: {
+          register: (id: string, cleanup: () => void) => cleanups.set(id, cleanup),
+          cleanup: (id: string) => cleanups.get(id)?.()
+        }
+      },
       host: { getRuntimeId: () => 'runtime-a', getStartedAt: () => 1 },
       browser: {
         browserRpcRouting: {
