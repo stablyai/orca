@@ -160,8 +160,8 @@ describe('orca telegram actions via connector.act', () => {
 
     ;({ runtime } = harness.setup(false))
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot])
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => [bot])
     vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only replyTarget is read.
       () => ({ replyTarget: () => wakingTarget }) as never
@@ -284,6 +284,19 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: false, refusal: 'not_connected' }
     })
     expect(sendCalls()).toEqual([])
+  })
+
+  it('finds Turkish dotted-I names in Telegram destinations', async () => {
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: '6010',
+      name: 'İPEK',
+      seenInDm: true
+    })
+    bot.members = [...bot.members, member('6010', 'İPEK')]
+    expect(await act('find', 'ipek')).toMatchObject({
+      ok: true,
+      result: { result: { matches: [{ label: 'İPEK' }] } }
+    })
   })
 
   it('posts to a group it has seen without letting anyone there ask, and says when it was removed', async () => {

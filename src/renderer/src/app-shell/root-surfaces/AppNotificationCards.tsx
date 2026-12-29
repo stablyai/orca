@@ -147,11 +147,6 @@ export function AppNotificationCards({
           <SidebarSectionsIntroHost />
         </OverlayBoundary>
       ) : null}
-      {mainWindow ? (
-        <OverlayBoundary boundaryId="overlay.bot-work-intro" resetKey={activeView}>
-          <BotWorkIntroHost onboarded={typeof onboardingClosedAt === 'number'} />
-        </OverlayBoundary>
-      ) : null}
       <NotificationCardStack>
         {stackIntro ? intro : null}
         {mainWindow && chatUiHereCornerCardOpen ? (
@@ -200,6 +195,14 @@ export function AppNotificationCards({
         {mainWindow ? (
           <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
             <CodexSharedSettingsNoticeCard />
+          </OverlayBoundary>
+        ) : null}
+        {mainWindow ? (
+          <OverlayBoundary boundaryId="overlay.bot-work-intro" resetKey={activeView}>
+            <BotWorkIntroHost
+              onboarded={typeof onboardingClosedAt === 'number'}
+              noticeDue={chatUiHereCornerCardOpen || autoUpdate.due}
+            />
           </OverlayBoundary>
         ) : null}
       </NotificationCardStack>
