@@ -24,9 +24,9 @@ export function PreviewFullscreenButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
+          variant="ghost-muted"
           size="icon-xs"
-          className="shrink-0 text-muted-foreground hover:text-foreground"
+          className="shrink-0"
           onClick={onToggle}
           aria-label={label}
           aria-pressed={isFullscreen}

@@ -180,8 +180,24 @@ export function shouldExitPreviewFullscreenOnGuestEscape(options: {
   return true
 }
 
+export type PreviewScrollElement = Pick<
+  Element,
+  | 'clientHeight'
+  | 'scrollHeight'
+  | 'scrollTop'
+  | 'isConnected'
+  | 'addEventListener'
+  | 'removeEventListener'
+> & {
+  closest: (selector: string) => unknown
+}
+
+export type PreviewScrollRoot = {
+  querySelectorAll: (selector: string) => Iterable<PreviewScrollElement>
+}
+
 export type PreviewScrollSnapshot = {
-  element: HTMLElement
+  element: PreviewScrollElement
   scrollTop: number
   previousMaxScroll: number
 }
@@ -224,7 +240,7 @@ export function computeProportionalScrollTop({
   return Math.round(ratio * nextMaxScroll)
 }
 
-function isScrollablePreviewViewport(element: HTMLElement): boolean {
+function isScrollablePreviewViewport(element: PreviewScrollElement): boolean {
   return (
     element.clientHeight > 0 &&
     element.scrollHeight > element.clientHeight + 1 &&
@@ -232,23 +248,30 @@ function isScrollablePreviewViewport(element: HTMLElement): boolean {
   )
 }
 
-export function findPrimaryPreviewScrollContainer(root: HTMLElement | null): HTMLElement | null {
+export function findPrimaryPreviewScrollContainer(
+  root: PreviewScrollRoot | null
+): PreviewScrollElement | null {
   if (!root) {
     return null
   }
   for (const selector of PRIMARY_SCROLL_CONTAINER_SELECTORS) {
-    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+    for (const el of root.querySelectorAll(selector)) {
       if (isScrollablePreviewViewport(el)) {
         return el
       }
     }
   }
-  for (const el of root.querySelectorAll<HTMLElement>('.scrollbar-editor')) {
+  for (const el of root.querySelectorAll('.scrollbar-editor')) {
     if (isScrollablePreviewViewport(el)) {
       return el
     }
   }
-  if (typeof document === 'undefined' || typeof NodeFilter === 'undefined') {
+  if (
+    typeof document === 'undefined' ||
+    typeof Node === 'undefined' ||
+    typeof NodeFilter === 'undefined' ||
+    !(root instanceof Node)
+  ) {
     return null
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
@@ -266,7 +289,7 @@ export function findPrimaryPreviewScrollContainer(root: HTMLElement | null): HTM
 }
 
 export function capturePreviewScrollSnapshot(
-  root: HTMLElement | null
+  root: PreviewScrollRoot | null
 ): PreviewScrollSnapshot | null {
   const element = findPrimaryPreviewScrollContainer(root)
   if (!element) {

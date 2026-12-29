@@ -1,5 +1,5 @@
 import '@/assets/markdown-preview.css'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { makeRepo, makeWorktree } from '../../worktree-jump/worktree-jump-palette-test-fixtures'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'

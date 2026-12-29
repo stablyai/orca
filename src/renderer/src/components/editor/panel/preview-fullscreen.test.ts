@@ -169,6 +169,7 @@ describe('preview fullscreen state machine', () => {
   })
 
   it('prefers the document viewport over an earlier overflowing TOC scroller', () => {
+    const tocMatch = {}
     const makeNode = ({
       clientHeight,
       scrollHeight,
@@ -177,13 +178,16 @@ describe('preview fullscreen state machine', () => {
       clientHeight: number
       scrollHeight: number
       insideToc?: boolean
-    }): HTMLElement =>
-      ({
-        clientHeight,
-        scrollHeight,
-        closest: (selector: string) =>
-          insideToc && selector === '.markdown-toc-panel' ? ({} as Element) : null
-      }) as unknown as HTMLElement
+    }) => ({
+      clientHeight,
+      scrollHeight,
+      scrollTop: 0,
+      isConnected: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      closest: (selector: string) =>
+        insideToc && selector === '.markdown-toc-panel' ? tocMatch : null
+    })
 
     const tocScroller = makeNode({ clientHeight: 400, scrollHeight: 1200, insideToc: true })
     const markdownPreview = makeNode({ clientHeight: 400, scrollHeight: 2400 })
@@ -200,7 +204,7 @@ describe('preview fullscreen state machine', () => {
         }
         return []
       }
-    } as unknown as HTMLElement
+    }
     expect(findPrimaryPreviewScrollContainer(markdownRoot)).toBe(markdownPreview)
 
     const richRoot = {
@@ -213,7 +217,7 @@ describe('preview fullscreen state machine', () => {
         }
         return []
       }
-    } as unknown as HTMLElement
+    }
     expect(findPrimaryPreviewScrollContainer(richRoot)).toBe(richDocScroller)
 
     const fitsInFullscreenRoot = {
@@ -226,12 +230,20 @@ describe('preview fullscreen state machine', () => {
         }
         return []
       }
-    } as unknown as HTMLElement
+    }
     expect(findPrimaryPreviewScrollContainer(fitsInFullscreenRoot)).toBeNull()
   })
 
   it('falls back to the retained entry scroll snapshot only when fullscreen has no overflow', () => {
-    const element = {} as HTMLElement
+    const element = {
+      clientHeight: 400,
+      scrollHeight: 1400,
+      scrollTop: 0,
+      isConnected: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      closest: () => null
+    }
     const entrySnapshot = { element, scrollTop: 700, previousMaxScroll: 1000 }
     const fullscreenTopSnapshot = { element, scrollTop: 0, previousMaxScroll: 400 }
 
