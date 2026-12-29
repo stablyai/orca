@@ -59,6 +59,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots(client, 'bots.chats', {
       excludeWorkers: true,
+      ...(json ? { includeGroupIds: true } : {}),
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})

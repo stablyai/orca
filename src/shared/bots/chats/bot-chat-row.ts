@@ -8,6 +8,9 @@ export const BOT_CHAT_ID_PREFIX = 'chat:'
 export type BotChatRow = {
   id: string
   title: string | null
+  /** Current group membership, when requested. The original room has no threadId. */
+  groupId?: string
+  threadId?: string
   lastActivityAt: number
   lastAsked: string | null
   lastSaid: string | null
