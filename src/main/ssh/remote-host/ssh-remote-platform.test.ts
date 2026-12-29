@@ -31,6 +31,8 @@ describe('parseUnameToRelayPlatform', () => {
     expect(parseUnameToRelayPlatform('Linux', 'ppc64le')).toBeNull()
     expect(parseUnameToRelayPlatform('Linux', 'loongarch64')).toBeNull()
     expect(parseUnameToRelayPlatform('FreeBSD', 'riscv64')).toBeNull()
+    expect(parseUnameToRelayPlatform('Darwin', 'riscv64')).toBeNull()
+    expect(parseUnameToRelayPlatform('Windows_NT', 'riscv64')).toBeNull()
   })
 })
 

@@ -506,6 +506,23 @@ async function main() {
   }
 }
 
+// A partial refresh of an unchanged base pin keeps the target's recorded override (riscv64 moves alone within the 24.x
+// line); an explicit --target-version replaces it, and a moved base pin drops it so no target silently stays behind.
+export function pinnedAssetVersion({
+  target,
+  targetVersions,
+  version,
+  previousBaseVersion,
+  current
+}) {
+  const explicit = targetVersions.get(target)
+  if (explicit !== undefined) {
+    return explicit
+  }
+  const recorded = current?.version
+  return recorded !== undefined && version === previousBaseVersion ? recorded : version
+}
+
 async function pinAsset({
   target,
   targetVersions,
@@ -519,16 +536,22 @@ async function pinAsset({
   if (onlyTargets.size > 0 && !onlyTargets.has(target)) {
     return current
   }
-  const override = targetVersions.get(target)
+  const pinnedVersion = pinnedAssetVersion({
+    target,
+    targetVersions,
+    version,
+    previousBaseVersion: NODE_RUNTIME_PIN.version,
+    current
+  })
   const asset = await pinTarget({
-    version: override ?? version,
+    version: pinnedVersion,
     napi,
     target,
     workDir,
     releaseHashes
   })
   // Why record it: consumers resolve the release directory and the expected --version from this.
-  return override ? { ...asset, version: override } : asset
+  return pinnedVersion !== version ? { ...asset, version: pinnedVersion } : asset
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

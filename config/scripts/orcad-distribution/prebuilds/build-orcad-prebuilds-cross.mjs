@@ -234,8 +234,12 @@ export async function buildCrossSlot({ target }) {
     )
   }
   const { slot, arch } = parseCrossTarget(target)
-  const toolchain = crossToolchain()
-  const compiler = requireTool(toolchain.cc, ['-dumpmachine'], 'ORCA_RISCV64_TOOLCHAIN_PREFIX')
+  // ORCA_RISCV64_TOOLCHAIN_PREFIX names another vendor's prefix (e.g. /opt/cross/bin/riscv64-linux-gnu):
+  // every tool derives from it, so the probe runs the resulting gcc rather than the prefix itself.
+  const toolchain = crossToolchain(
+    process.env.ORCA_RISCV64_TOOLCHAIN_PREFIX ?? CROSS_TOOLCHAIN_PREFIX
+  )
+  const compiler = requireTool(toolchain.cc, ['-dumpmachine'], null)
   const workDir = join(WORK_DIR, slot)
   rmSync(workDir, { recursive: true, force: true })
   mkdirSync(workDir, { recursive: true })

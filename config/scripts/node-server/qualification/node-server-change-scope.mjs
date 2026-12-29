@@ -6,14 +6,13 @@ import { nodeServerQualification } from './node-server-qualification.mjs'
 import { classifyNativeCompatChanges } from './node-server-native-compat-scope.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../../../..')
-const BUILD_SCRIPTS = [
+export const BUILD_SCRIPTS = [
   'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs',
   'config/scripts/orcad-distribution/prebuilds/server-build-target.mjs',
   'config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs',
   'config/scripts/orcad-distribution/server-bundle/build-orcad.mjs',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs',
-  'config/scripts/orcad-distribution/prebuilds/cross-riscv64.Dockerfile',
   'config/scripts/orcad-distribution/server-bundle/orcad-watcher-package.mjs',
   'config/scripts/native-build/linux/verify-linux-glibc-floor.cjs',
   'config/scripts/native-build/rust-binary-build.mjs',
@@ -33,7 +32,7 @@ const BUILD_SCRIPTS = [
   'config/scripts/test-runtime/environment/vitest-real-agent-home-write-guard.ts',
   'config/scripts/test-runtime/environment/vitest-real-agent-cli-guard.ts'
 ]
-const ALWAYS_FILES = new Set([
+export const ALWAYS_FILES = new Set([
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
@@ -41,6 +40,8 @@ const ALWAYS_FILES = new Set([
   'config/pnpmfile.cjs',
   'tsconfig.json',
   '.github/workflows/node-server-tests.yml',
+  // The cross lane's toolchain image is not JavaScript the graph can read; a change to it must qualify.
+  'config/scripts/orcad-distribution/prebuilds/cross-riscv64.Dockerfile',
   'config/scripts/node-server/qualification/node-server-change-scope.mjs',
   'config/scripts/node-server/qualification/node-server-native-compat-scope.mjs',
   'config/scripts/workspace/source-exports/workspace-source-exports.mjs',

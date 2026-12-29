@@ -13,6 +13,17 @@ import type { GlibcVersion } from '../../node-runtime/linux-libc-probe'
 /** Official linux builds of the pinned Node need glibc 2.28. */
 export const PINNED_NODE_GLIBC_FLOOR: GlibcVersion = { major: 2, minor: 28 }
 
+/** The unofficial riscv64 build carries non-weak GLIBC_2.38 / GLIBCXX_3.4.32 needs; no slot can lower them. */
+export const RISCV64_NODE_GLIBC_FLOOR: GlibcVersion = { major: 2, minor: 38 }
+
+const TARGET_GLIBC_FLOORS: Partial<Record<NodeRuntimeTarget, GlibcVersion>> = {
+  'linux-riscv64-glibc': RISCV64_NODE_GLIBC_FLOOR
+}
+
+export function pinnedNodeGlibcFloor(target: NodeRuntimeTarget): GlibcVersion {
+  return TARGET_GLIBC_FLOORS[target] ?? PINNED_NODE_GLIBC_FLOOR
+}
+
 type CompatNodeRuntime = {
   runtimeTarget: CompatServerTarget
   /** The host target this runtime serves, e.g. linux-x64-glibc for a glibc 2.17 build. */
@@ -44,7 +55,8 @@ export function pinnedRuntimeTargetForHost(facts: {
     return null
   }
   const target = facts.target
-  if (glibc === null || !isGlibcBelow(glibc, PINNED_NODE_GLIBC_FLOOR)) {
+  // Refuse before download and staging: a host under the target's own floor cannot run any runtime for it.
+  if (glibc === null || !isGlibcBelow(glibc, pinnedNodeGlibcFloor(target))) {
     return target
   }
   const compat = COMPAT_NODE_RUNTIMES.find(

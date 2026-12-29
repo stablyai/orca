@@ -12,10 +12,18 @@ import {
   nodeRuntimeAssetVersion
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import {
+  BUN_STANDALONE_SERVER_TARGETS,
+  SERVER_TARGET_TO_BUN_TARGET,
+  bunTargetForServerTarget
+} from '../../orcad-distribution/server-bundle/orcad-bun-targets.mjs'
+import {
   nodeDistArchiveName,
   NODE_DIST_PLATFORMS
 } from '../archive-identity/node-dist-archive-name.mjs'
-import { parseTargetVersions } from '../archive-identity/update-node-runtime-pin.mjs'
+import {
+  parseTargetVersions,
+  pinnedAssetVersion
+} from '../archive-identity/update-node-runtime-pin.mjs'
 import { findNodeRuntimePinProblems } from './check-node-runtime-pin.mjs'
 import { lockfileRootImporter } from '../../package-manager/lockfile-contracts/pnpm-lockfile-root-importer.mjs'
 
@@ -124,5 +132,48 @@ describe('node runtime pin', () => {
     expect(() => parseTargetVersions(['linux-riscv64-glibc'], '24.22.3')).toThrow(
       'expects a server target'
     )
+  })
+
+  it('keeps a recorded override on a same-pin partial refresh, replaces it explicitly, drops it on a moved pin', () => {
+    const current = { archive: 'node-v24.24.0-linux-riscv64.tar.gz', version: '24.24.0' }
+    const same = {
+      target: 'linux-riscv64-glibc',
+      version: '24.22.3',
+      previousBaseVersion: '24.22.3',
+      current
+    }
+    expect(pinnedAssetVersion({ ...same, targetVersions: new Map() })).toBe('24.24.0')
+    expect(
+      pinnedAssetVersion({ ...same, targetVersions: new Map([['linux-riscv64-glibc', '24.25.0']]) })
+    ).toBe('24.25.0')
+    expect(
+      pinnedAssetVersion({
+        ...same,
+        version: '24.26.0',
+        previousBaseVersion: '24.22.3',
+        targetVersions: new Map()
+      })
+    ).toBe('24.26.0')
+    expect(
+      pinnedAssetVersion({
+        target: 'linux-x64-glibc',
+        version: '24.22.3',
+        previousBaseVersion: '24.22.3',
+        current: { archive: 'node-v24.22.3-linux-x64.tar.gz' },
+        targetVersions: new Map()
+      })
+    ).toBe('24.22.3')
+  })
+
+  it('keeps riscv64 in the Node-mode target list but out of standalone Bun builds', () => {
+    expect(SERVER_TARGETS).toContain('linux-riscv64-glibc')
+    expect(bunTargetForServerTarget('linux-riscv64-glibc')).toBeNull()
+    expect(BUN_STANDALONE_SERVER_TARGETS).not.toContain('linux-riscv64-glibc')
+    expect(BUN_STANDALONE_SERVER_TARGETS).toEqual(
+      SERVER_TARGETS.filter((target) => target !== 'linux-riscv64-glibc')
+    )
+    for (const target of BUN_STANDALONE_SERVER_TARGETS) {
+      expect(SERVER_TARGET_TO_BUN_TARGET[target]).toMatch(/^bun-/)
+    }
   })
 })

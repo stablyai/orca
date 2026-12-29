@@ -7,7 +7,8 @@
   unofficial riscv64 Node.
 - Reference host: SpacemiT K3, Ubuntu 26.04 riscv64, glibc 2.43, self-built Node 24.22.3 at
   `/opt/node-v24.22.3-linux-riscv64-built`, rustc 1.93, gcc 15.2, cmake, node-gyp.
-- Node pin in this tree: `NODE_RUNTIME_PIN.version = '24.22.3'` (`src/shared/node-runtime/node-runtime-pin.ts:57-75`).
+- Node pin in this tree: `NODE_RUNTIME_PIN.version = '24.22.3'` for every target, with `linux-riscv64-glibc` pinned
+  per target to `24.24.0` (`src/shared/node-runtime/node-runtime-pin.ts`; see §9.1 for why).
 
 ## 0. Summary
 
@@ -584,8 +585,8 @@ Node + slot, preflights, launches, writes `orcad-active.json`. Second connect �
 
 With this in place `probeRemoteNodeRuntimeCommand` answers `ORCA_NODE_RUNTIME_READY` and the installer reports `cached`.
 Alternative without touching the host: drop the tarball at
-`~/Library/Application Support/Orca/orcad-artifacts/node/archives/node-v24.22.3-linux-riscv64.tar.gz` on the Mac (offline
-archive cache, §1.9) so the desktop uploads instead of downloading.
+`~/Library/Application Support/Orca/orcad-artifacts/node/archives/node-v24.24.0-linux-riscv64.tar.gz` on the Mac (offline
+archive cache, §1.9; the cache checks the pinned filename and `archiveSha256`, so it must be the current pinned archive) so the desktop uploads instead of downloading.
 
 Pre-creating the whole slot (`~/.orca-remote/orcad-<FULLVERSION>/` + `.install-complete`) and
 `orcad-active.json` (`{"schemaVersion":1,"active":"<FULLVERSION>","previous":null,"activatedAt":"…","snapshot":null,"activeAppVersion":"<desktop version>"}`)
@@ -597,7 +598,8 @@ Do **not** pre-create `orcad-machine.json`; the installer writes the claim itsel
 
 ### 7.5 Verification checklist on the K3
 
-- `node --version` → `v24.22.3`; `node --disable-wasm-trap-handler --wasm-max-mem-pages=1024 -e 1` (launch flags,
+- `node --version` → `v24.24.0` on the riscv64 slot (its per-target pin; other slots report the base pin, currently
+  `v24.22.3`); `node --disable-wasm-trap-handler --wasm-max-mem-pages=1024 -e 1` (launch flags,
   `orcad-remote-runtime.ts:60`).
 - `~/.orca-remote/orcad-<v>/bin/orca-terminal-host --version` prints `orca-terminal-host …`; `file` shows
   `UCB RISC-V` for `bin/*`, `node_modules/node-pty/build/Release/pty.node`, `watcher.node`, `ripgrep/linux-riscv64/rg`.
@@ -637,8 +639,9 @@ What differs from §7, and what the first hardware run showed:
   `RemoteArchitecture` and the telemetry `host_arch` enum; the composed deployment target is validated with
   `isNodeRuntimeTarget` (`pinned-runtime-host-target.ts`) instead of being asserted by the type, so an unpinned pair such
   as `linux-riscv64-musl` reports "no Orca runtime supports …" instead of failing to compile.
-- Pin: `SERVER_TARGETS`/`NODE_RUNTIME_ASSETS` gain `linux-riscv64-glibc` (unofficial `node-v24.22.3-linux-riscv64.tar.gz`,
-  archive `f4df5216…57115`, executable `9c8c8df3…68d0`, 116,929,464 B); `node-dist-archive-name.mjs` maps the target.
+- Pin: `SERVER_TARGETS`/`NODE_RUNTIME_ASSETS` gain `linux-riscv64-glibc` (unofficial `node-v24.24.0-linux-riscv64.tar.gz`,
+  archive `6874917367d1…341e98`, executable `cf49c07e729b…a596`, 116,919,888 B, `version: '24.24.0'` override);
+  `node-dist-archive-name.mjs` maps the target.
 - ripgrep: no source build needed — `@vscode/ripgrep-universal@1.18.0` ships `bin/linux-riscv64/rg` (15.0.0, ≤ `GLIBC_2.34`),
   so only the artifact manifest entry (`orcad-artifacts.ts`) was added.
 - Natives: `config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs` cross-builds the whole slot
@@ -671,7 +674,7 @@ build runs on Linux (container locally, runner in CI).
   `libutil.so.1 libpthread.so.0 libstdc++.so.6 libgcc_s.so.1 libc.so.6`; terminal host `libgcc_s.so.1 libc.so.6`; the C
   helpers are static `ET_EXEC`; floor gate OK against 2.38.
 - Template: `pnpm -C mobile install && pnpm build:mobile-web && pnpm build:orcad-template --targets linux-riscv64-glibc`
-  → `[build-orcad-template] ok — 1 targets`; target carries `.server-target`, `.runtime-node` (`9c8c8df3…`),
+  → `[build-orcad-template] ok — 1 targets` (`0.1.0+fca5900fe56e` after the re-pin); target carries `.server-target`, `.runtime-node` (`cf49c07e…`, Node 24.24.0),
   `ripgrep/linux-riscv64/rg`, `bin/orca-{terminal-host,provider-exec,worktree-cow-clone}`,
   `node_modules/node-pty/build/Release/{pty.node,journal-file-lock}`, `node_modules/@parcel/watcher/watcher.node`.
 - Gates: `pnpm check:changed` 39/39 (after the packaged-template fixture learned `EM_RISCV`), `tc:node`/`tc:web` green,
