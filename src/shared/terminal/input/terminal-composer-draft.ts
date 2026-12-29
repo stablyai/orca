@@ -17,6 +17,7 @@ export type TerminalCursorContext = {
   afterCursor: string
   /** Every glyph of `afterCursor` has a set, non-bold foreground, as an undimmed placeholder is painted. */
   afterCursorPlaceholderStyle?: boolean
+  claudeQueueHint?: boolean
   rawAfterCursor: string
   cursorHidden: boolean
   cursorViewportRow: number
@@ -197,7 +198,12 @@ function detectTerminalComposer(
   }
   const cursorIndex = context.rows.length - 1
   const codexFooterIndex = findCodexFooterIndex(context)
-  const typedAfter = isCaretOverDimSuggestion(context) ? '' : context.afterCursor
+  const queueHint =
+    context.claudeQueueHint &&
+    context.rawAfterCursor === context.afterCursor &&
+    context.beforeCursor.trim() === '❯' &&
+    COMPOSER_FRAME_LINE.test(context.rowsBelow[0] ?? '')
+  const typedAfter = queueHint || isCaretOverDimSuggestion(context) ? '' : context.afterCursor
   let afterCursor = typedOnly ? typedAfter : typedAfter || context.rawAfterCursor
   let continuationRows = composerContinuationRows(context, afterCursor, codexFooterIndex, typedOnly)
   // Why: the continuation walk stops at the row that would close the frame; typed-only walks also

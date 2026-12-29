@@ -1,4 +1,5 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
+import { CLAUDE_QUEUE_HINT } from './terminal-composer-stock-placeholder'
 import {
   getClippedTerminalLineColumns,
   translateClippedTerminalLine,
@@ -14,6 +15,35 @@ import type {
 /** Undimmed placeholders keep a set, non-bold foreground; typed text keeps the default one. */
 export function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
   return !cell.isFgDefault() && !cell.isBold()
+}
+
+// Claude Code 2.1.358 uses grey instead of dim on light themes, except under its painted caret.
+export function isClaudeQueueHint<Cell extends TerminalCursorCell>(
+  text: string,
+  line: TerminalCursorLine<Cell>,
+  fromX: number,
+  cursorHidden: boolean,
+  reusableCell?: Cell
+): boolean {
+  if (text !== CLAUDE_QUEUE_HINT) {
+    return false
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === ' ') {
+      continue
+    }
+    const cell = line.getCell(fromX + i, reusableCell)
+    if (!cell || cell.isBold() || cell.isDim()) {
+      return false
+    }
+    if (i === 0 && cursorHidden && cell.isInverse() && cell.isFgDefault()) {
+      continue
+    }
+    if (cell.isInverse() || cell.getFgColor() !== 0x5f5f5f) {
+      return false
+    }
+  }
+  return true
 }
 
 function undimmedText<Cell extends TerminalCursorCell>(
@@ -183,6 +213,13 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
       : cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
+    claudeQueueHint: isClaudeQueueHint(
+      afterCursor.text,
+      cursorLine,
+      buffer.cursorX,
+      cursorHidden,
+      reusableCell
+    ),
     rawAfterCursor: cursorColumns
       ? translateClippedTerminalLine(
           cursorLine,

@@ -1,12 +1,14 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../viewport/terminal-line-applied-columns'
 import {
+  isClaudeQueueHint,
   isPlaceholderStyledGlyph,
   readTerminalGridCursorLineContext
 } from './terminal-grid-cursor-line-context'
 
 export type TerminalCursorCell = {
   getChars(): string
+  getFgColor(): number
   getWidth(): number
   isBold(): boolean | number
   isDim(): boolean | number
@@ -172,6 +174,13 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     beforeCursor: cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
+    claudeQueueHint: isClaudeQueueHint(
+      afterCursor.text,
+      cursorLine,
+      buffer.cursorX,
+      cursorHidden,
+      reusableCell
+    ),
     rawAfterCursor: cursorLine.translateToString(
       !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
       buffer.cursorX

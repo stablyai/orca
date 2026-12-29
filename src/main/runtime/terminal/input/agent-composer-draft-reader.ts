@@ -1,4 +1,5 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { CLAUDE_QUEUE_HINT } from '#shared/terminal/input/terminal-composer-stock-placeholder'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   antigravityComposerHoldsDraft,
@@ -266,6 +267,14 @@ export function providerVisibleScreenHasComposerDraft(
       Boolean(readAntigravityComposerDraftFromLines(screen.lines)) &&
       !hasAntigravityIdleComposerBody(screen.lines)
     )
+  }
+  // Older daemons put the painted text in draft, so only a separate composerDraft can prove this hint.
+  if (
+    agent === 'claude' &&
+    screen.composerDraft === CLAUDE_QUEUE_HINT &&
+    screen.draft === undefined
+  ) {
+    return false
   }
   // Why gate projected draft on driving input: the painted composer can hold a Claude dim
   // suggestion on an untouched reattached pane (#38015).
