@@ -31,8 +31,12 @@ export const botItemReplyTargetDrafts: BotItemReplyTargetStore = {
 function moveBotItemCommentDraft(from: string, to: string): void {
   moveNativeChatComposerDraft(from, to)
   const { read, write } = botItemReplyTargetDrafts
-  write(botItemReplyTargetKey(to), read(botItemReplyTargetKey(from)))
-  write(botItemReplyTargetKey(from), '')
+  const mark = read(botItemReplyTargetKey(from))
+  // Empty when another open box on the item has already moved it.
+  if (mark) {
+    write(botItemReplyTargetKey(to), mark)
+    write(botItemReplyTargetKey(from), '')
+  }
 }
 
 /** The open item's box scope; given to another bot, the item takes its unsent comment along. */

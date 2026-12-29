@@ -342,7 +342,6 @@ function BotActivityTab({
           walk={walk}
           offline={offline}
           onBack={back}
-          named={itemBot.id !== bot.id}
           onColdRestoreOutcome={
             walk.coldPhase === 'cold_pending' ? walk.settleColdRestore : undefined
           }
