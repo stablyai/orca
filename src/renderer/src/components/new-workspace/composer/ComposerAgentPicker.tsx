@@ -145,7 +145,8 @@ export function ComposerAgentPicker({
       cli={agentSurfaceRows?.selection.cli === true}
       getPendingEntries={pending ? getPendingEntries : undefined}
       setupDisabled={agentSetupDisabled}
-      onTriggerEnter={createDisabled ? undefined : create}
+      // The start page's button is a menu; its own Send and the task box create.
+      onTriggerEnter={createDisabled || inline === 'chip' ? undefined : create}
       emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}
