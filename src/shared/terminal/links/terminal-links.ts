@@ -63,7 +63,9 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 
 // Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
 // Why: Go's module cache spells a capital as `!` + lowercase (`github.com/!burnt!sushi/toml`); a drive (`cjs.js!c:\a.css`) is never escaped.
-const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:(?:!(?![a-z]:[\\/])[a-z]|${LOCAL_PATH_FOLDER_MARK})${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
+// Also keep ISO-8601 timestamp tails (including fractional seconds and offsets like `:30:00.123-05:00`) intact before any `:line:col` suffix.
+const LOCAL_PATH_TIMESTAMP_TAIL = String.raw`(?<=\d{4}-\d\d-\d\d[Tt_]\d\d):\d\d(?::\d\d(?:\.\d+)?)?[+-]\d\d:?\d\d`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:(?:!(?![a-z]:[\\/])[a-z]|${LOCAL_PATH_FOLDER_MARK}|${LOCAL_PATH_TIMESTAMP_TAIL})${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
