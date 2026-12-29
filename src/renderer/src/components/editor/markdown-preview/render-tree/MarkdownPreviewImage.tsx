@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import type { ExtraProps } from 'react-markdown'
 import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import {
@@ -32,8 +40,9 @@ export function MarkdownPreviewImage({
   node,
   src,
   alt,
+  onSourceFailed,
   ...props
-}: React.ComponentProps<'img'> & ExtraProps): React.JSX.Element {
+}: React.ComponentProps<'img'> & ExtraProps & { onSourceFailed?: () => void }): React.JSX.Element {
   const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
   // Why: preview images come from document text, so main limits them to the document's roots.
   const {
@@ -50,11 +59,18 @@ export function MarkdownPreviewImage({
   // The same picture can have another size elsewhere in the document.
   const sizeKey = cacheKey && `${cacheKey}\0${node?.position?.start.offset ?? ''}`
   // A failed IPC read never gives the image a src that could fire onError.
-  useEffect(() => {
-    if (sizeKey && status === 'failed') {
+  const sourceFailed = Boolean(src) && status === 'failed'
+  const releaseFailedSource = useEffectEvent(() => {
+    if (sizeKey) {
       imageSizes.delete(sizeKey)
     }
-  }, [sizeKey, status])
+    onSourceFailed?.()
+  })
+  useEffect(() => {
+    if (sourceFailed) {
+      releaseFailedSource()
+    }
+  }, [sizeKey, sourceFailed])
 
   const loadedImage = useRef<{ sizeKey: string; element: HTMLImageElement } | null>(null)
   // The saved scroll offset belongs to the layout at unmount; natural sizes misjudge tables and SVGs.

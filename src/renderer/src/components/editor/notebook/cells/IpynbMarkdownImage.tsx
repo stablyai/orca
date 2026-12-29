@@ -90,6 +90,7 @@ function IpynbViewportLocalImage({
       ref={imgRef}
       src={inViewport ? props.src : undefined}
       style={reservedBox ? { ...style, ...reservedImageBoxStyle(reservedBox) } : style}
+      onSourceFailed={() => setReservedBox(undefined)}
       onLoad={(event) => {
         setReservedBox(undefined)
         onLoad?.(event)
