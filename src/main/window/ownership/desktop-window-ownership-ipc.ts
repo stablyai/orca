@@ -220,7 +220,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       workspace: claims.WindowWorkspaceRef,
       options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
     ): Promise<{ ok: boolean }> => {
-      assertAppRenderer('ownership:select', event.sender)
+      assertFullTrust('ownership:select', event.sender)
       if (
         !isPlainRecord(workspace) ||
         typeof workspace.hostId !== 'string' ||
