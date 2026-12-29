@@ -69,7 +69,7 @@ export function useMobileTasksProjectLoadingActions(
   const projectAddRef = useRef(0)
   // The same for table loads: only the latest load writes the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
-  // The board and its picker can both ask for the catalog, and the replies may land in either order.
+  // Catalog replies may land in any order: only the newest load reports an error, and only a newer good list replaces a list.
   const projectListLoadRef = useRef({ started: 0, landed: 0 })
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
@@ -86,13 +86,11 @@ export function useMobileTasksProjectLoadingActions(
         throw new Error(result.error.message)
       }
     } catch (err) {
-      // A newer load reports for itself.
       if (load < loads.started) {
         return
       }
       throw err
     }
-    // Only an answer newer than this one replaces it: a newer failure must not cost the list.
     if (load < loads.landed) {
       return
     }
