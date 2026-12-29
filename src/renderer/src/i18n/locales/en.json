@@ -5007,7 +5007,8 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "The setup script or its run setting was changed elsewhere. Check it, then create again."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",
@@ -31052,6 +31053,8 @@
     "contactBot": "Bot",
     "reasoning": "Reasoning",
     "openInTerminal": "Open in terminal",
+    "commandNotRunnable": "Command can’t run",
+    "otherAgents": "Other agents",
     "terminalIgnoresModel": "{{agent}} uses its own model in the terminal. Your pick applies to chats.",
     "bots": "Bots",
     "models": "Models",
