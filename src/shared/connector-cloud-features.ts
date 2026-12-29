@@ -144,6 +144,10 @@ export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
  *  nothing of Teams. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
 
+/** False while nobody can say. */
+export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined): boolean =>
+  cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) === true
+
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 
