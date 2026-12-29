@@ -50,6 +50,8 @@ const recordOrder = argv.includes('--record-order')
 const disableAotOrder = argv.includes('--no-aot-order')
 const orderFilePath = join(ROOT, 'config/scripts/cli-distribution/orca-cli-aot.order')
 const isWindows = process.platform === 'win32'
+// macOS takes no startup order or strict eval ban: they are unproven there, and starts must not get slower.
+const isMac = process.platform === 'darwin'
 const exeSuffix = isWindows ? '.exe' : ''
 
 const helpRes = spawnSync(bunExecutable, ['build', '--help'], { cwd: ROOT, encoding: 'utf8' })
@@ -69,7 +71,7 @@ if (recordOrder && !bunSupportsOrder) {
   throw new Error('--record-order requires Bun 1.5.0 or newer.')
 }
 const useAotOrder =
-  !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
+  !recordOrder && !disableAotOrder && !isMac && existsSync(orderFilePath) && bunSupportsOrder
 const stageDir = recordOrder ? mkdtempSync(join(tmpdir(), 'orca-cli-aot-order-')) : null
 const cliBinPath = join(stageDir ?? outDir, `orca${exeSuffix}`)
 
@@ -96,7 +98,7 @@ try {
           ...(supportsTrim ? ['--trim'] : []),
           ...(supportsNoSource ? ['--no-compile-function-source'] : []),
           ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),
-          '--disallow-code-generation-from-strings=strict',
+          ...(isMac ? [] : ['--disallow-code-generation-from-strings=strict']),
           `--explain=${explainKind}`,
           '--define',
           `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
@@ -130,7 +132,7 @@ try {
             autoloadDotenv: false,
             autoloadBunfig: false,
             ...(supportsNoSource ? { functionSource: false } : {}),
-            disallowCodeGenerationFromStrings: 'strict',
+            ...(isMac ? {} : { disallowCodeGenerationFromStrings: 'strict' }),
             ...(supportsTrim ? { trim: bunAotTrim(process.platform, BUN_AOT_CLI_TRIM_REMOVE) } : {})
           }
         },

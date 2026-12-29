@@ -311,7 +311,7 @@ F 136 0 b0 - 1:1
 F 134 2 b0 - 119:1
 F 119 1 b0 - 9:1
 F 115 1 b0 - 44:1
-F 118 3 b0 - 114:1
+F 118 3 b0 - 118:1
 M 137 src/shared/shell/launch/agents/claude-shell-function.ts
 F 137 2 b0 - 152:1
 M 138 src/shared/shell/launch/orca-cli-shell-path.ts
@@ -354,16 +354,16 @@ F 154 7 b0 - 88:7
 F 154 8 e0 - 211:7
 F 154 8 o1 - 211:7
 F 154 8 b0 - 211:7
-F 154 9 e0 - 331:47
-F 154 9 b0 - 331:47
-F 154 10 e0 - 339:38
-F 154 10 b0 - 339:38
-F 154 11 e0 - 340:42
-F 154 11 b0 - 340:42
-F 154 12 e0 - 341:46
-F 154 12 b0 - 341:46
-F 154 13 e0 - 342:43
-F 154 13 b0 - 342:43
+F 154 9 e0 - 336:47
+F 154 9 b0 - 336:47
+F 154 10 e0 - 344:38
+F 154 10 b0 - 344:38
+F 154 11 e0 - 345:42
+F 154 11 b0 - 345:42
+F 154 12 e0 - 346:46
+F 154 12 b0 - 346:46
+F 154 13 e0 - 347:43
+F 154 13 b0 - 347:43
 M 155 src/main/windows/windows-native-registry.ts
 F 155 0 b0 - 1:1
 M 156 src/main/providers/shell-launch/windows/shell-fallback-chain.ts
@@ -518,9 +518,9 @@ M 222 src/shared/agent-status/title/osc-title-extraction.ts
 F 222 0 b0 - 1:1
 M 223 src/shared/terminal/protocol/queries/terminal-color-scheme-protocol.ts
 F 223 0 b0 - 1:1
-M 224 src/shared/github/repositories/links.ts
+M 224 src/shared/text/prose-url-boundary.ts
 F 224 0 b0 - 1:1
-M 225 src/shared/text/prose-url-boundary.ts
+M 225 src/shared/github/repositories/links.ts
 F 225 0 b0 - 1:1
 M 226 src/shared/terminal/links/terminal-http-url-extraction.ts
 F 226 0 b0 - 1:1
@@ -780,8 +780,8 @@ M 350 src/shared/terminal-themes/terminal-theme-selection.ts
 F 350 0 b0 - 1:1
 M 351 src/shared/terminal/pty/ingress/pty-owner-color-query-colors.ts
 F 351 0 b0 - 1:1
-F 350 1 b0 - 214:1
-F 350 6 b0 - 132:1
+F 350 1 b0 - 231:1
+F 350 6 b0 - 149:1
 F 350 2 b0 - 41:1
 F 350 5 b0 - 114:1
 F 350 3 b0 - 61:1
@@ -793,8 +793,8 @@ M 353 src/shared/workspace-layout/stable-pane-id.ts
 F 353 0 b0 - 1:1
 M 354 src/shared/native-chat/input/drafts/draft-namespace.ts
 F 354 0 b0 - 1:1
-F 354 3 e0 - 20:9
-F 354 3 b0 - 20:9
+F 354 3 e0 - 23:9
+F 354 3 b0 - 23:9
 M 355 src/shared/agent-session/lifecycle/operations/agent-session-host-authority.ts
 F 355 0 b0 - 1:1
 M 356 src/main/daemon/server/daemon-terminal-admission.ts
@@ -829,6 +829,8 @@ M 370 src/shared/agent-launch/permissions/omp-launch-option-names.ts
 F 370 0 b0 - 1:1
 M 371 src/shared/agent-session/options/launch/agent-session-option-agent-args.ts
 F 371 0 b0 - 1:1
+F 371 6 e0 - 173:5
+F 371 6 b0 - 173:5
 M 372 src/shared/agent-status/process/print-mode-headless-command.ts
 F 372 0 b0 - 1:1
 M 373 src/shared/agent-status/process/codebuddy-headless-command.ts
@@ -942,7 +944,7 @@ M 423 src/shared/terminal/protocol/input-modes/terminal-focus-reports.ts
 F 423 0 b0 - 1:1
 M 424 src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts
 F 424 0 b0 - 1:1
-F 424 1 b0 - 64:1
+F 424 1 b0 - 65:1
 M 425 src/shared/agent-status/title/osc-title-scan-tail.ts
 F 425 0 b0 - 1:1
 M 426 src/shared/file-links/file-link-location.ts
@@ -1431,7 +1433,7 @@ F 555 1 b0 - 19:1
 F 555 2 b0 - 7:1
 F 555 3 b0 - 27:1
 F 554 13 b0 - 21:42
-F 553 1 b0 - 49:1
+F 553 1 b0 - 53:1
 F 554 2 b0 - 190:1
 F 180 2 b0 - 66:1
 F 624 8 b0 - 114:34
@@ -1468,7 +1470,7 @@ M 634 src/main/daemon/server/daemon-session-streams.ts
 F 634 0 b0 - 20:1
 F 245 3 b0 - 44:14
 F 231 1 b0 - 21:14
-F 244 1 b0 - 55:14
+F 244 1 b0 - 56:14
 F 237 1 b0 - 49:14
 F 253 1 b0 - 21:14
 F 581 1 b0 - 52:14
@@ -1597,9 +1599,9 @@ F 334 20 b0 - 249:3
 F 582 39 b0 - 212:12
 F 334 11 o1 - 161:3
 F 334 11 b0 - 161:3
-F 582 4 b0 - 285:3
+F 582 4 b0 - 295:3
 F 400 1 b0 - 73:1
-F 582 3 b0 - 281:3
+F 582 3 b0 - 291:3
 F 331 2 b0 - 77:3
 F 317 4 b0 - 81:3
 F 582 37 b0 - 210:19
@@ -1624,7 +1626,7 @@ F 624 11 b0 - 143:25
 F 623 4 b0 - 25:12
 F 579 4 b0 - 12:1
 F 510 11 b0 - 113:3
-F 582 8 b0 - 279:14
+F 582 8 b0 - 289:14
 F 334 6 o1 - 130:3
 F 334 6 b0 - 130:3
 F 334 12 b0 - 194:3
@@ -1643,16 +1645,12 @@ M 642 src/main/daemon/launch/daemon-spawner.ts
 F 642 2 b0 - 268:1
 F 642 7 b0 - 211:1
 F 582 41 b0 - 222:25
-F 582 9 b0 - 295:30
+F 582 9 b0 - 305:30
 F 74 4 b0 - 33:3
-F 578 3 b0 - 108:1
-F 578 3 o0 - 108:1
+F 578 3 b0 - 118:1
+F 578 3 o0 - 118:1
 F 528 7 b0 - 148:3
 F 525 11 b0 - 179:5
-F 638 15 b0 - 214:3
-F 638 6 b0 - 130:1
-F 638 30 b0 - 254:26
-F 638 14 b0 - 182:3
 F 525 4 b0 - 53:23
 F 250 10 b0 - 164:3
 F 232 5 b0 - 39:12
@@ -1692,10 +1690,9 @@ M 645 src/main/daemon/provider-relay/provider-relay-bounded-wait.ts
 F 645 1 b0 - 6:23
 F 36 213 b0 - 3999:20
 F 334 38 b0 - 297:56
-F 638 27 b0 - 187:22
 F 399 6 b0 - 30:3
-F 578 15 b0 - 128:33
-F 244 12 b0 - 329:3
+F 578 15 b0 - 138:33
+F 244 12 b0 - 341:3
 F 237 13 b0 - 306:3
 F 234 6 b0 - 49:3
 F 237 5 b0 - 147:3

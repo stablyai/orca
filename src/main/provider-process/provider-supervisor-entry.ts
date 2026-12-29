@@ -154,7 +154,6 @@ function wireOwnerWatch(
     }
   }
   if (!ownerPipe) {
-    let delayMs = 100
     const poll = (): void => {
       if (closed) {
         return
@@ -163,11 +162,10 @@ function wireOwnerWatch(
         onOwnerGone()
         return
       }
-      delayMs = Math.min(500, delayMs * 2)
-      timer = setTimeout(poll, delayMs)
+      timer = setTimeout(poll, 100)
       timer.unref()
     }
-    timer = setTimeout(poll, delayMs)
+    timer = setTimeout(poll, 100)
     timer.unref()
   }
 

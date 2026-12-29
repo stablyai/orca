@@ -32,6 +32,8 @@ const appVersion =
     : argv[versionIndex + 1]
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const recordOrder = argv.includes('--record-order')
+// macOS takes no startup order or strict eval ban: they are unproven there, and starts must not get slower.
+const isMac = process.platform === 'darwin'
 const disableAotOrder = argv.includes('--no-aot-order')
 const orderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-daemon-aot.order')
 const bunSupportsOrder = supportsBunAotOrder(bunExecutable, ROOT)
@@ -42,7 +44,7 @@ if (recordOrder && !bunSupportsOrder) {
   throw new Error('--record-order requires Bun 1.5.0 or newer.')
 }
 const useAotOrder =
-  !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
+  !recordOrder && !disableAotOrder && !isMac && existsSync(orderFilePath) && bunSupportsOrder
 const stageDir = recordOrder ? mkdtempSync(join(tmpdir(), 'orca-daemon-aot-order-')) : null
 const outFile = join(
   stageDir ?? outDir,
@@ -83,7 +85,7 @@ try {
         autoloadDotenv: false,
         autoloadBunfig: false,
         functionSource: false,
-        disallowCodeGenerationFromStrings: 'strict',
+        ...(isMac ? {} : { disallowCodeGenerationFromStrings: 'strict' }),
         trim: bunAotTrim(process.platform, bunAotDaemonTrimRemove(process.platform))
       }
     },

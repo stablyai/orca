@@ -33,7 +33,7 @@ import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
-import { bunAotRuntimeTrimRemove, bunAotTrim, runBunAotBuild } from './bun-aot-compile.mjs'
+import { runBunAotBuild } from './bun-aot-compile.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -158,9 +158,7 @@ const bunBuildConfig = {
     aotAllowCodeFromDisk: true,
     ...(recordOrder ? { aotRecordOrder: true } : {}),
     ...(useAotOrder ? { aotOrder: orderFilePath } : {}),
-    ...(disableTrim
-      ? {}
-      : { trim: bunAotTrim(process.platform, bunAotRuntimeTrimRemove(process.platform)) }),
+    ...(disableTrim ? {} : { trim: true }),
     ...(keepFunctionSource ? {} : { functionSource: false }),
     autoloadDotenv: false,
     autoloadBunfig: false
