@@ -1,14 +1,29 @@
+import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
+import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
+import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
+import { useAppStore } from '@/store'
+import {
+  NO_START_PAGES,
+  selectStartPageShown,
+  shownStartPage,
+  type StartPages,
+  warmStartPageId
+} from '@/store/slices/ui/start-page-state'
 import { appStoreActions } from '@/store/actions'
-import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
-import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
+import {
+  NO_UNIFIED_THREADS,
+  useUnifiedThreads
+} from '../components/sidebar/threads/unified/unified-threads-store'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
@@ -35,9 +50,10 @@ const Landing = lazy(() => import('../components/onboarding/landing/Landing'))
 const WorktreeCreationPanel = lazy(
   () => import('../components/worktree-creation/WorktreeCreationPanel')
 )
-const PendingNativeChatCreation = lazy(
+const PendingNativeChatCreation = lazyWithLocalRetry(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
+const StartPage = lazy(() => import('../components/start-page/StartPage'))
 const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
 const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
@@ -99,7 +115,11 @@ function PendingCreationSurface(props: {
     const entry = pendingWorktreeCreations[props.creationId]
     return entry ? pendingCreationOpensNativeChat(entry) : false
   })
-  return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
+  return opensChat ? (
+    <PendingNativeChatCreation fallback={null} {...props} />
+  ) : (
+    <WorktreeCreationPanel {...props} />
+  )
 }
 
 function SkillsPageRoute(): React.JSX.Element | null {
@@ -113,8 +133,56 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
-function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+const selectMounts = (pages: StartPages) => pages
+
+function openLandingStartPage(): void {
+  const state = useAppStore.getState()
+  if (state.settings?.experimentalUnifiedSidebar !== true || selectStartPageShown(state)) {
+    return
+  }
+  const projectData = buildProjectWindowComposerModalData(state, 'unknown')
+  if (projectData) {
+    state.openStartPage(projectData)
+    return
+  }
+  const startsWorkspace = state.repos.length > 0 && startsNewWorkspaceByDefault(state.settings)
+  state.openStartPage(
+    startsWorkspace
+      ? { startsWorkspace: true, reopenAnyDraft: true, telemetrySource: 'unknown' }
+      : { telemetrySource: 'unknown' }
+  )
+}
+
+function ActivePage({
+  layout,
+  unifiedSidebar
+}: {
+  layout: AppChromeLayout
+  unifiedSidebar: boolean
+}): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
+  const startPages = useAppStoreKeyWhen(unifiedSidebar, 'startPages', selectMounts, NO_START_PAGES)
+  const warmPageId = warmStartPageId(startPages)
+  const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
+  // An instant folder create shows no loader; a page opened under it would keep its workspace from opening.
+  const creating = useAppStoreFields(
+    ['activePendingCreationId', 'pendingWorktreeCreations'],
+    ({ activePendingCreationId: id, pendingWorktreeCreations }) =>
+      id !== null && pendingWorktreeCreations[id]?.status === 'creating'
+  )
+  const showLandingStartPage = unifiedSidebar && layout.showLanding && !creating
+  // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
+  useLayoutEffect(() => {
+    if (!unifiedSidebar) {
+      useUnifiedThreads.setState(NO_UNIFIED_THREADS, true)
+    }
+  }, [unifiedSidebar])
+  useLayoutEffect(() => {
+    if (showLandingStartPage) {
+      openLandingStartPage()
+    }
+  }, [showLandingStartPage])
+  useSavedStartPages(unifiedSidebar)
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -127,13 +195,28 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotDialogMounts />
-      {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
+      {startPages.map((page) =>
+        page.resting ? null : (
+          <Suspense key={page.id} fallback={null}>
+            <StartPage
+              page={page.shown && !startPageShown ? { ...page, shown: false } : page}
+              rests={!page.shown && page.id !== warmPageId}
+              showsSetupIssues={unifiedSidebar && layout.nothingOpen}
+              reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
+            />
+          </Suspense>
+        )
+      )}
+      {activeView === 'terminal' &&
+      creationLayoutActive &&
+      activePendingCreationId &&
+      !startPageShown ? (
         <PendingCreationSurface
           creationId={activePendingCreationId}
           reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
         />
       ) : null}
-      {layout.showLanding ? <Landing /> : null}
+      {layout.showLanding && !unifiedSidebar ? <Landing /> : null}
     </>
   )
 }
@@ -144,6 +227,10 @@ export function AppWorkspaceShell(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
+  const unifiedSidebar = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
   useRailPageFocusRecovery(pageColumnRef)
@@ -198,6 +285,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-unified-sidebar={unifiedSidebar ? '' : undefined}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
@@ -302,7 +390,7 @@ export function AppWorkspaceShell(props: {
                           'Retry the page or navigate to another Orca surface.'
                         )}
                       >
-                        <ActivePage layout={layout} />
+                        <ActivePage layout={layout} unifiedSidebar={unifiedSidebar} />
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
                     <SharedBotPendingPageHost />

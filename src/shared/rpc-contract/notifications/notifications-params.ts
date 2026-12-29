@@ -39,9 +39,7 @@ export const NotificationPushFilterParams = lazyZodSchema(() =>
   z.object({
     onlyWhenDesktopAway: z.boolean().optional(),
     onlyWhenAgentNeedsInput: z.boolean().optional(),
-    sound: z.boolean().optional(),
-    badge: z.boolean().optional(),
-    clearBadgeOnOpen: z.boolean().optional()
+    sound: z.boolean().optional()
   })
 )
 
@@ -79,6 +77,13 @@ export const NotificationPushCoverageParams = lazyZodSchema(() =>
       .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
     /** The alert's burst-cooldown subject on the host: its attention key, else its workspace id. */
     subject: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS),
+    /** A terminal question can get through during another pane's burst. */
+    pane: z
+      .object({
+        key: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS),
+        needsInput: z.boolean()
+      })
+      .optional(),
     /** The producer's identity on the execution host, when the mirror can reproduce it. */
     alertId: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS).optional()
   })

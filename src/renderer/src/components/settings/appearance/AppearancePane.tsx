@@ -53,7 +53,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 

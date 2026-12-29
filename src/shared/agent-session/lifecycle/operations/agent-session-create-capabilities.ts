@@ -7,7 +7,7 @@ export const AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY =
 // Create is strict: send reserved tabId only to hosts advertising support.
 export const AGENT_SESSION_CREATE_TAB_ID_RUNTIME_CAPABILITY =
   'agentSession.create.tab-id.v1' as const
-// Create is strict: advertise tabPlacement before sending it; the host saves its own group/tab IDs for the paired client (L270).
+// Create is strict: advertise tabPlacement before sending it; the host saves its own group/tab IDs for the paired client.
 export const AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY =
   'agentSession.create.tab-placement.v1' as const
 // Create is strict: this capability lets the host own the first message from creation.

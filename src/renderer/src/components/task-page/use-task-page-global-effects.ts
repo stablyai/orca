@@ -1,4 +1,5 @@
-import type { TaskPageJiraSummaryGenerationModel } from './jira/creation/use-task-page-jira-summary-generation'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -23,32 +24,47 @@ function isTaskPageEscapeTarget(target: HTMLElement): boolean {
   )
 }
 
-export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationModel) {
+export function useTaskPageGlobalEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'sourceState'
+    | 'taskHosts'
+    | 'sourceHosts'
+    | 'githubLoad'
+    | 'codeHostDetail'
+    | 'newGitHubIssue'
+    | 'jiraDetail'
+    | 'detailPage'
+    | 'linearDetail'
+    | 'newLinearIssue'
+    | 'newJiraIssue'
+    | 'githubListing'
+  >
+) {
+  const { activeModal } = groups.taskPage
   const {
-    closeTaskPage,
-    closeTaskDetailPage,
-    taskSource,
-    activeModal,
     linearStatusContextKey,
-    checkLinearConnection,
-    refreshPreflightStatus,
     preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
-    checkJiraConnection,
     providerRuntimeContextKey,
     linearStatusReady,
-    jiraStatusReady,
-    githubListPending,
-    tasksRefreshing,
-    tasksFiltering,
-    dialogWorkItem,
-    newIssueOpen,
-    selectedLinearIssue,
-    selectedJiraIssue,
-    newLinearIssueOpen,
-    newJiraIssueOpen
-  } = model
+    jiraStatusReady
+  } = groups.providerStatus
+  const { taskSource } = groups.sourceState
+  const { tasksRefreshing, tasksFiltering } = groups.githubLoad
+  const { dialogWorkItem } = groups.codeHostDetail
+  const { newIssueOpen } = groups.newGitHubIssue
+  const { selectedJiraIssue } = groups.jiraDetail
+  const { closeTaskDetailPage } = groups.detailPage
+  const { selectedLinearIssue } = groups.linearDetail
+  const { newLinearIssueOpen } = groups.newLinearIssue
+  const { newJiraIssueOpen } = groups.newJiraIssue
+  const { githubListPending } = groups.githubListing
+  const { closeTaskPage, checkLinearConnection, refreshPreflightStatus, checkJiraConnection } =
+    appStoreActions
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
@@ -132,11 +148,11 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     void refreshPreflightStatus()
   }, [expectedPreflightContextKey, refreshPreflightStatus])
   useTaskPagePreflightRetry(
-    model.taskSourceHostAvailability,
-    model.runtimeTaskSourceHostIds,
+    groups.sourceHosts.taskSourceHostAvailability,
+    groups.taskHosts.runtimeTaskSourceHostIds,
     preflightStatusLoading,
     refreshPreflightStatus,
-    model.retryRuntimePreflight
+    groups.taskHosts.retryRuntimePreflight
   )
   useEffect(() => {
     if (!linearStatusReady) {
@@ -155,10 +171,5 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     providerRuntimeContextKey
   ])
 
-  const nextModel = model as typeof model & {
-    githubTasksBusy: typeof githubTasksBusy
-  }
-  nextModel.githubTasksBusy = githubTasksBusy
-  return nextModel
+  return { githubTasksBusy }
 }
-export type TaskPageGlobalEffectsModel = ReturnType<typeof useTaskPageGlobalEffects>

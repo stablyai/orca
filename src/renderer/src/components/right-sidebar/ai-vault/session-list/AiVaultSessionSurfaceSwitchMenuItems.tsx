@@ -6,20 +6,20 @@ import { useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 
-/** History opens a new tab; active-tab controls switch surfaces. */
+/** History resumes a saved conversation; an open chat's controls copy it. */
 export function AiVaultSessionSurfaceSwitchMenuItems({
   action,
   menuKind,
   tooltipSide,
-  chatPending,
+  iconClassName = 'size-3.5',
   onResumeInNewChat,
   onResumeInNewCli,
   cliPending = false
 }: {
-  action: 'resume' | 'switch'
+  action: 'resume' | 'copy'
   menuKind: 'dropdown' | 'context'
   tooltipSide: 'left' | 'right'
-  chatPending?: boolean
+  iconClassName?: string
   onResumeInNewChat?: (event: Event) => void
   onResumeInNewCli?: (event: Event) => void
   cliPending?: boolean
@@ -29,18 +29,12 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   return (
     <>
       {onResumeInNewChat ? (
-        <Item
-          onSelect={onResumeInNewChat}
-          disabled={chatPending}
-          aria-busy={chatPending || undefined}
-        >
-          <MessagesSquare className="size-3.5" />
-          {action === 'resume'
-            ? t(
-                'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
-                'Resume in New Chat'
-              )
-            : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
+        <Item onSelect={onResumeInNewChat}>
+          <MessagesSquare className={iconClassName} />
+          {t(
+            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+            'Resume in New Chat'
+          )}
         </Item>
       ) : null}
       {onResumeInNewCli ? (
@@ -48,9 +42,9 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
           <TooltipTrigger asChild>
             <Item onSelect={onResumeInNewCli} disabled={cliPending} aria-busy={cliPending}>
               {cliPending ? (
-                <LoadingSpinner className="size-3.5" />
+                <LoadingSpinner className={iconClassName} />
               ) : (
-                <SquareTerminal className="size-3.5" />
+                <SquareTerminal className={iconClassName} />
               )}
               {action === 'resume'
                 ? t(
@@ -58,8 +52,8 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
                     'Resume in New Terminal'
                   )
                 : t(
-                    'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                    'Continue in terminal'
+                    'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+                    'Open a copy in terminal'
                   )}
             </Item>
           </TooltipTrigger>

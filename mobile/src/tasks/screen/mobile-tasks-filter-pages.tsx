@@ -1,4 +1,6 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from '../project-board/use-project-board'
+import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useEffect } from 'react'
@@ -23,7 +25,11 @@ import {
   renderMobileTasksGitHubProjectPickerBody,
   selectMobileTasksGitHubProjectView
 } from '../project-board/mobile-tasks-github-project-pickers'
-import { openTaskBoard, selectMobileTasksLinearWorkspace } from './mobile-tasks-filter-selection'
+import {
+  openTaskBoard,
+  selectMobileTasksJiraSite,
+  selectMobileTasksLinearWorkspace
+} from './mobile-tasks-filter-selection'
 import { taskBoards } from './mobile-tasks-filter-sources'
 import { ConnectSourcePage } from './mobile-tasks-connect-source-page'
 import { GitLabInboxSourceChoices } from './mobile-tasks-filter-sections'
@@ -232,7 +238,11 @@ function LinearTeamsPage({ model }: { model: ConnectionPresentationModel }) {
   )
 }
 
-function ProjectPage({ model }: { model: ConnectionPresentationModel }) {
+function ProjectPage({
+  model
+}: {
+  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'setShowFilterSheet'>
+}) {
   const styles = useThemedStyles(stylesSheet)
   const { loadGitHubProjects, setGithubProjectError, setShowFilterSheet } = model
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
@@ -276,7 +286,7 @@ function FilterPageBody({
   model,
   page
 }: {
-  model: ConnectionPresentationModel
+  model: ConnectionPresentationModel & ProjectBoard
   page: MobileTasksFilterPageKey
 }) {
   const t = useMobileTranslation()
@@ -371,9 +381,7 @@ function FilterPageBody({
         <ChoiceRows
           options={model.jiraSiteOptions}
           selected={model.jiraConnection.selection ?? ''}
-          onSelect={(siteId) => {
-            model.setJiraConnection((current) => ({ ...current, selection: siteId }))
-          }}
+          onSelect={(siteId) => selectMobileTasksJiraSite(model, siteId)}
         />
       )
   }
@@ -386,7 +394,7 @@ export function MobileTasksFilterPage({
   onBack,
   done
 }: {
-  model: ConnectionPresentationModel
+  model: ConnectionPresentationModel & ProjectBoard
   page: MobileTasksFilterPageKey
   onBack: () => void
   done: { label: string; onPress: () => void }

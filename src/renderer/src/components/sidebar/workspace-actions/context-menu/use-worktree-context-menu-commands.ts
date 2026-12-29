@@ -24,6 +24,7 @@ import {
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
@@ -53,7 +54,7 @@ export function useWorktreeContextMenuCommands(args: {
   getState: () => ReturnType<typeof useAppStore.getState>
   isMultiContext: boolean
   moveProjectToGroup: ReturnType<typeof useAppStore.getState>['moveProjectToGroup']
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: string) => void
   openedDeleteTarget: OpenedWorktreeDeleteTarget | null
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
@@ -160,19 +161,25 @@ export function useWorktreeContextMenuCommands(args: {
   const handleAssignWorkspaceStatus = useCallback(
     (status: string) => {
       args.setMenuOpenState(false)
+      const assignableWorktrees = args.activeContextWorktrees.filter(
+        (worktree) => !isThreadHomeWorktree(worktree)
+      )
+      if (assignableWorktrees.length === 0) {
+        return
+      }
       const plan = planWorkspaceStatusAssignment(
-        args.activeContextWorktrees,
+        assignableWorktrees,
         status,
         args.statusesForWorktree,
         Boolean(args.onAssignWorkspaceStatus)
       )
       if (plan.kind === 'board-sync') {
-        args.onAssignWorkspaceStatus?.(plan.worktreeIds, status)
+        args.onAssignWorkspaceStatus?.(plan.worktreeKeys, status)
         return
       }
       const localWriteIds = new Set(plan.localWriteIds)
       void Promise.all(
-        args.activeContextWorktrees
+        assignableWorktrees
           .filter((worktree) => localWriteIds.has(worktree.id))
           .map((worktree) =>
             args.updateWorktreeMeta(
@@ -204,7 +211,17 @@ export function useWorktreeContextMenuCommands(args: {
       return
     }
     args.setMenuOpenState(false)
+    // Detached, bare and unborn parents (all-zero head) keep the project default base.
+    const { branch, head, isBare } = args.worktree
+    const hasCommit = !isBare && /[^0]/.test(head.trim())
+    const parentBranch = hasCommit ? branch.trim().replace(/^refs\/heads\//, '') : ''
     args.openModal('new-workspace-composer', {
+      ...(parentBranch
+        ? {
+            initialBaseBranch: `refs/heads/${parentBranch}`,
+            initialBaseBranchStartPoint: 'parent-branch'
+          }
+        : {}),
       initialRepoId: repo.id,
       initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, state.projectHostSetups),
       initialParentWorktreeId: args.worktree.id,

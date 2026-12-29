@@ -1,13 +1,13 @@
 // Matches asks sent from a chat to paired computers against the held prompts on receiving computers
 // this window can act on, using the exact same installation-id match as "Waiting for you".
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { botRequestCardOf } from '../../../../../shared/bots/bot-request-card'
+import { botRequestCardOf } from '../../../../../shared/bots/requests/bot-request-card'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 import {
   hostWithInstallation,
   type PairedServerHostRead
-} from '@/components/bots/paired-server-host-match'
+} from '@/components/bots/hosts/paired-server-host-match'
 
 export type SenderChatClientAsk = {
   messageId: string

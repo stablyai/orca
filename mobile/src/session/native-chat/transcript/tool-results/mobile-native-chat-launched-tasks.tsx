@@ -27,6 +27,7 @@ type LaunchedTaskEntry = { callId: string; block: NativeChatBackgroundTaskBlock 
 type Fields = Readonly<Record<string, unknown>>
 
 type LaunchedTasksStore = {
+  isLatest: (callId: string, block: NativeChatBackgroundTaskBlock) => boolean
   get: (callId: string) => NativeChatBackgroundTaskBlock | undefined
   subscribe: (callId: string, listener: () => void) => () => void
   prepare: (rows: readonly NativeChatMessage[]) => void
@@ -106,7 +107,8 @@ function stabilizeLaunchedTasks(prev: LaunchedTasks, next: LaunchedTasks): Launc
 
 function createLaunchedTasksStore(initialRows: readonly NativeChatMessage[]): LaunchedTasksStore {
   let preparedRows = initialRows
-  let preparedTasks = mobileNativeChatLaunchedTasks(initialRows)
+  let latest = mobileNativeChatLaunchedTasks(initialRows)
+  let preparedTasks = latest
   let committedTasks = preparedTasks
   const listeners = new Map<string, Set<() => void>>()
 
@@ -121,6 +123,8 @@ function createLaunchedTasksStore(initialRows: readonly NativeChatMessage[]): La
   }
 
   return {
+    // The transcript needs the exact row, even when a reload reuses an equivalent step value.
+    isLatest: (callId, block) => latest.get(callId) === block,
     get: (callId) => preparedTasks.get(callId),
     subscribe: (callId, listener) => {
       let set = listeners.get(callId)
@@ -141,7 +145,8 @@ function createLaunchedTasksStore(initialRows: readonly NativeChatMessage[]): La
         return
       }
       preparedRows = rows
-      preparedTasks = stabilizeLaunchedTasks(preparedTasks, mobileNativeChatLaunchedTasks(rows))
+      latest = mobileNativeChatLaunchedTasks(rows)
+      preparedTasks = stabilizeLaunchedTasks(preparedTasks, latest)
     },
     commit: () => {
       if (committedTasks === preparedTasks) {
@@ -186,6 +191,10 @@ export function MobileNativeChatLaunchedTasksProvider({
       {children}
     </MobileNativeChatLaunchedTasksContext.Provider>
   )
+}
+
+export function useMobileNativeChatLatestTask(): LaunchedTasksStore['isLatest'] | undefined {
+  return useContext(MobileNativeChatLaunchedTasksContext)?.isLatest
 }
 
 export type MobileNativeChatLaunchedTaskValue = {

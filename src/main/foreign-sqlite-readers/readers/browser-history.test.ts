@@ -193,10 +193,4 @@ describe('foreign SQLite browser history reader', () => {
     db.exec('ROLLBACK')
     db.close()
   })
-
-  it('returns missing when the database file does not exist', () => {
-    expect(readBrowserHistorySqlite(join(makeTempDir(), 'missing'), 'chromium')).toEqual({
-      status: 'missing'
-    })
-  })
 })

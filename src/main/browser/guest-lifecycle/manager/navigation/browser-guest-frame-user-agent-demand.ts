@@ -9,7 +9,7 @@ import {
   setBrowserGuestPageUserAgentDemand
 } from '../../../identity/requests/browser-session-ua-demand'
 import { browserSessionHeaderListenerIgnoresDemand } from '../../../identity/requests/browser-session-ua'
-import { rewritesRequestHeaders } from './browser-manager-navigation'
+import { rewritesRequestHeaders } from './browser-tab-user-agents'
 
 // An unloading frame leaves the frame tree just after its pagehide.
 const REMOVAL_CHECK_DELAY_MS = 250
@@ -45,11 +45,6 @@ function track(
       }
     }
   }
-}
-
-/** Frames held for one guest's site iframes; a perf contract keeps it flat across navigations. */
-export function countTrackedBrowserGuestFrames(guest: Electron.WebContents): number {
-  return trackedFrames.get(guest)?.size ?? 0
 }
 
 // Removed, or replaced by a document that never committed to this frame.

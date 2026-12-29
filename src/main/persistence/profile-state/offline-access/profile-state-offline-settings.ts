@@ -7,7 +7,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { profileStateJsonMatchesAcceptance } from '../documents/profile-state-documents'
-import { isRecord, parseProfileStateRoot } from '../documents/profile-state-document-validation'
+import { parseProfileStateRoot } from '../documents/profile-state-document-validation'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
@@ -31,6 +31,7 @@ import {
   seedTelemetryOnlyProfileJson,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -147,8 +148,11 @@ export function updateAgentHookSettingsInProfileState(
       experimentalAppRail: _experimentalAppRail,
       experimentalActivityCenter: _experimentalActivityCenter,
       showPluginsButton: _showPluginsButton,
-      // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
+      // Same for card style and card v2: the loader keeps an existing profile on its saved style without a choice.
+      experimentalNewWorktreeCardStyle: _newWorktreeCardStyle,
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
+      // Same for resume on restart: the loader keeps it off for an existing profile without a choice.
+      nativeChatResumeWorkOnRestart: _resumeWorkOnRestart,
       // Same for bot workspace cleanup: the loader keeps it off for an existing profile without a choice.
       workspaceCleanupPolicy: _workspaceCleanupPolicy,
       ...settingsDefaults
@@ -158,16 +162,21 @@ export function updateAgentHookSettingsInProfileState(
     // An imported telemetry-only profile takes the cohorts its JSON import would have seeded.
     const cohortSeeds =
       revision === 0 && persistedSettings === undefined
-        ? { ...NEW_PROFILE_COHORT_SEEDS, ...ONE_SHOT_MIGRATION_MARKERS.settings }
+        ? {
+            ...NEW_PROFILE_COHORT_SEEDS,
+            ...ONE_SHOT_MIGRATION_MARKERS.settings,
+            // New profiles default resume on restart on; NEW_PROFILE_COHORT_SEEDS omits it so telemetry-only profiles keep it off.
+            nativeChatResumeWorkOnRestart: defaults.settings.nativeChatResumeWorkOnRestart
+          }
         : freshProfile
           ? TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
           : {}
     const settings = {
       ...settingsDefaults,
       ...cohortSeeds,
-      ...(isRecord(persistedSettings) ? persistedSettings : {}),
+      ...(isPlainRecord(persistedSettings) ? persistedSettings : {}),
       ...agentHookMasterPatch(
-        isRecord(persistedSettings) ? persistedSettings.agentHookAdmission : undefined,
+        isPlainRecord(persistedSettings) ? persistedSettings.agentHookAdmission : undefined,
         enabled
       )
     }
@@ -211,7 +220,7 @@ function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
   return {
-    agentCmdOverrides: isRecord(settings.agentCmdOverrides)
+    agentCmdOverrides: isPlainRecord(settings.agentCmdOverrides)
       ? Object.fromEntries(
           Object.entries(settings.agentCmdOverrides).filter(
             ([, value]) => typeof value === 'string'
@@ -262,7 +271,7 @@ function readAgentHookSettingsFromJson(dataFile: string): AgentHookSettings {
 }
 
 function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettings {
-  const settings = isRecord(value) ? value : {}
+  const settings = isPlainRecord(value) ? value : {}
   const admission = parseAgentHookAdmission(
     settings.agentHookAdmission,
     settings.agentStatusHooksEnabled !== false

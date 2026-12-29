@@ -1,4 +1,5 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
+import { foldSearchText } from '../../../../../../src/shared/locale-lowercase-index'
 import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -21,7 +22,7 @@ export function mobileNativeChatFirstSentence(text: string): string {
 /** A preview with its sender's name dropped from the front, as mail often opens with its own title. */
 export function mobileNativeChatWithoutLeadingName(preview: string, name: string): string {
   const trimmed = name.trim()
-  if (!trimmed || !preview.toLocaleLowerCase().startsWith(trimmed.toLocaleLowerCase())) {
+  if (!trimmed || foldSearchText(preview.slice(0, trimmed.length)) !== foldSearchText(trimmed)) {
     return preview
   }
   const after = preview.slice(trimmed.length)
@@ -31,20 +32,6 @@ export function mobileNativeChatWithoutLeadingName(preview: string, name: string
   }
   const rest = after.replace(/^[\s:,·—-]+/, '')
   return rest.length > 0 ? rest : preview
-}
-
-/** A subagent's answer from the result its spawn call returned: Claude frames it with a column-zero
- *  `[Subagent hand-back]` line (a note for the model), then indents every report line two spaces. */
-export function mobileNativeChatSubagentReport(output: string): string {
-  const lines = output.split('\n')
-  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
-  return frame === -1
-    ? output.trim()
-    : lines
-        .slice(frame + 1)
-        .map((line) => line.replace(/^ {2}/, ''))
-        .join('\n')
-        .trim()
 }
 
 /** A step's run time for its row and sheet; null under a second, which is not worth a word. */

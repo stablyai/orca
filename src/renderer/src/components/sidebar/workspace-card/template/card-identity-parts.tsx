@@ -44,6 +44,10 @@ import {
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
 import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import {
+  WorktreeCardLineProject,
+  WorktreeCardLineProjectName
+} from '../surface/WorktreeCardLineProject'
 import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
@@ -65,7 +69,6 @@ import { cardElement } from './card-template-compiler'
 type Card = WorktreeCardController
 const part = cardElement<Card>
 
-// Why: a parent hover card already shows the full title, so the title skips its own tooltip.
 const withoutTitleTooltip = (title: React.ReactElement): React.ReactElement => title
 
 function CardTitle({
@@ -93,6 +96,7 @@ function CardTitle({
         quietLine && !unread && !card.isActiveSurface && 'text-muted-foreground'
       )}
       editingClassName="flex-1"
+      tooltipSide={props.tooltip === 'top' ? 'top' : 'right'}
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
       onRename={card.handleRenameTitle}
@@ -139,7 +143,8 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
     <TruncatedSidebarLabel
       text={text}
       variant="meta"
-      // Why: a whole-card hover already shows the full identity; a nested tooltip would compete.
+      tooltipSide={tooltip === 'bottom' ? 'bottom' : 'right'}
+      tooltipSideOffset={tooltip === 'bottom' ? 4 : 8}
       tooltipEnabled={tooltip !== false}
     />
   )
@@ -265,6 +270,12 @@ export const CARD_IDENTITY_PARTS = {
     </>
   )),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
+  LineProject: part([], (_props, _children, card) => (
+    <WorktreeCardLineProject worktree={card.worktree} />
+  )),
+  LineProjectName: part([], (_props, _children, card) => (
+    <WorktreeCardLineProjectName worktree={card.worktree} />
+  )),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (
       <CardLineEnd card={card} />
@@ -341,7 +352,11 @@ export const CARD_IDENTITY_PARTS = {
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   WslBridgeOffline: part([], (_props, _children, card) => (
-    <WorktreeCardWslBridgeOfflineBadge repo={card.repo} path={card.worktree.path} />
+    <WorktreeCardWslBridgeOfflineBadge
+      repo={card.repo}
+      worktree={card.worktree}
+      markInHeader={card.offlineMarkInHeader === true}
+    />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

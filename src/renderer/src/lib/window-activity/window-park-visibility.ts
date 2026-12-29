@@ -3,7 +3,7 @@ import {
   isDocumentVisibilityProvenStale,
   isWindowNativelyHidden,
   registerStaleDocumentVisibilityRecovery
-} from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
+} from '@/lib/window-activity/stale-document-visibility'
 
 // macOS can latch visibilityState hidden without later events, while native minimize can keep visibilityState 'visible'.
 export function getWindowParkVisible(): boolean {

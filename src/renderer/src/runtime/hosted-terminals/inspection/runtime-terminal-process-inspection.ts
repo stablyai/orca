@@ -1,4 +1,3 @@
-import '../input/runtime-terminal-input-recording'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import {
   getRemoteRuntimePtyEnvironmentId,
@@ -77,7 +76,7 @@ export async function inspectRuntimeTerminalProcess(
   }
 
   try {
-    const result = await callRuntimeRpc<{ process: RuntimeTerminalProcessInspection }>(
+    const result = await callRuntimeRpc(
       owner.target,
       'terminal.inspectProcess',
       {

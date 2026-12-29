@@ -4,7 +4,7 @@ import {
   type GitHubImageIntake
 } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bold, Code2, Italic, List, Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -23,13 +23,14 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { runWithFinally } from '@/lib/run-with-finally'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type RightPanelCommentSubmitResult = { ok: true } | { ok: false; error: string }
 
 type MarkdownAction = 'bold' | 'italic' | 'code' | 'quote' | 'list'
 
 type RightPanelCommentComposerProps = {
+  draftKey: string
   imageUploadAddress?: GitHubImageIntake['address']
   placeholder: string
   submitLabel: string
@@ -82,6 +83,7 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
 }
 
 export function RightPanelCommentComposer({
+  draftKey,
   imageUploadAddress,
   placeholder,
   submitLabel,
@@ -93,9 +95,16 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const [body, setBody] = useState('')
+  const {
+    body,
+    setBody,
+    setUploading,
+    discardBlank,
+    sending: submitting,
+    send,
+    discard
+  } = useUnsentReviewText(draftKey)
   const imagePending = useGitHubImagePending()
-  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   useActiveEditorTransientDraft(body.trim().length > 0 || imagePending.pending, textareaRef)
@@ -104,6 +113,23 @@ export function RightPanelCommentComposer({
     onPending: imagePending.onPending,
     enabled: !!imageUploadAddress && !disabled && !submitting
   })
+  // The box shows an upload's label that the body leaves out, until it ends or is erased.
+  const uploading = images.value !== body
+  // Layout cleanup clears the flag before the draft store drops a blank draft left on unmount.
+  useLayoutEffect(() => {
+    if (!uploading) {
+      return
+    }
+    const textarea = textareaRef.current
+    setUploading(true)
+    return () => {
+      setUploading(false)
+      // A failed upload must not leave an empty box behind, nor close one being typed in.
+      if (document.activeElement !== textarea) {
+        discardBlank()
+      }
+    }
+  }, [discardBlank, setUploading, uploading])
   const autoFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMac = navigator.userAgent.includes('Mac')
@@ -186,33 +212,30 @@ export function RightPanelCommentComposer({
       )
       return
     }
-    setSubmitting(true)
     setError(null)
-    await runWithFinally(
-      async () => {
-        try {
-          // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
-          const result = await onSubmit(body)
-          if (result.ok) {
-            setBody('')
-            onCancel?.()
-          } else {
-            setError(codeHostErrorText(result))
-          }
-        } catch (err) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
-                  'Failed to post comment.'
-                )
-          )
+    try {
+      const sent = await send(async () => {
+        // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+        const result = await onSubmit(body)
+        if (!result.ok) {
+          setError(codeHostErrorText(result))
         }
-      },
-      () => setSubmitting(false)
-    )
-  }, [body, disabled, onCancel, onSubmit, submitting, imagePendingRef])
+        return result.ok
+      })
+      if (sent) {
+        onCancel?.()
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : translate(
+              'auto.components.right.sidebar.ChecksPanel.postCommentFailed',
+              'Failed to post comment.'
+            )
+      )
+    }
+  }, [body, disabled, onCancel, onSubmit, send, submitting, imagePendingRef])
   const canSubmitComment = hasBoundedCommentBodyText(body)
 
   const handleKeyDown = useCallback(
@@ -310,7 +333,16 @@ export function RightPanelCommentComposer({
       )}
       <div className="flex min-w-0 items-center justify-end gap-1 border-t border-border px-2 py-1.5">
         {onCancel && (
-          <Button type="button" variant="ghost" size="xs" disabled={submitting} onClick={onCancel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={submitting}
+            onClick={() => {
+              discard()
+              onCancel()
+            }}
+          >
             {t('auto.components.right.sidebar.right.panel.comment.composer.9bca633dee', 'Cancel')}
           </Button>
         )}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { StructuredQuestionRecovery } from './structured-question-recovery'
-import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 
 // Buffer missed mobile notifications; notificationSeq must match live fan-out for client watermarks/dedup.
 export type ReplayableMobileNotification = MobileNotificationEvent & {
@@ -90,11 +90,14 @@ export function recordMobileNotificationDelivery(
   const question =
     event.type === 'notification' && isAgentSessionQuestionAttentionKey(event.notificationId)
   const seq = replay.record(event, question ? persist : undefined)
-  if (seq === undefined && event.type === 'notification') {
-    if (event.legacySocketAllowed && event.emittedAt !== undefined) {
-      const { executionHost, attentionKey, worktreeId } = event
-      cooldowns.delete(JSON.stringify([executionHost, attentionKey ?? worktreeId ?? 'global']))
-    }
+  if (
+    seq === undefined &&
+    event.type === 'notification' &&
+    event.legacySocketAllowed &&
+    event.emittedAt !== undefined
+  ) {
+    const { executionHost, attentionKey, worktreeId } = event
+    cooldowns.delete(JSON.stringify([executionHost, attentionKey ?? worktreeId ?? 'global']))
   }
   if (seq !== undefined && !question) {
     persist(seq)

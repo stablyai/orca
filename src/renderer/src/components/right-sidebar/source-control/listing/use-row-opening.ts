@@ -7,6 +7,7 @@ import { useCallback, useMemo } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
+import { diffIdentitySource } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type {
@@ -58,7 +59,8 @@ export function useSourceControlRowOpening({
   worktreePath,
   flatEntriesByKey,
   visibleBranchPaths,
-  branchSummary
+  branchSummary,
+  scopeCommitOid
 }: {
   isMac: boolean
   activeWorktreeId: string | null
@@ -66,6 +68,7 @@ export function useSourceControlRowOpening({
   flatEntriesByKey: ReadonlyMap<string, FlatEntry>
   visibleBranchPaths: ReadonlySet<string>
   branchSummary: GitBranchCompareSummary | null
+  scopeCommitOid: string | null
 }) {
   const scope = useSourceControlScope()
   const executionHostId = scope?.executionHostId
@@ -109,10 +112,12 @@ export function useSourceControlRowOpening({
     const activeFile = openFileIndex(s.openFiles).get(activeFileId)
     return activeFile?.worktreeId === activeWorktreeId
       ? buildActiveOpenFileSignature(
-          activeFile.diffSource,
+          diffIdentitySource(activeFile.diffSource, activeFile.stagedInSubmodule),
           activeFile.relativePath,
           activeFile.branchCompare,
-          branchSummary
+          branchSummary,
+          activeFile.commitCompare?.commitOid,
+          scopeCommitOid
         )
       : null
   })

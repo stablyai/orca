@@ -1,10 +1,12 @@
-import type { CliInstallState, CliInstallStatus } from '../../../shared/cli/cli-install-types'
+import type { CliInstallState, CliInstallStatus } from '#shared/cli/cli-install-types'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import {
   deferUntilWslDistroRunning,
   isWslDistroRunning,
   listConfirmedRunningWslDistros
 } from '../../wsl/discovery/wsl-background-distro-gate'
+import { mayStartWslExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import { isWslDistroRefusal } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { CliInstaller } from '../cli-installer'
 import {
   getWslCliRegistrationCandidates,
@@ -13,7 +15,8 @@ import {
 } from './wsl-cli-registration-registry'
 import { WslCliInstaller } from './wsl-cli-installer'
 import { runSerializedWslCliRegistrationOperation } from './wsl-cli-registration-operation'
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Why: each repair spawns a guest shell; a small cap bounds the startup fan-out.
 const MAX_CONCURRENT_DISTRO_REPAIRS = 2
@@ -106,6 +109,7 @@ export async function reconcileManagedWslCliRegistrations(
     createInstaller = (distro: string) =>
       new WslCliInstaller({
         distro,
+        canStart: () => mayStartWslExec(distro),
         hostInstaller: { getStatus: getHostStatus }
       })
     getHostLauncherTarget ??= () => getHostStatus().then((status) => status.launcherPath)
@@ -158,10 +162,13 @@ export async function reconcileManagedWslCliRegistrations(
     try {
       repair = await createInstaller(distro).repairManagedRegistration()
     } catch (error) {
+      if (isWslDistroRefusal(error) || !(await isDistroRunning(distro))) {
+        return deferReconciliation(distro)
+      }
       return {
         distro,
         outcome: 'failed',
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       }
     }
     const result: WslCliRegistrationReconciliationResult = {
@@ -189,7 +196,7 @@ export async function reconcileManagedWslCliRegistrations(
       // Advisory bookkeeping failure must not reclassify a completed on-disk repair.
       console.warn(
         `[wsl-cli] Failed to record ${distro} registration observation:`,
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     return result
@@ -207,7 +214,7 @@ export async function reconcileManagedWslCliRegistrations(
           return
         }
         const distro = distros[index]
-        // The list may name a distro still stopping, or one that stopped while earlier repairs ran (E9).
+        // The list may name a distro still stopping, or one that stopped while earlier repairs ran.
         results[index] = await runSerializedWslCliRegistrationOperation(distro, async () =>
           (await isDistroRunning(distro)) ? reconcileDistro(distro) : deferReconciliation(distro)
         )

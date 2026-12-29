@@ -4,6 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { AvccFrameStream } from '../../emulator/avcc-frame-stream'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { emulatorProbe } from '../../emulator/emulator-probe'
+import {
+  simulatorClipboardSyncTicket,
+  watchSimulatorClipboard
+} from '../../emulator/simulator-host-clipboard'
+import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
+import { pairedForwardAvccUrl } from '../../emulator/paired-emulator-video-url'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
@@ -67,10 +73,8 @@ export function registerEmulatorVideoStreamHandlers(
         if (owner.isDestroyed() || subscriptions.get(streamId) !== pendingSubscription) {
           return
         }
-        const iosVideoStreamUrl = resolveIosVideoStreamUrl(
-          args.deviceId,
-          typeof args.streamUrl === 'string' ? args.streamUrl : undefined
-        )
+        const streamUrl = typeof args.streamUrl === 'string' ? args.streamUrl : undefined
+        const iosVideoStreamUrl = resolveIosVideoStreamUrl(args.deviceId, streamUrl)
         if (iosVideoStreamUrl) {
           const fail = (message: string): void => {
             stopSubscription(streamId, owner)
@@ -78,9 +82,24 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
+          // Local simulators only, for a full-trust window's pane, from the first shown picture.
+          const ticket =
+            pairedForwardAvccUrl(streamUrl) === null && isTrustedClipboardSender(event)
+              ? simulatorClipboardSyncTicket()
+              : null
+          let unwatchClipboard: (() => void) | null = null
           const stream = new AvccFrameStream(iosVideoStreamUrl, {
             onFrame: (frame) => {
               if (!owner.isDestroyed()) {
+                if (
+                  ticket !== null &&
+                  !frame.config &&
+                  frame.keyFrame &&
+                  !unwatchClipboard &&
+                  subscriptions.get(streamId) === pendingSubscription
+                ) {
+                  unwatchClipboard = watchSimulatorClipboard(args.deviceId, ticket)
+                }
                 owner.send('emulator:videoStreamFrame', {
                   streamId,
                   deviceId: args.deviceId,
@@ -90,7 +109,11 @@ export function registerEmulatorVideoStreamHandlers(
             },
             onError: fail
           })
-          pendingSubscription.unsubscribe = () => stream.stop()
+          pendingSubscription.unsubscribe = () => {
+            stream.stop()
+            unwatchClipboard?.()
+            unwatchClipboard = null
+          }
           try {
             stream.start()
           } catch (error) {

@@ -21,8 +21,8 @@ function escapeBlockMarkers(value: string, lineStart: boolean): string {
       (_match, indent: string, marker: string, offset: number) =>
         offset === 0 && !lineStart ? _match : `${indent}${marker.slice(0, -1)}\\${marker.at(-1)}`
     )
-    .replace(/^( {4}|\t)/gm, (indent, _capture, offset: number) =>
-      offset === 0 && !lineStart ? indent : indent === '\t' ? '&#9;' : '&#32;   '
+    .replace(/^( {4}| {0,3}\t)/gm, (indent, _capture, offset: number) =>
+      offset === 0 && !lineStart ? indent : indent === '\t' ? '&#9;' : `&#32;${indent.slice(1)}`
     )
 }
 

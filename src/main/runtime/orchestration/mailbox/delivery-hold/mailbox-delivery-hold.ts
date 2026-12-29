@@ -1,4 +1,5 @@
-import { orchestrationCheckRunFlag } from '../formatting/message-formatting'
+import type { BackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
+import { orchestrationCheckMailboxFlag } from '../formatting/message-formatting'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import { TERMINAL_TURN_STOP_HOLD_MS } from '../../../terminal/stop/terminal-turn-stops'
@@ -50,6 +51,8 @@ export type MailboxDeliveryHold =
   | { kind: 'detached' }
   /** The chat refuses new messages for now. */
   | { kind: 'refused'; reason: string }
+  /** The chat runs in a WSL distro that mail must not start. */
+  | ({ kind: 'distro' } & BackgroundStartHold)
   /** The chat's last turn failed; agent mail waits for its next turn. `usageLimit` is set when that
    *  turn stopped at a usage limit, with Orca's automatic continue as the host publishes it. */
   | { kind: 'failed-turn'; usageLimit?: UsageLimitHold }
@@ -74,6 +77,7 @@ export type ChatMailAdmitFacts =
       behindPrompt: boolean
       /** A turn is running, read in the same snapshot; absent where the reader doesn't say. */
       turnRunning?: boolean
+      distroHold?: BackgroundStartHold
       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
       failedTurn?: { usageLimit?: UsageLimitHold }
     }
@@ -83,7 +87,7 @@ export type MailboxDeliveryHoldReaders = {
   chatSessionFor: (mailbox: string) => string | null
   readChatAdmit: (sessionId: string) => Promise<ChatMailAdmitFacts | null>
   /** The hold of the terminal a mailbox's pointer is typed into; null when none holds it or none would. */
-  readTerminalHold: (mailbox: string) => MailboxDeliveryHold | null
+  readTerminalHold: (mailbox: string) => Promise<MailboxDeliveryHold | null>
 }
 
 /** The chat pointer's own admission order: no fence or no attachment parks, a refusal parks, and an
@@ -94,6 +98,9 @@ export function chatMailHold(facts: ChatMailAdmitFacts): MailboxDeliveryHold | n
   }
   if (facts.refusal) {
     return { kind: 'refused', reason: facts.refusal }
+  }
+  if (facts.distroHold) {
+    return { kind: 'distro', ...facts.distroHold }
   }
   if (facts.behindPrompt) {
     return { kind: 'behind-prompt' }
@@ -151,7 +158,7 @@ export function describeMailboxDeliveryHold(
     case 'unsettled':
       return `Queued. ${recipient} has not settled at its prompt (an open request or question, or output still arriving); delivery waits until it does.`
     case 'unverified':
-      return `Queued. Orca can't notify the agent in ${hold.terminal} right now with the evidence it has. The agent in ${hold.terminal} can read it by running \`${receiverCli} orchestration check${orchestrationCheckRunFlag(recipient)} --terminal ${hold.terminal}\` in its own terminal; don't run this yourself or type into its terminal. Orca will notify it once it can verify the agent accepts input; if it needs the message sooner, tell the user.`
+      return `Queued. Orca can't notify the agent in ${hold.terminal} right now with the evidence it has. The agent in ${hold.terminal} can read it by running \`${receiverCli} orchestration check${orchestrationCheckMailboxFlag(recipient)} --terminal ${hold.terminal}\` in its own terminal; don't run this yourself or type into its terminal. Orca will notify it once it can verify the agent accepts input; if it needs the message sooner, tell the user.`
     case 'unreachable':
       return `Queued for ${hold.terminal}, but it can't be read in that terminal: it only reads its Task's mail. Message its coordinator instead.`
     case 'not-read':
@@ -164,6 +171,8 @@ export function describeMailboxDeliveryHold(
       return `Queued. ${recipient}'s chat is not attached to its agent; delivery waits until it is.`
     case 'refused':
       return `Queued. ${recipient}'s chat refuses new messages for now (${hold.reason}); delivery is retried when that changes.`
+    case 'distro':
+      return describeDistroHold(recipient, hold)
     case 'failed-turn':
       return describeFailedTurnHold(recipient, hold.usageLimit)
   }
@@ -210,6 +219,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
   unsettled: 'it has not settled at its prompt',
   unverified: 'Orca cannot verify that its agent is idle and taking input',
   'behind-prompt': 'it is waiting behind an open prompt',
+  distro: 'it runs in a WSL distro that Orca cannot use for agent mail right now',
   detached: 'it is not attached to a live session or terminal',
   'failed-turn': 'its last turn failed or hit a usage limit'
 } as const
@@ -282,6 +292,15 @@ function mailboxOwnerRole(mailbox: string): string {
     : mailbox.startsWith('dispatch:')
       ? `its Task's mail (${mailbox})`
       : 'only its own mail'
+}
+
+function describeDistroHold(recipient: string, { distro, state }: BackgroundStartHold): string {
+  const where = distro ? `the WSL distro ${distro}` : 'a WSL distro'
+  if (state === 'offline') {
+    return `Queued. ${recipient} runs in ${where}, and its project is offline in Orca. Starting the distro does not change that; Orca delivers this once the project is back. If you need an answer sooner, tell the user.`
+  }
+  const why = state === 'stopped' ? 'is not running' : 'Orca cannot confirm is running'
+  return `Queued. ${recipient} runs in ${where}, which ${why}. Orca does not start a distro for agent mail; it delivers this once the distro runs. If you need an answer sooner, ask the user to start it.`
 }
 
 function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undefined): string {

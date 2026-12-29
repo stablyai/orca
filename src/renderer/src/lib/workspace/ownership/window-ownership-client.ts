@@ -46,6 +46,7 @@ import {
   resolveWindowMoveDestinations,
   type WindowMoveDestinationsOptions
 } from './window-move-client'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export * from './window-ownership-identity'
 export { workspaceIdentityForRenderer, workspaceRefForRenderer }
@@ -70,20 +71,9 @@ const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
 let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
 let ownershipSnapshotHydrated = false
-const snapshotListeners = new Set<() => void>()
+const snapshotListeners = createListenerSet()
 
-function notifySnapshotListeners(): void {
-  for (const listener of snapshotListeners) {
-    listener()
-  }
-}
-
-export function subscribeWindowOwnershipSnapshot(listener: () => void): () => void {
-  snapshotListeners.add(listener)
-  return () => {
-    snapshotListeners.delete(listener)
-  }
-}
+export const subscribeWindowOwnershipSnapshot = snapshotListeners.subscribe
 
 export function useWindowOwnershipSnapshot(): WindowOwnershipSnapshot {
   return useSyncExternalStore(
@@ -183,7 +173,7 @@ export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {
   return useMemo(() => currentWindowProjectScope(snapshot), [snapshot])
 }
 
-/** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
+/** True when main assigned a newly created workspace to a different window than this creator. */
 export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
   return (
     typeof ownerWindowKey === 'string' &&
@@ -241,7 +231,7 @@ export function setWindowOwnershipSnapshot(
   ) {
     ownershipSnapshotHydrated = false
   }
-  notifySnapshotListeners()
+  snapshotListeners.notify()
 }
 
 export const ownerWindowKeyOfProject = (
@@ -308,6 +298,15 @@ export function isWorkspaceOwnedByThisWindow(
   }
   return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot) === thisKey
 }
+
+/** Whether selecting the workspace shows it here, rather than raising the window that owns it. */
+export const opensInThisWindow = (
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): boolean =>
+  isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId, snapshot) ||
+  isCurrentTabWindowWorkspace(workspaceKey, executionHostId, snapshot)
 
 /** Route selection to the workspace's owning window when this window does not own it; returns true if routed elsewhere. */
 export function routeWorkspaceSelectionToOwner(

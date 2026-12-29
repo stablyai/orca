@@ -2,11 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { sourceImportPath } from '../../../workspace/source-imports/source-import-path.mjs'
 import {
   diffCounts,
   parseCountBaseline,
   pruneCountBaseline,
-  readTrackedSources,
+  repeatableTrackedSources,
   totalCount
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
@@ -150,15 +151,10 @@ function specifiers(list) {
 }
 
 function resolveModule(spec, fromRel, files) {
-  let base
-  if (spec.startsWith('@/')) {
-    base = `${SCAN_ROOT}/${spec.slice(2)}`
-  } else if (spec.startsWith('.')) {
-    base = path.posix.join(path.posix.dirname(fromRel), spec)
-  } else {
+  const base = sourceImportPath(fromRel, spec)?.replace(/\.(?:m?js|tsx?)$/, '')
+  if (!base) {
     return null
   }
-  base = base.replace(/\.(?:m?js|tsx?)$/, '')
   return (
     ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((ext) => base + ext).find((c) => files.has(c)) ??
     null
@@ -202,8 +198,7 @@ function parseModule(rel, text, files) {
 
 // Discover exported setting readers and returned-reader wrappers to a fixpoint, keyed by defining file.
 // Hand lists miss renamed copies; following every call instead of returned values pulls in most renderer code through the store.
-export function discoverFocusReaders(sources) {
-  const files = new Set(sources.keys())
+export function discoverFocusReaders(sources, files = sources) {
   const modules = new Map([...sources].map(([rel, text]) => [rel, parseModule(rel, text, files)]))
   const seeds = new Set(SEED_FOCUS_READERS)
   const seedUse = readerUsePattern(seeds)
@@ -283,10 +278,24 @@ export function discoverFocusReaders(sources) {
     }
   }
 
+  const exportedNames = new Set()
+  for (const [rel, mod] of modules) {
+    for (const { exportedAs } of mod.declarations) {
+      if (exportedAs && readerKeys.has(`${rel}#${exportedAs}`)) {
+        exportedNames.add(exportedAs)
+      }
+    }
+    for (const name of mod.reexports.keys()) {
+      if (readerKeys.has(resolveExport(rel, name))) {
+        exportedNames.add(name)
+      }
+    }
+  }
   const namesByFile = new Map()
   return {
     has: (name) => memberNames.has(name),
     memberNames,
+    exportedNames,
     /** Names that refer to a reader inside `rel`: seeds, its own readers and imported ones. */
     namesFor(rel) {
       if (!namesByFile.has(rel)) {
@@ -351,13 +360,48 @@ export function isScannedPath(rel) {
   return /\.(ts|tsx)$/.test(rel) && !TEST_SUPPORT_PATH.test(rel)
 }
 
-// One read and one discovery per root per run; `--prune` then `main` reuse them.
+// An indirect caller names a reader, its re-export, or a wrapper found on a previous pass.
+function focusSources(all) {
+  const sources = new Map()
+  const files = new Set()
+  const searched = new Set()
+  let names = ['activeRuntimeEnvironmentId', ...SEED_FOCUS_READERS]
+  let readers
+  do {
+    // Star exports forward readers without ever naming them.
+    const patterns = names.map(RegExp.escape)
+    if (!searched.size) {
+      patterns.push(STAR_REEXPORT_STATEMENT.source)
+    }
+    const pattern = new RegExp(patterns.join('|'))
+    const previousSize = sources.size
+    for (const [rel, text] of all) {
+      files.add(rel)
+      if (!sources.has(rel) && pattern.test(text)) {
+        sources.set(rel, text)
+      }
+    }
+    if (readers && sources.size === previousSize) {
+      break
+    }
+    for (const name of names) {
+      searched.add(name)
+    }
+    readers = discoverFocusReaders(sources, files)
+    names = [...readers.exportedNames].filter((name) => !searched.has(name))
+  } while (names.length)
+  // Keep diagnostics and --prune in tracked-file order.
+  const ordered = [...files].filter((rel) => sources.has(rel)).map((rel) => [rel, sources.get(rel)])
+  return { sources: new Map(ordered), readers }
+}
+
+// `--prune` then `main` reuse the same scan.
 const scanCache = new Map()
 
 function scanSources(root) {
   if (!scanCache.has(root)) {
-    const sources = readTrackedSources(root, FOCUS_SCAN_ROOTS, isScannedPath)
-    scanCache.set(root, { sources, readers: discoverFocusReaders(sources) })
+    const sources = repeatableTrackedSources(root, FOCUS_SCAN_ROOTS, isScannedPath)
+    scanCache.set(root, focusSources(sources))
   }
   return scanCache.get(root)
 }

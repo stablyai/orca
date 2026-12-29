@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import {
   Platform,
   ScrollView,
@@ -70,6 +70,8 @@ function TableEdgeFade({
   )
 }
 
+export const MarkdownTableContext = createContext(false)
+
 /** Framed horizontal table scroll wrapper with edge fades when columns overflow the viewport. */
 export function MobileMarkdownTable({
   styles,
@@ -84,7 +86,7 @@ export function MobileMarkdownTable({
       contentContainerStyle={styles.tableScroll}
       fadeColor={String(styles.tableFade.backgroundColor)}
     >
-      {children}
+      <MarkdownTableContext.Provider value>{children}</MarkdownTableContext.Provider>
     </MobileMarkdownEdgeFadeScroll>
   )
 }

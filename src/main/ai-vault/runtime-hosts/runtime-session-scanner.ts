@@ -16,10 +16,12 @@ import {
   resolveEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import type {
-  AiVaultPrepareSessionResumeRequest,
-  AiVaultPrepareSessionResumeResult
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  runtimeAiVaultResumeParams,
+  type AiVaultPrepareSessionResumeRequest,
+  type AiVaultPrepareSessionResumeResult
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type {
   AiVaultSessionTitlesArgs,
@@ -37,6 +39,7 @@ import {
   runtimeAiVaultDeleteSessionParams
 } from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 // Zod strips undeclared keys; keep the repinned home so resume uses the correct account.
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
@@ -84,6 +87,7 @@ export async function scanRuntimeAiVaultSessions(
     'aiVault.listSessions',
     {
       includeAntigravityIdeSessions: args.includeAntigravityIdeSessions,
+      includeArchived: args.includeArchived,
       limit: args.limit,
       unlimited: args.unlimited,
       force: args.force,
@@ -180,20 +184,24 @@ export async function prepareRuntimeAiVaultSessionResume(
   environmentId: string,
   args: AiVaultPrepareSessionResumeRequest
 ): Promise<AiVaultPrepareSessionResumeResult> {
+  const copying = 'copyCommandOnly' in args
+  if (copying && args.hostPairingRevision === undefined) {
+    return { useRealCodexHome: false }
+  }
   const response = await callRuntimeEnvironment(
     userDataPath,
     environmentId,
     'aiVault.prepareSessionResume',
-    args,
+    runtimeAiVaultResumeParams(args),
+    copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
+    copying ? args.hostPairingRevision : undefined,
     undefined,
-    undefined,
-    undefined,
-    // Only a person resumes a session: it may start a host Orca stopped idle.
-    { wake: true, personAsked: true }
+    // A resume may start an idle host. A clipboard lookup must not.
+    copying ? { observeOnly: true } : { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
     if (
-      response.error.code === 'method_not_found' &&
+      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_149) &&
       response.error.message === 'Unknown method: aiVault.prepareSessionResume'
     ) {
       // Electron drops custom error fields; preserve this compatibility verdict in the message.

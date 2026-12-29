@@ -36,6 +36,7 @@ import {
 } from './secondary-window-session-patch'
 import { TERMINAL_LAYOUTS_KEYED_FIELD } from './workspace-session-keyed-scopes'
 import { worktreeIdForTerminalLayoutTab } from './main-owned-terminal-layout-keyed'
+import { holdsWslMovedFolderChat } from '@/store/repos/wsl-moved-folder-chats'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 function isContestedWorkspace(
@@ -160,7 +161,9 @@ export function patchWorkspaceSessionEntriesByHost(
       if (
         isTeammateViewHostId(hostId) ||
         !hostIds.has(hostId) ||
-        isContestedWorkspace(state, routing, field, worktreeId, key)
+        isContestedWorkspace(state, routing, field, worktreeId, key) ||
+        // Only the whole split leaves a moved folder's kept chats out of the host's partition.
+        holdsWslMovedFolderChat(state, worktreeId)
       ) {
         return declineKeyedWrite()
       }

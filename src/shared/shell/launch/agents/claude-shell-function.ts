@@ -16,7 +16,7 @@ import {
  *
  * Shell invariants kept out of the emitted script to preserve worker bundle budget:
  * - `typeset -f`: a user's own claude function wins; `command -v` prints bare names (`-x` checks cwd).
- * - Hook plugin: only attach when the config folder has no Orca hooks yet; Windows paths split on `;`.
+ * - Hook plugin: only attach when the config folder (by default `.claude` in the home Claude reads) has no Orca hooks yet; Windows paths split on `;`.
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
@@ -27,13 +27,14 @@ export function getPosixClaudeShellFunction(): string {
 if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && -x "\${__orca_claude_binary}" ]] &&
    [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
   function __orca_claude_hook_plugin {
-    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_sep=':'
+    local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}"
     __orca_claude_plugins=
-    [ -n "$1" ] && [ "$1" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ] || return 0
-    case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' ;; esac
+    case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' __orca_config="\${USERPROFILE:-$__orca_config}" ;; esac
+    __orca_config="\${1:-$__orca_config/.claude}"
+    [ "$__orca_config" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ] || return 0
     case "$__orca_sep\${CLAUDE_CODE_PLUGIN_DIRS:-}$__orca_sep" in *"$__orca_sep$__orca_plugin$__orca_sep"*) return 0 ;; esac
     [ -f "$__orca_plugin/hooks/hooks.json" ] || return 0
-    ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$1/settings.json" || return 0
+    ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$__orca_config/settings.json" || return 0
     __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:+$CLAUDE_CODE_PLUGIN_DIRS$__orca_sep}$__orca_plugin"
   }
   function claude {
@@ -60,7 +61,9 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
         [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
     fi
     if [ -z "$__orca_claude_home" ]; then
-      ( unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR; unset -f claude; exec claude "$@" ); return
+      __orca_claude_hook_plugin ''
+      ( unset CLAUDE_CONFIG_DIR ORCA_CLAUDE_INJECTED_CONFIG_DIR
+        [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; unset -f claude; exec claude "$@" ); return
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
@@ -85,12 +88,17 @@ set -l __orca_claude_type (type -t claude 2>/dev/null)
 if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_POINTER"; or test -n "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; or test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; end
   function __orca_claude_hook_plugin
     set -l plugin "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"
-    test -n "$argv[1]"; and test "$argv[1]" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
     set -l sep ':'
-    string match -qr '^[A-Za-z]:' -- "$plugin"; and set sep ';'
+    set -l config "$HOME/.claude"
+    if string match -qr '^[A-Za-z]:' -- "$plugin"
+      set sep ';'
+      test -n "$USERPROFILE"; and set config "$USERPROFILE/.claude"
+    end
+    test -n "$argv[1]"; and set config "$argv[1]"
+    test "$config" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
     contains -- "$plugin" (string split -- $sep "$CLAUDE_CODE_PLUGIN_DIRS"); and return 0
     test -f "$plugin/hooks/hooks.json"; or return 0
-    test -f "$argv[1]/settings.json"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$argv[1]/settings.json"; and return 0
+    test -f "$config/settings.json"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$config/settings.json"; and return 0
     if test -n "$CLAUDE_CODE_PLUGIN_DIRS"; echo "$CLAUDE_CODE_PLUGIN_DIRS$sep$plugin"; else; echo "$plugin"; end
   end
   function claude
@@ -118,6 +126,8 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       return $status
     end
     if test -z "$profile"
+      set -l plugins (__orca_claude_hook_plugin '')
+      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command env -u CLAUDE_CONFIG_DIR -u ORCA_CLAUDE_INJECTED_CONFIG_DIR claude $argv
       return $status
     end
@@ -136,58 +146,75 @@ set -e __orca_claude_type
  * PowerShell wrapper: normalizes Windows path separators when comparing user config dir,
  * preserves pane-local overrides, attaches Orca's hook plugin when absent, and restores env via
  * `Remove-Item` (on .NET 9+, setting `$null` writes `""` instead of deleting the env var).
+ * Skips npm's `claude.ps1` (blocked by Restricted/AllSigned execution policy) and `claude.cmd`
+ * on multi-line prompts (which cmd.exe cuts at the first newline) for the target they wrap.
  */
 export function getPowerShellClaudeShellFunction(): string {
   return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
     (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
-    $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN')
-    $saved = @{}
-    foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+    $ns = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN')
+    $sv = @{}
+    foreach ($n in $ns) { $sv[$n] = [Environment]::GetEnvironmentVariable($n) }
     try {
-        if ($env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES)) {
+        if ($env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and !(Test-Path Env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES)) {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
         }
-        $orcaPointer = $env:ORCA_CLAUDE_PROFILE_POINTER
-        $orcaClaudeHome = ''
-        if ($orcaPointer -and (Test-Path -LiteralPath $orcaPointer -PathType Leaf)) {
-            $orcaClaudeHome = [IO.File]::ReadAllText($orcaPointer).TrimEnd()
+        $pt = $env:ORCA_CLAUDE_PROFILE_POINTER
+        $ac = ''
+        if ([IO.File]::Exists($pt)) {
+            $ac = [IO.File]::ReadAllText($pt).TrimEnd()
         }
-        $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
-        if (-not $orcaPointer -or (
+        $u = $env:ORCA_CLAUDE_USER_CONFIG_DIR
+        $ow = ("$u" -replace '/', '\\').TrimEnd('\\')
+        if (!$pt -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
-            (-not $own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own))) {
-        } elseif (-not $orcaClaudeHome) {
+            (!$ow -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $ow))) {
+        } elseif (!$ac) {
             Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ea 0
-            if ($env:CLAUDE_CONFIG_DIR -and $env:ORCA_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_USER_CONFIG_DIR }
+            if ($env:CLAUDE_CONFIG_DIR -and $u) { $env:CLAUDE_CONFIG_DIR = $u }
             else { Remove-Item Env:CLAUDE_CONFIG_DIR -ea 0 }
-        } elseif (-not [IO.Path]::IsPathRooted($orcaClaudeHome)) {
+        } elseif (![IO.Path]::IsPathRooted($ac)) {
             $global:LASTEXITCODE = 1
             return
         } else {
-            if (-not [IO.Directory]::Exists($orcaClaudeHome)) { $null = New-Item -ItemType Directory -Path $orcaClaudeHome -Force -ea 0 }
+            if (![IO.Directory]::Exists($ac)) { $null = New-Item -ItemType Directory -Path $ac -Force -ea 0 }
             Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ea 0
-            $env:CLAUDE_CONFIG_DIR = $orcaClaudeHome
-            $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $orcaClaudeHome
+            $env:CLAUDE_CONFIG_DIR = $ac
+            $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $ac
         }
-        $orcaPlugin = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
-        $orcaConfig = $env:CLAUDE_CONFIG_DIR
-        $sep = [IO.Path]::PathSeparator
-        $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ })
-        if ($orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $orcaPlugin -and
-            (Test-Path -LiteralPath (Join-Path $orcaPlugin 'hooks/hooks.json') -PathType Leaf) -and
-            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ea 0)) {
-            $env:CLAUDE_CODE_PLUGIN_DIRS = (@($plugins) + $orcaPlugin) -join $sep
+        $pl = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
+        $cf = ($env:CLAUDE_CONFIG_DIR, "$(($env:USERPROFILE, $HOME -match '.')[0])/.claude" -match '.')[0]
+        $sp = [IO.Path]::PathSeparator
+        $ps = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sp) -match '.')
+        if ($pl -and $cf -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $ps -notcontains $pl -and
+            [IO.File]::Exists("$pl/hooks/hooks.json") -and
+            !(Select-String -Quiet '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$cf/settings.json" -ea 0)) {
+            $env:CLAUDE_CODE_PLUGIN_DIRS = ($ps + $pl) -join $sp
         }
-        $binary = Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1
-        $claudeArgs = @(__OrcaEscapeNativeArgs $binary.Source $args)
-        if ($MyInvocation.ExpectingInput) { $input | & $binary.Source @claudeArgs } else { & $binary.Source @claudeArgs }
+        $e = (Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1).Source
+        $f = @()
+        $p1 = $e -like '*.ps1'
+        if ($p1 -or ($e -match '\\.(bat|cmd)$' -and $args -match '[\\r\\n]')) {
+            $d = [IO.Path]::GetDirectoryName($e)
+            $k = "$d/node_modules/@anthropic-ai/claude-code"
+            if ([IO.File]::Exists("$k/bin/claude.exe")) { $e = "$k/bin/claude.exe" }
+            elseif ([IO.File]::Exists("$k/cli.js")) {
+                $e = if ([IO.File]::Exists("$d/node.exe")) { "$d/node.exe" } else { 'node.exe' }
+                $f = @("$k/cli.js")
+            } elseif (!$p1) {
+                $e = "$d/claude.ps1"
+                if (![IO.File]::Exists($e)) { throw "The claude batch file in $d cuts multi-line prompts" }
+            }
+        }
+        $v = @(__OrcaEscapeNativeArgs $e $args)
+        if ($MyInvocation.ExpectingInput) { $input | & $e @f @v } else { & $e @f @v }
         $global:LASTEXITCODE = $LASTEXITCODE
     } catch { $global:LASTEXITCODE = 1; Write-Error $_ -ea Continue }
     finally {
-        foreach ($name in $names) {
-            if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ea 0 }
-            else { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        foreach ($n in $ns) {
+            if ($null -eq $sv[$n]) { Remove-Item -LiteralPath "Env:$n" -ea 0 }
+            else { [Environment]::SetEnvironmentVariable($n, $sv[$n]) }
         }
     }
 }

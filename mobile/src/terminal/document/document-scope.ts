@@ -147,6 +147,8 @@ export type TerminalDocumentSelection = {
   anchor: { row: number; col: number }
   focus: { row: number; col: number }
   activeHandle: string | null
+  // Absent for Select all, whose range xterm keeps growing as output arrives.
+  appliedColumns?: { start: number; end: number }
 }
 
 export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
