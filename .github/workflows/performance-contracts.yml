@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure snapshot interruption during a blocked read
+run-name: Compare locale selection and full Electron main builds
 on:
   workflow_dispatch:
 
@@ -9,15 +9,24 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Blocked read and lease cleanup on ${{ matrix.os }}
+    name: Match main locales and source evidence on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        os: [windows-2022, ubuntu-24.04-arm, macos-15]
-    timeout-minutes: 7
+        include:
+          - os: ubuntu-24.04-arm
+            order: head-first
+          - os: ubuntu-24.04
+            order: parent-first
+          - os: macos-15
+            order: parent-first
+          - os: windows-2022
+            order: head-first
+    timeout-minutes: 20
     env:
+      PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
@@ -30,214 +39,232 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 4dbfe85683d1fdf5a524744b3cdb20be34485fe1
+          ref: 340c47a7c6a4e843f3fa9562fff9fdf95bf53e28
           fetch-depth: 2
-          sparse-checkout: |
-            config/scripts/static-analysis/tree-snapshot
-            config/scripts/typecheck/project-execution
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
           node-version: '24'
-          package-manager-cache: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Interrupt a blocked reader and verify cleanup
+      - name: Compare all catalogs and measure two build modes on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4dbfe85683d1fdf5a524744b3cdb20be34485fe1
-          test "$(git rev-parse HEAD^)" = 79e3593945792d63f722346a63ed6d959dab822a
-          export RUNDIR="$RUNNER_TEMP/interrupt"
-          mkdir -p "$RUNDIR"/{before,after}
-          for phase in before after; do
-            ref=HEAD
-            if [[ $phase = before ]]; then ref=HEAD^; fi
-            for file in tree-snapshot{,-reader}.mjs; do
-              git show "$ref:config/scripts/static-analysis/tree-snapshot/$file" > "$RUNDIR/$phase/$file"
-            done
-            for file in typecheck-host-memory-lease{,-store}.mjs; do
-              git show "$ref:config/scripts/typecheck/project-execution/$file" >"$RUNDIR/$phase/$file"
-            done
-          done
-          git show "HEAD:config/scripts/static-analysis/tree-snapshot/tree-snapshot-source.mjs" > "$RUNDIR/after/tree-snapshot-source.mjs"
-          cat > "$RUNDIR/signals.py" <<'PROBE'
-          from channel import Channel
+          test "$(git rev-parse HEAD)" = 340c47a7c6a4e843f3fa9562fff9fdf95bf53e28
+          test "$(git rev-parse HEAD^)" = d07d407d82bddeaebc909ecfe6954818b7770158
+          export RUNDIR="$RUNNER_TEMP/main-locales"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
           from pathlib import Path
-          import sys,time,subprocess,tempfile,os,signal
-          d=Path(__file__).resolve().parent
-          def attempt(rev,order,name):
-           with tempfile.TemporaryDirectory(dir=d) as tmp:
-            base=Path(tmp).resolve()
-            file=base/'blocked.ts';file.write_text("export const value = 1")
-            marker=base/'marker'
-            ready=base/'ready'
-            ch=Channel(base)
-            env=dict(os.environ,STUCK_PIPE=ch.pipe,TEMP=str(base),TMP=str(base),TMPDIR=str(base),STUCK_FILE=str(file),STUCK_MARKER=str(marker))
-            proc=subprocess.Popen(['node','--require',str(d/'block.cjs'),str(d/'run.mjs'),str(d/rev),str(base),order,name],env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-            start=time.monotonic()
-            try:
-             while not (marker.exists()and ready.exists()) and proc.poll() is None and time.monotonic()-start<7:time.sleep(.01)
-             if proc.poll() is not None:
-              print(proc.stderr.read().decode(errors='replace')[-700:],flush=True);raise AssertionError('unexpected early exit')
-             time.sleep(.06)
-             assert marker.read_text()=='entered' and ready.read_text() not in ['','0'], (marker.exists(),ready.exists())
-             t=time.monotonic()
-             if os.name=='nt':(base/'trigger').write_text('1')
-             else:proc.send_signal(getattr(signal,name))
-             try:proc.wait(timeout=1.4)
-             except subprocess.TimeoutExpired:pass
-             blocked=proc.poll() is None
-             remaining=len(list(base.glob('orca-tree-snapshot-*')))
-             leases=len(list((base/'lease').glob('*')))
-             if blocked:
-              try:ch.release()
-              except (OSError,BrokenPipeError):pass
-             code=proc.wait(timeout=4)
-             wait=round((time.monotonic()-t)*1000)
-             out=proc.stderr.read().decode(errors='replace')
-             expected={'SIGTERM':143,'SIGINT':130,'SIGHUP':129}[name] if os.name=='nt' else -getattr(signal,name)
-             note='waited for read' if blocked else 'prompt'
-             print('RESULT',rev,order,name,note,code,wait,'ms',remaining,'snapshots',leases,'leases',out[:90],flush=True)
-             if rev=='after':
-              assert code==expected and not leases and not list(base.glob('orca-tree-snapshot-*')),(code,expected,remaining,leases,out[-400:])
-             if os.name!='nt' and rev=='after':assert not blocked
-             if os.name=='nt':assert (base/'called').read_text()!='0'
-             return [rev,order,name,note,str(code),str(wait),str(remaining),str(leases)]
-            finally:
-             if proc.poll()is None:
-              proc.kill();proc.wait(timeout=4)
-             ch.close()
-             for pipe in [proc.stdout,proc.stderr]:
-              try:pipe.close()
-              except OSError:pass
-          rows=[]
-          for v in ['before','after']:
-           for order in (['early'] if v=='before'else['skip','early','late']):
-            for sig in (['SIGINT','SIGTERM'] if v=='before' else ['SIGINT','SIGTERM','SIGHUP']):rows.append(attempt(v,order,sig))
-          if 'GITHUB_STEP_SUMMARY'in os.environ:
-           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:
-            print('## Interruption during a blocked worker read','',('Windows dispatches Node signal events inside the child. POSIX sends real signals. A named pipe stays empty for 1.4 seconds or until the child exits. Counts reflect files remaining immediately before releasing the read, or at exit when that happened first.'),'','| Version | Lease | Signal | Exit behavior | Code | ms | Snapshot left | Leases left |','|---|---|---|---|---:|---:|---:|---:|',sep='\n',file=out)
-            for row in rows:print('| '+' | '.join(row)+' |',file=out)
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/channel.py" <<'PROBE'
-          import ctypes,os,uuid
-          class Channel:
-           def __init__(self,base):
-            if os.name=='nt':
-             import msvcrt
-             from ctypes import wintypes as w
-             self.pipe=r'\\.\pipe\orca-snapshot-'+uuid.uuid4().hex
-             api=ctypes.WinDLL('kernel32',use_last_error=True)
-             create=api.CreateNamedPipeW
-             create.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,w.DWORD,w.DWORD,w.DWORD,w.DWORD,ctypes.c_void_p]
-             create.restype=w.HANDLE
-             handle=create(self.pipe,2,0,1,4096,4096,0,None)
-             if handle==w.HANDLE(-1).value:raise ctypes.WinError(ctypes.get_last_error())
-             self.fd=msvcrt.open_osfhandle(handle,os.O_WRONLY|os.O_BINARY)
-            else:
-             self.pipe=str(base/'hold')
-             os.mkfifo(self.pipe)
-             self.fd=os.open(self.pipe,os.O_RDWR|os.O_NONBLOCK)
-           def release(self):
-            os.write(self.fd,b'x')
-           def close(self):
-            os.close(self.fd)
-          PROBE
-          cat > "$RUNDIR/block.cjs" <<'PROBE'
-          const {isMainThread}=require('node:worker_threads')
-          if(!isMainThread){
-           const fs=require('node:fs')
-           const path=require('node:path')
-           const read=fs.readSync
-           const open=fs.openSync
-           const readFile=fs.readFileSync
-           const target=process.env.STUCK_FILE
-           let file,blocked=false
-           function pause(){
-            if(blocked)return
-            blocked=true
-            try {
-             const pipe=open(process.env.STUCK_PIPE,fs.constants.O_RDONLY)
-             fs.writeFileSync(process.env.STUCK_MARKER,'entered')
-             if(read(pipe,Buffer.alloc(1),0,1,null)!==1)throw new Error('ended')
-             fs.closeSync(pipe)
-            }catch(e){
-             fs.writeFileSync(process.env.STUCK_MARKER,'error '+String(e))
-             throw e
-            }
-            fs.writeFileSync(process.env.STUCK_MARKER,'released')
-           }
-           fs.openSync=function(name,...args){
-            const fd=open(name,...args)
-            if(name===target)file=fd
-            return fd
-           }
-           fs.readSync=function(fd,...args){
-            if(fd===file)pause()
-            return read(fd,...args)
-           }
-           fs.readFileSync=function(p,...args){
-            if(p===target)pause()
-            return readFile(p,...args)
-           }
-          }
-          PROBE
-          cat > "$RUNDIR/run.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import {syncBuiltinESMExports} from 'node:module'
-          import os from 'node:os'
+          cat > "$RUNDIR/scan.mjs" <<'PROBE'
+          import { readdirSync, writeFileSync } from 'node:fs'
+          import { createHash } from 'node:crypto'
+          import { strict as assert } from 'node:assert'
           import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const n=os.availableParallelism()
-          os.availableParallelism=()=>Math.min(n,2)
-          syncBuiltinESMExports()
-          const [dir,root,order,signal]=process.argv.slice(2)
-          const {createTreeSnapshot}=await import(pathToFileURL(path.join(dir,'tree-snapshot.mjs')).href)
-          const {acquireHostTypecheckLease}=await import(pathToFileURL(path.join(dir,'typecheck-host-memory-lease.mjs')).href)
-          const acquire=()=>acquireHostTypecheckLease({leaseDir:path.join(root,'lease'),heapGib:1,budgetGib:1})
-          if(order==='early')await acquire()
-          const work=createTreeSnapshot(root,['blocked.ts'])
-          if(order==='late')await acquire()
-          if(process.platform==='win32'){
-           const timer=setInterval(()=>{
-            if(!fs.existsSync(path.join(root,'trigger')))return
-            clearInterval(timer)
-            fs.writeFileSync(path.join(root,'called'),String(process.listenerCount(signal)))
-            process.emit(signal,signal)
-           },5)
-           timer.unref()
+          import { pathToFileURL } from 'node:url'
+          const dir = import.meta.dirname
+          const version = process.argv[2]
+          const plugin = (await import(pathToFileURL(path.resolve('config/build-plugins/main-locale-subset.ts')))).createMainLocaleSubsetPlugin()
+          const files = path.resolve('src/renderer/src/i18n/locales')
+          const catalogs = readdirSync(files).filter(name=>name.endsWith('.json')).sort()
+          assert(catalogs.includes('en.json') && catalogs.length>1)
+          const load = typeof plugin.load==='function' ? plugin.load : (id) => plugin.load.filter.id.test(id)?plugin.load.handler(id):null
+          const start = performance.now()
+          const ctx={meta:{watchMode:false},getModuleIds(){return []},error(e){throw Error(e)}}
+          await plugin.buildStart.call(ctx)
+          const afterStart = performance.now()
+          const digest=createHash('sha256')
+          let bytes=0,count=0
+          for(const name of catalogs){
+           const result=await load(path.resolve(files,name))
+           assert(typeof result==='string' && result.length>2)
+           digest.update(name+'\0').update(result+'\0')
+           bytes+=Buffer.byteLength(result)
+           count+=Object.keys(JSON.parse(result)).length
+           if(process.env.RECORD)writeFileSync(path.join(dir,version+'-'+name),result)
           }
-          fs.writeFileSync(path.join(root,'ready'),String(process.listenerCount(signal)))
-          await work
+          const afterLoads = performance.now()
+          await plugin.buildEnd.call(ctx)
+          const end=performance.now()
+          for (const id of ['en.json?raw','../en.json','nested/en.json','en.ts','en.Json','file.mts']) assert.equal(await load(path.resolve(files,id)),null)
+          ctx.meta.watchMode=true
+          await plugin.buildStart.call(ctx)
+          assert.equal(await load(path.resolve(files,'en.json')),null)
+          console.log('LOCALES',version,catalogs.length,bytes,count,digest.digest('hex'),[afterStart-start,afterLoads-afterStart,end-afterLoads].map(Math.round).join(' '))
           PROBE
-          cat > "$RUNDIR/pipe-status.py" <<'PROBE'
-          from channel import Channel
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import { readFileSync,rmSync,writeFileSync } from 'node:fs'
+          import { createHash,randomUUID } from 'node:crypto'
+          import { strict as assert } from 'node:assert'
+          import path from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          const use = name=>import(pathToFileURL(path.resolve(name)))
+          const cat = await use('config/scripts/localization/catalog-validation/verify-localization-catalog.mjs')
+          const ext = await use('config/scripts/localization/source-extraction/verify-localization-extraction.mjs')
+          const {VERIFY_CHECKS} = await use('config/scripts/preflight/changed-checks/check-changed-selection.mjs')
+          const {createMainLocaleSubsetPlugin} = await use('config/build-plugins/main-locale-subset.ts')
+          const check=VERIFY_CHECKS.find(x=>x.name==='localization extraction')
+          const matches=(a,b)=>check.matches(['src/main/probe.ts'],{readVersions:file=>file.endsWith('en.json')?['{"file":{"name":"Name"}}',null]:[a,b]})
+          for(const [now,base,expected] of [
+           ["'file.name'",' ',true],[' ','"file.name"',true],['"file.name"',"'file.name'",false],
+           ["'does.not.exist'",'',false],["t('key')","",true],["'file.name'.repeat(3)","'file.name'",false],
+           ["translateMain(prefix + name)",'name',true],["const ns = 'file'","const ns = 'name'",true]
+          ])assert.equal(matches(now,base),expected,[now,base].join(' -> '))
+          const evidence={literals:new Set(),dynamicPrefixes:new Set()}
+          const all=[]
+          for(const root of ['src/main','src/shared']){
+           for(const file of await cat.collectSourceFiles(process.cwd(),path.resolve(root))){
+            all.push(path.relative(process.cwd(),file))
+            ext.collectKeyLiterals(readFileSync(file,'utf8'),evidence)
+           }
+          }
+          assert(all.length>10000)
+          const digest=createHash('sha256').update(JSON.stringify([all,[...evidence.literals],[...evidence.dynamicPrefixes]])).digest('hex')
+          console.log('SOURCES',all.length,evidence.literals.size,evidence.dynamicPrefixes.size,digest)
+          const plugin=createMainLocaleSubsetPlugin()
+          const ctx={meta:{watchMode:false},error(e){throw new Error(e)}}
+          await plugin.buildStart.call(ctx)
+          const file=path.resolve('src/renderer/src/i18n/locales/en.json')
+          const english=JSON.parse(readFileSync(file,'utf8'))
+          const subset=JSON.parse(await (plugin.load.handler??plugin.load)(file))
+          const flatten=(obj,pre='')=>Object.entries(obj).flatMap(([key,val])=>typeof val==='string'?[pre+key]:flatten(val,pre+key+'.'))
+          const used=new Set(flatten(subset))
+          const key=flatten(english).find(k=>!used.has(k)&&/^[a-zA-Z][\w-]*(?:\.[\w-]+)+$/.test(k)&&!/_\w+$/.test(k))
+          assert(key && used.size>0)
+          const tmp=path.resolve('config','probe-'+randomUUID()+'.ts')
+          writeFileSync(tmp,'export const key = '+JSON.stringify(key),{flag:'wx'})
+          try {
+           ctx.getModuleIds=()=>[tmp]
+           await assert.rejects(()=>plugin.buildEnd.call(ctx),/Main bundles modules outside/)
+           await plugin.buildEnd.call(ctx,new Error('failed elsewhere'))
+          } finally {rmSync(tmp)}
+          console.log('PASS extraction plans, off-root guard, prior build error')
+          PROBE
+          cat > "$RUNDIR/results.py" <<'PROBE'
           from pathlib import Path
-          import os,subprocess,tempfile,time
-          d=Path(__file__).parent
-          for rev in ['before','after']:
-           with tempfile.TemporaryDirectory(dir=d) as folder:
-            root=Path(folder)
-            f=root/'blocked.ts';f.write_text('x')
-            m=root/'marker'
-            ch=Channel(root)
-            child=subprocess.Popen(['node','--require',str(d/'block.cjs'),str(d/'run.mjs'),str(d/rev),folder,'early','SIGINT'],env=dict(os.environ,STUCK_FILE=str(f),STUCK_MARKER=str(m),TMPDIR=folder,TMP=folder,TEMP=folder,STUCK_PIPE=ch.pipe),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-            try:
-             for i in range(300):
-              if m.is_file()or child.poll()is not None:break
-              time.sleep(.005)
-             time.sleep(.28)
-             print(rev,'blocked status',child.poll(),m.read_text()if m.exists() else 'no-read', 'ready',(root/'ready').read_text() if (root/'ready').exists()else 'not ready')
-             if child.poll()is None:
-              print('worker waiting',sorted(set(p.read_text()for p in Path('/proc',str(child.pid),'task').glob('*/wchan'))))
-             ch.release()
-             a,b=child.communicate(timeout=5)
-             print('exit',child.returncode,'marker',m.read_text()if m.exists()else None,'diagnostic',b[-166:])
-            finally:
-             ch.close()
-             if child.poll()is None:child.kill();child.wait()
+          from statistics import mean
+          import os,json
+          data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          assert len(data)==8
+          lines=['','### Main build and locale plugin','',
+          'Two CPUs. The locale rows average two ordered runs on all catalogs. Full builds run once per mode with identical Git IDs and local CLI checks. The hosted machines reverse the order. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
+          '| Scope | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
+          for mode in ['catalogs','e2e','production']:
+           for version in ['before','after']:
+            rows=[x for x in data if x['kind']==version and x['label']==mode]
+            assert len(rows)==(2 if mode=='catalogs'else 1)
+            values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
+            lines.append('| %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,version,*values))
+          print(*lines,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:print(*lines,sep='\n',file=log)
+          PROBE
+          cat > "$RUNDIR/paired.sh" <<'PROBE'
+          set -euo pipefail
+          d="$RUNDIR"
+          files=(
+          config/build-plugins/main-locale-subset.ts
+          config/scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs
+          config/scripts/localization/catalog-validation/verify-localization-catalog.mjs
+          config/scripts/localization/source-extraction/verify-localization-extraction.mjs
+          config/scripts/preflight/changed-checks/check-changed-pass-cache.mjs
+          config/scripts/preflight/changed-checks/check-changed-selection.mjs
+          config/tsconfig.node.json
+          )
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}")"
+          test "${#files[@]}" = 7
+          for file in "${files[@]}";do [[ "$file" = config/* ]];done
+          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
+          if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
+          select_revision(){
+           local rev=HEAD
+           if [[ "$1" = before ]];then rev=HEAD^;fi
+           git restore --source="$rev" --worktree -- "${files[@]}"
+          }
+          for version in "$a" "$b";do
+           select_revision "$version"
+           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$d/edge.mjs" |tee "$d/sources-$version"
+           RECORD=1 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$d/scan.mjs" "$version"
+          done
+          cmp "$d/sources-before" "$d/sources-after"
+          for f in "$d"/before-*.json;do cmp "$f" "$d/after-${f##*/before-}";done
+          echo "PASS main catalog outputs, source evidence, extraction selection and missing-key detection" |tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$RUNNER_OS" != Linux ]]; then exit 0;fi
+          for version in "$a" "$b" "$b" "$a";do
+           select_revision "$version"
+           timeout 97s python3 "$d/meter.py" "$version" catalogs node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$d/scan.mjs" "$version"
+          done
+          for mode in e2e production;do
+           for version in "$a" "$b";do
+            select_revision "$version"
+            timeout 184s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=main NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode "$mode" --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$mode-$version.log" 2>&1 || { tail -20 "$d/$mode-$version.log";exit 1; }
+            grep -E 'built in|CLI environment OK' "$d/$mode-$version.log"
+            (cd out && find main -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >"$d/$mode-$version.sha"
+            test "$(wc -l < "$d/$mode-$version.sha")" -gt 100
+           done
+           cmp "$d/$mode-before.sha" "$d/$mode-after.sha"
+           echo "MATCH $mode $(wc -l < "$d/$mode-before.sha") files" |tee -a "$GITHUB_STEP_SUMMARY"
+           tmp=$a;a=$b;b=$tmp
+          done
+          python3 "$d/results.py"
           PROBE
 
-          python "$RUNDIR/pipe-status.py"
-          python "$RUNDIR/signals.py"
+          if [[ $RUNNER_OS = Linux ]];then
+            cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+            timeout 930s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+          else
+            bash "$RUNDIR/paired.sh"
+          fi
