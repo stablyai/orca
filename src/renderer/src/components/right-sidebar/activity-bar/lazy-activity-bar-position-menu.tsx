@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import type { ActivityBarPositionMenuProps } from './activity-bar-position-menu'
 
 const LazyActivityBarPositionMenu = lazyWithRetry(

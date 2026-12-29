@@ -21,10 +21,10 @@ import {
   pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import type { StructuredAgentSessionWriteFields } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
 import type {
   AdmitStructuredAgentSessionAction,
-  StructuredAgentSessionMutate,
-  StructuredAgentSessionWriteFields
+  StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
 
 /** A send whose reply was lost stays unknown until the host records its id, as a row or a card. */

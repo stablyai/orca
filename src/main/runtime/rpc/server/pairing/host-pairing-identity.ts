@@ -6,7 +6,7 @@ import {
   type HostIdentityOutcome
 } from '../../../host-instance-identity'
 import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import {
@@ -26,8 +26,9 @@ import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './e2ee-keypair'
 type HostPairingIdentityDeps = {
   userDataPath: string
   enableWebSocket: boolean
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'phoneAccess'> & {
+  runtime: {
     parts: {
+      bots: Pick<RuntimeBotsPart, 'records' | 'phoneAccess'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'>
     }
@@ -148,8 +149,8 @@ export class HostPairingIdentity {
         // Off, no teammate's device signs in or acts; its row stays stored.
         (device) =>
           teamSharingOn() &&
-          botSharedWithAccount(runtime.bots.list(), device) &&
-          !runtime.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
+          botSharedWithAccount(runtime.parts.bots.records.list(), device) &&
+          !runtime.parts.bots.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
       ),
       e2eeKeypair
     }

@@ -9,6 +9,7 @@ import {
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
+import type { DaemonPtyColdRestores } from './daemon-pty-cold-restores'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import type { DaemonPtyHistoryLocks } from './daemon-pty-history-locks'
 import { isolatesHistory, withHistoryIsolation } from './daemon-pty-history-isolation'
@@ -26,7 +27,10 @@ import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
 import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
-import { resolveHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import {
+  resolveHistorySeedSegments,
+  sleptScreenSeedSegments
+} from '../../history/seed-transfer/terminal-history-seed-segments'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
@@ -44,6 +48,7 @@ type SessionSpawnParts = {
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   retirement: Pick<DaemonPtyIdleRetirement, 'isIdleRetirementAdmissionClosed'>
+  coldRestores: Pick<DaemonPtyColdRestores, 'sleptScreen'>
   shutdowns: Pick<DaemonPtySessionShutdown, 'wasKilled'>
   ensureConnected: () => Promise<void>
   respawn: Pick<DaemonPtyDaemonRespawn, 'withDaemonRetry'>
@@ -79,6 +84,7 @@ export class DaemonPtySessionSpawn {
     const historyRecovery: HistoryRecoveryContext = {
       freeze: null,
       unreadableSessionId: null,
+      damaged: false,
       identityChanged: false
     }
     try {
@@ -176,11 +182,13 @@ export class DaemonPtySessionSpawn {
       })
       if (detection.status === 'unreadable') {
         historyRecovery.unreadableSessionId = detection.sessionId
+        historyRecovery.damaged = !detection.couldNotRead
         return null
       }
       const restoreInfo = detection.status === 'restored' ? detection.restoreInfo : null
       if (detection.status === 'restored' && detection.hasUnreadableRecovery) {
         historyRecovery.unreadableSessionId = detection.sessionId
+        historyRecovery.damaged = !detection.couldNotRead
       }
       if (!restoreInfo) {
         return null
@@ -242,9 +250,14 @@ export class DaemonPtySessionSpawn {
         restoreInfo = await detectColdRestore()
       }
     }
+    // The files behind it no longer hold the whole screen, so the slept copy is the better seed.
+    const sleptScreen =
+      !isRunning && historyRecovery.unreadableSessionId === sessionId
+        ? this.parts.coldRestores.sleptScreen(sessionId)
+        : undefined
     let effectiveCwd = restoreInfo?.cwd ?? opts.cwd
-    let effectiveCols = restoreInfo?.cols ?? opts.cols
-    let effectiveRows = restoreInfo?.rows ?? opts.rows
+    let effectiveCols = sleptScreen?.cols ?? restoreInfo?.cols ?? opts.cols
+    let effectiveRows = sleptScreen?.rows ?? restoreInfo?.rows ?? opts.rows
 
     // A running shell keeps the history file it started with; only a new one needs the file checks.
     const launchOpts = isRunning ? opts : withHistoryIsolation(opts, wslDistro)
@@ -265,7 +278,9 @@ export class DaemonPtySessionSpawn {
       effectiveRows,
       shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted),
+      historySeedSegments: sleptScreen
+        ? sleptScreenSeedSegments(sleptScreen.scrollback, effectiveRows)
+        : resolveHistorySeedSegments(restoreInfo, opts, minted),
       detectColdRestore
     }
     activeSpawnContext = context

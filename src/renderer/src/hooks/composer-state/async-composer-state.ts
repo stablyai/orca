@@ -1,7 +1,16 @@
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { currentStartPage, findStartPage } from '@/store/slices/ui/start-page-state'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import {
+  getRepoExecutionHostId,
+  getRepoSshConnectionId
+} from '#shared/execution-host/execution-host'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
@@ -15,12 +24,22 @@ import {
 export function useComposerAsyncState(
   groups: Pick<
     ComposerGroups,
-    'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
+    'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
-    groups.composerTargetStore
-  const { selectedRepo } = groups.runtimeTargetSelection
+  const {
+    draftScopeKey,
+    initialChoices,
+    initialGitHubWorkItem,
+    initialName,
+    initialNote,
+    initialNoteIsAuto,
+    initialRepoId,
+    isInFront,
+    isSubmissionCancelled
+  } = groups.composerTargetStore
+  const { selectedProjectGroup } = groups.initialTargetState
+  const { repoId, selectedRepo, selectedRepoExecutionHostId } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
   const [creating, setCreating] = useState(false)
@@ -34,10 +53,48 @@ export function useComposerAsyncState(
   // A pending request (non-zero) opens Advanced and brings the Run/Skip choice into view once; the
   // choice clears it after revealing so a later remount (project switch) cannot replay it.
   const [setupChoiceRevealRequest, setSetupChoiceRevealRequest] = useState(0)
-  const revealSetupChoice = useCallback(() => {
-    setAdvancedOpen(true)
-    setSetupChoiceRevealRequest((current) => current + 1)
-  }, [])
+  const target = JSON.stringify(
+    selectedProjectGroup
+      ? ['group', getRepoExecutionHostId(selectedProjectGroup), selectedProjectGroup.id]
+      : [
+          'repo',
+          selectedRepoExecutionHostId,
+          selectedRepo && getRepoSshConnectionId(selectedRepo),
+          repoId
+        ]
+  )
+  // Create can ask late: a hidden page waits until it shows, and another target drops the question.
+  const isShown = useAppStateViewActive()
+  const [revealTarget, setRevealTarget] = useState<string | null>(null)
+  const [hasStoppedForSetup, setHasStoppedForSetup] = useState(false)
+  if (revealTarget !== null && isShown) {
+    setRevealTarget(null)
+    if (revealTarget === target) {
+      setAdvancedOpen(true)
+      setSetupChoiceRevealRequest(setupChoiceRevealRequest + 1)
+    }
+  }
+  /** Create stops here for want of a Run/Skip choice; a hidden form says so, unless something else does. */
+  const stopForSetupChoice = useCallback(
+    (isHandedOff = false): void => {
+      setRevealTarget(target)
+      setHasStoppedForSetup(true)
+      if (isHandedOff || isInFront?.() !== false || isSubmissionCancelled()) {
+        return
+      }
+      const page = draftScopeKey && findStartPage(useAppStore.getState().startPages, draftScopeKey)
+      // A group's written draft gets its own notice, with Reopen.
+      if (!selectedProjectGroup || !page || currentStartPage(page).draft.text === '') {
+        toast.message(
+          translate(
+            'auto.lib.composerCreateHandoff.needsInput',
+            'Worktree was not created because it needs more input.'
+          )
+        )
+      }
+    },
+    [draftScopeKey, isInFront, isSubmissionCancelled, selectedProjectGroup, target]
+  )
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
   const [initialAutoName] = useState(() =>
@@ -58,7 +115,7 @@ export function useComposerAsyncState(
   const branchAutoNameRef = useRef<string>(initialChoices?.branchAutoName ?? '')
 
   // Track auto-prefilled PR notes separately so source changes never overwrite user text.
-  const lastAutoNoteRef = useRef<string>(initialChoices?.autoNote ? initialNote : '')
+  const lastAutoNoteRef = useRef<string>(initialNoteIsAuto ? initialNote : '')
 
   // Read the latest note without rebuilding PR-selection callbacks on every keystroke.
   const noteRef = useRef<string>(note)
@@ -113,7 +170,8 @@ export function useComposerAsyncState(
     advancedOpen,
     setAdvancedOpen,
     setupChoiceRevealRequest,
-    revealSetupChoice,
+    stopForSetupChoice,
+    hasStoppedForSetup,
     clearSetupChoiceReveal,
     lastAutoNameRef,
     branchAutoNameRef,
