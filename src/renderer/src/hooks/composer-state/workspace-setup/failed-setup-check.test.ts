@@ -50,20 +50,16 @@ it('takes a failed setup check for no answer: Create asks again, and a known scr
   expect(result.current.needsRecheck).toBe(false)
 })
 
-it("leaves the selected project's script and choice alone when another one's Create check answers late", async () => {
-  let answerCreate = (_answer: unknown): void => {}
-  const check = vi.fn(({ repoId, background }: { repoId: string; background?: boolean }) => {
-    if (repoId === 'a') {
-      return background
-        ? Promise.reject(new Error('offline'))
-        : new Promise((resolve) => (answerCreate = resolve))
-    }
-    return Promise.resolve({
-      status: 'ok',
-      hasHooks: true,
-      hooks: { scripts: { setup: 'make b' } }
-    })
-  })
+it("leaves the selected project's script and choice alone when another one's Create checks late", async () => {
+  const check = vi.fn(({ repoId, background }: { repoId: string; background?: boolean }) =>
+    repoId === 'a' && background
+      ? Promise.reject(new Error('offline'))
+      : Promise.resolve({
+          status: 'ok',
+          hasHooks: true,
+          hooks: { scripts: { setup: `make ${repoId}` } }
+        })
+  )
   vi.stubGlobal('api', { hooks: { check } })
   const { result, rerender } = renderHook(
     (repoId: string) =>
@@ -81,14 +77,13 @@ it("leaves the selected project's script and choice alone when another one's Cre
   )
   const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)))
   await settle()
-  const created = result.current.recheck(() => false)
+  const pressedCreate = result.current
   rerender('b')
   await settle()
   act(() => result.current.setDecision('skip'))
 
-  answerCreate({ status: 'ok', hasHooks: true, hooks: { scripts: { setup: 'make a' } } })
-  await settle()
-  expect((await created)?.needsChoice).toBe(true)
+  const setup = await act(() => pressedCreate.recheck(() => false))
+  expect(setup?.needsChoice).toBe(true)
   expect(result.current.setupConfig?.command).toBe('make b')
   expect(result.current.decision).toBe('skip')
 })

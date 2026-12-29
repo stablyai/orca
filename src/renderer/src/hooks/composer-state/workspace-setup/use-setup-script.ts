@@ -49,11 +49,8 @@ export function useSetupScript({
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
   const keptDecision = keptChoice?.repoId === repoId ? keptChoice.decision : null
-  const pendingCheckRef = useRef<{
-    repoKey: string
-    phase: CheckPhase
-    promise: Promise<HookCheckResult>
-  } | null>(null)
+  const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
+  const selectedKeyRef = useRef<string | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
   const saveAnswer = useCallback((checkedKey: string, next: SetupAnswer): void => {
@@ -105,9 +102,9 @@ export function useSetupScript({
         return Promise.reject(new Error('The project host is unknown.'))
       }
       // A submit must not reuse the open-time check's stopped-distro refusal.
-      const checkedKey = JSON.stringify([executionHostId, repoId])
+      const key = JSON.stringify([executionHostId, repoId, phase])
       const pending = pendingCheckRef.current
-      if (pending?.repoKey === checkedKey && pending.phase === phase) {
+      if (pending?.key === key) {
         return pending.promise
       }
       const promise = checkRuntimeHooks(executionHostId, repoId, {
@@ -119,13 +116,14 @@ export function useSetupScript({
         }
         throw error
       })
-      pendingCheckRef.current = { repoKey: checkedKey, phase, promise }
+      pendingCheckRef.current = { key, promise }
       return promise
     },
     [executionHostId, repoId]
   )
 
   useEffect(() => {
+    selectedKeyRef.current = repoKey
     // Folder projects have setup scripts too; hosts without folder setup report none for them.
     if (!repoKey) {
       return
@@ -184,9 +182,8 @@ export function useSetupScript({
       if (!commit) {
         return null
       }
-      // Once another repo is selected, and so checked, its own answer and choice stay.
-      const latestKey = pendingCheckRef.current?.repoKey
-      if (!latestKey || latestKey === repoKey) {
+      // Another repo selected by now keeps its own answer and choice; coming back checks again.
+      if (selectedKeyRef.current === repoKey) {
         saveAnswer(repoKey, commit)
       }
       const setup = deriveWorkspaceSetupState(
