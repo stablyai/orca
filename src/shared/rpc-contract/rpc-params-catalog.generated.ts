@@ -171,6 +171,12 @@ import {
   WorkerLoginSetParams
 } from './accounts/worker-login-params'
 import {
+  AcpRegistryInstallParams,
+  AcpRegistryListParams,
+  AcpRegistryProbeParams,
+  AcpRegistryRemoveRuntimeParams
+} from './acp-registry/acp-registry-params'
+import {
   AgentActivityMarkParams,
   AgentActivityMarksParams
 } from './agent-activity/agent-activity-marks-params'
@@ -1539,6 +1545,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
+  'acpRegistry.install': AcpRegistryInstallParams,
+  'acpRegistry.list': AcpRegistryListParams,
+  'acpRegistry.probe': AcpRegistryProbeParams,
+  'acpRegistry.removeRuntime': AcpRegistryRemoveRuntimeParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,
