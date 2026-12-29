@@ -11,7 +11,7 @@ import {
   pickHostTurnEnd,
   pickParsedAgentStatusPayload
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
+import { threadMessageIdentity, workingPromptId } from '#shared/notifications/thread-snooze'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
@@ -151,7 +151,7 @@ export function applyWebSessionTabsStorePatch(
                 hostWorkingClientBoundaryByPaneKey.set(notificationStatus.paneKey, {
                   hostStateStartedAt: notificationStatus.stateStartedAt,
                   hostPrompt: notificationStatus.prompt,
-                  clientPrompt: priorRow?.prompt ?? '',
+                  clientPromptId: workingPromptId(priorRow),
                   clientStateStartedAt: currentClientStateStartedAt,
                   stamped: false
                 })

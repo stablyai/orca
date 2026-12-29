@@ -202,7 +202,7 @@ export const hostWorkingClientBoundaryByPaneKey = new Map<
   {
     hostStateStartedAt: number
     hostPrompt: string
-    clientPrompt: string
+    clientPromptId?: string
     clientStateStartedAt: number
     stamped: boolean
   }

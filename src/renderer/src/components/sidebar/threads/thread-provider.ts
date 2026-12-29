@@ -55,9 +55,8 @@ export function providerForSameTurn(
     if (!match) {
       return row
     }
-    const key = settledThreadKey({ ...row, provider: match.provider })
-    return match.host !== row.host && liveKeys?.has(key)
-      ? row
-      : { ...row, key, provider: match.provider }
+    const moved = match.host !== row.host || match.workspace !== row.workspace
+    const key = moved ? settledThreadKey({ ...row, provider: match.provider }) : match.key
+    return moved && liveKeys?.has(key) ? row : { ...row, key, provider: match.provider }
   }
 }

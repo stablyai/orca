@@ -65,27 +65,8 @@ export type NotificationDeliveryDependencies = {
 
 export type NotificationDeliveryService = {
   dispatch: (
-    request: NotificationDispatchRequest,
-    options?: { checkDesktopSnooze: boolean }
+    request: NotificationDispatchRequest
   ) => NotificationDispatchResult | Promise<NotificationDispatchResult>
-}
-
-function localThreadSnoozed(
-  request: NotificationDispatchRequest,
-  check: NotificationDeliveryDependencies['isPhoneFinishSnoozed']
-) {
-  return (
-    request.source === 'agent-task-complete' &&
-    request.thread &&
-    request.paneKey &&
-    !request.executionHost &&
-    check?.(request.paneKey, {
-      ...request.thread,
-      state: request.agentState,
-      agent: request.agentType,
-      outcome: request.agentTurnOutcome
-    })
-  )
 }
 
 export function createNotificationDeliveryService(
@@ -142,7 +123,7 @@ export function createNotificationDeliveryService(
   }
 
   return {
-    dispatch: (request, options) => {
+    dispatch: (request) => {
       if (request.executionHost && request.notificationId) {
         request = {
           ...request,
@@ -173,17 +154,6 @@ export function createNotificationDeliveryService(
         isQuietBotResult(request.agentLastAssistantMessage)
       ) {
         return { delivered: false, reason: 'quiet-bot-reply' }
-      }
-      const canFanOut =
-        !request.mobileDeliveredByHost &&
-        !alreadyRead &&
-        deps.dispatchMobileNotification &&
-        request.source !== 'test'
-      const snoozed =
-        (canFanOut || options?.checkDesktopSnooze) &&
-        localThreadSnoozed(request, deps.isPhoneFinishSnoozed)
-      if (snoozed && options?.checkDesktopSnooze) {
-        return { delivered: false, reason: 'host-muted' }
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
@@ -231,8 +201,22 @@ export function createNotificationDeliveryService(
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
       const mobile =
-        canFanOut &&
-        !snoozed &&
+        !request.mobileDeliveredByHost &&
+        !alreadyRead &&
+        deps.dispatchMobileNotification &&
+        request.source !== 'test' &&
+        !(
+          request.source === 'agent-task-complete' &&
+          request.thread &&
+          request.paneKey &&
+          !request.executionHost &&
+          deps.isPhoneFinishSnoozed?.(request.paneKey, {
+            ...request.thread,
+            state: request.agentState,
+            agent: request.agentType,
+            outcome: request.agentTurnOutcome
+          })
+        ) &&
         mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
       if (mobile && deps.dispatchMobileNotification) {
         const options = readNotificationOptions()

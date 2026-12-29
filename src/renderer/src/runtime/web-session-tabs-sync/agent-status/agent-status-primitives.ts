@@ -1,4 +1,5 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { workingPromptId } from '#shared/notifications/thread-snooze'
 import {
   parsePaneKey,
   makePaneKey,
@@ -146,14 +147,15 @@ export function hostCompletionPredatesClient(
   if (boundary && boundary.hostStateStartedAt > host.stateStartedAt) {
     return true
   }
-  // A status-only OSC can omit the prompt without starting a new turn.
-  if (!client.prompt) {
+  const clientPrompt = workingPromptId(client)
+  const hostPrompt = workingPromptId(host)
+  if (!clientPrompt || !hostPrompt || clientPrompt === hostPrompt) {
     return false
   }
   if (boundary?.hostPrompt === host.prompt) {
-    return boundary.clientPrompt !== client.prompt && client.prompt !== host.prompt
+    return boundary.clientPromptId !== clientPrompt
   }
-  return client.stateStartedAt > host.stateStartedAt && client.prompt !== host.prompt
+  return client.stateStartedAt > host.stateStartedAt
 }
 
 export function agentPaneKeysForTabs(

@@ -97,6 +97,8 @@ export type AgentStatusEntry = {
   personSentAt?: number
   /** Paired clients receive only the digest of an unstamped interaction key. */
   promptInteractionDigest?: string
+  /** A tool update can omit the working turn's prompt without starting another turn. */
+  workingPromptDigest?: string
   /** The host can see a submission while the client still owns the displayed terminal state. */
   mirroredSubmission?: {
     sentAt?: number

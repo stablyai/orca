@@ -17,7 +17,6 @@ import {
   scopeNotificationRequestToOwner
 } from './notification-owner-routing'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
-import { windowOfSender } from '../../window/app-window-registry'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
 import type { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
@@ -311,11 +310,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         return { delivered: false, reason: 'host-muted' }
       }
       const deliveryService = await getDeliveryService()
-      // A pop-out can take over notifications after the window owning thread history closes.
-      const sender = windowOfSender(event.sender)
       return deliveryService.dispatch(
-        scopeNotificationRequestToOwner(event.sender, args, runtime?.parts.catalog),
-        { checkDesktopSnooze: !!sender && sender.kind !== 'main' }
+        scopeNotificationRequestToOwner(event.sender, args, runtime?.parts.catalog)
       )
     }
   )

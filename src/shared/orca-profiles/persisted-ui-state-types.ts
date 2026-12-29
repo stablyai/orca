@@ -107,8 +107,8 @@ export type PersistedUIState = {
   showDotfilesByWorktree?: Record<string, boolean>
   /** Per-worktree notification mute. Missing entries inherit the default: not muted. */
   notificationsMutedByWorktree?: Record<string, boolean>
-  /** This execution host's phone delivery policy, keyed by its own pane addresses. */
-  threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze>
+  /** Expired entries keep only the last revision, so an offline client cannot restart a mute. */
+  threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
   filterRepoIds: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds

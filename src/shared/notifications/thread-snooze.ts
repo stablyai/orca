@@ -24,8 +24,6 @@ export type ThreadNotificationIdentity = {
 export type ThreadNotificationSnooze = {
   until: number
   revision: number
-  /** A shorter snooze can supersede a longer one still queued on a different client. */
-  retainUntil?: number
 } & (ThreadNotificationIdentity | { cleared: true })
 
 export type ThreadNotification = Partial<ThreadNotificationIdentity> & {
@@ -88,12 +86,20 @@ export function threadPromptDigest(prompt: string): string {
   return bytesToHex(sha256(new TextEncoder().encode(prompt)))
 }
 
+export function workingPromptId(
+  entry?: Partial<Pick<AgentStatusEntry, 'prompt' | 'workingPromptDigest'>>
+) {
+  const prompt = entry?.prompt?.trim()
+  return prompt ? threadPromptDigest(prompt) : entry?.workingPromptDigest
+}
+
 export function threadMessageIdentity(
   entry?: Partial<
     Pick<
       AgentStatusEntry,
       | 'personSentAt'
       | 'prompt'
+      | 'workingPromptDigest'
       | 'promptInteractionKey'
       | 'promptInteractionDigest'
       | 'commandOnly'
@@ -104,17 +110,17 @@ export function threadMessageIdentity(
   includeStampedPrompt = false
 ) {
   const sentAt = entry?.personSentAt
-  const prompt =
+  const promptId =
     (sentAt === undefined || includeStampedPrompt) &&
     !entry?.commandOnly &&
     !entry?.restoredUnconfirmed
-      ? entry?.prompt?.trim()
+      ? workingPromptId(entry)
       : undefined
   return {
     sentAt,
-    promptId: prompt ? threadPromptDigest(prompt) : undefined,
-    ...(prompt && observedAt !== undefined && { promptAt: observedAt }),
-    promptInteractionId: prompt
+    promptId,
+    ...(promptId && observedAt !== undefined && { promptAt: observedAt }),
+    promptInteractionId: promptId
       ? (entry?.promptInteractionDigest ??
         (entry?.promptInteractionKey ? threadPromptDigest(entry.promptInteractionKey) : undefined))
       : undefined

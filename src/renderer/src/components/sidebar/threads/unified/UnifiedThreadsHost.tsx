@@ -74,9 +74,7 @@ function closeWorkspaceBoard() {
   window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
 }
 
-/** Records threads and publishes them to the cards and the thread list. Draws nothing. */
-export default function UnifiedThreadsHost(): null {
-  const profile = useAppStoreKey('activeOrcaProfileId')
+function useUnifiedThreadSources() {
   const visible = useAppStoreFields(
     [
       'activeView',
@@ -105,6 +103,22 @@ export default function UnifiedThreadsHost(): null {
   )
   const relayedCopies = useRelayedWslCopies()
   const directHosts = relayedCopies?.directHostByRelayedHost
+  const engine = useThreadsEngine({
+    onOpen: closeWorkspaceBoard,
+    visible,
+    threadListOnly,
+    listsTerminals,
+    keepOpenThreads: true,
+    directHosts
+  })
+  return { engine, relayedCopies, directHosts, threadListOnly, listsEarlier }
+}
+
+/** Records threads and publishes them to the cards and the thread list. Draws nothing. */
+export default function UnifiedThreadsHost(): null {
+  const profile = useAppStoreKey('activeOrcaProfileId')
+  const { engine, relayedCopies, directHosts, threadListOnly, listsEarlier } =
+    useUnifiedThreadSources()
   const {
     handles,
     workerIndexes,
@@ -117,14 +131,7 @@ export default function UnifiedThreadsHost(): null {
     open,
     deleteThread,
     cancelReopen
-  } = useThreadsEngine({
-    onOpen: closeWorkspaceBoard,
-    visible,
-    threadListOnly,
-    listsTerminals,
-    keepOpenThreads: true,
-    directHosts
-  })
+  } = engine
   const projection = storeData.agentStatusByPaneKey.projection
   // Until then every open thread looks closed.
   const tabsRestored = useAppStoreKey('workspaceSessionReady')
