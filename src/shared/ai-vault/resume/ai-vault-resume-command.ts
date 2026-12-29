@@ -19,7 +19,11 @@ import {
   withoutEnvCommand
 } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../agent-launch/startup/powershell-call-operator'
-import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultAgent,
+  type AiVaultSession
+} from '../contracts/ai-vault-types'
 
 export function buildAiVaultResumeCommand(args: {
   agent: AiVaultAgent
@@ -34,6 +38,9 @@ export function buildAiVaultResumeCommand(args: {
 }): string {
   const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath, shell } =
     args
+  if (!isBuiltInAiVaultAgent(agent)) {
+    return ''
+  }
   const baseCommand = withPowerShellCallOperator(
     commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent),
     shell
@@ -206,6 +213,9 @@ export function realHomeCodexResumeEnvDeletion(
 }
 
 function defaultAiVaultResumeCommandBase(agent: AiVaultAgent): string {
+  if (!isBuiltInAiVaultAgent(agent)) {
+    return ''
+  }
   if (agent === 'cursor') {
     return 'cursor-agent'
   }
@@ -268,6 +278,8 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --resume-id ${sessionArg}`
     case 'dsh':
       return `${baseCommand} --backend=dsh --resume ${sessionArg}`
+    default:
+      return ''
   }
 }
 
