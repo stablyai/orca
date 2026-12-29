@@ -53,8 +53,8 @@ export function HostFolderBrowserPage(props: {
   markGitRepos?: boolean
   /** The pick is running: the button spins and nothing else can be opened. */
   picking?: boolean
-  /** Why the last pick failed, shown above the button. */
-  pickError?: string | null
+  /** Why picking the folder at `path` failed, shown above the button while that folder shows. */
+  pickError?: { path: string; message: string } | null
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -257,7 +257,9 @@ export function HostFolderBrowserPage(props: {
               />
             )}
           </View>
-          {props.pickError ? <Text style={styles.error}>{props.pickError}</Text> : null}
+          {props.pickError && props.pickError.path === folder?.path ? (
+            <Text style={styles.error}>{props.pickError.message}</Text>
+          ) : null}
           <View style={styles.foot}>
             <SheetPrimaryButton
               label={

@@ -55,7 +55,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   // Read once per computer for this flow; at most one entry per computer it offers.
 
   const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
+  const [addError, setAddError] = useState<{ path: string; message: string } | null>(null)
 
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
@@ -158,7 +158,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       )
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setAddError(errorMessage(error))
+      setAddError({ path: folder.path, message: errorMessage(error) })
     } finally {
       setAdding(false)
     }
@@ -235,6 +235,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
+      setCreateError(null)
       go('create')
     }
   }
@@ -245,6 +246,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setHostKey(key)
     setAddError(null)
+    setCreateError(null)
     leaveSettledClone()
   }
 
