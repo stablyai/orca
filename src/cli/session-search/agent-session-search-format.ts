@@ -31,9 +31,10 @@ function formatHit(hit: AiVaultSearchHit): string {
   const evidence = hit.evidence
     ? `    ${hit.evidence.role}: ${oneLine(hit.evidence.snippet)}`
     : '    no text evidence for this match'
-  // Withheld for paired callers by the contract, so its absence is not a failure.
+  // Both are withheld for paired callers by the contract, so their absence is not a failure.
   const resume = hit.resumeCommand ? [`    resume: ${oneLine(hit.resumeCommand)}`] : []
-  return [header, evidence, ...resume].join('\n')
+  const source = hit.source.filePath ? [`    source: ${oneLine(hit.source.filePath)}`] : []
+  return [header, evidence, ...resume, ...source].join('\n')
 }
 
 function formatTruncation(truncated: SessionSearchResults['truncated']): string[] {
