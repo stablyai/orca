@@ -92,6 +92,15 @@ it('keeps code whitespace, language and embedded fences including in lists', asy
   expect(adfToMarkdownText(doc)).toBe('- example\n  ````js\n  a  \n\n\n  b\n  ```\n\n  ````')
 })
 
+it('keeps a paragraph starting with spaces and a tab out of indented code', async () => {
+  const doc = {
+    type: 'doc',
+    version: 1,
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: '  \tReport' }] }]
+  }
+  expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
+})
+
 it('escapes active literal syntax while keeping identifiers and bare links readable', () => {
   const doc = {
     type: 'doc',
