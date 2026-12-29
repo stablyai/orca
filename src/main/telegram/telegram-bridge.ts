@@ -39,6 +39,7 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
 import { telegramStatusText } from './telegram-turn-status'
 import { answerTelegramByTyping } from './telegram-typed-answer'
+import { noteDmPost, pendingDmPosts } from './telegram-dm-posts'
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -67,7 +68,10 @@ export class TelegramBridge {
   private readonly sweeping = new Map<string, object>()
   private unwatch: (() => void) | null = null
 
+  readonly noteDmPost
+
   constructor(private readonly deps: TelegramBridgeDeps) {
+    this.noteDmPost = noteDmPost.bind(null, deps)
     this.ackReactions = new ConnectorAckReactions(async (botId, _id, t) => {
       await deps.getClient(botId)?.setMessageReaction({ chatId: t.chatId, messageId: t.messageId })
     }, '[telegram-bridge]')
@@ -153,6 +157,10 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
+    const posts = routed.isDm ? await pendingDmPosts(this.deps, routed).catch(() => null) : null
+    if (isStale()) {
+      return
+    }
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
@@ -176,7 +184,11 @@ export class TelegramBridge {
         this.deps.host(),
         key,
         deliveryId,
-        buildTelegramStartInput(routed, text, images),
+        buildTelegramStartInput(
+          posts ? { ...routed, context: [...posts.context, ...routed.context] } : routed,
+          text,
+          images
+        ),
         routed.isNewThread
       )
       if (res.outcome !== 'accepted') {
@@ -185,6 +197,9 @@ export class TelegramBridge {
         }
         await this.ackReactions.clear(telegramBotId, [deliveryId])
         return
+      }
+      if (posts) {
+        this.deps.stateStore.forgetDmPosts(telegramBotId, posts.ids)
       }
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {

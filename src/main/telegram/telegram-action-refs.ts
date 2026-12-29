@@ -181,7 +181,7 @@ export function mapTelegramActionError(
 
 export type TelegramActionHost = Pick<
   TelegramHostService,
-  'getClient' | 'getCredential' | 'toStatus' | 'stateStore' | 'recentContext'
+  'getClient' | 'getCredential' | 'toStatus' | 'stateStore' | 'recentContext' | 'bridge'
 >
 
 const isTelegramHost = (v: unknown): v is TelegramActionHost =>
@@ -191,6 +191,7 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   'getCredential' in v &&
   'toStatus' in v &&
   'stateStore' in v &&
+  'bridge' in v &&
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
@@ -218,10 +219,7 @@ export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, i
 
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */
 export async function sendTelegramActionPost(
-  stateStore: Pick<
-    TelegramHostService['stateStore'],
-    'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread'
-  >,
+  { stateStore, bridge }: TelegramActionHost,
   entry: { client: TelegramBotApiClient; label: string },
   dest: PostableTelegramRef,
   args: ConnectorActionArgs,
@@ -278,6 +276,11 @@ export async function sendTelegramActionPost(
           .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
           .catch(() => undefined)
       }
+    }
+    if (sent.chat?.type === 'private' && sent.chat.id === dest.chatId && sent.message_id > 0) {
+      await bridge
+        .noteDmPost(context.bot.id, dest.telegramBotId, entry.client, sent, threadId)
+        .catch(() => console.warn('[telegram] could not record a sent DM'))
     }
     const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
     return { ok: true, result: { target: { ref, label: entry.label } } }

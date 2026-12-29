@@ -5,6 +5,7 @@ import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
+  MAX_PENDING_DM_POSTS,
   migrateBotThreads,
   parsePersistedTelegramState,
   pruneSeenMessages,
@@ -283,6 +284,33 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     if (removePendingStatusMessage(this.state.bots[telegramBotId], chatId, messageId)) {
+      this.schedulePersist()
+    }
+  }
+
+  rememberDmPost(botId: string, id: string): void {
+    const bot = this.ensureBot(botId)
+    const pending = bot.pendingDmPosts ?? []
+    if (!pending.includes(id)) {
+      bot.pendingDmPosts = [...pending, id].slice(-MAX_PENDING_DM_POSTS)
+      this.schedulePersist()
+    }
+  }
+
+  pendingDmPosts(botId: string, externalId: string, before: number): string[] {
+    const prefix = `${externalId}:`
+    return (
+      this.state.bots[botId]?.pendingDmPosts?.filter(
+        (id) => id.startsWith(prefix) && Number(id.slice(prefix.length)) < before
+      ) ?? []
+    )
+  }
+
+  forgetDmPosts(botId: string, ids: string[]): void {
+    const bot = this.state.bots[botId]
+    if (bot?.pendingDmPosts) {
+      const read = new Set(ids)
+      bot.pendingDmPosts = bot.pendingDmPosts.filter((id) => !read.has(id))
       this.schedulePersist()
     }
   }

@@ -418,6 +418,6 @@ export const telegramChatActions: LocalChatActions = {
         "This bot's Telegram connection changed. Nothing sent. Try again."
       )
     }
-    return sendTelegramActionPost(host.stateStore, target, dest, args, context)
+    return sendTelegramActionPost(host, target, dest, args, context)
   }
 }

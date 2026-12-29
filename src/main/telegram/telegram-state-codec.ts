@@ -5,6 +5,7 @@ export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
 export const MAX_SENT_ANSWERS_PER_BOT = 500
 export const MAX_PENDING_STATUS_MESSAGES_PER_BOT = 500
+export const MAX_PENDING_DM_POSTS = 256
 
 export type TelegramPendingStatusMessage = {
   externalId: string
@@ -53,6 +54,8 @@ export type TelegramBotRuntimeState = {
   knownGroupChatIds: number[]
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
+  /** Only references to the chat's notes. Message text stays in the journal. */
+  pendingDmPosts?: string[]
 }
 
 export type PersistedTelegramState = {
@@ -97,6 +100,14 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       continue
     }
     const pendingStatusMessages = parsePendingStatusMessages(entry.pendingStatusMessages)
+    const pendingDmPosts = Array.isArray(entry.pendingDmPosts)
+      ? entry.pendingDmPosts
+          .slice(-MAX_PENDING_DM_POSTS)
+          .filter(
+            (key): key is string =>
+              typeof key === 'string' && /^telegram:\d+:\d+:(?:dm|topic:\d+):\d+$/.test(key)
+          )
+      : []
     bots[id] = {
       updateOffset: typeof entry.updateOffset === 'number' ? entry.updateOffset : 0,
       threads: parseThreads(entry.threads),
@@ -106,6 +117,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
       sentAnswers: parseSentAnswers(entry.sentAnswers),
+      ...(pendingDmPosts.length ? { pendingDmPosts: [...new Set(pendingDmPosts)] } : {}),
       ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {})
     }
   }
