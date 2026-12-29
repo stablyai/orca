@@ -114,16 +114,16 @@ export function formatBrowserPaletteUrl(url: string): string {
   }
 }
 
-// Document pages keep a blank url, so their file path is both the row's secondary text and its search text.
-function browserPalettePageLocation(page: BrowserPage): string {
-  return page.docLocation?.filePath || formatBrowserPaletteUrl(page.url)
+// Workspace-relative, so a query naming only an enclosing folder does not match every preview in it.
+function browserPageDocumentPath(page: BrowserPage, worktree: Worktree): string | undefined {
+  const filePath = page.docLocation?.filePath
+  return filePath ? (getRelativePathInsideRoot(filePath, worktree.path) ?? filePath) : undefined
 }
 
 /** Ordered to match the row: the document path or formatted URL is shown, the raw URL is a fallback. */
-export function browserPaletteSecondaryTexts(page: BrowserPage): string[] {
-  return page.docLocation?.filePath
-    ? [page.docLocation.filePath]
-    : [formatBrowserPaletteUrl(page.url), page.url]
+function browserPaletteSecondaryTexts(page: BrowserPage, worktree: Worktree): string[] {
+  const documentPath = browserPageDocumentPath(page, worktree)
+  return documentPath ? [documentPath] : [formatBrowserPaletteUrl(page.url), page.url]
 }
 
 export function buildSearchableBrowserPageDocument(args: {
@@ -132,14 +132,11 @@ export function buildSearchableBrowserPageDocument(args: {
   worktree: Worktree
   repoName: string
 }): PaletteDocument {
-  const texts = browserPaletteSecondaryTexts(args.page)
-  // A document path repeats the workspace folder, so it only proves location.
-  const provesLocationOnly = Boolean(args.page.docLocation?.filePath)
+  const secondaryTexts = browserPaletteSecondaryTexts(args.page, args.worktree)
   return buildPaletteTabDocument({
     id: args.page.id,
-    title: args.page.title || browserPalettePageLocation(args.page),
-    secondaryTexts: provesLocationOnly ? [] : texts,
-    containerSecondaryTexts: provesLocationOnly ? texts : [],
+    title: args.page.title || secondaryTexts[0],
+    secondaryTexts,
     worktreeName: resolveWorktreeDisplayName(args.worktree),
     branch: resolveWorktreeBranchLabel(args.worktree),
     repoName: args.repoName,
@@ -180,8 +177,8 @@ function baseResult(
   entry: SearchableBrowserPage,
   context: PaletteSearchContext
 ): BrowserPaletteSearchResult {
-  const location = browserPalettePageLocation(entry.page)
-  const filePath = entry.page.docLocation?.filePath
+  const documentPath = browserPageDocumentPath(entry.page, entry.worktree)
+  const location = documentPath ?? formatBrowserPaletteUrl(entry.page.url)
   const executionHostId = entry.executionHostId ?? entry.worktree.hostId
   const activity = preparePaletteActivity(entry.lastActiveAt, context)
   return {
@@ -201,9 +198,7 @@ function baseResult(
     title: entry.page.title || location,
     faviconUrl: entry.page.faviconUrl,
     url: entry.page.url,
-    ...(filePath
-      ? { documentPath: getRelativePathInsideRoot(filePath, entry.worktree.path) ?? filePath }
-      : {}),
+    ...(documentPath ? { documentPath } : {}),
     secondaryText: location,
     secondaryMatches: [],
     workspaceLabel: entry.workspace.label ?? null,
@@ -253,7 +248,7 @@ export function searchBrowserPages(
       continue
     }
     const base = baseResult(entry, context)
-    const secondaryTexts = browserPaletteSecondaryTexts(entry.page)
+    const secondaryTexts = browserPaletteSecondaryTexts(entry.page, entry.worktree)
     results.push({
       ...base,
       secondaryText:
