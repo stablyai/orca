@@ -51,8 +51,12 @@ export function UnifiedThreadMenu({
     onOpenChange?.(next)
   }
   const select = (action: () => void) => () => target?.run(action)
-  // Only activity events carry read state, including a running turn.
-  const markable = !archived && !thread.saved && (thread.unread || thread.latestEvent !== null)
+  // Only activity events carry read state, including a running turn. A snoozed thread shows none.
+  const markable =
+    !archived &&
+    snooze !== 'snoozed' &&
+    !thread.saved &&
+    (thread.unread || thread.latestEvent !== null)
   return (
     <ContextMenu open={open} onOpenChange={changeOpen}>
       <ContextMenuTrigger
