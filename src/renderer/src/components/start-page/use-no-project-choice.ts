@@ -23,9 +23,12 @@ export function useNoProjectChoice({
   const host = hostId && !isWebClientLocation() ? parseRoutableExecutionHostId(hostId) : null
   // SSH machines cannot make such a thread's folder, and a new folder opens in the main window.
   const available = host !== null && host.kind !== 'ssh' && isMainWindow()
-  // A catalog arriving while the user types must never redirect a Chat draft into a project.
-  const [picked, choose] = useState(initialChoice ?? (available && defaultToChat))
-  const selected = host !== null && picked
+  const [picked, choose] = useState(initialChoice)
+  // Wait for a compatible host, then keep Chat even if the project catalog arrives later.
+  if (picked === undefined && available && defaultToChat) {
+    choose(true)
+  }
+  const selected = host !== null && picked === true
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
   const agentRows = useMemo<ComposerAgentRows | null>(
     () =>
