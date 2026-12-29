@@ -29,96 +29,61 @@ import {
 } from './needs-you-preview'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
-const EMPTY_KEYS: ReadonlySet<string> = new Set()
+type NeedsYouTab = {
+  active: boolean
+  screenFocused?: boolean
+  bottomInset: number
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
+  onSubViewOpenChange?: (open: boolean) => void
+}
+
+type NeedsYouOpts = {
+  allowed: boolean
+  listedRows: readonly HomeBotRow[]
+  folders: readonly HomeBotFolder[]
+  asks: ReadonlyMap<string, HomeBotAskLine>
+  askCount: number
+  askingBotIds: ReadonlySet<string>
+  pins: { places: HomeBotPlaces; onPin: HomeBotPinHandlers }
+  barHeight: number
+  onBarHeight: (height: number) => void
+}
+
 const rowKey = (row: HomeBotRow) => row.key
 
-/** Pushed full Needs you list state, focus/Back/gesture wiring, search bar, and rendered page. */
-export function useNeedsYouFullList(
-  tab: {
-    active: boolean
-    screenFocused?: boolean
-    bottomInset: number
-    onOpenBot: (row: HomeBotRow, paneKey?: string) => void
-    onSubViewOpenChange?: (open: boolean) => void
-  },
-  opts: {
-    allowed: boolean
-    query: string
-    onQueryChange: (q: string) => void
-    listedRows: readonly HomeBotRow[]
-    folders: readonly HomeBotFolder[]
-    asks: ReadonlyMap<string, HomeBotAskLine>
-    askCount: number
-    askingBotIds: ReadonlySet<string>
-    pins: { places: HomeBotPlaces; onPin: HomeBotPinHandlers }
-    searchable: boolean
-    barHeight: number
-    onBarHeight: (height: number) => void
-  }
-) {
-  const colors = useMobileColors()
+/** Lifecycle hook for pushed Needs you list: pager, Back claim, return focus, and home wrapper. */
+export function useNeedsYouFullList(tab: NeedsYouTab, opts: NeedsYouOpts) {
   const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const [query, setQuery] = useState('')
   const mainRef = useRef<HostInstance>(null)
   const viewAllRef = useRef<HostInstance>(null)
   const needsYouHeadingRef = useRef<HostInstance>(null)
   const allBotsHeadingRef = useRef<HostInstance>(null)
-  const swipeRef = useRef(false)
   const restoreRef = useRef(false)
   const pager = useOptionPager<'needsYou'>()
-  const open = pager.page === 'needsYou'
-  const { active, onOpenBot, onSubViewOpenChange } = tab
-  const { allowed, listedRows, folders, asks, askingBotIds, pins, onBarHeight } = opts
-  const { places, onPin } = pins
-  const fullList = useMemo(
-    () => (open ? collectUnpinnedAskingBots(listedRows, asks, places) : null),
-    [open, listedRows, asks, places]
-  )
-  const asking = fullList?.asking ?? []
-  const filtered = useMemo(
-    () => (fullList ? filterNeedsYouRows(fullList.asking, asks, query, folders) : []),
-    [fullList, asks, query, folders]
-  )
-  const duplicateNames = useMemo(
-    () => (open ? sameNameKeys(listedRows) : EMPTY_KEYS),
-    [open, listedRows]
-  )
-  const unpinnedAskCount = opts.askCount - (fullList?.pinnedAsks ?? 0)
-  const fullSearchable = active && open && asking.length > 0
-  const hasBar = open ? fullSearchable : opts.searchable
-  const listStyle = [
-    { paddingBottom: hasBar ? opts.barHeight + spacing.sm : tab.bottomInset },
-    isWideLayout && {
-      maxWidth: contentMaxWidth,
-      width: '100%' as const,
-      alignSelf: 'center' as const
-    }
-  ]
+  const { page: pagerPage, open: openPager, close: closePager, forget: forgetPager } = pager
+  const isOpen = pagerPage === 'needsYou'
+  const { active, onSubViewOpenChange } = tab
+  const { allowed, listedRows, asks, pins } = opts
+  const { places } = pins
   const openFullList = useCallback(() => {
     Keyboard.dismiss()
-    setQuery('')
-    pager.open('needsYou')
-  }, [pager])
+    openPager('needsYou')
+  }, [openPager])
   const closeFullList = useCallback(() => {
     Keyboard.dismiss()
     restoreRef.current = true
-    pager.closeThen(() => setQuery(''))
-  }, [pager])
+    closePager()
+  }, [closePager])
   useEffect(() => {
-    onSubViewOpenChange?.(open)
-    if (open && !allowed) {
+    onSubViewOpenChange?.(isOpen)
+    if (isOpen && !allowed) {
       restoreRef.current = false
-      pager.forget()
-    }
-    if (!hasBar) {
-      onBarHeight(0)
+      forgetPager()
     }
     return () => onSubViewOpenChange?.(false)
-  }, [allowed, open, hasBar, onBarHeight, onSubViewOpenChange, pager])
+  }, [allowed, isOpen, onSubViewOpenChange, forgetPager])
   useEffect(() => {
-    if (open || !restoreRef.current) {
+    if (isOpen || !restoreRef.current) {
       return
     }
     restoreRef.current = false
@@ -138,21 +103,95 @@ export function useNeedsYouFullList(
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [open, listedRows, asks, places])
+  }, [isOpen, listedRows, asks, places])
   const screenActive = active && tab.screenFocused !== false
   useBackClaim(
-    screenActive && open
+    screenActive && isOpen
       ? () => {
           closeFullList()
           return true
         }
       : null
   )
+  const page = isOpen ? <NeedsYouFullPage tab={tab} opts={opts} onClose={closeFullList} /> : null
+  const wrap = (main: ReactNode) => (
+    <OptionPager
+      pager={pager}
+      fill
+      main={
+        <View
+          ref={mainRef}
+          tabIndex={-1}
+          style={styles.fill}
+          accessibilityElementsHidden={isOpen}
+          importantForAccessibility={isOpen ? 'no-hide-descendants' : 'auto'}
+        >
+          {main}
+        </View>
+      }
+      page={page}
+    />
+  )
+  return {
+    isOpen,
+    wrap,
+    listProps: {
+      onViewAllNeedsYou: openFullList,
+      needsYouCovered: isOpen,
+      viewAllRef,
+      needsYouHeadingRef,
+      allBotsHeadingRef
+    }
+  }
+}
+
+function NeedsYouFullPage({
+  tab,
+  opts,
+  onClose
+}: {
+  tab: NeedsYouTab
+  opts: NeedsYouOpts
+  onClose: () => void
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
+  const [query, setQuery] = useState('')
+  const swipeRef = useRef(false)
+  const { active, bottomInset, onOpenBot } = tab
+  const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
+  const { places, onPin } = pins
+  const { asking, pinnedAsks } = useMemo(
+    () => collectUnpinnedAskingBots(listedRows, asks, places),
+    [listedRows, asks, places]
+  )
+  const filtered = useMemo(
+    () => filterNeedsYouRows(asking, asks, query, folders),
+    [asking, asks, query, folders]
+  )
+  const duplicateNames = useMemo(() => sameNameKeys(listedRows), [listedRows])
+  const unpinnedAskCount = askCount - pinnedAsks
+  const fullSearchable = active && asking.length > 0
+  useEffect(() => {
+    if (!fullSearchable) {
+      onBarHeight(0)
+    }
+  }, [fullSearchable, onBarHeight])
+  const listStyle = [
+    { paddingBottom: fullSearchable ? barHeight + spacing.sm : bottomInset },
+    isWideLayout && {
+      maxWidth: contentMaxWidth,
+      width: '100%' as const,
+      alignSelf: 'center' as const
+    }
+  ]
   const edgeSwipeBack = useMemo(
     () =>
       Gesture.Pan()
         .runOnJS(true)
-        .enabled(Platform.OS !== 'web' && open)
+        .enabled(Platform.OS !== 'web')
         .activeOffsetX(16)
         .failOffsetY([-12, 12])
         .onBegin((event) => {
@@ -160,11 +199,11 @@ export function useNeedsYouFullList(
         })
         .onFinalize((event, ok) => {
           if (swipeRef.current && ok && (event.translationX > 64 || event.velocityX > 400)) {
-            closeFullList()
+            onClose()
           }
           swipeRef.current = false
         }),
-    [open, closeFullList]
+    [onClose]
   )
   const renderRow = useCallback(
     ({ item }: ListRenderItemInfo<HomeBotRow>) => (
@@ -182,16 +221,16 @@ export function useNeedsYouFullList(
   )
   const copy = needsYouCountLabels(unpinnedAskCount, asking.length, t)
   const headerLabel = unpinnedAskCount > 0 ? `${copy.title}, ${copy.summary}` : copy.title
-  const page = open ? (
+  return (
     <GestureDetector gesture={edgeSwipeBack}>
-      <View style={styles.fullPage} onAccessibilityEscape={closeFullList}>
+      <View style={styles.fullPage} onAccessibilityEscape={onClose}>
         <NavBar
           grouped
           leading={
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-              onPress={closeFullList}
+              onPress={onClose}
               style={({ pressed }) => [styles.backButton, pressed && pressedStyle]}
             >
               <ChevronLeft size={24} color={colors.accentBlue} />
@@ -218,13 +257,13 @@ export function useNeedsYouFullList(
           <MobileStateView
             icon={MobileBotFaceIcon}
             title={t('home.feed.nothingNeedsYou', 'Nothing needs you')}
-            action={{ label: t('bots.shared.backToBots', 'Back to bots'), onPress: closeFullList }}
-            bottomInset={tab.bottomInset}
+            action={{ label: t('bots.shared.backToBots', 'Back to bots'), onPress: onClose }}
+            bottomInset={bottomInset}
           />
         ) : filtered.length === 0 && query.trim() !== '' ? (
           <MobileNoMatchState
             onClear={() => setQuery('')}
-            bottomInset={fullSearchable ? opts.barHeight : tab.bottomInset}
+            bottomInset={fullSearchable ? barHeight : bottomInset}
           />
         ) : (
           <FlatList<HomeBotRow>
@@ -250,42 +289,7 @@ export function useNeedsYouFullList(
         ) : null}
       </View>
     </GestureDetector>
-  ) : null
-  const wrap = (main: ReactNode) => (
-    <OptionPager
-      pager={pager}
-      fill
-      main={
-        <View
-          ref={mainRef}
-          tabIndex={-1}
-          style={styles.fill}
-          accessibilityElementsHidden={open}
-          importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}
-        >
-          {main}
-          {opts.searchable && !open ? (
-            <MobileHomeBotsBottomBar
-              query={opts.query}
-              onQueryChange={opts.onQueryChange}
-              onCoveredHeightChange={onBarHeight}
-            />
-          ) : null}
-        </View>
-      }
-      page={page}
-    />
   )
-  return {
-    listStyle,
-    wrap,
-    listProps: {
-      onViewAllNeedsYou: openFullList,
-      viewAllRef,
-      needsYouHeadingRef,
-      allBotsHeadingRef
-    }
-  }
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

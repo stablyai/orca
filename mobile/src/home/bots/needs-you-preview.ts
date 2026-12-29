@@ -1,3 +1,4 @@
+import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotPlaces } from './home-bot-pins'
@@ -47,20 +48,20 @@ export function filterNeedsYouRows(
   query: string,
   folders: readonly HomeBotFolder[]
 ): readonly HomeBotRow[] {
-  const words = query.trim().toLowerCase()
-  if (words === '') {
+  if (query.trim() === '') {
     return asking
   }
-  const inFolder = new Set(
-    folders.flatMap((folder) => (folder.name.toLowerCase().includes(words) ? folder.keys : []))
-  )
-  return asking.filter(
-    (row) =>
-      row.title.toLowerCase().includes(words) ||
-      row.hostLabel.toLowerCase().includes(words) ||
-      (asks.get(row.key)?.text.toLowerCase().includes(words) ?? false) ||
+  const found = botSearchTextMatcher(query, new Map())
+  const inFolder = new Set(folders.flatMap((folder) => (found(folder.name) ? folder.keys : [])))
+  return asking.filter((row) => {
+    const askText = asks.get(row.key)?.text
+    return (
+      found(row.title) ||
+      found(row.hostLabel) ||
+      (askText !== undefined && found(askText)) ||
       inFolder.has(row.key)
-  )
+    )
+  })
 }
 
 export function needsYouReturnFocusTarget(

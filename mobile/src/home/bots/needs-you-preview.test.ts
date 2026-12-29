@@ -92,17 +92,19 @@ describe('Mobile Bots Needs you preview cap', () => {
     const asking = [
       botRow('1', 'Release Bot', 'Mac Studio'),
       botRow('2', 'Design QA', 'Omarchy'),
-      botRow('3', 'Docs Helper', 'Mac Studio')
+      botRow('3', 'Docs Helper', 'Mac Studio'),
+      botRow('4', 'Café Release Manager', 'Zürich Build')
     ]
     const asks = new Map<string, HomeBotAskLine>([
       ['bot:1', askLine('Ready to tag v2.4?')],
       ['bot:2', askLine('Check dark contrast')],
-      ['bot:3', askLine('Publish release notes')]
+      ['bot:3', askLine('Publish release notes')],
+      ['bot:4', askLine('Approve résumé deployment?')]
     ])
     const folders: HomeBotFolder[] = [
       {
         id: 'folder-1',
-        name: 'Platform',
+        name: 'Platform Ops',
         folded: false,
         keys: ['bot:2'],
         pinKey: 'folder:1',
@@ -110,20 +112,17 @@ describe('Mobile Bots Needs you preview cap', () => {
       }
     ]
 
+    const keys = (q: string) => filterNeedsYouRows(asking, asks, q, folders).map((r) => r.key)
     expect(filterNeedsYouRows(asking, asks, '   ', folders)).toBe(asking)
-    expect(filterNeedsYouRows(asking, asks, 'contrast', folders).map((r) => r.key)).toEqual([
-      'bot:2'
-    ])
-    expect(filterNeedsYouRows(asking, asks, 'omarchy', folders).map((r) => r.key)).toEqual([
-      'bot:2'
-    ])
-    expect(filterNeedsYouRows(asking, asks, 'platform', folders).map((r) => r.key)).toEqual([
-      'bot:2'
-    ])
-    expect(filterNeedsYouRows(asking, asks, 'release', folders).map((r) => r.key)).toEqual([
-      'bot:1',
-      'bot:3'
-    ])
+    expect(keys('contrast')).toEqual(['bot:2'])
+    expect(keys('omarchy')).toEqual(['bot:2'])
+    expect(keys('platform')).toEqual(['bot:2'])
+    expect(keys('release')).toEqual(['bot:1', 'bot:3', 'bot:4'])
+    expect(keys('cafe')).toEqual(['bot:4'])
+    expect(keys('rel man')).toEqual(['bot:4'])
+    expect(keys('zur bui')).toEqual(['bot:4'])
+    expect(keys('plat ops')).toEqual(['bot:2'])
+    expect(keys('res dep')).toEqual(['bot:4'])
     expect(filterNeedsYouRows(asking, asks, 'nonexistent', NO_FOLDERS)).toEqual([])
   })
 
