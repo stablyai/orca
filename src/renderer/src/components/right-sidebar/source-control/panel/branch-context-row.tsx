@@ -4,7 +4,6 @@ import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Collapse } from '@/components/ui/collapse'
 import { compareNeedsOtherBase, compareUnavailableMessage } from '../sync/compare-summary'
 import { HeadIdentity } from './head-identity'
 import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
@@ -91,16 +90,53 @@ export function SourceControlBranchContextRow({
           value1: baseLabel
         })
       : undefined
-  const statusLine = resolveCompareStatusLine({
-    summary,
-    displayedBaseRef,
-    baseLabel,
-    compareFailureShownBelow,
-    branchLineTotal,
-    onChangeBaseRef,
-    onRetry,
-    t
-  })
+  const loading = baseLabel != null && (!summary || summary.status === 'loading')
+  const failed = baseLabel != null && summary != null && !loading && summary.status !== 'ready'
+  const ready = baseLabel != null && summary?.status === 'ready'
+  const failureMessage = failed ? compareUnavailableMessage(summary, t) : null
+  const failureTitle =
+    failed && summary.status === 'error'
+      ? (summary.errorMessage ?? failureMessage ?? undefined)
+      : (failureMessage ?? undefined)
+  const offerChangeBaseRef = failed && compareNeedsOtherBase(summary) && onChangeBaseRef != null
+
+  const statusLine = loading ? (
+    // aria-busy stays on the compare row, never on the whole header.
+    <div className="flex h-5 min-w-0 items-center" aria-busy="true">
+      <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden="true" />
+      <span className="sr-only">
+        {t(
+          'auto.components.right.sidebar.SourceControl.compareLoadingAgainst',
+          'Comparing against {{base}}',
+          { base: baseLabel }
+        )}
+      </span>
+    </div>
+  ) : failed && !compareFailureShownBelow ? (
+    <div className="flex min-h-5 min-w-0 items-center gap-1.5">
+      <span className="min-w-0 flex-1 truncate" title={failureTitle}>
+        {failureMessage}
+      </span>
+      {offerChangeBaseRef ? (
+        <SourceControlHeaderIconButton
+          icon={Settings2}
+          label={t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}
+          onClick={onChangeBaseRef}
+        />
+      ) : (
+        <SourceControlHeaderIconButton
+          icon={RefreshCw}
+          label={t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
+          onClick={onRetry}
+        />
+      )}
+    </div>
+  ) : ready ? (
+    <ReadyStatusLine
+      stats={buildSourceControlCompareBaseStats(summary, displayedBaseRef ?? '', t)}
+      branchLineTotal={branchLineTotal}
+    />
+  ) : null
 
   // A paused operation owns the header: its row says what HEAD is doing, so the HEAD pill,
   // review action and compare stats wait until it ends.
@@ -134,89 +170,9 @@ export function SourceControlBranchContextRow({
           {reviewControl}
         </div>
       ) : null}
-      <Collapse open={Boolean(statusLine)}>
-        {/* Keep 20px during the close animation so clean branches slide closed instead of snapping. */}
-        {statusLine ?? <div className="h-5" aria-hidden="true" />}
-      </Collapse>
+      {statusLine}
     </div>
   )
-}
-
-function resolveCompareStatusLine({
-  summary,
-  displayedBaseRef,
-  baseLabel,
-  compareFailureShownBelow,
-  branchLineTotal,
-  onChangeBaseRef,
-  onRetry,
-  t
-}: {
-  summary: GitBranchCompareSummary | null
-  displayedBaseRef: string | null
-  baseLabel: string | null
-  compareFailureShownBelow: boolean
-  branchLineTotal: GitBranchLineTotal | null | undefined
-  onChangeBaseRef?: () => void
-  onRetry: () => void
-  t: ReturnType<typeof useTranslate>
-}): React.JSX.Element | null {
-  if (baseLabel == null) {
-    return null
-  }
-  if (!summary || summary.status === 'loading') {
-    // aria-busy stays on the compare row, never on the whole header.
-    return (
-      <div className="flex h-5 min-w-0 items-center" aria-busy="true">
-        <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden="true" />
-        <span className="sr-only">
-          {t(
-            'auto.components.right.sidebar.SourceControl.compareLoadingAgainst',
-            'Comparing against {{base}}',
-            { base: baseLabel }
-          )}
-        </span>
-      </div>
-    )
-  }
-  if (summary.status !== 'ready') {
-    if (compareFailureShownBelow) {
-      return null
-    }
-    const failureMessage = compareUnavailableMessage(summary, t)
-    const failureTitle =
-      summary.status === 'error'
-        ? (summary.errorMessage ?? failureMessage ?? undefined)
-        : (failureMessage ?? undefined)
-    const offerChangeBaseRef = compareNeedsOtherBase(summary) && onChangeBaseRef != null
-    return (
-      <div className="flex min-h-5 min-w-0 items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate" title={failureTitle}>
-          {failureMessage}
-        </span>
-        {offerChangeBaseRef ? (
-          <SourceControlHeaderIconButton
-            icon={Settings2}
-            label={t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}
-            onClick={onChangeBaseRef}
-          />
-        ) : (
-          <SourceControlHeaderIconButton
-            icon={RefreshCw}
-            label={t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
-            onClick={onRetry}
-          />
-        )}
-      </div>
-    )
-  }
-  const readyStats = buildSourceControlCompareBaseStats(summary, displayedBaseRef ?? '', t)
-  const hasLineTotal = (branchLineTotal?.added ?? 0) > 0 || (branchLineTotal?.removed ?? 0) > 0
-  // Up to date with nothing changed: hide the line rather than say so.
-  if (readyStats.length === 0 && !hasLineTotal) {
-    return null
-  }
-  return <ReadyStatusLine stats={readyStats} branchLineTotal={branchLineTotal} />
 }
 
 function ReadyStatusLine({
@@ -225,7 +181,12 @@ function ReadyStatusLine({
 }: {
   stats: SourceControlBranchContextStat[]
   branchLineTotal: GitBranchLineTotal | null | undefined
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const hasLineTotal = (branchLineTotal?.added ?? 0) > 0 || (branchLineTotal?.removed ?? 0) > 0
+  // Up to date with nothing changed: hide the line rather than say so.
+  if (stats.length === 0 && !hasLineTotal) {
+    return null
+  }
   return (
     <div
       className="flex h-5 min-w-0 items-center gap-1.5"

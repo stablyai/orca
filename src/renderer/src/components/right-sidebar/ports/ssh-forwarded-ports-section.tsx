@@ -3,7 +3,6 @@ import { ChevronRight, Plus } from 'lucide-react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import type {
   PortForwardEntry,
   UnrestoredPortForward
@@ -84,9 +83,9 @@ export function SshForwardedPortsSection({
           {t('auto.components.right.sidebar.PortsPanel.a103dae837', 'Add')}
         </Button>
       </div>
-      <Collapse open={!collapsed}>
-        {count > 0 ? (
-          <div>
+      {!collapsed &&
+        (count > 0 ? (
+          <>
             {forwards.map((entry) => (
               <SshForwardedPortRow
                 key={entry.id}
@@ -110,7 +109,7 @@ export function SshForwardedPortsSection({
                 forward={forward}
               />
             ))}
-          </div>
+          </>
         ) : (
           <p className="py-1 text-xs text-muted-foreground">
             {t(
@@ -118,8 +117,7 @@ export function SshForwardedPortsSection({
               'Forward a port to access remote services on your local machine.'
             )}
           </p>
-        )}
-      </Collapse>
+        ))}
     </div>
   )
 }

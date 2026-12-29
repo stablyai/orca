@@ -1,5 +1,4 @@
 import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
-import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import type { HostedRemote } from './hosted-remote-url'
 import {
   createDeadlineGit,
@@ -10,6 +9,7 @@ import {
   type DeadlineGit,
   type ExactRefRow
 } from './remote-file-target-reads'
+import { resolveSelfHostedRemote } from './self-hosted-remote'
 import { resolveSshAliasRemote } from './ssh-alias-remote'
 import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
@@ -118,7 +118,7 @@ export async function getRemoteFileTarget(
     for (const remote of contenders()) {
       git.checkpoint()
       const hosted = await git.waitFor(
-        resolveEnterpriseGitHubRemote(repoPath, urls.get(remote) ?? '', options, authBatch)
+        resolveSelfHostedRemote(repoPath, remote, urls.get(remote) ?? '', options, authBatch)
       )
       if (hosted) {
         clone.hostedRemotes.set(remote, hosted)

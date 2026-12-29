@@ -17,11 +17,7 @@ import {
 } from './editor-autosave-state-projections'
 import { createEditorSaveQueue } from '../save/queue/editor-save-queue'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
-import {
-  EDITOR_NOT_SAVED_MESSAGE,
-  EDITOR_NOT_UTF8_SAVE_MESSAGE,
-  EDITOR_STALE_SAVE_MESSAGE
-} from '../save/queue/editor-save-disk-precondition'
+import { editorSaveRefusalMessage } from '../save/queue/editor-save-disk-precondition'
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
@@ -132,13 +128,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
             : 'user'
       const result = await queueSave(file, content ?? '', trigger)
       if (result !== 'written') {
-        detail.reject(
-          result === 'blocked-stale'
-            ? EDITOR_STALE_SAVE_MESSAGE
-            : result === 'not-utf8'
-              ? EDITOR_NOT_UTF8_SAVE_MESSAGE
-              : EDITOR_NOT_SAVED_MESSAGE
-        )
+        detail.reject(editorSaveRefusalMessage(result))
         return
       }
       detail.resolve()

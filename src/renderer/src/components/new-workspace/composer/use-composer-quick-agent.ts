@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import type { ComposerAgentRows } from '@/hooks/composer-state/card-projection/composer-agent-rows-target'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
@@ -7,6 +7,8 @@ import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/ne
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import {
   composerLaunchWorkspace,
+  pickerDraftForOtherProject,
+  pickerInputsForOtherProject,
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { useAppStore } from '@/store/index'
@@ -42,7 +44,15 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
 /** Which agent the create form would start, from the user's pick or the settled default. */
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
-  { recovery, resumed }: Pick<ComposerModalData, 'recovery' | 'resumed'>,
+  {
+    recovery,
+    resumed,
+    initialProjectGroupId,
+    initialWorkspaceTarget
+  }: Pick<
+    ComposerModalData,
+    'recovery' | 'resumed' | 'initialProjectGroupId' | 'initialWorkspaceTarget'
+  >,
   /** Set for a thread without a project, which runs on Home's machine. */
   homeAgentRows: ComposerAgentRows | null,
   /** That machine cannot run one now; the pick waits for one that can. */
@@ -58,6 +68,8 @@ export function useComposerQuickAgent(
     Boolean(agentRows),
     agentRows?.detectionTarget
   )
+  // A machine made on create is not known yet, so nothing is on the same one as it.
+  const hostKey = agentRows ? observation.hostKey : undefined
   const detectedAgentIds = homeAgentRows
     ? listedAgents(observation.model)
     : cardProps.detectedAgentIds
@@ -93,12 +105,32 @@ export function useComposerQuickAgent(
   const [quickAgentPick, setQuickAgentPick] = useState<QuickAgentPick>(
     resumed?.agent ? savedPick(resumed.agent) : (recovery ?? { agent: null })
   )
+  const [originalProject] = useState(
+    initialProjectGroupId
+      ? `project-group:${initialProjectGroupId}`
+      : (initialWorkspaceTarget?.projectId ?? cardProps.selectedProjectId)
+  )
+  const awaitingProject = originalProject !== null && cardProps.selectedProjectId === null
   const { saved } = quickAgentPick
-  if (saved && !saved.settled && agentRows && observation.model.state === 'settled') {
+  if (
+    saved &&
+    !saved.settled &&
+    !awaitingProject &&
+    originalProject !== cardProps.selectedProjectId
+  ) {
+    setQuickAgentPick({ agent: quickAgentPick.agent })
+  } else if (
+    saved &&
+    !saved.settled &&
+    !awaitingProject &&
+    agentRows &&
+    observation.model.state === 'settled'
+  ) {
     // The form reopens on the project it was left on, so this is the menu the pick belongs to.
     setQuickAgentPick({
       ...quickAgentPick,
       contextKey: observation.contextKey,
+      hostKey,
       saved: { ...saved, settled: true }
     })
   }
@@ -123,17 +155,29 @@ export function useComposerQuickAgent(
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
-  const pickerDraft =
-    quickAgentPick.agent === quickAgent && pickIsForTarget ? quickAgentPick.draft : undefined
+  const pickedDraft = quickAgentPick.agent === quickAgent ? quickAgentPick.draft : undefined
+  const pickIsForHost = hostKey !== undefined && quickAgentPick.hostKey === hostKey
+  const pickerDraft = useMemo(
+    () =>
+      pickIsForTarget
+        ? pickedDraft
+        : pickIsForHost && pickedDraft
+          ? pickerDraftForOtherProject(pickedDraft)
+          : undefined,
+    [pickedDraft, pickIsForTarget, pickIsForHost]
+  )
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
   const executionHostId = launchSelection.choice?.executionHostId
-  const readPickerInputs = useCallback(
-    () =>
-      (pickerDraft && saved?.launch) ??
-      quickWorkspacePickerInputs(pickerDraft, quickAgentPick.entry, executionHostId),
-    [pickerDraft, saved, quickAgentPick.entry, executionHostId]
-  )
+  const readPickerInputs = useCallback(() => {
+    const launch = pickerDraft && saved?.launch
+    return launch
+      ? pickIsForTarget
+        ? launch
+        : pickerInputsForOtherProject(launch)
+      : // The entry's saved defaults are the computer's, so they hold for its other projects.
+        quickWorkspacePickerInputs(pickerDraft, quickAgentPick.entry, executionHostId)
+  }, [pickerDraft, pickIsForTarget, saved, quickAgentPick.entry, executionHostId])
 
   const handleQuickAgentChange = useCallback(
     (
@@ -143,9 +187,16 @@ export function useComposerQuickAgent(
       entry?: AgentPickerEntry
     ) => {
       setQuickAgentOverride(agent)
-      setQuickAgentPick({ agent, surface, draft, entry, contextKey: observation.contextKey })
+      setQuickAgentPick({
+        agent,
+        surface,
+        draft,
+        entry,
+        contextKey: observation.contextKey,
+        hostKey
+      })
     },
-    [observation.contextKey, setQuickAgentOverride, setQuickAgentPick]
+    [observation.contextKey, hostKey, setQuickAgentOverride, setQuickAgentPick]
   )
 
   return {

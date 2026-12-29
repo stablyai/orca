@@ -5,7 +5,7 @@ const RUBY_REQUIRE_RELATIVE_PATH =
   /(?<=^(?:(?:[^#'"\n]|'[^'\n]*'|"[^"\n]*")*[;=])?\s*)require_relative\s*(?:\(\s*)?()(['"])([^'"\n]{1,512})\2/g
 // A path joined further (`'/x.php' . '.dist'`) names another file.
 const PHP_REQUIRE_PATH =
-  /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?(['"])([^'"\n]{1,512})\2(?!\s*\.)/g
+  /(?<!['"])\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?(['"])([^'"\n]{1,512})\2(?!\s*\.)/gi
 
 /** Extracts a Ruby `require_relative` or PHP `require`/`include` path under the 1-based column as a file-relative specifier. */
 export function extractRequirePathAtColumn(
