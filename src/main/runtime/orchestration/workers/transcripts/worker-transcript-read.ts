@@ -88,6 +88,7 @@ export async function readWorkerTranscript(args: {
   if (!decode) {
     return { ok: false, reason: 'provider_unsupported', warnings: [] }
   }
+  const mayBeArchived = transcriptAgent === 'codex' && !readsWslTranscript(args)
   let filePath: string | null
   try {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
@@ -95,7 +96,7 @@ export async function readWorkerTranscript(args: {
       wslDistro: args.wslDistro,
       includeCompressedCodex: true
     })
-    if (!filePath && transcriptAgent === 'codex' && !readsWslTranscript(args)) {
+    if (!filePath && mayBeArchived) {
       filePath = await findArchivedCodexTranscript(args.sessionId)
     }
   } catch {
@@ -105,12 +106,20 @@ export async function readWorkerTranscript(args: {
     return { ok: false, reason: 'transcript_missing', warnings: [] }
   }
   const limit = clampWorkerTranscriptLimit(args.limit)
-  const resolvedPath = filePath
-  const read = () => readResolvedWorkerTranscript(resolvedPath, decode, limit, args)
-  // A first read of an unchanged file serves its settled page; any other read scans.
-  return args.offset === undefined && args.expectedSourceFingerprint === undefined
-    ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, decode], read)
-    : read()
+  const readFrom = (path: string): Promise<WorkerTranscriptReadResult> => {
+    const read = () => readResolvedWorkerTranscript(path, decode, limit, args)
+    // A first read of an unchanged file serves its settled page; any other read scans.
+    return args.offset === undefined && args.expectedSourceFingerprint === undefined
+      ? readInitialWorkerTranscriptReusing(path, [limit, decode], read)
+      : read()
+  }
+  const result = await readFrom(filePath)
+  if (result.ok || result.reason === 'source_changed' || !mayBeArchived) {
+    return result
+  }
+  // Archiving can move the file between finding it and opening it.
+  const moved = await findArchivedCodexTranscript(args.sessionId)
+  return moved && moved !== filePath ? readFrom(moved) : result
 }
 
 function readsWslTranscript(args: { transcriptPath?: string; wslDistro?: string }): boolean {

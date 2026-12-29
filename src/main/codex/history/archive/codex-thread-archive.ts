@@ -5,7 +5,11 @@ import { readOwnedHostCodexManagedHome } from '../../../codex-accounts/managed-h
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { listHostCodexRolloutHomeSources } from '../cleanup/codex-host-rollout-homes'
 import { findCodexArchivedRollout } from '../rollouts/codex-store-rollout'
-import { recordArchivedWorkerThread } from './codex-archived-worker-threads'
+import {
+  forgetArchivedWorkerThread,
+  noteArchivedWorkerThreadMoved,
+  recordArchivedWorkerThread
+} from './codex-archived-worker-threads'
 import { runCodexThreadCommand } from './codex-thread-command'
 
 const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -28,14 +32,30 @@ export function archiveCodexThreadSoon(threadId: string): void {
   }
   const job: ArchiveJob = { cancelled: false, running: null }
   jobs.set(id, job)
-  void archiveWithRetries(id, job).finally(() => {
+  void archiveOrForget(id, job).finally(() => {
     if (jobs.get(id) === job) {
       jobs.delete(id)
     }
   })
 }
 
-async function archiveWithRetries(threadId: string, job: ArchiveJob): Promise<void> {
+async function archiveOrForget(threadId: string, job: ArchiveJob): Promise<void> {
+  const done = await archiveWithRetries(threadId, job)
+  // A refused or timed-out attempt may still have archived it.
+  if (
+    (done && !job.cancelled) ||
+    (await isCodexThreadArchived(threadId, getSystemCodexHomePath()))
+  ) {
+    return
+  }
+  // A newer request owns the record from here on.
+  if ((jobs.get(threadId) ?? job) === job) {
+    await forgetArchivedWorkerThread(threadId)
+  }
+}
+
+/** False when Codex refused every attempt. */
+async function archiveWithRetries(threadId: string, job: ArchiveJob): Promise<boolean> {
   for (const delay of ARCHIVE_RETRY_DELAYS_MS) {
     await sleep(delay)
     // One at a time: a startup sweep can release many workers at once.
@@ -48,9 +68,10 @@ async function archiveWithRetries(threadId: string, job: ArchiveJob): Promise<vo
     })
     queue = turn.then(() => undefined)
     if (await turn) {
-      return
+      return true
     }
   }
+  return false
 }
 
 async function archiveRecordedThread(threadId: string): Promise<boolean> {
@@ -61,7 +82,11 @@ async function archiveRecordedThread(threadId: string): Promise<boolean> {
     console.warn('[codex] could not record a worker thread to archive', threadId, error)
     return false
   }
-  return runCodexThreadCommand('archive', threadId, getSystemCodexHomePath())
+  try {
+    return await runCodexThreadCommand('archive', threadId, getSystemCodexHomePath())
+  } finally {
+    noteArchivedWorkerThreadMoved()
+  }
 }
 
 /** Call before resuming a thread: drops its pending archive and waits out one already running. */
@@ -96,6 +121,7 @@ export async function restoreCodexThread(threadId: string, codexHome: string): P
   await cancelCodexThreadArchive(threadId)
   for (const home of uniqueHomes([codexHome, getSystemCodexHomePath()])) {
     if (await runCodexThreadCommand('unarchive', threadId, home)) {
+      await forgetArchivedWorkerThread(threadId)
       return true
     }
   }

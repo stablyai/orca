@@ -15,6 +15,7 @@ import {
   waitForCodexWriterRelease
 } from '../../app-server/codex-thread-closings'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { forgetArchivedWorkerThread } from '../../history/archive/codex-archived-worker-threads'
 import {
   cancelCodexThreadArchive,
   isCodexThreadArchived,
@@ -229,7 +230,9 @@ export async function openCodexThread(
               await reindexRestoredCodexThread(resumeThreadId, codexHome)
             }
           })
-        return resume()
+        const reopened = await resume()
+        await forgetArchivedWorkerThread(resumeThreadId)
+        return reopened
       })
     } catch (error) {
       throwIfSignalAborted(signal)
