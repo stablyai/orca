@@ -6,7 +6,7 @@ import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-t
 import { createSidebarThreadSelector } from './thread-inventory'
 import { bindTitlePane, createPlainTerminalSelector } from './unified/plain-terminal-threads'
 import { useThreadHistory } from './thread-history'
-import type { DirectHosts } from './thread-record'
+import { isLaunchRow, type DirectHosts } from './thread-record'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
 import { useThreadOpening } from './use-thread-opening'
@@ -63,7 +63,7 @@ export function useThreadsEngine({
   const terminalTitle = t('threads.terminal', 'Terminal')
   // A launch without a hook still needs its real pane for notification routing.
   const bindLaunch = useMemo(
-    () => keepOpenThreads && rows.some((thread) => thread.paneKey === `launch-${thread.tab.id}`),
+    () => keepOpenThreads && rows.some((thread) => thread.tab.launchAgent && isLaunchRow(thread)),
     [keepOpenThreads, rows]
   )
   const terminals = useAppStoreKeyWhen(

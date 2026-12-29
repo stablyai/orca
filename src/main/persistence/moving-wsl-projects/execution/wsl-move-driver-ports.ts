@@ -147,7 +147,7 @@ export type WslMoveDriverDeps = {
     workspaceIds: readonly string[],
     reported: readonly WslMoveRestoreHintPane[]
   ) => readonly WslMoveRestoreHintPane[]
-  /** Live bridge panes' shell folders by pane key, read in their distro; absent off Windows. */
+  /** Live bridge panes' shell folders by session id, read in their distro; absent off Windows. */
   shellCwds?: (panes: readonly WslMoveRestoreHintPane[]) => Promise<ReadonlyMap<string, string>>
   /** Whether this desktop's saved session holds the file's unsaved text, which the move carries. */
   holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean

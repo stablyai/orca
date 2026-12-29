@@ -15,6 +15,8 @@ export type AgentSessionModelOption = {
   /** Transient display declaration; null is observed unknown, absence supplies no evidence. */
   declaredDefaultEffort?: string | null
   efforts: AgentSessionOptionChoice[]
+  /** The installed CLI cannot open a terminal at a chosen level; its chats can. Older hosts omit this. */
+  terminalIgnoresEffort?: true
   /** Each level is its own model id, so a switch to this model carries no level. */
   levelVariants?: true
   /** Additional structured-chat choices; never CLI effort arguments. Older hosts omit this. */
