@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,7 +9,6 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   hasEnabledWorkspaceCleanupRule,
@@ -126,7 +126,7 @@ export function useWorkspaceCleanupHostActivity(
                 setReportAttempt((value) => value + 1)
               }
             },
-            hostReport: hasRuntimeRpcErrorCode(error, 'method_not_found')
+            hostReport: isMethodMissing(error, HOSTS_BEFORE.v1_4_259)
               ? { state: 'unsupported' }
               : { state: 'error', message: errorMessage(error) }
           })
