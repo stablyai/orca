@@ -445,7 +445,7 @@ const METER = `function () {
   // The server goes on after a picture that the app asked for; the app can draw it later than the next output comes.
   over(s, 'applyMainBufferSnapshot', (x) => {
     note('asked picture', x?.seq ?? null); if (!(x?.seq > asked)) return
-    asked = x.seq; const was = open.length; open = open.filter((from) => from > asked); w.gaps -= was - open.length
+    asked = x.seq; const was = open.length; for (const from of open) if (from <= asked) note('gap covered', from); open = open.filter((from) => from > asked); w.gaps -= was - open.length
   })
   over(s, 'dataCallback', (d, x) => {
     if (again) { drawn?.add(x?.seq); if (x?.seq <= pic && !(x.coveredThroughSeq >= x.seq) && held.some((b) => b[1] === x.seq && b[3] < w.pictures)) behind = true; for (const c of crossed) if (c.seq === x?.seq && x.coveredThroughSeq >= c.at) c.covered = true; note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }

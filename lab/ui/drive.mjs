@@ -1190,11 +1190,23 @@ if (MODE.endsWith('-ab')) {
     n.asked = []
     n.queries = []
     const count = (r) => r.repeats + r.missing + r.changed
+    let known = await p().evaluate(() => __meter.at.gaps)
+    n.gapsAtFirst = known
+    const outside = async (name) => {
+      const now = await p().evaluate(() => ({ gaps: __meter.at.gaps, log: __meter.at.log }))
+      if (now.gaps !== known || now.log.some((x) => x[1] === 'gaps' || x[1] === 'gap covered')) {
+        n.outside.push([name, now.gaps - known])
+        fs.writeFileSync(`${OUT}/outside-${name}.json`, JSON.stringify(now.log))
+      }
+      known = now.gaps
+    }
     if (FORCED) execFileSync('docker', ['cp', 'ask.py', 'h1:/usr/local/bin/ask.py'])
     {
       // The checks themselves: a host program repeats eleven numbers, then leaves nine out.
       // More than the made-up fault is a finding: its record is kept, it counts, and the check is tried again, twice at most.
       n.checks = {}
+      // A gap that opens before the first flood or between two would show only as a gap covered later, so its record is kept.
+      n.outside = []
       n.found = []
       for (const [k, from] of [['repeats', 999490], ['missing', 999510]]) {
         for (let tries = 0; ; tries++) {
@@ -1204,6 +1216,7 @@ if (MODE.endsWith('-ab')) {
           await ui.see(new RegExp(`done-${id}-42`), 25000)
           await sleep(600)
           const r = await p().evaluate((id) => __meter.lines(id), id)
+          await outside(`${k}-${tries}`)
           n.checks[k] = r
           const all = r.repeats + r.missing + r.changed
           if (r[k] === 1 && all === 1) break
@@ -1220,6 +1233,7 @@ if (MODE.endsWith('-ab')) {
       n.starts.push(t)
       await p().evaluate(() => globalThis.__meter.start())
       const ask = FORCED && i % 3 !== 0
+      await outside(`before-${i}`)
       const at0 = await p().evaluate(() => { const { log, ...now } = __meter.at; log.length = 0; return now })
       await ui.type(`${ask ? `python3 /usr/local/bin/ask.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
@@ -1235,6 +1249,7 @@ if (MODE.endsWith('-ab')) {
       const r = await p().evaluate((id) => __meter.lines(id), id)
       n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
       n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing', 'nearEvicted', 'evictions', 'acrossDrawn', 'acrossCovered', 'acrossEvicted', 'nearBehind'].map((k) => __meter.at[k] - a[k]), at0))
+      known += n.pos.at(-1)[3]
       must(n.pos.at(-1)[4] > 0, 'positions are not recorded')
       if (ask) {
         n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))

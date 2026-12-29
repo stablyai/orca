@@ -10,7 +10,7 @@ for b, v in version.items():
     n = subprocess.run(['grep', '-rl', 'coveredThroughSeq', appdir(b) + '/resources/app.asar.unpacked/out/renderer'], capture_output=True, text=True).stdout.count('\n')
     print('app', b, v, 'files with the picture fix', n)
     assert (n > 0) == fixed(b)
-    n = subprocess.run(['grep', '-rl', 'writeHeldOutputOfEndedPty', appdir(b) + '/resources/app.asar.unpacked/out/renderer'], capture_output=True, text=True).stdout.count('\n')
+    n = subprocess.run(['grep', '-rl', 'takePushedImageEndInside', appdir(b) + '/resources/app.asar.unpacked/out/renderer'], capture_output=True, text=True).stdout.count('\n')
     print('app', b, 'files with the fix of the full queue', n)
     assert (n > 0) == b.startswith('both')
 ids = {}

@@ -88,6 +88,10 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                 if len(w) > 10 and w[10]: t[arm, 'floods with a crossing drawn'] += 1; t[arm, '  and a repeat read there'] += w[6] + unproven > 0
                 t[arm, mode, 'pictures'] += w[0]
                 t[arm, mode, 'across'] += w[1]
+            # Gaps that open outside a flood and are covered in one, or the other way round, belong to the same session.
+            if n.get('outside') or n.get('gapsAtFirst'):
+                t[arm, 'gaps'] += n['gapsAtFirst'] + sum(x[1] for x in n['outside'])
+                print('  OUTSIDE A FLOOD', os.path.basename(job), os.path.basename(d), 'gaps before the self-test', n['gapsAtFirst'], n['outside'])
             # What the self-test found beyond its made-up fault counts like a flood's.
             for x in n.get('found', []):
                 o = json.load(open(f"{d}/check-{x['check']}-{x['tries']}.json"))

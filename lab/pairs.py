@@ -44,6 +44,9 @@ for mode, want in SERVERS.items():
                         c[k] += v > 0
                     c['floods with a jump after output that the app threw away'] += w[8] > 0
                     c['floods with odd lines at the end'] += sum(q[1:4]) > 0
+                if n.get('outside') or n.get('gapsAtFirst'):
+                    c['gaps in positions'] += n['gapsAtFirst'] + sum(x[1] for x in n['outside'])
+                    print('  OUTSIDE A FLOOD', os.path.basename(p), os.path.basename(d), 'gaps before the self-test', n['gapsAtFirst'], n['outside'])
                 for x in n.get('found', []):
                     print('  SELF-TEST', os.path.basename(p), os.path.basename(d), json.dumps(x)[:500])
                     c['floods with repeats'] += x['r']['repeats'] > (x['check'] == 'repeats')

@@ -58,3 +58,15 @@ TRIAL 2, written before its build exists: the same as trial 1 in size, limits an
 Limits that are intervals are judged in the trial's natural part only (output time); in the forced part they are shown. The first text of TRIAL says the same: "every other limit that has no interval".
 Added, shown and not limited: the median and the 90th percentile of the longest still moment of a flood, main and both; newapp's repeats that stand at the end.
 BUILDS of trial 2 and the counted run: main 074cf7e0e6e; both 1e6ca2d7ffd = that main with #91471 (d3451e2a54a) and #89021 (5018e39e7e1).
+
+TRIAL 2, natural floods (run 52477054575, 720 floods a build): every limit of the trial met. Missing 0 against 1, jumps after output that the app threw away 0 against 104, repeats 0 against 54 floods, freezes over 1 s 0 against 3, output
+time +0.1% (-1.8% to +2.1%). Pictures asked in 100 floods 0 against 81.5, pushed 263.6 against 170.8. Longest still moment, shown only: median 395 against 329 ms, 90th percentile 505 against 511, 99th 591 against 813.
+TRIAL 2, forced case (run 52477142522, 27 floods, both 81): NOT CLEAN. both met every limit. oldapp has the count -1 for gaps, and the limit is 0: a gap opened before its first flood, outside every record, and an asked picture covered it in
+the second flood. The record of that moment was wiped, so its cause is not known. It is not explained away: the counted run does not start.
+Found beside it: newapp drew the same output twice in 6 of 27 floods (main 0 of 27). The repaint for a block across a pushed picture worked only after an asked picture, and the app does not ask for one any more. The app now cuts off the part of the block that
+the picture shows, and repaints only where it can't tell where to cut. Random floods on that code: 0 of 5,000 wrong, 0 of 1,000 long ones, 0 of 1,400 with an older server that sends blocks across its pictures.
+TRIAL 3, written before its builds exist: size, limits and judges as in trial 2, no repeat of any part. It is the last one: if it is not clean, no more trials and no counted run without the coordinator.
+CHANGED in the record: a gap that opens before the first flood or between two is recorded with its surroundings and counted in the same session, so one that an asked picture covers later gives 0, as inside a flood, and one
+that stays open gives 1. Each one of both or oldapp is read before the counted run starts, and if the fixed server left output out that no picture showed, the trial is not clean.
+newapp, still without a limit: a flood with a repeat is read.
+BUILDS of trial 3 and the counted run: main 074cf7e0e6e; both 14aa4ec3574 = that main with #91471 (3c7c55a9da4) and #89021 (5018e39e7e1).
