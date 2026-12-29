@@ -30,6 +30,7 @@ import {
   hasKnownProvenanceChange,
   withoutResetWindows
 } from './service-result-policy'
+import type { UsageStatePublisher } from './usage-state-publisher'
 import type { UsageReadingHistory } from './usage-reading-history'
 
 type HydratedWindowKey = 'session' | 'weekly' | 'fableWeekly' | 'monthly'
@@ -161,6 +162,7 @@ export class InactiveClaudeUsage {
       claude: ClaudeUsageAccount
       cycles: FetchCycles
       history: UsageReadingHistory
+      publisher: UsageStatePublisher
       coord: InactiveClaudeCoordinatorState
       isSharedLaneFetching: () => boolean
       isStopped: () => boolean
@@ -180,7 +182,7 @@ export class InactiveClaudeUsage {
   }
 
   async fetch(nativeChatPreview = false, force = false, only?: ReadonlySet<string>): Promise<void> {
-    const { claude, gate, cycles, history, push } = this.deps
+    const { claude, gate, cycles, history, publisher, push } = this.deps
     await runInactiveClaudeAccountsCoordinator(
       {
         coord: this.deps.coord,
@@ -209,7 +211,16 @@ export class InactiveClaudeUsage {
         fetching: this.fetching,
         mergeFetch: (fresh, before, current, startedAt) =>
           this.mergeFetch(fresh, before, current, startedAt),
-        recordReading: (limits, accountId) => history.record(limits, accountId),
+        recordReading: (limits, accountId) => {
+          history.record(limits, accountId)
+          // A cache-only reading still reaches usage listeners, so idle panes can move off it.
+          publisher.publishAccountUsage({
+            provider: 'claude',
+            accountId,
+            rateLimits: limits,
+            isFetching: false
+          })
+        },
         pushToRenderer: push
       },
       nativeChatPreview,
