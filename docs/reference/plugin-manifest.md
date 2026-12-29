@@ -253,7 +253,7 @@ Text in agent chat messages that becomes a link the plugin's worker answers: a c
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | 1.4.328 | Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it. Example: `"question"` |
-| `pattern` | string | yes | 1.4.328 | JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match. Example: `"Q\\d{1,5}"` |
+| `pattern` | string | yes | 1.4.328 | JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 UTF-16 code units per match (`.`, `[^…]`, `\D`, `\W`, `\S`, `\p{…}` and characters outside the BMP count as two) and a small number of ways to match. Example: `"Q\\d{1,5}"` |
 | `title` | string | no | 1.4.328 | What the links stand for, for people reading the manifest; Orca does not show it yet. |
 
 ## Capability

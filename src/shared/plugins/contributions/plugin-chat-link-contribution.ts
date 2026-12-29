@@ -33,6 +33,44 @@ const ZERO_WIDTH_ESCAPES = new Set(['b', 'B'])
 const FIXED_ESCAPE_LENGTH: Readonly<Record<string, number>> = { x: 4, u: 6, c: 3 }
 
 /**
+ * The escape at `at`: where it ends and the most UTF-16 units it matches, which is what the
+ * matcher's length limit counts. A character outside the BMP takes two.
+ */
+function escapeAt(source: string, at: number): { units: number; end: number } {
+  const next = source[at + 1] ?? ''
+  const braced = (next === 'p' || next === 'P' || next === 'u') && source[at + 2] === '{'
+  // Why whole: `\x31` is one character; counting `3` and `1` as atoms would inflate the cost.
+  let end = braced ? source.indexOf('}', at) + 1 : at + (FIXED_ESCAPE_LENGTH[next] ?? 2)
+  let wide = /[DWSpP]/.test(next)
+  if (next === 'u' && braced) {
+    wide = Number.parseInt(source.slice(at + 3, end - 1), 16) > 0xffff
+  } else if (/^\\u[dD][89abAB][\da-fA-F]{2}\\u[dD][c-fC-F][\da-fA-F]{2}/.test(source.slice(at))) {
+    // Why: under `u` a surrogate pair is one atom, so a quantifier repeats both halves.
+    wide = true
+    end = at + 12
+  }
+  return { units: ZERO_WIDTH_ESCAPES.has(next) ? 0 : wide ? 2 : 1, end }
+}
+
+/** The `[…]` class at `at`; a negated one can always take a character outside the BMP. */
+function classAt(source: string, at: number): { units: number; end: number } {
+  let wide = source[at + 1] === '^'
+  let i = at + 1
+  while (i < source.length && source[i] !== ']') {
+    if (source[i] === '\\') {
+      const escape = escapeAt(source, i)
+      wide ||= escape.units === 2
+      i = escape.end
+    } else {
+      const units = String.fromCodePoint(source.codePointAt(i) ?? 0).length
+      wide ||= units === 2
+      i += units
+    }
+  }
+  return { units: wide ? 2 : 1, end: i + 1 }
+}
+
+/**
  * Why bounded quantifiers only: with no `*`, `+` or `{m,}` the regex has a finite choice tree, so
  * the steps one start position can take are at most (choice paths × atoms per path), whatever
  * the text. That bound is computed here and capped, which rules out catastrophic backtracking (nested,
@@ -49,23 +87,17 @@ function patternCost(source: string): PatternCost {
       refuse('must not use anchors; Orca matches whole words itself')
     }
     if (char === '[') {
-      for (i++; i < source.length && source[i] !== ']'; i++) {
-        if (source[i] === '\\') {
-          i++
-        }
-      }
-      i++
-      return { paths: 1, length: 1, steps: 1 }
+      const found = classAt(source, i)
+      i = found.end
+      return { paths: 1, length: found.units, steps: 1 }
     }
     if (char === '\\') {
-      const next = source[i + 1] ?? ''
-      if (/[1-9k]/.test(next)) {
+      if (/[1-9k]/.test(source[i + 1] ?? '')) {
         refuse('must not use backreferences')
       }
-      const braced = (next === 'p' || next === 'P' || next === 'u') && source[i + 2] === '{'
-      // Why whole: `\x31` is one character; counting `3` and `1` as atoms would inflate the cost.
-      i = braced ? source.indexOf('}', i) + 1 : i + (FIXED_ESCAPE_LENGTH[next] ?? 2)
-      return { paths: 1, length: ZERO_WIDTH_ESCAPES.has(next) ? 0 : 1, steps: 1 }
+      const escape = escapeAt(source, i)
+      i = escape.end
+      return { paths: 1, length: escape.units, steps: 1 }
     }
     if (char === '(') {
       i++
@@ -81,8 +113,9 @@ function patternCost(source: string): PatternCost {
       i++
       return { ...inner, steps: inner.steps + 1 }
     }
-    i++
-    return { paths: 1, length: 1, steps: 1 }
+    const units = String.fromCodePoint(source.codePointAt(i) ?? 0).length
+    i += units
+    return { paths: 1, length: char === '.' ? 2 : units, steps: 1 }
   }
   const quantified = (): PatternCost => {
     const base = atom()
@@ -141,7 +174,7 @@ function patternCost(source: string): PatternCost {
 /**
  * Why a subset: the pattern runs on the renderer thread over every chat message as it streams, so
  * its work per position must be small and bounded. Refused: unbounded quantifiers, lookaround,
- * backreferences, anchors, matches longer than 64 characters, and patterns whose choice paths ×
+ * backreferences, anchors, matches longer than 64 UTF-16 units, and patterns whose choice paths ×
  * longest match exceed a small budget.
  */
 export function pluginChatLinkPatternProblem(source: string): string | null {
@@ -164,7 +197,7 @@ export function pluginChatLinkPatternProblem(source: string): string | null {
     throw error
   }
   if (cost.length > PATTERN_MAX_MATCH) {
-    return `must not match more than ${PATTERN_MAX_MATCH} characters`
+    return `must not match more than ${PATTERN_MAX_MATCH} UTF-16 units`
   }
   if (cost.paths * cost.steps > PATTERN_MAX_WORK) {
     return 'has too many ways to match; use fewer optional parts or smaller ranges'
@@ -202,7 +235,7 @@ export const pluginChatLinkContributionSchema = lazyZodSchema(() =>
       ),
       pattern: patternSchema.meta(
         pluginFieldDoc(
-          'JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.',
+          'JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 UTF-16 code units per match (`.`, `[^…]`, `\\D`, `\\W`, `\\S`, `\\p{…}` and characters outside the BMP count as two) and a small number of ways to match.',
           SINCE,
           ['Q\\d{1,5}']
         )
