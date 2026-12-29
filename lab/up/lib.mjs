@@ -224,9 +224,10 @@ export class Orca {
     this.openedAt = Date.now()
     this.app = await electron.launch({
       executablePath: EXE,
-      args:
-        WIN || MAC
-          ? []
+      args: WIN
+        ? []
+        : MAC
+          ? ['--password-store=basic', '--use-mock-keychain', '-ApplePersistenceIgnoreState', 'YES']
           : [
               '--ozone-platform=x11',
               '--disable-gpu',

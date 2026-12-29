@@ -258,7 +258,18 @@ async function session(kind) {
   const step = async (name, f, fatal) => {
     const t = Date.now()
     try {
-      const v = await f()
+      let late
+      const v = await Promise.race([
+        f(),
+        new Promise((_, no) => {
+          late = setTimeout(() => {
+            if (process.platform === 'darwin') {
+              L.sh('/usr/sbin/screencapture', ['-x', join(OUT, `${id}-screen.png`)])
+            }
+            no(new Error(`no end after 8 minutes; ${o.log.slice(-500)}`))
+          }, 480000)
+        })
+      ]).finally(() => clearTimeout(late))
       r.steps.push({ name, ok: true, ms: Date.now() - t })
       say('PASS', id, name, j(v ?? '', 700))
       return v
