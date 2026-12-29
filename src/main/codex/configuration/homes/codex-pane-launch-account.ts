@@ -3,6 +3,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getCodexSelectionTargetForAccount } from '../../../codex-accounts/account-management/runtime-selection'
 import {
+  comparableCodexLane,
   getCodexSelectionLaneKey,
   type CodexAccountSelectionTarget
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -79,8 +80,8 @@ function accountOwnsCodexHome(
 ): boolean {
   // Host and per-distro WSL selection lanes must not claim each other's homes.
   if (
-    getCodexSelectionLaneKey(getCodexSelectionTargetForAccount(account)) !==
-    getCodexSelectionLaneKey(target)
+    comparableCodexLane(getCodexSelectionLaneKey(getCodexSelectionTargetForAccount(account))) !==
+    comparableCodexLane(getCodexSelectionLaneKey(target))
   ) {
     return false
   }
