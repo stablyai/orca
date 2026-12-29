@@ -8,7 +8,6 @@ import { claudeDestinationBucket } from '../claude/transcripts/claude-conversati
 import { materializeClaudeConversationTranscript } from '../claude/transcripts/claude-rewind-transcript'
 import { homedir } from 'node:os'
 import {
-  claudeProfileHistoryDirs,
   getClaudeProfileRouter,
   getClaudeWslProfileRouter
 } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -117,20 +116,18 @@ export async function prepareTerminalChatForkForWorkspace(
 /** A terminal Claude chat's transcript, found by session id among this host's Claude homes. */
 export async function findClaudeTerminalTranscript(sessionId: string): Promise<string | null> {
   const router = getClaudeProfileRouter()
-  const homes = [
+  const homes = new Set([
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : []),
     join(homedir(), '.claude')
-  ]
-  // Also the custom and observed homes History lists, so any transcript History shows can fork.
-  const projectsDirs = new Set([
-    ...homes.map((home) => join(home, 'projects')),
-    ...claudeProfileHistoryDirs('projects')
   ])
-  for (const claudeProjectsDir of projectsDirs) {
-    const filePath = await resolveSessionFilePath('claude', sessionId, { claudeProjectsDir })
+  for (const home of homes) {
+    const filePath = await resolveSessionFilePath('claude', sessionId, {
+      claudeProjectsDir: join(home, 'projects')
+    })
     if (filePath) {
       return filePath
     }
   }
-  return null
+  // Then every root History searches, so a transcript in a custom or observed home still forks.
+  return resolveSessionFilePath('claude', sessionId)
 }

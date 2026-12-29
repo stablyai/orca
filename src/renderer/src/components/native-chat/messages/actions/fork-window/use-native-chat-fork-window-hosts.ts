@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
 import { getResourceExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
@@ -107,7 +110,7 @@ function worktreeKeysOnHost(
     .map(rowKey)
     .concat(
       // Folder workspaces live apart from worktreesByRepo and need no git repo.
-      (state.folderWorkspaces ?? []).flatMap((folder) => {
+      (selectFolderWorkspaces(state) ?? []).flatMap((folder) => {
         const row = {
           id: folderWorkspaceKey(folder.id),
           hostId: getFolderWorkspaceWorktreeHostId(folder),
@@ -129,7 +132,7 @@ export function useNativeChatForkHostWorktrees(
   sourceWorktreeId: string
 ): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
-  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
+  const folderWorkspaces = useAppStoreFields(['folderWorkspaces'], selectFolderWorkspaces)
   // Hostless rows fall back to focus-dependent ownership, so track every owner input.
   const keys = useAppStoreFields(workspaceOwnerKeys, (state) =>
     worktreeKeysOnHost(state, hostId, { hostId: sourceHostId, worktreeId: sourceWorktreeId })
