@@ -5,8 +5,8 @@
   "builds": {
     "main": "split:52445888646",
     "one": "split:52445888646",
-    "split": "split:52445888646",
+    "split": "split:52448915917",
     "trim": "split:52445888646",
-    "both": "split:52445888646"
+    "both": "split:52448915917"
   }
 }
