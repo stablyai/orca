@@ -1,0 +1,18 @@
+PACKAGED PROOF FOR #93883 (stacked on #93699): the host card when the server's program is missing. Written before its cases and before any run of it.
+BUILD: commit e6e5ac08caae656c0ecc1e4dd730e5181790ab5f, version 1.4.328-hourly.202612291500, build run 52629743780.
+JOBS: 2, Node server, x64 and arm64. Fresh host in a container with two shells, a running counter, an agent in a terminal and a chat.
+The card in Settings is open during every case and its whole text is read ten times a second; every change is kept. "The message" is the line that says the server's files are missing or can't be read. "Shown as broken" is the message, the label Error and a Connect button, all three.
+
+NEVER THE MESSAGE, not for one reading, and a server answers by itself at the end:
+ 1. Slow reconnect: the link is cut for 75 s, then a third of all packets is lost for 60 s, then it is normal again.
+ 2. The same, and the server is killed while the link is cut.
+ 3. The server is killed, its files are intact.
+ 4. ~/.orca-remote can't be read for 2 minutes after a kill.
+ 5. First loss on a fresh connection: whole folder deleted, server killed. It is repaired by itself.
+THE MESSAGE:
+ 6. Second loss on the same connection. Within 60 s the card is shown as broken, and it stays so without any change for the next 2 minutes. No reinstall.
+ 7. One click on that Connect, nothing else: within 5 minutes Node answers and the card says Connected without the message. Exactly one new login on the host and one reinstall. Everything of the user is there.
+ 8. Lost again on that connection: shown as broken within 60 s. Then the folder is put back from a copy, as another desktop would do. Without a click a server answers within 5 minutes and the card says Connected without the message.
+AFTER 5, 7 AND 8: same shells, the counter without a hole, the chat's messages kept and a new answer comes, the same daemon process, one server and one daemon.
+VOID: a link that was not really lost (no new login on the host in 1 and 2), files not gone, a server not killed, a folder still readable, a card that was not read at least 5 times a second on average.
+A failed case blocks. Judged once.
