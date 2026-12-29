@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import type { ProjectMember } from '../../../../../../shared/project/project-types'
+import { getProjectRemoteDisplay } from '@/components/repo/project-peek/project-remote-display'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,7 +14,7 @@ import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 type ProjectMemberCardProps = {
   member: ProjectMember
   displayPath?: string
-  remoteCanonicalKey?: string
+  remoteIdentity?: GitRemoteIdentity
   isAnchor: boolean
   cannotRemove: boolean
   saving: boolean
@@ -41,7 +43,10 @@ function formatDisplayPath(fullPath: string): string {
   return fullPath
 }
 
-function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote | null {
+function recognizeGitRemote(
+  remoteIdentity: GitRemoteIdentity | undefined
+): RecognizedRemote | null {
+  const canonicalKey = remoteIdentity?.canonicalKey
   if (!canonicalKey) {
     return null
   }
@@ -52,7 +57,10 @@ function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote 
   }
   const host = trimmed.slice(0, slashIdx).toLowerCase()
   const slug = trimmed.slice(slashIdx + 1)
-  const url = host.includes('.') ? `https://${trimmed}` : null
+  const url = host.includes('.')
+    ? (getProjectRemoteDisplay({ gitRemoteIdentity: remoteIdentity })?.webUrl ??
+      `https://${trimmed}`)
+    : null
 
   if (host === 'github.com' || host.endsWith('.github.com')) {
     return { providerLabel: 'GitHub', repoSlug: slug, url }
@@ -63,7 +71,11 @@ function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote 
   if (host === 'bitbucket.org' || host.includes('bitbucket')) {
     return { providerLabel: 'Bitbucket', repoSlug: slug, url }
   }
-  if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) {
+  if (
+    host === 'dev.azure.com' ||
+    host === 'ssh.dev.azure.com' ||
+    host.endsWith('.visualstudio.com')
+  ) {
     return { providerLabel: 'Azure DevOps', repoSlug: slug, url }
   }
   if (host === 'codeberg.org') {
@@ -78,7 +90,7 @@ function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote 
 export function ProjectMemberCard({
   member,
   displayPath,
-  remoteCanonicalKey,
+  remoteIdentity,
   isAnchor,
   cannotRemove,
   saving,
@@ -98,7 +110,7 @@ export function ProjectMemberCard({
     setSyncedBaseBranch(member.defaultBaseBranch)
     setBaseBranchDraft(member.defaultBaseBranch ?? '')
   }
-  const remote = recognizeGitRemote(remoteCanonicalKey)
+  const remote = recognizeGitRemote(remoteIdentity)
   const commitDefaults = async (): Promise<void> => {
     if (!onUpdateDefaults) {
       return
