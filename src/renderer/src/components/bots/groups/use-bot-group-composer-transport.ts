@@ -31,6 +31,7 @@ import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGroupCommands } from './use-bot-group-commands'
 import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
+import { nativeChatShowsPromptSuggestions } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import {
   type BotGroupPendingPost,
   type PendingUploadControl,
@@ -61,6 +62,9 @@ export function useBotGroupComposerTransport(props: {
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
+  )
+  const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsPromptSuggestions(settings)
   )
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
@@ -210,7 +214,7 @@ export function useBotGroupComposerTransport(props: {
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
     contextUsage: chosen?.contextUsage,
-    promptSuggestion: promptSuggestion ?? null,
+    promptSuggestion: showsPromptSuggestions ? (promptSuggestion ?? null) : null,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {

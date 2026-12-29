@@ -11,7 +11,7 @@ export function currentBotGroupPromptSuggestion(
     return null
   }
   let latestActivity = -Infinity
-  let lastMemberTurn = -Infinity
+  let lastMemberTurn: number | null = null
   for (const message of messages) {
     latestActivity = Math.max(latestActivity, message.createdAt)
     for (const turn of message.turns) {
@@ -20,9 +20,10 @@ export function currentBotGroupPromptSuggestion(
       }
       latestActivity = Math.max(latestActivity, turn.endedAt)
       if (turn.sessionId === sessionId) {
-        lastMemberTurn = Math.max(lastMemberTurn, turn.endedAt)
+        lastMemberTurn =
+          lastMemberTurn === null ? turn.endedAt : Math.max(lastMemberTurn, turn.endedAt)
       }
     }
   }
-  return lastMemberTurn >= latestActivity ? suggestion : null
+  return lastMemberTurn !== null && lastMemberTurn >= latestActivity ? suggestion : null
 }
