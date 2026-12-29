@@ -30,7 +30,6 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.act reads only these runtime members.
   return {
     runtime: {
-      bots: { enabled: () => true },
       lookAround: {
         botOfTidyUp: () => (tidyUp ? 'bot-1' : null),
         botOfLook: () => (lookAround ? 'bot-1' : null)
@@ -38,6 +37,7 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
       getConnectorCloud: () => cloud,
       getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
       parts: {
+        bots: { records: { enabled: () => true } },
         orchestration: {
           getOrchestrationDb: () => ({ botRequests: { getBotRequest: () => undefined } })
         }
