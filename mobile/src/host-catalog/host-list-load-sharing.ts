@@ -9,6 +9,10 @@ export type HostListSnapshot = {
 // Share slow keychain reads until durable writes invalidate them (#8791).
 let inflight: Promise<HostListSnapshot> | null = null
 let revision = 0
+
+export function subscribeHostCatalogChanges(listener: () => void): () => void {
+  return subscribeHostListLoadRevision(listener)
+}
 // Last finished pass, so screens can seed titles synchronously; their own read still confirms it.
 let settled: HostListSnapshot | null = null
 const revisionListeners = createListenerSet()

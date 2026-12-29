@@ -10,7 +10,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { workspaceTabPartitionOwners } from './workspace-tab-partition-owners'
 import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
@@ -149,20 +149,22 @@ export class RuntimeWorkspaceSessionController {
   }
 
   /** Find partitions owning this exact tab, routed first; fall back to the route only when none owns it. Worktree ids repeat across hosts. */
-  getHostIdsForTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId[] {
+  getHostIdsForTab(
+    worktreeId: string,
+    tabId: string,
+    options?: { requireExactTab?: true }
+  ): WorkspaceSessionPartitionId[] {
     const routedHostId = this.tryGetHostId(worktreeId)
     if (!routedHostId) {
       return []
     }
-    const store = this.deps.getStore()
-    if (!store) {
-      return [routedHostId]
-    }
-    const holders = [...new Set([routedHostId, ...store.getWorkspaceSessionHostIds()])].filter(
-      (hostId) =>
-        workspaceSessionListsTerminalTab(store.getWorkspaceSession(hostId), worktreeId, tabId)
+    return workspaceTabPartitionOwners(
+      this.deps.getStore(),
+      routedHostId,
+      worktreeId,
+      tabId,
+      options
     )
-    return holders.length > 0 ? holders : [routedHostId]
   }
 
   get(worktreeId: string): WorkspaceSessionState | null {

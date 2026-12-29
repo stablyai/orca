@@ -1,3 +1,6 @@
+import type { MobilePushRegistrar } from './mobile-push-registrar'
+export type { MobilePushRegistrar } from './mobile-push-registrar'
+import type { LiveActivityRegistration } from '#shared/notifications/live-activity-contract'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
@@ -36,14 +39,6 @@ import type {
 } from '#shared/notifications/mobile-notification-events'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
-
-/** The desktop push service, once it exists; absent on hosts that never started one. */
-export type MobilePushRegistrar = {
-  test(deviceId: string): Promise<MobilePushTestResult>
-  register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult>
-  unregister(deviceId: string): Promise<{ unregistered: boolean }>
-  coveredTokenDigests(request: Rpc.PushCoverageRequest): Promise<Rpc.PushCoverageResult>
-}
 
 /** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
 export type OwnerNotice = {
@@ -99,6 +94,18 @@ export class RuntimeMobileNotificationController {
 
   setPushRegistrar(registrar: MobilePushRegistrar | null): void {
     this.pushRegistrar = registrar
+  }
+
+  registerLiveActivity(deviceId: string, input: LiveActivityRegistration) {
+    return this.pushRegistrar?.registerLiveActivity?.(deviceId, input)
+  }
+
+  unregisterLiveActivity(deviceId: string, activityId: string): void {
+    this.pushRegistrar?.unregisterLiveActivity?.(deviceId, activityId)
+  }
+
+  resolveLiveActivitySession(deviceId: string, activityId: string, sessionId: string) {
+    return this.pushRegistrar?.resolveLiveActivitySession?.(deviceId, activityId, sessionId) ?? null
   }
 
   async registerPushDevice(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult> {

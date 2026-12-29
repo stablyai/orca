@@ -34,6 +34,7 @@ import {
   type DeviceKeyLookup,
   withPushRegistration
 } from './device-entry'
+import type { SavedLiveActivity } from '#shared/notifications/live-activity-contract'
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
 type Store = DeviceRegistryStore
@@ -162,6 +163,13 @@ export class DeviceRegistry {
     return (
       this.getDevice(deviceId)?.scope === 'mobile' &&
       this.store.replaceRow(deviceId, (device) => withPushRegistration(device, registration))
+    )
+  }
+
+  setLiveActivities(deviceId: string, liveActivities: SavedLiveActivity[]): boolean {
+    return (
+      this.getDevice(deviceId)?.scope === 'mobile' &&
+      this.store.replaceRow(deviceId, (device) => ({ ...device, liveActivities }))
     )
   }
 

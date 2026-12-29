@@ -58,7 +58,8 @@ export function startPushBackground(
   runtime: Pick<
     ReturnType<typeof createPushServer>,
     'challenges' | 'sessions' | 'deliveryStore' | 'worker'
-  >
+  > &
+    Partial<Pick<ReturnType<typeof createPushServer>, 'overviewWorker'>>
 ): () => Promise<void> {
   if (config.mode === 'validation') {
     return async () => {}
@@ -79,10 +80,11 @@ export function startPushBackground(
     prune('delivery_heads', () => deliveryStore.repairHeads(), HEAD_REPAIR_INTERVAL_MS)
   ]
   worker.start()
+  runtime.overviewWorker?.start()
   return async () => {
     for (const stop of stops) {
       stop()
     }
-    await worker.stop()
+    await Promise.all([worker.stop(), runtime.overviewWorker?.stop()])
   }
 }

@@ -1,3 +1,4 @@
+import { LiveActivitySettings } from '../../live-activities/live-activity-settings'
 import { NotificationDisplayTest } from '../notification-display-test'
 import { NativeNotificationDeliverySettings } from '../native-notification-delivery-settings'
 import { useRouteHandoff } from '../../navigation/route-handoff'
@@ -20,6 +21,7 @@ export default function NotificationSettingsPage() {
       {(enabled) => (
         <>
           <NativeNotificationDeliverySettings enabled={enabled} />
+          <LiveActivitySettings />
           <NotificationDisplayTest onTroubleshoot={() => router.push('/troubleshoot')} />
         </>
       )}

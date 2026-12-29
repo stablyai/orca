@@ -54,6 +54,9 @@ import {
 import { createPushReadiness } from './http/push-readiness.js'
 import { answerRequestError } from './http/push-request-error.js'
 import { PushRequestDrain } from './http/push-request-drain.js'
+import { registerLiveActivityRoutes } from './http/live-activity-routes.js'
+import { LiveActivityOverviewStore } from './delivery/live-activity-overview-store.js'
+import { LiveActivityOverviewWorker } from './delivery/live-activity-overview-worker.js'
 
 export type PushServerOptions = {
   now?: () => number
@@ -64,7 +67,7 @@ export type PushServerOptions = {
   edgeFetch?: typeof fetch
 }
 
-type PushVariables = { hostFingerprint: string; onEdge: boolean }
+export type PushVariables = { hostFingerprint: string; onEdge: boolean }
 
 export function readBearer(header: string | undefined): string | null {
   if (!header) return null
@@ -90,14 +93,29 @@ export function createPushServer(
   const challenges = new PushHostChallengeStore(shared, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
   const devices = new PushDeviceRegistryStore(shared, now)
+  const backgroundDatabase = reserveRequestConnection(shared, config.databasePoolMax)
   const deliveryStore = new HostPacedPushStore(
     shared,
     now,
-    reserveRequestConnection(shared, config.databasePoolMax),
+    backgroundDatabase,
     new AlertTextMemory()
   )
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
   const apnsToken = config.apns && new ApnsAuthenticationToken(config.apns, now)
+  const apns =
+    apnsToken && apnsTransport
+      ? new ApnsClient({
+          topic: config.apnsTopic,
+          providerToken: () => apnsToken.value(),
+          transport: apnsTransport,
+          now
+        })
+      : null
+  const liveActivityStore = new LiveActivityOverviewStore(shared, now)
+  const overviewWorker = new LiveActivityOverviewWorker(
+    new LiveActivityOverviewStore(backgroundDatabase, now),
+    apns
+  )
   const edge =
     config.edge &&
     new PushEdgeLink(config.edge, {
@@ -108,16 +126,7 @@ export function createPushServer(
   const dispatcher = new PushDispatcher({
     devices,
     ...(edge && { edgeCovers: (query) => edge.covers(query) }),
-    ...(apnsToken && apnsTransport
-      ? {
-          apns: new ApnsClient({
-            topic: config.apnsTopic,
-            providerToken: () => apnsToken.value(),
-            transport: apnsTransport,
-            now
-          })
-        }
-      : {}),
+    ...(apns && { apns }),
     fcm: new FcmClient({
       now,
       projectId: config.fcmProjectId,
@@ -210,6 +219,10 @@ export function createPushServer(
   // bare path would run both middlewares twice on it.
   app.use('/v1/devices/*', limitAuthenticatedIp, bearerSession)
   app.use('/v1/send', limitAuthenticatedIp, bearerSession)
+  app.use('/v1/live-activities/send', limitAuthenticatedIp, bearerSession)
+  app.use('/v1/live-activities/register', limitAuthenticatedIp, bearerSession)
+
+  registerLiveActivityRoutes(app, limitBody, liveActivityStore, apns !== null)
 
   app.post('/v1/host/challenge', limitUnauthenticatedIp, limitBody, async (context) => {
     const body = PushHostChallengeRequestSchema.safeParse(
@@ -361,6 +374,8 @@ export function createPushServer(
     deliveryStore,
     unauthenticatedIps,
     worker,
+    overviewWorker,
+    liveActivityStore,
     observability,
     ready,
     closeTransports: (): void => {

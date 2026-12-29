@@ -32,7 +32,12 @@ export type SavedSessions = {
   /** The machine a workspace's terminals run on, which a session partition is not always. */
   findExecutionHostId(worktreeId: string): ExecutionHostId | null
   sessionHostIdOf(worktreeId: string): WorkspaceSessionPartitionId
-  sessionHostIdsOfTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId[]
+  /** Falls back to the workspace's routed host unless `requireExactTab` is set. */
+  sessionHostIdsOfTab(
+    worktreeId: string,
+    tabId: string,
+    options?: { requireExactTab?: true }
+  ): WorkspaceSessionPartitionId[]
   sessionHostIdOfTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId
   /** Automatic restores re-lock a Windows leftover. A renamed checkout no longer owns this path. */
   isRemovingTabWorkspace(worktreeId: string, tabId: string): boolean

@@ -1,3 +1,8 @@
+import {
+  LiveActivityRegistrationParams,
+  LiveActivitySessionParams,
+  LiveActivityRemovalParams
+} from '#shared/notifications/live-activity-contract'
 import type { z } from 'zod'
 import { createNotificationStreamFilter } from './notification-stream-policy'
 import {
@@ -65,6 +70,58 @@ export async function pushCoverage(
 
 // Legacy callers retain filtered socket alerts; push clients opt into the full event stream.
 export const NOTIFICATION_METHODS = [
+  defineMethod({
+    name: 'notifications.resolveLiveActivitySession',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: LiveActivitySessionParams,
+    handler: async (params, { runtime, clientKind, pairedDeviceId }) => ({
+      target:
+        clientKind === 'mobile' && pairedDeviceId
+          ? runtime.parts.events.mobileNotifications.resolveLiveActivitySession(
+              pairedDeviceId,
+              params.activityId,
+              params.sessionId
+            )
+          : null
+    })
+  }),
+  defineMethod({
+    name: 'notifications.registerLiveActivity',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: LiveActivityRegistrationParams,
+    handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
+      if (clientKind !== 'mobile' || !pairedDeviceId) {
+        return { registered: false }
+      }
+      return (
+        (await runtime.parts.events.mobileNotifications.registerLiveActivity(
+          pairedDeviceId,
+          params
+        )) ?? { registered: false }
+      )
+    }
+  }),
+  defineMethod({
+    name: 'notifications.unregisterLiveActivity',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: LiveActivityRemovalParams,
+    handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
+      if (clientKind !== 'mobile' || !pairedDeviceId) {
+        return { unregistered: false }
+      }
+      runtime.parts.events.mobileNotifications.unregisterLiveActivity(
+        pairedDeviceId,
+        params.activityId
+      )
+      return { unregistered: true }
+    }
+  }),
   defineStreamingMethod({
     name: 'notifications.subscribe',
     permission: 'workspace',

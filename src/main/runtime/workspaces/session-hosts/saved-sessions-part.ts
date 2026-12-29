@@ -135,8 +135,12 @@ export class SavedSessionsPart implements SavedSessions {
   }
 
   // Why by tab: one worktree's tabs can be split across local and runtime partitions (#18202).
-  sessionHostIdsOfTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId[] {
-    return this.workspaceSessions.getHostIdsForTab(worktreeId, tabId)
+  sessionHostIdsOfTab(
+    worktreeId: string,
+    tabId: string,
+    options?: { requireExactTab?: true }
+  ): WorkspaceSessionPartitionId[] {
+    return this.workspaceSessions.getHostIdsForTab(worktreeId, tabId, options)
   }
 
   sessionHostIdOfTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId {
