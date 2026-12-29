@@ -13,11 +13,11 @@ export function ripgrepPatternArgs(
     return { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
-  const multiline = multilineRegex(portable)
+  const { multiline, crlfCheck } = analyzeRegex(portable)
   if (multiline !== null) {
     return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
   }
-  const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
+  const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(crlfCheck)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
   return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
 }
@@ -53,9 +53,10 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
-/** `query` rewritten for rg --multiline, or null when it names no line break to match. */
-function multilineRegex(query: string): string | null {
+function analyzeRegex(query: string): { multiline: string | null; crlfCheck: string } {
   let pattern = ''
+  let crlfCheck = ''
+  let copyFrom = 0
   let namesLineBreak = false
   let hasAnyCharacterClass = false
   let tooCostlyAcrossLines = false
@@ -75,6 +76,11 @@ function multilineRegex(query: string): string | null {
     if (classStart !== -1) {
       namesLineBreak ||= isLineBreak && !negatedClass
       if (token === ']' && index > classStart) {
+        // [^\r\n] excludes CR. Keep nested classes intact because they can invert it again.
+        if (negatedClass && !query.slice(classStart, index).includes('[')) {
+          crlfCheck += `${query.slice(copyFrom, classStart)}]`
+          copyFrom = index + 1
+        }
         classStart = -1
       }
       pattern += token
@@ -100,5 +106,7 @@ function multilineRegex(query: string): string | null {
     }
     previousToken = token
   }
-  return namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
+  const multiline =
+    namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
+  return { multiline, crlfCheck: crlfCheck + query.slice(copyFrom) }
 }
