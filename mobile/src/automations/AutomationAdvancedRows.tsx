@@ -77,7 +77,6 @@ export function AutomationAdvancedRows({
             key="branch"
             title={t('automations.mobile.baseBranch', 'Base branch')}
             value={draft.baseBranch || t('automations.mobile.defaultBranch', 'Default')}
-            picker
             disabled={disabled}
             onPress={() =>
               text(
@@ -105,13 +104,10 @@ export function AutomationAdvancedRows({
         {draft.workspaceMode === 'existing' ? (
           <ListRow
             key="reuse"
-            title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
+            title={t('automations.mobile.reuseAgentSession', 'Reuse agent thread')}
             accessory={
               <MobileSwitch
-                accessibilityLabel={t(
-                  'automations.mobile.reuseAgentSession',
-                  'Reuse agent session'
-                )}
+                accessibilityLabel={t('automations.mobile.reuseAgentSession', 'Reuse agent thread')}
                 value={draft.reuseSession}
                 onValueChange={(reuseSession) => change({ reuseSession })}
                 disabled={disabled}
@@ -124,7 +120,6 @@ export function AutomationAdvancedRows({
             key="args"
             title={t('automations.mobile.agentArguments', 'Agent arguments')}
             value={draft.extraAgentArgs || none}
-            picker
             disabled={disabled}
             onPress={() =>
               text(
@@ -142,7 +137,6 @@ export function AutomationAdvancedRows({
         <ListRow
           title={t('automations.mobile.checkCommand', 'Check command')}
           value={draft.precheckCommand || none}
-          picker
           disabled={disabled}
           onPress={() =>
             text(

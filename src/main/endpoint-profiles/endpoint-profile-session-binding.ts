@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 /** What a chat's first launch settled: the endpoint profile it runs on (null: its own configuration) and whether it was unattended. Later launches reuse it, so a later selection never moves an existing chat. The profile id is not a secret. */
 export type EndpointProfileSessionBinding = { profileId: string | null; unattended: boolean }
@@ -20,8 +20,8 @@ async function load(): Promise<Bindings> {
   const bindings: Bindings = {}
   try {
     const parsed: unknown = JSON.parse(await readFile(bindingsFile(), 'utf8'))
-    for (const [key, value] of Object.entries(isPlainObject(parsed) ? parsed : {})) {
-      if (isPlainObject(value) && typeof value.unattended === 'boolean') {
+    for (const [key, value] of Object.entries(isPlainRecord(parsed) ? parsed : {})) {
+      if (isPlainRecord(value) && typeof value.unattended === 'boolean') {
         const { profileId } = value
         if (profileId === null || typeof profileId === 'string') {
           bindings[key] = { profileId, unattended: value.unattended }

@@ -10,7 +10,7 @@ import { VoicePane } from '../voice/VoicePane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { McpServersSettings } from '../mcp-servers/McpServersSettings'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -32,7 +32,7 @@ export function renderAgentsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('agents')}
     >
       {view.isSectionMounted('agents') ? (
-        <div className="space-y-8">
+        <div className="space-y-10">
           {/* A web page's server is set from a desktop; its caption names "this computer". */}
           {model.showDesktopOnlySettings || model.settingsHostScope.target.kind === 'local' ? (
             <AgentDefaultSurfaceSection
@@ -62,17 +62,26 @@ export function renderMcpServersSettingsSection(
   t: Translate = translate
 ): React.JSX.Element {
   const { model, navigation, view } = context
+  const unavailablePage = !model.settingsHostScope.available ? model.mcpServerSubPage : null
   return (
     <SettingsSection
       id="mcp-servers"
-      title={t('settings.mcpServers.title', 'MCP servers')}
+      title={unavailablePage?.title ?? t('settings.mcpServers.title', 'MCP servers')}
+      back={
+        unavailablePage
+          ? {
+              label: t('settings.mcpServers.backToList', 'Back to MCP servers'),
+              onBack: () => model.setMcpServerSubPage(null)
+            }
+          : undefined
+      }
       description={t(
         'settings.mcpServers.description',
         'Servers your agents can use. Changes apply to new sessions.'
       )}
       searchEntries={navigation.getSectionSearchEntries('mcp-servers')}
       // A server's page draws its own header: its logo, name and address.
-      hideHeader={model.mcpServerSubPage !== null}
+      hideHeader={model.settingsHostScope.available && model.mcpServerSubPage !== null}
     >
       {!view.isSectionMounted('mcp-servers') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
@@ -82,6 +91,12 @@ export function renderMcpServersSettingsSection(
           target={model.settingsHostScope.target}
           subPage={model.mcpServerSubPage}
           onSubPage={model.setMcpServerSubPage}
+          onOpenServer={(page) => {
+            model.setActiveSectionId('mcp-servers')
+            model.setMcpServerSubPage(page)
+            model.setSettingsSearchQuery('')
+            context.interactions.contentScrollRef.current?.scrollTo({ top: 0 })
+          }}
         />
       )}
     </SettingsSection>
@@ -100,13 +115,13 @@ export function renderAccountsSettingsSection(
   return (
     <SettingsSection
       id="accounts"
+      hideHeader={model.settingsHostScope.available}
       title={t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')}
       description={t(
         'auto.components.settings.Settings.21f09426ea',
-        'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
+        'Orca uses your existing logins. Add accounts here to switch between them.'
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
-      hideHeaderDivider
     >
       {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
@@ -220,7 +235,7 @@ export function renderDesktopCapabilitySettingsSections(
             ? t('components.settings.voice.pageDescription', 'Talk instead of typing in any pane.')
             : t(
                 'components.settings.voice.localOnlyNotice',
-                'Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.',
+                'Dictate in any pane on this computer. {{host}} keeps its own settings.',
                 { host: serverName }
               )
         }

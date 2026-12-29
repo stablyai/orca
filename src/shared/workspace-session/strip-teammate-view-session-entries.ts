@@ -3,6 +3,7 @@
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import {
   isTeammateViewHostId,
+  isTeammateViewOwner,
   isTeammateViewPtyId
 } from '../workspace/identity/teammate-view-owner-name'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
@@ -18,6 +19,49 @@ export function hasTeammateViewFocus(session: Partial<WorkspaceSessionState> | u
     isPersonWorkspaceKey(session?.activeWorkspaceKey) ||
     isTeammateViewHostId(session?.activeWorkspaceExecutionHostId)
   )
+}
+
+/** O(1) check for teammate-view global focus, doc history, close-intent, or active-tab entries. */
+export function hasTeammateViewGlobalPatchEntries(
+  session: {
+    activeWorktreeId?: string | null
+    activeWorkspaceKey?: string | null
+    activeWorkspaceExecutionHostId?: string | null
+  },
+  patch: Partial<WorkspaceSessionState>,
+  activeWorktreeTerminalTabs: readonly { id: string; ptyId?: string | null }[] | undefined
+): boolean {
+  if (
+    isPersonWorkspaceKey(session.activeWorktreeId) ||
+    isPersonWorkspaceKey(session.activeWorkspaceKey) ||
+    isTeammateViewHostId(session.activeWorkspaceExecutionHostId)
+  ) {
+    return true
+  }
+  if (
+    patch.activeTabId &&
+    activeWorktreeTerminalTabs?.some((tab) => isTeammateViewPtyId(tab.ptyId))
+  ) {
+    return true
+  }
+  if (
+    patch.workspaceDocHistory?.some((entry) => isPersonWorkspaceKey(entry.docLocation.worktreeId))
+  ) {
+    return true
+  }
+  if (
+    patch.clientHostedBrowserCloseIntentsByEnvironment &&
+    Object.keys(patch.clientHostedBrowserCloseIntentsByEnvironment).some(isTeammateViewOwner)
+  ) {
+    return true
+  }
+  if (
+    patch.pairedTerminalTabCloseIntentsByEnvironment &&
+    Object.keys(patch.pairedTerminalTabCloseIntentsByEnvironment).some(isTeammateViewOwner)
+  ) {
+    return true
+  }
+  return false
 }
 
 /** Whether a `lastVisitedAtByWorktreeId` key names a teammate view (person key or host-qualified view). */

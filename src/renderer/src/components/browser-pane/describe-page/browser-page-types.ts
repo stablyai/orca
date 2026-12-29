@@ -98,7 +98,7 @@ export type BrowserPageGrabAnnotations = {
   handleClearSelectedElements: () => void
   handleCopySelectedElements: () => boolean
   handleCutSelectedElements: () => boolean
-  handleNavigateGrabSelection: (direction: BrowserDomNavDirection) => void
+  handleNavigateGrabSelection?: (direction: BrowserDomNavDirection) => void
   grabToast: BrowserPageGrabToastState | null
   setGrabToast: Dispatch<SetStateAction<BrowserPageGrabToastState | null>>
   grabToastTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | undefined>

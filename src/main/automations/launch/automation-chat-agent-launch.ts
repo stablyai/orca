@@ -1,5 +1,8 @@
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
-import { automationLaunchInputs } from '../../../shared/automations/launch/automation-launch-choices'
+import {
+  automationArgumentChoices,
+  automationLaunchInputs
+} from '../../../shared/automations/launch/automation-launch-choices'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -7,7 +10,7 @@ import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-
 import { runUnattendedLaunch } from '../../endpoint-profiles/unattended-launch-scope'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
-import { buildHeadlessAutomationWorkspaceName } from './automation-workspace-create'
+import { buildHeadlessAutomationWorkspaceNaming } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
 import {
@@ -18,6 +21,23 @@ import {
 import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-run-operation'
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import {
+  accessRank,
+  isAgentChatPermissionMode
+} from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
+import {
+  agentArgsSetPermission,
+  PERMISSION_LAUNCH_GRAMMARS
+} from '../../../shared/agent-launch/permissions/agent-permission-args'
+import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { allowedAgentPermission } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  resolveAgentPermission,
+  type AgentPermissionChoice
+} from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 
 export type AutomationChatAgentLaunch = AutomationLaunch & {
   terminalHandle: string | null
@@ -56,6 +76,34 @@ export async function launchAutomationChatAgent(
   }
 }
 
+/** What a terminal opened instead of the chat keeps: its permission, unless Settings allows less. */
+function terminalFallbackOptions(
+  agent: TuiAgent,
+  askedPermission: AgentPermissionChoice | undefined,
+  settings: AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+): Record<string, string> {
+  const asked = allowedAgentPermission(askedPermission)
+  const command = settings.agentCmdOverrides?.[agent] ?? ''
+  // A command that sets its own permission, or cannot be read, would refuse the launch.
+  if (
+    !asked ||
+    agentArgsSetPermission(agent, command) ||
+    !PERMISSION_LAUNCH_GRAMMARS.every((shell) => tokenizeStartupCommand(command, shell).ok)
+  ) {
+    return {}
+  }
+  const configured = allowedAgentPermission(resolveAgentPermission(agent, settings).choice)
+  // `own` has no rank: it can grant anything, so only Full access surely covers it.
+  const withinSettings =
+    configured === 'full-access' ||
+    (isAgentChatPermissionMode(asked) &&
+      isAgentChatPermissionMode(configured) &&
+      accessRank(asked) <= accessRank(configured))
+  // Permission flags in the user's Arguments replace the Settings choice.
+  const argumentsDecide = agentArgsSetPermission(agent, settings.agentDefaultArgs?.[agent])
+  return asked === 'ask' || (withinSettings && !argumentsDecide) ? { permissionMode: asked } : {}
+}
+
 async function launchChat(
   runtime: OrcaRuntimeService,
   request: AutomationChatLaunchRequest
@@ -68,10 +116,8 @@ async function launchChat(
       return reused
     }
   }
-  const views = automationLaunchInputs(
-    automation.agentId,
-    automationCanonicalLaunchSetup(automation)
-  )
+  const setup = automationCanonicalLaunchSetup(automation)
+  const views = automationLaunchInputs(automation.agentId, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {
@@ -82,7 +128,16 @@ async function launchChat(
           operationId,
           surface: 'chat',
           ...(views.chatSessionOptions !== undefined
-            ? { sessionOptions: {}, chatOptions: views.chatSessionOptions }
+            ? {
+                sessionOptions: terminalFallbackOptions(
+                  automation.agentId,
+                  // Not from chatSessionOptions: a chat may lack a mode the terminal has (Cursor's Auto).
+                  automationArgumentChoices(automation.agentId, setup.agentArgs ?? '').sourceChoices
+                    .permissionMode ?? setup.launchPreferences?.permissionMode,
+                  runtime.parts.host.requireStore().getSettings()
+                ),
+                chatOptions: views.chatSessionOptions
+              }
             : {}),
           presentation: 'background',
           prompt: { text: automation.prompt, delivery: 'submit' },
@@ -93,7 +148,7 @@ async function launchChat(
                   kind: 'create-worktree',
                   create: {
                     repo: `id:${target.repo.id}`,
-                    name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
+                    ...buildHeadlessAutomationWorkspaceNaming(run, target.repo),
                     ...(automation.baseBranch ? { baseBranch: automation.baseBranch } : {}),
                     setupDecision: automation.setupDecision ?? 'skip',
                     ...(automation.setupTrustHash

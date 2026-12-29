@@ -54,3 +54,43 @@ describe('nested repo gitignore bracket expressions', () => {
     expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })
 })
+
+describe('nested repo gitignore ** and name-only rules', () => {
+  it.each([
+    // A trailing /** matches what is inside the folder, never the folder itself.
+    ['workspaces/**\n!workspaces/alpha', 'workspaces', false],
+    ['workspaces/**\n!workspaces/alpha', 'workspaces/alpha', false],
+    ['workspaces/**\n!workspaces/alpha', 'workspaces/beta', true],
+    ['**/a/**', 'x/a', false],
+    ['**/a/**', 'x/a/b', true],
+    ['a/**/b', 'a/b', true],
+    // A rule without a slash tests the folder's own name; ignored parents are never walked.
+    ['*\n!apps', 'apps', false],
+    ['*\n!apps', 'apps/foo', true],
+    ['*\n!apps\n!apps/**', 'apps/foo', false],
+    ['cache\n!/cache', 'cache/sub', false]
+  ])('%j ignores %s: %s', async (gitignore, path, ignored) => {
+    expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
+  })
+})
+
+describe('nested repo gitignore whitespace', () => {
+  it.each([
+    // Leading whitespace is literal, so ` foo/` ignores ` foo` and leaves `foo` visible.
+    [' foo/', ' foo', true],
+    [' foo/', 'foo', false],
+    // Only unescaped trailing spaces drop; `\ ` quotes the space and a trailing tab stays literal.
+    ['foo\\ ', 'foo ', true],
+    ['foo\t', 'foo', false],
+    // An indented `#` or `!` is a literal character, not a comment or negation.
+    ['  #note', '  #note', true],
+    [' !bang', ' !bang', true],
+    // Git skips a leading UTF-8 BOM.
+    ['\uFEFFfoo/', 'foo', true],
+    // Git drops the CR of a CRLF line, and a final CR with no LF.
+    ['foo \r\nbar', 'foo', true],
+    ['foo\r', 'foo', true]
+  ])('%j ignores %j: %s', async (gitignore, path, ignored) => {
+    expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
+  })
+})

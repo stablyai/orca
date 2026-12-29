@@ -60,6 +60,14 @@ type PhoneConnectTrips = {
   finish: ((address: string) => Promise<void>) | null
 }
 
+/** Where a cancelled sign-in returns: a page that opened on it would start it again, so its opener. */
+function beforeSignIn(back: ConnectorPage): ConnectorPage {
+  return back.kind === 'google-sign-in' ||
+    ((back.kind === 'linear-setup' || back.kind === 'github-setup') && back.signIn)
+    ? back.from
+    : back
+}
+
 export const PhoneConnectTripContext = createContext<PhoneConnectTrips | null>(null)
 
 /** The bot's workspace screen's one trip; `show` opens its page here, `reopen` returns to its setup. */
@@ -122,7 +130,7 @@ export function usePhoneConnectTrips(
           setCurrent({ source, trip })
         } else if (back) {
           setCurrent({ source, trip })
-          callbacks.current.reopen(back)
+          callbacks.current.reopen(trip.status === 'idle' ? beforeSignIn(back) : back)
         } else {
           // Nobody is looking: the next setup starts fresh, as it did before the trip.
           setCurrent(null)
@@ -143,7 +151,11 @@ export function usePhoneConnectTrips(
         }
         if (!started.ok) {
           if (current()) {
-            end(started.error === CANCELLED ? IDLE : { status: 'failed', error: started.error })
+            end(
+              started.error === CANCELLED
+                ? IDLE
+                : { status: 'failed', error: started.error, errorCode: started.errorCode }
+            )
           }
           return
         }
@@ -245,13 +257,7 @@ export function usePhoneConnectTrips(
     if (current) {
       cancel(current.source)
     }
-    // A page that opened on the sign-in would start it again, so Cancel returns where it came from.
-    callbacks.current.reopen(
-      back.kind === 'google-sign-in' ||
-        ((back.kind === 'linear-setup' || back.kind === 'github-setup') && back.signIn)
-        ? back.from
-        : back
-    )
+    callbacks.current.reopen(beforeSignIn(back))
   }, [cancel, current])
 
   const page = current?.trip.status === 'waiting' ? current.trip.page : null

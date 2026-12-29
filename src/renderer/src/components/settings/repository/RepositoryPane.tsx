@@ -14,7 +14,8 @@ import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 // oxfmt-ignore
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { RepositoryHooksSection } from './hooks/RepositoryHooksSection'
 import { RepositoryMcpSection } from './mcp/RepositoryMcpSection'
 import { WorktreeSymlinksSection } from './worktrees/WorktreeSymlinksSection'
@@ -25,6 +26,7 @@ import { RepositorySidebarVisibilitySection } from './RepositorySidebarVisibilit
 import { RepositoryRemoveProjectSection } from './RepositoryRemoveProjectSection'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRepositoryPaneSearchMetadata } from './repository-search'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { useTranslate } from '@/i18n/use-translate'
@@ -41,6 +43,7 @@ import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_WSL_DISTROS: string[] = []
 const EMPTY_REMOVAL_SETUPS: ProjectHostSetup[] = []
@@ -50,6 +53,7 @@ type RepositoryPaneProps = {
   yamlHooks: OrcaHooks | null
   hasHooksFile: boolean
   hooksInspectionReady: boolean
+  hooksInspectionError?: boolean
   mayNeedUpdate: boolean
   updateRepo: (
     repoId: string,
@@ -79,6 +83,7 @@ export function RepositoryPane({
   yamlHooks,
   hasHooksFile,
   hooksInspectionReady,
+  hooksInspectionError = false,
   mayNeedUpdate,
   updateRepo,
   removeProject,
@@ -103,11 +108,9 @@ export function RepositoryPane({
       updateRepo(repoId, updates, { hostId: selectedHostId }),
     [updateRepo, selectedHostId]
   )
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const settings = useAppStore((state) => state.settings)
-  const worktreeVisibilityDefaultsByHost = useAppStore(
-    (state) => state.worktreeVisibilityDefaultsByHost
-  )
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const settings = useAppStoreKey('settings')
+  const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   const repoOwnerSettings = settings
     ? {
         ...settings,
@@ -118,7 +121,7 @@ export function RepositoryPane({
         )
       }
     : null
-  const fetchWorktrees = useAppStore((state) => state.fetchWorktrees)
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const runtimeSessionSummary = useAppStore(
     useShallow((state) => getProjectRuntimeSessionSummary(state, repo.id))
   )
@@ -147,11 +150,10 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
+  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) =>
     updateSelectedRepo(repo.id, {
       hookSettings: nextSettings
     })
-  }
 
   const refreshRepoWorktrees = useCallback(
     (repoId: string) =>
@@ -184,6 +186,7 @@ export function RepositoryPane({
         yamlHooks={yamlHooks}
         hasHooksFile={hasHooksFile}
         hooksInspectionReady={hooksInspectionReady}
+        hooksInspectionError={hooksInspectionError}
         mayNeedUpdate={mayNeedUpdate}
         copiedTemplate={copiedTemplate}
         forceVisible={forceFullPaneForRepoMatch}
@@ -279,7 +282,10 @@ export function RepositoryPane({
     ) : null,
     !isFolder &&
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, sparsePresetEntries)) ? (
-      <SparsePresetSettingsSection key={`sparse-presets:${repo.id}`} repoId={repo.id} />
+      <SparsePresetSettingsSection
+        key={`sparse-presets:${getRepoHostIdentity(repo)}`}
+        repo={repo}
+      />
     ) : null,
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries) ? (
       <RepositoryMcpSection key={`mcp-configs:${selectedHostId}:${repo.id}`} repo={repo} />
@@ -356,14 +362,14 @@ export function RepositoryPane({
           updateProject={updateProject}
           writeSourceControlAiSettings={writeSourceControlAiSettings}
           refreshRepoWorktrees={refreshRepoWorktrees}
-          onBack={() => setActiveSubpage(null)}
+          onBack={onSubPageChange ? undefined : () => setActiveSubpage(null)}
         />
       </div>
     )
   }
 
   return (
-    <div ref={setRepositoryPaneRootRef} className="space-y-8">
+    <div ref={setRepositoryPaneRootRef} className="space-y-10">
       {visibleSections}
     </div>
   )

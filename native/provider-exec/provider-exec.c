@@ -7,6 +7,9 @@
 // Usage: orca-provider-exec --cli-input-fd7 <stdinEndGraceMs> <sigtermGraceMs> <session|one-shot>
 //          <stdin-end|stdin-end-and-sigterm> -- <command> [args...]
 // The fixed --cli-input-fd7 prefix identifies the private input protocol.
+// Also: orca-provider-exec --newest-detached-job <cliPid> prints the age in seconds of the newest
+// job a stop of that CLI's chat would end though it left the CLI's process tree, or "none", or
+// "unknown <age of the CLI>" when it can't tell.
 // Linux also: orca-provider-exec --exec-without-inherited-fds -- <command> [args...] execs in place
 // keeping only fds 0-2 and NODE_CHANNEL_FD, so a durable child can't hold the launcher's sockets.
 #if !defined(__APPLE__)
@@ -89,19 +92,26 @@ static int write_all(int fd, const char *data, size_t length) {
     return 0;
 }
 
-#if defined(__APPLE__)
-// Independent of the app's addon worker pool; preserves the same exact kernel birth marker.
-static int print_process_row(const char *text) {
+#if defined(__APPLE__) || defined(__linux__)
+// -1 unless the text is exactly one positive PID.
+static pid_t parse_pid(const char *text) {
     if (text[0] < '1' || text[0] > '9') {
-        return EXIT_USAGE;
+        return -1;
     }
     char *end;
     errno = 0;
     long value = strtol(text, &end, 10);
-    if (errno != 0 || *end != '\0' || value > INT_MAX) {
+    return errno != 0 || *end != '\0' || value > INT_MAX ? -1 : (pid_t)value;
+}
+#endif
+
+#if defined(__APPLE__)
+// Independent of the app's addon worker pool; preserves the same exact kernel birth marker.
+static int print_process_row(const char *text) {
+    pid_t pid = parse_pid(text);
+    if (pid < 0) {
         return EXIT_USAGE;
     }
-    pid_t pid = (pid_t)value;
     int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
     struct kinfo_proc row;
     size_t size = sizeof row;
@@ -164,6 +174,41 @@ static int set_cloexec(int fd, int enabled) {
 #if !defined(SYS_close_range) && defined(__NR_close_range)
 #define SYS_close_range __NR_close_range
 #endif
+
+// Closes every fd from first_fd upward immediately, because the subreaper and watcher never exec.
+static void close_inherited_fds_from(unsigned first_fd) {
+#if defined(SYS_close_range)
+    if (syscall(SYS_close_range, first_fd, ~0U, 0U) == 0) {
+        return;
+    }
+    if (errno != ENOSYS && errno != EINVAL && errno != EPERM) {
+        return;
+    }
+#endif
+    DIR *dir = opendir("/proc/self/fd");
+    if (dir != NULL) {
+        int dir_fd = dirfd(dir);
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != NULL) {
+            unsigned fd;
+            if (parse_ms(entry->d_name, INT_MAX, &fd) == 0 && fd >= first_fd && (int)fd != dir_fd) {
+                // Linux always releases the descriptor on close(2), even when returning EINTR/EIO.
+                (void)close((int)fd);
+            }
+        }
+        closedir(dir);
+        return;
+    }
+    long max_fd = sysconf(_SC_OPEN_MAX);
+    if (max_fd <= 0) {
+        max_fd = 1024;
+    } else if (max_fd > 65536) {
+        max_fd = 65536;
+    }
+    for (long fd = (long)first_fd; fd < max_fd; fd++) {
+        (void)close((int)fd);
+    }
+}
 
 // Marks every fd above 2 close-on-exec; walks /proc where close_range is missing or filtered.
 static int cloexec_inherited_fds(void) {
@@ -256,6 +301,7 @@ enum { TREE_UNPROVABLE = -2 };
 enum { REAPER_UNPROVEN = -1, REAPER_START_UNREAD = -2 };
 // Inherited by every tool the CLI starts, so one reparented to launchd is still found on macOS.
 #define TREE_TAG_NAME "ORCA_PROVIDER_TREE"
+enum { TREE_NONCE_BYTES = 16 };
 
 // Exact process identities kept sorted, so each lookup is a binary search.
 struct identity {
@@ -491,14 +537,15 @@ static struct proc_row *read_table(size_t *count) {
 #define XPC_SERVICE_ENTRY "XPC_SERVICE_NAME="
 #define XPC_APP_SERVICE_ENTRY XPC_SERVICE_ENTRY "application."
 
-// 1 tagged, 0 read in full without the tag or as another app's job, -1 unreadable right now.
-// Reads the environment the process was exec'd with; unreadable means not provably ours.
-static int carries_tree_tag(pid_t pid, const char *tag) {
+// Points *entry at the strings the process was exec'd with (path, arguments, environment, kernel
+// entries), NUL-separated up to *end and valid until the next read. 0 read, -1 unreadable right now.
+// Setting process.title overwrites the arguments in place, so argc can't find where the environment
+// starts. Callers match whole strings anywhere: a tag is random, so only its own tree could pass it
+// as an argument.
+static int read_exec_strings(pid_t pid, const char **entry, const char **end) {
     static char *args;
     static size_t args_max;
-    static const char *own_service;
     if (args == NULL) {
-        own_service = getenv("XPC_SERVICE_NAME");
         int max_mib[] = {CTL_KERN, KERN_ARGMAX};
         int max = 0;
         size_t max_size = sizeof max;
@@ -513,32 +560,33 @@ static int carries_tree_tag(pid_t pid, const char *tag) {
     if (sysctl(mib, 3, args, &size, NULL, 0) != 0 || size < sizeof(int)) {
         return -1;
     }
-    int argc;
-    memcpy(&argc, args, sizeof argc);
-    // Only environment entries count. An empty argv[0] merges into the exec path's padding, which
-    // can only hide a tag (a miss), never admit one.
-    const char *p = memchr(args + sizeof argc, '\0', size - sizeof argc);
-    const char *end = args + size;
-    while (p != NULL && p < end && *p == '\0') {
-        p++;
+    *entry = args + sizeof(int);
+    *end = args + size;
+    return 0;
+}
+
+// 1 tagged, 0 read in full without the tag or as another app's job, -1 unreadable right now.
+// Unreadable means not provably ours.
+static int carries_tree_tag(pid_t pid, const char *tag) {
+    const char *own_service = getenv("XPC_SERVICE_NAME");
+    const char *p;
+    const char *end;
+    if (read_exec_strings(pid, &p, &end) != 0) {
+        return -1;
     }
     size_t tag_length = strlen(tag);
     int tagged = 0;
-    for (int i = 0; p != NULL && p < end && (i < argc || *p != '\0'); i++) {
-        const char *z = memchr(p, '\0', (size_t)(end - p));
-        if (z == NULL) {
-            return -1;
-        }
-        size_t length = (size_t)(z - p);
-        if (i >= argc && length == tag_length && memcmp(p, tag, tag_length) == 0) {
+    for (size_t length; p < end; p += length + 1) {
+        length = strnlen(p, (size_t)(end - p));
+        if (length == tag_length && memcmp(p, tag, tag_length) == 0) {
             tagged = 1;
-        } else if (i >= argc && length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
+        } else if (length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
                    memcmp(p, XPC_APP_SERVICE_ENTRY, sizeof XPC_APP_SERVICE_ENTRY - 1) == 0 &&
                    (own_service == NULL ||
-                    strcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service) != 0)) {
+                    length != sizeof XPC_SERVICE_ENTRY - 1 + strlen(own_service) ||
+                    memcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service, strlen(own_service)) != 0)) {
             return 0;
         }
-        p = z + 1;
     }
     return tagged;
 }
@@ -1465,6 +1513,135 @@ done:
     return live;
 }
 
+// The orphans a stop of this CLI's chat would end: jobs its tools left running on their own.
+// Sets *newest to the youngest one's age in seconds, or -1 with none. 0 read, -1 unreadable now,
+// 1 the CLI's tag can't be found, with *newest the CLI's own age, which none of its jobs can exceed.
+#if defined(__linux__)
+static int newest_detached_job(pid_t leader, long long *newest) {
+    // Linux cuts comm to 15 characters.
+    static const char WRAPPER_COMM[] = "orca-provider-e\n";
+    *newest = -1;
+    // In another PID namespace's /proc a stop finds no orphans either.
+    int own = procfs_in_own_namespace();
+    struct proc_row cli;
+    int found = own == 1 ? read_row(leader, &cli) : own;
+    if (found != 1) {
+        return found < 0 ? -1 : 0;
+    }
+    char path[64];
+    char comm[sizeof WRAPPER_COMM] = "";
+    snprintf(path, sizeof path, "/proc/%ld/comm", (long)cli.ppid);
+    FILE *file = fopen(path, "re");
+    if (file != NULL) {
+        (void)!fgets(comm, sizeof comm, file);
+        fclose(file);
+    }
+    // Only this wrapper adopts the CLI's orphans.
+    if (strcmp(comm, WRAPPER_COMM) != 0) {
+        return 0;
+    }
+    size_t n = 0;
+    int no_lists = 0;
+    struct proc_row *rows = read_tree_table(cli.ppid, &n, &no_lists);
+    if (no_lists) {
+        rows = read_table(&n);
+    }
+    struct timespec now;
+    long ticks_per_second = sysconf(_SC_CLK_TCK);
+    if (rows == NULL || ticks_per_second <= 0 || clock_gettime(CLOCK_BOOTTIME, &now) != 0) {
+        free(rows);
+        return -1;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (rows[i].ppid == cli.ppid && rows[i].pid != leader && !rows[i].zombie) {
+            long long age = (long long)now.tv_sec - rows[i].start / ticks_per_second;
+            age = age > 0 ? age : 0;
+            *newest = *newest < 0 || age < *newest ? age : *newest;
+        }
+    }
+    free(rows);
+    return 0;
+}
+#else
+static long long row_age(const struct proc_row *row) {
+    long long age = (long long)time(NULL) - row->start / 1000000LL;
+    return age > 0 ? age : 0;
+}
+
+// A CLI's parent is the wrapper until either exits; an inherited tag alone doesn't prove one.
+// 1 it is, 0 it isn't, -1 unreadable.
+static int started_by_wrapper(const struct proc_row *cli) {
+    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, cli->ppid};
+    struct kinfo_proc parent;
+    size_t size = sizeof parent;
+    if (sysctl(mib, 4, &parent, &size, NULL, 0) != 0) {
+        return -1;
+    }
+    return size == sizeof parent &&
+           strncmp(parent.kp_proc.p_comm, "orca-provider-exec", MAXCOMLEN) == 0;
+}
+
+// Copies the CLI's own tag. The environment follows the arguments, so its entry is the last one.
+static int read_tree_tag(pid_t leader, char *tag, size_t capacity) {
+    static const char TAG_ENTRY[] = TREE_TAG_NAME "=";
+    const size_t name_length = sizeof TAG_ENTRY - 1;
+    const size_t tag_length = name_length + TREE_NONCE_BYTES * 2;
+    const char *p;
+    const char *end;
+    if (tag_length >= capacity || read_exec_strings(leader, &p, &end) != 0) {
+        return -1;
+    }
+    int found = -1;
+    for (size_t length; p < end; p += length + 1) {
+        length = strnlen(p, (size_t)(end - p));
+        if (length == tag_length && p + length < end && memcmp(p, TAG_ENTRY, name_length) == 0 &&
+                strspn(p + name_length, "0123456789abcdef") == TREE_NONCE_BYTES * 2) {
+            memcpy(tag, p, length + 1);
+            found = 0;
+        }
+    }
+    return found;
+}
+
+static int newest_detached_job(pid_t leader, long long *newest) {
+    *newest = -1;
+    struct proc_row cli;
+    int found = read_row(leader, &cli);
+    if (found != 1) {
+        return found;
+    }
+    int ours = started_by_wrapper(&cli);
+    if (ours != 1) {
+        return ours;
+    }
+    struct watcher w = {.group = leader, .leader_start = cli.start};
+    if (read_tree_tag(leader, w.tree_tag, sizeof w.tree_tag) != 0) {
+        *newest = row_age(&cli);
+        return 1;
+    }
+    struct tree_scan scan = {.leader_alive = 1};
+    scan.rows = read_table(&scan.n);
+    scan.state = malloc(scan.n + 1);
+    scan.chain = malloc((scan.n + 1) * sizeof *scan.chain);
+    int result = -1;
+    if (scan.rows != NULL && scan.state != NULL && scan.chain != NULL) {
+        qsort(scan.rows, scan.n, sizeof *scan.rows, compare_row_pid);
+        result = resolve_members(&w, &scan);
+    }
+    for (size_t i = 0; result == 0 && i < scan.n; i++) {
+        const struct proc_row *row = &scan.rows[i];
+        if (row->ppid == 1 && tree_member(scan.state[i]) && !row->zombie) {
+            long long age = row_age(row);
+            *newest = *newest < 0 || age < *newest ? age : *newest;
+        }
+    }
+    free(scan.rows);
+    free(scan.state);
+    free(scan.chain);
+    return result;
+}
+#endif
+
 #if defined(__linux__)
 // Every live tree process descends from the subreaper, which adopts orphans, so the tree is empty
 // only if its sole child is this watcher. 1 that holds, 0 another child exists or the list is
@@ -1956,7 +2133,7 @@ static _Noreturn void run_leader(struct watcher *watcher, char *command[]) {
     }
     watcher->leader_start = leader_row.start;
     // Random, so no unrelated process can carry it by deriving it from public process data.
-    unsigned char nonce[16];
+    unsigned char nonce[TREE_NONCE_BYTES];
     arc4random_buf(nonce, sizeof nonce);
     int tag_length = snprintf(watcher->tree_tag, sizeof watcher->tree_tag, TREE_TAG_NAME "=");
     for (size_t i = 0; i < sizeof nonce; i++) {
@@ -2100,7 +2277,31 @@ static _Noreturn void await_leader(pid_t leader) {
     _exit(outcome == 0 ? 0 : outcome < 0 ? EXIT_OUTCOME_LOST : EXIT_BOOTSTRAP);
 }
 
+#if defined(__APPLE__) || defined(__linux__)
+static int print_newest_detached_job(const char *text) {
+    pid_t leader = parse_pid(text);
+    if (leader < 0) {
+        return EXIT_USAGE;
+    }
+    long long newest;
+    int answer = newest_detached_job(leader, &newest);
+    if (answer < 0) {
+        return EXIT_BOOTSTRAP;
+    }
+    char frame[32];
+    int length = newest < 0 ? snprintf(frame, sizeof frame, "none\n")
+                            : snprintf(frame, sizeof frame, "%s%lld\n",
+                                       answer == 1 ? "unknown " : "", newest);
+    return write_all(1, frame, (size_t)length) == 0 ? 0 : EXIT_BOOTSTRAP;
+}
+#endif
+
 int main(int argc, char *argv[]) {
+#if defined(__APPLE__) || defined(__linux__)
+    if (argc == 3 && strcmp(argv[1], "--newest-detached-job") == 0) {
+        return print_newest_detached_job(argv[2]);
+    }
+#endif
 #if defined(__APPLE__)
     if (argc == 3 && strcmp(argv[1], "--process-row") == 0) {
         return print_process_row(argv[2]);
@@ -2136,6 +2337,10 @@ int main(int argc, char *argv[]) {
             return EXIT_BOOTSTRAP;
         }
     }
+#if defined(__linux__)
+    // Drop Electron/Chromium descriptors above INPUT_FD before forking the watcher or execing the CLI.
+    close_inherited_fds_from(INPUT_FD + 1);
+#endif
 
     struct watcher watcher = {
         .stdin_end_grace_ms = stdin_end_grace_ms,

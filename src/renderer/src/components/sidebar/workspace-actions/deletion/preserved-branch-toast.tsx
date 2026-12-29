@@ -1,7 +1,11 @@
 // @protected-copy
+import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type {
+  PreservedWorktreeBranch,
+  RemoveWorktreeResult
+} from '../../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -14,7 +18,7 @@ type PreservedBranchToastBodyProps = {
   branch: string
   description: string
   forceDeleteLabel: string | undefined
-  onForceDelete: (() => void) | undefined
+  onForceDelete: (() => Promise<void>) | undefined
   onAlwaysForceDelete: (() => Promise<void>) | undefined
 }
 
@@ -22,14 +26,43 @@ function preservedBranchToastId(branchName: string, expectedHead: string | undef
   return `preserved-branch:${branchName}:${expectedHead ?? 'unknown'}`
 }
 
-function getPreservedBranchTitle(isWorkspace: boolean): string {
+type PreservedBranchReason = PreservedWorktreeBranch['reason']
+
+function getPreservedBranchTitle(isWorkspace: boolean, reason: PreservedBranchReason): string {
+  if (reason === 'detached-commits') {
+    return isWorkspace
+      ? translate(
+          'workspaceDeletion.detachedCommitsWorkspaceTitle',
+          'Workspace deleted, commits saved'
+        )
+      : translate(
+          'workspaceDeletion.detachedCommitsWorktreeTitle',
+          'Worktree deleted, commits saved'
+        )
+  }
   return isWorkspace
     ? translate('auto.store.slices.worktrees.5366d13eec', 'Workspace deleted, branch kept')
     : translate('auto.store.slices.worktrees.2e17f825d4', 'Worktree deleted, branch kept')
 }
 
-function getPreservedBranchDescription(): string {
-  return translate('workspaceDeletion.preservedBranchDescription', "Git couldn't safely delete it.")
+// Orca created a detached checkout's branch itself, so "Git couldn't delete it" would hide that
+// Force Delete discards the only ref holding the user's commits.
+function getPreservedBranchDescription(reason: PreservedBranchReason): string {
+  if (reason === 'protected') {
+    return translate('workspaceDeletion.protectedBranchDescription', 'This branch is protected.')
+  }
+  if (reason === 'unverified') {
+    return translate(
+      'workspaceDeletion.unverifiedBranchDescription',
+      'Orca couldn’t verify the default branch.'
+    )
+  }
+  return reason === 'detached-commits'
+    ? translate(
+        'workspaceDeletion.detachedCommitsDescription',
+        'Its unpushed commits are on this new branch.'
+      )
+    : translate('workspaceDeletion.preservedBranchDescription', "Git couldn't safely delete it.")
 }
 
 // Use a custom footer so long branch names do not squeeze Sonner’s native action row.
@@ -41,6 +74,7 @@ function PreservedBranchToastBody({
   onAlwaysForceDelete
 }: PreservedBranchToastBodyProps): React.JSX.Element {
   const t = useTranslate()
+  const [deleting, setDeleting] = useState(false)
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-2.5">
       <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
@@ -71,7 +105,11 @@ function PreservedBranchToastBody({
           <WorktreeForceDeleteButton
             menuSide="top"
             menuAlign="start"
-            onForceDelete={onForceDelete}
+            disabled={deleting}
+            onForceDelete={() => {
+              setDeleting(true)
+              void onForceDelete().finally(() => setDeleting(false))
+            }}
             onAlwaysForceDelete={onAlwaysForceDelete}
             moreActionsLabel={t(
               'workspaceDeletion.moreBranchActions',
@@ -98,7 +136,7 @@ function PreservedBranchToastBody({
 export function showPreservedBranchToast(
   result: RemoveWorktreeResult | undefined,
   worktree: PreservedBranchWorktree | undefined,
-  onForceDelete: (branchName: string, expectedHead: string) => void,
+  onForceDelete: (branchName: string, expectedHead: string) => void | Promise<'keep' | 'dismiss'>,
   onAlwaysForceDelete?: () => Promise<void>
 ): void {
   const preservedBranch = result?.preservedBranch
@@ -113,15 +151,22 @@ export function showPreservedBranchToast(
   const forceDeleteLabel = expectedHead
     ? translate('auto.store.slices.worktrees.e50495aae6', 'Force Delete Branch')
     : undefined
-  const description = getPreservedBranchDescription()
+  const description = getPreservedBranchDescription(preservedBranch.reason)
   const forceDelete = expectedHead
-    ? (): void => {
-        onForceDelete(branch, expectedHead)
-        toast.dismiss(toastId)
+    ? async (): Promise<void> => {
+        // A later removal can reuse this branch and tip while the host checks the first one.
+        const current = toast.getToasts().find((entry) => entry.id === toastId)
+        if (
+          (await onForceDelete(branch, expectedHead)) !== 'keep' &&
+          current &&
+          toast.getToasts().includes(current)
+        ) {
+          toast.dismiss(toastId)
+        }
       }
     : undefined
 
-  toast.warning(getPreservedBranchTitle(isWorkspace), {
+  toast.warning(getPreservedBranchTitle(isWorkspace, preservedBranch.reason), {
     id: toastId,
     description: (
       <PreservedBranchToastBody

@@ -50,7 +50,13 @@ export function endpointCatalogReader(
   env: Readonly<Record<string, string>>,
   account: AgentSessionAccountKind,
   endpoint: ClaudeCatalogEndpointProfile | undefined
-): (replies: ReadonlyMap<string, unknown>) => AgentModelCatalogSuccess {
-  return (replies) =>
-    withEndpointProfileModels(readClaudeCatalogObservation(replies, env, account), endpoint)
+): (
+  replies: ReadonlyMap<string, unknown>,
+  ultracodeAtAnyLevel: boolean
+) => AgentModelCatalogSuccess {
+  return (replies, ultracodeAtAnyLevel) =>
+    withEndpointProfileModels(
+      readClaudeCatalogObservation(replies, env, account, ultracodeAtAnyLevel),
+      endpoint
+    )
 }

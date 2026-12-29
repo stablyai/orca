@@ -1,4 +1,8 @@
+import type { AppMenuSelectionAction } from '../../../../../shared/ui-chrome/app-menu-selection-action'
+import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { generatedNoteImageRowsDecode } from '../../../../../shared/native-chat/media-notes/generated-note-image-rows'
 import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
@@ -23,8 +27,6 @@ import { copyClipboardTextViaExecCommand } from './web-clipboard-copy-fallback'
 import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
 export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
-
-export const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
 
 export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
@@ -79,23 +81,35 @@ export async function readClipboardImageThumbnail(): Promise<ClipboardImageThumb
   }
 }
 
-export async function readClipboardImagePngBase64(eventImage?: Blob): Promise<string | null> {
+async function readClipboardImagePngBlob(eventImage?: Blob): Promise<Blob | null> {
   const blob = eventImage ?? (await readClipboardImageBlob())
   if (!blob) {
     return null
   }
   assertClipboardImageBlobWithinLimit(blob)
-  return blobToBase64(await convertImageBlobToPng(blob, { downscaleToFit: true }))
+  return convertImageBlobToPng(blob, { downscaleToFit: true })
+}
+
+export async function performWebSelectionAction(action: AppMenuSelectionAction): Promise<boolean> {
+  try {
+    return document.execCommand?.(action === 'select-all' ? 'selectAll' : action) === true
+  } catch {
+    return false
+  }
 }
 
 export async function writeWebClipboardText(text: string): Promise<void> {
-  await assertClipboardTextWriteWithinLimitWithYield(text)
+  const assertCurrent = await beginWebClipboardWrite(
+    assertClipboardTextWriteWithinLimitWithYield(text)
+  )
+  assertCurrent()
   const clipboard = navigator.clipboard
   if (typeof clipboard?.writeText === 'function') {
     try {
       await clipboard.writeText(text)
       return
     } catch (error) {
+      assertCurrent()
       // Preserve the current user-activation turn for the synchronous fallback.
       if (copyClipboardTextViaExecCommand(text)) {
         return
@@ -137,9 +151,9 @@ export async function writeWebClipboardImage(dataUrl: string): Promise<void> {
   if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') {
     throw new Error('Image clipboard is unavailable in this browser context')
   }
-  const binary = atob(dataUrl.slice(PNG_DATA_URL_PREFIX.length))
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
-  assertClipboardImageBlobWithinLimit(new Blob([bytes]))
+  const bytes = decodeBase64Bytes(dataUrl.slice(PNG_DATA_URL_PREFIX.length))
+  assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
+  noteClipboardWrite()
   await navigator.clipboard.write([
     new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })
   ])
@@ -147,28 +161,27 @@ export async function writeWebClipboardImage(dataUrl: string): Promise<void> {
 
 export async function saveClipboardImageAsTempFileInRuntime(
   contentBase64: string,
-  args?: { connectionId?: string | null; runtimeEnvironmentId?: string | null }
+  args?: {
+    connectionId?: string | null
+    runtimeEnvironmentId?: string | null
+    /** The name the server saves it under; a server that predates names names it itself. */
+    fileName?: string
+  }
 ): Promise<string> {
   if (contentBase64.length > CLIPBOARD_IMAGE_MAX_BASE64_CHARS) {
     throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
   }
   const connectionId = args?.connectionId ?? null
-  const startResponse = await callRuntimeEnvelope<{ uploadId: string }>(
+  const startResponse = await callRuntimeEnvelope(
     'clipboard.startImageUpload',
-    { expectedBase64Length: contentBase64.length, connectionId },
+    {
+      expectedBase64Length: contentBase64.length,
+      connectionId,
+      ...(args?.fileName ? { fileName: args.fileName } : {})
+    },
     CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
   )
   if (!startResponse.ok) {
-    if (
-      startResponse.error.code === 'method_not_found' &&
-      contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return callRuntimeResult<string>(
-        'clipboard.saveImageAsTempFile',
-        { contentBase64, connectionId },
-        CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
-      )
-    }
     throw new Error(startResponse.error.message)
   }
 
@@ -192,7 +205,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
         CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
       )
     }
-    return await callRuntimeResult<string>(
+    return await callRuntimeResult(
       'clipboard.commitImageUpload',
       { uploadId },
       CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
@@ -224,6 +237,8 @@ export async function saveWebClipboardImageAsTempFile(args?: {
   forStructuredChat?: boolean
   eventImage?: Blob
   png?: Uint8Array
+  /** The name `png` (an image Orca drew) is saved under, as on desktop. */
+  fileName?: string
 }) {
   if (!requireActiveEnvironmentOrNull()) {
     return null
@@ -233,29 +248,53 @@ export async function saveWebClipboardImageAsTempFile(args?: {
   if (args?.png && !(await generatedNoteImageRowsDecode(args.png))) {
     throw new Error('Notes image is not a PNG Orca can save.')
   }
-  const contentBase64 = args?.png
-    ? encodeBase64Bytes(args.png)
-    : await readClipboardImagePngBase64(args?.eventImage)
-  if (!contentBase64) {
+  const rawPngBlob = args?.png
+    ? new Blob([new Uint8Array(args.png)], { type: 'image/png' })
+    : await readClipboardImagePngBlob(args?.eventImage)
+  if (!rawPngBlob) {
     return null
   }
+  // Only an image Orca drew keeps a name; a clipboard picture is named like any paste.
+  const named =
+    args?.png && args.fileName && /\.png$/i.test(args.fileName) ? args.fileName : undefined
+  const pngBlob =
+    rawPngBlob instanceof File
+      ? new Blob([await rawPngBlob.arrayBuffer()], { type: 'image/png' })
+      : rawPngBlob
   if (args?.forNativeChatDraft && args.forStructuredChat && !args.agentSessionAttachment) {
     return holdBrowserAttachmentFiles([
-      new File(
-        [decodeBase64Bytes(contentBase64)],
-        agentSessionPastedImageName(Date.now(), createBrowserUuid()),
-        { type: 'image/png' }
-      )
+      new File([pngBlob], named ?? agentSessionPastedImageName(Date.now(), createBrowserUuid()), {
+        type: 'image/png'
+      })
     ])[0]
   }
+  const contentBase64 = args?.png ? encodeBase64Bytes(args.png) : await blobToBase64(pngBlob)
   if (args?.agentSessionAttachment) {
     if (!args.runtimeEnvironmentId) {
       throw new Error('A chat attachment needs the server the chat runs on.')
     }
-    return saveClipboardImageAsWebAgentSessionAttachment(contentBase64, {
-      ...args.agentSessionAttachment,
-      environmentId: args.runtimeEnvironmentId
-    })
+    const pairingRevision = captureRuntimeEnvironmentRequestRevision(
+      args.runtimeEnvironmentId,
+      args.agentSessionAttachment.expectedEnvironmentPairingRevision
+    )
+    const storedPath = await saveClipboardImageAsWebAgentSessionAttachment(
+      contentBase64,
+      {
+        ...args.agentSessionAttachment,
+        expectedEnvironmentPairingRevision: pairingRevision,
+        environmentId: args.runtimeEnvironmentId
+      },
+      named
+    )
+    if (pairingRevision !== undefined) {
+      seedCommittedAttachmentImageBlob({
+        storedPath,
+        blob: pngBlob,
+        environmentId: args.runtimeEnvironmentId,
+        pairingRevision
+      })
+    }
+    return storedPath
   }
-  return saveClipboardImageAsTempFileInRuntime(contentBase64, args)
+  return saveClipboardImageAsTempFileInRuntime(contentBase64, { ...args, fileName: named })
 }

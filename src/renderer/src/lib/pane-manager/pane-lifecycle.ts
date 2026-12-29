@@ -1,5 +1,5 @@
+import { terminalLinkTooltipPlacement } from './terminal-input/terminal-link-tooltip-placement'
 import type { ManagedPaneInternal } from './pane-manager-types'
-import './pane-layout/pane-tree-ops'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
   attachPaneFitResizeObserver,
@@ -17,6 +17,7 @@ import {
 import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
 import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
 import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
+import { attachTerminalEdgeFill } from './terminal-rendering/terminal-edge-fill'
 import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
 import {
   attachWebgl,
@@ -34,7 +35,7 @@ import {
 import { attachInlineImages, detachInlineImages } from './terminal-rendering/pane-inline-images'
 import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime-candidate-anchor'
 import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
-import { releaseReplayGuardsForDisposedTerminal } from '@/components/terminal-pane/snapshots/replay-guard'
+import { releaseReplayGuardsForDisposedTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 
 import './pane-dom-creation'
 
@@ -51,20 +52,18 @@ export function openTerminal(
     linkTooltip,
     terminalTuiScrollSensitivity,
     fitAddon,
-    searchAddon,
-    serializeAddon,
     unicode11Addon,
     webLinksAddon
   } = pane
 
   terminal.open(xtermContainer)
+  attachTerminalEdgeFill(terminal)
   // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
   container.appendChild(linkTooltip)
+  terminal.loadAddon(terminalLinkTooltipPlacement(linkTooltip))
 
-  // WebGL must load after open().
+  // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
-  terminal.loadAddon(searchAddon)
-  terminal.loadAddon(serializeAddon)
   terminal.loadAddon(unicode11Addon)
   terminal.loadAddon(webLinksAddon)
   attachTerminalMouseWheelMultiplier(terminal, {
@@ -243,13 +242,19 @@ export function disposePane(
   disposeLigatures(pane)
   // Detach pending and live image addons before terminal teardown, including their canvases/parser handlers.
   detachInlineImages(pane)
+  pane.webglReparentReattachPending = false
+  pane.pendingReparentScrollRestore = false
   disposeWebgl(pane)
-  try {
-    pane.searchAddon.dispose()
-  } catch {}
-  try {
-    pane.serializeAddon.dispose()
-  } catch {}
+  if (pane.disposeLazyAddons) {
+    pane.disposeLazyAddons()
+  } else {
+    try {
+      pane.searchAddon.dispose()
+    } catch {}
+    try {
+      pane.serializeAddon.dispose()
+    } catch {}
+  }
   try {
     pane.unicode11Addon.dispose()
   } catch {}

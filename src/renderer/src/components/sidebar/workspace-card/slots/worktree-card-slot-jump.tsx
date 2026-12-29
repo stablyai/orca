@@ -25,12 +25,13 @@ import { openSlotTarget, type SlotTarget } from './worktree-card-slot-targets'
 export function SlotKindGlyph({
   kind,
   monitoring = false,
-  spinnerClassName = 'size-2'
+  spinnerSize = 8
 }: {
   kind: SlotLineKind
   /** Working, but watching rather than taking turns. */
   monitoring?: boolean
-  spinnerClassName?: string
+  /** Working ring diameter in px. */
+  spinnerSize?: number
 }): React.JSX.Element | null {
   switch (kind) {
     case 'needs':
@@ -45,7 +46,7 @@ export function SlotKindGlyph({
           aria-hidden
         />
       ) : (
-        <AgentWorkingSpinner className={cn(spinnerClassName, 'border-[1.5px]')} />
+        <AgentWorkingSpinner size={spinnerSize} />
       )
     case 'unread':
       return <span className="size-1.5 shrink-0 rounded-full bg-unread" />
@@ -145,6 +146,7 @@ export function SlotJumpTrigger({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          data-worktree-card-slot-trigger=""
           aria-label={label}
           className={cn(
             'cursor-pointer rounded-[5px] outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring',

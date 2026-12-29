@@ -52,6 +52,7 @@ function searchSegment(
     cursor.pattern = patternStart
     textStart += codePointLength(text, textStart)
     cursor.text = textStart
+    escape = false
   }
 }
 

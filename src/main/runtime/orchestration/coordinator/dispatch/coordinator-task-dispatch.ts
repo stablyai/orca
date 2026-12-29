@@ -1,3 +1,4 @@
+import { isOrcaDevProfile } from '#shared/cli/orca-dev-profile'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -13,16 +14,17 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
 
 /** The pane, process and host a Dispatch to `handle` records; the census reads the same. */
 function assigneeAuthority(runtime: CoordinatorRuntime, handle: string) {
-  const dispatchAuthority = runtime.getOrchestrationDispatchAuthority?.(handle)
+  const dispatchAuthority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(handle)
   return {
     assigneePaneKey:
-      dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey?.(handle) ?? undefined,
+      dispatchAuthority?.paneKey ?? runtime.parts.records?.getTerminalPaneKey(handle) ?? undefined,
     launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
     processIncarnation:
       dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
@@ -39,7 +41,7 @@ export async function listAvailableWorkerTerminals(
   worktree: string | undefined
 ): Promise<string[] | null> {
   try {
-    const result = await runtime.listTerminals(worktree, undefined, {
+    const result = await runtime.parts.queries.listTerminals(worktree, undefined, {
       includeVisualLayouts: false
     })
     // The dispatch lock enforces correctness; filtering skips busy, disconnected or still-held terminals.
@@ -91,7 +93,7 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: targetHandle,
     ...assigneeAuthority(runtime, targetHandle),
@@ -101,8 +103,8 @@ export async function dispatchTaskToWorker(params: {
   })
 
   // Dev workers need orca-dev to reach the dev socket.
-  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
-  const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
+  const devMode = isOrcaDevProfile(process.env)
+  const cliTarget = runtime.parts.orchestration.getTerminalOrchestrationCliTarget(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,
     dispatchId: dispatch.id,
@@ -115,7 +117,7 @@ export async function dispatchTaskToWorker(params: {
     ...(baseDrift ? { baseDrift } : {})
   })
 
-  const gates = db.listGates({ taskId: task.id, status: 'resolved' })
+  const gates = db.decisionGates.listGates({ taskId: task.id, status: 'resolved' })
   let gateContext = ''
   if (gates.length > 0) {
     const latest = gates.at(-1)!
@@ -123,14 +125,14 @@ export async function dispatchTaskToWorker(params: {
   }
 
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
-    runsOnNativeWindows: cliTarget?.runsOnNativeWindows
+    runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
   if (usesBriefPointer) {
-    db.recordDispatchBriefContext(dispatch.id, {
+    db.dispatchBriefs.recordDispatchBriefContext(dispatch.id, {
       ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),
       ...(baseDrift ? { baseDrift } : {}),
       ...(gateContext ? { gateContext } : {}),
-      ...(cliTarget?.runsInAntigravity !== undefined
+      ...(cliTarget.runsInAntigravity !== undefined
         ? { runsInAntigravity: cliTarget.runsInAntigravity }
         : {}),
       coordinatorHandle: params.coordinatorHandle
@@ -140,7 +142,7 @@ export async function dispatchTaskToWorker(params: {
   try {
     await sendAgentTurn({
       kind: 'terminal',
-      runtime,
+      input: runtime.parts.input,
       handle: targetHandle,
       turn: usesBriefPointer
         ? {
@@ -149,7 +151,7 @@ export async function dispatchTaskToWorker(params: {
               dispatch.id,
               cliTarget,
               devMode,
-              runtime
+              runtime.parts.host
             ),
             operationId: dispatch.id
           }
@@ -164,7 +166,7 @@ export async function dispatchTaskToWorker(params: {
       )
       return 'dispatched-unobserved'
     }
-    const updated = db.failDispatch(dispatch.id, err instanceof Error ? err.message : String(err))
+    const updated = db.dispatchCompletion.failDispatch(dispatch.id, errorMessage(err))
     if (updated?.status === 'circuit_broken') {
       params.onCircuitBroken(task.id)
     }

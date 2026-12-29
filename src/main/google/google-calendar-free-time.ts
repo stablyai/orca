@@ -2,9 +2,10 @@
 // free/busy, between set hours on weekdays in this account's zone. A calendar Google won't show is
 // unknown, never free.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { CalendarSuggestView, FreeSlot } from '../../shared/google/google-write-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { CalendarSuggestView, FreeSlot } from '#shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { attendeeEmails } from './google-calendar-attendees'
 import { CALENDAR, pickCalendar } from './google-calendar-read'
 import { parseDuration } from './google-event-time'
 import { addDays, weekdayOf, windowBound, zonedDate, zonedInstant } from './google-time-zone'
@@ -14,8 +15,9 @@ const DEFAULT_DAYS = 7
 const MAX_PEOPLE = 49
 const MAX_SLOTS = 10
 const PER_DAY = 3
+const MINUTE_MS = 60_000
 // Picks within a day sit at least this far apart, so the choices differ.
-const SPREAD_MS = 90 * 60_000
+const SPREAD_MS = 90 * MINUTE_MS
 
 const Busy = lazyZodSchema(() => z.object({ start: z.string(), end: z.string() }))
 const FreeBusySchema = lazyZodSchema(() =>
@@ -61,15 +63,9 @@ export async function suggestCalendarTime(
     now: number
   }
 ): Promise<CalendarSuggestView> {
-  const people = [...new Set(args.with.map((entry) => entry.trim().toLowerCase()))].filter(
+  const people = [...new Set(attendeeEmails(args.with))].filter(
     (email) => email !== api.email.toLowerCase()
   )
-  const named = people.find((entry) => !/^[^\s@]+@[^\s@]+$/.test(entry))
-  if (named) {
-    throw new GoogleToolError(
-      `"${named.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
-    )
-  }
   if (people.length > MAX_PEOPLE) {
     throw new GoogleToolError(`Check up to ${MAX_PEOPLE} people at once.`)
   }
@@ -106,6 +102,7 @@ export async function suggestCalendarTime(
     {
       method: 'POST',
       url: `${CALENDAR}/freeBusy`,
+      lookup: true,
       json: {
         timeMin: new Date(from).toISOString(),
         timeMax: new Date(to).toISOString(),
@@ -123,9 +120,14 @@ export async function suggestCalendarTime(
   const busy: { start: number; end: number }[] = []
   for (const id of ['primary', ...people]) {
     const entry = answer.calendars[id]
-    const reason = entry ? entry.errors?.[0]?.reason : 'notFound'
-    if (!entry || reason) {
-      unknown.push({ email: id, reason: REASONS[reason ?? ''] ?? `Google said ${reason}` })
+    if (!entry || (entry.errors?.length ?? 0) > 0) {
+      const reason = entry ? entry.errors?.find((error) => error.reason)?.reason : 'notFound'
+      unknown.push({
+        email: id,
+        reason: reason
+          ? (REASONS[reason] ?? `Google said ${reason}`)
+          : "Google couldn't share their availability"
+      })
       continue
     }
     busy.push(
@@ -154,9 +156,18 @@ function freeSlots(args: {
   timeZone: string
   busy: { start: number; end: number }[]
 }): FreeSlot[] {
-  const length = args.minutes * 60_000
-  const step = (args.minutes < 30 ? 15 : 30) * 60_000
+  const length = args.minutes * MINUTE_MS
+  const step = (args.minutes < 30 ? 15 : 30) * MINUTE_MS
+  const busy = args.busy
+    .filter((span) => Number.isFinite(span.start) && Number.isFinite(span.end))
+    .sort((left, right) => left.start - right.start)
   const slots: FreeSlot[] = []
+  const addSlot = (start: number) => {
+    slots.push({
+      start: new Date(start).toISOString(),
+      end: new Date(start + length).toISOString()
+    })
+  }
   for (
     let day = zonedDate(args.from, args.timeZone);
     slots.length < MAX_SLOTS && zonedInstant(day, '00:00', args.timeZone) < args.to;
@@ -180,15 +191,31 @@ function freeSlots(args: {
       if (start < args.from || start < last + SPREAD_MS) {
         continue
       }
-      if (args.busy.some((span) => span.start < end && span.end > start)) {
+      if (busy.some((span) => span.start < end && span.end > start)) {
         continue
       }
-      slots.push({ start: new Date(start).toISOString(), end: new Date(end).toISOString() })
+      addSlot(start)
       picked += 1
       last = start
       if (slots.length >= MAX_SLOTS) {
         break
       }
+    }
+    if (picked > 0) {
+      continue
+    }
+    // A gap can fit the duration without starting on the grid. The CLI displays whole minutes.
+    let start = Math.ceil(Math.max(open, args.from) / MINUTE_MS) * MINUTE_MS
+    for (const span of busy) {
+      if (start + length > close || span.start >= start + length) {
+        break
+      }
+      if (span.end > start) {
+        start = Math.ceil(span.end / MINUTE_MS) * MINUTE_MS
+      }
+    }
+    if (start + length <= close) {
+      addSlot(start)
     }
   }
   return slots

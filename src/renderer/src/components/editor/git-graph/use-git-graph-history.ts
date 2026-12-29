@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useStore } from 'zustand'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphHistoryForTab } from './git-graph-tab-controllers'
 import type {
@@ -13,7 +14,10 @@ export function gitGraphFilterSupported(result?: GitHistoryResult): boolean | un
 }
 
 export function useGitGraphHistory(worktreeId: string) {
-  const filter = useAppStore((state) => state.gitGraphFiltersByWorktree?.[worktreeId] ?? 'all')
+  const filter = useAppStoreKey(
+    'gitGraphFiltersByWorktree',
+    (gitGraphFiltersByWorktree) => gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
+  )
   const controller = gitGraphHistoryForTab(worktreeId)
   const scope = useGitGraphScope(worktreeId, controller.executionHostId)
   const view = useStore(controller.view)

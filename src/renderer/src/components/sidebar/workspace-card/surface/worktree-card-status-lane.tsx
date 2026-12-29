@@ -19,25 +19,42 @@ export function WorktreeCardStatusLane({
   card: WorktreeCardController
   showUnreadAction: boolean
 }): React.JSX.Element {
+  const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   const sleepingMail = useHasSleepingMail(card.worktree.id)
-  const hasHeldBrowserPrompt = useWorktreeHasHeldBrowserPrompt(card.worktree.id)
+  const hasHeldBrowserPrompt = useWorktreeHasHeldBrowserPrompt(card.worktree.id, !card.tab)
   const reviewStale = useWslHostOffForRepo(card.repo)
   // The dot also speaks for its agents and collapsed child workspaces.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const lineageStatus = useWorktreeCardLineageLaneStatus()
+
+  if (isWindowMarker) {
+    return (
+      <div
+        className={cn(
+          'flex shrink-0 justify-center',
+          card.newCardStyle ? 'mr-1 w-5 items-center' : 'w-4 items-center',
+          card.affiliateListMode && 'px-1'
+        )}
+        data-worktree-card-status-slot=""
+      />
+    )
+  }
+
   return (
     <div
       className={cn(
         'flex shrink-0 justify-center',
         card.newCardStyle ? 'mr-1 w-5 items-center' : 'items-start pt-[2px]',
-        card.affiliateListMode && 'px-1'
+        card.affiliateListMode && 'px-1',
+        // Compact centers this on a lone title; rows below the title must not lift it.
+        card.compactCards && !card.newCardStyle && card.threadRows && 'pt-[3px]'
       )}
       data-worktree-card-status-slot=""
     >
       <WorktreeCardStatusSlot
         worktreeId={card.worktree.id}
         showStatus={card.showStatus}
-        showUnreadAction={showUnreadAction}
+        showUnreadAction={showUnreadAction && (!card.tab || card.tab.among === 1)}
         isUnread={card.worktree.isUnread || rolledUpUnread || sleepingMail}
         hasHeldBrowserPrompt={hasHeldBrowserPrompt}
         lineageStatus={lineageStatus}

@@ -13,6 +13,8 @@ export type LocalBaseBranchLocalOnlyCommits = {
   commits: number
   localOid: string
   remoteOid: string
+  /** `refs/remotes/<remote>/<branch>`, which Sync rechecks still points at `remoteOid`. Older hosts omit it. */
+  remoteTrackingRef?: string
 }
 
 export type LocalBaseRefUpdateSuggestion = {

@@ -1,14 +1,15 @@
 import { isBrowserAnnotationPageFull } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserSlice, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
 import {
   retainBrowserAnnotationMarkerIds,
   sanitizeBrowserPageAnnotation
 } from '../annotations/browser-page-annotation'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
+import type { AppStoreSet } from '../../../types'
 
 export function createBrowserAnnotationActions(
-  set: BrowserSliceSet
+  set: AppStoreSet
 ): Pick<
   BrowserSlice,
   | 'addBrowserPageAnnotation'
@@ -98,11 +99,20 @@ export function createBrowserAnnotationActions(
           ? s
           : { browserAnnotationMarkerIdsByPageId: markers }
       }),
-    removeDeliveredBrowserPageAnnotations: (pageId, deliveredAnnotations) =>
+    removeDeliveredBrowserPageAnnotations: (sentPageId, deliveredAnnotations) =>
       set((s) => {
-        const existing = s.browserAnnotationsByPageId[pageId] ?? []
-        const delivered = new Set(deliveredAnnotations)
-        const remaining = existing.filter((note) => !delivered.has(note))
+        // Conversion keeps the payload object, but adding or editing a note gives it a fresh one.
+        const delivered = new Set(deliveredAnnotations.map((note) => note.payload))
+        const pageId = s.browserAnnotationsByPageId[sentPageId]
+          ? sentPageId
+          : Object.keys(s.browserAnnotationsByPageId).find((id) =>
+              s.browserAnnotationsByPageId[id].some((note) => delivered.has(note.payload))
+            )
+        if (!pageId) {
+          return s
+        }
+        const existing = s.browserAnnotationsByPageId[pageId]
+        const remaining = existing.filter((note) => !delivered.has(note.payload))
         if (remaining.length === existing.length) {
           return s
         }

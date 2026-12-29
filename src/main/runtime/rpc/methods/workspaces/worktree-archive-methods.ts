@@ -15,15 +15,24 @@ export const WORKTREE_ARCHIVE_METHODS = [
     name: 'worktree.archive',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeArchive,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
+        () => runtime.parts.catalog.listRepos(),
         params.worktree,
         params.hostId
       )
-      return queueWorkspaceArchive(runtime, params.worktree, hostId, () =>
-        runtime.archiveManagedWorktree(params.worktree, hostId ? { hostId } : {})
+      return queueWorkspaceArchive(
+        runtime,
+        params.worktree,
+        hostId,
+        () => runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, hostId),
+        (target, selectedHost) =>
+          runtime.parts.workspaces.archiveManagedWorktree(`id:${target.id}`, {
+            ...(selectedHost ? { hostId: selectedHost } : {}),
+            resolvedTarget: target
+          })
       )
     }
   }),
@@ -31,15 +40,16 @@ export const WORKTREE_ARCHIVE_METHODS = [
     name: 'worktree.restore',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRestore,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
+        () => runtime.parts.catalog.listRepos(),
         params.worktree,
         params.hostId
       )
       return queueWorkspaceRestore(runtime, params.worktree, hostId, () =>
-        runtime.restoreArchivedWorktree(params.worktree, {
+        runtime.parts.workspaces.restoreArchivedWorktree(params.worktree, {
           ...(hostId ? { hostId } : {}),
           ...(params.setupDecision ? { setupDecision: params.setupDecision } : {})
         })

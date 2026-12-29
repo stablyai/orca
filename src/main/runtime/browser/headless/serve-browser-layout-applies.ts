@@ -1,10 +1,10 @@
 // Layout commands a headless host's browser tabs send to main, logged rather than thrown.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   LayoutApplyOutcome,
   LayoutCommand
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 
 export type LayoutApply = (
   command: LayoutCommand,
@@ -41,6 +41,23 @@ export class PendingLayoutApplies {
   }
 
   async settled(): Promise<void> {
-    await Promise.all(this.pending)
+    while (this.pending.size > 0) {
+      await Promise.all(this.pending)
+    }
   }
+}
+
+/** Resolves once every durable write already queued in `store` has committed. */
+export function afterQueuedStoreWrites(
+  store: {
+    runDurableMutation: <T>(
+      mutate: () => { value: T; persist: false; writtenHostIds: readonly [] }
+    ) => Promise<T>
+  } | null
+): Promise<void> {
+  return (
+    store
+      ?.runDurableMutation(() => ({ value: undefined, persist: false, writtenHostIds: [] }))
+      .catch(() => {}) ?? Promise.resolve()
+  )
 }

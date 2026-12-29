@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SshHostServerStatusLine } from './ssh-host-server-status-copy'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 // Why a cap: a refusal can list every blocking tab; the whole text stays behind "Details".
 export const REFUSAL_INLINE_CHARS = 280
@@ -16,7 +17,8 @@ export function leaveBehindLine(
 ): SshHostServerStatusLine {
   const reason = detail?.trim() ?? ''
   const items = reason.replace(REFUSAL_LEAD, '').replace(/\.$/, '')
-  const inline = items.length > inlineChars ? `${items.slice(0, inlineChars).trimEnd()}…` : items
+  const inline =
+    items.length > inlineChars ? `${sliceAtCodeUnitLimit(items, inlineChars).trimEnd()}…` : items
   return {
     tone: 'warning',
     text: inline
@@ -49,7 +51,8 @@ export function refusedLine(
       )
     }
   }
-  const inline = reason.length > inlineChars ? `${reason.slice(0, inlineChars).trimEnd()}…` : reason
+  const inline =
+    reason.length > inlineChars ? `${sliceAtCodeUnitLimit(reason, inlineChars).trimEnd()}…` : reason
   return {
     tone: 'destructive',
     text: t(

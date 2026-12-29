@@ -27,9 +27,9 @@ export function createPaneDragCallbacks(host: PaneManagerHost): DragReorderCallb
     },
     onLayoutChanged: host.options.onLayoutChanged,
     onDragActiveChange: host.options.onPaneDragActiveChange,
-    resolveExternalDropTarget: host.options.resolveExternalPaneDropTarget,
-    onExternalPaneDrop: host.options.onExternalPaneDrop,
+    beginExternalPaneDrag: host.options.beginExternalPaneDrag,
     onDividerRatiosCommitted: host.options.onDividerRatiosCommitted,
-    takePaneDrop: host.options.takePaneDrop
+    takePaneDrop: host.options.takePaneDrop,
+    restructureWhileUnzoomed: host.options.restructureWhileUnzoomed
   }
 }

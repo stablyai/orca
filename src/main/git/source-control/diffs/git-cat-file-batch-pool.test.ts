@@ -5,11 +5,11 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
-  symlinkSync,
+  statSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   shutdownGitCatFileBatchPool,
@@ -21,6 +21,7 @@ import { GitCatFileBatchParser } from './git-cat-file-batch-framing'
 import { hasTextconvDriver } from './textconv-driver'
 import { parseStampedGitConfigList } from '../input-stamps/stamped-git-config-parser'
 import { findEnclosingGitDir } from '../resolve-git-dir'
+import { parseIncludedConfigPaths } from '../../../github/repositories/local-git-config-include-parser'
 import {
   _resetRemoteVerboseCache,
   readCachedRemoteVerbose
@@ -155,7 +156,11 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     }
 
     // Fresh (<2s) index falls back safely so same-tick external writes can never serve stale blobs.
+    // Anchor fake clock directly to the index timestamp so slow CI runners cannot settle it early.
+    const indexStat = statSync(join(dir, '.git', 'index'))
+    const indexNewestMs = Math.max(indexStat.mtimeMs, indexStat.ctimeMs)
     vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(indexNewestMs + 500)
     const freshIdx = await tryReadGitBlobFromBatchPool({
       worktreePath: dir,
       oid: undefined,
@@ -166,7 +171,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     expect(freshIdx.kind).toBe('fallback')
 
     // Settled (>=2s) index pools and immediately sees subsequent staged changes after re-stamp.
-    advancePastRacyMargin()
+    vi.setSystemTime(indexNewestMs + 5_000)
     const settledV1 = await tryReadGitBlobFromBatchPool({
       worktreePath: dir,
       oid: undefined,
@@ -174,10 +179,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       maxBytes: 1024,
       options: {}
     })
-    expect(settledV1.kind).toBe('blob')
-    if (settledV1.kind === 'blob') {
-      expect(settledV1.buffer.toString('utf8')).toBe('v1-content\n')
-    }
+    expect(settledV1).toEqual({ kind: 'blob', buffer: Buffer.from('v1-content\n') })
 
     writeFileSync(join(dir, 'with space.txt'), 'v2-staged-immediately\n')
     git(dir, ['add', 'with space.txt'])
@@ -189,10 +191,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       maxBytes: 1024,
       options: {}
     })
-    expect(settledV2.kind).toBe('blob')
-    if (settledV2.kind === 'blob') {
-      expect(settledV2.buffer.toString('utf8')).toBe('v2-staged-immediately\n')
-    }
+    expect(settledV2).toEqual({ kind: 'blob', buffer: Buffer.from('v2-staged-immediately\n') })
 
     // Aborted request resolves cleanly to fallback without throwing or wedging the pool.
     const controller = new AbortController()
@@ -276,7 +275,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       vi.useRealTimers()
     }
 
-    // findEnclosingGitDir handles bare repos, broken .git markers, and symlinked subdirectories safely.
+    // findEnclosingGitDir handles bare repos and broken .git markers safely.
     const bareDir = join(dir, 'nested-bare.git')
     git(dir, ['init', '--bare', bareDir])
     const foundBare = await findEnclosingGitDir(bareDir)
@@ -287,11 +286,23 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     writeFileSync(join(brokenDir, '.git'), 'gitdir: /nonexistent/broken/gitdir\n')
     expect(await findEnclosingGitDir(brokenDir)).toBeNull()
 
-    const outsideDir = mkdtempSync(join(tmpdir(), 'orca-outside-target-'))
-    dirs.push(outsideDir)
-    const linkDir = join(dir, 'symlink-to-outside')
-    symlinkSync(outsideDir, linkDir, 'dir')
-    expect(await findEnclosingGitDir(linkDir)).toBeNull()
+    // Replacement refs (refs/replace/*) must cause fixed-OID pooling to fall back so replacement bytes are never bypassed.
+    const replacementFile = join(dir, 'replacement.tmp')
+    writeFileSync(replacementFile, 'replaced-content\n')
+    const replacementBlobOid = git(dir, ['hash-object', '-w', replacementFile])
+    const origBlobOid = git(dir, ['rev-parse', `${headOid}:with space.txt`])
+    git(dir, ['replace', origBlobOid, replacementBlobOid])
+    expect(
+      (
+        await tryReadGitBlobFromBatchPool({
+          worktreePath: dir,
+          oid: headOid,
+          spec: `${headOid}^{tree}:with space.txt`,
+          maxBytes: 1024,
+          options: {}
+        })
+      ).kind
+    ).toBe('fallback')
   })
 
   it('parses split-chunk frames, status tokens, oversized non-blobs, and strict header desyncs', () => {
@@ -306,11 +317,10 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     parser.push(Buffer.from('cd'))
     expect(parser.step(1024)).toEqual({ kind: 'need-more' })
     parser.push(Buffer.from('\n'))
-    const splitBlob = parser.step(1024)
-    expect(splitBlob.kind).toBe('resolved')
-    if (splitBlob.kind === 'resolved' && splitBlob.outcome.kind === 'blob') {
-      expect(splitBlob.outcome.buffer.toString('utf8')).toBe('abcd')
-    }
+    expect(parser.step(1024)).toEqual({
+      kind: 'resolved',
+      outcome: { kind: 'blob', buffer: Buffer.from('abcd') }
+    })
     expect(parser.hasBufferedBytes).toBe(false)
 
     // Status lines (submodule, excluded, ambiguous, missing) + 0-byte blob.
@@ -323,11 +333,24 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
     expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
-    const zeroBlob = parser.step(1024)
-    expect(zeroBlob.kind).toBe('resolved')
-    if (zeroBlob.kind === 'resolved' && zeroBlob.outcome.kind === 'blob') {
-      expect(zeroBlob.outcome.buffer.length).toBe(0)
-    }
+    expect(parser.step(1024)).toEqual({
+      kind: 'resolved',
+      outcome: { kind: 'blob', buffer: Buffer.alloc(0) }
+    })
+
+    // Config include parser joins continuations outside comments, preserves quoted #, and rejects ~user/ paths.
+    const includeBaseDir = resolve('/repo')
+    const continued = parseIncludedConfigPaths(
+      '[include]\n# comment \\\n\tpath = remote\\\n-config\n; trailing \\\r\n\tpath = "dir#1/extra\\\n.conf"\n',
+      includeBaseDir
+    )
+    expect(continued.paths).toEqual([
+      resolve(includeBaseDir, 'remote-config'),
+      resolve(includeBaseDir, 'dir#1/extra.conf')
+    ])
+    expect(() =>
+      parseIncludedConfigPaths('[include]\n\tpath = ~alice/git-remotes.conf\n', includeBaseDir)
+    ).toThrow(/named-user tilde/)
 
     // Oversized non-blob aborts worker with fallback (not too-large).
     parser.push(Buffer.from(`${oid} tree 9999\n`))

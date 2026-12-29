@@ -5,6 +5,8 @@ import {
   type PluginKillList,
   type PluginKillListEntry
 } from '../../../shared/plugins/catalog/plugin-kill-list'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { PluginKillListStore } from './plugin-kill-list-store'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
@@ -153,7 +155,7 @@ export class PluginKillListService {
 }
 
 export async function fetchPluginKillList(
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = mainSessionFetch,
   url = PLUGIN_KILL_LIST_URL
 ): Promise<PluginKillList> {
   const json = await fetchBoundedJson(fetcher, url, {
@@ -168,9 +170,7 @@ export async function fetchPluginKillList(
     }
     return parsed
   } catch (error) {
-    throw new Error(
-      `invalid plugin kill-list response: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new Error(`invalid plugin kill-list response: ${errorMessage(error)}`)
   }
 }
 

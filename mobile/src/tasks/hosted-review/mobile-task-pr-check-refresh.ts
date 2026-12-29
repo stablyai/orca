@@ -8,6 +8,7 @@ import {
   sameGitHubTask,
   requireGitHubTaskTarget
 } from '../item-detail/github-task-identity'
+import { translate } from '../../i18n/mobile-i18n'
 import { buildGitHubCheckSummary } from './github-check-summary'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { githubPullRequestChecksRead } from '../item-detail/mobile-task-item-state-operations'
@@ -144,7 +145,12 @@ export async function refreshMobileTaskPRChecks(
       checks = githubPullRequestChecksRead.interpret(reply)
     } catch (error) {
       if (selected() && contract.routeCurrent()) {
-        setError(error instanceof Error ? error.message : 'Failed to refresh checks')
+        setError(
+          error instanceof Error
+            ? error.message
+            : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks'),
+          item
+        )
       }
     }
     if (!selected() || !contract.routeCurrent()) {
@@ -200,7 +206,12 @@ export async function refreshMobileTaskPRChecks(
     }
   } catch (error) {
     if (current()) {
-      setError(error instanceof Error ? error.message : 'Failed to refresh checks')
+      setError(
+        error instanceof Error
+          ? error.message
+          : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks'),
+        item
+      )
     }
   } finally {
     contract.retire()

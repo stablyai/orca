@@ -28,7 +28,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     draftPasteReadySignal: 'claude-composer-prompt',
     workerStartReadsComposerMarker: true,
     // Why: Claude decodes CSI-u Ctrl+Enter on local ConPTY; CR made a remapped ctrl+enter act as Enter (#29711).
-    ctrlEnterEncoding: 'csi-u'
+    ctrlEnterEncoding: 'csi-u',
+    // Why: mitigation for Claude Code reading CSI 3;5~ as Delete, even in kitty mode; \ed deletes the next word (#65693).
+    ctrlDeleteEncoding: 'esc-d'
   },
   'claude-agent-teams': {
     // This launch mode uses Orca’s CLI wrapper rather than a separate agent binary.
@@ -49,22 +51,20 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     preflightTrust: 'claude',
     draftPasteReadySignal: 'claude-composer-prompt',
     workerStartReadsComposerMarker: true,
-    // Why: runs the same Claude binary, so Ctrl+Enter must match `claude`.
-    ctrlEnterEncoding: 'csi-u'
+    // Why: runs the same Claude binary, so Ctrl+Enter and Ctrl+Delete must match `claude`.
+    ctrlEnterEncoding: 'csi-u',
+    ctrlDeleteEncoding: 'esc-d'
   },
-  codebuddy: {
-    detectCmd: 'codebuddy',
-    detectCmdAliases: ['cbc'],
-    promptInjectionMode: 'argv'
-  },
-  openclaude: {
-    detectCmd: 'openclaude',
-    promptInjectionMode: 'argv',
-    draftPromptFlag: '--prefill'
-  },
+  // Why: their commander parsers read a dash-leading prompt (`- [ ] fix …`) as an unknown option.
+  // prettier-ignore
+  codebuddy: { detectCmd: 'codebuddy', detectCmdAliases: ['cbc'], promptInjectionMode: 'argv', argvPromptSeparator: '--' },
+  // prettier-ignore
+  openclaude: { detectCmd: 'openclaude', promptInjectionMode: 'argv', argvPromptSeparator: '--', draftPromptFlag: '--prefill' },
   codex: {
     detectCmd: 'codex',
     promptInjectionMode: 'argv',
+    // Why: without it clap reads `- [ ] …`/`-zz` as flags, `exec`/`help` as subcommands, and a trailing `--image` takes the prompt.
+    argvPromptSeparator: '--',
     windowsInputRecordPasteNewline: 'alt-enter',
     preflightTrust: 'codex',
     draftPasteReadySignal: 'codex-composer-prompt',
@@ -98,6 +98,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryBudgetMs: 1000,
     // Why: OpenCode decodes CSI-u Ctrl+Enter without local ConPTY kitty negotiation (#25372).
     ctrlEnterEncoding: 'csi-u',
+    // Why: OpenCode binds Home/End to first/last message and Ctrl+A/E to input line start/end.
+    kittyCmdArrowEncoding: 'ctrl-a-e',
     composerReadyCaptures: [
       'opencode-1-18-32-timed-boot-slow',
       'opencode-1-18-32-timed-boot-hidden-pane',
@@ -114,6 +116,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitPasteReadySignal: 'opencode-agent-row',
     draftPasteReadyTimeoutMs: 20_000,
     submitRetryBudgetMs: 1000,
+    kittyCmdArrowEncoding: 'ctrl-a-e',
     composerReadyCaptures: [
       'opencode-2-0-18-timed-boot-hidden-pane',
       'opencode-2-0-21-timed-cold-standalone',
@@ -134,6 +137,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   pi: {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',
+    // Why: Pi rejects an unknown `-x` and reads `--word` as an extension flag; `--` ends options (pi 0.84.3+).
+    argvPromptSeparator: '--',
+    // Why: Pi 0.84.2 and older read `--` as a flag and eat the prompt, so plain prompts keep their old launch.
+    argvPromptSeparatorDashPromptsOnly: true,
     // Pi has no prefill flag; the managed extension seeds env to avoid its long startup paste race.
     draftPromptEnvVar: 'ORCA_PI_PREFILL',
     // Why: until startup finishes, Pi puts a submitted prompt back in its editor, so an early Enter left the dispatch unsent (#54065).
@@ -144,7 +151,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   omp: {
     detectCmd: 'omp',
     promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
     draftPromptEnvVar: 'ORCA_OMP_PREFILL',
+    // Why: while OMP starts it takes a pasted prompt but not the Enter written with it, so the prompt stays in its editor.
+    submitRetryBudgetMs: 20_000,
     // OMP embeds Pi’s CSI-u reader; preserve newline encoding after live Kitty state resets.
     windowsShiftEnterEncoding: 'csi-u'
   },
@@ -161,13 +171,15 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // The documented `qoder` dispatcher still launches the legacy CLI binary.
     detectCmdAliases: ['qoder'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder'
+    preflightTrust: 'qoder',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   'qoder-cn': {
     detectCmd: 'qoderclicn',
     detectCmdAliases: ['qodercn'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder-cn'
+    preflightTrust: 'qoder-cn',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
   antigravity: {
@@ -211,10 +223,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'auggie',
     promptInjectionMode: 'stdin-after-start'
   },
-  cline: {
-    detectCmd: 'cline',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  cline: { detectCmd: 'cline', promptInjectionMode: 'stdin-after-start' },
   freebuff: {
     detectCmd: 'freebuff',
     promptInjectionMode: 'stdin-after-start'
@@ -228,7 +237,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'command-code',
     // Why: `--trust` skips the first-run trust prompt so it doesn't consume the task text.
     launchCmd: 'command-code --trust',
-    promptInjectionMode: 'argv'
+    promptInjectionMode: 'argv',
+    // Why: its parser allows unknown options, but a prompt starting with one of its own flags is read as that flag.
+    argvPromptSeparator: '--'
   },
   continue: {
     // Use the actual cn binary; continue resolves to a shell keyword.
@@ -238,8 +249,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   cursor: {
     detectCmd: 'cursor-agent',
     promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write the .workspace-trusted marker so it skips (agent-trust-presets.ts).
-    preflightTrust: 'cursor'
+    preflightTrust: 'cursor',
+    // Why: a busy Cursor can read the paste only after Enter (0.8-1.4 s late on macOS) and keep `[Pasted text #N +M lines]` held (#20695).
+    submitRetryBudgetMs: 3000
   },
   droid: {
     detectCmd: 'droid',
@@ -248,13 +262,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     windowsShiftEnterEncoding: 'csi-u',
     ctrlEnterEncoding: 'csi-u'
   },
-  kimi: {
-    preflightTrust: 'kimi',
-    // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.
-    detectCmd: 'kimi',
-    detectCmdAliases: ['kimi-code'],
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // The kimi launcher runs as kimi-code; recognize the alias for reuse and dispatch --inject.
+  // prettier-ignore
+  kimi: { detectCmd: 'kimi', detectCmdAliases: ['kimi-code'], promptInjectionMode: 'stdin-after-start', preflightTrust: 'kimi', draftPasteReadySignal: 'kimi-composer-prompt' },
   'mistral-vibe': {
     // Installers expose vibe; keep mistral-vibe for wrapped installs.
     detectCmd: 'vibe',

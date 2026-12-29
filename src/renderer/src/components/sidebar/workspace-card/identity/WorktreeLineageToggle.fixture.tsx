@@ -7,6 +7,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import WorktreeCard from '../surface/WorktreeCard'
+import { lineageChildRef } from '../../../../../../shared/sidebar-list/sections/row-builders'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 const repo: Repo = {
@@ -83,7 +84,7 @@ function Preview({
         repo={repo}
         isActive={false}
         nativeDragEnabled={false}
-        lineageChildWorktreeIds={childWorktrees.map((child) => child.id)}
+        lineageChildRefs={childWorktrees.map((child) => lineageChildRef(child, repo))}
         lineageChildCount={childWorktrees.length}
         lineageCollapsed={collapsed}
         onLineageToggle={(event) => {

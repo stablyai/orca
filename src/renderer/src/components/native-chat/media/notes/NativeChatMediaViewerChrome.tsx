@@ -1,100 +1,183 @@
-import { ChevronLeft, ChevronRight, Copy, Download, MessageSquare, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { useRef } from 'react'
+import { Check, ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  clipboardImageCopyErrorDescription,
-  imageCopyFailedMessage
-} from '@/lib/clipboard/images/clipboard-image-copy'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
-import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
+import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
+import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 
-/** Title and the top-right tools: Annotate/Done, Notes (when hidden), Copy, Download, Close. */
-export function NativeChatMediaViewerChrome({
-  title,
+/** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
+export function NativeChatMediaViewerDock({
+  downloadName,
   src,
+  panZoom,
+  inVideoTab = false,
   annotating,
+  escFinishes,
   canAnnotate,
-  panelHidden,
+  list,
   noteCount,
   step,
   annotateReason,
   annotateHidden,
+  pictureBottom = null,
+  frozenTop = null,
+  onFreezeTop,
   onAnnotate,
-  onShowNotes,
-  onClose
+  onToggleList,
+  onOpenInEditor,
+  zoomLockedReason = null,
+  transport = null,
+  notice,
+  status = null
 }: {
-  title: string
+  downloadName: string
   src: string | null
+  inVideoTab?: boolean
+  panZoom: PanZoomViewport
   annotating: boolean
+  /** Esc finishes now, rather than closing an open note or the list first. */
+  escFinishes: boolean
   canAnnotate: boolean
-  panelHidden: boolean
+  /** The open notes list, or null while it is closed. */
+  list: React.ReactNode
   noteCount: number
-  /** In a message's set of images: back and on (null at that end), which image this is, and why the
-   *  arrows wait when notes are open. */
-  step: {
-    previous: (() => void) | null
-    next: (() => void) | null
-    index: number
-    count: number
-    blockedReason: string | null
-  } | null
-  /** Why notes can't be made here. */
+  step: NativeChatMediaViewerStep | null
   annotateReason: string | null
-  /** Annotate is left out entirely (phones view notes only). */
   annotateHidden: boolean
+  /** Stage-relative Y coordinate of the rendered picture bottom, so short images keep the dock nearby. */
+  pictureBottom?: number | null
+  /** Locked top coordinate while the pointer is using the dock, so stepping or zooming never shifts buttons under it. */
+  frozenTop?: number | null
+  onFreezeTop?: (top: number | null) => void
   onAnnotate: () => void
-  onShowNotes: () => void
-  onClose: () => void
+  onToggleList: () => void
+  /** A video opened from a link: its editor tab, in place of Copy and Download. */
+  onOpenInEditor?: () => void
+  /** Why zoom is off right now (a video being annotated); null when it isn't. */
+  zoomLockedReason?: string | null
+  /** A video's playback bar, shown above the dock. */
+  transport?: React.ReactNode
+  /** A line said above the controls, seen without hovering: why notes can't be made here, or how
+   *  the frames will be sent. Null: a video's line, empty now. Undefined: no line (an image). */
+  notice?: string | null
+  /** The notes' own line (Undo, a failure): under an image's controls, in a video's notice row.
+   *  Left out while a frame is captured. */
+  status?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  // With notes, Close is what puts them in the message: its name says so.
-  const closeLabel =
-    noteCount > 0
-      ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
-      : t('components.native-chat.notes.close', 'Close')
-  const copy = async (): Promise<void> => {
-    if (!src) {
+  const dockGroupRef = useRef<HTMLDivElement>(null)
+  const zoomPercent = Math.round(panZoom.scale * 100)
+  const canToggleZoom = panZoom.scale > 0 && (!panZoom.isFitted || panZoom.canZoomIn)
+  const toggleZoom = (): void => {
+    if (!panZoom.isFitted) {
+      panZoom.fit()
       return
     }
-    try {
-      const image = new Image()
-      image.src = src
-      await image.decode()
-      await window.api.ui.writeClipboardImage(
-        await imageClipboardPngDataUrl(
-          src,
-          { width: image.naturalWidth, height: image.naturalHeight },
-          null
-        )
-      )
-      toast.success(t('components.native-chat.notes.copied', 'Copied as PNG'))
-    } catch (error) {
-      toast.error(imageCopyFailedMessage(), {
-        description: clipboardImageCopyErrorDescription(error)
-      })
+    if (zoomPercent === 100) {
+      panZoom.zoomBy(2)
+    } else {
+      panZoom.showActualSize()
     }
   }
+  const fitLabel = t('components.native-chat.notes.fit', 'Fit')
+  const zoomInLabel = t('components.native-chat.notes.zoomIn', 'Zoom in')
+  const zoomLabel = panZoom.isFitted ? fitLabel : `${zoomPercent}%`
+  // WCAG 2.5.3: accessible name includes the visible label text.
+  const zoomActionLabel = t(
+    'components.native-chat.notes.zoomToggleLabel',
+    '{{current}} — {{action}}',
+    {
+      current: zoomLabel,
+      action: panZoom.isFitted ? zoomInLabel : fitLabel
+    }
+  )
+  const annotateLabel =
+    annotating && !inVideoTab
+      ? t('components.native-chat.notes.done', 'Done')
+      : !inVideoTab && canAnnotate && notice && !transport
+        ? t('components.native-chat.notes.title', 'Notes')
+        : t('components.native-chat.notes.annotate', 'Annotate')
+
+  // A video's status takes the notice row; any other sits under the dock.
+  const statusBelow = transport ? null : status
+  // Over the picture, which keeps its place: above the toolbar, and on a video above its playback bar
+  // and message too.
+  const listCard = list ? (
+    <div className="pointer-events-auto absolute bottom-full left-1/2 mb-2 -translate-x-1/2">
+      {list}
+    </div>
+  ) : null
+  const followsPicture = notice === undefined
+  const desiredTop = followsPicture
+    ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
+    : null
+  const dockTop = desiredTop === null ? null : Math.max(48, desiredTop)
+  const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
+  const lockDockPosition = (): void => {
+    const dock = dockGroupRef.current
+    if (frozenTop === null && followsPicture && dock) {
+      // Its place on the stage: before the picture is in, the column around it is at the bottom.
+      onFreezeTop?.((dock.parentElement?.offsetTop ?? 0) + dock.offsetTop)
+    }
+  }
+
   return (
-    <div className="absolute inset-x-0 top-0 z-20 flex h-13 items-center gap-2 pr-3 pl-4">
+    <div
+      // A note's box is placed clear of what is in here.
+      data-native-chat-media-dock=""
+      className={cn(
+        'pointer-events-none absolute left-1/2 z-20 flex w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1.5',
+        dockTop !== null && 'top-0',
+        statusBelow ? 'bottom-1.5' : 'bottom-4'
+      )}
+    >
+      {dockTop !== null ? (
+        // Holds the dock at its place under the picture (less the row gap), and gives way only when
+        // the dock and whatever status is under it, however many rows, would not fit below.
+        <div aria-hidden className="min-h-0" style={{ flex: `0 1 ${dockTop - 6}px` }} />
+      ) : null}
+      {transport ? status : null}
+      {notice !== undefined && !(transport && status) ? (
+        // Always there and always one line high, so the row it takes is kept clear of the frame
+        // (a capture would read it) and a screen reader hears each change of words.
+        <p
+          role="status"
+          title={notice ?? undefined}
+          className={cn(
+            'h-6 max-w-[min(32rem,100%)] truncate rounded-lg px-2.5 py-1 text-center text-xs leading-4 text-media-paper-foreground/85',
+            notice && 'pointer-events-auto bg-media-surface shadow-floating backdrop-blur-md'
+          )}
+        >
+          {notice ?? ''}
+        </p>
+      ) : null}
+      {transport}
       <div
-        className="min-w-0 flex-1 truncate text-xs text-media-canvas-foreground/80"
-        title={title}
+        ref={dockGroupRef}
+        role="group"
+        aria-label={
+          transport
+            ? t('components.native-chat.notes.videoControls', 'Video controls')
+            : t('components.native-chat.notes.controls', 'Image controls')
+        }
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') {
+            lockDockPosition()
+          }
+        }}
+        onPointerDown={lockDockPosition}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') {
+            onFreezeTop?.(null)
+          }
+        }}
+        className="pointer-events-auto relative flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md max-[380px]:gap-0"
       >
-        {title}
-      </div>
-      <div className="flex shrink-0 gap-1.5">
-        {step ? (
+        {step && step.count > 1 ? (
           <>
-            <span className="self-center px-1 text-xs text-media-canvas-foreground/80 tabular-nums">
-              {t('components.native-chat.notes.imageIndex', '{{index}} / {{total}}', {
-                index: step.index + 1,
-                total: step.count
-              })}
-            </span>
             <Button
               type="button"
               // Not `disabled`: a disabled button shows no tooltip, and this one says why.
@@ -105,11 +188,17 @@ export function NativeChatMediaViewerChrome({
                 step.blockedReason ??
                 t('auto.components.editor.PanZoomImageDialog.previous', 'Previous image')
               }
-              variant="media-tool"
-              size="icon-sm"
+              variant="media-dock-ghost"
+              size="icon-toolbar"
             >
-              <ChevronLeft className="size-3.5" />
+              <ChevronLeft className="size-4" />
             </Button>
+            <span className="min-w-9 px-1 text-center text-xs whitespace-nowrap text-media-paper-foreground/85 tabular-nums">
+              {t('components.native-chat.notes.imageIndex', '{{index}} / {{total}}', {
+                index: step.index + 1,
+                total: step.count
+              })}
+            </span>
             <Button
               type="button"
               aria-disabled={!step.next}
@@ -119,140 +208,92 @@ export function NativeChatMediaViewerChrome({
                 step.blockedReason ??
                 t('auto.components.editor.PanZoomImageDialog.next', 'Next image')
               }
-              variant="media-tool"
-              size="icon-sm"
+              variant="media-dock-ghost"
+              size="icon-toolbar"
             >
-              <ChevronRight className="size-3.5" />
+              <ChevronRight className="size-4" />
             </Button>
           </>
         ) : null}
+        {inVideoTab && annotating ? null : (
+          <Button
+            type="button"
+            variant="media-dock-ghost"
+            size="toolbar"
+            disabled={!canToggleZoom && !zoomLockedReason}
+            aria-disabled={zoomLockedReason ? true : undefined}
+            aria-label={zoomActionLabel}
+            title={zoomLockedReason ?? zoomActionLabel}
+            onClick={() => !zoomLockedReason && toggleZoom()}
+          >
+            {zoomClickZoomsIn ? (
+              <ZoomIn aria-hidden className="size-3.5 max-[380px]:hidden" />
+            ) : (
+              <ZoomOut aria-hidden className="size-3.5 max-[380px]:hidden" />
+            )}
+            <span aria-live="polite" className="min-w-7 text-center tabular-nums">
+              {zoomLabel}
+            </span>
+          </Button>
+        )}
         {annotateHidden ? null : (
           <Button
             type="button"
+            aria-label={annotateLabel}
             aria-pressed={annotating}
             aria-disabled={!canAnnotate}
-            title={canAnnotate ? undefined : (annotateReason ?? undefined)}
+            title={canAnnotate ? annotateLabel : (annotateReason ?? undefined)}
             onClick={() => canAnnotate && onAnnotate()}
-            variant={annotating ? 'media-note' : 'media-tool'}
-            size="sm"
+            variant={annotating ? 'media-note' : 'media-dock-cta'}
+            size="toolbar-responsive"
           >
-            <MessageSquare aria-hidden className="size-3.5" />
-            {annotating
-              ? t('components.native-chat.notes.done', 'Done')
-              : t('components.native-chat.notes.annotate', 'Annotate')}
-            <ShortcutKeyCombo size="compact" keys={[annotating ? 'Esc' : 'C']} onFill />
+            {annotating && !inVideoTab ? (
+              <Check aria-hidden className="hidden size-3.5 max-[480px]:block" />
+            ) : (
+              <MessageSquare aria-hidden className="size-3.5" />
+            )}
+            <span className="max-[480px]:hidden">{annotateLabel}</span>
+            <ShortcutKeyCombo
+              // Hidden in place, so no button moves when the list or a note opens.
+              className={cn('max-[480px]:hidden', annotating && !escFinishes && 'invisible')}
+              size="compact"
+              keys={[annotating ? 'Esc' : 'C']}
+              onFill={annotating}
+            />
           </Button>
         )}
-        {panelHidden ? (
+        {transport ? null : listCard}
+        {annotating && (noteCount > 0 || list) ? (
           <Button
             type="button"
-            onClick={onShowNotes}
-            aria-label={t('components.native-chat.notes.showNotes', 'Show notes ({{count}})', {
-              count: noteCount
-            })}
-            variant="media-tool"
-            size="sm"
+            onClick={onToggleList}
+            aria-expanded={Boolean(list)}
+            aria-keyshortcuts="Shift+C"
+            aria-label={
+              list
+                ? t('components.native-chat.notes.hide', 'Hide notes')
+                : t('components.native-chat.notes.showNotes', 'Show notes ({{count}})', {
+                    count: noteCount
+                  })
+            }
+            variant="media-dock-ghost"
+            size="toolbar"
           >
             {t('components.native-chat.notes.title', 'Notes')}
             <span className="tabular-nums">{noteCount}</span>
           </Button>
         ) : null}
-        <Button
-          type="button"
-          onClick={() => void copy()}
-          aria-disabled={!src}
-          aria-label={t('components.native-chat.notes.copy', 'Copy image')}
-          title={t('components.native-chat.notes.copy', 'Copy image')}
-          variant="media-tool"
-          size="icon-sm"
-        >
-          <Copy className="size-3.5" />
-        </Button>
-        <Button
-          asChild
-          variant="media-tool"
-          size="icon-sm"
-          aria-disabled={!src}
-          className={cn(!src && 'pointer-events-none')}
-        >
-          <a
-            href={src ?? undefined}
-            download={title}
-            aria-label={t('components.native-chat.notes.download', 'Download')}
-            title={t('components.native-chat.notes.download', 'Download')}
-          >
-            <Download className="size-3.5" />
-          </a>
-        </Button>
-        <Button
-          type="button"
-          onClick={onClose}
-          aria-label={closeLabel}
-          title={closeLabel}
-          variant="media-tool"
-          size="icon-sm"
-        >
-          <X className="size-3.5" />
-        </Button>
+        {!inVideoTab && (
+          <NativeChatMediaViewerFileActions
+            downloadName={downloadName}
+            src={src}
+            onOpenInEditor={onOpenInEditor}
+            noteCount={noteCount}
+          />
+        )}
       </div>
-    </div>
-  )
-}
-
-/** Zoom out, the current zoom, zoom in, and Fit, at the bottom left. */
-export function NativeChatMediaViewerZoom({
-  panZoom,
-  aboveSheet = false
-}: {
-  panZoom: PanZoomViewport
-  /** The narrow notes sheet covers the bottom of the viewer; sit just above it. */
-  aboveSheet?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div
-      role="group"
-      aria-label={t('components.native-chat.notes.zoom', 'Zoom')}
-      className={cn(
-        'absolute left-3 z-10 flex items-center gap-0.5 rounded-md border border-media-paper-border bg-media-paper px-1 py-0.5',
-        aboveSheet ? 'bottom-[calc(52%+0.75rem)]' : 'bottom-3'
-      )}
-    >
-      <Button
-        type="button"
-        variant="media-paper-ghost"
-        size="icon-xs"
-        disabled={!panZoom.canZoomOut}
-        aria-label={t('components.native-chat.notes.zoomOut', 'Zoom out')}
-        onClick={() => panZoom.zoomBy(1 / IMAGE_VIEWER_ZOOM_STEP)}
-      >
-        −
-      </Button>
-      <span
-        aria-live="polite"
-        className="min-w-10 text-center text-xs text-media-paper-foreground tabular-nums"
-      >
-        {Math.round(panZoom.scale * 100)}%
-      </span>
-      <Button
-        type="button"
-        variant="media-paper-ghost"
-        size="icon-xs"
-        disabled={!panZoom.canZoomIn}
-        aria-label={t('components.native-chat.notes.zoomIn', 'Zoom in')}
-        onClick={() => panZoom.zoomBy(IMAGE_VIEWER_ZOOM_STEP)}
-      >
-        +
-      </Button>
-      <Button
-        type="button"
-        variant="media-paper-ghost"
-        size="xs"
-        disabled={panZoom.isFitted}
-        onClick={panZoom.fit}
-      >
-        {t('components.native-chat.notes.fit', 'Fit')}
-      </Button>
+      {statusBelow}
+      {transport ? listCard : null}
     </div>
   )
 }

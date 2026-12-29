@@ -6,9 +6,15 @@ import {
   createOpenCodeSqliteLineDecoder,
   encodeOpenCodeSqliteFrame,
   OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS,
+  OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE,
   OPENCODE_SQLITE_REQUEST_MAX_BYTES,
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
+
+function isOptional(request: object, key: string, type: 'boolean' | 'string'): boolean {
+  const field: unknown = Reflect.get(request, key)
+  return field === undefined || typeof field === type
+}
 
 function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   if (
@@ -48,7 +54,14 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       (!('beforeMessageRowId' in value) ||
         (typeof value.beforeMessageRowId === 'number' &&
           Number.isSafeInteger(value.beforeMessageRowId) &&
-          value.beforeMessageRowId >= 0))
+          value.beforeMessageRowId >= 0)) &&
+      isOptional(value, 'includeAliases', 'boolean') &&
+      isOptional(value, 'olderThan', 'string')
+    )
+  }
+  if (value.kind === 'fork-coverage') {
+    return ['dbPath', 'sessionId', 'sourceSessionId'].every(
+      (key) => typeof Reflect.get(value, key) === 'string'
     )
   }
   if (value.kind === 'stored-session-ids') {
@@ -71,6 +84,15 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   }
   if (value.kind === 'antigravity-summary-workspaces-close') {
     return 'dbPath' in value && typeof value.dbPath === 'string'
+  }
+  if (value.kind === 'antigravity-summary-titles') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'conversationIds' in value &&
+      Array.isArray(value.conversationIds) &&
+      value.conversationIds.every((id) => typeof id === 'string')
+    )
   }
   if (value.kind === 'list') {
     return (
@@ -147,7 +169,7 @@ if (!isMainThread) {
     }
     activeId = request.id
     deadline = setTimeout(
-      () => stop(124),
+      () => stop(OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE),
       Math.min(request.timeoutMs ?? 30_000, OPENCODE_SQLITE_PROCESS_MAX_TIMEOUT_MS)
     )
     worker.postMessage(request)

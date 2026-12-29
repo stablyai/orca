@@ -2,8 +2,10 @@ import { GitCommitHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
+import { readGitCommandFailureMessage } from '../right-sidebar/source-control/commit/git-command-failure-message'
 import { useFocusedLineBlame, type FocusedLineBlame } from '../editor/blame/git-blame-line-store'
 import {
   formatBlameCommitDetails,
@@ -32,7 +34,7 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
         commit.summary
       )
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : failureMessage)
+    toast.error(readGitCommandFailureMessage(error) ?? failureMessage)
   }
 }
 
@@ -40,7 +42,8 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const blame = useFocusedLineBlame()
   // Derived, not stored: only the visible editor's blame shows, so switching worktrees or tabs hides it.
-  const visible = useAppStore(
+  const visible = useAppStoreFields(
+    ['activeTabType', 'activeFileId'],
     (state) =>
       !!blame &&
       !blame.released &&
@@ -78,12 +81,12 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
         {details ? (
           <div className="flex flex-col gap-0.5">
             <span className="font-medium">{details.heading}</span>
-            <span className="text-muted-foreground">
+            <span className="text-background/80 contrast-more:text-background">
               {details.date} · <span className="font-mono">{details.shortOid}</span>
             </span>
             <span>{details.summary}</span>
             {canOpen ? (
-              <span className="text-muted-foreground">
+              <span className="text-background/80 contrast-more:text-background">
                 {t('editor.gitBlame.openCommitHint', 'Click to open the commit')}
               </span>
             ) : null}

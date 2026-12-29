@@ -24,7 +24,7 @@ vi.mock('node:os', async (importOriginal) => {
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { setMainHttpClient } from '../network/http-client'
 import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
-import { applyEndpointProfileEnvironment } from '../ipc/pty/host-env/endpoint-profile-env'
+import { applyEndpointProfileEnvironment } from '../pty/host-env/endpoint-profile-env'
 import {
   addEndpointProfile,
   removeEndpointProfile,

@@ -20,41 +20,51 @@ export const ENDPOINT_PROFILE_METHODS = [
     name: 'accounts.endpointProfilesState',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => getEndpointProfilesState(runtime.requireStore())
+    handler: async (_, { runtime }) => getEndpointProfilesState(runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileAdd',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EndpointProfileAddParams,
-    handler: async (params, { runtime }) => addEndpointProfile(params, runtime.requireStore())
+    handler: async (params, { runtime }) =>
+      addEndpointProfile(params, runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileUpdate',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EndpointProfileUpdateParams,
-    handler: async (params, { runtime }) => updateEndpointProfile(params, runtime.requireStore())
+    handler: async (params, { runtime }) =>
+      updateEndpointProfile(params, runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileRemove',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EndpointProfileIdParams,
-    handler: async (params, { runtime }) => removeEndpointProfile(params, runtime.requireStore())
+    handler: async (params, { runtime }) =>
+      removeEndpointProfile(params, runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileSelect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EndpointProfileSelectParams,
-    handler: async (params, { runtime }) => selectEndpointProfile(params, runtime.requireStore())
+    handler: async (params, { runtime }) =>
+      selectEndpointProfile(params, runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileTest',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EndpointProfileIdParams,
     handler: async (params) => testEndpointProfile(params)
   })

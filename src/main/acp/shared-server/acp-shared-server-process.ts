@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
-import { redactString, redactTextTail } from '../../../shared/observability/redactor'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { redactString, redactTextTail } from '#shared/observability/redactor'
 import {
   spawnManagedProviderProcess,
   STDERR_TAIL_MAX_CHARS,
@@ -13,6 +13,7 @@ import {
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { disposeAcpUnpooledLoginTracker } from '../session/start/acp-unpooled-login-tracker'
 import {
   ACP_PROTOCOL_VERSION,
   AuthenticateResponseSchema,
@@ -252,6 +253,7 @@ export async function closeAdapterWithSharedServers(
   sharedServers: { closeAll(): Promise<boolean> } | undefined
 ): Promise<void> {
   children.endings.clear()
+  disposeAcpUnpooledLoginTracker(children)
   // Track task failures independently so a proven shared-server exit never masks an unproven task.
   let taskFailed = false
   const trackedTasks = tasks.map((task) =>

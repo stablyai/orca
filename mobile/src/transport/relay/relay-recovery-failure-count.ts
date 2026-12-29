@@ -1,9 +1,12 @@
 import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
+import { isRelayGoingAway } from './relay-credential-eligibility'
 
 export class RelayRecoveryFailureCount {
   private count = 0
   private attachTimeoutRedialSpent = false
+  private goingAwayRedialSpent = false
+  private spareFailures = 0
   private reporter: ((count: number) => void) | null = null
   /** The connectivity handoffs this streak was counted across (STA-20052). */
   readonly handoffs = new RelayConnectivityHandoff()
@@ -11,6 +14,15 @@ export class RelayRecoveryFailureCount {
   staleDial = false
 
   constructor(private readonly stableConnectionMs: number) {}
+
+  /** The failed spare-dial streak, kept apart from the live session's; any relay connection ends it. */
+  noteSpareFailure(): number {
+    return ++this.spareFailures
+  }
+
+  resetSpareFailures(): void {
+    this.spareFailures = 0
+  }
 
   current(): number {
     return this.count
@@ -23,7 +35,7 @@ export class RelayRecoveryFailureCount {
 
   record(resetFirst: boolean): number {
     if (resetFirst) {
-      this.attachTimeoutRedialSpent = false
+      this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
     }
     this.update((resetFirst ? 0 : this.count) + 1)
     return this.count
@@ -31,12 +43,16 @@ export class RelayRecoveryFailureCount {
 
   // Why: one quick redial per streak; a desktop whose data link keeps missing
   // the attach deadline falls back to the known-offline wait.
-  /** Books what a failure was; true for the one quick redial a host-offline attach timeout gets. */
-  noteFailure(hostOffline: boolean, error: Error | null): boolean {
+  /** Books what a failure was; true for the one quick redial an attach timeout or a 1001 close gets. */
+  noteFailure(hostOffline: boolean, error: Error | null, retryScheduled = true): boolean {
     this.handoffs.noteFailure(hostOffline)
     // HOST_OFFLINE is the relay's authoritative answer, whichever network the dial left on.
     this.staleDial &&= !hostOffline
-    return hostOffline && this.claimAttachTimeoutRedial(error)
+    if (hostOffline) {
+      return this.claimAttachTimeoutRedial(error)
+    }
+    // A stale-handoff dial already redials at once, and an unscheduled failure redials nothing.
+    return retryScheduled && !this.staleDial && this.claimGoingAwayRedial(error)
   }
 
   claimAttachTimeoutRedial(error: Error | null): boolean {
@@ -44,6 +60,15 @@ export class RelayRecoveryFailureCount {
       return false
     }
     this.attachTimeoutRedialSpent = true
+    return true
+  }
+
+  // One quick redial per streak for a 1001 close; a relay that keeps closing falls back to backoff.
+  claimGoingAwayRedial(error: Error | null): boolean {
+    if (!isRelayGoingAway(error) || this.goingAwayRedialSpent) {
+      return false
+    }
+    this.goingAwayRedialSpent = true
     return true
   }
 
@@ -56,7 +81,7 @@ export class RelayRecoveryFailureCount {
 
   // A restarted streak redials now, which covers every handoff reported before it.
   reset(): void {
-    this.attachTimeoutRedialSpent = false
+    this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
     this.update(0)
     this.handoffs.cover()
   }

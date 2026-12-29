@@ -19,7 +19,7 @@ import {
   ENDPOINT_PROFILE_ID_PATTERN,
   type EndpointProfile
 } from '../../shared/endpoint-profiles/endpoint-profile-types'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 import { qwenTrustConfigDir } from '../qwen-code/qwen-config-dir'
 
 const PROVIDER_ID = 'orca-endpoint-profile'
@@ -61,7 +61,7 @@ export function qwenEndpointProfileHomeGeneration(profileId: string): number {
 }
 
 function objectOf(value: unknown): Record<string, unknown> {
-  return isPlainObject(value) ? value : {}
+  return isPlainRecord(value) ? value : {}
 }
 
 /** The person's own settings with only Orca's provider, model, auth type and trusted folders replaced or added. */

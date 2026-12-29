@@ -3,8 +3,8 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalTurnLifecycle
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { ProviderTimelineTurnRef } from './provider-timeline-rows'
 
 /** Bound duplicate-close memory; older rows defer to the journal. */
@@ -127,11 +127,11 @@ export class ProviderTimelineState {
     this.forget(turn, (entry) => entry.kind === 'request' && !entry.outlivesTurn)
   }
 
-  /** Requests a turn's end must leave pending. */
-  liveRequests(turnItemId: string): string[] {
+  /** Live outlivesTurn requests that turn settlement must leave pending even if scopeItemIds placed them in that turn. */
+  liveRequests(): string[] {
     const requests: string[] = []
     for (const entry of this.items.values()) {
-      if (entry.outlivesTurn && entry.request !== undefined && entry.turnItemId === turnItemId) {
+      if (entry.outlivesTurn && entry.request !== undefined) {
         requests.push(entry.request)
       }
     }
