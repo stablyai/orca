@@ -76,9 +76,10 @@ export function SortableUsageChips({
       accessibility={{ announcements: SILENT, container: document.body }}
       onDragStart={onDragStart}
       onDragEnd={({ active, over }) => {
-        if (over && active.id !== over.id) {
+        const [from, to] = [active.id as Provider, over?.id as Provider]
+        // Why both: new readings can fold or drop the dragged chip before it lands.
+        if (from !== to && ids.includes(from) && ids.includes(to)) {
           const all = listed.map((p) => p.provider)
-          const [from, to] = [active.id as Provider, over.id as Provider]
           appStoreActions.setUsageOrder(moveUsageProvider(order, all, ids, from, to))
         }
       }}
@@ -108,7 +109,10 @@ function SortableUsageChip({
       data-usage-chip-drag={id}
       // Why not with Ctrl: on macOS that press is a right-click.
       onPointerDown={(event) => !event.ctrlKey && listeners?.onPointerDown?.(event)}
-      className={cn('inline-flex items-center', isDragging && 'relative z-10 cursor-grabbing')}
+      className={cn(
+        'inline-flex items-center',
+        isDragging && 'relative z-10 cursor-grabbing rounded bg-accent ring-4 ring-accent'
+      )}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       {children}

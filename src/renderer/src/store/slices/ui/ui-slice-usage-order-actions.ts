@@ -1,3 +1,4 @@
+import { normalizeUsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
 import type { AppStoreSet } from '../../types'
 import type { UISlice } from './ui-slice-contract'
 
@@ -7,7 +8,9 @@ export function createUsageOrderActions(
 ): Pick<UISlice, 'usageOrder' | 'setUsageOrder'> {
   return {
     usageOrder: null,
-    setUsageOrder: (usageOrder) => {
+    setUsageOrder: (order) => {
+      // Why: "Fixed order" with nothing listed must read as automatic, as the saved value does.
+      const usageOrder = normalizeUsageOrder(order)
       window.api.ui.set({ usageOrder }).catch(console.error)
       set({ usageOrder })
     }

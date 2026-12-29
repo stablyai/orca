@@ -164,8 +164,7 @@ export function StatusBarUsageArea({
   )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.
-  const chipFacts: UsageChipFacts[] = sortUsageRosterProviders(adjusted).map((p) => ({
+  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
     urgent: isUsageUrgent(p),
     percentage: [
@@ -175,7 +174,12 @@ export function StatusBarUsageArea({
     ]
   }))
   const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
-  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
+  // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.
+  const foldOrder = sortUsageRosterProviders(adjusted).map((p) => p.provider)
+  const allChips = [
+    ...chipFacts.toSorted((a, b) => foldOrder.indexOf(a.provider) - foldOrder.indexOf(b.provider)),
+    ...waiting.map((row) => row.chip)
+  ]
   const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)
