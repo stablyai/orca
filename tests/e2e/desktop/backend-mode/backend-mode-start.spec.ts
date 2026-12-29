@@ -116,9 +116,14 @@ test(
     let activeApp: ElectronApplication | undefined
     try {
       const issues: string[] = []
+      const coreLoads = new Map<string, string>()
       let updaterReady = false
       let stderrBuffer = ''
       const inspectStderrLine = (line: string): void => {
+        const coreLoad = line.match(/\[startup\] core-load ([\w-]+)\.js from ([\w.-]+)/)
+        if (coreLoad && !coreLoads.has(coreLoad[1])) {
+          coreLoads.set(coreLoad[1], coreLoad[2])
+        }
         if (line.includes('[startup] updater-setup-done')) {
           updaterReady = true
         }
@@ -160,7 +165,25 @@ test(
           /^(?:packed|main-lazy)-backend-(?:actions|tools|action-shared|tool-shared)-/.test(name)
         )
       })
-      expect(forbidden).toEqual([])
+      expect(
+        forbidden,
+        'Backend main loaded an on-demand file. Defer the startup import until first use or add the required helper to BACKEND_READY_BOOT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
+      ).toEqual([])
+      expect([...coreLoads.keys()]).toContainEqual(
+        expect.stringMatching(/^packed-backend-core-startup-/)
+      )
+      expect([...coreLoads.keys()]).toContainEqual(
+        expect.stringMatching(/^packed-backend-first-chat-/)
+      )
+      // E2E registers Windows host handlers on all platforms, so wsl-ipc and remote are live.
+      expect(
+        [...coreLoads]
+          .filter(([name]) =>
+            /^packed-backend-lazy-(misc|workspace|vault-usage)-[\w-]{8}$/.test(name)
+          )
+          .map(([name, caller]) => `${caller} imports ${name}.js`),
+        'Defer the core import until first use or add the required helper to BACKEND_CORE_STARTUP_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
+      ).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 
       const probe = await page.evaluate(async () => {

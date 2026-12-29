@@ -4,6 +4,36 @@ export const PRE_READY_LEAF_ROOT_SUFFIXES = [
   '/src/main/startup/diagnostics/event-loop-stall-probe.ts'
 ] as const
 
+export const BACKEND_CORE_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/backend/backend-runtime-host.ts',
+  '/src/main/ipc/pty/register-headless-runtime.ts',
+  '/src/main/server/serve-pairing-readiness.ts',
+  '/src/main/wsl/host-lifecycle/orca-serve-profile-marker.ts',
+  '/src/main/persistence/moving-wsl-projects/startup/wsl-move-startup.ts',
+  '/src/main/runtime/agent-session/records/agent-session-record-store.ts',
+  '/src/main/github/pr-watch/pr-watch-service.ts',
+  '/src/main/ipc/linear/register-handlers.ts',
+  '/src/main/ipc/jira/register-handlers.ts',
+  '/src/main/ipc/jira/issue-summary-generation.ts',
+  '/src/main/ipc/worktrees/listing/register-host-catalog-handlers.ts',
+  '/src/main/orcad/diagnostics/orcad-terminal-census.ts',
+  // WSL move registration shares this leaf with workspace creation.
+  '/src/main/workspaces/creation/reserved-worktree-path.ts',
+  // The first background workspace overview refresh also runs on an idle desktop.
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-sources.ts',
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-ps-unverifiable-terminals.ts',
+  '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-row-waits.ts'
+] as const
+
+// Opening a restored chat checks the branch, workspace hooks and orchestration state.
+export const BACKEND_FIRST_CHAT_ROOT_SUFFIXES = [
+  '/src/main/github/client/lookup/branch-lookup-resolution.ts',
+  '/src/main/runtime/rpc/methods/orchestration/orchestration.ts',
+  '/src/main/runtime/rpc/orchestration/compatibility/orchestration-legacy-compatibility.ts',
+  '/src/main/ipc/hooks/register-worktree-hook-inspection-handler.ts',
+  '/src/main/ipc/hooks/register-worktree-hook-file-handlers.ts'
+] as const
+
 export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
   '/src/main/window/tcc-prompt-notice-handlers.ts',
