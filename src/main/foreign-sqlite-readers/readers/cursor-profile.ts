@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
-import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
   cursorProfileReadFailure,
@@ -14,10 +13,6 @@ const SUBSCRIPTION_KEY = 'cursorAuth/stripeSubscriptionStatus'
 const CACHED_TEAM_KEY = 'cursorAuth/cachedTeam'
 const ADMIN_TEAM_KEY = 'adminSettings.cachedTeamId'
 const OPEN_TIMEOUT_MS = 250
-
-const rowsSchema = lazyZodSchema(() =>
-  z.array(z.object({ key: z.unknown(), value: z.unknown() }).partial())
-)
 
 function valueAsString(value: unknown): string | null {
   if (typeof value === 'string' && value.length > 0) {
@@ -71,20 +66,17 @@ export function readCursorProfile(dbPath: string): CursorDesktopProfileReadResul
       fileMustExist: true,
       timeout: OPEN_TIMEOUT_MS
     })
-    const rows = rowsSchema.parse(
-      db
-        .prepare('SELECT key, value FROM ItemTable WHERE key IN (?, ?, ?, ?, ?, ?)')
-        .all(
-          TOKEN_KEY,
-          EMAIL_KEY,
-          MEMBERSHIP_KEY,
-          SUBSCRIPTION_KEY,
-          CACHED_TEAM_KEY,
-          ADMIN_TEAM_KEY
-        )
-    )
+    const rows: unknown = db
+      .prepare('SELECT key, value FROM ItemTable WHERE key IN (?, ?, ?, ?, ?, ?)')
+      .all(TOKEN_KEY, EMAIL_KEY, MEMBERSHIP_KEY, SUBSCRIPTION_KEY, CACHED_TEAM_KEY, ADMIN_TEAM_KEY)
+    if (!Array.isArray(rows)) {
+      return cursorProfileReadFailure()
+    }
     const byKey = new Map<string, string>()
     for (const row of rows) {
+      if (!isPlainRecord(row)) {
+        return cursorProfileReadFailure()
+      }
       const value = valueAsString(row.value)
       if (typeof row.key === 'string' && value) {
         byKey.set(row.key, value)

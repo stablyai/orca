@@ -30,7 +30,10 @@ export const BUN_AOT_STAGED_HELPERS = [
   'macos-computer-sidecar',
   'terminal-daemon',
   'linux-daemon-v4',
+  // Read by 1.4.325 only, on both chips; it lacks a ready Node copy to fall back to.
   'macos-daemon-v4',
+  'macos-daemon-v5',
+  'macos-daemon-v5-x64',
   'windows-daemon-v4',
   // The server on SSH and WSL Linux hosts, whatever the desktop's own platform. Never use the names without v2;
   // docs/telemetry/bun-aot-rollout-dashboard.md says why, and what to check before raising these.
@@ -51,6 +54,8 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'terminal-daemon',
   'linux-daemon-v4',
   'macos-daemon-v4',
+  'macos-daemon-v5',
+  'macos-daemon-v5-x64',
   'windows-daemon-v4',
   'linux-server-v2',
   'linux-server-arm64-v2',

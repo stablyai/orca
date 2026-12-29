@@ -11,9 +11,10 @@ import {
 /** Stages a composer target pick on the session, as switching agent or model does. */
 export function stageTarget(
   current: QueuedMessageTestRig,
-  targetSelection: StructuredAgentSessionTargetSelection | null
+  targetSelection: (StructuredAgentSessionTargetSelection & { confirmedHomeSwitch?: true }) | null
 ) {
-  return current.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
+  const caller = { ...QUEUED_RIG_CALLER, userClient: 'desktop' as const }
+  return current.host.mutations.setTargetSelection(caller, {
     envelope: {
       ...current.envelope(
         { targetSelection },
@@ -22,6 +23,7 @@ export function stageTarget(
       ),
       expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
     },
+    typedBy: { by: 'host' },
     targetSelection
   })
 }
