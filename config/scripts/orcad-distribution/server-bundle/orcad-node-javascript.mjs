@@ -78,9 +78,6 @@ export async function buildOrcadNodeJavaScript(outDir) {
   const bootResult = await buildOrcadBoot(join(outDir, ORCAD_BOOT_FILENAME))
   buildOrcadLauncher(join(outDir, ORCAD_LAUNCHER_FILENAME))
 
-  const output = Object.values(result.metafile.outputs).find(
-    (o) => o.entryPoint === 'src/main/orcad/main.ts'
-  )
   const metafiles = [bootResult.metafile, result.metafile, cliResult.metafile, children.metafile]
   const electronImporters = collectImporters(
     metafiles,
@@ -118,7 +115,10 @@ export async function buildOrcadNodeJavaScript(outDir) {
   if (graphErrors.length) {
     throw new Error(graphErrors.join('\n'))
   }
-  console.log(
-    `[build-orcad] JavaScript verified — ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports`
-  )
+  for (const [file, { bytes, inputs }] of Object.entries(result.metafile.outputs)) {
+    console.log(
+      `[build-orcad] ${file}: ${(bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(inputs).length} modules`
+    )
+  }
+  console.log('[build-orcad] JavaScript verified, zero electron and node:sqlite imports')
 }
