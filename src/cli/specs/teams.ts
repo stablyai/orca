@@ -20,7 +20,7 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       usage: 'orca teams find <name|link> [--json]',
       notes: [
         AS_BOT,
-        'Takes the whole name. Only standard channels are found, by name only for your owner and in teams your owner is in; a link or id always works.',
+        'Takes the whole name. Only standard channels of the teams the bot is in are found: by link or id, and for your owner also by name, in teams your owner is in.',
         'Never picks one for you; pass the ref you mean to the next command.'
       ]
     },

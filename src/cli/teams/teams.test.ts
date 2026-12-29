@@ -8,6 +8,7 @@ import { conversationPlaceText } from '#shared/connectors/external-conversation-
 import { buildNonSlackChatAppLines } from '../../main/bots/connectors/bot-preamble-chat-apps'
 import { formatGroupHelp } from '../discovery/help'
 import type { HandlerContext } from '../dispatch/dispatch'
+import { lookAroundCommandAllowed } from '../../main/bots/bot-look-around-policy'
 import { TEAMS_COMMAND_SPECS } from '../specs/teams'
 import { TEAMS_HANDLERS } from './teams'
 
@@ -129,13 +130,27 @@ it('sends nothing for a place in another app', async () => {
 
 it('is told to an assistant in Teams and to whoever asks for it by name, and stays out of other help', () => {
   expect(buildNonSlackChatAppLines('orca', ['teams']).join('\n')).toContain(
-    '`orca teams find`, `read`, `post`, `react`'
+    '`orca teams find`, `read`, `post`, `react` (`orca teams --help`; never post with it in the waking thread'
   )
   expect(buildNonSlackChatAppLines('orca', ['discord']).join('\n')).not.toMatch(/teams/i)
   expect(formatGroupHelp(TEAMS_COMMAND_SPECS, ['teams'])).toContain('Post a new message')
   // Nor does another app's command send anybody there.
   expect(wrongSourceRefusal('slack', REF)?.message).toMatch(/Run `orca bot connectors`/)
   expect(TEAMS_COMMAND_SPECS.every(({ hidden }) => hidden)).toBe(true)
+})
+
+it('lets a look around read there as in Slack, and change nothing', () => {
+  const allowed = (command: string) => lookAroundCommandAllowed(command)
+  for (const app of ['slack', 'teams']) {
+    expect(allowed(`orca ${app} find Orchard`)).toBe(true)
+    // A ref's % needs the quotes that the refusal asks for.
+    for (const place of [`'${REF}'`, CHANNEL]) {
+      expect(allowed(`orca ${app} read ${place}`)).toBe(true)
+      expect(allowed(`orca ${app} read ${place} --download x`)).toBe(false)
+      expect(allowed(`orca ${app} post ${place} hello`)).toBe(false)
+      expect(allowed(`orca ${app} react ${place} tada`)).toBe(false)
+    }
+  }
 })
 
 it('is in the list of what an assistant in Teams can use, and its threads are named by their channel', () => {
