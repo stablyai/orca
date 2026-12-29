@@ -223,8 +223,11 @@ export function matchesAiVaultQueryOperators(
   }
   if (operators.pathTerms.length > 0) {
     const { cwd, filePath } = target
-    const pathSearch =
-      `${cwd ?? ''} ${filePath} ${forwardSlashSpellings(cwd, filePath)}`.toLowerCase()
+    // Only a term containing `/` can need the second spelling.
+    const spellings = operators.pathTerms.some((term) => term.lower.includes('/'))
+      ? forwardSlashSpellings(cwd, filePath)
+      : ''
+    const pathSearch = `${cwd ?? ''} ${filePath} ${spellings}`.toLowerCase()
     if (operators.pathTerms.some((term) => !includesComposedSearchText(pathSearch, term))) {
       return false
     }
