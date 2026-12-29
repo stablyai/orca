@@ -29,8 +29,8 @@ export const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, Lark
   {
     offError: BOT_LARK_OFF,
     isEnabled: larkConnectorOn,
-    getHost: (ctx) => ctx.runtime.larkHost,
-    getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
+    getHost: (ctx) => ctx.runtime.parts.bots.larkHost,
+    getLifecycle: (ctx) => ctx.runtime.parts.bots.larkHostLifecycle,
     isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
     teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>

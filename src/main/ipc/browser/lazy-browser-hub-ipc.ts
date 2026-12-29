@@ -39,6 +39,7 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:openDevTools',
   'browser:closeDevTools',
   'browser:setDevToolsDockBounds',
+  'browser:replaceFrameMisspelling',
   'browser:addWordToDictionary',
   'browser:copyImageAt',
   'browser:setViewportOverride',

@@ -188,7 +188,7 @@ export class BotGroupRuntime {
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.ownershipGroupRefsCache = null
-    this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+    this.runtime.parts.bots.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
   }
 
   ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {

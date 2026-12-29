@@ -373,20 +373,17 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
               } as unknown as ReturnType<NonNullable<RuntimeStore['getAllWorkspaceLineage']>>)
             : {}
       })
+      const worktrees = [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
       const workspaces = await collectWorkspaceCleanupWorkspaces({
         store,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           parts: {
+            bots: {},
             host: { readStoreInstallationId: async () => undefined },
             orchestration: { getExistingOrchestrationDb: () => db },
             commands: { hostPRCache: null },
-            overview: {
-              getWorktreePs: async () => ({
-                truncated: false,
-                worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
-              })
-            }
+            overview: { getWorktreePs: async () => ({ truncated: false, worktrees }) }
           }
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
@@ -472,6 +469,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          bots: {},
           host: {
             readStoreInstallationId: async () => undefined,
             getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -694,6 +692,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        bots: { botItems: itemHost },
         host: {
           readStoreInstallationId: async () => undefined,
           getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -711,7 +710,6 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           }
         }
       },
-      botItems: itemHost,
       listConnectedClientSessions: () => []
     } as unknown as OrcaRuntimeService
     const [workspace] = await collectWorkspaceCleanupWorkspaces({
