@@ -37,11 +37,11 @@ export type ChatAppOwnerNotice = {
   botId: string
   /** Of several notices about the same within seconds, only the first is shown. */
   about: string
-  code: Extract<BotOwnerNoticeCode, `answer${string}`>
+  code: Extract<BotOwnerNoticeCode, `answer${string}` | 'chatClosed'>
   appName: string
   /** What the plugin said, or the post that may be missing. */
   detail?: string
-  sessionId: string
+  sessionId?: string
 }
 
 export type ChatAppSayOptions = {

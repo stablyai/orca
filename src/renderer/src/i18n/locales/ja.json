@@ -35190,6 +35190,8 @@
       "answerTooOld": "{{app}} が 1 日以内に受け付けませんでした。回答は Orca にあります。",
       "answerMayMiss": "{{app}} で {{bot}} の回答の一部が欠けている可能性があります",
       "answerUnsure": "{{app}} が次の部分の受信を確認しませんでした:",
+      "chatClosed": "ほかの人が参加したため、ボットはそこでの読み書きをやめました。一緒に続けるには、ボットを入れた新しいグループを作成してください。",
+      "chatStopped": "{{bot}} は {{app}} のダイレクトチャットで停止しました",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
       "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",

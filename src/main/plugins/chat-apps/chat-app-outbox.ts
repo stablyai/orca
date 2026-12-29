@@ -4,6 +4,7 @@ import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import type {
   ChatDone,
+  ChatIncoming,
   ChatMessageAt,
   ChatOutgoing
 } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -96,7 +97,9 @@ export class ChatAppOutbox {
   }
 
   connected(account: ChatAppInboxAccount, connection: PluginChatConnection): void {
-    const out = toOpenChats(connection, this.deps.state, account.id)
+    const { state } = this.deps
+    const isClosed = (chat: string) => state.isClosed(account.id, chat)
+    const out = toOpenChats(connection, isClosed, (chat) => this.closes(account.id, chat))
     this.open.set(account.id, { account, connection: out })
     this.bindings.bind(account.id, account.binding)
     this.drain(account.id)
@@ -104,6 +107,24 @@ export class ChatAppOutbox {
 
   connectionOf(account: string): PluginChatConnection | undefined {
     return this.open.get(account)?.connection
+  }
+
+  /** True for a chat of two that somebody joined, as the app says now or said before. It is over for
+   *  good, and on the disk before anything else comes of it. The owner hears it once. */
+  async closes(
+    account: string,
+    { id, kind }: ChatIncoming['chat'],
+    hasGrown = kind === 'group' && this.deps.state.isDirect(account, id)
+  ): Promise<boolean> {
+    const { state, tellOwner } = this.deps
+    const isNew = hasGrown && state.closeChat(account, id)
+    const { botId, appName } = this.open.get(account)?.account ?? {}
+    if (isNew && botId && appName) {
+      tellOwner({ botId, appName, code: 'chatClosed', about: `chatClosed:${account}:${id}` })
+    }
+    const isClosed = state.isClosed(account, id)
+    await (isClosed ? state.saved() : undefined)
+    return isClosed
   }
 
   disconnected(account: string): void {
@@ -409,7 +430,9 @@ export class ChatAppOutbox {
       const halves =
         result.kind === 'never' && result.why === 'too-long' ? halvePost(post.text) : null
       if (result.kind === 'never' && !halves) {
-        this.tell(open, row, 'answerRefused', result.text)
+        if (!state.isClosed(open.account.id, parsePluginConversation(externalId).chat)) {
+          this.tell(open, row, 'answerRefused', result.text)
+        }
         keep(this.ends, key, { kind: 'refused', text: result.text }, MOST_REMEMBERED)
         plan.posts = []
       } else {

@@ -863,16 +863,15 @@ it('starts something new for a message with the number of one from before the mo
 })
 
 // Else whoever joins reads what the bot tells one person, and can ask without being allowed there.
-it('takes a chat of two that somebody joined for a group, for good', async () => {
+it('takes nothing from a chat of two that somebody joined, and says so only in Orca', async () => {
   await startOrca()
-  await dm({ id: 'q1' })
-  await world.plugin.last.input.listener.grew({ id: 'dm', kind: 'group' })
+  await dm()
+  world.plugin.posts = []
+  await write({ chat: { id: 'dm', kind: 'group' } })
   await dm({ addressed: 'me' })
-  await dm({ id: 'q1', chat: { id: 'dm', kind: 'group' }, addressed: 'me' })
+  await world.plugin.last.input.listener.moved('room:1', 'dm')
   expect(taken).toHaveLength(1)
-  await write({ chat: { id: 'dm', kind: 'group' }, replyTo: { id: 'q1', text: 'a private plan' } })
-  expect(taken[1]!.text).not.toContain('private')
-  expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
+  expect(world.plugin.posts).toEqual([])
 })
 
 it('moves no chat of two, and nothing into a chat that is known', async () => {

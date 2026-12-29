@@ -332,3 +332,21 @@ it('answers in the conversation that woke it, and finds a moved group under each
   expect(chats()).toEqual(['room', 'big', 'big'])
   expect(await refs()).toEqual(['big:group'])
 })
+
+// Else a report for one person goes to whoever joined their chat.
+it('closes a chat of two that a search calls a group, and never opens it again', async () => {
+  setCan('find', 'openDirect', 'isMember')
+  inside = { 'dm-noor': ['noor'] }
+  expect(await act('post', 'owner')).toMatchObject({
+    target: { ref: `plugin:${ID}:dm-noor:direct` }
+  })
+  app.find = async () => ({
+    kind: 'done',
+    chats: [{ id: 'dm-noor', kind: 'group', name: 'Launch' }]
+  })
+  expect(await refs('launch')).toEqual([])
+  expect(state.isClosed(ID, 'dm-noor')).toBe(true)
+  await answerTo('post', 'owner')
+  await answerTo('post', `plugin:${ID}:dm-noor:group`)
+  expect(sent).toHaveLength(1)
+})

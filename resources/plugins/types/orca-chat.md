@@ -139,7 +139,7 @@ export default function activate(orca: OrcaWorkerApi) {
 | Sets `replyTo` and `sentAt`: a typed answer counts by them      | Takes numbers, words and buttons as answers   |
 | Turns the Markdown into what the app shows                      | Cuts long answers, keeps names from ringing   |
 | Says what became of each post                                   | Sends again what is `later`, with the same id |
-| Tells at once that somebody joined a direct chat                | Closes that chat, and begins a new group      |
+| Tells at once that somebody joined a direct chat                | Stops there for good, and tells the owner     |
 | Fetches what came since `seen`, by times and ids of the app     | Drops what it knows                           |
 
 ## Add when the app can

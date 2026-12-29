@@ -35781,6 +35781,8 @@
       "answerTooOld": "{{app}} no la aceptó en un día. La respuesta está en Orca.",
       "answerMayMiss": "Puede faltar una parte de la respuesta de {{bot}} en {{app}}",
       "answerUnsure": "{{app}} no confirmó esta parte:",
+      "chatClosed": "Alguien se unió, así que el bot ya no lee ni escribe ahí. Para continuar juntos, crea un grupo nuevo con el bot.",
+      "chatStopped": "{{bot}} se detuvo en un chat directo de {{app}}",
       "webhookNeedsLook": "El webhook de {{bot}} necesita revisión",
       "webhookRefusals": "«{{automation}}» rechazó {{refused}} llamadas en los últimos 10 minutos. Si no las esperas, ponla en pausa.",
       "webhookHourlyCap": "«{{automation}}» alcanzó su límite de {{limit}} ejecuciones por hora; las demás llamadas esperan. Para detenerlas, ponla en pausa.",

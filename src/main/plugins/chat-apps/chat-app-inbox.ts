@@ -18,7 +18,11 @@ import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-
 import { isTooOldToAnswer } from '../../local-connectors/message-age'
 import { withGroupIdsNow } from '../../local-connectors/moved-groups'
 import { RecentMessages } from '../../local-connectors/recent-messages'
-import { canActOnLocalConversation, quotedAuthorAccess } from '../../local-connectors/sender-role'
+import {
+  canActOnLocalConversation,
+  quotedAuthorAccess,
+  refusedText
+} from '../../local-connectors/sender-role'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import { overheardText } from './chat-app-forwards'
@@ -95,18 +99,17 @@ export class ChatAppInbox {
   /** `claim`: looks whether a direct message holds the pair code. */
   async received(
     account: ChatAppInboxAccount,
-    told: ChatIncoming,
+    message: ChatIncoming,
     claim: () => Promise<boolean>
   ): Promise<void> {
-    const { state } = this.deps
+    const { state, outbox } = this.deps
     await state.ready()
-    const message = this.inOrca(account.id, told)
-    // Its chat of two may have had it before somebody joined there.
-    const wasTaken = [message, told].some((each) =>
-      state.wasTaken(account.id, each.chat.id, each.id)
-    )
-    if (!wasTaken) {
-      await this.decide(account, message, claim)
+    if (await outbox.closes(account.id, message.chat)) {
+      return
+    }
+    const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
+    await this.decide(account, message, claim)
+    if (isNew) {
       state.passed(account.id, message)
     }
     // Also again: the write that made it safe may have failed the first time.
@@ -117,46 +120,20 @@ export class ChatAppInbox {
   async moved(account: string, from: string, to: string): Promise<boolean> {
     const { state, questions } = this.deps
     await state.ready()
-    const before = state.idInOrca(account, from)
-    const now = state.idInOrca(account, to)
-    const isNew = state.moved(account, before, now)
+    const isNew = state.moved(account, from, to)
     // Also again: the write that made it safe may have failed the first time.
     await state.saved()
-    const home = state.homeOf(account, now)
+    const home = state.homeOf(account, to)
     if (isNew) {
       this.askAgain(() => questions.moved(account, home))
     }
-    return home === state.homeOf(account, before)
+    return home === state.homeOf(account, from)
   }
 
   /** Somebody joined a chat of two, and nobody wrote there since. */
-  async grew(account: string, chat: string): Promise<void> {
-    const { state } = this.deps
-    await state.ready()
-    state.grew(account, chat)
-    await state.saved()
-  }
-
-  /** In a group that was a chat of two, nothing of before comes along: no quote that Orca did not get
-   *  in the group, and no message that still counts as written to the bot alone. */
-  private inOrca(account: string, message: ChatIncoming): ChatIncoming {
-    const { state } = this.deps
-    const chat = state.inOrca(account, message.chat)
-    if (chat.id === message.chat.id) {
-      return message
-    }
-    const known = <Q extends { id?: string }>(quote: Q): Q =>
-      quote.id && state.wasTaken(account, chat.id, quote.id)
-        ? quote
-        : { ...quote, sender: undefined, text: undefined, files: undefined }
-    const { replyTo, threadStart } = message
-    return {
-      ...message,
-      chat,
-      addressed: message.chat.kind === 'direct' ? 'nobody' : message.addressed,
-      replyTo: replyTo?.id ? known(replyTo) : undefined,
-      threadStart: threadStart && known(threadStart)
-    }
+  async grew(account: string, chat: ChatIncoming['chat']): Promise<void> {
+    await this.deps.state.ready()
+    await this.deps.outbox.closes(account, chat, true)
   }
 
   private async decide(
@@ -175,6 +152,9 @@ export class ChatAppInbox {
     }
     this.deps.questions.watch()
     const isGroup = state.isGroup(account.id, chat)
+    if (state.wasTaken(account.id, chat.id, message.id)) {
+      return
+    }
     const text = message.text.trim()
     const mentioned = isGroup && addressed === 'me'
     const author = { id: sender.id, name: sender.name, fromBot: sender.bot }
@@ -321,11 +301,14 @@ export class ChatAppInbox {
     const { outbox, questions, working, press } = this.deps
     const live = outbox.connectionOf(account.id)
     const typed = working.typed(externalId, message) ?? questions.typed(externalId, message)
-    // Nobody hears how to answer who may not.
-    if (typed === null || (typeof typed === 'string' && !mayAnswer)) {
+    if (typed === null) {
       return false
     }
-    const { note, post } = typeof typed === 'string' ? { note: typed } : await press(account, typed)
+    const { note, post } =
+      typeof typed === 'string'
+        ? // Nobody hears how to answer who may not.
+          { note: mayAnswer ? typed : refusedText('answer') }
+        : await press(account, typed)
     if (typeof typed !== 'string' && post && live?.can.includes('edit')) {
       void live.edit(typed.at, post)
     }

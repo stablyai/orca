@@ -103,11 +103,10 @@ declare module 'orca/chat' {
     text: string
   }
   // A direct chat is one that nobody else can read. Once somebody joins, tell Orca at once with
-  // `chatChanged`, and say `group` with each message from then on, also when only two are left. For Orca
-  // the direct chat is over then and a new group begins: nothing private goes there any more, and the
-  // bot answers only if it is named. What Orca has handed to `send` or `edit` by then it cannot take
-  // back, so look once more who is there right before you post, and answer `never` if it changed. If
-  // the app does not say who joins, call every chat that can grow a group from the start.
+  // `chatChanged`, or say `group` with the next message. Orca stops in that chat for good, and tells the
+  // owner in Orca that it takes a new group to go on. What Orca has handed to `send` or `edit` by then
+  // it cannot take back, so look once more who is there right before you post, and answer `never` if it
+  // changed. If the app does not say who joins, call every chat that can grow a group from the start.
   export interface Place {
     id: string
     kind: 'direct' | 'group'

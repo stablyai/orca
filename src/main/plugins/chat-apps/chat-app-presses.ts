@@ -23,11 +23,12 @@ export class ChatAppPresses {
   ) {}
 
   /** Never rejects. */
-  async pressed(account: ChatAppInboxAccount, told: ChatPress): Promise<ChatPressed> {
-    const { state } = this.deps
-    const { button, sender } = told
-    const at = { ...told.at, chat: state.idInOrca(account.id, told.at.chat) }
-    const press = { ...told, at }
+  async pressed(account: ChatAppInboxAccount, press: ChatPress): Promise<ChatPressed> {
+    const { at, button, sender } = press
+    const isClosed = () => this.deps.state.isClosed(account.id, at.chat)
+    if (isClosed()) {
+      return {}
+    }
     const key = [account.id, at.chat, press.id].join('\0')
     const same = JSON.stringify([account.binding, at.message, at.thread, button, sender.id])
     const known = this.answers.get(key)
@@ -49,7 +50,7 @@ export class ChatAppPresses {
         return post && isOpen && live.can.includes('edit') ? live.edit(at, post) : undefined
       })
     }
-    if (state.inApp(account.id, at.chat) === null) {
+    if (isClosed()) {
       // Somebody joined meanwhile: what it changes in the post is not for them.
       return {}
     }

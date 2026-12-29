@@ -6,6 +6,7 @@ import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
 import { ChatAppInbox } from './chat-app-inbox'
 import { ChatAppOutbox } from './chat-app-outbox'
 import { ChatAppPresses } from './chat-app-presses'
@@ -57,12 +58,13 @@ async function startOrca(growsAt: number, buttons: number) {
   const saved = makeFakeJournal()
   /** What reached the app after somebody joined, and everything. */
   const late: unknown[] = []
+  const told: string[] = []
   const all: unknown[] = []
   let steps = 0
   let hasGrown = false
   const step = async () => {
     if (steps++ === growsAt) {
-      await inbox.grew(ID, 'dm')
+      await inbox.grew(ID, { id: 'dm', kind: 'group' })
       hasGrown = true
     }
   }
@@ -143,7 +145,7 @@ async function startOrca(growsAt: number, buttons: number) {
     bot: () => bot,
     seam: () => seam,
     host: () => ({}),
-    tellOwner: () => undefined,
+    tellOwner: ({ code }: ChatAppOwnerNotice) => told.push(code),
     botExists: () => true
   }
   const outbox: ChatAppOutbox = new ChatAppOutbox({
@@ -189,6 +191,7 @@ async function startOrca(growsAt: number, buttons: number) {
     inbox,
     all,
     late,
+    told,
     given,
     settled,
     hasGrown: () => hasGrown,
@@ -322,50 +325,58 @@ it.each(Object.entries(WAYS))(
     expect((await play(Infinity)).all.length).toBeGreaterThanOrEqual(writes)
     let growsAt = 0
     for (; growsAt < 40; growsAt += 1) {
-      const { late, hasGrown, state, outbox, working, all } = await play(growsAt)
+      const { late, hasGrown, state, working, reply, told, settled } = await play(growsAt)
       if (!hasGrown()) {
         break
       }
       working.begin(ID, DM, 'dm/q2', { chat: 'dm', message: 'q2' })()
+      await reply('Allow', 'post-1', { id: 'm10', chat: { id: 'dm', kind: 'group' } })
+      await settled()
       expect(late, `joined at step ${growsAt}`).toEqual([])
       expect(state.directWith(ID, 'noor')).toBeUndefined()
-      // The group itself is open.
-      await outbox.say(ID, `${ID}:dm~group:group`, 'hello all')
-      expect(all.at(-1)).toEqual(['send', 'dm', 'hello all'])
+      // Once, and nothing about what stayed in Orca.
+      expect(told).toEqual(['chatClosed'])
     }
     expect(growsAt).toBeGreaterThanOrEqual(writes)
     expect(growsAt).toBeLessThan(40)
   }
 )
 
-// Else one old message makes it a chat of two again, and the group reads the rest.
-it('keeps a chat a group whose growth came before its first message, also after a restart', async () => {
+// Else one old message, a move or a crash opens it again, and whoever joined reads the rest.
+it('keeps such a chat closed after a restart, whatever closed it', async () => {
   const path = join(folder, 'state.json')
-  const first = new ChatAppStateStore(path)
-  await first.ready()
-  first.grew(ID, 'new')
-  first.isGroup(ID, { id: 'old', kind: 'direct' })
-  first.grew(ID, 'old')
-  for (const chat of ['old', 'old~group']) {
-    first.passed(ID, {
-      id: `in ${chat}`,
-      chat: { id: chat, kind: 'group' },
-      sentAt: 1,
-      sender: NOOR,
-      text: '',
-      addressed: 'me',
-      forwarded: []
-    })
+  const start = async () => {
+    const state = new ChatAppStateStore(path)
+    await state.ready()
+    quit = () => state.close()
+    const none = async () => null
+    const nothing = () => undefined
+    const deps = { state, bot: nothing, journal: none, tellOwner: nothing, drained: nothing }
+    return { state, outbox: new ChatAppOutbox(deps) }
   }
-  await first.saved()
-  first.close()
-  const second = new ChatAppStateStore(path)
-  quit = () => second.close()
-  await second.ready()
-  for (const id of ['new', 'old']) {
-    expect(second.inOrca(ID, { id, kind: 'direct' })).toEqual({ id: `${id}~group`, kind: 'group' })
-    expect(second.isWith(ID, id, 'noor')).toBe(false)
+  const first = await start()
+  for (const id of ['said', 'told', 'open']) {
+    first.state.isGroup(ID, { id, kind: 'direct' })
   }
-  // The plugin hears only ids that it knows.
-  expect(second.seen(ID)?.chats).toEqual({ old: { message: 'in old~group', sentAt: 1 } })
+  first.state.isGroup(ID, { id: 'room', kind: 'group' })
+  expect(await first.outbox.closes(ID, { id: 'said', kind: 'group' })).toBe(true)
+  for (const id of ['told', 'never seen']) {
+    expect(await first.outbox.closes(ID, { id, kind: 'group' }, true)).toBe(true)
+  }
+  expect(await first.outbox.closes(ID, { id: 'room', kind: 'group' }, true)).toBe(false)
+  // Without waiting for the disk: it is there already.
+  const { state, outbox } = await start()
+  for (const id of ['said', 'told', 'never seen']) {
+    expect(await outbox.closes(ID, { id, kind: 'direct' })).toBe(true)
+    expect(state.isWith(ID, id, 'noor')).toBe(false)
+    expect(state.moved(ID, 'room', id)).toBe(false)
+  }
+  expect(state.moved(ID, 'room', 'room:2')).toBe(true)
+  expect(await outbox.closes(ID, { id: 'open', kind: 'direct' })).toBe(false)
+  // Also one that begins when Orca remembers no more groups.
+  for (let group = 0; group < 10_000; group += 1) {
+    state.isGroup(ID, { id: `g${group}`, kind: 'group' })
+  }
+  state.isGroup(ID, { id: 'late', kind: 'direct' })
+  expect(await outbox.closes(ID, { id: 'late', kind: 'group' })).toBe(true)
 })
