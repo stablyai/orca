@@ -1,7 +1,19 @@
 /** Which folders a distro still has, or has no more, read through its running host. */
 import { Readable } from 'node:stream'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { createWslOrcadHostTransport } from '../../wsl/orcad/wsl-orcad-host-transport'
+import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
+import { holdBackgroundStopFence } from '../../wsl/orcad/wsl-orcad-background-stop-fences'
+import {
+  fenceTransportOnStop,
+  openWslConnectStopFence
+} from '../../wsl/orcad/wsl-orcad-connect-stop-fence'
+import {
+  createWslOrcadHostTransport,
+  type WslOrcadHostTransport,
+  type WslOrcadHostTransportOptions
+} from '../../wsl/orcad/wsl-orcad-host-transport'
+
+type CreateTransport = (options: WslOrcadHostTransportOptions) => WslOrcadHostTransport
 
 const CHECK_TIMEOUT_MS = 15_000
 
@@ -39,15 +51,18 @@ export const readWslFoldersPresent = (
 export const readWslFoldersAbsent = (
   environmentId: string,
   distro: string,
-  paths: readonly string[]
-): Promise<ReadonlySet<string>> => readWslFolders(environmentId, distro, paths, '0')
+  paths: readonly string[],
+  createTransport?: CreateTransport
+): Promise<ReadonlySet<string>> =>
+  readWslFolders(environmentId, distro, paths, '0', createTransport)
 
-/** Reads only. Called right after a no-boot connect, so the distro is already running. */
+/** Reads only. Throws unless the distro is proven running right before its wsl.exe starts. */
 async function readWslFolders(
   environmentId: string,
   distro: string,
   paths: readonly string[],
-  wanted: '0' | '1'
+  wanted: '0' | '1',
+  createTransport: CreateTransport = createWslOrcadHostTransport
 ): Promise<ReadonlySet<string>> {
   // A path with a line break can't be asked about one per line; it is in neither answer.
   const asked = paths.filter((path) => !/[\r\n]/.test(path))
@@ -56,18 +71,24 @@ async function readWslFolders(
   }
   const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS)
   // As the host's pinned account (or the default user), so "there" means the user can use it.
-  const transport = createWslOrcadHostTransport({
+  const transport = createTransport({
     target: { kind: 'wsl', id: environmentId, distro, label: distro },
     commandLoops: false,
     signal
   })
+  const fence = openWslConnectStopFence(distro)
+  holdBackgroundStopFence(distro, fence)
   try {
-    const output = await execCommand(transport, WSL_FOLDERS_SCRIPT, {
-      signal,
-      stdin: Readable.from([Buffer.from(`${asked.join('\n')}\n`)])
-    })
+    // A user's Retry may start the distro, but not again after they stopped it meanwhile.
+    const output = await outsideWslUserAct(() =>
+      execCommand(fenceTransportOnStop(transport, fence), WSL_FOLDERS_SCRIPT, {
+        signal,
+        stdin: Readable.from([Buffer.from(`${asked.join('\n')}\n`)])
+      })
+    )
     return parseWslFolders(asked, output, wanted)
   } finally {
     transport.dispose()
+    fence.dispose()
   }
 }
