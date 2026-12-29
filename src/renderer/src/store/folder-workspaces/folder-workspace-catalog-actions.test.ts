@@ -563,7 +563,44 @@ it('publishes folders after a failed group refresh without borrowing the cached 
   })
 })
 
-it('keeps a folder created while paired project groups are still loading', async () => {
+it.each([local, ssh])(
+  'keeps a new $executionHostId folder through an older list only',
+  async (created) => {
+    const api = window.api
+    const list = deferred<FolderWorkspace[]>()
+    const twin = created === local ? ssh : local
+    useAppStore.setState({ folderWorkspaces: [twin] })
+    Object.assign(window, {
+      api: {
+        folderWorkspaces: {
+          list: () => list.promise,
+          create: async () => ({ folderWorkspace: created })
+        }
+      }
+    })
+    try {
+      const { fetchFolderWorkspaces, createFolderWorkspace } = useAppStore.getState()
+      const options = { runtimeEnvironmentId: null }
+      const refresh = fetchFolderWorkspaces(options)
+      const { projectGroupId, name, folderPath } = created
+      await createFolderWorkspace({ projectGroupId, name, folderPath }, options)
+      list.resolve([twin])
+      await refresh
+      expect(useAppStore.getState().folderWorkspaces).toEqual([created, twin])
+      await fetchFolderWorkspaces(options)
+      expect(useAppStore.getState().folderWorkspaces).toEqual([twin])
+    } finally {
+      window.api = api
+    }
+  }
+)
+
+it.each([false, true])('keeps creations while groups load with cached rows: %s', async (cached) => {
+  if (cached) {
+    useAppStore.setState({
+      folderWorkspaces: [makeFolderWorkspace({ id: 'removed', executionHostId: 'runtime:env-a' })]
+    })
+  }
   const groupsRead = deferred<{ groups: ProjectGroup[] }>()
   const foldersRead = deferred<Answer>()
   const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
@@ -588,7 +625,9 @@ it('keeps a folder created while paired project groups are still loading', async
       folderWorkspaces: [makeFolderWorkspace({ id: 'old', projectGroupId: 'g-a', name: 'Old' })]
     })
     await flushMicrotasks()
-    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['old'])
+    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual([
+      cached ? 'removed' : 'old'
+    ])
 
     await useAppStore
       .getState()
@@ -609,6 +648,8 @@ it('keeps a folder created while paired project groups are still loading', async
       ['created', 'Group A'],
       ['old', 'Group A']
     ])
+    await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: 'env-a' })
+    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['old'])
   } finally {
     useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
   }

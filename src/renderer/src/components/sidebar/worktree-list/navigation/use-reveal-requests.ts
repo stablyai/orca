@@ -136,6 +136,7 @@ function revealPendingProjectStatus(args: SidebarRevealArgs): void {
   const request = args.pendingRevealWorktree
   if (
     !request ||
+    request.clearSidebarFilters === false ||
     !args.projectStatusFilter ||
     useAppStore.getState().pendingRevealWorktree !== request
   ) {

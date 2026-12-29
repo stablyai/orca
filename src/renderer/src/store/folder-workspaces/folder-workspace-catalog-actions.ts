@@ -96,7 +96,7 @@ async function publishPairedFolders(
   fence: HostCatalogFence,
   get: AppStoreGet,
   set: AppStoreSet,
-  applyCatalog: (catalog: FetchedFolderWorkspaceCatalog, fence: HostCatalogFence) => boolean
+  applyCatalog: () => boolean
 ): Promise<boolean> {
   const { hostId, folderWorkspaces } = catalog
   const current = get()
@@ -107,9 +107,9 @@ async function publishPairedFolders(
     new Set(folderWorkspaces.map((row) => row.id)).size !== folderWorkspaces.length
   ) {
     await groups
-    return applyCatalog(catalog, fence)
+    return applyCatalog()
   }
-  const applied = applyCatalog(catalog, fence)
+  const applied = applyCatalog()
   if (applied && (await groups).ok && isHostCatalogFenceCurrent(get, fence)) {
     // Include creations that landed while the groups were loading.
     set((s) => {
@@ -128,7 +128,8 @@ export function createFolderWorkspaceCatalogActions(
   // Why: folder workspaces are owned through their project groups; merge each host's folder slice against them.
   const applyCatalog = (
     catalog: FetchedFolderWorkspaceCatalog,
-    fence: HostCatalogFence
+    fence: HostCatalogFence,
+    atStart: RepoSlice['folderWorkspaces']
   ): boolean => {
     if (!isHostCatalogFenceCurrent(get, fence)) {
       return false
@@ -142,12 +143,13 @@ export function createFolderWorkspaceCatalogActions(
       continueFolderLaunchDrafts(catalog)
       const previous = selectFolderWorkspaces(current)
       getFolderWorkspaceUpdateCoordinator(get).recordCatalogReplacement(
-        getFolderWorkspaceCatalogReplacementIdentities(catalog, previous, current.projectGroups)
+        getFolderWorkspaceCatalogReplacementIdentities(catalog, atStart, current.projectGroups)
       )
       const { folderWorkspaces, removedFolderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
         catalog,
         previous,
-        current.projectGroups
+        current.projectGroups,
+        atStart
       )
       const folderWorkspaceCatalogByHost = withHostCatalogIdentity(
         current.folderWorkspaceCatalogByHost,
@@ -207,13 +209,15 @@ export function createFolderWorkspaceCatalogActions(
     reads.newest = Math.max(reads.newest, fence.generation)
     let applied = false
     try {
+      const atStart = selectFolderWorkspaces(get())
       const catalog = await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups)
+      const apply = () => applyCatalog(catalog, fence, atStart)
       applied =
         groups &&
         target.kind === 'environment' &&
         selectFolderWorkspaces(catalog).some((row) => !row.connectionId)
-          ? await publishPairedFolders(catalog, groups, fence, get, set, applyCatalog)
-          : applyCatalog(catalog, fence)
+          ? await publishPairedFolders(catalog, groups, fence, get, set, apply)
+          : apply()
     } finally {
       reads.out -= 1
       if (applied) {

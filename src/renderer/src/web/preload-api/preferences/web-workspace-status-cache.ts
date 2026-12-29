@@ -3,17 +3,20 @@ import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-r
 import { cloneDefaultWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
 import { readJson, writeJson } from '../web-storage'
 
-type Revision = HostUiReply['workspaceStatusesRevision']
+export type WebHostUiReply = HostUiReply & { runtimeId: string }
 
 type Snapshot = {
   statuses?: WorkspaceStatusDefinition[]
-  revision?: Revision
+  runtimeId?: string
+  revision?: HostUiReply['workspaceStatusesRevision']
   read: number
   write: number
 }
 
-function compareRevisions(a: Revision, b: Revision) {
-  return a && b ? a.startedAt - b.startedAt || a.sequence - b.sequence : undefined
+function compareRevisions(a: Snapshot, b: Snapshot) {
+  return a.runtimeId && a.runtimeId === b.runtimeId && a.revision && b.revision
+    ? a.revision.sequence - b.revision.sequence
+    : undefined
 }
 
 // Only serialize the short storage operations. A slow RPC must not block other tabs.
@@ -46,7 +49,7 @@ export function createWebWorkspaceStatusCache(activeHost: () => string | undefin
       return saved ?? { read: 0, write: 0 }
     }
     if (saved) {
-      const comparison = compareRevisions(saved.revision, stored.revision)
+      const comparison = compareRevisions(saved, stored)
       if (
         comparison === undefined
           ? stored.write <= saved.write && stored.read <= saved.read
@@ -67,7 +70,7 @@ export function createWebWorkspaceStatusCache(activeHost: () => string | undefin
   function begin() {
     const name = key()
     const ticket = withCacheLock(name, () => {
-      const { read, write } = current(name)
+      const { read, write, runtimeId } = current(name)
       const counter = `${name}:sequence`
       sequence = Math.max(sequence, read, write) + 1
       try {
@@ -79,33 +82,44 @@ export function createWebWorkspaceStatusCache(activeHost: () => string | undefin
       } catch {
         // A full cache still permits ordering requests in this tab.
       }
-      return { order: sequence, write }
+      return { order: sequence, write, runtimeId }
     })
     return async (
       kind: 'read' | 'write',
       statuses: WorkspaceStatusDefinition[],
-      revision?: Revision
+      reply?: Partial<WebHostUiReply>
     ) => {
-      const { order, write } = await ticket
+      const { order, write, runtimeId } = await ticket
       return withCacheLock(name, () => {
         if (name !== key()) {
           return
         }
         const latest = current(name)
-        const comparison = compareRevisions(revision, latest.revision)
+        const next = {
+          ...latest,
+          statuses,
+          runtimeId: reply?.runtimeId,
+          revision: reply?.workspaceStatusesRevision,
+          [kind]: Math.max(latest[kind], order)
+        }
+        const comparison = compareRevisions(next, latest)
         if (comparison !== undefined) {
           if (comparison <= 0) {
             return
+          }
+        } else if (next.runtimeId && next.runtimeId !== latest.runtimeId) {
+          // Reconnect can reverse send order. A third (or unknown) starting process needs a fresh read.
+          if (runtimeId !== latest.runtimeId) {
+            return runtimeId === next.runtimeId ? undefined : ('refresh' as const)
           }
         } else if (
           kind === 'read' ? latest.write !== write || latest.read >= order : latest.write >= order
         ) {
           return
-        } else if (kind === 'write' && latest.read > order && !revision) {
+        } else if (kind === 'write' && latest.read > order) {
           // An older host cannot tell us which overlapping request it served last.
           return 'refresh' as const
         }
-        const next = { ...latest, statuses, revision, [kind]: Math.max(latest[kind], order) }
         try {
           writeJson(name, next)
           memory.delete(name)

@@ -187,7 +187,16 @@ function stubWebStorage() {
       removeItem: (key: string) => storage.delete(key)
     }
   })
-  return vi.spyOn(runtime, 'callRuntimeResult').mockRejectedValue(new Error('offline'))
+  const rpc = vi.fn<() => Promise<unknown>>().mockRejectedValue(new Error('offline'))
+  vi.spyOn(runtime, 'callRuntimeEnvelope').mockImplementation(async () => {
+    const result = await rpc()
+    const runtimeId =
+      result && typeof result === 'object' && 'runtimeId' in result
+        ? String(result.runtimeId)
+        : 'host'
+    return { id: 'test', ok: true, result, _meta: { runtimeId } }
+  })
+  return rpc
 }
 
 it('confirms a lost deletion reply only from a successful host read', async () => {
@@ -281,6 +290,94 @@ it.each([
     expect((await createWebUiApi().get()).workspaceStatuses?.[0]?.id).toBe(expected)
   }
 )
+
+it.each([90, 100])(
+  'accepts a restart at %i without replaying the previous process save',
+  async (start) => {
+    const rpc = stubWebStorage()
+    const reply = (runtimeId: string, startedAt: number, sequence: number, id: string) => ({
+      ui: { workspaceStatuses: [{ id, label: id }] },
+      runtimeId,
+      workspaceStatusesRevision: { startedAt, sequence }
+    })
+    const old = createWebUiApi()
+    const delayed = Promise.withResolvers<unknown>()
+    rpc.mockResolvedValueOnce(reply('A', 100, 500, 'old')).mockReturnValueOnce(delayed.promise)
+    await old.get()
+    const pending = old.setWithAck?.({ workspaceStatuses: [{ id: 'stale', label: 'stale' }] })
+    const current = createWebUiApi()
+    rpc.mockResolvedValueOnce(reply('B', start, 1, 'new'))
+    expect((await current.get()).workspaceStatuses?.[0]?.id).toBe('new')
+    const saved = reply('B', start, 2, 'saved')
+    rpc.mockResolvedValueOnce(saved)
+    await current.setWithAck?.(saved.ui)
+    delayed.resolve(reply('A', 100, 501, 'stale'))
+    await pending
+    expect(old.acknowledgedWorkspaceStatuses?.()[0]?.id).toBe('saved')
+  }
+)
+
+it('upgrades a saved catalog without a process id after clock rollback', async () => {
+  const rpc = stubWebStorage()
+  window.localStorage.setItem(
+    'orca.web.workspaceStatuses.v1:unpaired',
+    JSON.stringify({
+      revision: { startedAt: 100, sequence: 502 },
+      statuses: [{ id: 'old', label: 'Old' }],
+      read: 5,
+      write: 2
+    })
+  )
+  const ui = createWebUiApi()
+  expect(ui.acknowledgedWorkspaceStatuses?.()[0]?.id).toBe('old')
+  const statuses = [{ id: 'todo', label: 'Todo' }]
+  rpc.mockResolvedValueOnce({
+    runtimeId: 'B',
+    ui: { workspaceStatuses: statuses },
+    workspaceStatusesRevision: { startedAt: 99, sequence: 1 }
+  })
+  expect(await ui.readHostWorkspaceStatuses?.()).toEqual(statuses)
+})
+
+it.each([true, false])(
+  'accepts a reconnected request after a later tab read the old process (warm cache: %s)',
+  async (warm) => {
+    const rpc = stubWebStorage()
+    const delayed = Promise.withResolvers<unknown>()
+    const online = createWebUiApi()
+    const waiting = createWebUiApi()
+    const previous = { runtimeId: 'A', ui: { workspaceStatuses: [{ id: 'qa', label: 'QA' }] } }
+    if (warm) {
+      rpc.mockResolvedValueOnce(previous)
+      await online.get()
+    }
+    rpc.mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(previous)
+    const pending = waiting.readHostWorkspaceStatuses?.()
+    await online.get()
+    const statuses = [{ id: 'todo', label: 'Todo' }]
+    const current = { runtimeId: 'B', ui: { workspaceStatuses: statuses } }
+    rpc.mockResolvedValueOnce(current)
+    delayed.resolve(current)
+    expect(await pending).toEqual(statuses)
+    expect(online.acknowledgedWorkspaceStatuses?.()).toEqual(statuses)
+  }
+)
+
+it('keeps a legacy host read when the previous versioned process acknowledges a save late', async () => {
+  const rpc = stubWebStorage()
+  const delayed = Promise.withResolvers<unknown>()
+  const statuses = [{ id: 'todo', label: 'Todo' }]
+  rpc
+    .mockResolvedValueOnce({ runtimeId: 'A', ui: { workspaceStatuses: statuses } })
+    .mockReturnValueOnce(delayed.promise)
+    .mockResolvedValueOnce({ runtimeId: 'B', ui: { workspaceStatuses: statuses } })
+  await createWebUiApi().get()
+  const pending = createWebUiApi().setWithAck?.({ workspaceStatuses: [{ id: 'qa', label: 'QA' }] })
+  await createWebUiApi().get()
+  delayed.resolve({ runtimeId: 'A', workspaceStatusesRevision: { startedAt: 100, sequence: 501 } })
+  await pending
+  expect(createWebUiApi().acknowledgedWorkspaceStatuses?.()).toEqual(statuses)
+})
 
 it('rechecks overlapping replies from a legacy host before caching a delayed write', async () => {
   const rpc = stubWebStorage()

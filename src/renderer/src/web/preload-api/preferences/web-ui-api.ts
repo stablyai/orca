@@ -1,6 +1,8 @@
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { webClipboardWriteRevision } from '@/lib/clipboard/clipboard-copy-order'
-import { createWebWorkspaceStatusCache } from './web-workspace-status-cache'
+import { createWebWorkspaceStatusCache, type WebHostUiReply } from './web-workspace-status-cache'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
@@ -35,7 +37,7 @@ import {
   mergeWebUIState,
   readLocalWebUIState
 } from './web-ui-state'
-import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import { callRuntimeEnvelope } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
@@ -47,6 +49,14 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
     marks: Partial<WebChatReadMarks>,
     baseline: WebChatReadMarks
   ) => { marks: WebChatReadMarks; request: Promise<void> }
+}
+
+// Capture the responding process before another reply can change the active environment.
+function hostUiResult(response: RuntimeRpcResponse<HostUiReply>): WebHostUiReply {
+  if (!response.ok) {
+    throw new RuntimeRpcCallError(response)
+  }
+  return { ...response.result, runtimeId: response._meta.runtimeId }
 }
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
@@ -74,7 +84,7 @@ function createWebUiPersistence(): Pick<
   const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
     sendNewHostUiKeysApart(hostUpdates, (updates) =>
       statusBarCompat.send(hostKey, updates, {
-        sendRpc: (payload) => callRuntimeResult('ui.set', payload, 15_000),
+        sendRpc: (payload) => callRuntimeEnvelope('ui.set', payload, 15_000).then(hostUiResult),
         isStillActive: () => activeHostKey() === hostKey
       })
     )
@@ -91,17 +101,25 @@ function createWebUiPersistence(): Pick<
     return result
   }
   const catalog = createWebWorkspaceStatusCache(activeHostKey)
-  const readHostWorkspaceStatuses = async () => {
+  const readHostWorkspaceStatuses = async (
+    retry = true
+  ): Promise<NonNullable<PersistedUIState['workspaceStatuses']>> => {
     const host = activeHostKey()
     const save = catalog.begin()
-    const snapshot = await callRuntimeResult('ui.get', undefined, 15_000)
+    const snapshot = await callRuntimeEnvelope('ui.get', undefined, 15_000).then(hostUiResult)
     const statuses = snapshot.ui.workspaceStatuses
     if (!statuses?.length || host !== activeHostKey()) {
       throw new Error('Workspace statuses unavailable for this host')
     }
-    await save('read', statuses, snapshot.workspaceStatusesRevision)
+    const cached = await save('read', statuses, snapshot)
     if (host !== activeHostKey()) {
       throw new Error('The active host changed while reading workspace statuses')
+    }
+    if (cached === 'refresh') {
+      if (!retry) {
+        throw new Error('The host restarted while reading workspace statuses')
+      }
+      return readHostWorkspaceStatuses(false)
     }
     return catalog.read()
   }
@@ -125,13 +143,17 @@ function createWebUiPersistence(): Pick<
     zoomLevel = next.uiZoomLevel
   }
   const persistHostState = async (
-    snapshot: HostUiReply,
+    snapshot: WebHostUiReply,
     save: ReturnType<typeof catalog.begin>,
     hostKey: string | undefined
   ) => {
     const incoming = withClientReadMarkKeys(snapshot.ui, requireActiveEnvironmentOrNull()?.id)
-    if (incoming.workspaceStatuses !== undefined) {
-      await save('read', incoming.workspaceStatuses, snapshot.workspaceStatusesRevision)
+    if (
+      incoming.workspaceStatuses !== undefined &&
+      (await save('read', incoming.workspaceStatuses, snapshot)) === 'refresh' &&
+      hostKey === activeHostKey()
+    ) {
+      await readHostWorkspaceStatuses(false)
     }
     const local = readLocal()
     if (hostKey !== activeHostKey()) {
@@ -165,7 +187,7 @@ function createWebUiPersistence(): Pick<
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
         const save = catalog.begin()
-        const result = await callRuntimeResult('ui.get', undefined, 15_000)
+        const result = await callRuntimeEnvelope('ui.get', undefined, 15_000).then(hostUiResult)
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }
@@ -204,13 +226,9 @@ function createWebUiPersistence(): Pick<
       const host = activeHostKey()
       const save = catalog.begin()
       const result = await sendHostUpdatesWithAck(updates)
-      const cached = await save(
-        'write',
-        result?.ui?.workspaceStatuses ?? workspaceStatuses,
-        result?.workspaceStatusesRevision
-      )
+      const cached = await save('write', result?.ui?.workspaceStatuses ?? workspaceStatuses, result)
       if (cached === 'refresh' && host === activeHostKey()) {
-        await readHostWorkspaceStatuses()
+        await readHostWorkspaceStatuses(false)
       }
       if (host !== activeHostKey()) {
         throw new Error('The active host changed while saving workspace statuses')
@@ -247,7 +265,9 @@ function createWebUiPersistence(): Pick<
       try {
         const hostKey = activeHostKey()
         const save = catalog.begin()
-        const result = await callRuntimeResult('ui.recordFeatureInteraction', id, 15_000)
+        const result = await callRuntimeEnvelope('ui.recordFeatureInteraction', id, 15_000).then(
+          hostUiResult
+        )
         if (hostKey !== activeHostKey()) {
           return readLocal()
         }

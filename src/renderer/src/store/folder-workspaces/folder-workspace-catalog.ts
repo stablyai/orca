@@ -117,11 +117,13 @@ export function getFolderWorkspaceUpdateIdentity(
 
 function mergeFetchedFolderWorkspacesForHost({
   previous,
+  atStart,
   fetched,
   projectGroups,
   hostId
 }: {
   previous: readonly FolderWorkspace[]
+  atStart: readonly FolderWorkspace[]
   fetched: FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
   hostId: string
@@ -130,6 +132,13 @@ function mergeFetchedFolderWorkspacesForHost({
   removedFolderWorkspaces: readonly FolderWorkspace[]
 } {
   const resolveHostId = createFolderWorkspaceHostResolver(projectGroups)
+  // An older list cannot prove a folder created during the list or group read was deleted.
+  const original =
+    atStart === previous
+      ? undefined
+      : new Map(
+          atStart.map((row) => [getFolderWorkspaceHostIdentity(row, resolveHostId), row.createdAt])
+        )
   const fetchedIndices = new Map(
     fetched.map((workspace, index) => [
       getFolderWorkspaceHostIdentity(workspace, resolveHostId),
@@ -141,7 +150,8 @@ function mergeFetchedFolderWorkspacesForHost({
   const removedFolderWorkspaces: FolderWorkspace[] = []
   for (const workspace of previous) {
     const existingHostId = resolveHostId(workspace)
-    const index = fetchedIndices.get(getFolderWorkspaceHostIdentity(workspace, resolveHostId))
+    const identity = getFolderWorkspaceHostIdentity(workspace, resolveHostId)
+    const index = fetchedIndices.get(identity)
     if (
       index !== undefined &&
       workspace.connectionResolved !== false &&
@@ -154,7 +164,11 @@ function mergeFetchedFolderWorkspacesForHost({
         'workspaceStatus'
       ])
     }
-    if (!catalogOwnsHost(hostId, existingHostId) || index !== undefined) {
+    if (
+      !catalogOwnsHost(hostId, existingHostId) ||
+      index !== undefined ||
+      (original && original.get(identity) !== workspace.createdAt)
+    ) {
       preserved.push(workspace)
     } else {
       removedFolderWorkspaces.push(workspace)
@@ -294,7 +308,8 @@ export function qualifyPairedFolders(
 export function mergeFetchedFolderWorkspaceCatalog(
   catalog: FetchedFolderWorkspaceCatalog,
   currentFolderWorkspaces: readonly FolderWorkspace[],
-  projectGroups: readonly ProjectGroup[]
+  projectGroups: readonly ProjectGroup[],
+  atStart: readonly FolderWorkspace[]
 ): {
   folderWorkspaces: readonly FolderWorkspace[]
   removedFolderWorkspaces: readonly FolderWorkspace[]
@@ -303,6 +318,7 @@ export function mergeFetchedFolderWorkspaceCatalog(
   return {
     ...mergeFetchedFolderWorkspacesForHost({
       previous: currentFolderWorkspaces,
+      atStart,
       fetched:
         parseExecutionHostId(catalog.hostId)?.kind === 'runtime'
           ? qualifyPairedFolders(catalog.folderWorkspaces, projectGroups, catalog.hostId)
