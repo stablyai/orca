@@ -6,6 +6,12 @@ export type Placement = {
 }
 export type Layout = { enabled: boolean; items: Map<string, Placement> }
 export type Move = { key: string; kind: 'project' | 'section'; name?: string; suggestion?: string }
+export const DESKTOP_GROUP_NAME_LIMIT = 80
+
+export function normalizeDesktopGroupName(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, DESKTOP_GROUP_NAME_LIMIT).trimEnd() : ''
+}
+
 export function decodeLayout(value: string | null): Layout {
   const empty = { enabled: false, items: new Map<string, Placement>() }
   if (!value) {
@@ -21,13 +27,11 @@ export function decodeLayout(value: string | null): Layout {
         continue
       }
       const [key, item] = entry
-      const name = (s: unknown) =>
-        typeof s === 'string' ? s.trim().slice(0, 80) || undefined : undefined
       empty.items.set(key, {
         archived: item?.archived === true,
         detached: item?.detached === true,
-        section: name(item?.section),
-        project: name(item?.project)
+        section: normalizeDesktopGroupName(item?.section) || undefined,
+        project: normalizeDesktopGroupName(item?.project) || undefined
       })
     }
     empty.enabled = data.enabled === true

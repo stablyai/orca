@@ -101,16 +101,18 @@ export function resolveDesktopParents(links: Link[], tabs: [string, string][]): 
       parents.set(child, parent)
     }
   }
-  return [...parents].filter(([child, parent]) => {
-    const seen = new Set([child])
-    let next: string | undefined = parent
-    while (next) {
-      if (seen.has(next) || seen.size >= 32) {
-        return false
-      }
-      seen.add(next)
+  const valid = new Map<string, boolean>()
+  for (const child of parents.keys()) {
+    const path = new Set<string>()
+    let next: string | undefined = child
+    while (next && !path.has(next) && !valid.has(next)) {
+      path.add(next)
       next = parents.get(next)
     }
-    return true
-  })
+    const acyclic = next === undefined || valid.get(next) === true
+    for (const node of path) {
+      valid.set(node, acyclic)
+    }
+  }
+  return [...parents].filter(([child]) => valid.get(child))
 }

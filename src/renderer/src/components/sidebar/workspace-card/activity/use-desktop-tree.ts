@@ -158,8 +158,9 @@ export function useDesktopTree(worktreeId: string, roots: readonly string[], loc
     loading: enabled && !current,
     failed: current?.failed,
     toggle: () => {
-      setResult(undefined)
-      save({ ...layout, enabled: !enabled })
+      if (save({ ...layout, enabled: !enabled })) {
+        setResult(undefined)
+      }
     }
   }
 }

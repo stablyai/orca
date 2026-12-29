@@ -345,6 +345,13 @@ export function registerAiVaultHandlers(
       const ready =
         last?.body.kind === 'message' &&
         last.body.role === 'assistant' &&
+        record.rewind?.phase !== 'prepared' &&
+        record.rewind?.phase !== 'provider-succeeded' &&
+        !(
+          record.conversationCommand?.command === 'clear' &&
+          (record.conversationCommand.phase === 'prepared' ||
+            record.conversationCommand.state === 'unknown')
+        ) &&
         !(await reads.runningTurn({ root: true })) &&
         !(await reads.pendingSubmissions()).length
       points.push({

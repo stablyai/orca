@@ -10,7 +10,12 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { Move, Layout } from './desktop-layout'
+import {
+  DESKTOP_GROUP_NAME_LIMIT,
+  normalizeDesktopGroupName,
+  type Move,
+  type Layout
+} from './desktop-layout'
 import {
   branchKeys,
   copyBranch,
@@ -42,9 +47,11 @@ export function DesktopMoveDialog({
   const project = move.kind === 'project'
   const [keys] = useState(() => branchKeys(tree, move.key))
   const [points, setPoints] = useState<ForkPoint[]>()
-  const [name, setName] = useState(move.name ?? move.suggestion ?? '')
+  const [name, setName] = useState(() => normalizeDesktopGroupName(move.name ?? move.suggestion))
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [inspectionFailed, setInspectionFailed] = useState(false)
+  const [inspectionAttempt, setInspectionAttempt] = useState(0)
   const active = useRef(false)
   useEffect(() => {
     if (!project) {
@@ -57,22 +64,23 @@ export function DesktopMoveDialog({
           return
         }
         setPoints(result)
-        setName((previous) => previous || result[0].title?.slice(0, 80) || '')
+        setName((previous) => previous || normalizeDesktopGroupName(result[0].title))
       },
       () => {
         if (!aborted) {
-          setFailed(true)
+          setInspectionFailed(true)
         }
       }
     )
     return () => {
       aborted = true
     }
-  }, [keys, workspace, project])
-  const value = name.trim()
+  }, [keys, workspace, project, inspectionAttempt])
+  const value = normalizeDesktopGroupName(name)
   const unavailable = points?.some((p) => !p.throughItemId)
   const duplicate =
-    !move.name && [...layout.items.values()].some((item) => item[move.kind] === value)
+    !move.name &&
+    [...layout.items.values()].some((item) => normalizeDesktopGroupName(item[move.kind]) === value)
   async function submit() {
     if (!value || duplicate || active.current) {
       return
@@ -143,7 +151,7 @@ export function DesktopMoveDialog({
             ? t('sidebar.desktopTree.projectName', 'Project name')
             : t('sidebar.desktopTree.sectionName', 'Section name')}
           <Input
-            maxLength={80}
+            maxLength={DESKTOP_GROUP_NAME_LIMIT}
             readOnly={Boolean(move.name) || busy}
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -159,13 +167,13 @@ export function DesktopMoveDialog({
             </ul>
           </div>
         )}
-        {project && !points && !failed && (
+        {project && !points && !inspectionFailed && (
           <p role="status">{t('sidebar.desktopTree.inspect', 'Checking sessions...')}</p>
         )}
         {duplicate && (
           <p role="alert">{t('sidebar.desktopTree.duplicate', 'This name is already in use.')}</p>
         )}
-        {(unavailable || failed) && (
+        {(unavailable || failed || inspectionFailed) && (
           <p role="alert" className="text-sm text-destructive">
             {t(
               'sidebar.desktopTree.unavailable',
@@ -174,6 +182,19 @@ export function DesktopMoveDialog({
           </p>
         )}
         <DialogFooter>
+          {(unavailable || inspectionFailed) && !failed && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setPoints(undefined)
+                setInspectionFailed(false)
+                setInspectionAttempt((attempt) => attempt + 1)
+              }}
+            >
+              {t('sidebar.desktopTree.recheck', 'Recheck sessions')}
+            </Button>
+          )}
           <Button variant="ghost" disabled={busy} onClick={close}>
             {t('common.cancel', 'Cancel')}
           </Button>

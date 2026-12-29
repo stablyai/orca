@@ -485,6 +485,7 @@
       "sectionName": "Section name",
       "nested": "Nested sessions",
       "inspect": "Checking sessions...",
+      "recheck": "Recheck sessions",
       "duplicate": "This name is already in use.",
       "unavailable": "Could not copy all sessions. Check that each chat is idle and has a completed response.",
       "copying": "Copying...",

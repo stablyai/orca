@@ -3,6 +3,7 @@ import { groupRoots } from './desktop-layout'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { SessionBranchContext } from '../../workspace-actions/context-menu/agent-row-menu-target'
 import { useDesktopTree } from './use-desktop-tree'
+import { useDesktopBranchSignal } from './use-desktop-branch-signal'
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
@@ -279,16 +280,18 @@ const AgentBranch = React.memo(function AgentBranch({
     useCallback((p) => p.display.children(paneKey), [paneKey])
   )
   const linked = context.desktopTree?.children.get(paneKey)
+  const linkedSignal = useDesktopBranchSignal(context.desktopTree, paneKey)
   const children = useMemo(
     () =>
       linked
         ? {
             ...nativeChildren,
             keys: [...nativeChildren.keys, ...linked],
-            active: [...nativeChildren.active, ...linked]
+            active: [...nativeChildren.active, ...linked],
+            signal: linkedSignal ?? nativeChildren.signal
           }
         : nativeChildren,
-    [linked, nativeChildren]
+    [linked, linkedSignal, nativeChildren]
   )
   const focusedDescendant = useAgentPresentation(
     `children\0${paneKey}`,
