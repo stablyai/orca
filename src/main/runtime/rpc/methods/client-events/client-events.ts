@@ -89,7 +89,7 @@ export const CLIENT_EVENT_METHODS = [
         let lastBotNotice = Promise.resolve()
         let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
-        const unsubscribe = runtime.onClientEvent(
+        const unsubscribe = runtime.parts.events.clientEvents.on(
           (event) => {
             // Phones keep no desktop sidebar lineage, so a Dispatch write is noise there.
             // Phones get agent attention as pushes; only a desktop parks session mirrors.
@@ -165,7 +165,7 @@ export const CLIENT_EVENT_METHODS = [
         let unsubscribeRetirement: (() => void) | undefined
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             subscribed = false
@@ -269,7 +269,7 @@ export const CLIENT_EVENT_METHODS = [
       if (!params.subscriptionId.startsWith(expectedPrefix)) {
         return { unsubscribed: false }
       }
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   })

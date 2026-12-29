@@ -111,7 +111,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     return { dismissed: retireAnnouncements(retired) }
   }
   stopRuntimeAttentionEvents?.()
-  stopRuntimeAttentionEvents = runtime?.onClientEvent?.(
+  stopRuntimeAttentionEvents = runtime?.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'notificationAttentionAcknowledged') {
         acknowledge(event.acknowledgement)
