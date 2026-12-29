@@ -67,23 +67,26 @@ function queriedItemNumber(needle: string): string | undefined {
   return /^#?(\d+)$/.exec(needle)?.[1]
 }
 
-/** The item a query names: `370` or `#370` is that number exactly (else a title holding the text);
- *  other text is part of a title, the whole phrase before the words in any order. */
-export function matchedBotChatItem(
-  items: readonly BotChatTreeItem[] | undefined,
+/** Finds the item a query names in a chat's items: `370` or `#370` is that number exactly (else a
+ *  title holding the text); other text is part of a title, the whole phrase before the words in any
+ *  order. Built once per search. */
+export function botChatItemMatcher(
   query: string,
   folds: BotSearchFolds = new Map()
-): BotChatTreeItem | undefined {
+): (items: readonly BotChatTreeItem[] | undefined) => BotChatTreeItem | undefined {
   const needle = query.trim().toLocaleLowerCase()
-  if (!needle || !items) {
-    return undefined
-  }
   const number = queriedItemNumber(needle)
-  return (
-    (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
-    items.find((item) => item.title.toLocaleLowerCase().includes(needle)) ??
-    items.find((item) => botSearchTextMatcher(query, folds)(item.title))
-  )
+  const hasWords = botSearchTextMatcher(query, folds)
+  return (items) => {
+    if (!needle || !items) {
+      return undefined
+    }
+    return (
+      (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
+      items.find((item) => item.title.toLocaleLowerCase().includes(needle)) ??
+      items.find((item) => hasWords(item.title))
+    )
+  }
 }
 
 /** The first `limit` chats that match, and how many more do: whole-phrase matches, then those with

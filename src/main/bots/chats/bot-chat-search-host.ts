@@ -17,7 +17,7 @@ import {
 import {
   BOT_CHAT_SEARCH_LIMIT,
   matchBotChats,
-  matchedBotChatItem,
+  botChatItemMatcher,
   type BotChatItem,
   type BotChatSearchResult,
   type BotChatSearchWorker
@@ -247,10 +247,11 @@ export async function searchBotChats(
       (entry ? botChatTreeDispatchWorker(entry, recordById.get(entry.dispatch.id)) : null)
     )
   }
+  const matchedItemOf = botChatItemMatcher(params.query, folds)
   return {
     chats: matches.flatMap((match) => {
       const listed = byId.get(match.chatId)
-      const item = matchedBotChatItem(itemsOfChat.get(match.chatId), params.query, folds)
+      const item = matchedItemOf(itemsOfChat.get(match.chatId))
       const chat =
         listed && item
           ? {
