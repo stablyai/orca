@@ -148,6 +148,7 @@ export const wslMoveSchema = lazyZodSchema(() =>
 export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
   'connect',
   'project_opened',
+  'launch_check',
   'startup',
   'user',
   'timer'
@@ -171,6 +172,10 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'notice_seen',
   // Its re-check could not tell whether the distro runs (once a day while that lasts).
   'host_unverified',
+  // Its own move waits as the distro is stopped, or as the user keeps its host disconnected (each
+  // once a day).
+  'distro_stopped',
+  'host_kept_disconnected',
   // Its own step could not set up or connect the host, so no move was tried (once a day).
   'host_failed',
   // A backoff that has failed for a day or more: at most once per distro per run while it lasts.

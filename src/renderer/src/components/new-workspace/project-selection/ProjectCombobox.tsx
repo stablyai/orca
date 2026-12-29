@@ -292,7 +292,8 @@ export default function ProjectCombobox({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        'w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground',
+        searchInMenu ? 'text-[13px]' : 'text-sm',
         committed && !searchInMenu && 'text-transparent caret-foreground'
       )}
     />
