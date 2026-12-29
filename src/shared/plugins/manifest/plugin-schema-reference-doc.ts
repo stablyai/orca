@@ -1,4 +1,6 @@
 import type { z } from 'zod'
+import { PLUGIN_ENUM_SINCE_KEY } from './plugin-engine-floor-keys'
+import { isPluginJsonObject } from './plugin-json-object'
 
 type JsonSchema = z.core.JSONSchema.BaseSchema
 type JsonSchemaNode = z.core.JSONSchema._JSONSchema
@@ -6,6 +8,7 @@ type JsonSchemaNode = z.core.JSONSchema._JSONSchema
 type FieldRow = { path: string; schema: JsonSchema; required: boolean }
 
 const DEF_PREFIX = '#/$defs/'
+const versionOrder = new Intl.Collator('en', { numeric: true })
 
 function asSchema(node: JsonSchemaNode | undefined): JsonSchema {
   return typeof node === 'object' ? node : {}
@@ -55,6 +58,22 @@ function fieldRows(schema: JsonSchema, prefix: string): FieldRow[] {
   })
 }
 
+/** The values that need a newer release than their field, which its `Since` cell cannot say. */
+function valueFloors(schema: JsonSchema): string[] {
+  const floors = schema[PLUGIN_ENUM_SINCE_KEY]
+  if (!isPluginJsonObject(floors)) {
+    return []
+  }
+  const newer = Map.groupBy(Object.entries(floors), ([, version]) => String(version))
+  newer.delete(since(schema))
+  return [...newer]
+    .sort(([a], [b]) => versionOrder.compare(a, b))
+    .map(
+      ([version, values]) =>
+        `Since ${version}: ${values.map(([value]) => `\`${JSON.stringify(value)}\``).join(', ')}.`
+    )
+}
+
 function describe(schema: JsonSchema, defs: Record<string, JsonSchema>): string {
   // Why: a fragment reference carries no prose of its own; reuse the fragment's summary.
   const description = schema.$ref ? defs[defName(schema.$ref)]?.description : schema.description
@@ -62,6 +81,7 @@ function describe(schema: JsonSchema, defs: Record<string, JsonSchema>): string 
   if (schema.examples?.length) {
     parts.push(`Example: \`${JSON.stringify(schema.examples[0])}\``)
   }
+  parts.push(...valueFloors(schema))
   return parts.filter(Boolean).join(' ')
 }
 
