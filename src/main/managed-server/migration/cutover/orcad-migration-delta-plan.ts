@@ -14,7 +14,10 @@ import {
 
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../persistence/loading-store/store'
-import { collectOrcadMigrationSourceCatalog } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
+import {
+  collectOrcadMigrationSourceCatalog,
+  collectProjectGroups
+} from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
 import { listOrcadMigrationCutoverChainForTarget } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import {
   createOrcadMigrationManifest,
@@ -61,17 +64,29 @@ export function orcadDeltaSourceStore(
   const linkedGroups = moved.flatMap((cutover) => cutover.linkedProjectGroupIds ?? [])
   const linkedFolders = moved.flatMap((cutover) => cutover.linkedFolderWorkspaceIds ?? [])
   // Rows "Keep the server's version" left behind stay local, unless an older journal already took them.
-  const journaledRepos = new Set(journaled?.payload.repositories.map((repo) => repo.id))
-  const journaledFolders = new Set(journaled?.payload.folderWorkspaces.map((folder) => folder.id))
-  const kept = moved
-    .flatMap((cutover) => cutover.keptRepositoryIds ?? [])
-    .filter((id) => !journaledRepos.has(id))
-  const keptFolders = moved
-    .flatMap((cutover) => cutover.keptFolderWorkspaceIds ?? [])
-    .filter((id) => !journaledFolders.has(id))
+  const journaledIds = orcadMigrationCatalogIds(journaled ? [journaled.payload] : [])
+  const kept = new Set(
+    moved
+      .flatMap((cutover) => cutover.keptRepositoryIds ?? [])
+      .filter((id) => !journaledIds.repositoryIds.has(id))
+  )
+  const keptFolders = new Set(
+    moved
+      .flatMap((cutover) => cutover.keptFolderWorkspaceIds ?? [])
+      .filter((id) => !journaledIds.folderWorkspaceIds.has(id))
+  )
+  const keptRows = [
+    ...store.getRepos().filter((repo) => kept.has(repo.id)),
+    ...store.getFolderWorkspaces().filter((folder) => keptFolders.has(folder.id))
+  ]
+  const keptGroups = collectProjectGroups(
+    store.getProjectGroups(),
+    new Set(keptRows.flatMap((row) => row.projectGroupId ?? []))
+  )
+    .map((group) => group.id)
+    .filter((id) => !journaledIds.projectGroupIds.has(id))
   // New rows reference server-owned groups; exporting retained copies could overwrite newer server edits.
   const serverGroups = new Set([...ids.projectGroupIds, ...linkedGroups])
-  const exported = new Set(journaled?.payload.projectGroups.map((group) => group.id))
   return orcadSourceStoreWithout(
     store,
     target,
@@ -79,10 +94,11 @@ export function orcadDeltaSourceStore(
       ...ids,
       repositoryIds: new Set([...ids.repositoryIds, ...linked, ...kept]),
       folderWorkspaceIds: new Set([...ids.folderWorkspaceIds, ...linkedFolders, ...keptFolders]),
-      projectGroupIds: serverGroups
+      // Subtracting leaves a group that a moving row still uses.
+      projectGroupIds: new Set([...serverGroups, ...keptGroups])
     },
     moved.at(-1)?.destinationEnvironmentId,
-    new Set([...serverGroups].filter((id) => !exported.has(id)))
+    new Set([...serverGroups].filter((id) => !journaledIds.projectGroupIds.has(id)))
   )
 }
 
