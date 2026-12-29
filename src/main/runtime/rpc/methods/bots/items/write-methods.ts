@@ -69,7 +69,7 @@ const SET = defineMethod({
   params: BotItemsSet,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
@@ -102,7 +102,7 @@ const SET = defineMethod({
       ask &&
       writer.source.kind === 'thread' &&
       writer.actor.chatId === item.chatId &&
-      context.runtime
+      context.runtime.parts.bots
         .getExternalConversationSeam()
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
@@ -175,7 +175,7 @@ const COMMENT = defineMethod({
   params: BotItemsComment,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
@@ -210,7 +210,7 @@ async function closeBotItem(
   to: 'done' | 'canceled'
 ) {
   const writer = writerOf(params, context)
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
@@ -264,7 +264,7 @@ const LINK = defineMethod({
   params: BotItemsLink,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))

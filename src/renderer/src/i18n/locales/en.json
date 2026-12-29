@@ -3209,10 +3209,13 @@
       "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
       "retry": "Try again",
       "unlinkTitle": "Unlink {{name}} on {{service}}?",
+      "unlinkNoteTeams": "Bots shared with you won’t know it’s you there, and your own bots there stop answering until you sign in to Microsoft again.",
       "unlinkNoteWorkspace": "Bots shared with you won’t know it’s you in that workspace.",
       "unlinkNote": "Bots shared with you won’t know it’s you on {{service}}.",
       "slackOff": "Linking Slack isn’t available yet.",
-      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?"
+      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?",
+      "unlinkTitleService": "Unlink {{service}}?",
+      "linkedOn": "Linked {{date}}"
     },
     "integrations": {
       "gitea": {
@@ -5007,7 +5010,8 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "The setup script or its run setting was changed elsewhere. Check it, then create again."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Failed to upload dropped files.",
@@ -18699,8 +18703,7 @@
             "fileCount_other": "{{value0}} files",
             "databaseCount_one": "{{value0}} database",
             "databaseCount_other": "{{value0}} databases",
-            "scanning": "Scanning {{value0}}",
-            "checking": "Checking {{value0}}",
+            "loadingSessions": "Loading sessions: {{value0}}",
             "agentCheckedCount_one": "{{agent}}: {{settled}} of {{total}} history candidate checked",
             "agentCheckedCount_other": "{{agent}}: {{settled}} of {{total}} history candidates checked",
             "historyRefreshed": "History refreshed"
@@ -23107,7 +23110,6 @@
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
         "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "quickOpenUpdateRequired": "Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.",
         "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
       },
       "repoHooks": {
@@ -25659,7 +25661,10 @@
         "updateHostToSwitchAgents": "Switching needs a newer version on {{host}}",
         "hostOff": "{{host}} can't switch agents yet",
         "serverOff": "This server can't switch agents yet",
-        "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now"
+        "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now",
+        "clearUnconfirmed": "Orca couldn't confirm the pending agent switch was cleared. Check the chat.",
+        "clearFailed": "The pending agent switch wasn't cleared.",
+        "saveFailed": "Couldn't save the agent switch. Try again."
       },
       "sharedHeld": {
         "waiting": "Waiting for {{owner}}’s computer",
@@ -26321,6 +26326,7 @@
         "bareGitHubReferencesSearchPreview": "preview"
       },
       "voice": {
+        "setupFailed": "Could not set up dictation.",
         "dictationLanguage": {
           "unsupported": "{{model}} doesn't support {{language}}, so it detects the language itself.",
           "auto": "Auto-detect",
@@ -26401,6 +26407,7 @@
             "parakeetV3": "Fast. {{languages}} European languages.",
             "parakeetV2": "Fast. English only, and the most accurate at it.",
             "parakeetUnifiedEn": "English only. Words appear as you speak.",
+            "qwen3Asr": "Automatically detects {{languages}} languages, including Cantonese and Hindi.",
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
@@ -28168,6 +28175,7 @@
       "sortResultsAriaLabel": "Sort results: {{value0}}",
       "remoteDisabled": "Search is disabled on this computer. Enable transcript indexing on that computer to search its sessions.",
       "titleOnly": "Full-text search is off on this computer, so only session titles are matched.",
+      "listIncomplete": "Session list loading; results may be incomplete.",
       "notReady": "The search index is not ready yet. Try again shortly.",
       "noService": "Search is unavailable on this computer. It may need an Orca update or a runtime with search support.",
       "unsupportedAgent": "This computer does not support history search for the selected agent. Update Orca on that computer or select another agent.",
@@ -28499,8 +28507,6 @@
       "title": "Match Claude Code to your Orca theme?",
       "description": "Claude Code on this computer would use your terminal colors and follow theme changes, including outside Orca. You can change this in Settings.",
       "accept": "Match theme",
-      "accepted": "Claude Code theme sync is on",
-      "acceptedDescription": "New Claude Code sessions on this computer use your Orca theme.",
       "decline": "No thanks",
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
@@ -28665,7 +28671,6 @@
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
-      "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
     "wslAccountNotApplied": {
@@ -30442,6 +30447,8 @@
       "terminalEqualizePaneSizes": "Equalize panes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatIncreaseEffort": "Increase reasoning effort",
+      "chatDecreaseEffort": "Decrease reasoning effort",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
@@ -31049,6 +31056,8 @@
     "contactBot": "Bot",
     "reasoning": "Reasoning",
     "openInTerminal": "Open in terminal",
+    "commandNotRunnable": "Command can’t run",
+    "otherAgents": "Other agents",
     "terminalIgnoresModel": "{{agent}} uses its own model in the terminal. Your pick applies to chats.",
     "bots": "Bots",
     "models": "Models",
@@ -35211,7 +35220,7 @@
     "teamShare": {
       "addLabel": "Add people",
       "done": "Done",
-      "emailNotSent": "Email not sent yet",
+      "emailNotSent": "Email not sent",
       "invite": "Invite {{email}}",
       "inviteActions": "Invite actions for {{name}}",
       "invited": "Invited",

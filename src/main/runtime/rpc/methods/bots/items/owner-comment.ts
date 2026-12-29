@@ -25,7 +25,7 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
