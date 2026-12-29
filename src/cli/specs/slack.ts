@@ -105,7 +105,8 @@ export const SLACK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         AS_BOT,
         PLACE,
         '--limit is 1 to 100 (default 20). When older messages remain, the output ends with the --before ref that reads them.',
-        'A message lists its files by id; `read <message> --download <id>` saves one (up to 640 KB) to --out, or under its own name here (numbered when taken); open the path it prints.'
+        'A message lists its files by id; `read <message> --download <id>` saves one (up to 640 KB) to --out, or under its own name here (numbered when taken); open the path it prints.',
+        'A message shows its reactions (each emoji and how many) and, on a thread\'s root, how many replies it has; --json gives them as `reactions` ({"name": count}, left out with none) and `replies` (only on a thread\'s root).'
       ]
     },
     post: {
