@@ -639,7 +639,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON(contains(github.event.head_commit.message, '[packaged-old]') && '["old-restart1", "old-restart2", "old-straight1", "old-straight2"]' || contains(github.event.head_commit.message, '[packaged-auto]') && '["pk-auto"]' || '["pk-run","pk-block"]') }}
+        name: ${{ fromJSON(contains(github.event.head_commit.message, '[packaged-old]') && '["old-restart1", "old-restart2", "old-click1", "old-click2"]' || contains(github.event.head_commit.message, '[packaged-auto]') && '["pk-auto"]' || '["pk-run","pk-block"]') }}
     name: ${{ matrix.name }}
     runs-on: windows-2025
     timeout-minutes: 170
