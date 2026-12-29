@@ -153,11 +153,17 @@ export function usePluginFrameHost(options: {
   useLayoutEffect(() => {
     loadedFrameKeyRef.current = loadedFrameKey
     const held = heldReveal.current
-    if (held && held.frameKey === loadedFrameKey) {
+    if (!held) {
+      return
+    }
+    // Why the current key too: the old page can finish loading as the frame is already its successor.
+    if (held.frameKey !== frameKey) {
+      heldReveal.current = null
+    } else if (loadedFrameKey === frameKey) {
       heldReveal.current = null
       getFrameWindow()?.postMessage(pluginEvent(FRAME_EVENTS.push, held.push), '*')
     }
-  }, [getFrameWindow, loadedFrameKey])
+  }, [frameKey, getFrameWindow, loadedFrameKey])
 
   // Worker posts, subscribed events and data changes for this panel, while its document lives.
   useEffect(() => {
