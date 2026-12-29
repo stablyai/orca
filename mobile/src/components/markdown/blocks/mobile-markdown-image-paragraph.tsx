@@ -1,4 +1,4 @@
-import type { Image, PhrasingContent } from 'mdast'
+import type { Heading, Image, PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native'
 import { MarkdownText } from '../mobile-markdown-text'
@@ -63,7 +63,8 @@ function renderImageRow(
   children: PhrasingContent[],
   key: number,
   ctx: MarkdownBlockContext,
-  paragraphText: ParagraphText
+  paragraphText: ParagraphText,
+  heading?: Heading
 ): ReactNode {
   // A title longer than the row wraps inside it instead of running past the edge.
   const text = { ...paragraphText, style: [paragraphText.style, styles.text] }
@@ -91,7 +92,11 @@ function renderImageRow(
   }
   flushRun(parts, run, ctx, text)
   return (
-    <View key={key} style={[styles.row, centered && styles.centered]}>
+    <View
+      key={key}
+      ref={heading && ctx.headingRef?.(heading)}
+      style={[styles.row, centered && styles.centered]}
+    >
       {parts}
     </View>
   )
@@ -99,13 +104,13 @@ function renderImageRow(
 
 /** In a document, a heading holding an image (a README's logo) draws it beside the title. */
 export function renderImageHeading(
-  children: PhrasingContent[],
+  heading: Heading,
   key: number,
   ctx: MarkdownBlockContext,
   style: StyleProp<TextStyle>
 ): ReactNode {
-  return ctx.documentImages && children.some((child) => drawnImage(child, ctx))
-    ? renderImageRow(children, key, ctx, { style, selectable: true })
+  return ctx.documentImages && heading.children.some((child) => drawnImage(child, ctx))
+    ? renderImageRow(heading.children, key, ctx, { style, selectable: true }, heading)
     : null
 }
 
