@@ -117,11 +117,10 @@ export function hiddenActivitySourceRows(
     return (sessionTabs.get(source.id) ?? [])
       .flatMap((tab) => {
         const copies = getIndexedWorktreesById(selectWorktreesByRepo(state), tab.worktreeId)
-        const worktree =
-          copies.find(
-            (entry) =>
-              (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === (tab.hostId ?? LOCAL_EXECUTION_HOST_ID)
-          ) ?? copies[0]
+        const worktree = copies.find(
+          (entry) =>
+            (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === (tab.hostId ?? LOCAL_EXECUTION_HOST_ID)
+        )
         const keys = activitySourceKeys(state, bots, read, {
           worktreeId: tab.worktreeId,
           hostId: worktree?.hostId ?? tab.hostId,
