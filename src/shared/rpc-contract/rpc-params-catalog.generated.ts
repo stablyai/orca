@@ -334,7 +334,8 @@ import {
 import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
-  BotTeamSharesRemove
+  BotTeamSharesRemove,
+  BotTeamSharesResend
 } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1704,7 +1705,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
-  'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,
