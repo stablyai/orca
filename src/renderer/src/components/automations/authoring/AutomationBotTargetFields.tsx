@@ -108,7 +108,7 @@ export function AutomationBotTargetFields({
             <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
               <SelectItem value="chat">
                 <MessageSquare className="size-3.5" />
-                {chatLabel}
+                {target.chat ? botTargetChatTitle(target.chat) : chatLabel}
               </SelectItem>
               {/* A thread answer needs its own conversation each run, and an event that has a thread. */}
               <SelectItem value="thread" disabled={!threadReady && choice !== 'thread'}>
