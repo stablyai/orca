@@ -41,9 +41,11 @@ export type McpConnectCaller = {
 }
 
 type CallerRuntime = {
-  bots: Pick<BotController, 'enabled' | 'list'>
   lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
-  parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
+  parts: {
+    bots: { records: Pick<BotController, 'enabled' | 'list'> }
+    catalog: Pick<WorkspaceLookupsPart, 'listRepos'>
+  }
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }
@@ -78,8 +80,8 @@ function callerTarget(
     byToken.kind === 'bot'
       ? byToken.bot
       : (botOfCaller(runtime, session, undefined) ??
-        (runtime.bots.enabled()
-          ? botOfHomeWorkspace(runtime.bots.list(), caller.workspaceId)
+        (runtime.parts.bots.records.enabled()
+          ? botOfHomeWorkspace(runtime.parts.bots.records.list(), caller.workspaceId)
           : null))
   if (bot) {
     if (!bot.hostMcpServers) {

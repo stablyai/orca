@@ -52,7 +52,9 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
   params: ConnectorLeaveThread,
   handler: async ({ sessionId }, context): Promise<RpcResultByMethod['connector.leaveThread']> => {
     const { runtime } = context
-    const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+    const bot = runtime.parts.bots.records.enabled()
+      ? botOfSession(runtime.parts.bots.records, sessionId)
+      : null
     // Only the chat itself, as Orca verified the caller: never one chat leaving for another.
     const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
     if (!bot || caller === undefined || !sameSession(caller, sessionId)) {

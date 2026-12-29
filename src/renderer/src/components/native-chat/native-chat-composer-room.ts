@@ -4,7 +4,9 @@ import {
   useEffect,
   useMemo,
   type ContextType,
-  type KeyboardEvent
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction
 } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -35,6 +37,7 @@ import {
   type NativeChatMentionFiles
 } from './composer/pickers/use-native-chat-mention-files'
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
+import { useNativeChatPreferredSuggestion } from './composer/pickers/use-native-chat-preferred-suggestion'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 
@@ -73,6 +76,7 @@ export function useNativeChatComposerMentions(
   {
     caret: caretAt,
     notices = NO_NOTICES,
+    setActiveSuggestion,
     ...files
   }: {
     terminalTabId: string
@@ -80,6 +84,7 @@ export function useNativeChatComposerMentions(
     caret?: number
     /** The composer's own notices; a picked chat that can't go adds its own. */
     notices?: readonly NativeChatComposerNotice[]
+    setActiveSuggestion: Dispatch<SetStateAction<number>>
   }
 ) {
   const t = useTranslate()
@@ -256,6 +261,14 @@ export function useNativeChatComposerMentions(
         : picker.autocomplete,
     [drilled, parentFrom, picker.autocomplete, query]
   )
+  // Not `listed`: a bot's chats keep their own highlight, and going back returns to the bot's row.
+  const navigateSuggestion = useNativeChatPreferredSuggestion(
+    autocomplete,
+    mentionFiles.files,
+    draft,
+    caret,
+    setActiveSuggestion
+  )
   // While a bot's chats show, the focused editor names their highlighted option, not a bot's.
   const shown = drillPicker?.shown
   const chatOptions = useMemo(
@@ -294,6 +307,8 @@ export function useNativeChatComposerMentions(
     listed,
     /** The highlighted option among `listed` while a bot's chats show; else the composer's own. */
     activeIndex: drilled ? drill.activeIndex : null,
+    /** Arrow-key and hover highlight moves; rows that change keep the row they land on until the next edit. */
+    navigateSuggestion,
     mentionFiles,
     chooseMention,
     roomContext,

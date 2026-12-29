@@ -13,57 +13,15 @@ import {
 const RENDERER_ROOT = 'src/renderer/src'
 const WEB_ROOT = `${RENDERER_ROOT}/web`
 const CLI_ROOT = 'src/cli'
-/** The domains whose CLI calls take their reply from the map; add one once its calls do. */
-const CLI_DOMAINS = new Set([
-  'accounts',
-  'agent',
-  'agentHooks',
-  'agentSession',
-  'artifacts',
-  'automation',
-  'bots',
-  'browser',
-  'computer',
-  'connector',
-  'desktop',
-  'diagnostics',
-  'emulator',
-  'files',
-  'folderWorkspace',
-  'git',
-  'google',
-  'jira',
-  'linear',
-  'orchestration',
-  'pairing',
-  'plugins',
-  'preflight',
-  'project',
-  'projectGroup',
-  'projectHostSetup',
-  'repo',
-  'runtime',
-  'session',
-  'settings',
-  'speech',
-  'ssh',
-  'status',
-  'terminal',
-  'terminalDaemon',
-  'window',
-  'workspaceCleanup',
-  'workspacePorts',
-  'worktree'
-])
 const CLI_UNMAPPED_METHODS = new Set([
   // Its `result` is a loose object, so a row could not name the fields the CLI reads.
   'connector.act',
+  // An older host omits the owner of a skill source.
+  'skills.discover',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
 ])
 const WEB_UNMAPPED_METHODS = new Set([
-  // Orca Web reads `{ files }`, but every host answers paths; the map's type would not compile.
-  'files.listAll',
   // `jira.${method}`, whose reply `jiraCall` takes from the map by the same type parameter.
   'jira.',
   // An older host omits the owner of a skill source, which the preload API requires.
@@ -192,6 +150,14 @@ export function countHandTypedReplies(text, file, domains, unmappedMethods = new
   return count
 }
 
+/** Methods whose hand-written reply is right in this file's program. */
+function unmappedMethodsFor(file) {
+  if (file.startsWith(`${CLI_ROOT}/`)) {
+    return CLI_UNMAPPED_METHODS
+  }
+  return file.startsWith(`${WEB_ROOT}/`) ? WEB_UNMAPPED_METHODS : undefined
+}
+
 function collect(root) {
   const domains = collectTypedReplyDomains(root)
   if (domains.size === 0) {
@@ -212,15 +178,7 @@ function collect(root) {
         isProductTypeScriptPath
       )
     ]),
-    (text, file) =>
-      file.startsWith(`${CLI_ROOT}/`)
-        ? countHandTypedReplies(text, file, CLI_DOMAINS, CLI_UNMAPPED_METHODS)
-        : countHandTypedReplies(
-            text,
-            file,
-            domains,
-            file.startsWith(`${WEB_ROOT}/`) ? WEB_UNMAPPED_METHODS : undefined
-          )
+    (text, file) => countHandTypedReplies(text, file, domains, unmappedMethodsFor(file))
   )
 }
 
