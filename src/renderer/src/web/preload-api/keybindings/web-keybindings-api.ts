@@ -74,8 +74,8 @@ function migrateWebSearchKeybindings(): void {
     GITHUB_CACHE_STORAGE_KEY
   ].some((key) => window.localStorage.getItem(key) !== null)
   if (isChromeOs()) {
-    carryOverChromeOsMacKeybindings()
     legacySearchDefaults &&= window.localStorage.getItem(SEARCH_DEFAULTS_STORAGE_KEY) !== 'done'
+    carryOverChromeOsMacKeybindings()
   }
   window.localStorage.setItem(storageKey, legacySearchDefaults ? 'legacy' : 'done')
 }
