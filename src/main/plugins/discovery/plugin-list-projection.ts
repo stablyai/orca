@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { PluginBlockNotice } from '#shared/plugins/catalog/plugin-kill-list'
 import { resolvePluginPanelPathIcon } from '../../../shared/plugins/contributions/plugin-panel-path-icon'
 import type { PluginPanelContribution } from '../../../shared/plugins/contributions/plugin-panel-contribution'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../shared/plugins/capabilities/plugin-capabilities'
@@ -27,7 +29,9 @@ import {
 import { pluginCatalogTypes } from '../../../shared/plugins/catalog/plugin-catalog-types'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type {
+  PluginHostCustomEditor,
   PluginHostListEntry,
+  PluginHostNewFile,
   PluginHostPanel,
   PluginHostStatus
 } from '../../../shared/plugins/plugin-list-entry'
@@ -41,10 +45,30 @@ import { installedPluginReleasePolicyError } from '../activation/plugin-activati
 
 const PLUGIN_LIST_PROJECTION_CONCURRENCY = 4
 
-const devChangeCountOf = (plugin: DiscoveredPlugin) =>
-  plugin.devChangeCount === undefined ? {} : { devChangeCount: plugin.devChangeCount }
+type PluginHostVmRecipe = NonNullable<PluginHostListEntry['vmRecipes']>[number]
+type Adds<Field extends keyof PluginHostListEntry> = AddedReplyField<PluginHostListEntry, Field>
+type AddsNotice<Field extends keyof PluginBlockNotice> = AddedReplyField<PluginBlockNotice, Field>
+type AddsRecipeText = AddedReplyField<PluginHostVmRecipe, 'description'>
+type AddsReplaces = AddedReplyField<PluginHostListEntry['commands'][number], 'replaces'>
 
-const withImages = (images: PluginHostImages | undefined) => (images ? { images } : {})
+/** Optional to clients because older hosts lack them; this version sends them for a valid plugin. */
+type AlwaysSent =
+  | 'customEditors'
+  | 'execution'
+  | 'fonts'
+  | 'hooks'
+  | 'mcpServers'
+  | 'newFiles'
+  | 'statusBarItems'
+  | 'types'
+  | 'vmRecipes'
+const devChangeCountOf = (plugin: DiscoveredPlugin) =>
+  plugin.devChangeCount === undefined
+    ? {}
+    : ({ devChangeCount: plugin.devChangeCount } satisfies Adds<'devChangeCount'>)
+
+const withImages = (images: PluginHostImages | undefined) =>
+  images ? ({ images } satisfies Adds<'images'>) : {}
 
 /** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
  *  a components panel ignores it. */
@@ -92,7 +116,9 @@ export async function buildPluginList(
           publisher: '',
           status: 'invalid' as const,
           needsReconsent: false,
-          ...(isRequiredTeamPluginInstall(lockEntry) ? { requiredByTeam: true as const } : {}),
+          ...(isRequiredTeamPluginInstall(lockEntry)
+            ? ({ requiredByTeam: true as const } satisfies Adds<'requiredByTeam'>)
+            : {}),
           error: plugin.error,
           isDev: plugin.isDev,
           ...devChangeCountOf(plugin),
@@ -142,7 +168,9 @@ export async function buildPluginList(
       // Why format 2 only: the image protocol serves no format 1 image, so a URL would 404.
       const contributionIcon = (slot: string, path: string | undefined) =>
         path !== undefined && plugin.manifest.manifestVersion === 2
-          ? { icon: pluginInstalledImageUrl(plugin.pluginKey, plugin.contentHash ?? 'dev', slot) }
+          ? ({
+              icon: pluginInstalledImageUrl(plugin.pluginKey, plugin.contentHash ?? 'dev', slot)
+            } satisfies AddedReplyField<PluginHostCustomEditor & PluginHostNewFile, 'icon'>)
           : {}
       const bundled = lockEntry?.source.kind === 'bundled'
       const managedByTeams =
@@ -160,21 +188,33 @@ export async function buildPluginList(
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: splitQualifiedPluginKey(plugin.pluginKey)?.publisher ?? '',
-        ...(managedByTeams ? { managedByTeams } : {}),
-        ...(plugin.manifest.description ? { description: plugin.manifest.description } : {}),
+        ...(managedByTeams ? ({ managedByTeams } satisfies Adds<'managedByTeams'>) : {}),
+        ...(plugin.manifest.description
+          ? ({ description: plugin.manifest.description } satisfies Adds<'description'>)
+          : {}),
         execution: pluginExecutionProfile(plugin.manifest),
         types: pluginCatalogTypes(plugin.manifest),
         ...withImages(
           pluginInstalledHostImages(plugin.pluginKey, plugin.contentHash, plugin.manifest)
         ),
-        ...(plugin.manifest.license ? { license: plugin.manifest.license } : {}),
-        ...(plugin.manifest.homepage ? { homepage: plugin.manifest.homepage } : {}),
-        ...(plugin.manifest.repository ? { repository: plugin.manifest.repository } : {}),
+        ...(plugin.manifest.license
+          ? ({ license: plugin.manifest.license } satisfies Adds<'license'>)
+          : {}),
+        ...(plugin.manifest.homepage
+          ? ({ homepage: plugin.manifest.homepage } satisfies Adds<'homepage'>)
+          : {}),
+        ...(plugin.manifest.repository
+          ? ({ repository: plugin.manifest.repository } satisfies Adds<'repository'>)
+          : {}),
         status,
         needsReconsent: needsReconsent(plugin.pluginKey, plugin.consentFingerprint, consents),
-        ...(isRequiredTeamPluginInstall(lockEntry) ? { requiredByTeam: true as const } : {}),
+        ...(isRequiredTeamPluginInstall(lockEntry)
+          ? ({ requiredByTeam: true as const } satisfies Adds<'requiredByTeam'>)
+          : {}),
         ...(status === 'errored'
-          ? { error: activationError ?? 'plugin worker crashed repeatedly' }
+          ? ({
+              error: activationError ?? 'plugin worker crashed repeatedly'
+            } satisfies Adds<'error'>)
           : {}),
         isDev: plugin.isDev,
         ...devChangeCountOf(plugin),
@@ -236,7 +276,7 @@ export async function buildPluginList(
           context: command.context,
           handler: command.handler,
           keybindings: command.keybindings,
-          ...(command.replaces ? { replaces: command.replaces } : {})
+          ...(command.replaces ? ({ replaces: command.replaces } satisfies AddsReplaces) : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
@@ -245,23 +285,31 @@ export async function buildPluginList(
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,
-          ...(recipe.description ? { description: recipe.description } : {}),
+          ...(recipe.description
+            ? ({ description: recipe.description } satisfies AddsRecipeText)
+            : {}),
           commands: listPluginVmRecipeCommands(recipe)
         })),
         restarts: worker.restarts,
         ...(killListEntry
-          ? {
+          ? ({
               blockedByKillList: {
                 reason: killListEntry.reason,
-                ...(killListEntry.team ? { team: true as const } : {}),
-                ...(killListEntry.advisoryUrl ? { advisoryUrl: killListEntry.advisoryUrl } : {})
+                ...(killListEntry.team
+                  ? ({ team: true as const } satisfies AddsNotice<'team'>)
+                  : {}),
+                ...(killListEntry.advisoryUrl
+                  ? ({ advisoryUrl: killListEntry.advisoryUrl } satisfies AddsNotice<'advisoryUrl'>)
+                  : {})
               }
-            }
+            } satisfies Adds<'blockedByKillList'>)
           : releasePolicyError
-            ? { blockedByKillList: { reason: releasePolicyError, team: true as const } }
+            ? ({
+                blockedByKillList: { reason: releasePolicyError, team: true as const }
+              } satisfies Adds<'blockedByKillList'>)
             : {}),
         ...lockEntrySource(lockEntry)
-      }
+      } satisfies PluginHostListEntry & AddedReplyField<PluginHostListEntry, AlwaysSent>
     }
   )
   const orderedEntries = entries.toSorted(

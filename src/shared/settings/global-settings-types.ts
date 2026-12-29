@@ -132,6 +132,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeCodeThemeSync: boolean
   /** `pending` until the offer toast shows at the next Claude launch, then `settled`. */
   claudeCodeThemeSyncOffer?: 'pending' | 'settled'
+  terminalAnimateSplits?: boolean
+  terminalEqualizeSplits?: boolean
+  terminalEqualizeSplitsNoticePending?: boolean
   terminalInactivePaneOpacity: number
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number

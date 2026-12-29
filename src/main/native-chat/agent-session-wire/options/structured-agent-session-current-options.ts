@@ -45,7 +45,9 @@ export function structuredAgentSessionCurrentOptions({
     model,
     storedEffort,
     restingOptions,
-    split ? { models: reported.models, override } : undefined
+    split || agent === 'antigravity'
+      ? { models: reported.models, override: split ? override : undefined }
+      : undefined
   )
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
@@ -112,9 +114,9 @@ function currentEffort(
   model: string | undefined,
   effort: string | undefined,
   resting: StructuredAgentSessionRestingOptions,
-  variant: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
+  menu: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
 ): string | undefined {
-  const override = variant?.override
+  const override = menu?.override
   if (
     override &&
     override !== effort &&
@@ -128,9 +130,9 @@ function currentEffort(
     }
   }
   const saved = savedEffectiveEffort({ model, effort }, agent, resting)
-  if (saved || !variant || !effort) {
+  if (saved || !menu || !effort) {
     return saved
   }
-  const live = variant.models.find((row) => row.id === model)
+  const live = menu.models.find((row) => row.id === model)
   return live?.efforts.some((level) => level.value === effort) ? effort : undefined
 }

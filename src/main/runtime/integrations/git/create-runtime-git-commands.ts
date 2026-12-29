@@ -88,6 +88,11 @@ function branchSwitchHost({
     getStore: () => host.store,
     readAgentRows: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
     readAgentPaneRows: (paneKey) => host.inputs.getAgentStatusSnapshotForPane?.(paneKey) ?? [],
+    currentAgent: (paneKey) => {
+      const agent = host.inputs.getPaneAgentIdentity?.(paneKey)
+      return agent && !agent.ended ? agent.status : undefined
+    },
+    observedPane: host.inputs.readObservedAgentStatusPaneIdentity,
     ptys: () => records.ptysById.values(),
     paneOf: (pty) => records.paneOfPty(pty),
     terminalHandlesOf: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),

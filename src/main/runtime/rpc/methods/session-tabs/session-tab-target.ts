@@ -56,7 +56,7 @@ export async function resolveSessionTabTarget(
     }
   }
   if (callerScope?.kind === 'bot-share') {
-    const explicitId = runtime.getExplicitSessionWorktreeIdSelector(params.worktree)
+    const explicitId = runtime.parts.catalog.getExplicitSessionWorktreeIdSelector(params.worktree)
     if (explicitId && isPersonWorkspaceKey(explicitId)) {
       throw Object.assign(new Error('forbidden'), { code: 'forbidden' })
     }

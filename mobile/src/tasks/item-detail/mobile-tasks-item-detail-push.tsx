@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import { MobileTasksItemDetailPage } from './mobile-tasks-item-detail-page'
@@ -9,10 +10,12 @@ import { MobileTasksItemDetailPage } from './mobile-tasks-item-detail-page'
 export function MobileTasksItemDetailPush({
   model,
   workspaceCreation,
+  sendToBot,
   children
 }: {
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
+  sendToBot: SendTaskToBot
   children: ReactNode
 }) {
   const pager = useOptionPager<'item'>()
@@ -73,6 +76,7 @@ export function MobileTasksItemDetailPush({
             key={shown.key}
             model={model}
             workspaceCreation={workspaceCreation}
+            sendToBot={sendToBot}
             item={shown}
             onBack={back}
           />

@@ -136,10 +136,14 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
   return {
     listRepos: () => {
       runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
-      return runtime.listVisibleRepos()
+      return runtime.parts.catalog.listVisibleRepos()
     },
     listWorktreeHints: async () => {
-      const result = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER, false)
+      const result = await runtime.parts.catalog.listManagedWorktrees(
+        undefined,
+        Number.MAX_SAFE_INTEGER,
+        false
+      )
       return result.worktrees.map((wt) => ({
         repoId: wt.repoId,
         path: wt.path,
@@ -147,7 +151,7 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
       }))
     },
     getVisibleTaskProviders: () => {
-      const settings = runtime.getClientSettings()
+      const settings = runtime.parts.host.getClientSettings()
       return normalizeVisibleTaskProviders(settings.visibleTaskProviders)
     },
     listPluginTaskSources: () => listEnabledPluginTaskSources(),

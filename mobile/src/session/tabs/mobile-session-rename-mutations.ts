@@ -6,21 +6,58 @@ import { callAgentSession } from '../native-chat/agent-session/mobile-structured
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
 import { sessionTabsListRead } from './mobile-session-tab-read-operations'
 
+type TerminalRenameVars = { terminal: string; title: string; worktreeId: string }
+
 async function sendTerminalRename(
   client: RpcClient,
-  vars: { terminal: string; title: string }
+  { terminal, title }: TerminalRenameVars
 ): Promise<void> {
-  const reply = await sessionTerminalRename.request(client, vars)
+  const reply = await sessionTerminalRename.request(client, { terminal, title })
   if (!reply.ok) {
     throw new Error(reply.error.message)
   }
 }
 
+async function confirmTerminalRename(
+  client: RpcClient,
+  { terminal, title, worktreeId }: TerminalRenameVars
+): Promise<void> {
+  const reply = await sessionTabsListRead.request(client, { worktree: `id:${worktreeId}` })
+  if (!reply.ok) {
+    throw new Error(reply.error.message)
+  }
+  const { result } = reply
+  if (
+    typeof result === 'object' &&
+    result !== null &&
+    'tabs' in result &&
+    Array.isArray(result.tabs) &&
+    result.tabs.some(
+      (tab: unknown) =>
+        typeof tab === 'object' &&
+        tab !== null &&
+        'type' in tab &&
+        tab.type === 'terminal' &&
+        'terminal' in tab &&
+        tab.terminal === terminal &&
+        'customTitle' in tab &&
+        tab.customTitle === (title || null)
+    )
+  ) {
+    return
+  }
+  throw new Error(
+    translate(
+      'session.useCloseActions.terminalRenameNotConfirmed',
+      'Check the current terminal name before trying again.'
+    )
+  )
+}
+
 export const terminalRename = defineHostMutation({
   offline: 'draft',
   send: sendTerminalRename,
-  // Renaming is idempotent, so a lost reply is settled by sending the same title again.
-  confirm: sendTerminalRename
+  confirm: confirmTerminalRename
 })
 
 export type ChatRenameVars = {
@@ -30,11 +67,6 @@ export type ChatRenameVars = {
   expectedName?: string | null
   expectedNameSource?: 'user' | null
   supportsExpectedName: boolean
-}
-
-type ChatRenameResult = {
-  name: string | null
-  applied: boolean
 }
 
 export function captureChatRenameBaseline(
@@ -90,7 +122,7 @@ function sessionTabsListHasChatTitle(result: unknown, sessionId: string, title: 
 }
 
 async function sendChatRename(client: RpcClient, vars: ChatRenameVars): Promise<void> {
-  await callAgentSession<ChatRenameResult>(client, 'agentSession.rename', {
+  await callAgentSession(client, 'agentSession.rename', {
     sessionId: vars.sessionId,
     name: vars.name
   })
@@ -101,7 +133,7 @@ async function confirmChatRename(client: RpcClient, vars: ChatRenameVars): Promi
     const hasBaseline = vars.expectedName !== undefined
     const expectedName = hasBaseline ? vars.expectedName : vars.name
     const expectedNameSource = hasBaseline ? vars.expectedNameSource : 'user'
-    const result = await callAgentSession<ChatRenameResult>(client, 'agentSession.rename', {
+    const result = await callAgentSession(client, 'agentSession.rename', {
       sessionId: vars.sessionId,
       name: vars.name,
       expectedName,

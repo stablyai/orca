@@ -17,10 +17,15 @@ import {
   renderCommentReactions
 } from './mobile-tasks-item-comments'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
-import { formatUpdatedAt } from './mobile-tasks-item-mapping'
+import { useTaskAge } from './use-task-age'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
+
+function TaskCommentAge({ at }: { at: string }): ReactNode {
+  const age = useTaskAge(at)
+  return age ? ` · ${age}` : null
+}
 
 export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsModel) {
   const styles = useThemedStyles(stylesSheet)
@@ -74,9 +79,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       ) : null}
       <Text style={styles.commentMeta}>
         <Text style={styles.commentAuthor}>{commentAuthor(comment, t)}</Text>
-        {formatUpdatedAt(comment.createdAt ?? '', t)
-          ? ` · ${formatUpdatedAt(comment.createdAt ?? '', t)}`
-          : ''}
+        <TaskCommentAge at={comment.createdAt ?? ''} />
       </Text>
       <MobileMarkdown content={comment.body} autoLoadRemoteImages />
       {renderCommentReactions(styles, comment)}

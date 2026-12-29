@@ -3,10 +3,10 @@ import {
   closesFence,
   cutColumns,
   dedentOrderedItemBlock,
-  FENCE_OPENER,
   LIST_ITEM_MARKERS
 } from './rich-markdown-ordered-item-dedent'
 import {
+  blockHtmlEnvelope,
   expandColumns,
   getItemContentIndent,
   interruptsLazyContinuation,
@@ -56,7 +56,7 @@ function appendLine(item: OrderedItem, line: string, lineIndex: number): void {
 
 /** Record the text after a line's marker as an open fence or as text that may continue. */
 function openText(item: OrderedItem, text: string, column: number, containerColumn: number): void {
-  const marker = column - containerColumn < 4 ? FENCE_OPENER.exec(text)?.[1] : undefined
+  const marker = column - containerColumn < 4 ? listCodeFence.exec(text)?.[1] : undefined
   item.fence = marker ? { marker, indent: column } : null
   item.lastText = marker ? '' : text
 }
@@ -126,6 +126,13 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       // Shallower items stay siblings, as in right-aligned numbers (ueberdosis/tiptap#8445).
       let frame = open.at(-1)
       while (frame && match.indent <= frame.siblings[0].indent) {
+        // A shallower sibling can have children at the first sibling's column.
+        if (
+          frame.item.indent < frame.siblings[0].indent &&
+          indent >= frame.item.markerContentColumn
+        ) {
+          break
+        }
         open.pop()
         frame = open.at(-1)
       }
@@ -184,7 +191,9 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
       bullet ? expandColumns(bullet[0]) : indent,
       owner.bulletColumns.at(-1) ?? owner.contentColumn
     )
-    appendLine(owner, line, lineIndex)
+    // Measured from an HTML line left of the item's text, the item's lines below it would be code.
+    const isShallowHtml = indent < owner.contentColumn && blockHtmlEnvelope.test(text)
+    appendLine(owner, isShallowHtml ? ' '.repeat(owner.contentColumn) + text : line, lineIndex)
   }
   return rootItems
 }

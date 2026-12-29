@@ -11,6 +11,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (
     current.parent &&
     (current.type === 'object_pattern' ||
+      current.type === 'object_assignment_pattern' ||
       current.type === 'array_pattern' ||
       current.type === 'pair_pattern' ||
       current.type === 'assignment_pattern' ||
@@ -22,12 +23,20 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
     current = current.parent
   }
+  // C typedefs (`typedef int (*callback_t)(int);`) nest their name inside function declarators.
+  while (
+    captureNode.type === 'type_identifier' &&
+    /^(?:function|parenthesized|pointer)_declarator$/.test(current.type) &&
+    current.parent
+  ) {
+    current = current.parent
+  }
   // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.
   if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
     current = current.parent
   }
-  // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
-  if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
+  // C++ out-of-line definitions (`void app::Widget::draw()`, `class Widget::Impl {}`) nest their name in `qualified_identifier`s.
+  while (current.type === 'qualified_identifier' && current.parent) {
     current = current.parent
   }
   // Go embedded fields (`pkg.Base`, `Base[T]`, `pkg.Gen[T]`) nest their name inside type wrappers.
@@ -85,6 +94,11 @@ export function isEnumMember(decl: Node): boolean {
     decl.type === 'enum_assignment' ||
     decl.type === 'property_identifier'
   )
+}
+
+/** Fields of a Rust struct-like enum variant: `id` in `Sub { id: u64 }`. */
+export function isEnumVariantField(decl: Node): boolean {
+  return decl.type === 'field_declaration' && decl.parent?.parent?.type === 'enum_variant'
 }
 
 /** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and constructor parameter properties (the only parameters the definition query captures), JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
