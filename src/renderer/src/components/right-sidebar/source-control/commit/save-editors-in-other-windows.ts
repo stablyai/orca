@@ -16,11 +16,7 @@ type SaveRequest = {
   scope: StageEditorScope
   paths: readonly string[]
 }
-type SaveAnswer = Pick<SaveRequest, 'id' | 'windowKey'> & {
-  kind: 'answer'
-  error?: string
-  savedIgnore?: boolean
-}
+type SaveAnswer = { kind: 'answer'; id: string; windowKey: string; error?: string }
 
 const CHANNEL_NAME = 'orca:save-editors-before-stage'
 /** Long enough for a write over SSH; only a window that hangs or closes never answers. */
@@ -68,12 +64,11 @@ const pathKeyOf = (path: string): string => getLocalWindowsWslPathIdentity(path)
 export async function saveEditorsInOtherWindows(
   scope: StageEditorScope,
   paths: readonly string[]
-): Promise<boolean> {
+): Promise<void> {
   const pathsByWindow = await pathsShownInOtherWindows(scope, paths)
   if (pathsByWindow.size === 0) {
-    return false
+    return
   }
-  let savedIgnore = false
   const waitingFor = new Set(pathsByWindow.keys())
   const id = createNonSecureContextUuid()
   const channel = new BroadcastChannel(CHANNEL_NAME)
@@ -82,15 +77,12 @@ export async function saveEditorsInOtherWindows(
     await new Promise<void>((resolve, reject) => {
       timer = setTimeout(() => reject(new Error(EDITOR_NOT_SAVED_MESSAGE)), ANSWER_TIMEOUT_MS)
       channel.onmessage = ({ data }: MessageEvent<SaveRequest | SaveAnswer>) => {
-        if (data.kind !== 'answer' || data.id !== id || !waitingFor.delete(data.windowKey)) {
+        if (data.kind !== 'answer' || data.id !== id) {
           return
         }
         if (data.error !== undefined) {
           reject(new Error(data.error))
-          return
-        }
-        savedIgnore ||= data.savedIgnore === true
-        if (waitingFor.size === 0) {
+        } else if (waitingFor.delete(data.windowKey) && waitingFor.size === 0) {
           resolve()
         }
       }
@@ -99,7 +91,6 @@ export async function saveEditorsInOtherWindows(
         channel.postMessage(request)
       }
     })
-    return savedIgnore
   } finally {
     clearTimeout(timer)
     channel.close()
@@ -117,7 +108,7 @@ export function installStageSavesForOtherWindows(unsubs: (() => void)[]): void {
     const answer: SaveAnswer = { kind: 'answer', id: data.id, windowKey }
     try {
       const { saveOwnEditors } = await import('./git-path-mutation-editor-hold')
-      answer.savedIgnore = await saveOwnEditors(data.scope, data.paths)
+      await saveOwnEditors(data.scope, data.paths)
     } catch (error) {
       answer.error = errorMessage(error)
     }

@@ -74,18 +74,17 @@ it('rejects a replaced staged blob across a task fast-forward before auto-stagin
   await expect(snapshot.refreshIntentSnapshot('fast-forward')).rejects.toThrow(/changed/)
 })
 
-it('stages every change when the status listing stops at its limit', async () => {
+it('requires a complete list before staging and committing, including on retry', async () => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-pr-stage-')))
   try {
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
     git('init', '--initial-branch=topic')
-    for (const name of ['a', 'b', 'c']) {
-      await writeFile(join(repo, name), name)
-    }
+    await writeFile(join(repo, 'a'), 'a')
     const bulkStage = async (args: { filePaths: string[]; scope?: GitStageWorktreeScope }) =>
       args.scope === 'all' ? git('add', '-A') : git('add', '--', ...args.filePaths)
     vi.stubGlobal('window', { api: { git: { bulkStage } } })
     const upstreamStatus = { hasUpstream: false, ahead: 0, behind: 0 }
+    let capped = true
     const snapshot = createCreatePrIntentRunSnapshot({
       initialHead: null,
       initialEntries: [],
@@ -104,27 +103,42 @@ it('stages every change when the status listing stops at its limit', async () =>
       },
       refreshGitStatusForCreatePrIntent: async () => ({
         status: {
-          didHitLimit: true,
+          didHitLimit: capped,
           head: undefined,
           branch: 'refs/heads/topic',
           conflictOperation: 'unknown',
-          entries: [{ area: 'untracked', status: 'untracked', path: 'a' }]
+          entries: capped
+            ? [{ area: 'staged', status: 'added', path: 'a' }]
+            : [{ area: 'untracked', status: 'untracked', path: 'a' }]
         },
         upstreamStatus
       })
     })
+    const incomplete = /show all changes/
+    await expect(snapshot.refreshIntentSnapshot()).rejects.toThrow(incomplete)
+    await expect(snapshot.refreshIntentSnapshot()).rejects.toThrow(incomplete)
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+
+    capped = false
     await snapshot.refreshIntentSnapshot()
+    capped = true
+    await expect(snapshot.refreshIntentSnapshot('fast-forward')).rejects.toThrow(incomplete)
+    await expect(snapshot.refreshIntentSnapshot('commit-failed')).resolves.toBe(false)
 
-    await expect(snapshot.stageLatestIntentPaths()).resolves.toBe(true)
-
-    expect(git('diff', '--cached', '--name-only')).toBe('a\nb\nc\n')
+    // A fresh complete read permits staging. A later cap must still prevent the commit.
+    capped = false
+    await snapshot.refreshIntentSnapshot()
+    await writeFile(join(repo, 'b'), 'b')
+    capped = true
+    await expect(snapshot.stageLatestIntentPaths()).rejects.toThrow(incomplete)
+    expect(git('diff', '--cached', '--name-only')).toBe('a\n')
   } finally {
     await rm(repo, { recursive: true, force: true, maxRetries: 3 })
   }
 })
 
 // Security: a saved .gitignore exposed a secret, which one click then committed and pushed.
-it.each(['full', 'capped', 'new'])('stops when a save exposes a file: %s', async (listing) => {
+it.each([false, true])('stops before staging newly exposed files, capped: %s', async (cap) => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-pr-ignore-')))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
   git('init', '--initial-branch=topic')
@@ -146,13 +160,13 @@ it.each(['full', 'capped', 'new'])('stops when a save exposes a file: %s', async
         }
       },
       git: {
-        bulkStage: async (args: { filePaths: string[]; scope?: GitStageWorktreeScope }) =>
-          args.scope === 'all' ? git('add', '-A') : git('add', '--', ...args.filePaths)
+        bulkStage: async (args: { filePaths: string[] }) => git('add', '--', ...args.filePaths)
       }
     }
   })
   const store = createEditorStore()
   storeRef.current = store
+  let limit = cap ? 1 : 0
   const click = () => {
     const upstreamStatus = { hasUpstream: false, ahead: 0, behind: 0 }
     const operationTarget = {
@@ -189,29 +203,27 @@ it.each(['full', 'capped', 'new'])('stops when a save exposes a file: %s', async
         refreshGitStatusForCreatePrIntent: async () => {
           const untracked = git('ls-files', '--others', '--exclude-standard').split('\n')
           const staged = git('ls-files', '--cached').split('\n')
-          const capped = listing === 'capped' || (listing === 'new' && untracked.includes('z.env'))
           const entries: GitStatusEntry[] = [
-            ...untracked
-              .filter((path) => (capped ? path === '.gitignore' : path !== ''))
-              .map((path) => ({
-                path,
-                area: 'untracked' as const,
-                status: 'untracked' as const
-              })),
+            ...untracked.filter(Boolean).map((path) => ({
+              path,
+              area: 'untracked' as const,
+              status: 'untracked' as const
+            })),
             ...staged
               .filter(Boolean)
               .map((path) => ({ path, area: 'staged' as const, status: 'added' as const }))
           ]
-          store.setState({
-            gitStatusByWorktree: { 'wt-1': entries },
-            gitStatusHugeByWorktree: capped ? { 'wt-1': { limit: 1 } } : {}
-          })
+          const didHitLimit = limit > 0 && entries.length > limit
+          if (didHitLimit) {
+            entries.length = limit
+          }
+          store.setState({ gitStatusByWorktree: { 'wt-1': entries } })
           return {
             status: {
               branch: 'refs/heads/topic',
               conflictOperation: 'unknown',
               entries,
-              didHitLimit: capped
+              didHitLimit
             },
             upstreamStatus
           }
@@ -232,9 +244,11 @@ it.each(['full', 'capped', 'new'])('stops when a save exposes a file: %s', async
     store.getState().setLastKnownDiskSignature(filePath, getDiskBaselineSignature('z.env\n'))
     store.getState().setEditorDraft(filePath, '')
     store.getState().markFileDirty(filePath, true)
-    await expect(click()).rejects.toThrow(
-      'Repository changed. Refresh and review the changes before retrying.'
-    )
+    await expect(click()).rejects.toThrow(cap ? /show all changes/ : /Repository changed/)
+    if (cap) {
+      await expect(click()).rejects.toThrow(/show all changes/)
+      limit = 0
+    }
     expect(git('ls-files', '--cached')).toBe('')
 
     await click()

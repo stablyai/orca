@@ -44,7 +44,7 @@ export async function saveEditorsBeforeStage(
   scope: GitPathMutationEditorScope & { connectionId: string | undefined },
   stagedPaths: readonly string[] | 'all',
   { includeStaged = false } = {}
-): Promise<boolean> {
+): Promise<void> {
   const state = useAppStore.getState()
   const entries = state.gitStatusByWorktree[scope.worktreeId] ?? []
   const savesStaged = includeStaged && !state.gitStatusHugeByWorktree[scope.worktreeId]
@@ -59,7 +59,7 @@ export async function saveEditorsBeforeStage(
     .map((entry) => entry.path)
     .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
   if (savedPaths.length === 0) {
-    return false
+    return
   }
   const { worktreeId, worktreePath, repoTarget } = scope
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
@@ -68,7 +68,6 @@ export async function saveEditorsBeforeStage(
   const hostId =
     resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId ?? gitHostId
   const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
-  let savedIgnore = false
   for (const [saveSections, diff] of shownCombinedDiffSaves) {
     const owner = resolveEditorModelOwner(diff, state)
     if (
@@ -76,23 +75,18 @@ export async function saveEditorsBeforeStage(
       owner.environmentId === runtimeEnvironmentId &&
       (runtimeEnvironmentId !== null || owner.hostId === gitHostId)
     ) {
-      await saveSections(new Set(savedPaths), (path) => {
-        savedIgnore ||= isIgnoreFile(path)
-      })
+      await saveSections(new Set(savedPaths))
     }
   }
-  const local = await saveOwnEditors(stageScope, savedPaths)
-  const remote = await saveEditorsInOtherWindows(stageScope, savedPaths)
-  return savedIgnore || local || remote
+  await saveOwnEditors(stageScope, savedPaths)
+  await saveEditorsInOtherWindows(stageScope, savedPaths)
 }
-
-const isIgnoreFile = (path: string): boolean => /(?:^|[\\/])\.gitignore$/i.test(path)
 
 /** Saves this window's unsaved edits of these files. */
 export async function saveOwnEditors(
   { worktreeId, worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
   savedPaths: readonly string[]
-): Promise<boolean> {
+): Promise<void> {
   const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
@@ -103,7 +97,7 @@ export async function saveOwnEditors(
       file.externalMutation !== 'renamed'
   )
   if (dirtyFiles.length === 0) {
-    return false
+    return
   }
   const isOnAnotherHost = (file: OpenFile): boolean => {
     const fileHostId = file.externalSshTargetId
@@ -121,17 +115,14 @@ export async function saveOwnEditors(
       )
     ])
   )
-  const fileByBuffer = new Map(
+  const fileIdByBuffer = new Map(
     dirtyFiles
       .filter((file) => keys.has(editorFileHoldKey(state, file)) && !isOnAnotherHost(file))
-      .map((file) => [editorBufferIdOfView(state, file.id), file])
+      .map((file) => [editorBufferIdOfView(state, file.id), file.id])
   )
-  let savedIgnore = false
-  for (const file of fileByBuffer.values()) {
-    await requestEditorFileSave({ fileId: file.id, beforeStage: true })
-    savedIgnore ||= isIgnoreFile(file.filePath)
+  for (const fileId of fileIdByBuffer.values()) {
+    await requestEditorFileSave({ fileId, beforeStage: true })
   }
-  return savedIgnore
 }
 
 /**
