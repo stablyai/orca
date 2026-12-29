@@ -52,7 +52,7 @@ export class TerminalSizeControl {
     })
     this.phoneDepartures = new PhoneTerminalDepartures(host, {
       ...parts,
-      phoneFloor: this.phoneFloor
+      phoneFit: this.phoneFit
     })
   }
 

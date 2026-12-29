@@ -1,9 +1,10 @@
+import { clampTerminalViewport } from '#shared/terminal/viewport/terminal-viewport'
 import type { RuntimeTerminalDriverController } from '../driver/runtime-terminal-driver-controller'
 import type { MobileDisplayModes } from './mobile-display-modes'
 import { pickEarliestRestoreTarget, pickMostRecentActor } from './mobile-subscriber-picks'
 import { MOBILE_SOFT_LEAVE_GRACE_MS } from './mobile-terminal-presence-timing'
 import type { PhoneFitMemory } from './phone-fit-memory'
-import type { PhoneTerminalFloor } from './phone-terminal-floor'
+import type { PhoneTerminalFit } from './phone-terminal-fit'
 import type { PhoneViewer, PhoneViewers } from './phone-viewers'
 import type { RemoteDesktopTerminalFloor } from './remote-desktop-terminal-floor'
 import type { TerminalLayouts } from './terminal-layouts'
@@ -18,7 +19,7 @@ type PhoneTerminalDeparturesParts = {
   drivers: RuntimeTerminalDriverController
   remoteDesktops: RemoteDesktopTerminalFloor
   displayModes: MobileDisplayModes
-  phoneFloor: PhoneTerminalFloor
+  phoneFit: PhoneTerminalFit
 }
 
 /** The grid before the phone's fit, which a missing value leaves to the desktop's own. */
@@ -33,16 +34,8 @@ export class PhoneTerminalDepartures {
 
   // Only the last subscriber schedules restore; surviving peers retain the floor and elect their most recent actor. Debounce avoids tab-switch resize thrashing.
   unsubscribe(ptyId: string, clientId: string): void {
-    const {
-      records,
-      phones,
-      phoneFits,
-      layouts,
-      drivers,
-      remoteDesktops,
-      displayModes,
-      phoneFloor
-    } = this.parts
+    const { records, phones, phoneFits, layouts, drivers, remoteDesktops, displayModes } =
+      this.parts
     const inner = phones.subscribers.get(ptyId)
     if (!inner) {
       return
@@ -82,16 +75,7 @@ export class PhoneTerminalDepartures {
         }
       }
       // Elect the surviving actor when the active phone leaves, keeping banner ownership and viewport aligned.
-      const driver = drivers.get(ptyId)
-      if (driver.kind === 'mobile' && driver.clientId === clientId) {
-        const next = pickMostRecentActor(inner)
-        if (next) {
-          drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
-          // Fire-and-forget — handleMobileUnsubscribe stays sync; applyLayout
-          // failures self-recover on the next gesture.
-          void phoneFloor.applyDisplayMode(ptyId)
-        }
-      }
+      this.handOffToSurvivor(ptyId, clientId, inner)
       return
     }
 
@@ -189,8 +173,7 @@ export class PhoneTerminalDepartures {
   }
 
   disconnect(clientId: string): void {
-    const { records, phones, phoneFits, layouts, drivers, remoteDesktops, displayModes } =
-      this.parts
+    const { records, phones, phoneFits, layouts, drivers, remoteDesktops } = this.parts
     // The fallback loop below restores these in place of their cancelled timers.
     const cancelledRestorePtyIds = new Set<string>()
     for (const [ptyId, entry] of phones.restoreTimers) {
@@ -254,32 +237,10 @@ export class PhoneTerminalDepartures {
 
     // If the driver left, elect the most recent surviving actor.
     for (const ptyId of ptysWithSurvivingPeers) {
-      const driver = drivers.get(ptyId)
-      if (driver.kind !== 'mobile' || driver.clientId !== clientId) {
-        continue
-      }
       const inner = phones.subscribers.get(ptyId)
-      const next = inner ? pickMostRecentActor(inner) : null
-      if (!next) {
-        continue
+      if (inner) {
+        this.handOffToSurvivor(ptyId, clientId, inner)
       }
-      drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
-
-      const mode = displayModes.get(ptyId)
-      if (mode === 'desktop') {
-        continue
-      }
-      const nextSub = inner!.get(next.clientId)
-      const nextViewport = nextSub?.viewport
-      if (!nextViewport) {
-        continue
-      }
-      void layouts.enqueue(ptyId, {
-        kind: 'phone',
-        cols: nextViewport.cols,
-        rows: nextViewport.rows,
-        ownerClientId: next.clientId
-      })
     }
 
     // Older resizeForClient callers have no subscriber record; their override names the owner and records.rendererSizes holds pre-fit dimensions.
@@ -307,6 +268,33 @@ export class PhoneTerminalDepartures {
       const rows = override.previousRows ?? fallback.rows
       void layouts.enqueue(ptyId, { kind: 'desktop', cols, rows })
     }
+  }
+
+  /** The active phone left with peers still viewing: the most recent actor takes the driver and its viewport. */
+  private handOffToSurvivor(
+    ptyId: string,
+    departingClientId: string,
+    inner: Map<string, PhoneViewer>
+  ): void {
+    const { drivers, displayModes, phoneFit } = this.parts
+    const driver = drivers.get(ptyId)
+    if (driver.kind !== 'mobile' || driver.clientId !== departingClientId) {
+      return
+    }
+    const next = pickMostRecentActor(inner)
+    if (!next) {
+      return
+    }
+    drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
+    if (displayModes.get(ptyId) === 'desktop') {
+      return
+    }
+    const viewport = inner.get(next.clientId)?.viewport
+    if (!viewport) {
+      return
+    }
+    // Fire-and-forget — departures stay sync; applyLayout failures self-recover on the next gesture.
+    void phoneFit.fit(ptyId, next.clientId, clampTerminalViewport(viewport.cols, viewport.rows))
   }
 
   /** No phone is left: a remote desktop, the desktop, or an indefinite hold takes the size over. */
