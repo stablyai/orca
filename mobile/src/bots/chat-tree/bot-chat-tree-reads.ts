@@ -2,7 +2,7 @@ import {
   orderBotChats,
   type BotChatTreeChat,
   type BotChatTreeRead
-} from '../../../src/shared/bots/bot-chat-tree'
+} from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'

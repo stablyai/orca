@@ -27,7 +27,7 @@ import {
 import { hostBotWorkerLines, type lazyHostBotLineage } from './work/host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems, placeHostBotChatTree } from './host-bot-chat-items'
-import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
+import { botLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
 import { hostBotsKey } from './core/host-bots-read'
@@ -185,7 +185,7 @@ export function drawHostBotEntries(
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
     // A folded bot still counts linked workspaces, but only an open row draws its chat items.
-    const chatItems =
+    const _chatItems =
       listsUnder && !query
         ? hostBotChatItems({
             ...placement,

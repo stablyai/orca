@@ -1,8 +1,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { idleHomeRow } from '../../../src/shared/bots/bot-chat-tree-homes'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import { idleHomeRow } from '../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import {
   createFakeRpcClient,
   rpcSuccess

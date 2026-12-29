@@ -1,13 +1,13 @@
 import { readBotConversationActsForMany } from './access/bot-conversation-acts-for'
 import { botTurnAudienceOf } from './turns/bot-turn-audience'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
-import type { Bot } from '../../shared/bot-types'
-import type { BotChatWorkspaceLink } from '../../shared/bots/chat-tree/bot-chat-tree'
-import type { BotChatHostChat, BotChatHostTree } from '../../shared/bots/chat-tree/bot-chat-tree-homes'
-import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import { isWorktreeRetiredByRemoval } from '../../shared/worktree/removal/removal-visibility'
-import type { Worktree } from '../../shared/worktree/types'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatWorkspaceLink } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotChatHostChat, BotChatHostTree } from '#shared/bots/chat-tree/bot-chat-tree-homes'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import type { Worktree } from '#shared/worktree/types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
@@ -101,10 +101,12 @@ export async function withChatWorkspaceLinks(
   }
   const workspaceLinks: BotChatWorkspaceLink[] = []
   for (const [repoId, assignments] of projects) {
-    const roots = await runtime.parts.catalog.listLocalProjectWorktrees(repoId).catch((error: unknown) => {
-      console.error('[bots] Failed to read a linked workspace project:', error)
-      return []
-    })
+    const roots = await runtime.parts.catalog
+      .listLocalProjectWorktrees(repoId)
+      .catch((error: unknown) => {
+        console.error('[bots] Failed to read a linked workspace project:', error)
+        return []
+      })
     const instances = new Map(
       roots.filter(linkableProjectRoot).map((row) => [row.id, row.instanceId])
     )

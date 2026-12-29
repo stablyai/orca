@@ -25,12 +25,14 @@ type BotViewRuntime = Pick<
   | 'listAutomationRuns'
   | 'showAutomation'
   | 'ptyRecordOf'
-> & { parts: { chats: Pick<ChatTabsPart, 'refreshStructuredConversationTabTitle'>; bots: Pick<OrcaRuntimeService['parts']['bots'], 'watchBotWorkspaceLinks'> } }
+> & {
+  parts: {
+    chats: Pick<ChatTabsPart, 'refreshStructuredConversationTabTitle'>
+    bots: Pick<OrcaRuntimeService['parts']['bots'], 'watchBotWorkspaceLinks'>
+  }
+}
 
-export function publishBotViewChanges(
-  store: RuntimeStore | null,
-  runtime: BotViewRuntime
-): void {
+export function publishBotViewChanges(store: RuntimeStore | null, runtime: BotViewRuntime): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
   runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime.parts.chats, change))
   installTeammateResourceReader(runtime, () => store?.getBots() ?? [])

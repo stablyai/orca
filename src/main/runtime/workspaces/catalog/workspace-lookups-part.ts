@@ -1,5 +1,9 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { getRepoSshConnectionId, isRepoOnCatalogHost, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoSshConnectionId,
+  isRepoOnCatalogHost,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '#shared/repository/repo-types'
@@ -192,12 +196,16 @@ export class WorkspaceLookupsPart implements Lookups {
 
   async listLocalProjectWorktrees(repoId: string) {
     const { store } = this.deps.host
-    const repos = runtimeVisibleRepos(store).filter((repo) => repo.id === repoId && isRepoOnCatalogHost(repo))
+    const repos = runtimeVisibleRepos(store).filter(
+      (repo) => repo.id === repoId && isRepoOnCatalogHost(repo)
+    )
     if (repos.length !== 1) {
       return []
     }
     const detected = await this.listDetectedWorktreesForResolvedRepo(repos[0]!)
-    return detected.authoritative ? localProjectWorkspaceRoots(store, repoId, detected.worktrees) : []
+    return detected.authoritative
+      ? localProjectWorkspaceRoots(store, repoId, detected.worktrees)
+      : []
   }
 
   async listDetectedManagedWorktrees(

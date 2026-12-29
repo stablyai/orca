@@ -4,7 +4,10 @@ import { itemsWriter } from './bots/items/items-caller'
 import { readBotWriteTurn } from './bots/access/write-turn'
 import { turnActsForOwner } from '../../../bots/access/bot-request-asker'
 import { parseExactWorktreeIdSelector } from '../../workspaces/catalog/runtime-worktree-selection'
-import { readBotChatTreeParts, runtimeBotChatTreeHost } from '../../../bots/chat-tree/bot-chat-tree-host'
+import {
+  readBotChatTreeParts,
+  runtimeBotChatTreeHost
+} from '../../../bots/chat-tree/bot-chat-tree-host'
 import {
   isProjectChat,
   linkableProjectRoot,

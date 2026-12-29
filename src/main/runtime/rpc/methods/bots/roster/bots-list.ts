@@ -48,7 +48,9 @@ export const BOT_LIST_METHOD = defineMethod({
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
-      ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy, listing.bots, viewer) : {}),
+      ...(listing.bots.length > 0
+        ? await listedBotsFacts(runtime, legacy, listing.bots, viewer)
+        : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
       ...(runtime.getConnectorCloud()?.botListFacts() ?? {
         threadReplies: false,

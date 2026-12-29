@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
 import type { WorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -7,7 +7,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
-import { idleHomeRow } from '../../../src/shared/bots/bot-chat-tree-homes'
+import { idleHomeRow } from '../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { drawnHostBotSections } from './host-bots-cap'
 
 const t: Translate = (_key, fallback) => fallback
