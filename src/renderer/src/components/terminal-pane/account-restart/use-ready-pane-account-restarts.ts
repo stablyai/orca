@@ -7,6 +7,7 @@ import {
 } from './pane-account-restart-readiness'
 import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
+import { restartsMirroredPaneOnHost } from './paired-host-pane-restart'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
@@ -66,6 +67,12 @@ export function useReadyPaneAccountRestarts({
         continue
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
+      if (
+        agent &&
+        restartsMirroredPaneOnHost(ptyId, { worktreeId, tabId, leafId: pane.leafId }, agent)
+      ) {
+        continue
+      }
       const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null
       if (agent && startup) {
         // Why: bulk/Claude switches restart many panes at once; only the clicked Codex pane steals focus.
