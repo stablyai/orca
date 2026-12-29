@@ -9,6 +9,7 @@ import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -18,7 +19,6 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
-import type { BotItemShow } from '../list/use-bot-items'
 import { seedBotItemView } from '../use-bot-item-view'
 
 export type BotItemOpenRequest = {
@@ -91,10 +91,16 @@ export async function openBotItemNumber(
       return 'opened'
     }
   }
-  const shown = await callBotRpc<BotItemShow>(home.bot, 'bots.items.owner.show', {
-    item: String(number),
-    newest: true
-  }).catch((error: unknown) =>
+  const shown = await callBotRpc<'bots.items.owner.show', { item: object }>(
+    home.bot,
+    'bots.items.owner.show',
+    {
+      item: String(number),
+      newest: true,
+      // A teammate's call must name the shared bot; an owner's item may be another bot's.
+      ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
+    }
+  ).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
   )
   if (options.signal?.aborted) {

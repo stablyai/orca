@@ -5,6 +5,7 @@ import {
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  type RemoteBrowserStreamMessage,
   remoteBrowserConnectionLostNotice,
   remoteBrowserStreamLostNotice,
   remoteBrowserStreamRestartFailedNotice,
@@ -92,7 +93,7 @@ export function isPermanentRemoteBrowserStreamFailure(error: unknown): boolean {
 }
 
 export type RemoteBrowserStreamFailure = {
-  message: string
+  message: RemoteBrowserStreamMessage
   /** False once the failure is proven unrecoverable on this connection. */
   shouldRetry: boolean
   transport?: boolean
@@ -112,9 +113,7 @@ export function resolveRemoteBrowserStreamFailure(
     const reason = data && typeof data === 'object' && 'reason' in data ? data.reason : null
     const setup = code === BROWSER_UNAVAILABLE_ERROR_CODE && reason === 'unconfigured'
     return {
-      message: setup
-        ? remoteBrowserServiceUnavailableNotice()
-        : remoteBrowserConnectionLostNotice(),
+      message: setup ? remoteBrowserServiceUnavailableNotice : remoteBrowserConnectionLostNotice(),
       shouldRetry: !setup,
       transport: code === 'browser_timeout' || reason === 'transport',
       logRawError: true
@@ -129,9 +128,7 @@ export function resolveRemoteBrowserStreamFailure(
   }
   return {
     message:
-      phase === 'opening'
-        ? remoteBrowserStreamUnreachableNotice()
-        : remoteBrowserStreamLostNotice(),
+      phase === 'opening' ? remoteBrowserStreamUnreachableNotice : remoteBrowserStreamLostNotice,
     shouldRetry: code === 'browser_error' || !code?.startsWith('browser_'),
     transport: isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)),
     logRawError: true

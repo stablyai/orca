@@ -53,7 +53,10 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
 }
 
 /** Without bots there is no handover; with them it needs the whole runtime. */
-export type ClosingBotSideChatRuntime = OrcaRuntimeService | { bots?: undefined }
+export type ClosingBotSideChatRuntime = OrcaRuntimeService | { parts?: { bots?: undefined } }
+
+const runsBots = (rt: ClosingBotSideChatRuntime | undefined): rt is OrcaRuntimeService =>
+  Boolean(rt?.parts?.bots)
 
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
@@ -61,17 +64,17 @@ export function prepareClosingBotSideChatHandover(
   rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
-  if (skip || !rt?.bots) {
+  if (skip || !runsBots(rt)) {
     return null
   }
-  const bot = botOfSession(rt.bots, sessionId, host)
+  const bot = botOfSession(rt.parts.bots.records, sessionId, host)
   const root = bot ? toOrcaId(sessionId) : null
   const isHome = Boolean(bot && root && botHomeOfSession(bot, root, rootOf) !== null)
   if (!bot || !root || isHome || suppressed.has(bot.id)) {
     return null
   }
   const rec = host.deps.store.getConversation(sessionId)
-  if (isBotBackgroundRun(rt.lookAround, rec ?? { sessionId })) {
+  if (isBotBackgroundRun(rt.parts.bots.lookAround, rec ?? { sessionId })) {
     return null
   }
   const opts = {
@@ -189,7 +192,9 @@ export async function handOverBotChatToHome(
       questions = readSideChatOpenQuestions(db, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
-      const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
+      const store = !isRep
+        ? await rt.parts.bots.botItems?.existingStore?.().catch(() => null)
+        : null
       const chatIds = [...matchIds]
       const listed = await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
       if (suppressed.has(bot.id)) {

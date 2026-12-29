@@ -36,29 +36,34 @@ export async function prepareWorktreeCreationHooks(
       undefined,
       trustContext
     )
-  const confirmed = await confirmWorkspaceSetupDecision(
-    useAppStore.getState,
-    request.repoId,
-    request.setupDecision,
-    preparation.executionHostId,
-    isCancelled,
-    undefined,
-    setupHooksCreateSource(request),
-    trustContext
-  )
+  const confirmed = preparation.keepsSetupAnswer
+    ? { setupDecision: request.setupDecision, trustDecision: undefined }
+    : await confirmWorkspaceSetupDecision(
+        useAppStore.getState,
+        request.repoId,
+        request.setupDecision,
+        preparation.executionHostId,
+        isCancelled,
+        undefined,
+        setupHooksCreateSource(request),
+        trustContext
+      )
   if (confirmed === 'cancelled') {
     return null
   }
 
   const { setupDecision, trustDecision } = confirmed
   let issueCommand = request.issueCommand
+  let issueCommandSource: WorktreeCreationRequest['issueCommandSource']
+  let { issueCommandAllowedOnce } = request
   if (preparation.issueCommand && preparation.executionHostId && trustDecision !== 'skip') {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
-      useAppStore.getState(),
+      useAppStore.getState,
       request.repoId,
       preparation.executionHostId,
       isCancelled,
-      trustContext
+      trustContext,
+      issueCommandAllowedOnce
     )
     if (isCancelled()) {
       return null
@@ -69,6 +74,13 @@ export async function prepareWorktreeCreationHooks(
       template: confirmed.template,
       trustDecision: confirmed.trustDecision
     })
+    // An unreadable command is left out of this attempt only; a declined one is not asked about again.
+    if (confirmed.answer !== 'declined') {
+      issueCommandSource = preparation.issueCommand
+    }
+    if (confirmed.answer === 'once') {
+      issueCommandAllowedOnce = confirmed.template
+    }
   }
 
   let ephemeralVmRecipe = request.ephemeralVmRecipe
@@ -93,6 +105,8 @@ export async function prepareWorktreeCreationHooks(
     ...request,
     ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     hookPreparation: undefined,
+    issueCommandSource,
+    issueCommandAllowedOnce,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),

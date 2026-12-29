@@ -77,7 +77,8 @@ export function useBotItemCommentPickers(args: {
     terminalTabId: scopeKey,
     structuredWorktreeId: worktreeId,
     caret,
-    notices
+    notices,
+    setActiveSuggestion: args.setActiveSuggestion
   })
   // A scanned skill names no file chat would send; the comment's mail names the one it was found at.
   const { completeItem } = picker
