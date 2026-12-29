@@ -230,7 +230,13 @@ export type RuntimeStore = {
   } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'> &
-    Pick<GlobalSettings, 'sharedFallbackAgents' | 'sharedFallbackEntries'>
+    Pick<
+      GlobalSettings,
+      | 'sharedFallbackAgents'
+      | 'sharedFallbackEntries'
+      | 'sharedWorkerFallbackAgents'
+      | 'sharedWorkerFallbackEntries'
+    >
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }

@@ -35,7 +35,7 @@ export function getWorkerFallbackAgentsTitle(t: Translate = translate): string {
 export function getWorkerFallbackAgentsDescription(t: Translate = translate): string {
   return t(
     'settings.fallbackAgents.workerDescription',
-    'Used by workers when their agent hits a usage limit, in this order. Up to five agents, each on its default or a picked model.'
+    'Used by workers when their agent hits a usage limit, in this order. Up to five agents, each on its default or a picked model. A worker started with --fallback-agent uses that instead.'
   )
 }
 

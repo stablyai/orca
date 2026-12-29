@@ -4,7 +4,7 @@ import {
   type SendInterruptStatus
 } from '#shared/rpc-contract/orchestration/orchestration-params'
 import {
-  readSharedFallbackEntries,
+  readSharedWorkerFallbackEntries,
   type FallbackAgentEntry
 } from '#shared/bots/fallback/fallback-agent-entries'
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -91,9 +91,10 @@ export class AgentWorkersPart implements AgentWorkers {
     return this.activeWorkspaceContext.resolve()
   }
 
-  /** The host's shared fallback list, which workers started without `--fallback-agent` use. */
+  /** The host's shared worker fallback list, which workers started without `--fallback-agent`
+   *  use; never the bot-chat list once the worker list is saved. */
   getSharedFallbackAgents(): FallbackAgentEntry[] {
-    return readSharedFallbackEntries(this.deps.host.store?.getSettings?.())
+    return readSharedWorkerFallbackEntries(this.deps.host.store?.getSettings?.())
   }
 
   // Setup terminals

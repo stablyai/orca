@@ -145,15 +145,15 @@ describe('worker fallback agents', () => {
     expect(JSON.stringify(startOptions(fixture.db, third).launch)).not.toContain('high')
   })
 
-  it('starts a flagless worker on the shared list, and never reapplies it on a move', async () => {
+  it('starts a flagless worker on the shared worker list, and never reapplies it on a move', async () => {
+    // The bot-chat list differs, so a worker reading it would start on kimi.
+    const workerList = ['codex', 'claude', 'gemini']
+    const settings = { sharedFallbackAgents: ['kimi'], sharedWorkerFallbackAgents: workerList }
+    const store = { getSettings: () => settings, getBots: () => [] }
     const fixture = createWorkerReleaseFixture()
+    Object.defineProperty(fixture.runtime.parts.host, 'store', { value: store })
     db = fixture.db
     workerHandles(fixture)
-    vi.spyOn(fixture.runtime.parts.workers, 'getSharedFallbackAgents').mockReturnValue([
-      { agent: 'codex' },
-      { agent: 'claude' },
-      { agent: 'gemini' }
-    ])
     const moveOn = async (dispatchId: string, from: string, taskId: string) => {
       const deps = {
         getDb: () => fixture.db,
