@@ -1,7 +1,6 @@
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
-import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
+import { BACKEND_MAIN_WINDOW_LOADED } from '#shared/backend/backend-service-constants'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -227,45 +226,21 @@ export async function initializeBackendOwnedMainProcessReady(
       })
     }
   })
-  // Deliver window-loaded once per connected incarnation (including during pending quit before teardown) and retry if the notify rejects.
+  // The first load has its own RPC budget so a full renderer queue cannot drop it.
   let mainWindowLoaded = false
-  let mainWindowLoadedDisposed = false
   let currentBackendIncarnation: string | null = null
   let notifiedLoadedIncarnation: string | null = null
-  let notifyingLoadedIncarnation: string | null = null
   const deliverMainWindowLoadedIfReady = (): void => {
     const incarnation = currentBackendIncarnation
-    if (
-      mainWindowLoadedDisposed ||
-      !mainWindowLoaded ||
-      !incarnation ||
-      notifiedLoadedIncarnation === incarnation ||
-      notifyingLoadedIncarnation === incarnation
-    ) {
+    if (!mainWindowLoaded || !incarnation || notifiedLoadedIncarnation === incarnation) {
       return
     }
-    notifyingLoadedIncarnation = incarnation
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: []
-      })
-      .then(
-        () => {
-          if (notifyingLoadedIncarnation === incarnation) {
-            notifyingLoadedIncarnation = null
-          }
-          if (!mainWindowLoadedDisposed && currentBackendIncarnation === incarnation) {
-            notifiedLoadedIncarnation = incarnation
-          }
-        },
-        () => {
-          if (notifyingLoadedIncarnation === incarnation) {
-            notifyingLoadedIncarnation = null
-          }
-        }
-      )
+    notifiedLoadedIncarnation = incarnation
+    void backend.callRuntimeControl(BACKEND_MAIN_WINDOW_LOADED, null).catch(() => {
+      if (notifiedLoadedIncarnation === incarnation) {
+        notifiedLoadedIncarnation = null
+      }
+    })
   }
   setBackendMainWindowLoadedListener(() => {
     mainWindowLoaded = true
@@ -328,7 +303,6 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
-    mainWindowLoadedDisposed = true
     currentBackendIncarnation = null
     setBackendMainWindowLoadedListener(null)
     backendBrowser.dispose()

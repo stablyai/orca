@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import {
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
-} from '#shared/backend/backend-telemetry-ipc-channels'
+import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
 import {
   DESKTOP_TELEMETRY_BATCH_URL,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
@@ -11,8 +8,8 @@ import {
 } from '#shared/backend/desktop-http-contract'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../persistence/loading-store/store'
-import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import type { BackendServiceCleanup } from './service-composition'
+import { createBackendCoreIpcHost } from '../backend/backend-core-ipc-host'
+import type { BackendServiceCleanup } from '../backend/service-composition'
 
 type SentEvent = { event: string; uuid?: string; properties: Record<string, unknown> }
 
@@ -58,6 +55,7 @@ function makeStore(
     },
     flushPendingOrThrowAsync: async () => {},
     parts: {
+      flushBarriers: { flushTracked: () => {} },
       projects: { getRepoCount: () => 0 },
       preferences: { getOnboarding: () => ({ outcome: null, lastCompletedStep: null }) }
     }
@@ -142,11 +140,11 @@ async function withHost(
     backendRestarted: boolean
     control: { call: (m: string, p: unknown) => Promise<unknown> }
   },
-  run: (ipc: ReturnType<typeof createBackendCoreIpcHost>) => Promise<void>
+  run: (ipc: ReturnType<typeof createBackendCoreIpcHost>, loaded: () => void) => Promise<void>
 ) {
-  const { installBackendTelemetry } = await import('./backend-telemetry-host')
+  const { installBackendTelemetry } = await import('../backend/backend-telemetry-host')
   const { registerBackendTelemetryIpcHandlers } =
-    await import('./backend-telemetry-ipc-registration')
+    await import('../backend/backend-telemetry-ipc-registration')
   const cleanups: BackendServiceCleanup[] = []
   const telemetry = installBackendTelemetry({
     config: { desktopLaunchId: LAUNCH_ID, backendRestarted: opts.backendRestarted },
@@ -161,7 +159,7 @@ async function withHost(
     telemetry
   })
   try {
-    await run(ipc)
+    await run(ipc, telemetry.onMainWindowLoaded)
   } finally {
     for (const cleanup of cleanups.toReversed()) {
       await cleanup({ failed: false })
@@ -191,7 +189,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  const { shutdownTelemetry } = await import('../telemetry/client')
+  const { shutdownTelemetry } = await import('./client')
   await shutdownTelemetry()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -200,47 +198,43 @@ afterEach(async () => {
 
 describe('backend telemetry host', () => {
   it('saves appOpenedLastLaunchId on real flush, reuses id before persistence, suppresses repeats after, and stays silent with consent off', async () => {
-    const { appOpenedEventIdForLaunch } = await import('../telemetry/client')
+    const { appOpenedEventIdForLaunch } = await import('./client')
     const expectedId = appOpenedEventIdForLaunch(LAUNCH_ID)
     const { store, readSettings } = makeStore()
     const relay = makeRelay()
     const signal = new AbortController().signal
 
     // 1. Real 20-event flush persists appOpenedLastLaunchId before stop.
-    await withHost({ store, backendRestarted: false, control: relay.control }, async (ipc) => {
-      ipc.notify({
-        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: []
-      })
-      for (let i = 0; i < 19; i++) {
-        await ipc.invoke(
-          {
-            channel: 'telemetry:track',
-            senderId: 1,
-            args: ['activity_bar_position_changed', { position: 'side' }]
-          },
-          signal
+    await withHost(
+      { store, backendRestarted: false, control: relay.control },
+      async (ipc, loaded) => {
+        loaded()
+        for (let i = 0; i < 19; i++) {
+          await ipc.invoke(
+            {
+              channel: 'telemetry:track',
+              senderId: 1,
+              args: ['activity_bar_position_changed', { position: 'side' }]
+            },
+            signal
+          )
+        }
+        await relay.firstAppOpened
+        await vi.waitFor(() =>
+          expect(readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
         )
       }
-      await relay.firstAppOpened
-      await vi.waitFor(() =>
-        expect(readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
-      )
-    })
+    )
     expect(relay.sent.filter((e) => e.event === 'app_opened')).toMatchObject([
       { uuid: expectedId, properties: { session_id: LAUNCH_ID, desktop_core_owner: 'backend' } }
     ])
 
     // 2. Unpersisted replacement reuses the exact same event id and marks backend_restarted.
+    const replacement = makeStore()
     await withHost(
-      { store: makeStore().store, backendRestarted: true, control: relay.control },
-      async (ipc) => {
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: []
-        })
+      { store: replacement.store, backendRestarted: true, control: relay.control },
+      async (ipc, loaded) => {
+        loaded()
         expect(
           await ipc.invoke(
             {
@@ -253,22 +247,23 @@ describe('backend telemetry host', () => {
         ).toBe(true)
       }
     )
-    expect(new Set(relay.sent.filter((e) => e.event === 'app_opened').map((e) => e.uuid))).toEqual(
-      new Set([expectedId])
-    )
+    expect(relay.sent.filter((e) => e.event === 'app_opened').map((e) => e.uuid)).toEqual([
+      expectedId,
+      expectedId
+    ])
+    expect(replacement.readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
     expect(relay.sent.filter((e) => e.event === 'agent_dashboard_opened')).toMatchObject([
       { properties: { session_id: LAUNCH_ID, desktop_core_owner: 'backend_restarted' } }
     ])
 
     // 3. Replacement reusing real persisted store sends no repeat app_opened.
     const countBefore = relay.sent.filter((e) => e.event === 'app_opened').length
-    await withHost({ store, backendRestarted: true, control: relay.control }, async (ipc) => {
-      ipc.notify({
-        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: []
-      })
-    })
+    await withHost(
+      { store, backendRestarted: true, control: relay.control },
+      async (_ipc, loaded) => {
+        loaded()
+      }
+    )
     expect(relay.sent.filter((e) => e.event === 'app_opened')).toHaveLength(countBefore)
 
     // 4. Consent off emits zero events and performs zero extension reads.
@@ -279,12 +274,8 @@ describe('backend telemetry host', () => {
         backendRestarted: false,
         control: offRelay.control
       },
-      async (ipc) => {
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: []
-        })
+      async (ipc, loaded) => {
+        loaded()
         expect(
           await ipc.invoke(
             {
@@ -308,7 +299,7 @@ describe('backend telemetry host', () => {
   })
 
   it('re-checks banner eligibility after async main lookup and keeps normal-mode sampling synchronous', async () => {
-    const { initTelemetry } = await import('../telemetry/client')
+    const { initTelemetry } = await import('./client')
     const { registerTelemetryHandlers } = await import('../ipc/telemetry')
     const signal = new AbortController().signal
 

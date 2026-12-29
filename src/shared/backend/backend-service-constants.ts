@@ -1,6 +1,7 @@
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
+export const BACKEND_MAIN_WINDOW_LOADED = 'runtime-window-loaded'
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
@@ -141,6 +142,7 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-terminal': 256,
     'runtime-ipc': 256,
     'runtime-control': 256,
+    [BACKEND_MAIN_WINDOW_LOADED]: 1,
     secrets: 64
   },
   maxWaiting: 4_096,
