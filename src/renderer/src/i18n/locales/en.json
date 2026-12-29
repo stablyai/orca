@@ -26326,6 +26326,7 @@
         "bareGitHubReferencesSearchPreview": "preview"
       },
       "voice": {
+        "setupFailed": "Could not set up dictation.",
         "dictationLanguage": {
           "unsupported": "{{model}} doesn't support {{language}}, so it detects the language itself.",
           "auto": "Auto-detect",
@@ -26406,6 +26407,7 @@
             "parakeetV3": "Fast. {{languages}} European languages.",
             "parakeetV2": "Fast. English only, and the most accurate at it.",
             "parakeetUnifiedEn": "English only. Words appear as you speak.",
+            "qwen3Asr": "Automatically detects {{languages}} languages, including Cantonese and Hindi.",
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
@@ -30451,6 +30453,8 @@
       "terminalEqualizePaneSizes": "Equalize panes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatIncreaseEffort": "Increase reasoning effort",
+      "chatDecreaseEffort": "Decrease reasoning effort",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
