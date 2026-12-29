@@ -15,6 +15,8 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
@@ -75,7 +77,7 @@ export type RestoredPaneStartPorts = {
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
-  failed?: (pane: RestoredPane, error: unknown) => void
+  failed?: (pane: RestoredPane, error: unknown, trigger: RestoredPaneTrigger) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
   startEnded?: (pane: RestoredPane) => void
   /** The pane already has a live terminal or is no longer held: clear any stale start status. */
@@ -106,7 +108,7 @@ export function paneStartKey({
   return `${worktreeIdentityKey(worktreeId)}\0${leafId}`
 }
 
-type PaneStart = { result: Promise<StartedPty | null>; replaces?: string }
+type PaneStart = { result: Promise<StartedPty | null>; replaces?: string; automatic?: boolean }
 
 /** Every start of a main-owned pane, from any trigger: one in flight per pane; a window tab's start is not re-run once spent. */
 export class PaneStarter {
@@ -131,12 +133,24 @@ export class PaneStarter {
       return waitForReplacement(running.result)
     }
     if (running) {
-      // A layout command's start replaces a start whose terminal main stopped instead of adopting it.
-      return trigger.byLayoutCommand
-        ? running.result.then((pty) =>
-            pty && this.replaced.has(pty.id) ? this.ensureStarted(pane, trigger) : pty
-          )
-        : running.result
+      return running.result.then(
+        // A layout command's start replaces a start whose terminal main stopped instead of adopting it.
+        (pty) =>
+          trigger.byLayoutCommand && pty && this.replaced.has(pty.id)
+            ? this.ensureStarted(pane, trigger)
+            : pty,
+        (error: unknown) => {
+          // The host put off only the automatic start, not this caller's.
+          if (
+            running.automatic &&
+            !trigger.automatic &&
+            parseTerminalSpawnDeferral(errorMessage(error))
+          ) {
+            return this.ensureStarted(pane, trigger)
+          }
+          throw error
+        }
+      )
     }
     const bound = this.ports.boundPtyId(pane)
     if (bound === null || this.isOwnLive(pane, bound)) {
@@ -185,12 +199,12 @@ export class PaneStarter {
         if (winner === null) {
           this.ports.startEnded?.(pane)
         } else {
-          this.ports.failed?.(pane, error)
+          this.ports.failed?.(pane, error, trigger)
         }
         throw error
       })
       .finally(() => this.finishStart(ownerKey, pane, start))
-    this.inFlight.set(ownerKey, { result: start })
+    this.inFlight.set(ownerKey, { result: start, automatic: trigger.automatic })
     return start
   }
 

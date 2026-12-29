@@ -15,12 +15,9 @@ import { threadSurface } from '../thread-surface'
 import { createThreadOwnerChangeCheck } from '../start-thread'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
-/** Whether a thread can come back once its pane is closed. */
-export function canReopenThread(saved: SavedThread): boolean {
-  return Boolean(
-    !saved.pendingClose && (saved.chat || (saved.provider && isAiVaultAgent(saved.agent)))
-  )
-}
+import { canReopenThread } from '../can-reopen-thread'
+
+export { canReopenThread }
 
 /** A write can outlive the chat tab or PTY that the user marked done. */
 export function prepareArchiveClose(thread: SidebarThread, record: SavedThread) {

@@ -66,7 +66,7 @@ function UnlinkButton({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <div className="space-y-3 p-3.5">
-          <div className="space-y-1">
+          <div className="space-y-1 wrap-anywhere">
             <p className="text-sm font-medium">
               {isNamelessTeams(link) && !link.workspaceName
                 ? t('settings.linkedAccounts.unlinkTitleService', 'Unlink {{service}}?', {
