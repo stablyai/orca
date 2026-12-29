@@ -19,7 +19,11 @@ export type BotRequestPerson = {
   viaAccount?: string
 }
 
-export type BotRequestAsker = { kind: 'owner' } | BotRequestPerson | { kind: 'unknown' }
+/** `notOwner`: Orca can't name them, but knows they aren't the owner. */
+export type BotRequestAsker =
+  | { kind: 'owner' }
+  | BotRequestPerson
+  | { kind: 'unknown'; notOwner?: true }
 
 export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
 
@@ -87,7 +91,7 @@ export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAs
     const key =
       asker.kind === 'person'
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
-        : asker.kind
+        : `${asker.kind}${asker.kind === 'unknown' && asker.notOwner ? ':not-owner' : ''}`
     if (seen.has(key)) {
       return false
     }
