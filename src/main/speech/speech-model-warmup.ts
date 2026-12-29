@@ -1,5 +1,7 @@
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { voiceModelUnloadDelayMs } from '../../shared/speech/models/voice-model-unload'
+import { hostDictationLanguage } from './dictation-host-language'
+import { getCatalogModel } from './model-catalog'
 import {
   ensureSpeechServiceFactories,
   findSpeechSttService,
@@ -7,7 +9,7 @@ import {
 } from './speech-runtime-service'
 
 type SpeechWarmupStore = {
-  getSettings(): Pick<GlobalSettings, 'voice'>
+  getSettings(): Pick<GlobalSettings, 'voice' | 'uiLanguage'>
   onSettingsChanged?(listener: (updates: Partial<GlobalSettings>) => void): unknown
 }
 
@@ -34,9 +36,14 @@ export function startSpeechModelWarmup(store: SpeechWarmupStore): () => void {
         const stt = getSpeechSttService(store)
         stt.setIdleUnloadDelay(voiceModelUnloadDelayMs(latestVoice))
         const prewarm = (): void => {
-          const current = store.getSettings().voice
+          const { voice: current, uiLanguage } = store.getSettings()
           if (current?.enabled && current.sttModel) {
-            void stt.prewarm(current.sttModel, current.dictationLanguage, retryFailed)
+            const { sttModel, dictationLanguage } = current
+            const language = hostDictationLanguage(getCatalogModel(sttModel), {
+              dictationLanguage,
+              uiLanguage
+            })
+            void stt.prewarm(sttModel, language, retryFailed)
           }
         }
         // A loaded recognizer keeps the GPU choice it started with; reload it once no dictation uses it.

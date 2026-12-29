@@ -4,6 +4,7 @@ import type { MessagePortMain } from 'electron'
 import type * as TranscribeCpp from 'transcribe-cpp'
 import type { SpeechAudioPortMessage } from '../../shared/speech/speech-types'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
+import { createTinyAsrRecognizer } from './stt-tinyasr-recognizer'
 import { createTranscribeCppRecognizer } from './stt-transcribe-cpp-recognizer'
 import { connectSttWorkerParentPort } from './stt-worker-parent-port'
 import type { SttWorkerRequest } from './stt-worker-process'
@@ -37,7 +38,9 @@ function enqueue(task: () => void | Promise<void>): void {
 async function handleInit(init: SttRecognizerInit): Promise<void> {
   try {
     const post: SttRecognizerPost = (event) => parentPort.post(event)
-    recognizer = await createTranscribeCppRecognizer(init, post)
+    recognizer = await (init.engine === 'tinyasr'
+      ? createTinyAsrRecognizer(init, post)
+      : createTranscribeCppRecognizer(init, post))
     parentPort.post({ type: 'ready' })
   } catch (err) {
     parentPort.post({ type: 'error', error: String(err) })

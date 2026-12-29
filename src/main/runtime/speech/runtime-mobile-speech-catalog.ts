@@ -13,8 +13,16 @@ import {
   SPEECH_MODEL_CATALOG,
   suggestHostSpeechModel
 } from '../../speech/model-catalog'
-import { isOfferedSpeechModel } from '../../../shared/speech/models/speech-model-retirement'
-import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
+import { speechModelRatingLanguage } from '#shared/speech/models/speech-model-quality'
+import {
+  isOfferedSpeechModel,
+  isUnlistedSpeechModel
+} from '../../../shared/speech/models/speech-model-retirement'
+import {
+  getSpeechHostSystemLocale,
+  getSpeechModelManager,
+  getSpeechSttService
+} from '../../speech/speech-runtime-service'
 import {
   assertTeamAllowsCloudVoice,
   isCloudVoiceBlockedByTeam
@@ -50,11 +58,17 @@ export class RuntimeMobileSpeechCatalog {
     const stateById = new Map(states.map((state) => [state.id, state]))
     const cloudBlocked = isCloudVoiceBlockedByTeam()
     const modulesDir = getSpeechEngineModulesDir()
+    // This host's locale, not the phone's: it also picks the language this host dictates in.
+    const language = speechModelRatingLanguage(
+      voice.dictationLanguage,
+      getSpeechHostSystemLocale(),
+      settings.uiLanguage
+    )
     // Omit unsupported status variants; older phones could treat them as pickable models.
     const runnable = SPEECH_MODEL_CATALOG.filter(
       (manifest) =>
         isOfferedSpeechModel(manifest) &&
-        (!manifest.hiddenByDefault ||
+        (!isUnlistedSpeechModel(manifest, language) ||
           manifest.id === voice.sttModel ||
           stateById.get(manifest.id)?.status === 'ready') &&
         (isLocalSpeechModel(manifest) ? modulesDir !== null : !cloudBlocked) &&

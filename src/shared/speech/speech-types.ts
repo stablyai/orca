@@ -6,6 +6,7 @@ export type SpeechModelType =
   | 'qwen3-asr'
   | 'senseVoice'
   | 'nemo-ctc'
+  | 'tinyasr'
   | 'openai'
 export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
 
@@ -49,6 +50,8 @@ export type SpeechModelManifest = {
   streaming: boolean
   recommended?: boolean
   hiddenByDefault?: boolean
+  /** One of many small models that each know a few languages: listed only for those, and unable to detect which is spoken. */
+  languageSpecific?: boolean
   /** Languages one-click setup offers this model for, ahead of the recommended default. */
   suggestedFor?: readonly string[]
   /** Retired: never offered for selection, and a saved selection moves to this model on load. */

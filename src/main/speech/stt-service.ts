@@ -8,6 +8,7 @@ import {
   createDictationTextPipeline,
   type DictationTextSettings
 } from '../../shared/speech/dictation/dictation-text-pipeline'
+import { hostDictationLanguage } from './dictation-host-language'
 import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
@@ -167,8 +168,14 @@ export class SttService {
   ): Promise<void> {
     const model = getCatalogModel(modelId)
     const converter = dictationConverterFor(model, voice)
+    const dictationLanguage = hostDictationLanguage(model, voice)
     const withPipeline = (convert?: (text: string) => string): SttEventSink => {
-      const clean = createDictationTextPipeline(model, voice, terms, convert)
+      const clean = createDictationTextPipeline(
+        model,
+        { ...voice, dictationLanguage },
+        terms,
+        convert
+      )
       return clean ? cleanTranscriptEvents(sink, clean) : sink
     }
     return startSttDictation(
@@ -177,7 +184,7 @@ export class SttService {
       converter instanceof Promise ? sink : withPipeline(converter),
       dictationVocabulary(terms),
       owner,
-      voice?.dictationLanguage,
+      dictationLanguage,
       converter instanceof Promise ? () => converter.then(withPipeline) : undefined
     )
   }

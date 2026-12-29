@@ -50,6 +50,16 @@ export function speechModelRatingLanguage(
   return localeLanguage(SUPPORTED_UI_LOCALES.find((locale) => locale === uiLanguage)) ?? system
 }
 
+/** The one language a language-specific model is told to expect. */
+export function expectedSpeechLanguage(
+  model: Pick<SpeechModelManifest, 'languages'>,
+  ratingLanguage: string | undefined
+): string {
+  return ratingLanguage && model.languages.includes(ratingLanguage)
+    ? ratingLanguage
+    : model.languages[0]
+}
+
 export function speechModelQuality(
   model: Pick<SpeechModelManifest, 'languages' | 'errorRates'>,
   language: string

@@ -26361,7 +26361,6 @@
             "parakeetV2": "Schnell. Nur Englisch, darin am genauesten.",
             "parakeetUnifiedEn": "Nur Englisch. Wörter erscheinen, während du sprichst.",
             "qwen3Asr": "Erkennt automatisch {{languages}} Sprachen, darunter Kantonesisch und Hindi.",
-            "whisperTiny": "Kleinster Download. Gut zum Ausprobieren.",
             "whisperTurbo": "Die meisten Sprachen, rund 100. Langsam ohne GPU.",
             "senseVoice": "Schnell. Für Chinesisch, Japanisch und Koreanisch.",
             "nemotron": "{{languages}} Sprachen, darunter Arabisch, Hindi und Japanisch."

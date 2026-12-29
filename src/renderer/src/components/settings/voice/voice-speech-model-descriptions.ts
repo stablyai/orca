@@ -15,6 +15,12 @@ export function speechModelDescription(
       'Sends your audio to the service you set up.'
     )
   }
+  if (manifest.type === 'tinyasr') {
+    return t(
+      'components.settings.voice.models.about.tinyAsr',
+      'Small download that runs without a GPU. Words appear as you speak.'
+    )
+  }
   const languages = manifest.languages.length
   switch (manifest.id) {
     case 'parakeet-tdt-0.6b-v3-int8':
@@ -41,8 +47,8 @@ export function speechModelDescription(
       )
     case 'whisper-tiny':
       return t(
-        'components.settings.voice.models.about.whisperTiny',
-        'Smallest download. Good for trying dictation out.'
+        'components.settings.voice.models.about.whisperTinyTrial',
+        'Small download. Good for trying dictation out.'
       )
     case 'whisper-large-v3-turbo':
       return t(

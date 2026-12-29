@@ -65,6 +65,8 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   postMessage(msg: SttWorkerRequest): void {
     if (msg.type === 'init') {
       this.init = msg
+      // TinyASR never uses the GPU, so its failures must not turn the GPU off for other models.
+      this.cpuOnly ||= msg.engine === 'tinyasr'
     } else if (msg.type === 'open' && this.canFallBack()) {
       this.backlog(msg.streamId).open = msg
     } else if (msg.type === 'feed' && this.canFallBack()) {
