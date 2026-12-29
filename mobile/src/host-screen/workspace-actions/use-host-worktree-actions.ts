@@ -117,6 +117,7 @@ export function useHostWorktreeActions(args: {
 
   const { setWorktreePin, ...rowWrites } = useHostWorktreeRowWrites({
     clientForRow,
+    hostId,
     state,
     updateLocalPins
   })
@@ -134,8 +135,10 @@ export function useHostWorktreeActions(args: {
         onRowTaken || item.hostId?.startsWith('runtime:')
           ? item
           : worktrees.find((w) => w.worktreeId === item.worktreeId)
-      const wasPinned = worktree ? isRowPinned(worktree) : pinnedIds.has(item.worktreeId)
-      setWorktreePin(worktree ?? item, !wasPinned, wasPinned)
+      const locallyPinned = pinnedIds.has(item.worktreeId)
+      const isPinned = worktree ? isRowPinned(worktree) : locallyPinned
+      // That row can be older than the last tap, so a refusal restores this phone's own pin.
+      setWorktreePin(item, !isPinned, onRowTaken ? locallyPinned : isPinned)
     },
     [isRowPinned, onRowTaken, worktrees, pinnedIds, setWorktreePin]
   )

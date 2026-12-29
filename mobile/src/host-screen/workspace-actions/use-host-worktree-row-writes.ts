@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   getWorktreeRowIdentity,
@@ -14,16 +14,21 @@ type RowPatch = Partial<Pick<Worktree, 'isPinned' | 'unread' | 'workspaceStatus'
 /** Optimistic row edits written at the row's owner. */
 export function useHostWorktreeRowWrites(args: {
   clientForRow: (item: Worktree) => RpcClient | null
+  hostId: string | undefined
   state: Pick<HostScreenState, 'setServerWorkspaces' | 'setWorktrees' | 'setLastKnownWorktrees'>
   updateLocalPins: (worktreeId: string, pinned: boolean) => void
 }) {
-  const { clientForRow, state, updateLocalPins } = args
+  const { clientForRow, hostId, state, updateLocalPins } = args
   const { setServerWorkspaces, setWorktrees, setLastKnownWorktrees } = state
   // Writes to one row field run in order; only the latest one's refusal puts the row back, to the
   // value the host last took.
   const writesRef = useRef(
     new Map<string, { id: number; done: Promise<unknown>; committed: RowPatch }>()
   )
+  // The sidebar is reused across computers; the last one's late answers must not edit this one's rows.
+  useEffect(() => {
+    writesRef.current = new Map()
+  }, [hostId])
 
   const patchRow = useCallback(
     (item: Worktree, patch: RowPatch) => {
@@ -54,15 +59,16 @@ export function useHostWorktreeRowWrites(args: {
         return
       }
       const key = `${getWorktreeRowIdentity(item)}:${Object.keys(patch).join()}`
-      const before = writesRef.current.get(key)
+      const writes = writesRef.current
+      const before = writes.get(key)
       const id = (before?.id ?? 0) + 1
       patchRow(item, patch)
       const done = (before?.done ?? Promise.resolve())
         .then(() => send(rowClient))
         .catch(() => false)
         .then((accepted) => {
-          const entry = writesRef.current.get(key)
-          if (!entry) {
+          const entry = writes.get(key)
+          if (!entry || writes !== writesRef.current) {
             return
           }
           if (accepted) {
@@ -72,10 +78,10 @@ export function useHostWorktreeRowWrites(args: {
           }
           // Settled with nothing queued behind it: the next write starts from the row as then listed.
           if (entry.id === id) {
-            writesRef.current.delete(key)
+            writes.delete(key)
           }
         })
-      writesRef.current.set(key, { id, done, committed: before?.committed ?? previous })
+      writes.set(key, { id, done, committed: before?.committed ?? previous })
     },
     [clientForRow, patchRow]
   )
