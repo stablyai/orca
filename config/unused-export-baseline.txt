@@ -228,6 +228,5 @@ wsl-move-preflight.ts preflightWslMovePaths
 wsl-move-session-rewrite.ts wslMoveReleasedSessionFocusPatch
 wsl-move-state-projection.ts WSL_MOVE_PROJECTED_STATE_FIELDS
 wsl-move-state-projection.ts WSL_MOVE_PROJECTION_DEFERRED
-wsl-move-state-projection.ts projectWslMoveState
 wsl-moved-project.ts withoutReleasedWslMovedProjectKeys
 wsl-stopped-distro-hold.ts hasWslStoppedDistroHoldListeners
