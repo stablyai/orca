@@ -3,7 +3,7 @@ import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from './use-project-board'
 import type { ProjectBoardSheetModel } from './project-board-sheet-model'
-import { View, Text, Pressable, FlatList } from 'react-native'
+import { View, Text, Pressable, FlatList, Platform } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
 import { ChevronDown, Inbox } from 'lucide-react-native'
@@ -15,8 +15,15 @@ import {
   MobileStateView
 } from '../../components/feedback/MobileStateView'
 import { clearMobileTasksSearch } from '../screen/mobile-tasks-search-control'
-import { projectGroupMeta, projectFieldDisplayLabel } from './mobile-tasks-project-fields'
-import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import {
+  projectFieldColorValues,
+  projectFieldDisplayLabel,
+  projectGroupMeta
+} from './mobile-tasks-project-fields'
+import {
+  githubProjectOptionColor,
+  projectRowStatusLabel
+} from '../item-detail/mobile-tasks-item-mapping'
 import { useTaskAge } from '../item-detail/use-task-age'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import type { GitHubProjectField, GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -269,12 +276,35 @@ function ProjectRow({
               const value = isEmpty
                 ? t('tasks.githubProjectList.emptyField', 'Empty')
                 : projectFieldDisplayLabel(t, row, field)
+              const colorValues = isEmpty ? undefined : projectFieldColorValues(row, field)
               return (
                 <View key={field.id} style={styles.projectFieldPill}>
-                  <Text style={styles.projectFieldPillText} numberOfLines={1}>
+                  <Text
+                    style={styles.projectFieldPillText}
+                    numberOfLines={1}
+                    accessibilityLabel={
+                      colorValues && Platform.OS !== 'web' ? `${field.name}: ${value}` : undefined
+                    }
+                  >
                     {field.name}:{' '}
                     <Text style={isEmpty ? styles.projectFieldPillEmptyText : undefined}>
-                      {value}
+                      {colorValues
+                        ? colorValues.map(({ name, color }, index) => (
+                            <Text key={name}>
+                              {index > 0 ? ', ' : ''}
+                              <Text
+                                aria-hidden
+                                style={[
+                                  styles.projectFieldPillDot,
+                                  { color: githubProjectOptionColor(color, colors) }
+                                ]}
+                              >
+                                {name ? '●\u00a0' : ''}
+                              </Text>
+                              {name}
+                            </Text>
+                          ))
+                        : value}
                     </Text>
                   </Text>
                 </View>

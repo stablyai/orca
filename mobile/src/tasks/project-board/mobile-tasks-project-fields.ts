@@ -86,6 +86,21 @@ export function projectFieldDisplayLabel(
   return projectFieldValueLabel(row, field)
 }
 
+export function projectFieldColorValues(row: GitHubProjectRow, field: GitHubProjectField) {
+  const contentValue = projectContentField(row.content, field.dataType)
+  if (contentValue !== undefined) {
+    return contentValue?.kind === 'issueType' ? [contentValue.issueType] : undefined
+  }
+  if (field.dataType === 'LABELS') {
+    return row.content.labels
+  }
+  const value = row.fieldValuesByFieldId?.[field.id]
+  if (value?.kind === 'single-select') {
+    return [value]
+  }
+  return value?.kind === 'labels' ? value.labels : undefined
+}
+
 export function projectSummaryFields(table: GitHubProjectTable | null): GitHubProjectField[] {
   return (
     table?.selectedView.fields?.filter(
