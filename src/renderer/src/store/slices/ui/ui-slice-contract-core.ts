@@ -39,6 +39,8 @@ export type PendingSidebarWorktreeReveal = {
   highlight?: boolean
   beginRename?: boolean
   keepFolds?: boolean
+  /** The person asked to see the row, so its section opens even when they folded it. */
+  unfoldSection?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -248,6 +250,7 @@ export type UISliceCore = {
       highlight?: boolean
       beginRename?: boolean
       keepFolds?: boolean
+      unfoldSection?: boolean
       executionHostId?: ExecutionHostId
     }
   ) => void

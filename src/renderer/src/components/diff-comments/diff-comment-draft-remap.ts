@@ -6,6 +6,29 @@ export function remapDiffCommentDraft(
   oldLines: readonly string[],
   newLines: readonly string[]
 ): DraftZoneEntry['draft'] {
+  const firstLine = draft.startLine ?? draft.lineNumber
+  const delta = newLines.length - oldLines.length
+  const isUnmoved = oldLines.slice(0, draft.lineNumber).every((line, i) => line === newLines[i])
+  // A new neighbor can share the opening line, so an intact selection moves as one with the lines below it.
+  if (
+    !isUnmoved &&
+    oldLines.slice(firstLine - 1).every((line, i) => line === newLines[firstLine - 1 + delta + i])
+  ) {
+    const lineNumber = draft.lineNumber + delta
+    return draft.startLine === undefined
+      ? { lineNumber }
+      : { startLine: draft.startLine + delta, lineNumber }
+  }
+  if (!isUnmoved && firstLine < draft.lineNumber) {
+    const text = oldLines.slice(firstLine - 1, draft.lineNumber)
+    const found = findOnlyOccurrence(newLines, text, 0, newLines.length)
+    if (
+      found !== null &&
+      findOnlyOccurrence(oldLines, text, 0, oldLines.length) === firstLine - 1
+    ) {
+      return { startLine: found + 1, lineNumber: found + text.length }
+    }
+  }
   return (
     mapDiffCommentDraftThroughEdit(draft, oldLines, newLines) ??
     clampDiffCommentDraft(draft, newLines.length)
@@ -23,7 +46,7 @@ function clampDiffCommentDraft(
 }
 
 // Treats the refresh as one edit between the common prefix and suffix; inside it only unique text carries the draft.
-function mapDiffCommentDraftThroughEdit(
+export function mapDiffCommentDraftThroughEdit(
   draft: DraftZoneEntry['draft'],
   oldLines: readonly string[],
   newLines: readonly string[]

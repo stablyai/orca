@@ -1,5 +1,6 @@
 // Closing and replacing a bot's Home Chat (`/new` or agent change): active Runs hand over once
 // durable; finished Runs unbind cleanly.
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { Bot, BotAgent } from '../../../shared/bot-types'
 import { botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -7,6 +8,7 @@ import { restoreGoogleSetupCard } from '../../google/google-setup-chat-cards'
 import { googleSetupRuns } from '../../google/google-setup-runs'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { sameBotHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import {
@@ -43,7 +45,12 @@ export async function handOverReplacedBotChatRuns(
     return
   }
   // Before the handover's notice can start the next chat's first turn.
-  await claimReplacedChatItemUploads(runtime.botItems, bot.id, replacedSessionId, nextSessionId)
+  await claimReplacedChatItemUploads(
+    runtime.parts.bots.botItems,
+    bot.id,
+    replacedSessionId,
+    nextSessionId
+  )
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
   const carried = isBotHandoverSuppressed(bot.id)
@@ -52,9 +59,7 @@ export async function handOverReplacedBotChatRuns(
   const replacedIds = isOrcaSessionId(replacedSessionId)
     ? [...new Set([canonicalOrcaSessionId(replacedSessionId), replacedSessionId])]
     : []
-  const preHandoverDb = runtime.getExistingOrchestrationDb
-    ? runtime.getExistingOrchestrationDb()
-    : runtime.getOrchestrationDb()
+  const preHandoverDb = runtime.parts.orchestration.getExistingOrchestrationDb()
   const candidateRunIds = preHandoverDb
     ? [
         ...new Set(
@@ -76,9 +81,7 @@ export async function handOverReplacedBotChatRuns(
     ...(carried ? { readRequests: carried.read } : {})
   })
   if (handedOver && candidateRunIds.length > 0 && isOrcaSessionId(nextSessionId)) {
-    const db = runtime.getExistingOrchestrationDb
-      ? runtime.getExistingOrchestrationDb()
-      : runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (db) {
       const resolveRoot = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
       const next = resolveRoot(nextSessionId)
@@ -134,7 +137,7 @@ export async function handOverReplacedBotChatRuns(
     deliverCarriedRequests(runtime, carried, notified)
   }
   // After a handover no Run is bound here; if handover returned early, retire as before.
-  retireChatRuns(runtime, replacedSessionId)
+  retireChatRuns(runtime.parts.orchestration, replacedSessionId)
   if (homeOf) {
     try {
       const runs = googleSetupRuns()
@@ -167,15 +170,19 @@ export async function dropReplacedChatMail(
 }
 
 export function isBotSessionThreadLinked(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'requireStore'>>,
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'getExternalConversationSeam'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
+  },
   sessionId: string
 ): boolean {
-  if (runtime.getExternalConversationSeam?.()?.linkForSession(sessionId)) {
+  if (runtime.parts.bots.getExternalConversationSeam?.()?.linkForSession(sessionId)) {
     return true
   }
   try {
-    const store = runtime.requireStore?.()
-    return Boolean(store && findLinkForSession(store, sessionId))
+    return Boolean(findLinkForSession(runtime.parts.host.requireStore(), sessionId))
   } catch {
     return false
   }

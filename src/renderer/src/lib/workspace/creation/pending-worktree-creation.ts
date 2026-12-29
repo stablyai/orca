@@ -40,6 +40,9 @@ export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching'
 
 export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 
+/** What every host answers a create whose project asks and that carries no choice; it has no code. */
+export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
+
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
 export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
   repoId: string
@@ -84,6 +87,8 @@ export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
+    /** A retry keeps the setup answer it already has. */
+    keepsSetupAnswer?: boolean
     confirmVmRecipe?: boolean
     issueCommand?: {
       provider: FolderWorkspaceLinkedTask['provider'] | null
@@ -91,6 +96,10 @@ export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
       artifactUrl: string | null
     }
   }
+  /** What the issue command is made from; a retry reads and checks it again. */
+  issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
+  /** The command text allowed with Run once: a retry does not ask about this same text again. */
+  issueCommandAllowedOnce?: string
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
@@ -342,6 +351,25 @@ export function getVisibleCheckoutProgress(
     : null
 }
 
+export function hasPendingCreationName({
+  request
+}: Pick<PendingWorktreeCreation, 'request'>): boolean {
+  return Boolean(request.displayName) || !request.nameWasGenerated
+}
+
+/** A generated name says nothing about the work, so creation surfaces never show it. */
+export function pendingCreationTitle(
+  { status, request }: Pick<PendingWorktreeCreation, 'status' | 'request'>,
+  t: Translate
+): string {
+  if (hasPendingCreationName({ request })) {
+    return request.displayName || request.name
+  }
+  return status === 'creating'
+    ? t('auto.lib.pendingWorktreeCreation.creatingNewWorkspace', 'Creating new workspace')
+    : t('startPage.newWorkspace', 'New workspace')
+}
+
 /** Share in-progress copy between panel/sidebar; callers handle errors. */
 export function getCreationProgressLabel(
   entry: Pick<
@@ -374,4 +402,13 @@ export function getCreationProgressLabel(
   return entry.phase === 'creating'
     ? t('auto.lib.pendingWorktreeCreation.creatingWorktree', 'Creating worktree…')
     : t('auto.lib.pendingWorktreeCreation.fetchingBaseBranch', 'Fetching base branch…')
+}
+
+/** The host refused for a missing Run/Skip. */
+export function needsSetupDecision(entry: PendingWorktreeCreation): boolean {
+  return (
+    entry.status === 'error' &&
+    entry.error === SETUP_DECISION_REQUIRED &&
+    !entry.request.ephemeralVmRecipe
+  )
 }

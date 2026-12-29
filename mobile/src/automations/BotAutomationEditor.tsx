@@ -21,6 +21,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -88,7 +89,7 @@ export function BotAutomationEditor(props: {
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
   const [reload, setReload] = useState(0)
-  // A save that lands after the editor closed must not move the page it left.
+  // False once it closes, sliding away included: a late save must not move the page, nor Back ask again.
   const open = useRef(true)
   useEffect(
     () => () => {
@@ -136,21 +137,42 @@ export function BotAutomationEditor(props: {
     onChanged?.(changed || busy)
   }, [changed, busy, onChanged])
   const askInChat = props.onAskInChat
-  const leave = (then: () => void) =>
-    changed
-      ? props.present({
-          kind: 'confirm',
-          title: t('automations.mobile.discardChangesTitle', 'Discard changes?'),
-          message: t(
-            'automations.mobile.discardChangesMessage',
-            'Unsaved edits to this automation will be lost.'
-          ),
-          confirmLabel: t('automations.mobile.discard', 'Discard'),
-          cancelLabel: t('automations.mobile.keepEditing', 'Keep editing'),
-          destructive: true,
-          onConfirm: then
-        })
-      : then()
+  const leave = (then: () => void) => {
+    // Stays until a save answers, so its failure is seen.
+    if (busy || !open.current) {
+      return
+    }
+    if (!changed) {
+      then()
+      return
+    }
+    props.present({
+      kind: 'confirm',
+      title: t('automations.mobile.discardChangesTitle', 'Discard changes?'),
+      message: t(
+        'automations.mobile.discardChangesMessage',
+        'Unsaved edits to this automation will be lost.'
+      ),
+      confirmLabel: t('automations.mobile.discard', 'Discard'),
+      cancelLabel: t('automations.mobile.keepEditing', 'Keep editing'),
+      destructive: true,
+      onConfirm: then
+    })
+  }
+  const back = () =>
+    leave(() => {
+      open.current = false
+      props.onBack()
+    })
+  // Claimed once there is something to lose, so it is newer than its page's own Back; a sheet holds Back itself.
+  useBackClaim(
+    !props.sheet && (changed || busy)
+      ? () => {
+          back()
+          return true
+        }
+      : null
+  )
   useEffect(() => {
     const slot = props.leaveGuard
     if (!slot) {
@@ -201,6 +223,7 @@ export function BotAutomationEditor(props: {
         )
       )
       if (open.current) {
+        open.current = false
         props.onSaved(automation)
       }
     } catch (failure) {
@@ -218,14 +241,15 @@ export function BotAutomationEditor(props: {
         ? {
             leading: {
               label: t('automations.mobile.cancel', 'Cancel'),
-              onPress: () => leave(props.onBack),
+              onPress: back,
               disabled: busy
             }
           }
         : {
             onBack: {
               label: t('automations.mobile.back', 'Back'),
-              onPress: () => leave(props.onBack)
+              onPress: back,
+              disabled: busy
             }
           })}
       trailing={{
@@ -371,6 +395,7 @@ export function BotAutomationEditor(props: {
                         key="edit-in-chat"
                         title={t('automations.botEvents.editInChat', 'Edit in chat')}
                         accent
+                        disabled={busy}
                         onPress={() =>
                           leave(() =>
                             askInChat(
