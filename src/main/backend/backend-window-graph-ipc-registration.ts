@@ -85,7 +85,7 @@ export function registerBackendWindowGraphIpcHandlers({
       if (ev.isMain) {
         runtime.parts.events.agentList.withhold()
       }
-      const fence = runtime.graphAuthority.isHeadless
+      const fence = runtime.parts.window.graphAuthority.isHeadless
         ? null
         : graphPart.graphLifecycle.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
@@ -148,7 +148,7 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       assertUniqueRuntimeGraphTabIds(graph.tabs)
       assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
-      runtime.graphAuthority.releaseEndedHeadlessPromotion()
+      runtime.parts.window.graphAuthority.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
       graphPart.attachWindow(windowId)
       const activeReload = activeReloadFences.get(windowId)
@@ -189,11 +189,11 @@ export function registerBackendWindowGraphIpcHandlers({
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     warmBundledMobileWebBundle()
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   registrar.handle('runtime:getBrowserDrivers', () =>

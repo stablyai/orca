@@ -165,7 +165,9 @@ const ChatGroup = memo(function ChatGroup({
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
             leading={
-              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+              underNewerRun ? null : (
+                <ChatBadgedIcon origin={chat.origin} live={chat.live} homeOf={chat.homeOf} />
+              )
             }
             emphasis="content"
             strong={chat.unread}

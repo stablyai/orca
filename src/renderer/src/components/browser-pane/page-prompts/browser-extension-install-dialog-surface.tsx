@@ -2,7 +2,6 @@ import { Puzzle } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import {
   Dialog,
   DialogContent,
@@ -211,8 +210,8 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
         </div>
       ) : null}
 
-      <Collapse open={detailsOpen} className="!mt-0">
-        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto pt-3 text-[13px] wrap-anywhere">
+      {detailsOpen ? (
+        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto text-[13px] wrap-anywhere">
           {access.length > 0 ? (
             <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
               <ul className="list-disc space-y-0.5 pl-5">
@@ -249,7 +248,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             </DetailsSection>
           ) : null}
         </div>
-      </Collapse>
+      ) : null}
     </div>
   )
 }

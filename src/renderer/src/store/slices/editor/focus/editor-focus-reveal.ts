@@ -1,10 +1,25 @@
-import type { PendingEditorReveal } from '../types/pending-editor-reveal'
+import {
+  EDITOR_FOCUS_REQUEST_TTL_MS,
+  type PendingEditorFocusRequest,
+  type PendingEditorReveal
+} from '../types/pending-editor-reveal'
 import type { AppState } from '../../../types'
 
 export let nextEditorFocusRequestToken = 0
 
-export function takeNextEditorFocusRequestToken(): number {
-  return ++nextEditorFocusRequestToken
+/** Asks an editor view to take the keyboard once it is on screen, unless the user types elsewhere by then. */
+export function createEditorFocusRequest(
+  view: Pick<PendingEditorFocusRequest, 'fileId' | 'worktreeId' | 'viewStateId'>
+): PendingEditorFocusRequest {
+  return {
+    ...view,
+    focusedAtOpen:
+      typeof document === 'undefined' || !document.activeElement
+        ? null
+        : new WeakRef(document.activeElement),
+    expiresAt: Date.now() + EDITOR_FOCUS_REQUEST_TTL_MS,
+    token: ++nextEditorFocusRequestToken
+  }
 }
 
 const pendingEditorLineRevealFrameIds = new Set<number>()

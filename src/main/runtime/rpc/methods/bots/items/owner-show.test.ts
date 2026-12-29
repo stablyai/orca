@@ -58,7 +58,9 @@ function seedItem(store: BotItemsStore, comments = 3): { uid: string; number: nu
 function makeHost(store: BotItemsStore): BotItemsHost {
   return new BotItemsHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host exercises ownerShow and link join only.
-    workRuntime: { getOrchestrationDb: () => null } as never,
+    workRuntime: {
+      parts: { orchestration: { getOrchestrationDb: () => null } }
+    } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host wraps the in-memory store directly.
     db: { items: () => store as never, dispose: async () => {} },
     bots: () => [BOT],
@@ -303,7 +305,14 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
+      runtime: {
+        parts: {
+          host: {
+            getRuntimeId: () => 'rt-1'
+          },
+          browser: noClientBrowserPages
+        }
+      } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []
