@@ -25,6 +25,7 @@ function selectWorktreeCardSettings(settings: GlobalSettings | null) {
     return null
   }
   return {
+    experimentalUnifiedSidebar: settings.experimentalUnifiedSidebar,
     hostSettingOverrides: settings.hostSettingOverrides,
     compactWorktreeCards: settings.compactWorktreeCards,
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow,

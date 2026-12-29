@@ -87,6 +87,21 @@ function expandSearchGlob(glob: string): string[] {
   return trimmed === glob ? [pattern, `${pattern}/**`] : [`${pattern}/**`]
 }
 
+function isSearchRootGlob(glob: string): boolean {
+  return /^(?:\.\/+)*\.(?:\/+)?$/.test(glob)
+}
+
+export function normalizeRootSearchInclude(includePattern?: string): string | undefined {
+  if (!includePattern) {
+    return includePattern
+  }
+  const [first, ...rest] = splitSearchGlobPatterns(includePattern)
+  // A positive root glob would override ignore rules.
+  return first && isSearchRootGlob(first) && rest.every((glob) => glob.startsWith('!'))
+    ? rest.join(',') || undefined
+    : includePattern
+}
+
 // Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
 function rootDotSlashGlob(glob: string): string {
   const negation = glob.startsWith('!') ? '!' : ''
@@ -97,7 +112,7 @@ function rootDotSlashGlob(glob: string): string {
 
 // Why: macOS often stores names decomposed (NFD) while typed globs are composed (NFC), and rg matches
 // glob bytes exactly; a class is left alone because renormalizing would change its members.
-function withUnicodeSpellings(globs: string[]): string[] {
+export function withUnicodeSpellings(globs: string[]): string[] {
   return globs.flatMap((glob) =>
     glob.includes('[') ? [glob] : [...new Set([glob, glob.normalize('NFC'), glob.normalize('NFD')])]
   )

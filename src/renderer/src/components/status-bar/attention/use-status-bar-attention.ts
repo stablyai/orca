@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
+import { useOutdatedServers } from '@/runtime/hosts/updates/use-outdated-servers'
 import { useShallow } from '@/store/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useAgentCliUpdateGroups } from '@/components/agent-cli-update/use-agent-cli-update-groups'
@@ -130,6 +131,7 @@ export function useStatusBarAttention(): StatusBarAttention {
 
   const updateStatus = useAppStoreKey('updateStatus')
   const serverUpdates = useRemoteServerUpdates()
+  const outdatedServers = useOutdatedServers()
   const serversRunning = useAppStoreKey('remoteServerUpdatesRunning')
   const wslPendingHostIds = useAppStore(
     useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
@@ -177,11 +179,11 @@ export function useStatusBarAttention(): StatusBarAttention {
     () =>
       [
         appUpdateNotice(updateStatus, t),
-        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t),
+        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t, outdatedServers),
         wslRuntimeUpdatesNotice(wslPendingHostIds, t),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
-    [updateStatus, serverUpdates, serversRunning, wslPendingHostIds, skillRun, t]
+    [updateStatus, serverUpdates, serversRunning, outdatedServers, wslPendingHostIds, skillRun, t]
   )
   const cliFact = useMemo(
     () => agentCliUpdatesFact(cliGroups.flatMap((group) => group.rows)),

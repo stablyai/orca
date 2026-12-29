@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -199,6 +198,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     setActiveSink(null)
     resetAppWindowRegistryForTests()
     await closeTestStores()
@@ -275,21 +275,25 @@ describe('multi-window ownership write gates and writer attribution', () => {
     ])
     const closeSurfaceMock = vi.fn(async () => {})
     const runtime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
-        hasSecondaryClaims: () => true,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {},
-        groups: {
-          ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
-        }
-      },
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
       parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => true,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {},
+            groups: {
+              ownerOfTab: (ws: WorkspaceIdentity) => owners.get(ws) ?? MAIN_WINDOW_KEY
+            }
+          }
+        },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
         layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
         tabClose: { closeTerminalSurfaceFromRenderer: closeSurfaceMock }
       }
@@ -526,5 +530,70 @@ describe('multi-window ownership write gates and writer attribution', () => {
     )
     expect(staleLocalPatch.rejectedForeignWrite).toBe(true)
     expect(staleLocalPatch.patch).toEqual({})
+  })
+  it('keeps browser history that one window cleared away when another window saves late', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const visit = (name: string, lastVisitedAt: number) => {
+      const url = `https://docs.test/${name}`
+      return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+    }
+    store = createStore()
+    store.parts.sessionSnapshots.patchWorkspaceSession({
+      browserUrlHistory: [visit('alpha', 20), visit('beta', 10)]
+    })
+    const main = registerWindow('main', MAIN_WINDOW_KEY, 101)
+    const other = registerWindow('bot', 'win-bot', 202)
+    let otherWindowOpen = true
+    const runtime = {
+      parts: {
+        window: {
+          windowOwnership: {
+            ready: Promise.resolve(),
+            ownerOf: () => MAIN_WINDOW_KEY,
+            hasSecondaryClaims: () => otherWindowOpen,
+            getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
+            updateWindowView: () => {}
+          }
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) }
+      }
+    }
+    registerSessionHandlers(
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields the session handlers read.
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
+    const savedTitles = async (channel: string, event: unknown, change: unknown) => {
+      await invokeIpc(channel, event, change)
+      return store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)
+    }
+    const edit = 'session:edit-browser-history'
+
+    expect(await savedTitles(edit, main, { removed: { id: 'all', since: 0, at: 50 } })).toEqual([])
+    const lateSave = { browserUrlHistory: [visit('alpha', 20), visit('beta', 10)] }
+    expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
+    const entriesSave = { fields: lateSave, entries: {} }
+    expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
+    const unseen = { browserUrlHistory: [visit('unseen', 15)] }
+    expect(await savedTitles('session:patch', other, unseen)).toEqual([])
+    vi.setSystemTime(Date.now() + 10_000)
+    const revisit = {
+      browserUrlHistory: [visit('alpha', 60), visit('beta', 10), visit('imported', 5)]
+    }
+    expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha', 'imported'])
+    const undoOf = (removalId: string) => ({
+      restored: { removalId, browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] }
+    })
+    expect(await savedTitles(edit, main, undoOf('all'))).toEqual(['alpha', 'beta', 'imported'])
+    expect(await savedTitles('session:patch', other, lateSave)).toContain('beta')
+
+    const { normalizedUrl } = visit('alpha', 60)
+    await savedTitles(edit, main, { removed: { id: 'one', normalizedUrl, at: 70 } })
+    expect(await savedTitles(edit, other, { removed: { id: 'all', since: 0, at: 80 } })).toEqual([])
+    expect(await savedTitles(edit, main, undoOf('one'))).toEqual(['alpha'])
+    otherWindowOpen = false
+    expect(await savedTitles('session:patch', main, lateSave)).toEqual(['alpha'])
   })
 })
