@@ -134,7 +134,7 @@ export class RuntimeWindowPart implements RuntimeWindow {
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null =>
     this.hasAuthoritativeWindow()
-      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
+      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab(request) ?? null)
       : null
 
   reportAgentLaunchPaneVerdict(
