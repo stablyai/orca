@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
@@ -25,27 +25,15 @@ import {
   type ComposerHostedBase
 } from './composer-source-base-resolve'
 import type {
-  ComposerBaseState,
   MobileComposerCreateSelection,
   SmartNameSelection
 } from './mobile-composer-source-types'
-import {
-  shouldPreserveWorkspaceSourceOnRepoChange,
-  type WorkspaceSourceLinkedItem as MobileLinkedWorkItem
-} from '../../../../src/shared/new-workspace/workspace-source'
-import { useMobileComposerName } from './use-mobile-composer-name'
-import { getBaseResolveError, useForkPushWarning } from './composer-source-copy'
-
-/** What still applies on another computer: a typed name, and an issue that isn't tied to one checkout. */
-export type MovableComposerSource = {
-  name: string
-  autoName: string
-  linkedWorkItem: MobileLinkedWorkItem | null
-  branchName: string | undefined
-}
+import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
+import { getBaseResolveError } from './composer-source-copy'
+import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
 
 export type UseMobileComposerSourceArgs = {
-  initial?: MovableComposerSource | null
+  initial?: ComposerSourceState | null
   client: RpcClient | null
   selectedRepoId: string | null
   worktreeBranches?: readonly string[]
@@ -54,34 +42,34 @@ export type UseMobileComposerSourceArgs = {
 
 export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
   const { initial, client, selectedRepoId, worktreeBranches = [], onError } = args
-  const [linkedWorkItem, setLinkedWorkItem] = useState<MobileLinkedWorkItem | null>(
-    initial?.linkedWorkItem ?? null
-  )
-  const [base, setBase] = useState<ComposerBaseState>(
-    initial?.linkedWorkItem ? { branchNameOverride: initial.branchName } : {}
-  )
-  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(null)
-  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(false)
-  const [forkPushWarning, setForkPushWarning] = useForkPushWarning()
-  const [resolvingBase, setResolvingBase] = useState(false)
-  const [branchCreateIntent, setBranchCreateIntent] = useState(false)
-
-  const branchSelectionRef = useRef<{ refName: string; localBranchName: string } | null>(null)
-  const resolveTokenRef = useRef(0)
-
-  const { name, setName, setNameState, lastAutoNameRef, applyAutoName, isNameAutoManaged } =
-    useMobileComposerName(linkedWorkItem, initial)
-
-  const clearBaseAndBranch = useCallback((nextBase: ComposerBaseState = {}) => {
-    branchSelectionRef.current = null
-    setBranchCreateIntent(false)
-    setBase(nextBase)
-    setReuseEligibleBranch(null)
-    setReuseSelectedBranch(false)
-    setForkPushWarning(null)
-    // Superseding the token retires the old finally, so clear resolvingBase here to avoid a stuck spinner.
-    setResolvingBase(false)
-  }, [])
+  const {
+    linkedWorkItem,
+    setLinkedWorkItem,
+    base,
+    setBase,
+    reuseEligibleBranch,
+    setReuseEligibleBranch,
+    reuseSelectedBranch,
+    setReuseSelectedBranch,
+    forkPushWarning,
+    setForkPushWarning,
+    resolvingBase,
+    setResolvingBase,
+    branchCreateIntent,
+    setBranchCreateIntent,
+    branchSelectionRef,
+    resolveTokenRef,
+    name,
+    setName,
+    setNameState,
+    lastAutoNameRef,
+    applyAutoName,
+    isNameAutoManaged,
+    clearBaseAndBranch,
+    movable,
+    snapshot,
+    restore
+  } = useComposerSourceState(initial)
 
   const runBaseResolve = useCallback(
     (token: number, resolve: Promise<ComposerHostedBase>) => {
@@ -308,22 +296,12 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     [base, branchCreateIntent, linkedWorkItem, name, reuseEligibleBranch, reuseSelectedBranch]
   )
 
-  const branchName = base.branchNameOverride
-  const movable = useMemo<MovableComposerSource>(() => {
-    const stays = !shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)
-    const autoName = stays ? '' : lastAutoNameRef.current
-    return {
-      name: stays && isNameAutoManaged ? '' : name,
-      autoName,
-      linkedWorkItem: stays ? null : linkedWorkItem,
-      branchName: stays ? undefined : branchName
-    }
-  }, [branchName, isNameAutoManaged, lastAutoNameRef, linkedWorkItem, name])
-
   return {
     name,
     setName,
     movable,
+    snapshot,
+    restore,
     linkedWorkItem,
     branchNameOverride: base.branchNameOverride,
     handleBranchNameOverrideChange,

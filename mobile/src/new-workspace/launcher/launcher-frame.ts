@@ -1,6 +1,6 @@
 import { createContext, useContext, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
-import type { MovableComposerSource } from '../source-selection/use-mobile-composer-source'
+import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
 import type { DrawerPosition } from '../../components/bottom-drawer/use-bottom-drawer-drag'
 
 /** The computer the launcher works on, picked in the launcher itself. */
@@ -33,8 +33,8 @@ export type LauncherFrame = {
   project: { carried: string | null; onShown: (project: string | null) => void }
   /** So do its typed name and its issue. */
   source: {
-    carried: MovableComposerSource | null
-    onShown: (source: MovableComposerSource) => void
+    carried: ComposerSourceState | null
+    onShown: (source: ComposerSourceState) => void
   }
 }
 

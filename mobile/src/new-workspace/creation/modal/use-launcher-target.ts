@@ -33,6 +33,8 @@ import { useLauncherRows } from '../../launcher/use-launcher-place'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useClientState } from '../../../query/host-mutation'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import { useRestoredSource } from '../../launcher/launcher-restored-source'
+import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
 import { readAgentChoice } from '../../launcher/launcher-last-choice'
 
 export function useLauncherRepositories(props: NewWorktreeModalProps) {
@@ -56,7 +58,9 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     normalizeDefaultWorktreeHostId(saved.runHost) ?? desktopDefaultHost.defaultWorktreeHostId
   const project = useLauncherFrame()?.project
   const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
-  const draftProject = saved.status === 'loaded' && !saved.knownEmpty ? saved.project : null
+  const restoredSource = useRestoredSource(saved.task.key)
+  const unused = saved.knownEmpty && !restoredSource
+  const draftProject = saved.status === 'loaded' && !unused ? saved.project : null
   const group =
     pickedGroup === undefined && !folderLaunch
       ? readDraftGroup(draftProject ?? '')
@@ -72,7 +76,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     visible,
-    preferLast: startsThreads && preferLast && saved.knownEmpty,
+    preferLast: startsThreads && preferLast && unused,
     defaultWorktreeHostId: runHost,
     movedProject: project?.carried,
     draftProject: group ? null : draftProject,
@@ -82,11 +86,16 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     }
   })
   const { selectedRepo } = repoCatalog
-  const shown = !group && selectedRepo ? getProjectIdentityKey(selectedRepo) : null
+  const shown = group ? null : selectedRepo ? getProjectIdentityKey(selectedRepo) : undefined
+  // A project this computer lacks goes on to the next one, unless another was picked here.
+  const carried = project?.carried
+  const standIn = !!carried && (saved.status !== 'loaded' || saved.project === carried)
   const onShown = project?.onShown
   useEffect(() => {
-    onShown?.(shown)
-  }, [onShown, shown])
+    if (shown !== undefined && !standIn) {
+      onShown?.(shown)
+    }
+  }, [onShown, shown, standIn])
   const { setProject, setPrompt, setNote, setAttachments } = saved
   const checkout = group ? draftGroup(group) : selectedRepo && draftCheckout(selectedRepo)
   // An upload or dictation can finish after the user picks another project.
@@ -122,12 +131,13 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     ...saved,
     ...edits,
     // A moved draft may still name a project shared by several checkouts.
-    sendDraft: (withPrompt: boolean, withNote: boolean) =>
-      saved.sendDraft(withPrompt, withNote, checkout ?? undefined)
+    sendDraft: (withPrompt: boolean, withNote: boolean, source: ComposerSourceState | null) =>
+      saved.sendDraft(withPrompt, withNote, checkout ?? undefined, source)
   }
   return {
     draft,
     groupChoice,
+    restoredSource,
     startsThreads,
     desktopDefaultHost,
     runHost,
@@ -237,6 +247,7 @@ export function useLauncherTarget(
     existingWorktrees: catalog.rows,
     group,
     folderLaunch,
+    restoredSource: repositories.restoredSource,
     lockAutoSelection,
     onError: setError
   })

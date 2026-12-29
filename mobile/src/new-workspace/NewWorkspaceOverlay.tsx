@@ -14,6 +14,7 @@ import { homeComputerTitle } from '../home/workspaces/use-home-workspace-section
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { hostPickerOptions } from '../host-catalog/selection/use-connected-host-picker'
+import type { HostProfile } from '../host-catalog/host-profile'
 import { saveLastLauncherHost } from './launcher/last-launcher-host'
 import {
   LauncherFrameContext,
@@ -22,13 +23,20 @@ import {
 } from './launcher/launcher-frame'
 import { LauncherMachineMenu } from './launcher/LauncherMachineMenu'
 import { LauncherMachineLabel } from './launcher/LauncherWhereRow'
+import { forgetRestoredSource } from './launcher/launcher-restored-source'
 import { moveLauncherDraft } from './launcher/move-launcher-draft'
+import { launcherDraftField } from './launcher/use-launcher-draft'
 import { useLauncherMachines } from './launcher/use-launcher-machines'
 import { useLauncherOpenHeight } from './launcher/use-launcher-text-lines'
 import { NewWorkspaceLauncher } from './NewWorkspacePageScreen'
 import { OpenHostListInstead } from './open-host-list-instead'
-import type { MovableComposerSource } from './source-selection/use-mobile-composer-source'
+import type { ComposerSourceState } from './source-selection/use-composer-source-state'
 import { useOpenSessionHref } from './sent/use-open-session-href'
+
+function titleOf(hosts: readonly HostProfile[], id: string | null | undefined): string {
+  const host = hosts.find((entry) => entry.id === id)
+  return host ? homeComputerTitle(host) : ''
+}
 
 /** The app's launcher over whatever opened it: it starts on the last computer and picks another in place. */
 export function NewWorkspaceOverlay({
@@ -48,8 +56,8 @@ export function NewWorkspaceOverlay({
   const hostId = picked ?? start
   const shownProject = useRef<string | null>(null)
   const [carried, setCarried] = useState<string | null>(null)
-  const shownSource = useRef<MovableComposerSource | null>(null)
-  const [carriedSource, setCarriedSource] = useState<MovableComposerSource | null>(null)
+  const shownSource = useRef<ComposerSourceState | null>(null)
+  const [carriedSource, setCarriedSource] = useState<ComposerSourceState | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
   const anchorRef = useRef<HostInstance>(null)
@@ -66,8 +74,7 @@ export function NewWorkspaceOverlay({
   }, [nowhere, router])
 
   const several = hosts.length > 1
-  const current = hosts.find((host) => host.id === hostId)
-  const label = current ? homeComputerTitle(current) : ''
+  const label = titleOf(hosts, hostId)
   const pick = useCallback(
     async (next: string) => {
       if (!hostId || switching) {
@@ -78,9 +85,10 @@ export function NewWorkspaceOverlay({
         const moved = await moveLauncherDraft(
           hostId,
           next,
-          t('newWorkspace.launcher.filesStayed', 'The files are still on {{name}}.', {
-            name: label
-          }),
+          (id) =>
+            t('newWorkspace.launcher.filesStayed', 'The files are still on {{name}}.', {
+              name: titleOf(hosts, id)
+            }),
           shownProject.current
         )
         if (moved === false) {
@@ -92,6 +100,7 @@ export function NewWorkspaceOverlay({
           )
           return
         }
+        forgetRestoredSource(launcherDraftField(hostId, '').key)
         setCarried(moved.project)
         setCarriedSource(shownSource.current)
         setPicked(next)
@@ -99,7 +108,7 @@ export function NewWorkspaceOverlay({
         setSwitching(false)
       }
     },
-    [hostId, label, switching, t]
+    [hostId, hosts, switching, t]
   )
   const machine = useMemo(() => {
     const options = hostPickerOptions(
@@ -141,7 +150,7 @@ export function NewWorkspaceOverlay({
   const source = useMemo(
     () => ({
       carried: carriedSource,
-      onShown: (shown: MovableComposerSource) => {
+      onShown: (shown: ComposerSourceState) => {
         shownSource.current = shown
       }
     }),

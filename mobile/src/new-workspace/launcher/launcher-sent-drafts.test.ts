@@ -63,6 +63,35 @@ it('puts a failed task back before what was typed since', async () => {
   })
 })
 
+it('puts back a branch picked without text only along with its project', async () => {
+  const source = {
+    name: 'fix-login',
+    autoName: '',
+    linkedWorkItem: null,
+    base: { baseBranch: 'origin/login' },
+    branch: { refName: 'origin/login', localBranchName: 'login' },
+    reuseEligibleBranch: null,
+    reuseSelectedBranch: false,
+    branchCreateIntent: false,
+    forkPushWarning: null
+  }
+  const app = await launchApp()
+  const { hasRestoredSource } = await import('./launcher-restored-source')
+  const blank = { prompt: '', note: '', attachments: '' }
+  await app.sendLauncherDraft(row, blank, 'project A', source).finish({ restore: 'all' })
+  expect(saved()).toEqual({ project: 'project A' })
+  expect(hasRestoredSource(row.key)).toBe(true)
+
+  app.type('prompt', 'task')
+  await app.save()
+  store.set('draft:workspaceCreate::other', { prompt: 'moving' })
+  const drafts = await import('../../drafts/durable-draft-fields')
+  await drafts.loadDurableDraftFields('draft:workspaceCreate::other', 'other')
+  await app.moveLauncherDraft('other', 'host', (id) => `files on ${id}`, 'project B')
+  expect(saved()).toMatchObject({ project: 'project B' })
+  expect(hasRestoredSource(row.key)).toBe(false)
+})
+
 it('keeps nothing of a task that was sent', async () => {
   const { sent } = await sendTask()
   await sent.finish({})
@@ -112,12 +141,12 @@ it('moves text once, keeps files on their host and preserves the destination war
   await app.save()
   storage.writable = false
   try {
-    expect(await app.moveLauncherDraft('host', 'other', 'files stayed', null)).toBe(false)
+    expect(await app.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, null)).toBe(false)
     expect(saved()).toMatchObject({ prompt: 'task', attachments: 'files' })
   } finally {
     storage.writable = true
   }
-  expect(await app.moveLauncherDraft('host', 'other', 'files stayed', null)).toEqual({
+  expect(await app.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, null)).toEqual({
     project: null
   })
   await app.save()
@@ -125,7 +154,7 @@ it('moves text once, keeps files on their host and preserves the destination war
   expect(store.get(target)).not.toHaveProperty('botChoice')
   expect(store.get(target)).toMatchObject({
     prompt: 'task\n\nexisting',
-    notice: 'check first\nfiles stayed'
+    notice: 'check first\nfiles on host'
   })
 })
 
@@ -134,7 +163,7 @@ it('keeps the destination checkout when switching without text', async () => {
   const target = 'draft:workspaceCreate::other'
   const existing = { prompt: 'other task', project: 'other project', runHost: 'runtime:server' }
   store.set(target, existing)
-  expect(await app.moveLauncherDraft('host', 'other', 'files stayed', 'source')).toEqual({
+  expect(await app.moveLauncherDraft('host', 'other', (id) => `files on ${id}`, 'source')).toEqual({
     project: null
   })
   expect(store.get(target)).toEqual(existing)

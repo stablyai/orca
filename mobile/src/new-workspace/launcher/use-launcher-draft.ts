@@ -8,6 +8,7 @@ import {
   useDurableDraftField
 } from '../../drafts/durable-draft-fields'
 import { durableDraftRowKey, flushPendingDraftRow } from '../../drafts/durable-draft-rows'
+import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
 import { recoverCutOffSends, sendLauncherDraft, type LauncherSend } from './launcher-sent-drafts'
 import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 
@@ -104,7 +105,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
     sendDraft: (
       withPrompt: boolean,
       withNote: boolean,
-      checkout?: string
+      checkout?: string,
+      source?: ComposerSourceState | null
     ): LauncherSend | undefined =>
       key
         ? sendLauncherDraft(
@@ -114,7 +116,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
               prompt: withPrompt ? prompt : '',
               attachments: withPrompt ? attachments : ''
             },
-            checkout
+            checkout,
+            source
           )
         : undefined,
     note,

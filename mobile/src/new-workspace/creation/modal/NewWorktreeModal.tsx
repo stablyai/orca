@@ -124,7 +124,11 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     send:
       send &&
       ((withPrompt, project) =>
-        send(withPrompt, { project, executionHost: repoServer, computer: remoteHostName })),
+        send(withPrompt, composer.snapshot(), {
+          project,
+          executionHost: repoServer,
+          computer: remoteHostName
+        })),
     existingWorktreePaths,
     retiredWorktreeNames,
     setupCommand: setupScript.setupCommand,
@@ -153,7 +157,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     sessionOptions: models.sessionOptions,
     hostSettings: runtime.runtimeSettings,
     settleDraft,
-    send: send && ((withPrompt, place) => send(withPrompt, place, false)),
+    send: send && ((withPrompt, place) => send(withPrompt, composer.snapshot(), place, false)),
     setError,
     onCreated,
     onClose

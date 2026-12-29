@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
+import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
 import type { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
@@ -9,6 +10,8 @@ import type { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace
 import type { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import { forgetRestoredSource } from '../../launcher/launcher-restored-source'
+import type { LauncherSend } from '../../launcher/launcher-sent-drafts'
 import {
   dismissFailedSends,
   draftResult,
@@ -29,6 +32,8 @@ export function useNewWorkspaceComposerState(args: {
   existingWorktrees: NewWorktreeModalProps['existingWorktrees']
   group: unknown
   folderLaunch: NewWorktreeModalProps['folderLaunch']
+  /** From a create that failed after its launcher closed. */
+  restoredSource: ComposerSourceState | null
   lockAutoSelection: () => void
   onError: (error: string) => void
 }) {
@@ -48,6 +53,16 @@ export function useNewWorkspaceComposerState(args: {
   const { movable } = composer
   const onShown = source?.onShown
   useEffect(() => onShown?.(movable), [movable, onShown])
+  const { restoredSource } = args
+  const restore = useRef(composer.restore)
+  useLayoutEffect(() => {
+    restore.current = composer.restore
+  })
+  useLayoutEffect(() => {
+    if (restoredSource) {
+      restore.current(restoredSource)
+    }
+  }, [restoredSource])
   const hasManualSource = Boolean(group || composer.createSelection || composer.resolvingBase)
   const hasProject = Boolean(group || selectedRepo)
   useLayoutEffect(() => {
@@ -130,7 +145,13 @@ export function useNewWorkspaceAvailability(args: {
 
 export function useModalLifecycle(
   props: NewWorktreeModalProps,
-  draft: Pick<ReturnType<typeof useLauncherDraft>, 'clearNotice' | 'prompt' | 'sendDraft'>
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'clearNotice' | 'prompt' | 'task'> & {
+    sendDraft: (
+      withPrompt: boolean,
+      withNote: boolean,
+      source: ComposerSourceState | null
+    ) => LauncherSend | undefined
+  }
 ) {
   const computer = useLauncherFrame()?.machine?.label
   const cardHost = props.folderLaunch ? undefined : props.hostId
@@ -147,11 +168,13 @@ export function useModalLifecycle(
   function leave() {
     if (!dismissed.current) {
       dismissed.current = true
+      forgetRestoredSource(draft.task.key)
       props.onClose('cancel')
     }
   }
   function onClose() {
     if (!dismissed.current) {
+      forgetRestoredSource(draft.task.key)
       props.onClose('started')
     }
   }
@@ -172,8 +195,15 @@ export function useModalLifecycle(
   }
   // Closes at once: a card shows the workspace being made, and the draft keeps its text until then.
   const send = props.closesOnSend
-    ? (withPrompt: boolean, place: SentPlace, withNote = true): WorkspaceSend => {
-        const sentDraft = draft.sendDraft(withPrompt, withNote)
+    ? (
+        withPrompt: boolean,
+        source: ComposerSourceState | null,
+        place: SentPlace,
+        withNote = true
+      ): WorkspaceSend => {
+        // A folder's form starts with the folder's own name.
+        const kept = props.folderLaunch ? null : source
+        const sentDraft = draft.sendDraft(withPrompt, withNote, kept)
         // A folder's screen shows its own creates.
         const sent =
           props.folderLaunch || !props.hostId

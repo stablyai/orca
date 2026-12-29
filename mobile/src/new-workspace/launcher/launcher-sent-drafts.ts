@@ -8,6 +8,8 @@ import {
 import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 import { uncertainCreateMessage } from '../creation/runtime/new-workspace-create-copy'
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../creation/workspace-create-timeout'
+import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
+import { restoreLauncherSource } from './launcher-restored-source'
 
 type DraftRow = { key: string; hostId: string | undefined }
 export type LauncherDraftText = { prompt: string; note: string; attachments: string }
@@ -71,10 +73,20 @@ function hasDraftContent(fields: Readonly<Record<string, string>>): boolean {
   return Boolean(fields.prompt?.trim() || fields.note?.trim() || fields.attachments)
 }
 
-function putBack({ key, hostId }: DraftRow, sent: SentDraft, what: 'all' | 'prompt'): void {
+function putBack(
+  { key, hostId }: DraftRow,
+  sent: SentDraft,
+  what: 'all' | 'prompt',
+  source?: ComposerSourceState | null
+): void {
   const current = readDurableDraftFields(key)
   const hasText = sent.prompt.trim() || sent.attachments || (what === 'all' && sent.note.trim())
-  if (hasText && sent.project && !current.project && !hasDraftContent(current)) {
+  const unused = !current.project && !hasDraftContent(current)
+  if (source && unused) {
+    restoreLauncherSource(key, source)
+  }
+  // A branch or issue means nothing in another project.
+  if ((hasText || source) && sent.project && unused) {
     updateDurableDraftField(key, 'project', sent.project, hostId)
     restoredProjects.forEach((listener) => listener(key))
   }
@@ -97,7 +109,8 @@ function putBack({ key, hostId }: DraftRow, sent: SentDraft, what: 'all' | 'prom
 export function sendLauncherDraft(
   row: DraftRow,
   text: LauncherDraftText,
-  project = readDurableDraftFields(row.key).project
+  project = readDurableDraftFields(row.key).project,
+  source?: ComposerSourceState | null
 ): LauncherSend {
   const { key, hostId } = row
   const sent: SentDraft = {
@@ -143,7 +156,7 @@ export function sendLauncherDraft(
           hostId
         )
         if (restore) {
-          putBack(row, sent, restore)
+          putBack(row, sent, restore, restore === 'all' ? source : null)
         } else if (sent.prompt.trim()) {
           recordTerminalInputHistory(sent.prompt.trim(), 'chat')
         }

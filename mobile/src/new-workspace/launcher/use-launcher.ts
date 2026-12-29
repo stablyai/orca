@@ -45,7 +45,7 @@ export function useLauncher(args: {
   /** The menu or sheet now open. */
   open: string
   hostSettings: unknown
-  draft: ReturnType<typeof useLauncherDraft>
+  draft: Omit<ReturnType<typeof useLauncherDraft>, 'sendDraft'>
   hasUploadTarget: boolean
   connectionId: string | null
   setError: (error: string) => void

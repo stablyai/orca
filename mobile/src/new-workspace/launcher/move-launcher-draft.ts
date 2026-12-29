@@ -6,12 +6,15 @@ import {
 } from '../../drafts/durable-draft-fields'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
+import { forgetRestoredSource, hasRestoredSource } from './launcher-restored-source'
+
+const noticeLines = (notice: string | undefined) => (notice ?? '').split('\n').filter(Boolean)
 
 /** Takes what was typed along to another computer. Files stay: they were uploaded to the first. */
 export async function moveLauncherDraft(
   from: string,
   to: string,
-  filesStayed: string,
+  filesStayedOn: (hostId: string) => string,
   project: string | null
 ): Promise<false | { project: string | null }> {
   if (from === to) {
@@ -32,13 +35,14 @@ export async function moveLauncherDraft(
     field,
     text: origin[field] ?? ''
   }))
-  const existing = before.prompt?.trim() || before.note?.trim() || before.attachments
+  const existing =
+    before.prompt?.trim() || before.note?.trim() || before.attachments || hasRestoredSource(target)
   if (existing && !moved.some(({ text }) => text.trim())) {
     if (origin.attachments) {
       updateDurableDraftField(
         target,
         'notice',
-        [before.notice, filesStayed].filter(Boolean).join('\n'),
+        [before.notice, filesStayedOn(from)].filter(Boolean).join('\n'),
         to
       )
       await persistDurableDraftFields(target)
@@ -66,8 +70,13 @@ export async function moveLauncherDraft(
   }
   updateDurableDraftField(target, 'runHost', LOCAL_EXECUTION_HOST_ID, to)
   updateDurableDraftField(target, 'project', project ?? '', to)
-  const notices = new Set([before.notice, origin.notice, origin.attachments && filesStayed])
-  updateDurableDraftField(target, 'notice', [...notices].filter(Boolean).join('\n'), to)
+  const notices = new Set([
+    ...noticeLines(before.notice),
+    // Said of the computer it goes back to, it would be wrong there.
+    ...noticeLines(origin.notice).filter((line) => line !== filesStayedOn(to)),
+    ...(origin.attachments ? [filesStayedOn(from)] : [])
+  ])
+  updateDurableDraftField(target, 'notice', [...notices].join('\n'), to)
   const after = readDurableDraftFields(target)
   if (
     !(await persistDurableDraftFields(target, [
@@ -91,6 +100,8 @@ export async function moveLauncherDraft(
     await persistDurableDraftFields(target)
     return false
   }
+  // Its project was just replaced.
+  forgetRestoredSource(target)
   for (const { field, text } of moved) {
     updateDurableDraftField(source, field, (current) => (current === text ? '' : current), from)
   }
