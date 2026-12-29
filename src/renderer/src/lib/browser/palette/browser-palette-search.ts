@@ -17,6 +17,7 @@ import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../workspace/display/worktree-default-display-name'
+import { getRelativePathInsideRoot } from '@/lib/path'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
 import type {
@@ -66,6 +67,8 @@ export type BrowserPaletteSearchResult = {
   faviconUrl: string | null
   /** Raw page URL, so callers can dedupe a row against another list of destinations. */
   url: string
+  /** Workspace-relative when inside it; set for document previews, whose `url` is blank. */
+  documentPath?: string
   secondaryText: string
   /** Matched formatted/raw URLs with highlight offsets into each `text`; exposes hits beyond the displayed URL. */
   secondaryMatches: readonly { text: string; ranges: readonly MatchRange[] }[]
@@ -178,6 +181,7 @@ function baseResult(
   context: PaletteSearchContext
 ): BrowserPaletteSearchResult {
   const location = browserPalettePageLocation(entry.page)
+  const filePath = entry.page.docLocation?.filePath
   const executionHostId = entry.executionHostId ?? entry.worktree.hostId
   const activity = preparePaletteActivity(entry.lastActiveAt, context)
   return {
@@ -197,6 +201,9 @@ function baseResult(
     title: entry.page.title || location,
     faviconUrl: entry.page.faviconUrl,
     url: entry.page.url,
+    ...(filePath
+      ? { documentPath: getRelativePathInsideRoot(filePath, entry.worktree.path) ?? filePath }
+      : {}),
     secondaryText: location,
     secondaryMatches: [],
     workspaceLabel: entry.workspace.label ?? null,
