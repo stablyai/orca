@@ -13,6 +13,11 @@ import {
 } from './dictation-insertion-target'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 import { getUtf8ByteLength } from '../../../../shared/text/utf8-byte-limits'
+import {
+  offerComposerAutoSend,
+  useDictationAutoSend,
+  type AutoSendHandoff
+} from './use-dictation-auto-send'
 
 export type DictationQueuedSendKind = 'chat' | 'terminal'
 
@@ -47,19 +52,27 @@ function toastSendCanceled(): void {
 /**
  * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
  * then sends them too. `sendUnshown` sends this draft once the composer shows another; false keeps it.
+ * With `autoSendTo`, the conversation it sends to, "Send when dictation ends" presses it; a different
+ * conversation there ends the countdown and keeps the draft, never sending it unshown.
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
   sendMessage: (intent?: Intent) => void,
   scopeKey?: string,
-  sendUnshown?: (intent?: Intent) => Promise<boolean>
+  sendUnshown?: (intent?: Intent) => Promise<boolean>,
+  autoSendTo: string | null = null
 ): (intent?: Intent) => void {
   const [pending, setPending] = useState<{
     intent?: Intent
     scopeKey?: string
     sendUnshown?: typeof sendUnshown
+    handoff?: AutoSendHandoff
+    /** The conversation an automatic send was handed over for. */
+    destination?: string
   } | null>(null)
   const released = useRef<typeof pending>(null)
+  // The countdown's send until this composer's render claims it.
+  const handoffRef = useRef<AutoSendHandoff | null>(null)
   const waiting = useRef(false)
   const queued = useRef(false)
   useInsertionEffect(
@@ -75,6 +88,16 @@ export function useSendAfterDictation<Intent>(
   useInsertionEffect(() => {
     if (pending && released.current !== pending) {
       released.current = pending
+      const { handoff } = pending
+      if (handoff) {
+        // This commit may also bring a new conversation, before the registration's cleanup can revoke it.
+        if (pending.destination !== autoSendTo) {
+          handoff.dispose()
+        } else if (handoff.claim()) {
+          queueMicrotask(() => sendMessage())
+        }
+        return
+      }
       // The send updates state, which an insertion effect may not.
       queueMicrotask(() => {
         if (!waiting.current) {
@@ -93,8 +116,29 @@ export function useSendAfterDictation<Intent>(
         })
       })
     }
-  }, [pending, scopeKey, sendMessage])
+  }, [pending, scopeKey, sendMessage, autoSendTo])
+  const dropPendingAutoSend = useCallback(() => {
+    handoffRef.current?.dispose()
+    handoffRef.current = null
+  }, [])
+  useEffect(() => {
+    const element = root.current
+    if (autoSendTo === null || !element) {
+      return
+    }
+    const unregister = offerComposerAutoSend(element, (handoff) => {
+      dropPendingAutoSend()
+      handoffRef.current = handoff
+      setPending({ handoff, destination: autoSendTo })
+    })
+    return () => {
+      unregister()
+      dropPendingAutoSend()
+    }
+  }, [root, autoSendTo, dropPendingAutoSend])
   return (intent) => {
+    // An explicit Send replaces a countdown send still waiting for this render.
+    dropPendingAutoSend()
     const queue = (): void => {
       queued.current = false
       if (!waiting.current) {
@@ -134,6 +178,8 @@ export function useDictationQueuedSend(
 ) {
   const queuedRef = useRef<{ run: number; send: QueuedSend; cancel?: () => void } | null>(null)
   const [queuedKind, setQueuedKind] = useState<DictationQueuedSendKind | null>(null)
+  const { endCountdown, dropAutoSend, watchFromStop, countDown, ...autoSend } =
+    useDictationAutoSend(keptRef)
 
   const queue = useCallback(
     (kind: DictationQueuedSendKind, send: QueuedSend, cancel?: () => void): boolean => {
@@ -144,10 +190,11 @@ export function useDictationQueuedSend(
       queuedRef.current?.cancel?.()
       queuedRef.current = { run, send, cancel }
       setQueuedKind(kind)
+      endCountdown()
       dispatchDictationControl('stop')
       return true
     },
-    [sessionRef]
+    [sessionRef, endCountdown]
   )
 
   useEffect(() => {
@@ -170,6 +217,13 @@ export function useDictationQueuedSend(
       composerSendQueue = null
     }
   }, [keptRef, queue, sessionRef])
+
+  useEffect(
+    () => () => {
+      queuedRef.current = null
+    },
+    []
+  )
 
   const handleEnter = useCallback(
     ({ target: eventTarget }: KeyboardEvent): boolean => {
@@ -199,7 +253,20 @@ export function useDictationQueuedSend(
     queuedRef.current?.cancel?.()
     queuedRef.current = null
     setQueuedKind(null)
-  }, [])
+    dropAutoSend()
+  }, [dropAutoSend])
+
+  /** Drops the send once the session is gone, and watches for a takeover from Stop on. */
+  const follow = useCallback(
+    (session: DictationSession): void => {
+      if (session.phase === 'idle' || session.phase === 'error') {
+        clear()
+      } else if (session.phase === 'stopping') {
+        watchFromStop(session)
+      }
+    },
+    [clear, watchFromStop]
+  )
 
   /** Runs this session's queued send once its words land, none if any went to the clipboard; the pill waits for it. */
   const release = useCallback(
@@ -209,25 +276,28 @@ export function useDictationQueuedSend(
         return
       }
       const landed = await delivery.settled()
+      // A cancel or failure while the words were landing drops the send.
+      const stillQueued = (): boolean => sessionRef.current.run === run
+      const complete = confirmed && landed && !!delivery.landedText().trim()
+      if (!keptRef.current?.cutOff && queuedRef.current?.run !== run && complete && stillQueued()) {
+        const handOff = await countDown(run)
+        if (handOff) {
+          queuedRef.current = { run, send: handOff }
+        }
+      }
       const queued = queuedRef.current
       if (queued?.run !== run) {
         return
       }
-      // A cancel or failure while the words were landing drops the send.
-      const stillQueued = (): boolean => sessionRef.current.run === run
-      await sendIfStillQueued(
-        queued.send,
-        confirmed && landed && !!delivery.landedText().trim(),
-        stillQueued
-      ).finally(() => {
+      await sendIfStillQueued(queued.send, complete, stillQueued).finally(() => {
         // A later session may have queued its own send meanwhile; leave that one alone.
         if (queuedRef.current === queued) {
           clear()
         }
       })
     },
-    [keptRef, sessionRef, clear]
+    [keptRef, sessionRef, clear, countDown]
   )
 
-  return { queuedKind, handleEnter, release, clear }
+  return { queuedKind, handleEnter, release, follow, ...autoSend }
 }

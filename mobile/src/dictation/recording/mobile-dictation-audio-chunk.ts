@@ -33,6 +33,8 @@ type MobileDictationAudioChunkQueue = {
   transcriptSoFar: MobileDictationTranscriptSoFar
   // Called for the active dictation when its host has stopped taking audio.
   stopAtAudioLimit: () => void
+  // Called when audio may not have reached the host and the dictation goes on without it.
+  lostAudio: () => void
 }
 
 // Holding: the microphone runs from the tap while the host's start reply is pending, or while a replay's host start is.
@@ -123,8 +125,13 @@ export function useMobileDictationAudioChunks(capture: DictationCapture, run: Mo
       transcriptSoFar: run.keptTranscript,
       heldAudio: run.heldAudio.current,
       recording: run.recording.current,
+      lostAudio: () => {
+        run.cutShort.current = true
+      },
       // Like desktop: stop as the user would, so what the host kept is transcribed and inserted.
       stopAtAudioLimit: () => {
+        // A cap reported for audio sent while finishing still cut the words short.
+        run.cutShort.current = true
         if (run.status.current === 'recording') {
           run.onAudioLimitReached.current?.()
           void run.finish.current(dictationSessionErrorMessage('no-speech'))
@@ -226,6 +233,10 @@ function fillSendSlots(
   dictationId: string,
   queue: MobileDictationAudioChunkQueue
 ): void {
+  // Held audio past its five-minute cap was let go.
+  if (!queue.heldAudio.complete) {
+    queue.lostAudio()
+  }
   while (
     queue.pendingChunks.size < MOBILE_DICTATION_MAX_CHUNK_SENDS_IN_FLIGHT &&
     queue.heldAudio.bytes > 0
@@ -302,6 +313,9 @@ async function sendAudioChunk(
     const graceExpired = hostDedupesResends && client.getState() !== 'connected'
     if (!isRpcDeliveryUnknown(err) || graceExpired) {
       queue.failActiveDictation(dictationId, err)
+    } else if (queue.isActive(dictationId)) {
+      // The host may never have heard this chunk, so the words could be missing some of it.
+      queue.lostAudio()
     }
   } finally {
     if (queue.isActive(dictationId)) {

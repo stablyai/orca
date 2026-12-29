@@ -20,8 +20,14 @@ export type DictationPillAnchor = {
 /** Fixed-position box: `left` is the pill's centre, `bottom` its distance from the window's bottom edge. */
 type DictationPillBox = { left: number; bottom: number; width: number }
 
-/** `overPopover`: the anchor is inside a popover, so the pill stacks over it. */
-type DictationPillPlace = { box: DictationPillBox | null; overPopover: boolean }
+/** `overPopover`: the anchor is inside a popover, so the pill stacks over it. `slot`: a chat composer's
+ *  `data-dictation-pill-slot`, in the dock's flow above its notices and joined card and below the
+ *  queued rows, so the pill covers no row; null while the composer is hidden or gone. */
+type DictationPillPlace = {
+  box: DictationPillBox | null
+  overPopover: boolean
+  slot: HTMLElement | null
+}
 
 const PILL_MAX_WIDTH = 440
 const PILL_HEIGHT = 40
@@ -32,7 +38,7 @@ const ANCHOR_PANE_SELECTOR = '[data-structured-agent-session-overlay-tab-id], .p
 const ANCHOR_COLUMN_SELECTOR = '[data-app-page-column]'
 const POPOVER_SELECTOR = '[data-slot="popover-content"]'
 const START_PAGE_BOX = '[data-start-page-box]'
-const UNPLACED: DictationPillPlace = { box: null, overPopover: false }
+const UNPLACED: DictationPillPlace = { box: null, overPopover: false, slot: null }
 
 const selectActiveView = <T>(value: T): T => value
 
@@ -97,7 +103,7 @@ function resolveAnchorElement(anchor: DictationPillAnchor): HTMLElement | null {
   return element?.isConnected ? element : null
 }
 
-function isElementVisible(element: HTMLElement): boolean {
+export function isElementVisible(element: HTMLElement): boolean {
   if (!element.isConnected || element.closest('[inert]') !== null) {
     return false
   }
@@ -196,9 +202,14 @@ function observeAnchor(
   function update(): void {
     const element = resolveAnchorElement(anchor)
     syncObserved(element)
+    const slot =
+      anchor.placement === 'above'
+        ? element?.querySelector<HTMLElement>('[data-dictation-pill-slot]')
+        : null
     onPlaceChange({
       box: element ? readPillBox(element, anchor.placement) : null,
-      overPopover: Boolean(element?.closest(POPOVER_SELECTOR))
+      overPopover: Boolean(element?.closest(POPOVER_SELECTOR)),
+      slot: slot && isElementVisible(slot) ? slot : null
     })
   }
 
@@ -239,7 +250,11 @@ export function useDictationPillPlace(anchor: DictationPillAnchor | null): Dicta
     }
     return observeAnchor(anchor, (next) => {
       setPlace((prev) =>
-        samePillBox(prev.box, next.box) && prev.overPopover === next.overPopover ? prev : next
+        samePillBox(prev.box, next.box) &&
+        prev.overPopover === next.overPopover &&
+        prev.slot === next.slot
+          ? prev
+          : next
       )
     })
   }, [anchor, activeView])

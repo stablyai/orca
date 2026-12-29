@@ -36,7 +36,10 @@ const nativeDictationCapture: DictationCapture = {
   },
   begin: () => toggleRecording(true),
   // Native events already delivered the tail. Tear down, not just mute, so other apps' audio resumes; the next open re-initializes.
-  end: async () => releaseMicrophone(),
+  end: async () => {
+    releaseMicrophone()
+    return { tailLost: false }
+  },
   release: releaseMicrophone,
   onChunk: (handler) =>
     addExpoTwoWayAudioEventListener('onMicrophoneData', (event) => {

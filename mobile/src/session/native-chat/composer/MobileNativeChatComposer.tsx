@@ -141,7 +141,9 @@ export function MobileNativeChatComposer({
   const menu = useMobileNativeChatComposerMenu({
     value,
     attached: { draft: draftScopeKey, images: attachments },
+    // Typing and every menu pick edit through here; dictation writes the draft from above.
     onChangeText: (text) => {
+      dictation.autoSend.withdraw()
       if (editSession && draftScopeKey) {
         pruneMobileNativeChatDraftSkills(
           draftScopeKey,
@@ -291,7 +293,10 @@ export function MobileNativeChatComposer({
     followUp: editSession ? null : followUp,
     steerHead: editSession ? undefined : headChord,
     pickerOpen: suggestions.length > 0,
-    sendAlternate: () => void handleSend({ alternate: true }, true)
+    sendAlternate: () => {
+      dictation.autoSend.withdraw()
+      void handleSend({ alternate: true }, true)
+    }
   })
   const composerPromptSuggestion =
     composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
@@ -329,14 +334,15 @@ export function MobileNativeChatComposer({
               {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
-                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey, onWebPaste }}
+                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
+                onWebPaste={dictation.autoSend.takeOver(onWebPaste)}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
                 roomMentions={roomMentions}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
-                onKeyboardSubmit={() => {
+                onKeyboardSubmit={dictation.autoSend.takeOver(() => {
                   if (readOnly || menu.submit()) {
                     return
                   }
@@ -351,8 +357,12 @@ export function MobileNativeChatComposer({
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.
                     headChord?.run(followUp?.offersChoice === true)
                   }
-                }}
-                {...fieldFocusProps}
+                })}
+                // A focus without a tap (VoiceOver, a hardware keyboard) takes over too.
+                onFocus={dictation.autoSend.takeOver(fieldFocusProps.onFocus)}
+                onBlur={dictation.autoSend.blur(fieldFocusProps.onBlur)}
+                // A tap, click or caret key reaches here even when the field already has focus, unlike onFocus.
+                onUserPress={dictation.autoSend.press}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
                 dictationPreview={shownDictationPreview(dictation.preview)}
@@ -369,6 +379,7 @@ export function MobileNativeChatComposer({
             >
               <MobileNativeChatDictationLeading
                 {...{ micActive, micStarting, micProcessing, cancelRef }}
+                autoSend={dictation.autoSend}
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}

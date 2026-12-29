@@ -16,6 +16,7 @@ import {
   DICTATION_CAPTURE_DRAIN_INTERVAL_MS,
   type DictationCapture,
   type DictationCaptureChunk,
+  type DictationCaptureEnd,
   type DictationCaptureOpen,
   type DictationCaptureSubscription
 } from './dictation-capture-contract'
@@ -50,12 +51,14 @@ function subscribe<Handler>(
 }
 
 export function createPageDictationCapture(
-  verbs: NativeVerbs,
+  verbs: Pick<NativeVerbs, 'startAudio' | 'readAudio' | 'stopAudio'>,
   drainIntervalMs: number = DICTATION_CAPTURE_DRAIN_INTERVAL_MS
 ): DictationCapture {
   const chunkHandlers: Handlers<(chunk: DictationCaptureChunk) => void> = new Set()
   const interruptionHandlers: Handlers<() => void> = new Set()
   let timer: ReturnType<typeof setInterval> | null = null
+  // From our own stop on, the shell stops recording too; only an interruption it reports is a loss then.
+  let stopping = false
 
   function stopDraining(): void {
     if (timer !== null) {
@@ -87,7 +90,7 @@ export function createPageDictationCapture(
     deliverBytes(reply.base64, reply.droppedBytes)
     // Ended alone returns the OS session; began/blocked or recording:false mean capture loss on either host.
     if (
-      !reply.recording ||
+      (!reply.recording && !stopping) ||
       (reply.interruption !== null && bridgeAudioInterruptionEndsCapture(reply.interruption))
     ) {
       interrupted()
@@ -99,22 +102,27 @@ export function createPageDictationCapture(
       deliver(await verbs.readAudio(READ_MAX_BYTES))
     } catch {
       // Treat any refused read as interruption; another explicit start is required to recover capture.
-      interrupted()
+      if (!stopping) {
+        interrupted()
+      }
     }
   }
 
   // Deliver the final ring tail from stop itself so no extra read can race stop or reenter interruption. Catch refusal because synchronous void cleanup callers cannot catch a rejection.
-  async function stopCapture(): Promise<void> {
+  async function stopCapture(): Promise<DictationCaptureEnd> {
+    stopping = true
     stopDraining()
     const stopped = await verbs.stopAudio().catch(() => null)
-    if (stopped !== null) {
-      deliverBytes(stopped.base64, stopped.droppedBytes)
+    if (stopped === null) {
+      return { tailLost: true }
     }
+    deliverBytes(stopped.base64, stopped.droppedBytes)
+    return { tailLost: false }
   }
 
   // A second end joins the stop in flight, so its caller never moves on before that stop's tail lands.
-  let ending: Promise<void> | null = null
-  function endCapture(): Promise<void> {
+  let ending: Promise<DictationCaptureEnd> | null = null
+  function endCapture(): Promise<DictationCaptureEnd> {
     ending ??= stopCapture().finally(() => {
       ending = null
     })
@@ -133,6 +141,7 @@ export function createPageDictationCapture(
       }
     },
     begin: () => {
+      stopping = false
       stopDraining()
       timer = setInterval(() => {
         // Allow overlapping reads: reply delivery follows the shell’s posted order on the single lane.

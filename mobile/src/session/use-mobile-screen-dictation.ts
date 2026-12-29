@@ -12,6 +12,7 @@ import { useFocusEffect, useNavigation } from 'expo-router'
 import { useMobileSessionDictationSetup } from './use-mobile-session-dictation-setup'
 import { triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
+import { useMobileSessionDictationAutoSend } from './use-mobile-session-dictation-auto-send'
 import {
   useMobileDictationDestination,
   useMobileDictationPreviews
@@ -82,12 +83,15 @@ export function useMobileScreenDictation(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
+  const [autoSend, stopDictation] = useMobileSessionDictationAutoSend(connState, route, host.stop)
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
+      // The host reports here only what keeps nothing for Retry, such as no words, so the run ends.
+      autoSend?.withdraw()
       const message = errorMessage(err)
       if (isDictationSetupRequiredError(message)) {
         setShowDictationSetup(true)
@@ -100,7 +104,7 @@ export function useMobileScreenDictation(
         action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null
       })
     },
-    [hostUpdate, setShowDictationSetup, showToast]
+    [autoSend, hostUpdate, setShowDictationSetup, showToast]
   )
 
   const clipboard = useClipboardWriter()
@@ -120,10 +124,13 @@ export function useMobileScreenDictation(
 
   const destination = useMobileDictationDestination(nativeChatController)
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
-  const insertHere = (text: string): boolean => {
+  const insertHere = (text: string, heard: { partial: boolean }): boolean => {
     if (destination.landsInChat(showNativeChatRef.current)) {
-      if (destination.insertInChat(text)) {
-        host.announce(dictationAnnounceCopy.inserted())
+      const insert = (): boolean => destination.insertInChat(text)
+      // Through the countdown's owner, so its draft watch knows these words are the dictation's own.
+      if (autoSend?.insert(insert) ?? insert()) {
+        // One announcement for the insert and the countdown it starts, if this dictation sends itself.
+        host.announce(dictationAnnounceCopy.inserted(autoSend?.start(heard)?.delayMs))
       } else {
         keepUndeliveredDictation(text)
       }
@@ -175,7 +182,7 @@ export function useMobileScreenDictation(
         instance,
         sessionKey,
         shown: () => screenRef.current.shown,
-        insert: (text) => screenRef.current.insert(text),
+        insert: (text, heard) => screenRef.current.insert(text, heard),
         reportFailure: (err) => {
           dictationRouteContextRef.current = null
           screenRef.current.reportFailure(err)
@@ -205,6 +212,8 @@ export function useMobileScreenDictation(
     removeFillerWords,
     dictationTerms,
     silenceSeconds,
+    autoSendDelayMs,
+    readAutoSendDelayMs,
     dictationNeedsSetupRef,
     closeDictationSetup
   } = useMobileSessionDictationSetup(scope, inFront || ownPageInFront)
@@ -237,6 +246,12 @@ export function useMobileScreenDictation(
     dictationRouteContextRef.current = routeContext
     const target = destination.captureDestination(showNativeChat, activeHandle)
     route.onStart?.()
+    // Only a dictation started into a chat's draft sends itself; a terminal's or a non-chat box's never does.
+    autoSend?.arm(
+      target?.field === 'chat' && !route.awayDraft ? target.scope : null,
+      autoSendDelayMs,
+      readAutoSendDelayMs
+    )
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.
     void startHost({
       instance,
@@ -263,6 +278,9 @@ export function useMobileScreenDictation(
       computerName
     })
   }, [
+    autoSend,
+    autoSendDelayMs,
+    readAutoSendDelayMs,
     computerName,
     hostId,
     activeHandle,
@@ -289,11 +307,12 @@ export function useMobileScreenDictation(
     worktreeId
   ])
 
-  const stopDictation = host.stop
   const cancelDictation = useCallback(() => {
     dictationRouteContextRef.current = null
+    // Nothing of a cancelled run sends, so it keeps no pending send or listeners.
+    autoSend?.withdraw()
     void dictation.cancel()
-  }, [dictationRouteContextRef, dictation])
+  }, [autoSend, dictationRouteContextRef, dictation])
 
   const handleDictationToggle = useCallback(() => {
     if (dictation.isProcessing) {
@@ -312,14 +331,16 @@ export function useMobileScreenDictation(
   }, [dictation, startDictation])
 
   const handleDictationPressOut = useCallback(() => {
-    // Speech is held from the press, so a release while starting finishes once the host answers.
+    // Speech is held from the press, so a release while starting finishes once the host answers. The
+    // system ends a hold too (a prompt, the shade), so unlike a Stop tap this never shows the user is back.
     if (dictation.isStarting || dictation.isRecording) {
-      stopDictation()
+      host.stop()
     }
-  }, [dictation, stopDictation])
+  }, [dictation, host])
 
   return {
     dictation,
+    dictationAutoSend: autoSend,
     dictationLeaveHold,
     ...previews,
     startDictation,

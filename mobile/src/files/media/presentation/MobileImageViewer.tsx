@@ -23,6 +23,7 @@ import { REDUCED_MOTION_FADE_MS, SHEET_CURVE } from '../../../components/motion/
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../../navigation/route-modal'
 import { useBackClaim } from '../../../navigation/use-back-claim'
+import { useAnnounceModalShown } from '../../../components/sheets/modal-shown-signal'
 
 const VIEWER_EASING = Easing.bezier(...SHEET_CURVE)
 const VIEWER_OPEN_MS = 250
@@ -102,6 +103,7 @@ export function MobileImageViewer({
   const loaded = uri !== null && settled?.uri === uri ? settled.loaded : null
   const state = failed || loaded === false ? 'failed' : loaded ? 'loaded' : 'loading'
   const shownUri = state === 'failed' ? null : uri
+  useAnnounceModalShown(true)
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
   useBackClaim(() => {
     close()

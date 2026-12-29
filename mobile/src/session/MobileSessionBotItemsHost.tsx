@@ -83,7 +83,8 @@ export function MobileSessionBotItemsHost({
   const dictationLive = useMobileDictationLive(
     dictation,
     controller.dictationControls.cancelDictation,
-    hostId ?? ''
+    hostId ?? '',
+    controller.dictationControls.dictationAutoSend
   )
   const { dictationEnabled, dictationMode } = controller.dictationSettings
   const { handleDictationToggle } = controller.dictationControls
