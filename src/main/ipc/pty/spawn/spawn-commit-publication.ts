@@ -11,6 +11,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { publishSpawnAccount } from './spawn-account'
 import {
   codexAccountOfSpawn,
+  codexHomeOfSpawn,
   codexHomePathsEqual,
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
@@ -232,7 +233,9 @@ function publishCodexLaunch(input: PtySpawnCommitInput) {
     const confirmed =
       codexHomePathsEqual(state.selectedCodexHomePath, home.codexHomePath) &&
       (!state.isDaemonHostSpawn ||
-        (account && account.homeRoute === state.codexLaunchAccount?.homeRoute))
+        (account && account.homeRoute === state.codexLaunchAccount?.homeRoute) ||
+        (home.reconcileSharedRuntimeAuth &&
+          codexHomePathsEqual(codexHomeOfSpawn(state.spawnOptions) ?? null, home.codexHomePath)))
     args.resumeProviderSession = confirmed ? session : { ...session, transcriptPath: undefined }
     if (input.response.resumeProviderSession) {
       input.response.resumeProviderSession = args.resumeProviderSession
