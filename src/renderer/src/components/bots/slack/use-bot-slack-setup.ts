@@ -117,9 +117,11 @@ export function useBotSlackSetup(
         open &&
         step.link !== null &&
         (await openConnectorPageByDefault('cloud', bot, step.link.authorizeUrl, { signal }))
+      // Also for a dialog closed meanwhile, so the next one waits for Slack.
+      const next = open ? slackOrcaOpened(bot.id, step, opened) : step
       await refreshBotSlack(bot)
       if (mounted.current === mount) {
-        setStep(open ? slackOrcaOpened(bot.id, step, opened) : step)
+        setStep(next)
       }
     },
     [bot]
