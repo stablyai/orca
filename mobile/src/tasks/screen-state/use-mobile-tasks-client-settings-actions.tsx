@@ -1,4 +1,5 @@
-import type { ProjectRepositoryResolutionModel } from '../project-board/use-mobile-tasks-project-repository-resolution'
+import type { ItemReviewersModel } from '../item-detail/use-mobile-tasks-item-reviewers'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import type { GitHubProjectSettings } from '../project-board/github-project-reference'
 import {
   approvedCreateSetup,
@@ -13,16 +14,26 @@ import { taskSettingsWrite, taskUiStateWrite } from './mobile-task-runtime-opera
 import { patchTaskHydration, type TaskHydration } from './task-queries'
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 
-export function useMobileTasksClientSettingsActions(model: ProjectRepositoryResolutionModel) {
+export function useMobileTasksClientSettingsActions(
+  model: ItemReviewersModel,
+  board: Pick<
+    ProjectBoard,
+    | 'githubProjectFieldVisibilityScope'
+    | 'setGithubProjectHiddenFieldIdsByView'
+    | 'setGithubProjectSettings'
+  >
+) {
+  const {
+    githubProjectFieldVisibilityScope,
+    setGithubProjectHiddenFieldIdsByView,
+    setGithubProjectSettings
+  } = board
   const {
     client,
     clientRef,
     repos,
-    githubProjectFieldVisibilityScope,
     hostId,
     setGithubPages,
-    setGithubProjectHiddenFieldIdsByView,
-    setGithubProjectSettings,
     setGithubRepoSlugCache,
     setGithubRepoSources,
     setGithubSourceErrors,
