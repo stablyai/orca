@@ -689,7 +689,9 @@ describe('orca telegram actions via connector.act', () => {
       throw new Error('looked in Slack')
     }
     // The owner isn't in it: only Who can ask, saved with the older id, allows it.
-    expect(await resultPlaceLookup(runtime)(bot, undefined, old, noSlack)).toMatchObject({
+    expect(
+      await resultPlaceLookup(runtime, noCloud, noCloud)(bot, undefined, old, noSlack)
+    ).toMatchObject({
       label: 'Launch (Telegram group)'
     })
     // Message 77 of before is another one there.
