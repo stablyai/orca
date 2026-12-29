@@ -14,10 +14,8 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 
-type ViewedBot = Pick<Bot, 'shareViewer'>
-
 /** Why this person can't change the bot, with whom to ask; null when they can. */
-export function botMemberReason(bot: ViewedBot | null | undefined): string | null {
+export function botMemberReason(bot: Pick<Bot, 'shareViewer'> | null | undefined): string | null {
   return bot?.shareViewer?.role === 'member'
     ? botMemberSentence(bot.shareViewer.admins ?? [])
     : null

@@ -1,11 +1,6 @@
 import { toast } from 'sonner'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { readBots } from '@/lib/bot-catalog-snapshot'
-import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
-import { useAppStore } from '@/store'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
-import { isBotAgent, type Bot, type BotAgent } from '../../../../../shared/bot-types'
+import type { Bot, BotAgent } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
 import {
@@ -17,19 +12,6 @@ import {
 export type BotNewChatLaunch = {
   /** A side chat with the agent on `agent`. */
   startSideChat: (agent: BotAgent) => void
-}
-
-/** New Agent for a team Member: a side chat with the bot, or why there is none here. False for others. */
-export function startsMemberSideChat(workspaceId: string, agent: TuiAgent | null): boolean {
-  const reason = workspaceMemberReason(useAppStore.getState(), workspaceId)
-  const bot = reason && resolveWorkspaceAgent(readBots(), workspaceId)?.agent
-  const chosen = agent ?? (bot ? bot.agent : null)
-  if (bot && chosen && isBotAgent(chosen)) {
-    botNewChatLaunch(bot, workspaceId).startSideChat(chosen)
-  } else if (reason) {
-    toast.error(reason)
-  }
-  return reason !== null
 }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */

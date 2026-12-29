@@ -151,7 +151,7 @@ function FileExplorerRowActions({
   const memberReason = useWorkspaceMemberReason(activeWorktreeId)
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
-  const writesBlocked = !canWriteFileExplorerNode(node)
+  const writes = { disabled: !canWriteFileExplorerNode(node), blockedReason: memberReason }
   const handleOpenInOrcaBrowser = useCallback(() => {
     if (!activeWorktreeId) {
       return
@@ -175,19 +175,11 @@ function FileExplorerRowActions({
 
   return (
     <>
-      <ContextMenuItem
-        disabled={writesBlocked}
-        blockedReason={memberReason}
-        onSelect={() => onStartNew('file', targetDir, targetDepth)}
-      >
+      <ContextMenuItem {...writes} onSelect={() => onStartNew('file', targetDir, targetDepth)}>
         <FilePlus />
         {t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')}
       </ContextMenuItem>
-      <ContextMenuItem
-        disabled={writesBlocked}
-        blockedReason={memberReason}
-        onSelect={() => onStartNew('folder', targetDir, targetDepth)}
-      >
+      <ContextMenuItem {...writes} onSelect={() => onStartNew('folder', targetDir, targetDepth)}>
         <FolderPlus />
         {t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')}
       </ContextMenuItem>
@@ -217,11 +209,7 @@ function FileExplorerRowActions({
         ) : null}
       </ContextMenuItem>
       {!node.isDirectory && (
-        <ContextMenuItem
-          disabled={writesBlocked}
-          blockedReason={memberReason}
-          onSelect={() => onDuplicate(node)}
-        >
+        <ContextMenuItem {...writes} onSelect={() => onDuplicate(node)}>
           <Files />
           {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
         </ContextMenuItem>
@@ -298,23 +286,14 @@ function FileExplorerRowActions({
         {revealBlocked ? <LocalOnlyMenuHint /> : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem
-        disabled={writesBlocked}
-        blockedReason={memberReason}
-        onSelect={() => onStartRename(node)}
-      >
+      <ContextMenuItem {...writes} onSelect={() => onStartRename(node)}>
         <Pencil />
         {t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
         <ContextMenuShortcut>
           {isMac ? '↩' : t('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
         </ContextMenuShortcut>
       </ContextMenuItem>
-      <ContextMenuItem
-        variant="destructive"
-        disabled={writesBlocked}
-        blockedReason={memberReason}
-        onSelect={onRequestDelete}
-      >
+      <ContextMenuItem variant="destructive" {...writes} onSelect={onRequestDelete}>
         <Trash2 />
         {t('auto.components.right.sidebar.FileExplorerRow.addc01145f', 'Delete')}
         <ContextMenuShortcut>{deleteShortcutLabel}</ContextMenuShortcut>

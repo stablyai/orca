@@ -72,14 +72,6 @@ function drawCard<K extends NativeChatBlockBotCardKind>(
   return draw(card.value, context)
 }
 
-/** The cards that only show something, or ask the person who reads them. */
-const READ_OR_ANSWERED: ReadonlySet<NativeChatBlockBotCardKind> = new Set([
-  'memoryUpdated',
-  'botRequest',
-  'sentFiles',
-  'sentSessionRequest'
-])
-
 export function NativeChatBotBlockCardSurface({
   card,
   context
@@ -88,10 +80,12 @@ export function NativeChatBotBlockCardSurface({
   context: NativeChatBotCardContext
 }): React.JSX.Element {
   const reason = useChatMemberReason()
+  // These only show something, or ask the person who reads them.
+  const open = ['memoryUpdated', 'botRequest', 'sentFiles', 'sentSessionRequest'].includes(
+    card.kind
+  )
   return (
-    <BotMemberLimited reason={READ_OR_ANSWERED.has(card.kind) ? null : reason}>
-      {drawCard(card, context)}
-    </BotMemberLimited>
+    <BotMemberLimited reason={open ? null : reason}>{drawCard(card, context)}</BotMemberLimited>
   )
 }
 

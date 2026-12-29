@@ -32,9 +32,7 @@ export function TerminalWorkspaceDialogs({
     windowCloseDialogOpen
   } = controller
   const saveBlockedReason = useWorkspaceMemberReason(
-    saveDialogFile && saveDialogFile.runtimeEnvironmentId !== null
-      ? saveDialogFile.worktreeId
-      : null
+    saveDialogFile?.runtimeEnvironmentId === null ? null : (saveDialogFile?.worktreeId ?? null)
   )
   // No Radix trigger, so dismissing would leave focus on the body; Save and Don't Save close the file instead.
   const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(

@@ -1,4 +1,3 @@
-import { startsMemberSideChat } from '../../bots/chats/use-bot-new-chat-launch'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -25,6 +24,7 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import {
+  startsMemberSideChat,
   botChatDefaults,
   botOfHome
 } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'

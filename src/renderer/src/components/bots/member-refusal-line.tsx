@@ -13,16 +13,11 @@ export function MemberRefusalLine(): React.JSX.Element | null {
   const [refusal, setRefusal] = useState<{ sentence: string; place: Element } | null>(null)
   useEffect(() => {
     const showError = toast.error
-    let pressed: Element | null = null
-    const onPress = (event: Event): void => {
-      pressed = event.target instanceof Element ? event.target : null
-      setRefusal(null)
-    }
+    const clear = (): void => setRefusal(null)
     toast.error = (message, data) => {
       const sentence = [message, data?.description].find(isMemberRefusalSentence)
       const place =
         document.activeElement?.closest(PLACES) ??
-        (pressed?.isConnected ? pressed.closest(PLACES) : null) ??
         document.querySelector('[data-tab-group-body-id]')
       if (typeof sentence !== 'string' || !place) {
         return showError(message, data)
@@ -30,10 +25,10 @@ export function MemberRefusalLine(): React.JSX.Element | null {
       setRefusal({ sentence, place })
       return data?.id ?? ''
     }
-    document.addEventListener('pointerdown', onPress, true)
+    document.addEventListener('pointerdown', clear, true)
     return () => {
       toast.error = showError
-      document.removeEventListener('pointerdown', onPress, true)
+      document.removeEventListener('pointerdown', clear, true)
     }
   }, [])
   return refusal?.place.isConnected

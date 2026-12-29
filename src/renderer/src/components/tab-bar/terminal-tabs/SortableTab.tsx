@@ -1,4 +1,5 @@
-import { useWorkspaceMemberChatReason } from '@/lib/bots/use-bot-member-limit'
+import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
@@ -122,8 +123,8 @@ export default function SortableTab({
     onComplete
   } = useSortableTabContextMenu()
   const hasOpenedMenu = useLatchedOpen(menuOpen)
-  const renameBlockedReason = useWorkspaceMemberChatReason(
-    tab.worktreeId,
+  const renameBlockedReason = useMemberChatReason(
+    useBotForWorkspace(tab.worktreeId),
     nativeChat?.sessionId ?? null
   )
   const {

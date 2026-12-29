@@ -90,9 +90,10 @@ export function useStructuredAgentSessionRewind(
   const rewind = useNativeChatRewind(input)
   const surface = useMemo(
     () =>
-      rewind.surface && memberReason
-        ? { ...rewind.surface, disabledReason: memberReason }
-        : rewind.surface,
+      rewind.surface && {
+        ...rewind.surface,
+        disabledReason: memberReason ?? rewind.surface.disabledReason
+      },
     [rewind.surface, memberReason]
   )
   return { ...rewind, surface, memberReason }
