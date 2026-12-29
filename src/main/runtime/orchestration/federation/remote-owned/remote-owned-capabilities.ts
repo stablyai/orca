@@ -34,7 +34,7 @@ async function readServerStatus(
   server: OrchestrationWorkerServer
 ): Promise<RuntimeStatus> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; only its capabilities and runtime ID are read.
-  return (await runtime.callOrchestrationWorkerServer(
+  return (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'status.get',
     undefined,

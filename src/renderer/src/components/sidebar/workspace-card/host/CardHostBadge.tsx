@@ -10,7 +10,7 @@ export function CardHostBadge({
   label,
   dropAtNarrow = false
 }: {
-  card: WorktreeCardController
+  card: Pick<WorktreeCardController, 'worktree' | 'repo'>
   label: string
   dropAtNarrow?: boolean
 }): React.JSX.Element {

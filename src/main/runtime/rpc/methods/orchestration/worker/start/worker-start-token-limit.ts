@@ -14,7 +14,7 @@ export function enforceTokenLimitAfterStart(runtime: OrcaRuntimeService, receipt
   }
   const enforce = () => {
     void stopStartedWorkerAtLimit(dispatchId, {
-      db: runtime.getOrchestrationDb(),
+      db: runtime.parts.orchestration.getOrchestrationDb(),
       stopWorker: (id) => stopWorkerAtTokenLimit(runtime, id),
       notify: runtime.parts.workers.workerTurnStopReportDeps.notify
     }).catch((error: unknown) => {

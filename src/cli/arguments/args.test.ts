@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { getScheduleFlag } from '../automations/automation-handler-flags'
 import { COMMAND_SPECS } from '../specs'
+import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
   normalizeCommandPositionals,
   parseArgs,
@@ -9,6 +11,32 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
+  it('keeps a missing automation schedule visible when the option is repeated', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const read = (command: 'create' | 'edit', ...args: string[]) => {
+      const argv = ['automations', command, ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return getScheduleFlag(parsed.flags, { allowEventOnly: command === 'edit' })
+    }
+
+    expect(() =>
+      read('edit', '2f9e1c', '--trigger', '', '--trigger', 'daily', '--enabled')
+    ).toThrow('Missing value for --trigger')
+    expect(() => read('create', '--schedule=', '--schedule', 'daily')).toThrow(
+      'Missing value for --schedule'
+    )
+    expect(() => read('create', '--schedule', '--schedule', 'daily')).toThrow(
+      'Missing value for --schedule'
+    )
+    expect(read('edit', '2f9e1c', '--trigger', 'hourly', '--trigger', 'daily')?.rrule).toBe(
+      'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+    )
+  })
+
   it('resolves help before a help switch can become the title of a new Google Sheet', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parse = (args: string[]) =>
@@ -77,6 +105,21 @@ describe('parseArgs', () => {
     const parsed = parseArgs(argv, paths, COMMAND_SPECS)
 
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
+  })
+
+  it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const save = (...args: string[]) => {
+      const argv = ['linear', 'save-issue', 'ENG-123', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      return buildSaveIssueRequest(parsed.flags, process.cwd(), false)
+    }
+
+    expect((await save('--label', '')).labels).toEqual([])
+    await expect(save('--label', 'Bug', '--label', '')).rejects.toThrow('Missing value for --label')
   })
 
   it('preserves a selector value that is also a registered command', () => {

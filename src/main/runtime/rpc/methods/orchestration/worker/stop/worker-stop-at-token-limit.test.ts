@@ -55,7 +55,7 @@ function startLimitedWorker(helperId: string): string {
     taskSpec: 'limited',
     taskRunId: fixture.activeRunId,
     startOptions: {},
-    runtimeEpoch: runtime.getRuntimeId()
+    runtimeEpoch: runtime.parts.host.getRuntimeId()
   })
   db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   db.db
@@ -127,7 +127,7 @@ it('lets the home of a remote worker retry the helpers it left here', async () =
     taskId: 'task_remote',
     homePeerFingerprint: 'home_peer',
     protocolVersion: 3,
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: {
       callerFingerprint: 'home_peer',
       requestId: 'attach_1',

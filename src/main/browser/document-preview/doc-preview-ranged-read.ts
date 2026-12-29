@@ -10,6 +10,7 @@ import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/ca
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
 import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const DOC_PREVIEW_CHUNK_TIMEOUT_MS = 15_000
 // Why: under files.readDocPreviewChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
@@ -82,7 +83,9 @@ async function readRuntimeDocPreviewChunk(
   if (!response.ok) {
     // Hosts before ranged preview reads keep the one-reply size refusal.
     throw new Error(
-      response.error.code === 'method_not_found' ? RUNTIME_TOO_LARGE_ERROR : response.error.message
+      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_245)
+        ? RUNTIME_TOO_LARGE_ERROR
+        : response.error.message
     )
   }
   if (!isDocPreviewFileChunk(response.result)) {

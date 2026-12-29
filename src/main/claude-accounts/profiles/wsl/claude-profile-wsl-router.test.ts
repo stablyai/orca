@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
+import { WslAddressChecks } from './claude-profile-wsl-address'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
 
 const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => ({
@@ -187,4 +188,51 @@ it('sets up the folder for a launch that joined a background setup the distro st
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('never touches a distro that stopped during a usage read', async () => {
+  // The background address scan checks for itself and would interleave here.
+  const scan = vi.spyOn(WslAddressChecks.prototype, 'scan').mockResolvedValue()
+  let touches = 0
+  let stopAfter = Infinity
+  const late: string[] = []
+  const touch =
+    <T>(name: string, answer: T) =>
+    async () => {
+      if (touches >= stopAfter) {
+        late.push(name)
+      }
+      touches += 1
+      return answer
+    }
+  const read = async (usage: 'selected' | 'other', stop: number): Promise<number> => {
+    const router = savedRouter()
+    touches = 0
+    stopAfter = stop
+    const requireRunning = async () => {
+      if (touches >= stopAfter) {
+        throw new Error('stopped')
+      }
+    }
+    guest.guard.mockImplementation(requireRunning)
+    getWslHomeAsync.mockImplementation(touch('home', String.raw`\\wsl.localhost\Ubuntu\home\alice`))
+    // No own login yet, so System default's is read too.
+    readClaudeFolderLoginAsync.mockImplementation(touch('login', null))
+    lstat.mockImplementation(touch('stat', { isDirectory: () => true }))
+    await (usage === 'selected'
+      ? router.preparation('Ubuntu')
+      : router.accountUsagePreparation('Ubuntu', SAVED_ACCOUNT.id, requireRunning))
+    return touches
+  }
+  for (const [usage, total] of [
+    ['selected', 4],
+    ['other', 3]
+  ] as const) {
+    await expect(read(usage, Infinity)).resolves.toBe(total)
+    for (let stop = 0; stop < total; stop += 1) {
+      await read(usage, stop).catch(() => {})
+    }
+  }
+  scan.mockRestore()
+  expect(late).toEqual([])
 })
