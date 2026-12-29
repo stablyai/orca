@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionAdapter
@@ -38,10 +39,17 @@ export async function compactAcpSession(
     if (!isCurrent()) {
       throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
     }
-    if (
-      session.spec.dialect.compactCommandIsOptional &&
-      session.options.readCommands()?.some(({ name }) => name === 'compact') === false
-    ) {
+    if (session.spec.dialect.compactCommandIsOptional) {
+      const offered = session.options.readCommands()?.some(({ name }) => name === 'compact')
+      // A room can fan out summary instructions to several members. That isn't a request
+      // for each one to start a follow-up. Only offer it in a chat that advertises /compact.
+      const followUp = session.spec.dialect.compactContinues && input.command.instructions
+      const supported = followUp
+        ? offered && !input.command.idle && !isBotGroupMemberSession(input.sessionId)
+        : offered !== false
+      if (supported) {
+        return
+      }
       throw new StructuredAgentSessionInputNotAdmitted({
         state: 'rejected',
         ...agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {

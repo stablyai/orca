@@ -46,20 +46,29 @@ async function savedCommandRun(
 ): Promise<StructuredAgentSessionCommandRun | null> {
   const clientMessageId = turnId.slice('compact:'.length)
   const turn = structuredAgentSessionCommandTurn(clientMessageId)
-  const saved = await child.events
-    ?.journalHistory?.()
-    ?.readInOrder((reads) => reads.itemDetail(turn.itemId))
-    .catch(() => null)
-  const running = saved?.body
-  return running?.kind === 'turn' && running.state === 'running'
-    ? {
-        clientMessageId,
-        turnId: turn.turnId,
-        identity: turn.identity,
-        resultIdentity: turn.resultIdentity,
-        running
-      }
-    : null
+  return (
+    (await child.events
+      ?.journalHistory?.()
+      ?.readInOrder(async (reads) => {
+        const running = (await reads.itemDetail(turn.itemId))?.body
+        if (running?.kind !== 'turn' || running.state !== 'running') {
+          return null
+        }
+        const sent =
+          child.spec.dialect.compactContinues && running.userItemId
+            ? (await reads.itemDetail(running.userItemId))?.body
+            : undefined
+        return {
+          clientMessageId,
+          turnId: turn.turnId,
+          identity: turn.identity,
+          resultIdentity: turn.resultIdentity,
+          running,
+          instructions: sent?.kind === 'message' ? sent.command?.instructions : undefined
+        }
+      })
+      .catch(() => null)) ?? null
+  )
 }
 
 /**
@@ -135,7 +144,7 @@ export async function carryOnKeptAcpAgent<Opened>(
       child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
       activePrompt?.answered(received, rejected) ??
       kept.earlierPrompt()
-    child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+    child.turns.adoptEarlier(clientMessageId, answered, command ?? undefined, journaled, renumber)
     for (const [index, steerId] of steerIds.entries()) {
       const prompt = steerPrompts[index]
       if (prompt) {

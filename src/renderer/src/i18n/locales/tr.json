@@ -24681,6 +24681,7 @@
         "compactSummarize": "Sohbeti özetle ve sıkıştır",
         "compactConversation": "Sohbeti sıkıştır",
         "compactContext": "Sohbet bağlamını sıkıştır",
+        "compactContinue": "Bağlamı sıkıştır ve eklediğiniz mesaj varsa yanıtla",
         "initClaude": "CLAUDE.md dosyası oluştur",
         "initAgents": "AGENTS.md dosyası oluştur",
         "review": "Mevcut değişiklikleri incele",

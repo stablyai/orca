@@ -46,6 +46,8 @@ export function isSettledCompactionTurn(turn: string | undefined, running?: stri
 
 export type AcpCompaction = AcpCompactionFailures & {
   reply: string
+  /** The agent answers the trailing message as part of the same prompt. */
+  followUp?: boolean
   replayedText?: true
   /** The agent restated context usage during the compaction. */
   usageReported?: true
@@ -134,6 +136,9 @@ export function readAcpCompactionUpdate(
       })
     }
     return true
+  }
+  if (compaction.followUp) {
+    return false
   }
   if (update.sessionUpdate === 'agent_message_chunk') {
     if (update.content.type === 'text') {

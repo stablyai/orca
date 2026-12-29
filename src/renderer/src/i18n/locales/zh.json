@@ -23301,6 +23301,7 @@
         "compactSummarize": "总结并压缩对话",
         "compactConversation": "压缩对话",
         "compactContext": "压缩对话上下文",
+        "compactContinue": "压缩上下文。附上消息时，助手会在压缩后继续回答",
         "initClaude": "初始化 CLAUDE.md",
         "initAgents": "创建 AGENTS.md 文件",
         "review": "审查当前更改",

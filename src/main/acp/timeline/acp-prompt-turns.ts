@@ -1,4 +1,5 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
@@ -36,11 +37,15 @@ export type AcpPromptTurn = {
 }
 
 /**
- * `compactionTurn`: the host's `/compact` turn, already begun. `adopted`: an earlier app's prompt a
+ * `command`: the host's `/compact` turn, already begun. `adopted`: an earlier app's prompt a
  * kept agent still runs, its turn saved already. `renumber`: the replay lacks that turn's first
  * lines, so its unnumbered messages take rows of their own, keyed by this.
  */
-export type AcpPromptOpening = [compactionTurn?: string, adopted?: boolean, renumber?: string]
+export type AcpPromptOpening = [
+  command?: Pick<StructuredAgentSessionCommandRun, 'turnId' | 'instructions'>,
+  adopted?: boolean,
+  renumber?: string
+]
 
 export const ACP_PROMPT_TURN_PREFIX = 'prompt:'
 export const acpPromptTurnId = (clientMessageId: string): string =>
@@ -86,27 +91,31 @@ export class AcpPromptTurns {
     return ending
   }
 
-  /** `compactionTurn`: reuse the host's already-open command turn for compaction. `adopted`: an
+  /** `command`: reuse the host's already-open command turn for compaction. `adopted`: an
    *  earlier app's prompt a kept agent still runs; the chat shows its turn already. */
   open(
     clientMessageId: string,
     at: number,
-    compactionTurn?: string,
+    command?: AcpPromptOpening[0],
     adopted = false
   ): { promptId: string; events: ProviderTimelineEvent[] } {
     if (this.current) {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
-    if (compactionTurn !== undefined) {
+    if (command) {
       this.current = {
         clientMessageId,
-        turn: compactionTurn,
+        turn: command.turnId,
         requestedAt: at,
         opened: true,
-        compaction: { reply: '', notices: new AcpProvisionalFailureNotices(this.dialect) }
+        compaction: {
+          reply: '',
+          notices: new AcpProvisionalFailureNotices(this.dialect),
+          followUp: Boolean(this.dialect.compactContinues && command.instructions)
+        }
       }
       return {
-        promptId: compactionTurn,
+        promptId: command.turnId,
         events: [{ type: 'activity', text: NATIVE_CHAT_COMPACTING_ACTIVITY }]
       }
     }

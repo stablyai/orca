@@ -24622,6 +24622,7 @@
         "compactSummarize": "Gespräch zusammenfassen und komprimieren",
         "compactConversation": "Gespräch komprimieren",
         "compactContext": "Gesprächskontext komprimieren",
+        "compactContinue": "Kontext komprimieren und eine angehängte Nachricht anschließend beantworten",
         "initClaude": "Eine CLAUDE.md initialisieren",
         "initAgents": "Eine AGENTS.md-Datei erstellen",
         "review": "Aktuelle Änderungen prüfen",
