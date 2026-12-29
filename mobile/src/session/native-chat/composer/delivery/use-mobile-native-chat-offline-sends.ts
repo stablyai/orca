@@ -28,6 +28,7 @@ import {
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
+import { readMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
@@ -102,8 +103,11 @@ export function useMobileNativeChatOfflineQueue(args: {
           onHandBack: putBack
         })
       } finally {
-        // A hand-back during the send (a lost command reply) already returned it paused; keep it.
-        settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
+        // An unresolved structured send still owns its queue position until the journal or hand-back settles it.
+        const inFlight = readMobileNativeChatInFlightSend(queued.id)
+        if (!sent || handedBack || inFlight?.send.kind !== 'structured') {
+          settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
+        }
         drainingRef.current = false
         setDraining(false)
       }
@@ -112,12 +116,13 @@ export function useMobileNativeChatOfflineQueue(args: {
     []
   )
 
-  const head = sends[0]
+  // Watches the whole queue: a later message still on its way also holds the head back.
   useEffect(() => {
+    const head = sends[0]
     if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
       void dispatch(scope, head.id)
     }
-  }, [dispatch, draining, head, ready, scope])
+  }, [dispatch, draining, ready, scope, sends])
 
   const queueSend = useCallback<Send>(
     async (text, intent) => {
