@@ -246,7 +246,10 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     }
   }
   const runGitWorktreeAdd = async (): Promise<void> => {
-    const workers = await checkoutWorkersArgs
+    const workers =
+      noCheckout && options.noCheckoutGitConfig
+        ? options.noCheckoutGitConfig
+        : await checkoutWorkersArgs
     if (options.verifyCheckoutRoot) {
       await options.verifyCheckoutRoot()
     }
@@ -261,7 +264,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   try {
     await runGitWorktreeAdd()
   } catch (firstError) {
-    if (options.signal?.aborted) {
+    if (options.signal?.aborted || options.noCheckoutGitConfig) {
       throw firstError
     }
     if (
