@@ -30,7 +30,7 @@ const EMPHASIS_RUN = /^([*_])\1{0,2}$/
 const PLAIN_WORD = /^[\p{L}\p{N}]+$/u
 // GFM trims no part of a url that ends in one of these characters.
 const PLAIN_URL =
-  /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[a-z\d/=#%+-])?)(\*{0,3}|~{1,2})$/i
+  /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[\p{L}\p{N}/=#%+-])?)(\*{0,3}|~{1,2})$/iu
 // Each parse sets up a whole parser (~0.1 ms), so a tree of cut urls stays within a frame.
 const MAX_CUT_PARSES = { bold: 32, strike: 32, unpositioned: 32 }
 // One piece can hold thousands of `~~`, so its length needs a limit too.
