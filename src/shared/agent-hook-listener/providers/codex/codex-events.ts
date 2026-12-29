@@ -263,6 +263,7 @@ export function normalizeCodexEvent(
         model: readString(hookPayload, 'model'),
         state: childState === 'waiting' ? 'waiting' : 'working',
         fromHook: true,
+        newApproval: eventName === 'PermissionRequest' && !!readString(hookPayload, 'tool_name'),
         openQuestion
       },
       Date.now()

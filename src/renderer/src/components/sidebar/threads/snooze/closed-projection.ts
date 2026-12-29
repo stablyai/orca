@@ -1,12 +1,12 @@
 import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 import { canReopenThread } from '../can-reopen-thread'
+import { snoozeOf } from './snooze-history'
 import { editSnooze, orderSnoozes } from './snooze-order'
 import { noClosedChoices, type ClosedChoices } from './closed-choices'
 import { closedThread } from '../closed-thread'
 import {
   closedDeadline,
   completionDeadline,
-  snoozeOf,
   type SavedThread,
   type SidebarThread
 } from '../thread-record'

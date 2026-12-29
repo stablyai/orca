@@ -3,7 +3,7 @@ import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/hos
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { create } from 'zustand'
 import { createContext, useSyncExternalStore } from 'react'
-import type { SidebarThread } from '../thread-record'
+import type { SavedThread, SidebarThread } from '../thread-record'
 import type { SnoozeCandidate } from '../snooze/snooze-candidate'
 import type { SnoozeOrder } from '../snooze/snooze-order'
 import type { ClosedChoices } from '../snooze/closed-choices'
@@ -17,7 +17,10 @@ export type UnifiedThreadActions = {
   /** Resolves to whether it was saved. */
   snooze: (thread: SidebarThread, until: number) => Promise<boolean>
   wake: (paneKey: string) => void
+  undo?: (choice: SavedThread, before: SavedThread, reopen?: SidebarThread) => void
 }
+
+export type ThreadPaneState = 'open' | 'waiting' | 'closing'
 
 export type UnifiedThreads = {
   projection: AgentStatusProjection | null
@@ -27,8 +30,8 @@ export type UnifiedThreads = {
   actions: UnifiedThreadActions | null
   /** Panes of archived threads. A running thread is never in here. */
   archivedPanes: ReadonlyMap<string, ReadonlySet<string>>
-  /** Panes with a saved record, so Archive applies to them. */
-  threadPanes: ReadonlySet<string>
+  /** Worker requests and pending closes may have no live agent status. */
+  threadPanes: ReadonlyMap<string, ThreadPaneState>
   /** Saved records by pane, for the times the list sorts by. */
   records: ThreadRecords & {
     openRecords?: ThreadRecords
@@ -66,7 +69,7 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
   present: (row) => row,
   actions: null,
   archivedPanes: new Map(),
-  threadPanes: new Set(),
+  threadPanes: new Map(),
   records: new Map(),
   earlier: new Map(),
   threads: [],

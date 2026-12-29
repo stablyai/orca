@@ -9,10 +9,10 @@ import { useAppStore } from '../../../store/index'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   pickHostTurnEnd,
-  pickParsedAgentStatusPayload,
-  type TurnEndDisposition
+  pickParsedAgentStatusPayload
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
+import type { AgentCompletionStatusSnapshot } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator-types'
+import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
@@ -61,13 +61,7 @@ export function applyWebSessionTabsStorePatch(
     worktreeId: string
     seedOnly?: true
     hostAttestedEdge?: true
-    payload: ReturnType<typeof pickParsedAgentStatusPayload> & {
-      programStatus?: ProgramStatusFacet
-      stateStartedAt: number
-      turnEndedAt?: number
-      turnEndDisposition?: TurnEndDisposition
-      localStateStartedAt?: number
-    }
+    payload: AgentCompletionStatusSnapshot
   }[] = []
 
   const runStorePatch = (
@@ -224,7 +218,14 @@ export function applyWebSessionTabsStorePatch(
                 : {}),
               stateStartedAt: notificationStatus.stateStartedAt,
               ...pickHostTurnEnd(notificationStatus),
-              ...(clientOwnedNotification ? { localStateStartedAt } : {})
+              ...(clientOwnedNotification ? { localStateStartedAt } : {}),
+              ...(clientOwnedNotification &&
+                turnCompletedAt !== undefined && {
+                  hostMessage: {
+                    provider: notificationStatus.providerSession?.id,
+                    ...threadMessageIdentity(notificationStatus, notificationStatus.updatedAt, true)
+                  }
+                })
             }
           })
         }

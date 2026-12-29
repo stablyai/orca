@@ -39,7 +39,7 @@ const retryable = new Set([
 ])
 
 function hostPane(record: SavedThread): string {
-  return record.chat ? record.pane : toHostSessionPaneKey(record.pane)
+  return record.chat ? record.pane : toHostSessionPaneKey(record.boundPane ?? record.pane)
 }
 
 export function phonePaneKey(record: SavedThread, directHosts?: DirectHosts): string {
@@ -119,7 +119,7 @@ function queue(
             ...notificationIdentity(record),
             remainingMs: Math.max(1, until - Date.now()),
             workerPrompts: record.snoozedWorkers?.flatMap(({ pane, dispatch, prompts }) =>
-              prompts?.length ? [{ pane: toHostSessionPaneKey(pane), dispatch, prompts }] : []
+              prompts ? [{ pane: toHostSessionPaneKey(pane), dispatch, prompts }] : []
             )
           }
         : null

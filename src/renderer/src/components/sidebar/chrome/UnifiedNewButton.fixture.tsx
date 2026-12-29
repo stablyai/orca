@@ -123,7 +123,7 @@ function sidebar(options: Options = {}) {
           snooze: async () => true,
           wake: () => {}
         },
-        threadPanes: new Set(OPEN_THREADS.map((thread) => thread.paneKey)),
+        threadPanes: new Map(OPEN_THREADS.map((thread) => [thread.paneKey, 'open'])),
         threads: OPEN_THREADS,
         closed: CLOSED,
         archived: ARCHIVED

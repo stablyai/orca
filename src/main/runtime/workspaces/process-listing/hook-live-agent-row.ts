@@ -1,3 +1,4 @@
+import { threadPromptDigest } from '#shared/notifications/thread-snooze'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   pickHostTurnEnd,
@@ -13,12 +14,22 @@ export type HookLiveAgentRow = Pick<
   | 'evidenceObservedAt'
   | 'stateStartedAt'
   | 'personSentAt'
+  | 'promptInteractionDigest'
   | 'turnEndedAt'
   | 'turnEndDisposition'
   | 'worktreeId'
   | 'programStatus'
   | 'paneSleep'
 >
+
+export function publishedSubmission(row: AgentStatusIpcPayload) {
+  if (row.personSentAt !== undefined) {
+    return { personSentAt: row.personSentAt }
+  }
+  return row.promptInteractionKey && !row.commandOnly && !row.restoredUnconfirmed
+    ? { promptInteractionDigest: threadPromptDigest(row.promptInteractionKey) }
+    : {}
+}
 
 export function toHookLiveAgentRow(row: AgentStatusIpcPayload): HookLiveAgentRow {
   return {
@@ -27,7 +38,7 @@ export function toHookLiveAgentRow(row: AgentStatusIpcPayload): HookLiveAgentRow
     updatedAt: row.receivedAt,
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     stateStartedAt: row.stateStartedAt ?? row.receivedAt,
-    ...(row.personSentAt !== undefined ? { personSentAt: row.personSentAt } : {}),
+    ...publishedSubmission(row),
     ...pickHostTurnEnd(row),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
     ...(row.programStatus ? { programStatus: row.programStatus } : {}),

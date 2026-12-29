@@ -102,6 +102,15 @@ export const NotificationSetThreadSnoozeParams = lazyZodSchema(() =>
             .readonly()
             .optional(),
           faultAt: z.number().finite().nonnegative().optional(),
+          promptAt: z.number().finite().nonnegative().optional(),
+          promptId: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
+          promptInteractionId: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
           sentAt: z.number().finite().nonnegative()
         })
         .strict()

@@ -95,10 +95,19 @@ export type AgentStatusEntry = {
   turnStartedAt?: number
   /** When a person last sent a message, which may join a running turn. Zero means no personal sends. */
   personSentAt?: number
+  /** Paired clients receive only the digest of an unstamped interaction key. */
+  promptInteractionDigest?: string
+  /** The host can see a submission while the client still owns the displayed terminal state. */
+  mirroredSubmission?: {
+    sentAt?: number
+    promptId?: string
+    promptAt?: number
+    promptInteractionId?: string
+  }
   /** Outstanding structured chat questions and approvals, including async questions. */
   pendingPromptIds?: readonly string[]
-  /** An unanswered async question can keep a failed chat's visible state at waiting. */
-  turnFaultAt?: number
+  /** The interrupted turn's key or the host's fault timestamp, even while a question is pending. */
+  turnFaultId?: string | number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */

@@ -17,18 +17,23 @@ import { useShallow } from '@/store/shallow'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   providerThreadKey,
+  matchesDoneChoice,
+  otherRouteKey,
   migrateThreadKeys,
-  nextSnoozeRevision,
-  snoozeOf,
   type DirectHosts,
   type SavedThread,
   type SidebarThread,
-  type WorkerRequests,
-  type SnoozeFields
+  type WorkerRequests
 } from './thread-record'
+import {
+  nextSnoozeRevision,
+  snoozeAfterMessage,
+  snoozeOf,
+  type SnoozeFields
+} from './snooze/snooze-history'
 export type { SavedThread, SidebarThread } from './thread-record'
 import { projectOpenThreads, type StableRow } from './open-thread-records'
-import { useSettledChatStops } from './use-settled-chat-stops'
+import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
 import { combinedRows, updateChoices, useProfileHistory } from './use-profile-history'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -69,9 +74,10 @@ export function useThreadHistory(
   keepOpenThreads = false,
   directHosts?: DirectHosts
 ) {
-  const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory(live, store)
+  const state = useProfileHistory(live, store)
+  const { profile, persistent, history, setHistory, ready, writer } = state
+  const { saving, replace, choose } = useHistoryWrites(state, directHosts)
   const { active, excluded, workers } = useActiveThreadRecords(live, workerThreads, keepOpenThreads)
-  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
   const closedWakes = (history.profile === profile && history.closedWakes) || noClosedChoices
@@ -86,7 +92,7 @@ export function useThreadHistory(
       const held = new Set<string>()
       for (const key of saving) {
         const row = base.get(key)
-        if (row?.provider && key !== providerThreadKey(row)) {
+        if (row?.boundPane || (row?.provider && key !== providerThreadKey(row))) {
           held.add(key)
         }
       }
@@ -190,7 +196,7 @@ export function useThreadHistory(
       removed.length ||
       closed.updates.length ||
       migrated.updates.size ||
-      updates.some((row) => row.provider && row.key !== providerThreadKey(row))
+      updates.some((row) => row.boundPane || (row.provider && row.key !== providerThreadKey(row)))
     setHistory((previous) => {
       if (!compact && previous.profile === profile) {
         const live = new Map(previous.live)
@@ -211,76 +217,10 @@ export function useThreadHistory(
     })
     void writer?.write(updates, removed)
   }, [opened, closed, departing, migrated, profile, writer, ready, setHistory])
-  async function replace(record: SavedThread, marker: SavedThread | null) {
-    setHistory((previous) => {
-      if (previous.profile !== profile) {
-        return previous
-      }
-      const rows = combinedRows(previous)
-      if (marker) {
-        rows.set(record.key, marker)
-      } else {
-        rows.delete(record.key)
-      }
-      return { profile, rows }
-    })
-    if (writer) {
-      try {
-        await writer.replace(record, marker)
-      } catch (error) {
-        setHistory((previous) => {
-          if (previous.profile !== profile) {
-            return previous
-          }
-          const rows = combinedRows(previous)
-          const restored = rollbackReplacement(rows, record, marker)
-          return restored ? { profile, rows: rows.set(restored.key, restored) } : previous
-        })
-        throw error
-      }
-    }
-    if (record.snoozedUntil && (!marker || marker.deleted)) {
-      syncPhoneSnooze(profile, record, false, directHosts)
-    }
-  }
   const writable = !persistent || !!writer
   const canEdit = (key: string) => writable && !saving.has(key)
-  async function choose(
-    paneKey: string,
-    choice: (record: SavedThread) => Partial<SavedThread>,
-    incremental = false
-  ) {
-    const record = records.get(paneKey)
-    if (!ready || !record || !canEdit(record.key)) {
-      return
-    }
-    const row = { ...record, ...choice(record) }
-    const visible = incremental ? opened.visible : undefined
-    setHistory((previous) => updateChoices(previous, profile, [row], visible))
-    const rollBack = () =>
-      setHistory((previous) => {
-        const latest =
-          previous.live?.get(row.key) ??
-          previous.closedWakes?.get(row.key) ??
-          previous.rows.get(row.key)
-        if (previous.profile !== profile || !latest || !sameChoice(latest, row, record)) {
-          return previous
-        }
-        // Roll back the base too, before releasing a pending provider-key migration.
-        return updateChoices(previous, profile, [restoreCompletion(latest, record)])
-      })
-    if (writer) {
-      await saveChoice(() => writer.choose(row, record), rollBack, row.key, setSaving)
-    }
-    if (record.snoozedUntil && !row.snoozedUntil) {
-      // The pane may have disappeared while the wake was saving.
-      syncPhoneSnooze(profile, record, false, directHosts)
-    } else if (record.chat && paneKey === `history:${record.key}` && row.snoozedUntil) {
-      syncPhoneSnooze(profile, row, true, directHosts)
-    }
-  }
   const completion = (record: SavedThread, done: boolean) => {
-    const completionAt = Math.max(Date.now(), (record.completionAt ?? 0) + 1)
+    const completionAt = nextSnoozeRevision(record)
     return {
       archived: undefined,
       done,
@@ -288,18 +228,92 @@ export function useThreadHistory(
       reopenedAt: done ? undefined : completionAt
     }
   }
-  const setDone = (paneKey: string, done: boolean) =>
-    choose(paneKey, (record) => ({ ...completion(record, done), ...(done && snoozeOf()) }))
-  const snoozeChoice = (record: SavedThread, snooze: SnoozeFields) => ({
-    ...completion(record, false),
-    ...snoozeOf(snooze),
-    snoozeChangedAt: snooze.snoozeChangedAt ?? nextSnoozeRevision(record)
-  })
-  const setSnooze = (paneKey: string, snooze: SnoozeFields) =>
-    choose(paneKey, (record) => snoozeChoice(record, snooze), true)
+  async function setDone(paneKey: string, done: boolean) {
+    const record = records.get(paneKey)
+    if (record && canEdit(record.key)) {
+      return choose(record, { ...completion(record, done), ...(done && snoozeOf()) })
+    }
+    return undefined
+  }
+  function currentChoice(choice: SavedThread, before: SavedThread) {
+    // An in-memory write can resolve before React has published the new snapshot.
+    const open = opened.records.get(choice.boundPane ?? choice.pane)
+    if (open === before || closed.records.get(`history:${choice.key}`) === before) {
+      return choice
+    }
+    // Folding the sidebar can remove a live terminal from both lists while Undo is visible.
+    const other = directHosts && otherRouteKey(choice, directHosts)
+    if (open && matchesDoneChoice(open, choice, other)) {
+      return open
+    }
+    for (const key of [choice.key, other]) {
+      if (!key) {
+        continue
+      }
+      const row =
+        open?.key === key
+          ? open
+          : (closed.records.get(`history:${key}`) ??
+            recent.get(key) ??
+            closedChoices.get(key) ??
+            migrated.rows.get(key))
+      if (row) {
+        return matchesDoneChoice(row, choice, other) ? row : undefined
+      }
+    }
+    if ((!choice.tabOnly || choice.boundPane) && !choice.chat && !choice.provider) {
+      // A provisional pane may have both acquired its provider ID and closed since Done.
+      for (const row of combinedRows(history).values()) {
+        if (matchesDoneChoice(row, choice, other)) {
+          return row
+        }
+      }
+    }
+    return undefined
+  }
+  async function undoDone(choice: SavedThread, before: SavedThread) {
+    const row = currentChoice(choice, before)
+    if (!row) {
+      return
+    }
+    if (before.snoozedUntil !== undefined && before.snoozedUntil > Date.now()) {
+      const restored = snoozeChoice(row, snoozeAfterMessage(before, row))
+      return choose(row, restored, undefined, !opened.records.has(row.boundPane ?? row.pane))
+    }
+    return choose(row, completion(row, false))
+  }
+  function reopened(row: SavedThread) {
+    if (row.chat) {
+      return !!findChatTab(row, store.structuredTabs)
+    }
+    const other = directHosts && otherRouteKey(row, directHosts)
+    for (const active of opened.records.values()) {
+      if (active.pane !== row.pane && (active.key === row.key || active.key === other)) {
+        return true
+      }
+    }
+    return false
+  }
+  const snoozeChoice = (record: SavedThread, snooze: SnoozeFields) => {
+    const change = completion(record, false)
+    return { ...change, ...snoozeOf(snooze), snoozeChangedAt: change.completionAt }
+  }
+  async function setSnooze(paneKey: string, snooze: SnoozeFields) {
+    const record = records.get(paneKey)
+    if (record && canEdit(record.key)) {
+      return choose(
+        record,
+        snoozeChoice(record, snooze),
+        record.tabOnly ? undefined : opened.visible,
+        paneKey === `history:${record.key}`
+      )
+    }
+    return undefined
+  }
   const saveAutomatic = (changes: SavedThread[]) => {
     if (changes.length) {
-      setHistory((previous) => updateChoices(previous, profile, changes, opened.visible))
+      const visible = changes.some((row) => row.tabOnly) ? undefined : opened.visible
+      setHistory((previous) => updateChoices(previous, profile, changes, visible))
       void writer?.write(changes, [])
     }
   }
@@ -336,6 +350,7 @@ export function useThreadHistory(
     hasWoke: opened.hasWoke,
     listed: opened.listed,
     threads: opened.threads,
+    terminals: opened.terminals,
     doneThreads,
     closed,
     records,
@@ -348,7 +363,84 @@ export function useThreadHistory(
     canEdit,
     wake,
     setDone,
+    currentChoice,
+    undoDone,
+    reopened,
     setSnooze,
     seeWoke
   }
+}
+
+function useHistoryWrites(
+  { profile, persistent, ready, writer, setHistory }: ReturnType<typeof useProfileHistory>,
+  directHosts?: DirectHosts
+) {
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
+  async function replace(record: SavedThread, marker: SavedThread | null) {
+    setHistory((previous) => {
+      if (previous.profile !== profile) {
+        return previous
+      }
+      const rows = combinedRows(previous)
+      if (marker) {
+        rows.set(record.key, marker)
+      } else {
+        rows.delete(record.key)
+      }
+      return { profile, rows }
+    })
+    if (writer) {
+      try {
+        await writer.replace(record, marker)
+      } catch (error) {
+        setHistory((previous) => {
+          if (previous.profile !== profile) {
+            return previous
+          }
+          const rows = combinedRows(previous)
+          const restored = rollbackReplacement(rows, record, marker)
+          return restored ? { profile, rows: rows.set(restored.key, restored) } : previous
+        })
+        throw error
+      }
+    }
+    if (record.snoozedUntil && (!marker || marker.deleted)) {
+      syncPhoneSnooze(profile, record, false, directHosts)
+    }
+  }
+  async function choose(
+    record: SavedThread,
+    change: Partial<SavedThread>,
+    visible?: ReadonlySet<string>,
+    closed = false
+  ) {
+    if (!ready || record.pendingClose || (persistent && !writer)) {
+      return
+    }
+    const row = { ...record, ...change }
+    setHistory((previous) => updateChoices(previous, profile, [row], visible))
+    const rollBack = () =>
+      setHistory((previous) => {
+        const latest =
+          previous.live?.get(row.key) ??
+          previous.closedWakes?.get(row.key) ??
+          previous.rows.get(row.key)
+        if (previous.profile !== profile || !latest || !sameChoice(latest, row, record)) {
+          return previous
+        }
+        // Roll back the base too, before releasing a pending provider-key migration.
+        return updateChoices(previous, profile, [restoreCompletion(latest, record)])
+      })
+    if (writer) {
+      await saveChoice(() => writer.choose(row, record), rollBack, row.key, setSaving)
+    }
+    if (record.snoozedUntil && !row.snoozedUntil) {
+      // The pane may have disappeared while the wake was saving.
+      syncPhoneSnooze(profile, record, false, directHosts)
+    } else if (record.chat && closed && row.snoozedUntil) {
+      syncPhoneSnooze(profile, row, true, directHosts)
+    }
+    return row
+  }
+  return { saving, replace, choose }
 }

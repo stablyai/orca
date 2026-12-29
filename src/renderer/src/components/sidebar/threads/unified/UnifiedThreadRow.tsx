@@ -79,9 +79,8 @@ export function UnifiedThreadRow({
     return {
       thread: archived ? state.present(listed) : currentThread(state, listed),
       projection: state.projection,
-      recorded: state.threadPanes.has(listed.paneKey),
-      hasRecord: record !== undefined,
-      pendingClose: Boolean(record?.pendingClose),
+      pane: state.threadPanes.get(listed.paneKey),
+      unbound: record?.tabOnly && !record.boundPane,
       snoozedUntil: record?.snoozedUntil,
       woke: record?.wokeAt !== undefined
     }
@@ -91,11 +90,14 @@ export function UnifiedThreadRow({
     (notify: () => void) => subscribeThreadRow(paneKey, notify),
     [paneKey]
   )
-  const { thread, projection, recorded, hasRecord, pendingClose, snoozedUntil, woke } =
-    useAppViewExternalStore(subscribe, () => selectRow(useUnifiedThreads.getState()))
+  const { thread, projection, pane, unbound, snoozedUntil, woke } = useAppViewExternalStore(
+    subscribe,
+    () => selectRow(useUnifiedThreads.getState())
+  )
   const running = useThreadRunning(
-    recorded && !archived && !pendingClose && !thread.waitingWorkers ? projection : null,
-    thread.paneKey
+    pane === 'open' && !archived ? projection : null,
+    paneKey,
+    thread.worktree.id
   )
   // It opens through its tab's own host, wherever it is listed.
   const shown = useMemo(() => inWorkspaceOf(thread, listed), [thread, listed])
@@ -105,12 +107,11 @@ export function UnifiedThreadRow({
     namesHomeHosts,
     snoozed ? 'snoozed' : woke ? 'woke' : undefined
   )
-  const isThread = archived || recorded || thread.saved !== undefined
-  // An agent that never reported a status can be deleted, but not marked done.
-  const removable = isThread || hasRecord
-  const canChangeDone =
-    isThread && !pendingClose && (archived || (!running && !thread.waitingWorkers))
-  const snoozable = isThread && !pendingClose
+  const isThread = archived || pane !== undefined || thread.saved !== undefined
+  const hasMenu = isThread || !!thread.waitingWorkers
+  const closing = pane === 'closing' || !!thread.saved?.pendingClose
+  const busy = !archived && (running || pane === 'waiting' || !!thread.waitingWorkers)
+  const snoozable = isThread && !closing && !thread.plainTerminal && !unbound
   const quiet = !selected && !menuOpen && !thread.unread
   const receded = quiet && (isSettled(facts.mark) || thread.saved || archived || snoozed)
   const recedingBusy =
@@ -128,7 +129,6 @@ export function UnifiedThreadRow({
       {mark ? <ThreadMarkState mark={mark} /> : null}
     </ThreadMarkSwap>
   )
-  const hasControls = snoozed || canChangeDone || snoozable
   const row = (
     <div
       className={cn(
@@ -157,7 +157,7 @@ export function UnifiedThreadRow({
           marks={<ThreadRowMarks thread={shown} view={view} />}
           corner={
             <span className="flex h-5 min-w-0 items-center">
-              {hasControls ? (
+              {hasMenu && !closing ? (
                 <RowHoverControls time={state} hoverOnly held={snoozeOpen}>
                   <ThreadRowControls
                     thread={thread}
@@ -165,7 +165,7 @@ export function UnifiedThreadRow({
                     archived={archived}
                     snoozed={snoozed}
                     snoozable={snoozable}
-                    canChangeDone={canChangeDone}
+                    running={busy}
                     woke={mark === 'woke'}
                     actions={actions}
                     snoozeOpen={snoozeOpen}
@@ -185,13 +185,13 @@ export function UnifiedThreadRow({
     <ThreadHoverCard thread={shown} facts={facts} suppressed={menuOpen}>
       {/* Around the menu, so a right-click in the card does not open the row's. */}
       <div data-thread-hover-trigger="" className="group/thread-hover">
-        {removable || thread.waitingWorkers ? (
+        {hasMenu ? (
           <UnifiedThreadMenu
             thread={thread}
             actions={actions}
             archived={archived}
-            canChangeDone={canChangeDone}
-            removable={removable}
+            doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
+            removable={isThread}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
             openThreadItems={

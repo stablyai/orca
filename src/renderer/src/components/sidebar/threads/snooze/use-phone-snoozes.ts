@@ -44,7 +44,7 @@ export function usePhoneSnoozes(
         (old || saved.chat) &&
         !saved.deleted &&
         (saved.snoozedUntil ?? 0) > Date.now() &&
-        !openRecords.has(saved.pane)
+        !openRecords.has(saved.boundPane ?? saved.pane)
       ) {
         syncPhoneSnooze(profile, saved, true, routes)
       }
@@ -69,6 +69,8 @@ export function usePhoneSnoozes(
         before.snoozedPromptIds === record.snoozedPromptIds &&
         before.snoozedFault === record.snoozedFault &&
         before.snoozedWorkers === record.snoozedWorkers &&
+        before.promptId === record.promptId &&
+        before.promptInteractionId === record.promptInteractionId &&
         before.sentAt === record.sentAt &&
         before.agent === record.agent
       ) {
@@ -78,7 +80,7 @@ export function usePhoneSnoozes(
     }
     for (const { record } of prior.values()) {
       // Losing a workspace or disconnecting a pane does not wake its saved thread.
-      if (openRecords.has(record.pane)) {
+      if (openRecords.has(record.boundPane ?? record.pane)) {
         syncPhoneSnooze(profile, record, false, routes)
       }
     }

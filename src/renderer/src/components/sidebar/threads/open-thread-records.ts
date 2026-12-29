@@ -1,11 +1,14 @@
 import type { ClosedChoices } from './snooze/closed-choices'
 import { snoozeCandidate, type SnoozeCandidate } from './snooze/snooze-candidate'
-import { forgetAnsweredChildren } from './snooze/thread-snooze'
+import { forgetAnsweredRequests } from './snooze/thread-snooze'
+import { shallow } from '@/store/shallow'
 import { sameThreadTurn } from './thread-provider'
 import {
   mergeThread,
   otherRouteKey,
-  pendingLaunchForPane,
+  tabRecord,
+  launchForPane,
+  transferTabChoice,
   type DirectHosts,
   type migrateThreadKeys,
   type SavedThread,
@@ -19,7 +22,6 @@ export type StableRow = {
   row: SavedThread
   record: SavedThread
   provisional: string
-  launchKey?: string
   shown: SidebarThread
 }
 
@@ -74,7 +76,7 @@ function mergeOpenThread(
     thread.standInTitle,
     settled
   )
-  return record.snoozedUntil === undefined ? record : forgetAnsweredChildren(record, thread)
+  return record.snoozedUntil === undefined ? record : forgetAnsweredRequests(record, thread)
 }
 
 // oxlint-disable-next-line complexity -- one pass that settles each open pane against its saved, moved or deleted record.
@@ -107,11 +109,6 @@ export function projectOpenThreads(
   const lookup = (key: string) => recent.get(key) ?? choices.get(key) ?? migrated.rows.get(key)
   const hasHistory = recent.size > 0 || migrated.rows.size > 0
   const liveKeys = directHosts && new Set(snapshots.map(({ row }) => row?.key))
-  let launchKey: string | undefined
-  const lookupLaunch = (key: string) => {
-    launchKey = key
-    return lookup(key)
-  }
   const updates = new Map(migrated.updates)
   const removed = [...migrated.removed]
   const visible = new Set<string>()
@@ -119,15 +116,18 @@ export function projectOpenThreads(
   const unrecorded = new Set<string>()
   const threads: SidebarThread[] = []
   const doneThreads: SidebarThread[] = []
+  const terminals: SidebarThread[] = []
   const snoozed: SnoozeCandidate[] = []
   let hasWoke = false
-  function addRecord(pane: string, record: SavedThread, thread: SidebarThread, done = record.done) {
+  function addRecord(pane: string, record: SavedThread, thread: SidebarThread) {
     records.set(pane, record)
     if (record.wokeAt !== undefined) {
       hasWoke = true
     }
-    if (done) {
+    if (record.done) {
       doneThreads.push(thread)
+    } else if (thread.plainTerminal) {
+      terminals.push(thread)
     } else {
       threads.push(thread)
       if (record.snoozedUntil !== undefined) {
@@ -157,6 +157,22 @@ export function projectOpenThreads(
       visible.add(match.superseded)
       removed.push(match.superseded)
     }
+    if (row.tabOnly) {
+      const record = tabRecord(row, old ?? otherRoute)
+      if (record) {
+        addRecord(thread.paneKey, record, thread)
+      } else {
+        visible.delete(row.key)
+      }
+      continue
+    }
+    const launch = launchForPane(
+      row,
+      thread.tab,
+      migrated.tabChoices.get(row.pane),
+      directHosts,
+      liveKeys
+    )
     const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
     // Only settled records without a pending migration can skip reconciliation.
     if (
@@ -165,14 +181,10 @@ export function projectOpenThreads(
       cached.record === old &&
       !otherRoute &&
       (cached.provisional === row.key || !lookup(cached.provisional)) &&
-      (!cached.launchKey || !lookup(cached.launchKey)) &&
+      !launch &&
       !settledStops.includes(row.key)
     ) {
       addRecord(row.pane, old, cached.shown)
-      continue
-    }
-    if (row.pane === `launch-${thread.tab.id}`) {
-      addRecord(row.pane, old ?? row, thread, false)
       continue
     }
     let prior = provisional === row.key ? old : lookup(provisional)
@@ -223,14 +235,16 @@ export function projectOpenThreads(
       removed.push(provisional)
     }
     let record = mergeOpenThread(thread, row, old, prior, mergeTime, settledStops.includes(row.key))
-    launchKey = undefined
-    const launch = hasHistory ? pendingLaunchForPane(row, thread.tab, lookupLaunch) : undefined
     if (launch && !record.pendingClose) {
       visible.add(launch.key)
-      removed.push(launch.key)
-      record = { ...record, pendingClose: launch.pendingClose }
+      record = transferTabChoice(record, launch, pendingSaves.has(launch.key))
+      if (shallow(record, launch)) {
+        record = launch
+      } else {
+        removed.push(launch.key)
+      }
     }
-    if (record !== old) {
+    if (record !== old && record !== launch) {
       updates.set(record.key, record)
     }
     const shown =
@@ -250,9 +264,10 @@ export function projectOpenThreads(
       (!prior || provisional === row.key) &&
       !record.pendingClose
     ) {
-      stableRows.set(thread, { row, record, provisional, launchKey, shown })
+      stableRows.set(thread, { row, record, provisional, shown })
     }
   }
+  migrated.heldKeys.forEach((key) => visible.add(key))
   return {
     records,
     snoozed,
@@ -262,6 +277,7 @@ export function projectOpenThreads(
     updates,
     removed,
     threads,
+    terminals,
     doneThreads
   }
 }

@@ -140,6 +140,26 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
     }
   })
   const far: ExecutionHostId = 'runtime:devbox'
+  const threads = empty
+    ? []
+    : [
+        ...OPEN_THREADS.map((thread) =>
+          options.unnamed && thread.tab.id === 'totals'
+            ? { ...thread, paneTitle: '✳ Claude Code' }
+            : thread
+        ),
+        ...(grouped ? [NO_PROJECT_THREAD] : []),
+        ...(options.twoComputers
+          ? [
+              {
+                ...NO_PROJECT_THREAD,
+                paneKey: 'launch-far',
+                worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
+              }
+            ]
+          : [])
+      ]
+  const terminals = view?.plainTerminals && !empty ? [TERMINAL] : []
   useUnifiedThreads.setState({
     ...NO_UNIFIED_THREADS,
     actions: {
@@ -150,7 +170,9 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       snooze: async () => true,
       wake: () => {}
     },
-    threadPanes: new Set([...OPEN_THREADS, ...SNOOZED].map((thread) => thread.paneKey)),
+    threadPanes: new Map(
+      [...threads, ...terminals, ...SNOOZED].map((thread) => [thread.paneKey, 'open'])
+    ),
     ...(options.snoozed
       ? {
           snoozed: SNOOZED.map((thread) => ({
@@ -160,27 +182,9 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
           records: SNOOZE_RECORDS
         }
       : {}),
-    threads: empty
-      ? []
-      : [
-          ...OPEN_THREADS.map((thread) =>
-            options.unnamed && thread.tab.id === 'totals'
-              ? { ...thread, paneTitle: '✳ Claude Code' }
-              : thread
-          ),
-          ...(grouped ? [NO_PROJECT_THREAD] : []),
-          ...(options.twoComputers
-            ? [
-                {
-                  ...NO_PROJECT_THREAD,
-                  paneKey: 'launch-far',
-                  worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
-                }
-              ]
-            : [])
-        ],
+    threads,
     closed: empty ? [] : CLOSED,
-    terminals: view?.plainTerminals && !empty ? [TERMINAL] : [],
+    terminals,
     archived: empty
       ? []
       : options.manyDone
@@ -213,6 +217,10 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
 
 export const byProject = list({}, { front: 'totals', openArchived: true, height: 1080 })
 export const flat = list({ threadGroupBy: 'none', plainTerminals: true }, { front: 'totals' })
+export const terminalHover = list(
+  { threadGroupBy: 'none', plainTerminals: true },
+  { width: 238, hover: `[data-thread-list-row="${TERMINAL.paneKey}"] [data-thread-target]` }
+)
 export const byStatus = list(
   { threadGroupBy: 'agent-status', plainTerminals: true },
   { front: 'totals', height: 1080 }

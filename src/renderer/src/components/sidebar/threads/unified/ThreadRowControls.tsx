@@ -12,7 +12,7 @@ export function ThreadRowControls({
   archived,
   snoozed,
   snoozable,
-  canChangeDone,
+  running,
   woke,
   actions,
   snoozeOpen,
@@ -23,7 +23,7 @@ export function ThreadRowControls({
   archived: boolean
   snoozed: boolean
   snoozable: boolean
-  canChangeDone: boolean
+  running: boolean
   woke: boolean
   actions: UnifiedThreadActions
   snoozeOpen: boolean
@@ -53,12 +53,11 @@ export function ThreadRowControls({
           woke={woke}
         />
       ) : null}
-      {canChangeDone ? (
-        <DoneButton
-          archived={archived}
-          onArchive={() => (archived ? actions.restore(paneKey) : actions.archive(paneKey))}
-        />
-      ) : null}
+      <DoneButton
+        running={running}
+        archived={archived}
+        onArchive={() => (archived ? actions.restore(paneKey) : actions.archive(paneKey))}
+      />
     </>
   )
 }

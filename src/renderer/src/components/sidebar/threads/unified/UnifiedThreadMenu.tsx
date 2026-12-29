@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type TouchEvent } from 'react'
 import { Bell, BellOff, Check, Clock, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
@@ -15,14 +15,18 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
+import { captureThreadMenuTarget } from './thread-menu-target'
 import type { UnifiedThreadActions } from './unified-threads-store'
+
+// The enclosing hover card tries to cancel touchstart, which React registers as passive.
+const keepTouchFromHoverCard = (event: TouchEvent) => event.stopPropagation()
 
 /** One menu for a thread wherever it is listed outside a workspace card's own agent rows. */
 export function UnifiedThreadMenu({
   thread,
   actions,
   archived = false,
-  canChangeDone = true,
+  doneDisabled,
   removable = true,
   snooze,
   onOpenChange,
@@ -32,7 +36,7 @@ export function UnifiedThreadMenu({
   thread: SidebarThread
   actions: UnifiedThreadActions
   archived?: boolean
-  canChangeDone?: boolean
+  doneDisabled?: 'closing' | 'running'
   removable?: boolean
   /** Absent where the view has no Snoozed section. */
   snooze?: 'snoozed' | 'available' | 'unavailable'
@@ -42,17 +46,26 @@ export function UnifiedThreadMenu({
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [target, setTarget] = useState<ReturnType<typeof captureThreadMenuTarget> | null>(null)
+  const open = !!target
   const changeOpen = (next: boolean): void => {
-    setOpen(next)
+    setTarget(next ? captureThreadMenuTarget(thread.paneKey) : null)
     onOpenChange?.(next)
   }
+  const select = (action: () => void) => () => target?.run(action)
   // Only activity events carry read state, including a running turn.
   const markable = !archived && !thread.saved && (thread.unread || thread.latestEvent !== null)
   return (
     <ContextMenu open={open} onOpenChange={changeOpen}>
       <ContextMenuTrigger
         asChild
+        onTouchStart={keepTouchFromHoverCard}
+        onTouchEnd={(event) => {
+          // The tap synthesized after a long press would open the row and dismiss its menu.
+          if (open && event.cancelable) {
+            event.preventDefault()
+          }
+        }}
         onKeyDown={(event) => {
           if (
             event.key !== 'F10' ||
@@ -81,15 +94,15 @@ export function UnifiedThreadMenu({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={() => actions.open(thread)}>
+      <ContextMenuContent onTouchStart={keepTouchFromHoverCard}>
+        <ContextMenuItem onSelect={select(() => actions.open(thread))}>
           <SquareArrowOutUpRight />
           {thread.saved
             ? t('threads.reopenInNewTab', 'Open in a new tab')
             : t('components.sidebar.agentRowMenu.open', 'Open')}
         </ContextMenuItem>
         {thread.waitingWorkers?.map((worker) => (
-          <ContextMenuItem key={worker.paneKey} onSelect={() => actions.open(worker)}>
+          <ContextMenuItem key={worker.paneKey} onSelect={select(() => actions.open(worker))}>
             <SquareArrowOutUpRight />
             {t('sidebar.unified.openWorker', 'Open worker · {{name}}', {
               name: worker.paneTitle || worker.tab.title
@@ -98,11 +111,11 @@ export function UnifiedThreadMenu({
         ))}
         {markable ? (
           <ContextMenuItem
-            onSelect={() =>
+            onSelect={select(() =>
               thread.unread
                 ? appStoreActions.acknowledgeAgents([thread.paneKey], undefined, 'explicit')
                 : appStoreActions.unacknowledgeAgents([thread.paneKey])
-            }
+            )}
           >
             {thread.unread ? <BellOff /> : <Bell />}
             {thread.unread
@@ -112,23 +125,26 @@ export function UnifiedThreadMenu({
         ) : null}
         {archived ? (
           <ContextMenuItem
-            disabled={!canChangeDone}
-            onSelect={() => actions.restore(thread.paneKey)}
+            disabled={!!doneDisabled}
+            onSelect={select(() => actions.restore(thread.paneKey))}
           >
             <Undo2 />
             {t('threads.markNotDone', 'Mark as not done')}
           </ContextMenuItem>
         ) : (
           <ContextMenuItem
-            disabled={!canChangeDone}
-            onSelect={() => actions.archive(thread.paneKey)}
+            disabled={!!doneDisabled}
+            onSelect={select(() => actions.archive(thread.paneKey))}
           >
             <Check />
             {t('threads.markDone', 'Mark as done')}
+            {doneDisabled === 'running' ? (
+              <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
+            ) : null}
           </ContextMenuItem>
         )}
         {snooze === 'snoozed' ? (
-          <ContextMenuItem onSelect={() => actions.wake(thread.paneKey)}>
+          <ContextMenuItem onSelect={select(() => actions.wake(thread.paneKey))}>
             <Clock />
             {t('threads.snooze.wake', 'Wake thread')}
           </ContextMenuItem>
@@ -141,6 +157,7 @@ export function UnifiedThreadMenu({
             <ContextMenuSubContent>
               <SnoozeMenuItems
                 paneKey={thread.paneKey}
+                target={target}
                 Item={ContextMenuItem}
                 Separator={ContextMenuSeparator}
                 title={shownThreadTitle(thread, t)}
@@ -150,15 +167,19 @@ export function UnifiedThreadMenu({
           </ContextMenuSub>
         ) : null}
         {openThreadItems?.(() => changeOpen(false))}
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          variant="destructive"
-          disabled={!removable}
-          onSelect={() => actions.remove(thread)}
-        >
-          <Trash2 />
-          {t('threads.delete', 'Delete thread')}
-        </ContextMenuItem>
+        {!thread.plainTerminal ? (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              variant="destructive"
+              disabled={!removable}
+              onSelect={select(() => actions.remove(thread))}
+            >
+              <Trash2 />
+              {t('threads.delete', 'Delete thread')}
+            </ContextMenuItem>
+          </>
+        ) : null}
       </ContextMenuContent>
     </ContextMenu>
   )

@@ -8,7 +8,10 @@ import {
   notificationSourceForOwner
 } from '../../../../../shared/notifications/notification-source'
 import { useAppStore } from '../../../store/index'
-import { terminalNotificationRequests } from '#shared/notifications/thread-snooze'
+import {
+  terminalNotificationRequests,
+  threadMessageIdentity
+} from '#shared/notifications/thread-snooze'
 import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
@@ -110,18 +113,16 @@ function completionThread(
     return
   }
   return {
-    provider: stored?.providerSession?.id,
+    provider: status?.hostMessage?.provider ?? stored?.providerSession?.id,
     dispatch:
       turnState === 'waiting' || turnState === 'blocked'
         ? readOrchestration()?.dispatchId
         : undefined,
-    sentAt: stored?.personSentAt,
+    ...(status?.hostMessage ??
+      stored?.mirroredSubmission ??
+      threadMessageIdentity(stored ?? status, stored?.updatedAt, true)),
     faultAt: status?.turnEndedAt ?? status?.mainAgent?.stateStartedAt ?? status?.stateStartedAt,
-    requests: terminalNotificationRequests(
-      turnState,
-      status?.stateStartedAt,
-      status?.interactivePrompt
-    )
+    requests: terminalNotificationRequests(turnState, status)
   }
 }
 

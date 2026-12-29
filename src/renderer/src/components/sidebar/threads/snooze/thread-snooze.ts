@@ -1,7 +1,9 @@
-import { terminalRequestId } from '#shared/notifications/thread-snooze'
+import {
+  childRequestId,
+  isWaitingChild,
+  pendingRequestIds
+} from '#shared/notifications/thread-snooze'
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSubagentSnapshot } from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { shallow } from '@/store/shallow'
 import type { SavedThread, SidebarThread, WorkerRequests } from '../thread-record'
@@ -17,15 +19,7 @@ const noAttention = {
   snoozedFault: undefined
 }
 
-function childRequest(child: AgentChildWorkView | AgentSubagentSnapshot): string {
-  const key =
-    'invocation' in child
-      ? [child.id, child.invocation.invocationId, child.invocation.generation]
-      : [child.id, child.startedAt]
-  return `child:${JSON.stringify(key)}`
-}
-
-function answeredChildren(thread: SidebarThread) {
+function answeredRequests(thread: SidebarThread) {
   const entry = thread.currentAgentEntry ?? thread.paneEntry
   const children = entry?.children ?? entry?.subagents
   if (
@@ -36,53 +30,42 @@ function answeredChildren(thread: SidebarThread) {
   ) {
     return undefined
   }
-  return new Set(
+  const cleared = new Set(
     children
       .filter((child) => child.state !== 'unverifiable' && child.state !== 'waiting')
-      .map(childRequest)
+      .map(childRequestId)
   )
+  // A waiting child keeps the row's clock pinned through the lead's next request.
+  if (
+    entry?.mainAgent &&
+    !asks(entry.mainAgent.state) &&
+    !entry.interactivePrompt &&
+    children.some(isWaitingChild)
+  ) {
+    cleared.add('lead')
+  }
+  return cleared
 }
 
-/** A child can answer and ask again in the same invocation, even while a sibling keeps waiting. */
 function unanswered(prior: readonly string[] | undefined, thread: SidebarThread) {
-  const cleared = prior?.length && answeredChildren(thread)
+  const cleared = prior?.length && answeredRequests(thread)
   if (!prior || !cleared || !cleared.size) {
     return prior
   }
-  const remaining = prior.filter((id) => !cleared.has(id))
+  const remaining = prior.filter(
+    (id) => !cleared.has(id.startsWith('state:') || id.startsWith('terminal:') ? 'lead' : id)
+  )
   return remaining.length === prior.length ? prior : remaining
 }
 
-export function forgetAnsweredChildren(record: SavedThread, thread: SidebarThread): SavedThread {
+export function forgetAnsweredRequests(record: SavedThread, thread: SidebarThread): SavedThread {
   const ids = unanswered(record.snoozedPromptIds, thread)
   return ids === record.snoozedPromptIds ? record : { ...record, snoozedPromptIds: ids }
 }
 
 export function pendingThreadRequests(thread: SidebarThread): string[] {
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  const ids = entry?.pendingPromptIds?.map((id) => `chat:${id}`) ?? []
-  if (entry?.interactivePrompt) {
-    ids.push(terminalRequestId(entry.stateStartedAt, entry.interactivePrompt))
-  }
-  for (const child of entry?.children ?? entry?.subagents ?? []) {
-    if (child.state !== 'waiting') {
-      continue
-    }
-    if (!('membership' in child) || child.membership === 'live') {
-      ids.push(childRequest(child))
-    }
-  }
-  if (
-    !ids.length ||
-    (asks(entry?.mainAgent?.state) && !entry?.pendingPromptIds && !entry?.interactivePrompt)
-  ) {
-    ids.push(
-      terminalRequestId(
-        entry?.mainAgent?.stateStartedAt ?? entry?.stateStartedAt ?? thread.latestTimestamp
-      )
-    )
-  }
-  return ids
+  return pendingRequestIds(entry, thread.latestTimestamp)
 }
 
 export function observedWorkerPrompts(worker?: SidebarThread): string[] | undefined {
@@ -109,7 +92,7 @@ export function snoozeBaseline(thread: SidebarThread) {
   const fault =
     status === 'failed' ||
     status === 'unconfirmed' ||
-    entry?.turnFaultAt !== undefined ||
+    entry?.turnFaultId !== undefined ||
     (entry && agentMainAgentVerdict(entry) === 'unconfirmed')
   if (!question && !fault && !thread.waitingWorkerRequests?.length) {
     return noAttention
@@ -121,7 +104,7 @@ export function snoozeBaseline(thread: SidebarThread) {
     snoozedPromptIds: ids.length ? ids : undefined,
     snoozedWorkers: thread.waitingWorkerRequests,
     snoozedFault: fault
-      ? (entry?.turnFaultAt ?? entry?.turnEndedAt ?? entry?.mainAgent?.stateStartedAt ?? started)
+      ? (entry?.turnFaultId ?? entry?.turnEndedAt ?? entry?.mainAgent?.stateStartedAt ?? started)
       : undefined
   }
 }
@@ -156,12 +139,21 @@ export function reconcileWorkerRequests(
     byPane.delete(old.pane)
     const { thread, context } = observe(old.pane)
     const same = context?.dispatchId === old.dispatch
+    const categories = same ? context?.attention?.categories : undefined
+    if (
+      !old.prompts &&
+      item?.prompts?.length &&
+      categories &&
+      !categories.includes('input') &&
+      !categories.includes('approval')
+    ) {
+      return null
+    }
     const prompts =
       (same && thread ? unanswered(old.prompts, thread) : old.prompts) ??
       item?.prompts ??
       (same ? observedWorkerPrompts(thread) : undefined)
     // Legacy hosts report only categories. Forget them only on a confirmed answer.
-    const categories = same ? context?.attention?.categories : undefined
     const input =
       old.input === 0 && categories && !categories.includes('input') ? undefined : old.input
     const approval =
@@ -183,14 +175,20 @@ export function sameSnoozeBaseline(a: SidebarThread, b: SidebarThread): boolean 
     before.snoozedOver === after.snoozedOver &&
     before.snoozedFault === after.snoozedFault &&
     shallow(before.snoozedPromptIds, after.snoozedPromptIds) &&
-    shallow(answeredChildren(a), answeredChildren(b))
+    shallow(answeredRequests(a), answeredRequests(b))
   )
 }
 
 /** A new question or fault ends a snooze early; finished work never does. */
 export function needsUserSince(thread: SidebarThread, record: SavedThread): boolean {
   const { snoozedOver, snoozedPromptIds, snoozedFault } = snoozeBaseline(thread)
-  if (snoozedFault !== undefined && snoozedFault !== record.snoozedFault) {
+  // A saved interruption from an older host gains its turn key when the journal loads.
+  const legacyFault =
+    typeof record.snoozedFault === 'number' &&
+    typeof snoozedFault === 'string' &&
+    (thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry)?.mainAgent
+      ?.stateStartedAt === record.snoozedFault
+  if (snoozedFault !== undefined && snoozedFault !== record.snoozedFault && !legacyFault) {
     return true
   }
   const prior = record.snoozedPromptIds

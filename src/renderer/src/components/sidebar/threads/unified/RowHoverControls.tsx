@@ -44,7 +44,7 @@ export function RowHoverControls({
         <span
           className={cn(
             'pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150',
-            'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/thread-done:opacity-0',
+            'group-hover/compact-agent-row:opacity-0 group-data-[state=open]/thread-hover:opacity-0 group-has-focus-visible/thread-done:opacity-0',
             hoverOnly ? 'max-w-full min-w-0' : '[@media(hover:none)]:opacity-0',
             held && 'opacity-0'
           )}
@@ -60,7 +60,7 @@ export function RowHoverControls({
           hoverOnly
             ? 'pointer-events-none opacity-0 group-hover/compact-agent-row:pointer-events-auto'
             : 'pointer-events-auto can-hover:opacity-0',
-          'group-hover/compact-agent-row:opacity-100 has-focus-visible:opacity-100',
+          'group-hover/compact-agent-row:opacity-100 group-data-[state=open]/thread-hover:opacity-100 has-focus-visible:opacity-100',
           held && 'pointer-events-auto opacity-100 can-hover:opacity-100'
         )}
       >

@@ -28,6 +28,7 @@ import { agentTurnNotificationFields } from '../../../../shared/notifications/ag
 import { PhoneAlertFanout } from '../mobile-push-delivery-policy'
 import {
   terminalNotificationRequests,
+  threadMessageIdentity,
   type ThreadNotification
 } from '#shared/notifications/thread-snooze'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
@@ -254,13 +255,9 @@ export class TerminalAgentPhonePush {
         outcome: request.agentTurnOutcome,
         agent: request.agentType,
         provider: row?.providerSession?.id,
-        sentAt: row?.personSentAt,
+        ...threadMessageIdentity(row, row?.receivedAt, true),
         faultAt: row?.turnEndedAt ?? row?.mainAgent?.stateStartedAt ?? row?.stateStartedAt,
-        requests: terminalNotificationRequests(
-          turnState,
-          row?.stateStartedAt,
-          row?.interactivePrompt
-        )
+        requests: terminalNotificationRequests(turnState, row)
       })
     ) {
       return

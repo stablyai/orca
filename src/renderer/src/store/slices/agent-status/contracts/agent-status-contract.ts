@@ -58,7 +58,7 @@ export type AgentStatusPayload = ParsedAgentStatusPayload & {
   subagentObservation?: AgentStatusEntry['subagentObservation']
   personSentAt?: AgentStatusEntry['personSentAt']
   pendingPromptIds?: AgentStatusEntry['pendingPromptIds']
-  turnFaultAt?: number
+  turnFaultId?: AgentStatusEntry['turnFaultId']
   /** The host's child views for a structured session; see `AgentStatusEntry.children`. */
   children?: AgentStatusEntry['children']
   orchestration?: AgentStatusOrchestrationContext

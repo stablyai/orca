@@ -1,6 +1,6 @@
 import {
   isQuietThreadFinish,
-  isQuietWorkerPrompt,
+  workerPromptMatch,
   type ThreadNotification,
   type ThreadNotificationSnooze
 } from '#shared/notifications/thread-snooze'
@@ -12,6 +12,10 @@ type Store = Pick<RuntimeStore, 'getActivityMarkRecords' | 'getUI' | 'updateUI'>
 function read(store: Store) {
   const rows = (store.getActivityMarkRecords?.() ?? store.getUI?.())?.threadNotificationSnoozes
   return rows && typeof rows === 'object' && !Array.isArray(rows) ? rows : undefined
+}
+
+function validDigest(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))
 }
 
 /** A damaged preference must never drop an alert or terminate the notification subscription. */
@@ -31,6 +35,9 @@ function currentRow(
       : typeof row.agent === 'string' &&
         !!row.agent &&
         Number.isFinite(row.sentAt) &&
+        (row.promptAt === undefined || Number.isFinite(row.promptAt)) &&
+        validDigest(row.promptId) &&
+        validDigest(row.promptInteractionId) &&
         (row.requests === undefined || Array.isArray(row.requests)))
   )
 }
@@ -79,13 +86,16 @@ export function isPhoneFinishSnoozed(
   const rows = read(store)
   const now = Date.now()
   if (rows && news.dispatch && news.requests?.length) {
-    for (const lead of Object.values(rows)) {
-      if (
-        currentRow(lead, now) &&
-        !('cleared' in lead) &&
-        isQuietWorkerPrompt(lead.workerPrompts, paneKey, news)
-      ) {
+    for (const [key, lead] of Object.entries(rows)) {
+      if (!currentRow(lead, now) || 'cleared' in lead) {
+        continue
+      }
+      const match = workerPromptMatch(lead.workerPrompts, paneKey, news)
+      if (match === 'same') {
         return true
+      }
+      if (match === 'new') {
+        setThreadNotificationSnooze(store, { paneKey: key, revision: lead.revision, snooze: null })
       }
     }
   }

@@ -1,3 +1,4 @@
+import { publishedSubmission } from './hook-live-agent-row'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
@@ -29,6 +30,7 @@ export type RuntimeAgentRowSnapshot = {
   payload: ParsedAgentStatusPayload
   stateStartedAt: number
   personSentAt?: number
+  promptInteractionDigest?: string
   turnEndedAt?: number
   turnEndDisposition?: TurnEndDisposition
   updatedAt: number
@@ -208,7 +210,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     payload: pickParsedAgentStatusPayload(match),
     ...(match.observation ? { observation: match.observation } : {}),
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
-    ...(match.personSentAt !== undefined ? { personSentAt: match.personSentAt } : {}),
+    ...publishedSubmission(match),
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
     ...publishedSessionFields(match),

@@ -1,7 +1,7 @@
 import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   isQuietThreadFinish,
-  isQuietWorkerPrompt,
+  workerPromptMatch,
   type ThreadNotificationIdentity
 } from '#shared/notifications/thread-snooze'
 import type { SavedThread } from '../thread-record'
@@ -11,15 +11,21 @@ type FinishIdentity = Pick<SavedThread, 'workspace'> & {
   requests?: readonly string[]
   faultAt?: number
   dispatch?: string
-} & Partial<Pick<SavedThread, 'host' | 'agent' | 'provider' | 'sentAt'>>
+  promptAt?: number
+} & Partial<
+    Pick<SavedThread, 'host' | 'agent' | 'provider' | 'sentAt' | 'promptId' | 'promptInteractionId'>
+  >
 
 export function notificationIdentity(record: SavedThread): ThreadNotificationIdentity {
   return {
-    sentAt: record.sentAt ?? record.at,
+    sentAt: record.sentAt ?? record.promptAt ?? record.at,
+    promptId: record.promptId,
+    promptAt: record.promptAt,
+    promptInteractionId: record.promptInteractionId,
     agent: record.agent,
     provider: record.provider ?? undefined,
     requests: record.snoozedPromptIds,
-    faultAt: record.snoozedFault
+    faultAt: typeof record.snoozedFault === 'number' ? record.snoozedFault : undefined
   }
 }
 
@@ -41,12 +47,12 @@ export function isSnoozedFinish(
         lead &&
         (lead.snoozedUntil ?? 0) > Date.now() &&
         (!identity.host || identity.host === lead.host) &&
-        isQuietWorkerPrompt(lead.snoozedWorkers, paneKey, {
+        workerPromptMatch(lead.snoozedWorkers, paneKey, {
           state: agentState,
           outcome,
           dispatch: identity.dispatch,
           requests: identity.requests
-        })
+        }) === 'same'
       ) {
         return true
       }
@@ -65,6 +71,9 @@ export function isSnoozedFinish(
       agent: identity.agent,
       provider: identity.provider ?? undefined,
       sentAt: identity.sentAt,
+      promptId: identity.promptId,
+      promptAt: identity.promptAt,
+      promptInteractionId: identity.promptInteractionId,
       requests: identity.requests,
       faultAt: identity.faultAt
     })

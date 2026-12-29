@@ -1,28 +1,42 @@
-import { readHistory, saveChanges, snoozeOf, type SavedThread } from './thread-record'
+import { readHistory, saveChanges, type SavedThread } from './thread-record'
+import { hasNewMessage, snoozeAfterMessage } from './snooze/snooze-history'
 import { webSnoozeKey, webSnoozeRecord } from './snooze/web-snoozes'
+
+function advancedTurn(latest: SavedThread, record: SavedThread): boolean {
+  return latest.completionAt === undefined && (latest.turn ?? 0) > (record.turn || record.at)
+}
 
 export function sameChoice(latest: SavedThread, row: SavedThread, record: SavedThread): boolean {
   // A late turn clock or autonomous work can keep the same uncommitted snooze.
   if (row.snoozeChangedAt !== undefined && row.snoozeChangedAt !== record.snoozeChangedAt) {
-    return latest.snoozeChangedAt === row.snoozeChangedAt
+    return latest.snoozeChangedAt === row.snoozeChangedAt && !hasNewMessage(latest, row)
+  }
+  // A newer turn can clear an optimistic Done while its failed write still owns the snooze.
+  if (
+    row.done &&
+    record.snoozedUntil &&
+    latest.snoozeChangedAt === undefined &&
+    advancedTurn(latest, record)
+  ) {
+    return true
   }
   return (
     latest.completionAt === row.completionAt &&
     latest.done === row.done &&
     latest.reopenedAt === row.reopenedAt &&
     latest.snoozeChangedAt === row.snoozeChangedAt &&
-    latest.wokeAt === row.wokeAt &&
-    latest.turn === row.turn
+    latest.wokeAt === row.wokeAt
   )
 }
 
 export function restoreCompletion(latest: SavedThread, record: SavedThread): SavedThread {
-  if (latest.turn && latest.turn > (record.turn || record.at)) {
-    return { ...latest, ...snoozeOf(record) }
+  const snooze = snoozeAfterMessage(record, latest)
+  if (advancedTurn(latest, record)) {
+    return { ...latest, ...snooze }
   }
   return {
     ...latest,
-    ...snoozeOf(record),
+    ...snooze,
     completionAt: record.completionAt,
     done: record.done,
     archived: record.archived,
