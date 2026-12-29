@@ -36578,8 +36578,9 @@
       "from": "Orca",
       "title": "Agenten können dir hier Nachrichten hinterlassen",
       "what": "Du bekommst eine Notiz, wenn eine Aufgabe fertig ist, und eine Frage, wenn die Entscheidung bei dir liegt. Ein Agent, der auf deine Antwort oder Erlaubnis wartet, erscheint ebenfalls hier. Öffne eine Nachricht, um zu ihrem Agenten zu gelangen.",
-      "how": "Damit deine Agenten das jedes Mal tun, füge diesen Text zu ihren Anweisungen hinzu, etwa in CLAUDE.md oder AGENTS.md:",
-      "copy": "Anweisungen für Agenten kopieren"
+      "how": "Dafür brauchen Agenten die Orca-Skills. Damit sie das jedes Mal tun, füge diesen Text zu ihren Anweisungen hinzu, etwa in CLAUDE.md oder AGENTS.md:",
+      "copy": "Anweisungen für Agenten kopieren",
+      "skills": "Orca-Skills einrichten"
     }
   },
   "queueBatch": {

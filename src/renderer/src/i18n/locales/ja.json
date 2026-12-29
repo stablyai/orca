@@ -36547,8 +36547,9 @@
       "from": "Orca",
       "title": "Agentはここにメッセージを残せます",
       "what": "タスクが終わるとメモが、あなたの判断が必要なときは質問が届きます。あなたの回答や許可を待って止まっているAgentもここに表示されます。メッセージを開くと、そのAgentに移動します。",
-      "how": "Agentに毎回そうさせるには、CLAUDE.mdやAGENTS.mdなどの指示に次のテキストを追加してください：",
-      "copy": "Agent向けの指示をコピー"
+      "how": "これには Agent に Orca スキルが必要です。毎回そうさせるには、CLAUDE.mdやAGENTS.mdなどの指示に次のテキストを追加してください：",
+      "copy": "Agent向けの指示をコピー",
+      "skills": "Orca スキルを設定"
     }
   },
   "queueBatch": {

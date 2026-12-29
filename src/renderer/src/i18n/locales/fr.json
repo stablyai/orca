@@ -37231,8 +37231,9 @@
       "from": "Orca",
       "title": "Les agents peuvent vous laisser des messages ici",
       "what": "Vous recevez une note quand une tâche est terminée, et une question quand la décision vous revient. Un agent qui s’arrête pour attendre votre réponse ou votre autorisation apparaît aussi ici. Ouvrez un message pour accéder à son agent.",
-      "how": "Pour que vos agents le fassent à chaque fois, ajoutez ce texte à leurs instructions, par exemple dans CLAUDE.md ou AGENTS.md :",
-      "copy": "Copier les instructions pour les agents"
+      "how": "Pour cela, les agents ont besoin des skills Orca. Pour qu'ils le fassent à chaque fois, ajoutez ce texte à leurs instructions, par exemple dans CLAUDE.md ou AGENTS.md :",
+      "copy": "Copier les instructions pour les agents",
+      "skills": "Configurer les skills Orca"
     }
   },
   "queueBatch": {

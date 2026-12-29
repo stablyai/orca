@@ -5,6 +5,7 @@ import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-setti
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 // Pasted into an agent's instructions, so it stays English whatever language Orca shows.
 const AGENT_INSTRUCTIONS = `If you have the orca-cli skill, use it to leave me notes and questions in Orca's Activity, apart from your chat replies: a note when a task is finished or something unexpected changes it, a question when a decision of mine can wait while you work on. Remove a question once I have answered it. The skill names the command to run here, and its guide (\`skills get orca-cli\`, "Tell your user something") has the exact commands and how often to send.`
@@ -45,7 +46,7 @@ export function ActivityInboxGuide({
         <p>
           {t(
             'activityInbox.guide.how',
-            'To have your agents do this every time, add this text to their instructions, such as CLAUDE.md or AGENTS.md:'
+            "Agents need Orca's skills for this. To have them do it every time, add this text to their instructions, such as CLAUDE.md or AGENTS.md:"
           )}
         </p>
       </div>
@@ -55,13 +56,24 @@ export function ActivityInboxGuide({
       >
         {AGENT_INSTRUCTIONS}
       </pre>
-      <CopyTextButton
-        text={AGENT_INSTRUCTIONS}
-        label={t('activityInbox.guide.copy', 'Copy instructions for agents')}
-        showLabel
-        variant="outline"
-        className="self-start"
-      />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <CopyTextButton
+          text={AGENT_INSTRUCTIONS}
+          label={t('activityInbox.guide.copy', 'Copy instructions for agents')}
+          showLabel
+          variant="outline"
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() =>
+            appStoreActions.openModal('setup-guide', { setupStepId: 'agent-capabilities' })
+          }
+        >
+          {t('activityInbox.guide.skills', "Set up Orca's skills")}
+        </Button>
+      </div>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

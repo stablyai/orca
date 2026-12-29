@@ -37228,8 +37228,9 @@
       "from": "Orca",
       "title": "Agentes podem deixar mensagens para você aqui",
       "what": "Você recebe uma nota quando uma tarefa termina e uma pergunta quando a decisão é sua. Um agente que para à espera da sua resposta ou permissão também aparece aqui. Abra uma mensagem para ir até o agente dela.",
-      "how": "Para que seus agentes façam isso sempre, adicione este texto às instruções deles, como CLAUDE.md ou AGENTS.md:",
-      "copy": "Copiar instruções para agentes"
+      "how": "Para isso, os agentes precisam das skills do Orca. Para que façam isso sempre, adicione este texto às instruções deles, como CLAUDE.md ou AGENTS.md:",
+      "copy": "Copiar instruções para agentes",
+      "skills": "Configurar as skills do Orca"
     }
   },
   "queueBatch": {

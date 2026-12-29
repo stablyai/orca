@@ -36645,8 +36645,9 @@
       "from": "Orca",
       "title": "Agents can leave you messages here",
       "what": "You get a note when a task is finished, and a question when a decision is yours. An agent that stops for your answer or permission shows here too. Open a message to go to its agent.",
-      "how": "To have your agents do this every time, add this text to their instructions, such as CLAUDE.md or AGENTS.md:",
-      "copy": "Copy instructions for agents"
+      "how": "Agents need Orca's skills for this. To have them do it every time, add this text to their instructions, such as CLAUDE.md or AGENTS.md:",
+      "copy": "Copy instructions for agents",
+      "skills": "Set up Orca's skills"
     }
   },
   "orchestration": {
