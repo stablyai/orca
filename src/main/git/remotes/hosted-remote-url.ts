@@ -14,6 +14,8 @@ export type HostedRemote = {
   host: string
   path: string
   provider: HostedRemoteProvider
+  /** Set when the web UI is not at `https://<host>`. */
+  webOrigin?: string
 }
 
 type HostedRemoteHost = {
@@ -88,6 +90,10 @@ function encodeRemotePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
 }
 
+function hostedRemoteWebUrl(remote: HostedRemote): string {
+  return `${remote.webOrigin ?? `https://${remote.host}`}/${encodeRemotePath(remote.path)}`
+}
+
 function encodeRelativePath(path: string): string {
   return path.split('/').filter(Boolean).map(encodeURIComponent).join('/')
 }
@@ -114,11 +120,10 @@ export function buildHostedRemoteFileUrl(
     return null
   }
 
-  const encodedRepoPath = encodeRemotePath(remote.path)
   const encodedBranch = encodeURIComponent(branch)
   const encodedFilePath = encodeRelativePath(relativePath)
   const filePathSuffix = encodedFilePath ? `/${encodedFilePath}` : ''
-  const baseUrl = `https://${remote.host}/${encodedRepoPath}`
+  const baseUrl = hostedRemoteWebUrl(remote)
   const rangeEnd = endLine !== undefined && endLine > line ? endLine : undefined
 
   if (remote.provider === 'github') {
@@ -144,7 +149,7 @@ export function buildHostedRemoteCommitUrl(
     return null
   }
 
-  const baseUrl = `https://${remote.host}/${encodeRemotePath(remote.path)}`
+  const baseUrl = hostedRemoteWebUrl(remote)
   const encodedSha = encodeURIComponent(normalizedSha)
 
   if (remote.provider === 'gitlab') {

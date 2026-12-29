@@ -26,9 +26,12 @@ export const BOT_GITHUB_METHODS = [
         withHostCloudClient(context, (client) => {
           const { runtime } = context
           const read = () => client.githubState()
-          const installations = runtime.connectorGitHubInstallations
+          const installations = runtime.parts.bots.connectorGitHubInstallations
           return installations
-            ? installations.track(runtime.getConnectorCloud()?.signedInAccount() ?? null, read)
+            ? installations.track(
+                runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
+                read
+              )
             : read()
         }),
         readGhSignIn()
@@ -46,7 +49,7 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.users',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubUsers,
     handler: async ({ query }, context): Promise<RpcResultByMethod['bots.github.users']> =>
       withHostCloudClient(context, (client) => client.githubUsers(query))

@@ -23,6 +23,8 @@ let storeRef: Store | null = null
 let bannerInitializedStore: Store | null = null
 
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
+  'app_cpu_usage',
+  'gpu_process_crashed',
   'agent_dashboard_enabled',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',

@@ -293,7 +293,8 @@ export async function createWorkerWorktree(args: {
         : terminal.handle === setupTerminalHandle
           ? 'setup'
           : 'configured_tab'
-    const paneKey = role === 'agent' ? null : runtime.getTerminalPaneKey(terminal.handle)
+    const paneKey =
+      role === 'agent' ? null : runtime.parts.records.getTerminalPaneKey(terminal.handle)
     if (role !== 'agent' && paneKey) {
       // They close with the worker; release checks each handle still names this pane.
       bindWorkerTerminal(db, { dispatchId, terminalHandle: terminal.handle, paneKey, role })

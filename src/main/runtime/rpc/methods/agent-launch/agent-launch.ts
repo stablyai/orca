@@ -7,6 +7,8 @@ import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launc
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { WslBridgeOfflineError } from '../../../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   trackTerminalSpawnDispatch,
   trackWorktreeCreateRefusal
@@ -58,6 +60,7 @@ import {
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -187,6 +190,15 @@ async function executeAdmittedAgentLaunch(
   try {
     resolved = await resolveCallerIntent(params, context, view.early)
   } catch (error) {
+    if (
+      params.target.kind === 'existing' &&
+      params.surface === 'chat' &&
+      error instanceof WslBridgeOfflineError
+    ) {
+      const refusal = new AgentLaunchSurfaceUnavailableError(error.message)
+      await settleQuietly(admission.fail(refusal.code, refusal))
+      throw new AgentLaunchExecutionError(refusal, refusal.code)
+    }
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
   }
@@ -285,7 +297,7 @@ export const AGENT_LAUNCH_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: AgentLaunch,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['agent.launch']> =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
   })
 ]

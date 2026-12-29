@@ -19,7 +19,6 @@ import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { Button } from '../../ui/button'
-import { Collapse } from '../../ui/collapse'
 import { SecuritySurface } from '../../ui/security-surface'
 import {
   pluginCapabilityDescription,
@@ -234,7 +233,7 @@ export function PluginInstallConsent({
               <PluginVmRecipeConsentPreview recipes={installed.vmRecipes ?? []} />
             </div>
           ) : null}
-          <Collapse open={tags.length > 0}>
+          {tags.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5 px-3.5 pb-3 pl-[2.375rem] @max-md/consent:pl-3.5">
               {tags.map((tag) => (
                 <li
@@ -246,7 +245,7 @@ export function PluginInstallConsent({
                 </li>
               ))}
             </ul>
-          </Collapse>
+          ) : null}
           <div className="flex min-h-9 flex-wrap items-center gap-2 border-t border-border px-2 py-1">
             {settled && permissionCount > 0 ? (
               <Button
@@ -281,38 +280,36 @@ export function PluginInstallConsent({
               />
             </div>
           </div>
-          <Collapse open={listOpen && settled}>
-            {capabilities ? (
-              <ul
-                id={listId}
-                tabIndex={0}
-                aria-label={t(
-                  'auto.components.settings.PluginInstallConsent.permissionsList',
-                  'Permissions'
-                )}
-                className="scrollbar-sleek max-h-44 overflow-y-auto border-t border-border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                {fileTypes.length > 0 ? (
-                  <PermissionRow icon={PLUGIN_EDITOR_ICON}>
-                    {t(
-                      'auto.components.settings.PluginInstallConsent.editsFileTypes',
-                      'Opens and edits {{value0}} files in Orca. It can read the files it opens.',
-                      { value0: formatFileTypeList(fileTypes) }
-                    )}
-                  </PermissionRow>
-                ) : null}
-                {capabilities.map((capability) => (
-                  <PermissionRow
-                    key={capability.kind}
-                    icon={pluginCapabilityIcon(capability.kind)}
-                    title={capability.kind}
-                  >
-                    {pluginCapabilityDescription(capability.kind, capability.description, t)}
-                  </PermissionRow>
-                ))}
-              </ul>
-            ) : null}
-          </Collapse>
+          {listOpen && settled ? (
+            <ul
+              id={listId}
+              tabIndex={0}
+              aria-label={t(
+                'auto.components.settings.PluginInstallConsent.permissionsList',
+                'Permissions'
+              )}
+              className="scrollbar-sleek max-h-44 overflow-y-auto border-t border-border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              {fileTypes.length > 0 ? (
+                <PermissionRow icon={PLUGIN_EDITOR_ICON}>
+                  {t(
+                    'auto.components.settings.PluginInstallConsent.editsFileTypes',
+                    'Opens and edits {{value0}} files in Orca. It can read the files it opens.',
+                    { value0: formatFileTypeList(fileTypes) }
+                  )}
+                </PermissionRow>
+              ) : null}
+              {capabilities.map((capability) => (
+                <PermissionRow
+                  key={capability.kind}
+                  icon={pluginCapabilityIcon(capability.kind)}
+                  title={capability.kind}
+                >
+                  {pluginCapabilityDescription(capability.kind, capability.description, t)}
+                </PermissionRow>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </section>
     </SecuritySurface>
@@ -356,74 +353,71 @@ function ConsentNotices({
   failed: boolean
   onRetry?: () => void
   platform: ReturnType<typeof getShortcutPlatform>
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const loading = reading && !failed
-  const hasNotices = changed || conflicts.length > 0 || replacements.length > 0 || loading || failed
+  if (!changed && conflicts.length === 0 && replacements.length === 0 && !loading && !failed) {
+    return null
+  }
   return (
-    <Collapse open={hasNotices}>
-      <div className="space-y-1.5 px-3.5 pb-3 pl-[2.375rem] text-xs leading-5 @max-md/consent:pl-3.5">
-        {changed ? (
-          <p className="rounded-md bg-muted px-2.5 py-1.5">
+    <div className="space-y-1.5 px-3.5 pb-3 pl-[2.375rem] text-xs leading-5 @max-md/consent:pl-3.5">
+      {changed ? (
+        <p className="rounded-md bg-muted px-2.5 py-1.5">
+          {t(
+            'auto.components.settings.PluginConsentDialog.reconsent',
+            'Changed since you approved it'
+          )}
+        </p>
+      ) : null}
+      {conflicts.map((conflict) => (
+        <p key={conflict.key} className="flex items-start gap-1.5 text-status-warning-text">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
             {t(
-              'auto.components.settings.PluginConsentDialog.reconsent',
-              'Changed since you approved it'
+              'auto.components.settings.PluginInstallConsent.replacesShortcut',
+              '{{value0}} ({{value1}}) replaces your shortcut for {{value2}}.',
+              {
+                value0: formatKeybindingList([conflict.key], platform),
+                value1: conflict.command,
+                value2: conflict.replaced.join(', ')
+              }
             )}
-          </p>
-        ) : null}
-        {conflicts.map((conflict) => (
-          <p key={conflict.key} className="flex items-start gap-1.5 text-status-warning-text">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {t(
-                'auto.components.settings.PluginInstallConsent.replacesShortcut',
-                '{{value0}} ({{value1}}) replaces your shortcut for {{value2}}.',
-                {
-                  value0: formatKeybindingList([conflict.key], platform),
-                  value1: conflict.command,
-                  value2: conflict.replaced.join(', ')
-                }
-              )}
-            </span>
-          </p>
-        ))}
-        {replacements.map((replacement) => (
-          <p key={replacement.action} className="flex items-start gap-1.5 text-status-warning-text">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {t(
-                'auto.components.settings.PluginInstallConsent.replacesAction',
-                '{{value0}} runs instead of Orca’s {{value1}}. You can switch it back in its plugin page.',
-                { value0: replacement.command, value1: builtInActionTitle(replacement.action) }
-              )}
-            </span>
-          </p>
-        ))}
-        {loading ? (
-          <p className="flex items-center gap-1.5 text-muted-foreground">
-            <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          </span>
+        </p>
+      ))}
+      {replacements.map((replacement) => (
+        <p key={replacement.action} className="flex items-start gap-1.5 text-status-warning-text">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
             {t(
-              'auto.components.settings.PluginDetailSections.accessLoading',
-              'Reading the plugin…'
+              'auto.components.settings.PluginInstallConsent.replacesAction',
+              '{{value0}} runs instead of Orca’s {{value1}}. You can switch it back in its plugin page.',
+              { value0: replacement.command, value1: builtInActionTitle(replacement.action) }
             )}
-          </p>
-        ) : failed ? (
-          <p className="flex items-center gap-1.5 text-status-warning-text">
-            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="flex-1">
-              {t(
-                'auto.components.settings.PluginDetailSections.accessFailed',
-                'Couldn’t read its access'
-              )}
-            </span>
-            {onRetry ? (
-              <Button variant="ghost" size="xs" onClick={onRetry}>
-                {t('auto.components.settings.PluginDetailSections.retry', 'Retry')}
-              </Button>
-            ) : null}
-          </p>
-        ) : null}
-      </div>
-    </Collapse>
+          </span>
+        </p>
+      ))}
+      {loading ? (
+        <p className="flex items-center gap-1.5 text-muted-foreground">
+          <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          {t('auto.components.settings.PluginDetailSections.accessLoading', 'Reading the plugin…')}
+        </p>
+      ) : failed ? (
+        <p className="flex items-center gap-1.5 text-status-warning-text">
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="flex-1">
+            {t(
+              'auto.components.settings.PluginDetailSections.accessFailed',
+              'Couldn’t read its access'
+            )}
+          </span>
+          {onRetry ? (
+            <Button variant="ghost" size="xs" onClick={onRetry}>
+              {t('auto.components.settings.PluginDetailSections.retry', 'Retry')}
+            </Button>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
   )
 }

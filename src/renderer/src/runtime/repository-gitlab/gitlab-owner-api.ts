@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   createRuntimeGitLabApi,
@@ -55,16 +56,21 @@ function runtimeGitLabApi(
 ): GitLabApi {
   const target = { kind: 'environment', environmentId } as const
   return createRuntimeGitLabApi({
-    call: async <Result>(
-      method: WebGitLabRuntimeMethod,
+    call: async <Method extends WebGitLabRuntimeMethod>(
+      method: Method,
       params?: unknown,
       options?: { requiredCapability?: RuntimeCapability }
-    ): Promise<Result> => {
+    ): Promise<RpcResultByMethod[Method]> => {
       const timeoutMs = method === 'gitlab.jobTrace' ? JOB_TRACE_TIMEOUT_MS : GITLAB_RPC_TIMEOUT_MS
       if (!options?.requiredCapability) {
-        return callRuntimeRpc<Result>(target, method, withSourceRepo(params, sourceRepoId), {
-          timeoutMs
-        })
+        return callRuntimeRpc<RpcResultByMethod[Method]>(
+          target,
+          method,
+          withSourceRepo(params, sourceRepoId),
+          {
+            timeoutMs
+          }
+        )
       }
       const proof = await capabilityProof(
         environmentId,
@@ -75,11 +81,16 @@ function runtimeGitLabApi(
         throw new RuntimeCapabilityMissingError()
       }
       // Served by the runtime and pairing that answered, never one that replaced them meanwhile.
-      return callRuntimeRpc<Result>(target, method, withSourceRepo(params, sourceRepoId), {
-        timeoutMs,
-        expectedEnvironmentPairingRevision: proof.pairingRevision,
-        expectedEnvironmentRuntimeId: proof.runtimeId
-      })
+      return callRuntimeRpc<RpcResultByMethod[Method]>(
+        target,
+        method,
+        withSourceRepo(params, sourceRepoId),
+        {
+          timeoutMs,
+          expectedEnvironmentPairingRevision: proof.pairingRevision,
+          expectedEnvironmentRuntimeId: proof.runtimeId
+        }
+      )
     },
     supportsCapability: (capability) =>
       runtimeEnvironmentSupportsCapability(environmentId, capability)

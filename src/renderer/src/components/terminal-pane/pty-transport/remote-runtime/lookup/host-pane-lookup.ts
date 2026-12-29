@@ -63,7 +63,7 @@ export class HostPaneLookup {
     timeoutMs?: number
   ): Promise<RuntimeMobileSessionTabsResult> {
     const hintParams = hostActivationResumeHintParams(intent, this.options.resumeHintForUserOpen)
-    return call<RuntimeMobileSessionTabsResult>(
+    return call(
       'session.tabs.activate',
       {
         worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -88,7 +88,7 @@ export class HostPaneLookup {
       environmentId: this.environmentId,
       worktreeId,
       load: async () => ({
-        snapshot: await call<RuntimeMobileSessionTabsResult>(
+        snapshot: await call(
           'session.tabs.list',
           { worktree: toRuntimeWorktreeSelector(worktreeId) },
           timeoutMs

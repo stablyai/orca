@@ -100,6 +100,7 @@ describe('bot item close guard', () => {
           getOrchestrationDb: () => db,
           getOrchestrationFleetAgentStatusSnapshot: () => []
         },
+        host: { getAgentStatusSnapshotFn: null },
         agents: { checkTerminalAgentPresence: async () => null }
       }
     } as unknown as BotWorkRuntime
@@ -135,9 +136,13 @@ describe('bot item close guard', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
     const context = {
       runtime: {
-        botItems,
-        parts: { orchestration: { getOrchestrationDb: () => db } },
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
+        parts: {
+          bots: {
+            botItems,
+            records: { list: () => [{ id: BOT.botId, name: 'Builder' }] }
+          },
+          orchestration: { getOrchestrationDb: () => db }
+        },
         showAutomation: (id: string) => {
           const found = automations.find((a) => a.id === id)
           if (!found) {
