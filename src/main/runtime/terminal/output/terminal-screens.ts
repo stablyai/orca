@@ -249,7 +249,7 @@ export class TerminalScreens {
     if (!state) {
       return null
     }
-    const pane = state.emulator.getCursorLineContext()
+    const pane = state.emulator.isAlternateScreen ? state.emulator.getCursorLineContext() : null
     if (pane?.paneColumns && !pane.cursorHidden) {
       return [...pane.rows, ...pane.rowsBelow].filter((row) => row.trim())
     }
