@@ -244,7 +244,7 @@ function possibleRequests(code: string): string[] | null {
       return null
     }
     const request = code.slice(start, end)
-    if (request.includes('\\') || /^(?:node:)?electron/.test(request)) {
+    if (/[\\\r\n\u2028\u2029]/.test(request) || /^(?:node:)?electron/.test(request)) {
       return null
     }
     // Match literal(): skip computed paths but keep scanning for calls inside the substitutions.
@@ -286,10 +286,16 @@ function readChunk(file: string, root: string, exact: boolean) {
   const code = readFileSync(file, 'utf8')
   const requests = exact ? null : possibleRequests(code)
   if (requests) {
-    for (const request of requests) {
-      addRequest(request, dirname(file))
+    try {
+      for (const request of requests) {
+        addRequest(request, dirname(file))
+      }
+      return { targets, electron }
+    } catch {
+      // A comment can look like an invalid path. Retry with real imports and propagate their errors.
+      targets.clear()
+      electron = false
     }
-    return { targets, electron }
   }
 
   const program = parseSync(file, code, { preserveParens: false }).program
