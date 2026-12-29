@@ -113,6 +113,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onOpenSetupGuide?.(() => {
+      if (isModalShownAboveDefaultLayer()) {
+        return
+      }
       useAppStore.getState().openModal('setup-guide', { telemetrySource: 'help_menu' })
     }) ?? (() => {})
   )
@@ -166,6 +169,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onOpenFeatureTour(() => {
+      if (isModalShownAboveDefaultLayer()) {
+        return
+      }
       useAppStore.getState().openModal('feature-wall', { source: 'help_menu' })
     })
   )
