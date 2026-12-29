@@ -7,6 +7,10 @@ import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
+/** Only on the owner's own copy: the bot's host refuses a teammate a tool's saved settings and the
+ *  owner's MCP servers. */
+export const maySetUpBotTools = (bot: { shareViewer?: object }): boolean => !bot.shareViewer
+
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
 

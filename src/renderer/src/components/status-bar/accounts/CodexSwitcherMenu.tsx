@@ -266,7 +266,7 @@ function CodexSwitcherForOwner({
           : undefined
       }
       panelFooter={
-        <Collapse open={showResetCreditsFooter} className="!mt-0">
+        <Collapse open={showResetCreditsFooter} className="-mt-3 flow-root">
           <div className="pt-3">
             <CodexResetCredits
               unsupportedRuntime={

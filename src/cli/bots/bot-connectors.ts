@@ -9,7 +9,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 
 export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
   'bot connectors': async ({ flags, client, json }) => {

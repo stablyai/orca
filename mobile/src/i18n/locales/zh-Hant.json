@@ -927,25 +927,25 @@
       "liveBrowserOnce": "正在使用瀏覽器",
       "liveBrowserTimes_other": "正在使用瀏覽器（{{count}} 次）",
       "liveFileChange_one": "編輯 {{count}} 個檔案",
-      "liveFileChange_other": "編輯 {{count}} 個檔案",
+      "liveFileChange_other": "正在編輯 {{count}} 個檔案",
       "liveListFiles_one": "列出 {{count}} 個目錄",
-      "liveListFiles_other": "列出 {{count}} 個目錄",
+      "liveListFiles_other": "正在列出 {{count}} 個目錄",
       "liveMcpToolCall_one": "使用 {{count}} 個整合服務",
-      "liveMcpToolCall_other": "使用 {{count}} 個整合服務",
+      "liveMcpToolCall_other": "正在使用 {{count}} 個整合服務",
       "liveOther_one": "使用 {{count}} 個工具",
-      "liveOther_other": "使用 {{count}} 個工具",
+      "liveOther_other": "正在使用 {{count}} 個工具",
       "liveRead_one": "讀取 {{count}} 個檔案",
-      "liveRead_other": "讀取 {{count}} 個檔案",
+      "liveRead_other": "正在讀取 {{count}} 個檔案",
       "liveSearch_one": "搜尋 {{count}} 次",
-      "liveSearch_other": "搜尋 {{count}} 次",
+      "liveSearch_other": "正在進行 {{count}} 次搜尋",
       "liveSubAgentActivity_one": "執行 {{count}} 個代理程式",
-      "liveSubAgentActivity_other": "執行 {{count}} 個代理程式",
-      "liveTodoListOnce": "更新計畫",
+      "liveSubAgentActivity_other": "正在執行 {{count}} 個代理程式",
+      "liveTodoListOnce": "正在更新計畫",
       "liveTodoListTimes_other": "正在進行 {{count}} 次計畫更新",
       "liveUnknown_one": "執行 {{count}} 個命令",
-      "liveUnknown_other": "執行 {{count}} 個命令",
+      "liveUnknown_other": "正在執行 {{count}} 個命令",
       "liveWebSearch_one": "搜尋網路 {{count}} 次",
-      "liveWebSearch_other": "搜尋網路 {{count}} 次",
+      "liveWebSearch_other": "正在進行 {{count}} 次網路搜尋",
       "pair": "{{value0}} 和 {{value1}}",
       "separator": "、",
       "settledBrowserOnce": "已使用瀏覽器",
@@ -1131,7 +1131,6 @@
       "clear": "清除目標",
       "expand": "顯示完整目標",
       "collapse": "隱藏完整目標",
-      "attachmentsUnsupported": "在設定目標之前刪除附件。",
       "pause": "暫停",
       "resume": "繼續",
       "checks_one": "{{count}} 次檢查",
@@ -1173,7 +1172,7 @@
       "timeout": "返回到此訊息後聊天未更新。請重新開啟以檢視最新內容。",
       "pending": "請等待對話回溯到更早的訊息。",
       "folderUnverified": "Orca 無法檢查此磁碟機指向何處。未做任何變更。請再試一次。若持續發生，請重新啟動或更新 Orca。",
-      "folderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。未做任何變更。",
+      "folderChanged": "Orca 無法確認此路徑是否仍指向建立快照時的資料夾。未做任何變更。",
       "checkpointUnavailable": "此訊息的檔案快照已無法使用。未做任何變更。",
       "workspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案，或保留檔案變更。",
       "gitIndexLocked": "此工作區的 Git 正在使用中（.git/index.lock 已被佔用）。請等待其他 Git 操作完成後再試。",
@@ -1183,7 +1182,7 @@
       "unavailableCaptureFailed": "無法儲存此訊息的檔案快照。",
       "unavailableNoCheckpoint": "此訊息未儲存檔案快照。",
       "unavailableFolderUnverified": "Orca 無法檢查此磁碟機指向何處。請再試一次。若持續發生，請重新啟動或更新 Orca。",
-      "unavailableFolderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。",
+      "unavailableFolderChanged": "Orca 無法確認此路徑是否仍指向建立快照時的資料夾。",
       "unavailableExpired": "此訊息的檔案快照已無法使用。",
       "confirmationBase": "捨棄此訊息及其之後的所有內容。此訊息會回到輸入框，以便你編輯並重新傳送。",
       "confirmWithFiles": "回溯聊天與檔案",
@@ -1191,6 +1190,7 @@
       "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
       "checkingSnapshot": "正在檢查檔案快照...",
       "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
+      "filesKeptAfterRewind": "部分檔案已保留，因為 Orca 無法判斷它們在這則訊息之前是否已存在。",
       "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的檔案可能只還原了一部分。回溯前的檔案已備份在 {{backupDir}}。",
       "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。"
     },
@@ -2169,20 +2169,14 @@
       "blankTerminal": "空白終端機"
     },
     "newWorktreeFormSheet": {
-      "agent": "代理程式",
-      "connectTarget": "連線至目標",
-      "options": "選項",
       "startFrom": "起始來源",
       "loadingProjects": "正在載入專案…",
-      "newWorkspace": "新工作區",
-      "create": "建立",
-      "connectTargetFirst": "請先連線至目標",
       "noProjectsFound": "找不到專案",
       "note": "備註",
       "notePlaceholder": "寫備註",
-      "workspaceName": "工作區名稱",
       "branchChoiceNeedsNewerOrca": "選擇分支需要更新的版本。",
-      "noProjectsYet": "尚無專案"
+      "noProjectsYet": "尚無專案",
+      "connectTargetFirst": "請先連線至目標"
     },
     "newWorktreeModal": {
       "remoteRepository": "遠端存放庫",
@@ -2190,17 +2184,11 @@
       "agentDetectionPending": "正在檢查已安裝的代理程式…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "代理程式",
-      "project": "專案",
       "runOn": "執行於",
       "addProject": "新增專案…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "專案",
-      "runOn": "執行於",
-      "selectProject": "選擇專案",
-      "selectRunTarget": "選擇執行目標",
-      "where": "位置"
+      "selectProject": "選擇專案"
     },
     "prSidebar": {
       "loading": "正在載入 PR…",
@@ -2277,7 +2265,7 @@
       "branchName": "分支名稱",
       "derivedFromName": "依名稱產生",
       "name": "名稱",
-      "workspaceName": "工作區名稱"
+      "automaticName": "自動"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "請連線至存放庫以搜尋來源。",
@@ -2292,8 +2280,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "開啟所選來源",
-      "searchPlaceholder": "輸入名稱或搜尋來源",
-      "optionalLabel": "選填",
       "clearSelectedSource": "清除選定的來源"
     },
     "smartWorkspaceSourceRow": {
@@ -2317,7 +2303,7 @@
       "removeShortcut": "移除 {{label}}",
       "moreKeys": "更多按鍵",
       "showDirectionPad": "顯示方向鍵盤",
-      "showDirectionPadDescription": "將方向鍵盤固定在側邊欄。關閉後，側邊欄會列出各個方向鍵。",
+      "showDirectionPadDescription": "將方向鍵盤固定在側邊按鍵列。關閉後，按鍵列會列出各個方向鍵。",
       "swipeToRemove": "向左滑動按鍵即可移除。",
       "addKey": "新增按鍵",
       "newKey": "新按鍵…",
@@ -2406,6 +2392,9 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "reasoning": "推理",
+      "thought": "已思考",
+      "thoughtForDuration": "思考了 {{duration}}",
       "botRuns": {
         "today": "今天",
         "yesterday": "昨天",
@@ -3237,9 +3226,6 @@
       "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。",
       "sameNetworkOnly": "僅能在同一 Wi-Fi 或 Tailscale 下連線。若要隨時隨地連線，請在電腦上登入 Orca 並重新配對。"
     },
-    "bottomBar": {
-      "newWorkspace": "新工作區"
-    },
     "sections": {
       "tasks": "任務"
     },
@@ -3311,7 +3297,10 @@
       "pinsNotSaved": "無法儲存固定項目",
       "unpinnedOne": "已取消固定 {{name}}",
       "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其 bots。",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "viewAll": "檢視全部",
+      "viewAllNeedsYou": "檢視全部「{{title}}」，{{asks}}，{{bots}}",
+      "searchNeedsYou": "在「需要你」中搜尋"
     },
     "computers": {
       "pairComputer": "配對電腦"
@@ -3325,19 +3314,20 @@
     "search": {
       "placeholder": "搜尋或新增",
       "start": "開始",
-      "newWorkspace": "新工作區",
       "newBot": "新 bot",
       "workspaces": "工作區",
       "agents": "代理程式",
       "noResults": "沒有符合「{{query}}」的 bots、工作區或代理程式。",
-      "hint": "搜尋所有電腦上的 bots、工作區和代理程式。"
+      "hint": "搜尋所有電腦上的 bots、工作區和代理程式。",
+      "newThreadOrWorkspace": "新討論串或工作區"
     },
     "start": {
       "title": "開始",
       "sideChatWith": "開始側邊聊天",
       "allBots": "所有 bots",
       "search": "搜尋",
-      "noBots": "沒有 bots"
+      "noBots": "沒有 bots",
+      "hold": "長按以查看 bots"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
@@ -3369,6 +3359,9 @@
         "useTool": "想使用 {{tool}}"
       },
       "moreWaiting": "還有 {{count}} 個在等你"
+    },
+    "bottomBar": {
+      "new": "新增"
     }
   },
   "hooks": {
@@ -3634,7 +3627,7 @@
       "activeFilters_one": "工作區選項（{{count}} 個篩選條件已啟用）",
       "activeFilters_other": "工作區選項（{{count}} 個篩選條件已啟用）",
       "search": "搜尋",
-      "newWorkspace": "新工作區"
+      "new": "新增"
     },
     "identity": {
       "hostNotFound": "找不到主機"
@@ -3681,9 +3674,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "選擇建立工作區的主機"
-    },
     "loadingDrawer": {
       "downloadProgress": "正在下載… {{progress}}",
       "downloading": "正在下載",
@@ -3709,6 +3699,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "已設定 {{count}} 台主機"
+    },
+    "hostPicker": {
+      "startOn": "啟動位置"
+    },
+    "launcher": {
+      "draftLoadFailed": "無法載入草稿",
+      "taskUnconfirmed": "Orca 無法確認任務是否已傳送。請先檢查工作區，再決定是否重新傳送。",
+      "draftSaveFailed": "無法儲存草稿變更。再次傳送前請先檢查工作區。",
+      "draftKept": "重新開啟「新工作區」即可查看草稿。",
+      "promptNeedsUpdate": "請更新該電腦上的 Orca，以便在啟動時傳送任務。",
+      "taskNotSent": "任務未傳送。重新開啟「新工作區」即可查看草稿。",
+      "newWorkspace": "新工作區",
+      "messageBot": "傳訊息給 {{name}}",
+      "terminalTakesNoTask": "開啟空白終端機",
+      "prompt": "描述任務",
+      "promptOrBot": "描述任務，或用 @ 選擇 bot",
+      "allProjects": "所有專案",
+      "placeGone": "選擇工作區",
+      "noteTag": "備註：{{note}}",
+      "placeGoneNotice": "該工作區已不存在。請選擇從哪裡開始。",
+      "searchProjects": "搜尋專案",
+      "searchWorkspaces": "搜尋工作區",
+      "projectLabel": "專案：{{name}}",
+      "runsOn": "在 {{name}} 上執行",
+      "startIn": "開始位置：{{name}}",
+      "detailsChanged": "工作區設定，已變更",
+      "details": "工作區設定",
+      "removeTag": "移除 {{name}}",
+      "add": "新增檔案、議題等",
+      "gitlab": "GitLab 議題與 MR",
+      "branches": "分支",
+      "attachmentHostChanged": "這些檔案在另一台電腦上。請切回原來的電腦，或移除附件後重新加入。",
+      "agent": "代理程式和模型：{{name}}",
+      "setupAsk": "執行設定指令碼？",
+      "setupRun": "執行",
+      "setupSkip": "跳過",
+      "defaultBranch": "預設分支",
+      "bot": "Bot",
+      "searchModelsAndBots": "搜尋模型和 bots",
+      "searchModels": "搜尋模型",
+      "bots": "Bots",
+      "defaultModel": "預設模型",
+      "noAgent": "無代理程式",
+      "noMatches": "沒有符合「{{query}}」的結果",
+      "mainCheckout": "主簽出目錄",
+      "projectFolder": "專案資料夾",
+      "messageABot": "傳訊息給 bot",
+      "threadNeedsNewerOrca": "在現有工作區中啟動代理程式需要更新的版本。",
+      "botGone": "該 bot 已無法使用。請選擇由誰來處理。",
+      "mayHaveOpened": "它可能已經開啟。重試前請先檢查該工作區。",
+      "start": "開始"
     }
   },
   "notifications": {
@@ -6333,7 +6374,7 @@
       "selectedFields": "{{selected}}/{{total}} 個欄位",
       "sortAscending": "遞增排序",
       "sources_one": "{{count}} 來源",
-      "sources_other": "{{count}} 來源",
+      "sources_other": "{{count}} 個來源",
       "unsupportedLayout": "行動版不支援此版面配置",
       "usesFieldAscending": "依 {{field}} 遞增排序",
       "usesFieldDescending": "依 {{field}} 遞減排序",
@@ -6655,7 +6696,8 @@
       "closeIssueTitle": "關閉議題",
       "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
       "reopenIssueTitle": "重新開啟議題",
-      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
+      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
+      "detailsNotLoaded": "詳細資訊尚未載入。"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
@@ -6876,6 +6918,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暫停",
     "mobile": {
       "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請在電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在電腦上轉換：{{command}}",
       "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在電腦上以其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
@@ -6891,6 +6934,7 @@
       "cancel": "取消",
       "name": "名稱",
       "back": "返回",
+      "automationGone": "此自動化已不存在",
       "automations": "自動化",
       "runs": "執行",
       "refresh": "重新整理",
@@ -7575,7 +7619,8 @@
       "itemMissing": "該項目不在這台電腦上。"
     },
     "activity": {
-      "loading": "正在載入活動…"
+      "loading": "正在載入活動…",
+      "waitsOnBackground": "正在等待它的背景工作"
     },
     "settings": {
       "remove": "移除",
@@ -7594,6 +7639,11 @@
       "deleteTitle": "要刪除 {{name}} 嗎？",
       "deleteDetail": "它的資料夾連同靈魂和記憶會保留在 {{path}}。",
       "deleteConfirm": "刪除 bot",
+      "useWorkers": "使用工作者代理程式",
+      "trackTasks": "追蹤任務與問題",
+      "onlyForBot": "僅適用於 {{name}}",
+      "resetToDefault": "重設為預設值",
+      "default": "預設",
       "staleTitle": "事項在多久後標記為停滯",
       "staleDetail": "超過這段時間沒有活動。「已規劃」項目有三倍的時間。",
       "staleNever": "永不",
@@ -7613,7 +7663,7 @@
       "orcaAccount": "Orca 帳戶",
       "folder": "資料夾",
       "copyPath": "複製路徑",
-      "withAccess": "{{service}}：{{people}} 有存取權限",
+      "withAccess": "{{service}}：{{people}} 人有存取權限",
       "requests_one": "{{count}} 個請求",
       "requests_other": "{{count}} 個請求",
       "onlyYou": "僅你自己",
@@ -8554,7 +8604,8 @@
         "later": "今天稍後",
         "monday": "週一",
         "week": "一週後",
-        "inHours": "{{count}} 小時後"
+        "inHours_one": "{{count}} 小時後",
+        "inHours_other": "{{count}} 小時後"
       },
       "readFailedTitle": "無法載入項目",
       "readFailedClosedPage": "無法讀取更多已關閉的項目。",
@@ -8704,6 +8755,7 @@
       "controlBriefIfAddedOnHost": "你新增的人可以在 {{computer}} 上以你的身分操作。",
       "yourComputer": "你的電腦",
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
+      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
       "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
       "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
@@ -8876,6 +8928,7 @@
       "hostOffline": "{{bot}} 的電腦已離線",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
+        "goneOrNotShared": "此 Webhook 已刪除，或未分享給你。",
         "unavailable": "Webhook 目前無法使用。"
       },
       "calls": {
@@ -9302,6 +9355,9 @@
       "orca": {
         "only": "只連接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。請在 Slack 中按「允許」以加入 {{name}}。",
+        "first": "請在 Slack 中核准 Orca 以加入 {{name}}。只需操作一次。",
+        "unopened": "請在 Slack 中核准 Orca 以加入 {{name}}。",
+        "declined": "Orca 未在 Slack 中獲得核准。",
         "waitingDetail": "請在 Slack 中完成設定。如果需要管理員核准 Orca，請在核准後返回此處。",
         "continue": "在 Slack 中繼續",
         "adding": "正在將 {{name}} 加入 Slack…",
@@ -9408,6 +9464,7 @@
       "kindGithub": "GitHub 討論串",
       "kindAutomation": "自動化執行",
       "kindSide": "側邊聊天",
+      "personHome": "{{name}} 的主聊天",
       "replyingState": "正在回覆",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
@@ -9485,7 +9542,7 @@
       "toolNameTakenByCodexStdio": "Codex 已經有名為 {{name}} 的工具。請重新命名這個 bot 的 {{name}} 工具。",
       "toolNotUpdated": "工具沒有更新。",
       "toolSignInAddressIncomplete": "請貼上登入頁面最後停留的完整位址。",
-      "toolSignInAddressWrong": "這不是本次登入結束時的位址。請用「連線」重新開始，登入後貼上瀏覽器顯示的位址。",
+      "toolSignInAddressWrong": "這個位址與本次登入不符。請貼上登入後瀏覽器最後顯示的位址，或重新登入。",
       "toolSignInEnded": "登入已經結束或逾時。請用「連線」重新開始。",
       "toolNotFound": "這個 bot 沒有名為 {{name}} 的工具。",
       "toolNeedsNoSignIn": "{{name}} 使用已儲存的值，無需登入。",
@@ -9507,7 +9564,7 @@
       "groupBotGone": "所選的一個 bot 已無法使用。",
       "groupLocalOnly": "群組目前只支援這台本機主機上的 bots。",
       "groupChanged": "群組已變更。請重新開啟此對話框後重試。",
-      "groupReplierGone": "請在「聊天室回覆」中選擇一位目前成員。",
+      "groupReplierGone": "請在「回覆：」中選擇一位目前成員。",
       "groupEmptyBeforeThread": "所有 bots 都已離開這個群組。開始討論串前請新增一個 bot。",
       "groupNeedsLocalBot": "這個群組至少需要一個在這台電腦上的 bot。",
       "groupNameTaken": "{{name}} 已在這個群組中。成員需要不同的名稱，提及才不會混淆。",

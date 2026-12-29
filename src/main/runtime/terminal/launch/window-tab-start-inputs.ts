@@ -312,7 +312,7 @@ function refusedUntracked(
   pane: { worktreeId: string; tabId: string; leafId: string },
   error: unknown
 ): LaunchFailure {
-  host.runtime.reportAgentLaunchPaneVerdict(pane, {
+  host.runtime.parts.window.reportAgentLaunchPaneVerdict(pane, {
     kind: 'not-started',
     code: agentLaunchFailureCode(error)
   })

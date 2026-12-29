@@ -72,11 +72,7 @@ function testGitEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: testGitEnv()
-  }).trim()
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: testGitEnv() }).trim()
 }
 
 function createFeatureWorktree(branch: string): {
@@ -198,11 +194,16 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: {
+            getExistingOrchestrationDb: () => {
+              throw new Error('SQLITE_CORRUPT: database disk image is malformed')
+            }
+          },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
-        },
-        getExistingOrchestrationDb: () => {
-          throw new Error('SQLITE_CORRUPT: database disk image is malformed')
         }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
@@ -211,12 +212,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     })
     expect(workspaces[0]!.localFolderKey).toBe('folder:shared-folder-1')
     expect(workspaces[0]!.input.blockers).toContain('bot-storage-unverified')
+    const { input, policy } = workspaces[0]!
     expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     ).toEqual({ action: 'keep', cause: 'bot-storage-unverified', reason: 'merged' })
   })
 
@@ -391,34 +389,28 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         issue: {}
       })
     })
+    const summary = makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
-          overview: {
-            getWorktreePs: async () => ({
-              truncated: false,
-              worktrees: [
-                makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
-              ]
-            })
-          }
-        },
-        getExistingOrchestrationDb: () => null
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
       now: NOW,
       readPairedFolderChildren: async () => ({ complete: true, children: [] })
     })
     expect(workspaces[0]!.input.blockers).toContain('bot-work-active')
+    const { input, policy } = workspaces[0]!
     expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     ).toEqual({ action: 'keep', cause: 'bot-work-active', reason: 'merged' })
   })
 
@@ -551,9 +543,10 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
           queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
-        },
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        }
       } as unknown as OrcaRuntimeService,
       [
         {

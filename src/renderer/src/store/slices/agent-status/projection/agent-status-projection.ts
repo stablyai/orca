@@ -39,6 +39,7 @@ import { publishProjectionRows } from './agent-status-projection-publish-rows'
 import { publishProjectionArrangement } from './agent-status-projection-publish-arrangement'
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
+import { parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
@@ -108,6 +109,9 @@ export class AgentStatusProjection {
   }
   tabKeys(tabId: string): Iterable<string> {
     return this.data.acceptedByTab.get(tabId) ?? EMPTY_KEYS
+  }
+  titleKeys(tabId: string): Iterable<string> {
+    return this.data.fallbackByTab.get(tabId) ?? EMPTY_KEYS
   }
   orphanKeys(owner: string): Iterable<string> {
     return this.data.orphansByOwner.get(owner) ?? EMPTY_KEYS
@@ -189,6 +193,15 @@ export class AgentStatusProjection {
     return (
       classifyPaneKeyLiveness(layouts, this.data.represented, this.data.tabWorktrees)(key) ===
       'live'
+    )
+  }
+  /** The pane a `tabId:N` status provably names: the one in that live slot. */
+  legacyPaneKey(key: string): string | null {
+    const legacy = parseLegacyNumericPaneKey(key)
+    const inSlot = (rowKey: string): boolean =>
+      this.data.fallbackRows.get(rowKey)?.runtimePaneId === Number(legacy?.numericPaneId)
+    return (
+      [...(this.data.fallbackByTab.get(legacy?.tabId ?? '') ?? EMPTY_KEYS)].find(inSlot) ?? null
     )
   }
   noteForgotten(key: string, chat = false): void {

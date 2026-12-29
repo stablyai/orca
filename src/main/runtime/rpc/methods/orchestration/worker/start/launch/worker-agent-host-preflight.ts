@@ -1,7 +1,9 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { CreateSupportRuntime } from '../../../../../../../agent-launch/agent-launch-support-place'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
 import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
@@ -82,12 +84,14 @@ export function nameRefusingComputer(error: unknown, computer: string): unknown 
     : error
 }
 
-type InstalledAgentRuntime = Partial<Pick<OrcaRuntimeService, 'requireStore'>> & {
-  parts: { catalog: Pick<WorkspaceLookupsPart, 'detectProjectLaunchContext'> }
+type InstalledAgentRuntime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'requireStore'>
+    catalog: Pick<WorkspaceLookupsPart, 'detectProjectLaunchContext'>
+  }
 }
 
-type PreflightRuntime = InstalledAgentRuntime &
-  Pick<OrcaRuntimeService, 'getStructuredAgentSessionCreateSupport'>
+type PreflightRuntime = InstalledAgentRuntime & CreateSupportRuntime
 
 /**
  * Settle the worker's mode, and that its agent can run, on the computer that runs it, before any
@@ -145,14 +149,7 @@ export async function refuseUninstalledWorkerAgent(
     context.executionContext.kind === 'host' &&
     context.executionContext.projectRuntime.status === 'resolved' &&
     context.executionContext.projectRuntime.runtime.kind !== 'wsl'
-  const requireStore = runtime.requireStore
-  if (
-    localChatHost &&
-    typeof requireStore === 'function' &&
-    (await structuredAgentChatProgramInstalled(agent, {
-      requireStore: () => requireStore.call(runtime)
-    }))
-  ) {
+  if (localChatHost && (await structuredAgentChatProgramInstalled(agent, runtime.parts.host))) {
     return
   }
   throw new OrchestrationError(
