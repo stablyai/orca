@@ -185,7 +185,9 @@ export function homePageRefused(buildId: string): void {
 export function askHomePageToDraw(next: boolean): void {
   inView = next
   void launch.then(() => {
-    if (inView !== asked && !drawn && shownPage !== null) {
+    // A newer page may have been put in place since; it was not asked.
+    const isShown = shownPage !== null && shownPage.page.buildId === record.buildId
+    if (inView !== asked && !drawn && isShown) {
       asked = inView
       keep(asked ? recordAsked(record) : recordNotAsked(record))
     }
@@ -230,7 +232,7 @@ export function prepareNextHomePage<Source extends AppPageSource>(
   const look = async (): Promise<readonly Source[] | null> => {
     // Until this launch has chosen, the record and the slot in use are not known.
     await launch
-    if (signal.aborted || swapping || mustDrawFirst(record)) {
+    if (signal.aborted || swapping || mustDrawFirst(record, shownPage?.slot ?? null)) {
       return null
     }
     // Read only now: the look before this one may have asked some of them.
@@ -277,6 +279,11 @@ export async function beginHomePageSwap(): Promise<AppPageGeneration | null> {
       ? null
       : await openRecordedAppPage(processGenerationStore(), next, '/')
   if (page === null) {
+    if (next !== record) {
+      // It was given up on, so a newer one may be put in its place.
+      keep(next)
+      void nameLaunchPage()
+    }
     swapping = false
     return null
   }
