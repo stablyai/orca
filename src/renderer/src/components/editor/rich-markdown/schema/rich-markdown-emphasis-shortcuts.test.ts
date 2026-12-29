@@ -86,6 +86,11 @@ it('never saves emphasis around code that would reopen as visible asterisks', ()
     view.pasteHTML('<strong><code>npm</code></strong>')
   }, '使用安装')
   expect(pasted).toBe('使用`npm`安装')
+  const rest = ` ${'word '.repeat(20)}**\`a\`**`.repeat(300)
+  const long = savedAfter((view) => {
+    view.dispatch(view.state.tr.insert(2, view.state.schema.text('s')))
+  }, `**\`a\`**${rest}`)
+  expect(long).toBe(`\`a\`s${rest}`)
   for (const line of ['call `__init__` first', '`a *b` c* d']) {
     expect(savedAfterPasting(line)).toBe(line)
   }

@@ -2,9 +2,10 @@ import type { JSONContent } from '@tiptap/core'
 import { Fragment, type Mark, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 const EMPHASIS_MARKS = new Set(['bold', 'italic', 'strike'])
-// Each try renders and parses the paragraph once more after an edit, so long ones get fewer.
+// Each try renders and parses the paragraph once more after an edit, so long or dense ones get fewer.
 const MAX_TRIES = 24
-const MAX_TRIED_CODE_UNITS = 20_000
+const MAX_TRIED_COST = 20_000
+const COST_PER_NODE = 40
 
 function hasSameMark(
   node: JSONContent,
@@ -82,11 +83,11 @@ function shownContent(block: ProseMirrorNode): string {
 }
 
 /** One emphasis between spaces always reads back; long lists open faster without a try for each item. */
-function isClearlyReadable(block: ProseMirrorNode): boolean {
+function clearlyReadable(block: ProseMirrorNode): boolean[] {
   const outerMarks = block.children.map(({ marks }) =>
     marks.filter(({ type }) => !type.spec.code && type.name !== 'link')
   )
-  return block.children.every((node, index) => {
+  return block.children.map((node, index) => {
     const [mark, ...others] = outerMarks[index]
     if (node.type.name === 'image' || node.type.name === 'hardBreak') {
       return !mark
@@ -132,7 +133,8 @@ function readableTextblock(
   const emphasis = block.children.flatMap((node, index) =>
     isCode(node) ? node.marks.filter(isEmphasis).map(({ type }) => `${index} ${type.name}`) : []
   )
-  if (!emphasis.length || isClearlyReadable(block)) {
+  const isClear = emphasis.length ? clearlyReadable(block) : []
+  if (isClear.every(Boolean)) {
     return block
   }
   const withEmphasis = (kept: string[]): ProseMirrorNode => {
@@ -155,22 +157,40 @@ function readableTextblock(
     )
     return reopened !== undefined && shownContent(reopened) === shownContent(candidate)
   }
+  // One unclear piece can change how all emphasis that touches it is read.
+  let run = 0
+  const runs = block.children.map((node) => (node.marks.some(isEmphasis) ? run : ++run))
+  const unclearRuns = new Set(runs.filter((_, index) => !isClear[index]))
+  const clear = emphasis.filter((key) => !unclearRuns.has(runs[Number.parseInt(key, 10)]))
+  const cost = block.content.size + block.childCount * COST_PER_NODE
+  if (cost > MAX_TRIED_COST) {
+    return withEmphasis(clear)
+  }
   // When the paragraph does not read back for another reason, its code is not to blame.
   if (reads(block) || !reads(withEmphasis([]))) {
     return block
   }
-  let tries = Math.min(MAX_TRIES, Math.ceil(MAX_TRIED_CODE_UNITS / block.content.size))
+  let tries = Math.min(MAX_TRIES, Math.ceil(MAX_TRIED_COST / cost))
   const addReadable = (kept: string[], added: string[]): string[] => {
-    if (tries-- <= 0) {
-      return kept
-    }
-    if (reads(withEmphasis([...kept, ...added]))) {
-      return [...kept, ...added]
+    const both = [...kept, ...added]
+    // All of it together did not read back above.
+    if (both.length < emphasis.length) {
+      if (!added.length || tries-- <= 0) {
+        return kept
+      }
+      if (reads(withEmphasis(both))) {
+        return both
+      }
     }
     const half = added.length >> 1
     return half ? addReadable(addReadable(kept, added.slice(0, half)), added.slice(half)) : kept
   }
-  return withEmphasis(addReadable([], emphasis))
+  return withEmphasis(
+    addReadable(
+      addReadable([], clear),
+      emphasis.filter((key) => !clear.includes(key))
+    )
+  )
 }
 
 const CHECKED_TEXTBLOCKS = new Set(['paragraph', 'heading', 'detailsSummary'])
