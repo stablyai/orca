@@ -17,14 +17,18 @@ export const Element = lazyZodSchema(() =>
   })
 )
 
-const ClickRequestId = z
-  .string()
-  .refine(isOrchestrationRetryRequestId, '--request-id must be a UUID you generated for this click')
+const clickRequestId = () =>
+  z
+    .string()
+    .refine(
+      isOrchestrationRetryRequestId,
+      '--request-id must be a UUID you generated for this click'
+    )
 
-export const Click = lazyZodSchema(() => Element.extend({ requestId: ClickRequestId.optional() }))
+export const Click = lazyZodSchema(() => Element.extend({ requestId: clickRequestId().optional() }))
 export type BrowserClickParams = z.infer<typeof Click>
 
-export const ClickReceipt = lazyZodSchema(() => z.object({ requestId: ClickRequestId }))
+export const ClickReceipt = lazyZodSchema(() => z.object({ requestId: clickRequestId() }))
 
 export const Goto = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
