@@ -49,14 +49,22 @@ let opened: { server: string | null | undefined; path: string | undefined }[] = 
 let stopWatching = () => {}
 const openedOn = () => opened.splice(0).map(({ server }) => server)
 const openedPaths = () => opened.splice(0).map(({ path }) => path)
-const openFile = (worktreeId: string, wslHosts: typeof running | null = running) =>
-  openWorkspaceFile({
-    requestId: '1',
-    kind: 'open-file',
-    worktreeId,
-    relativePath: 'a.txt',
-    wslHosts
-  })
+const openFile = (
+  worktreeId: string,
+  wslHosts: typeof running | null = running,
+  position?: { line: number; column: number }
+) =>
+  openWorkspaceFile(
+    {
+      requestId: '1',
+      kind: 'open-file',
+      worktreeId,
+      relativePath: 'a.txt',
+      wslHosts,
+      position
+    },
+    vi.fn()
+  )
 const openWorkspace = (workspaceId: string, wslHosts: typeof running) =>
   openWslHostWorkspace({
     requestId: '1',
@@ -88,7 +96,7 @@ describe("a plugin's open on a WSL host", () => {
   })
 
   it('opens the file on the host the id names, not in its focused copy', async () => {
-    await openFile(UBUNTU_ID)
+    await openFile(UBUNTU_ID, running, { line: 42, column: 7 })
     expect(openedOn()).toEqual(['wsl:Ubuntu'])
   })
 
@@ -100,7 +108,9 @@ describe("a plugin's open on a WSL host", () => {
 
   it('opens nothing on a host main knows stopped, whatever this window still shows', async () => {
     const stopped = [{ environmentId: 'wsl:Ubuntu', running: false }]
-    expect(await openFile(UBUNTU_ID, stopped)).toMatchObject({ code: 'action_failed' })
+    expect(await openFile(UBUNTU_ID, stopped, { line: 42, column: 7 })).toMatchObject({
+      code: 'action_failed'
+    })
     expect(openWorkspace(UBUNTU_ID, stopped)).toMatchObject({ code: 'action_failed' })
     expect(openedOn()).toEqual([])
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(COPY)

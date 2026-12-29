@@ -1,3 +1,4 @@
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
 import type { SearchMatch } from '#shared/file-search/code-search-types'
 
 export type DiskMatch = {
@@ -6,12 +7,19 @@ export type DiskMatch = {
   fileMatches?: readonly SearchMatch[]
 }
 
+export type PositionRuntimeFile = (
+  fileId: string,
+  position: RuntimeFileOpenPosition | undefined,
+  focus: boolean
+) => void
+
 export type PendingEditorReveal = {
   filePath: string
   fileId?: string
   line: number
   column: number
   matchLength: number
+  immediateScroll?: boolean
   /** Line and column come from ripgrep, which breaks lines at LF only. */
   lfPosition?: boolean
   /** The line as read from disk, to find it again under unsaved edits. */

@@ -104,20 +104,26 @@ afterEach(() => {
 })
 
 async function openEditor(file: string, capture?: Partial<PluginViewEditorCapture>) {
-  const reply = await handlePluginViewRequest({
-    requestId: 'open',
-    kind: 'open-editor',
-    pluginKey: 'p.draw',
-    editorId: 'draw',
-    filePath: `/drawings/${file}`,
-    fallbackFolder: '/drawings',
-    ...(capture ? { capture: { captureId: 'shot', timeoutMs: 1, ...capture } } : {})
-  })
+  const reply = await handlePluginViewRequest(
+    {
+      requestId: 'open',
+      kind: 'open-editor',
+      pluginKey: 'p.draw',
+      editorId: 'draw',
+      filePath: `/drawings/${file}`,
+      fallbackFolder: '/drawings',
+      ...(capture ? { capture: { captureId: 'shot', timeoutMs: 1, ...capture } } : {})
+    },
+    vi.fn()
+  )
   await tabs.settle()
   return reply
 }
 async function endCapture(captureId = 'shot') {
-  const reply = await handlePluginViewRequest({ requestId: 'end', kind: 'end-capture', captureId })
+  const reply = await handlePluginViewRequest(
+    { requestId: 'end', kind: 'end-capture', captureId },
+    vi.fn()
+  )
   await tabs.settle()
   return reply
 }

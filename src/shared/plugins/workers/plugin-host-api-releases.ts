@@ -17,7 +17,7 @@ import { pluginHostMethodSinceFor, type PluginHostMethodSpec } from './plugin-ho
  * a param or result field cannot be seen statically.
  * Minors 0–6 come from the release tags: the first `v1.4.*` whose method table had that minor.
  */
-export const PLUGIN_HOST_API_MINOR_SINCE: readonly string[] = [
+export const PLUGIN_HOST_API_MINOR_SINCE: readonly (string | null)[] = [
   PLUGIN_SCHEMA_SINCE_V1,
   '1.4.246',
   '1.4.246',
@@ -29,7 +29,8 @@ export const PLUGIN_HOST_API_MINOR_SINCE: readonly string[] = [
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
   PLUGIN_HOST_API_1_10_SINCE,
-  PLUGIN_HOST_API_1_11_SINCE
+  PLUGIN_HOST_API_1_11_SINCE,
+  null // 1.12: check api.minor for editor.open positions until the first release is known.
 ]
 
 /** `orca.host.has` arrived with manifest format 2; on older Orca a guard throws instead of answering. */

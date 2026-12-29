@@ -1,3 +1,4 @@
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   type PluginViewReply,
@@ -12,7 +13,12 @@ type WslHosts = readonly PluginViewWslHost[] | null
 
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
-  openFile(worktreeId: string, relativePath: string, wslHosts: WslHosts): Promise<void>
+  openFile(
+    worktreeId: string,
+    relativePath: string,
+    wslHosts: WslHosts,
+    position?: RuntimeFileOpenPosition
+  ): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
   openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
@@ -48,8 +54,8 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
 export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
-        openFile: (worktreeId, relativePath, wslHosts) =>
-          ask({ kind: 'open-file', worktreeId, relativePath, wslHosts }),
+        openFile: (worktreeId, relativePath, wslHosts, position) =>
+          ask({ kind: 'open-file', worktreeId, relativePath, wslHosts, position }),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),

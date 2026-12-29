@@ -36,6 +36,7 @@ function loadSources() {
     limits: 'src/shared/plugins/declarative/plugin-declarative-limits.ts',
     hostApi: 'src/shared/plugins/workers/plugin-host-api.ts',
     hostMajor: 'src/shared/plugins/workers/plugin-host-api-major.ts',
+    hostReleases: 'src/shared/plugins/workers/plugin-host-api-releases.ts',
     hostDoc: 'src/shared/plugins/workers/plugin-host-api-reference-doc.ts',
     typeText: 'src/shared/plugins/workers/plugin-schema-type-text.ts',
     events: 'src/shared/plugins/events/plugin-events.ts',
@@ -208,7 +209,7 @@ function hookLines({ hooks, hookContribution, typeText }) {
 }
 
 function renderHostApi(sources, { frame, worker }) {
-  const { hostApi, hostDoc, capabilities } = sources
+  const { hostApi, hostDoc, hostReleases, capabilities } = sources
   const names = hostApi.PLUGIN_STABLE_HOST_METHOD_NAMES
   const methodsFor = (surface) => hostApi.pluginHostMethodsFor(surface).map(code).join(', ')
   const methods = names.map((name) => {
@@ -220,6 +221,9 @@ function renderHostApi(sources, { frame, worker }) {
       ),
       spec.surfaces.join(', '),
       `since ${hostVersion(sources, spec.since)}`,
+      ...Object.entries(spec.paramsSince ?? {}).map(
+        ([param, minor]) => `${code(param)} since ${hostVersion(sources, minor)}`
+      ),
       ...(spec.deprecatedSince === undefined
         ? []
         : [`deprecated ${hostVersion(sources, spec.deprecatedSince)}`]),
@@ -236,7 +240,7 @@ function renderHostApi(sources, { frame, worker }) {
   return document(
     'Host API by surface',
     [
-      `Host API ${hostVersion(sources, hostApi.PLUGIN_HOST_API_MINOR)} (\`"pluginApi": 1\`). Call \`host.call(method, params, { signal })\`; a surface not listed for a method gets \`not_permitted\`. Params are strict: a field this Orca does not know is refused with \`invalid_params\`, so check \`host.has(method)\` or \`api.minor\` before using a method newer than your \`engines.orca\` floor. Each call also needs the manifest capability and the user's approval.`,
+      `Host API ${hostVersion(sources, hostApi.PLUGIN_HOST_API_MINOR)} (\`"pluginApi": 1\`). Call \`host.call(method, params, { signal })\`. A surface not listed for a method gets \`not_permitted\`. To check method availability, use \`host.has(method)\` on Orca ${hostReleases.PLUGIN_HOST_HAS_SINCE} or later. If your \`engines.orca\` range includes older versions, compare \`api.minor\` with the method’s minimum minor version instead. For parameters added later, check \`api.minor\` and omit unsupported fields to avoid \`invalid_params\` on older hosts. Each call also needs the manifest capability and the user's approval.`,
       ''
     ],
     [

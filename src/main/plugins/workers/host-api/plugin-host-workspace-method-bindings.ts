@@ -261,12 +261,20 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     }
     return { terminalId }
   }),
-  'editor.open': bind(api['editor.open'], async ({ workspaceId, path }, { services, scope }) => {
-    const wslHosts = await runningWslHosts(services)
-    scope.assertActive()
-    await renderer(services).openFile(workspaceId, path, wslHosts)
-    return { opened: true as const }
-  }),
+  'editor.open': bind(
+    api['editor.open'],
+    async ({ workspaceId, path, line, column }, { services, scope }) => {
+      const wslHosts = await runningWslHosts(services)
+      scope.assertActive()
+      await renderer(services).openFile(
+        workspaceId,
+        path,
+        wslHosts,
+        line === undefined ? undefined : { line, column }
+      )
+      return { opened: true as const }
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

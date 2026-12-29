@@ -268,7 +268,8 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
                 useAppStore.getState().pendingEditorReveal === reveal &&
                 reveal.canApply?.() !== false
             : undefined,
-          canFocus
+          // Initial layout can interrupt smooth scrolling and leave the new cursor offscreen.
+          { canFocus, scrollType: monaco.editor.ScrollType.Immediate }
         )
       } else {
         restoreMonacoViewState(editorInstance, viewStateKey, canFocus)
