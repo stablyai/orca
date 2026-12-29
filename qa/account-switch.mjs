@@ -10,7 +10,7 @@ const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, wp = (p) 
 export const bash = (user, s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', user, '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
 export const home = (id) => `/home/u/.local/share/orca/claude-profiles/${id}/home`, ids = { A: 'qa-acct-a', B: 'qa-acct-b' }, sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 const up = () => q.running().split(',').includes('qarun')
-function plant(tag) {
+export function plant(tag) {
   const db = new DatabaseSync(q.stateFiles(tag).find((f) => /profile-state\.db$/.test(f))), row = db.prepare("select * from profile_state_documents where domain='settings'").get(), v = JSON.parse(row.payload)
   v.claudeManagedAccounts = Object.entries(ids).map(([k, id]) => ({ id, email: `${k.toLowerCase()}@example.invalid`, managedAuthPath: home(id), managedAuthRuntime: 'wsl', wslDistro: 'qarun', wslLinuxAuthPath: home(id), authMethod: 'subscription-oauth', organizationUuid: `qa-org-${k.toLowerCase()}`, createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }))
   const text = JSON.stringify(v), rev = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1
