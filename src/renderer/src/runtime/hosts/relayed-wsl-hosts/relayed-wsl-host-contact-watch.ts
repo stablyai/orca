@@ -6,7 +6,7 @@ import {
   markRelayedWslMachineUnverified,
   noteRelayedWslMachineContactRegained,
   readRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 
 export function watchRelayedWslMachineContact(deps: {
   machineConnected: (pairedEnvironmentId: string) => boolean

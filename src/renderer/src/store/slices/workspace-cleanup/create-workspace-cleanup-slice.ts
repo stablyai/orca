@@ -8,11 +8,11 @@ import {
   type WorkspaceCleanupScanProgress,
   type WorkspaceCleanupScanResult,
   type WorkspaceCleanupUnverifiedRemovalConsent
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
 import type {
   WorkspaceCleanupRemoveOptions,
@@ -20,7 +20,7 @@ import type {
 } from './workspace-cleanup-removal'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 type WorkspaceCleanupViewedCandidate = {
   viewedAt: number

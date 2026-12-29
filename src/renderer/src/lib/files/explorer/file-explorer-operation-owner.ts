@@ -13,8 +13,8 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
+} from '#shared/execution-host/execution-host'
+import type { HostAuthority } from '#shared/execution-host/host-authority'
 import { translate } from '@/i18n/i18n'
 import { hostMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
@@ -22,9 +22,9 @@ import {
   runtimeEnvironmentIdForWorkspaceOwner
 } from '@/lib/workspace/ownership/resolve-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FileExplorerOperationOwner } from './file-explorer-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'

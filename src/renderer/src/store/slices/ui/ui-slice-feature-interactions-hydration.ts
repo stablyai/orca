@@ -1,9 +1,9 @@
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import {
   hasFeatureInteraction,
   normalizeFeatureInteractions,
   type FeatureInteractionState
-} from '../../../../../shared/feature-education/interactions/feature-interactions'
+} from '#shared/feature-education/interactions/feature-interactions'
 
 export function hydrateFeatureInteractions(
   workspaceBoardUsedBeforeLaunch: boolean | null,

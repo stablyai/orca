@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 

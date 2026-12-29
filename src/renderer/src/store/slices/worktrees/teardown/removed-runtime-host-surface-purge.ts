@@ -2,10 +2,10 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   getOpenFileExecutionHostId,
   hasOpenFileExecutionHostEvidence

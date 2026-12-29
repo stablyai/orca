@@ -13,11 +13,11 @@ import {
   hasObservedTabAgentSignal,
   resolveLaunchedAgentExitEvidence,
   resolveTabAgentFromSignals
-} from '../../../../../shared/agent-status/identity/tab-agent-from-signals'
+} from '#shared/agent-status/identity/tab-agent-from-signals'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { appStoreActions } from '@/store/actions'
 import {
   foregroundProcessAgent,

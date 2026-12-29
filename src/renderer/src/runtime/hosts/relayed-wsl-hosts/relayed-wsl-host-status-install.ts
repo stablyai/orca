@@ -2,8 +2,8 @@
 // imports what its own catalog loads reach.
 import { useAppStore } from '@/store/index'
 import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { relayedWslHostsSnapshot } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relayedWslHostsSnapshot } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   forgetRelayedWslMachines,
   refreshRelayedWslHostsFresh,

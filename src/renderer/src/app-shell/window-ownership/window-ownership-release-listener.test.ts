@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import type { PureClientDesktopOverlayPatch } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type {
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 vi.mock('@/store/index', () => ({
   useAppStore: {

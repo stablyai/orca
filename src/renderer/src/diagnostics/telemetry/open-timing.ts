@@ -1,12 +1,12 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isFinalAgentSessionReadRefusal } from '../../../../shared/agent-session/failures/structured-agent-session-read-refusal'
-import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFinalAgentSessionReadRefusal } from '#shared/agent-session/failures/structured-agent-session-read-refusal'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type {
   ChatOpenFailureReason,
   OpenPerformanceCountInput,
   OpenTimingBand,
   OpenWorkspaceCountBucket
-} from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+} from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { StructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import type { WorkspaceActivationOutcome } from '../../lib/workspace/activation/worktree-activation-outcome'
 import { useAppStore } from '@/store/index'

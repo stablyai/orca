@@ -2,13 +2,13 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import type {
   RuntimeTerminalListHostScope,
   RuntimeTerminalListResultWithoutPreview,
   RuntimeTerminalSummaryWithoutPreview
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 
 /** The exact surface the execution host records as owning a live PTY. */

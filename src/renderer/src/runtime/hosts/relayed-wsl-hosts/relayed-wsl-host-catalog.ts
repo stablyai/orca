@@ -1,18 +1,18 @@
 // Paired machines' own WSL hosts (runtime.client-relay.v1), as main lists them. Each is a host this
 // window loads catalogs from and opens terminals on, through the machine it runs on.
-import type { RelayedWslMachinesListed } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslMachinesListed } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type {
   RelayedWslHostMachine,
   RelayedWslHostView
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   loadableRelayedWslHostIds,
   relayedWslContactEpoch,
   forgetRelayedWslMachineContact,
   relayedWslHostOf,
   setRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   syncRelayedWslHostStatuses,
   type RelayedWslHostStatusStore

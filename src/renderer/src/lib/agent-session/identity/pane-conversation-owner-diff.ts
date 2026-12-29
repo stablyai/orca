@@ -1,5 +1,5 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   readRecordChanges,

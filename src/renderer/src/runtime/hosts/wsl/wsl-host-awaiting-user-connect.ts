@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentById } from '../runtime-environment-catalog-index'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 export const wslHostConnectKeys = ['settings', 'runtimeEnvironments', 'wslHostStatuses'] as const
 type WslHostSlice = Pick<AppState, (typeof wslHostConnectKeys)[number]>

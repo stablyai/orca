@@ -14,7 +14,7 @@ import * as ownership from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { openMovedInBotGroupOnce } from './open-moved-in-bot-group'
 import { showPaneWithCaret } from './moved-in-pane-caret'
 

@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitHubPrStartPoint } from '../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitHubPrStartPoint } from '#shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export type GitHubPrStartPointInput = {

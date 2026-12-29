@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { resolveAiVaultSessionLaunchTarget } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import type { AiVaultResumePlatformState } from './ai-vault-resume-platform'
 import { buildAiVaultResumeStartupForWorktree } from './ai-vault-resume-command'

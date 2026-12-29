@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 export type WslHostToSetAside = { environmentId: string; distro: string }
 

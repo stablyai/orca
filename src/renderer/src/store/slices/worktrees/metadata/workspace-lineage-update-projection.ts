@@ -1,12 +1,6 @@
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../../shared/worktree/lineage-types'
-import {
-  workspaceKeyOfRow,
-  worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { toWorkspaceLineageRow } from '../../../../../../shared/worktree/lineage/worktree-lineage-workspace-row'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import { workspaceKeyOfRow, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { toWorkspaceLineageRow } from '#shared/worktree/lineage/worktree-lineage-workspace-row'
 
 /** Older hosts report only the worktree lineage; the workspace record is its projection. */
 export function projectWorktreeLineageToWorkspaceLineage(

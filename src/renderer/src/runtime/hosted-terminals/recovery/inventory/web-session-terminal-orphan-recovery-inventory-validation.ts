@@ -1,4 +1,4 @@
-import type { RuntimeTerminalListResultWithoutPreview } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalListResultWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { isRecord } from '#shared/validation/record'
 
 function isStringArray(value: unknown): value is string[] {

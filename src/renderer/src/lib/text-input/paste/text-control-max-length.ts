@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Bounds the line-break scan so a multi-MB paste into a short input cannot stall the renderer.
 const SCAN_WINDOW_CODE_UNITS = 64 * 1024

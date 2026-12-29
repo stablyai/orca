@@ -3,9 +3,9 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   ExecutionHostHealth,
   ExecutionHostVmState
-} from '../../../../../shared/execution-host/execution-host-health'
-import type { RuntimeHostBlockedReason } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeCompatVerdict } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+} from '#shared/execution-host/execution-host-health'
+import type { RuntimeHostBlockedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeCompatVerdict } from '#shared/remote-runtime/protocol/protocol-compat'
 
 export function getExecutionHostHealthLabel(
   health: ExecutionHostHealth,

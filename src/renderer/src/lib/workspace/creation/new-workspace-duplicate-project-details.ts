@@ -1,7 +1,4 @@
-import {
-  getExecutionHostLabel,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NewWorkspaceProjectOption } from './new-workspace-project-options'
 import { translate } from '@/i18n/i18n'
 

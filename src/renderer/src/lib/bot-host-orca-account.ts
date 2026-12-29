@@ -8,13 +8,13 @@ import type {
   OrcaAccountApprovalPrompt,
   OrcaAccountServerStatus,
   OrcaAccountSignInStatus
-} from '../../../shared/orca-account-server-sign-in'
+} from '#shared/orca-account-server-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botHostTarget, type BotRef } from './bot-hosts'

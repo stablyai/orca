@@ -3,11 +3,11 @@ import type {
   WebRuntimeConnectionLifecycle,
   WebRuntimeConnectionAuth
 } from './web-runtime-connection-auth'
-import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import type { PairedE2EEClientHandshake } from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import type { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
-import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { pairedRuntimeConnectionToken } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
 export function installWebRuntimeSocket({
   socket,

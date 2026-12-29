@@ -1,8 +1,5 @@
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import {
-  wslMovedProjectKey,
-  type WslMovedProject
-} from '../../../../../shared/wsl-move/wsl-moved-project'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { wslMovedProjectKey, type WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import type { UISlice } from './ui-slice-contract'
 import type { AppStoreSet } from '../../types'
 

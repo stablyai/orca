@@ -1,6 +1,6 @@
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { browserInitializationReceiptStale } from '../tab-projection/browser-initialization-presentation'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/web-session-browser-placement'
 import { findBrowserWorkspaceForRemotePage } from '../tab-projection/mirrored-browser-tabs'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
@@ -12,7 +12,7 @@ import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-sli
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 
 /** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
 export function adoptFrameDrawnClientHostedBrowserHandles(

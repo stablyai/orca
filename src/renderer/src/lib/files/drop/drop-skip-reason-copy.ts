@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { ImportSkipReason } from '../../../../../shared/file-import/filesystem-import-result'
+import type { ImportSkipReason } from '#shared/file-import/filesystem-import-result'
 
 type FailureCopy = { key: string; fallback: string }
 type DropRejection = { status?: 'skipped' | 'failed'; reason?: string }

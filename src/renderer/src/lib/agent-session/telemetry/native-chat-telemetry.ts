@@ -1,9 +1,9 @@
 // Share native-chat event names and agent-kind mapping across tab toggles and composer sends.
 
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
-import type { NativeChatRuntime } from '../../../../../shared/telemetry/schemas/telemetry-native-feature-event-schemas'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import type { NativeChatRuntime } from '#shared/telemetry/schemas/telemetry-native-feature-event-schemas'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 /** Accept broad chat identities and narrow unknowns to telemetry other; callers need no unsafe TuiAgent cast. */
 export type NativeChatTelemetryAgent = TuiAgent | (string & {}) | null | undefined

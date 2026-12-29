@@ -4,15 +4,15 @@ import {
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
   type OrcadManagedPendingMigrationRow,
   type OrcadManagedRuntimeStatus
-} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { countOrcadTerminals } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import type { OrcadMigrationBlocker } from '../../../../../shared/orcad-migration/orcad-migration-preflight'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { OrcadMigrationBlocker } from '#shared/orcad-migration/orcad-migration-preflight'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { dependencyKindLabel } from './managed-server-dependency-kinds'
 
 export function migrationPhaseLabel(

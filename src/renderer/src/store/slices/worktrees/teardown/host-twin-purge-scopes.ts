@@ -5,14 +5,14 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId,
   getRepoExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
-import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { getRepoHostSummaries } from '../listing/worktree-host-ownership'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
-import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   getOpenFileExecutionHostId,
   hasOpenFileExecutionHostEvidence

@@ -1,5 +1,5 @@
-import type { SearchFileResult } from '../../../../../shared/file-search/code-search-types'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import type { SearchFileResult } from '#shared/file-search/code-search-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { areSameFilePaths } from './same-file-paths'
 import {
   resolveGrammarForFile,

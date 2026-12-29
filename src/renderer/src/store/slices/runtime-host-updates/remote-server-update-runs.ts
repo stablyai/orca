@@ -1,16 +1,16 @@
 import type { AppState, AppStoreSet } from '../../types'
-import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
+import { isRuntimeHostPairingRefused } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { isListedRemoteServer } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import {
   checkingRemoteServerUpdateEntry,
   inspectRemoteServerUpdate,
   isRemoteServerBatchUpdatable,
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
-} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+} from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { createRemoteServerUpdateObserver } from '@/diagnostics/telemetry/remote-outcome-telemetry'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
 import {

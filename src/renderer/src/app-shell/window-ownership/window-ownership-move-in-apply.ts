@@ -1,11 +1,11 @@
-import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import {
   isWorkspaceKey,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace/identity/workspace-scope'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { withSavedStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'

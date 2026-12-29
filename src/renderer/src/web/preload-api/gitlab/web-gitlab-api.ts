@@ -1,8 +1,8 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type { WebGitLabRuntimeMethod } from './web-gitlab-routes'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   createRuntimeGitLabApi,
   RuntimeCapabilityMissingError

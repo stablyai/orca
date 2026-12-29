@@ -11,8 +11,8 @@ import {
   isClientHostedBrowserSourcePage,
   openClientHostedUrlBesideBrowserPage
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getLocalFloatingBrowserPageIds } from '@/app-shell/ipc-events/mobile-driver/mobile-driver-ipc-bridge'
 import { useAppStore } from '@/store/index'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'

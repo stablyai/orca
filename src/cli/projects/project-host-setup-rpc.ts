@@ -2,19 +2,16 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { findProjectHostSetup } from '../../shared/project/host-setup/project-host-setup-target'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { findProjectHostSetup } from '#shared/project/host-setup/project-host-setup-target'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   getProjectIdentityKey,
   isRepoKeyedProjectId
-} from '../../shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetupExistingFolderArgs } from '../../shared/project/project-types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { hostFilterMatchesHostId } from '../hosts/execution-host-flag'

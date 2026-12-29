@@ -4,13 +4,13 @@ import {
   resolveAgentMessageSender,
   type AgentSenderResolution
 } from '@/runtime/native-chat/agent-senders/agent-sender-associations'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isKnownDifferentAgentKind } from '../../../../../shared/orchestration/mailbox/agent-sender-resolution'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isKnownDifferentAgentKind } from '#shared/orchestration/mailbox/agent-sender-resolution'
 import {
   agentMessageSavedKind,
   agentMessageSenderCanOpen
-} from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   readAgentMessageSenderRow,
   type SenderLocation

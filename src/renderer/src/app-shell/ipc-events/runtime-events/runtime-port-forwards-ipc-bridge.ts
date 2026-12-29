@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { announceRestoredPortForwardMoves } from '@/lib/workspace-ports/server-port-forward-open'
 
 /** Mirrors paired servers' forwards into the store; a renderer reload re-reads the ones main still holds. */

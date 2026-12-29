@@ -1,6 +1,6 @@
 import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
-import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type IpynbCellKind = 'code' | 'markdown' | 'raw'
 

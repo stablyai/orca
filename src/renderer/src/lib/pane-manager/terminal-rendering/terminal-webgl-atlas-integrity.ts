@@ -1,5 +1,5 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { createGlyphInkReader } from './terminal-webgl-atlas-ink-reader'
 import { maintainAtlasPending } from './terminal-webgl-atlas-pending'
 import { trace } from './terminal-webgl-atlas-integrity-trace'

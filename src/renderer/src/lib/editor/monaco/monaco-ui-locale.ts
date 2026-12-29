@@ -1,8 +1,8 @@
 import { initializeLanguageDetection } from '@/i18n/language-readiness'
 import { useAppStore } from '@/store/index'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { resolveRendererUiLocale } from '../../../../../shared/i18n/ui-locale'
-import { UI_LANGUAGE_SYSTEM } from '../../../../../shared/i18n/ui-language'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { resolveRendererUiLocale } from '#shared/i18n/ui-locale'
+import { UI_LANGUAGE_SYSTEM } from '#shared/i18n/ui-language'
 
 // Monaco ships its own UI strings (editor menus, find widget, peek views) as one pack per language. A pack sets
 // globalThis._VSCODE_NLS_MESSAGES, and Monaco registers its actions with those strings while its modules run, so the

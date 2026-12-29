@@ -1,6 +1,6 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { buildLocalWorkspaceIdMigrationMap } from '../../../../shared/window-ownership/window-claim-workspace-migration'
-import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { buildLocalWorkspaceIdMigrationMap } from '#shared/window-ownership/window-claim-workspace-migration'
+import { workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
 import {
   getWindowOwnershipSnapshot,
   workspaceRefForRenderer

@@ -1,4 +1,4 @@
-import type { BrowserGuestDiscardProtectionChange } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestDiscardProtectionChange } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 export type BrowserGuestActivity = {
   webview: Electron.WebviewTag

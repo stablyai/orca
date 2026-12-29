@@ -1,8 +1,8 @@
-import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
+import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   runtimeHostContactRegainedSince,
   subscribeRuntimeHostContactRegained,

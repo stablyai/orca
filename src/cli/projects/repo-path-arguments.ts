@@ -1,9 +1,9 @@
 import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { resolveCallerLocalPath } from '../../shared/file-access/caller-local-path'
+import { resolveCallerLocalPath } from '#shared/file-access/caller-local-path'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 

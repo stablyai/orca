@@ -5,7 +5,7 @@ import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-
 import type {
   SessionTabCloseRequest,
   SessionTabCloseResponse
-} from '../../../../../shared/workspace-layout/client-views/session-tab-close'
+} from '#shared/workspace-layout/client-views/session-tab-close'
 import { useAppStore } from '@/store/index'
 import { registerSessionTabIpcBridge } from './session-tab-ipc-bridge'
 

@@ -2,7 +2,7 @@ import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
 import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
-import { copyLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { copyLaunchConfig } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import {
   getLaunchConfigForEntry,
   launchConfigRegistryEntriesEqual,

@@ -1,8 +1,8 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import {
   callRuntimeEnvelope,
   callRuntimeResult,

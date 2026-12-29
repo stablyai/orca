@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export async function resolveGitLabMrStartPointForRepo({

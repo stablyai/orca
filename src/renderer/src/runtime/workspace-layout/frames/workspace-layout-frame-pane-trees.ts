@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import { terminalLayoutsPatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 
 type TerminalLayouts = AppState['terminalLayoutsByTabId']

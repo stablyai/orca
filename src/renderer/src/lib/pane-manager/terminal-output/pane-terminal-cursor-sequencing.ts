@@ -2,7 +2,7 @@ import {
   CURSOR_SHOW_SEQUENCE,
   CURSOR_HIDE_SEQUENCE,
   containsCursorRestore
-} from '../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+} from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 
 type CursorQueueEntry = {
   chunks: { data: string }[]
