@@ -13,7 +13,7 @@ import {
 } from './owner-message-hosts'
 
 export type HostedOwnerMessage = { host: OwnerMessageHost; message: OwnerMessage }
-export type OwnerMessageRef = { hostId: ExecutionHostId; id: string }
+export type OwnerMessageRef = { hostId: ExecutionHostId; id: string; revision: number }
 
 type OwnerMessagesSnapshot = {
   messages: readonly HostedOwnerMessage[]
@@ -127,10 +127,9 @@ export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {
     ExecutionHostId,
     { target: RuntimeClientTarget; messages: { id: string; revision: number }[] }
   >()
-  for (const { hostId, id } of refs) {
+  for (const { hostId, id, revision } of refs) {
     const read = hostReads.reads.get(hostId)
-    const revision = read?.value?.messages.find((message) => message.id === id)?.revision
-    if (read && revision !== undefined && !clearing.has(refKey(hostId, id))) {
+    if (read && !clearing.has(refKey(hostId, id))) {
       clearing.add(refKey(hostId, id))
       const batch = byHost.get(hostId) ?? { target: read.host.target, messages: [] }
       batch.messages.push({ id, revision })

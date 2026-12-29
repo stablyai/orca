@@ -85,7 +85,9 @@ export function clearActivityInboxEntries(
   const plan = planClearCompletedActivity(threads, state, Date.now(), () => true)
   const items = clearable.filter((entry): entry is ItemEntry => entry.kind === 'item')
   const messages = clearable.flatMap((entry) =>
-    entry.kind === 'message' ? [{ hostId: entry.host.hostId, id: entry.message.id }] : []
+    entry.kind === 'message'
+      ? [{ hostId: entry.host.hostId, id: entry.message.id, revision: entry.message.revision }]
+      : []
   )
   const count = plan.clearedThreadCount + items.length + messages.length
   if (count === 0) {
