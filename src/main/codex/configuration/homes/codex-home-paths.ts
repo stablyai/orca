@@ -213,8 +213,8 @@ function linkSystemCodexResource(
       )
       return
     } catch (error) {
-      if (targetPointsTo(targetPath, sourcePath)) {
-        // Another launch linked it first.
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+        // Another launch is setting this up; clearing it could reach the folder it is linking to.
         return
       }
       symlinkError = error
@@ -253,7 +253,7 @@ function copySystemCodexResourceAsOwnedFallback(
   // The fixed name lets the next copy clear what a crash left.
   const copyPath = isInstructions ? `${targetPath}.orca-copy.tmp` : targetPath
   try {
-    removeTreeKeepingLinkTargetsSync(copyPath)
+    removeUnderOwnName(copyPath)
     cpSync(sourcePath, copyPath, {
       recursive: true,
       force: false,
@@ -269,7 +269,7 @@ function copySystemCodexResourceAsOwnedFallback(
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
-      removeTreeKeepingLinkTargetsSync(copyPath)
+      removeUnderOwnName(copyPath)
     } catch (cleanupError) {
       console.warn(
         '[codex-home] Failed to remove incomplete resource copy:',
@@ -283,6 +283,23 @@ function copySystemCodexResourceAsOwnedFallback(
       symlinkError ?? copyError
     )
   }
+}
+
+/**
+ * Renames before deleting: another launch may put a link to the user's folder at `path` meanwhile. That
+ * folder holds the same names, so a delete still working at `path` would remove them there.
+ */
+function removeUnderOwnName(path: string): void {
+  const ownPath = `${path}.orca-discarded-${randomUUID()}`
+  try {
+    renameFileWithWindowsRetry(path, ownPath)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
+  }
+  removeTreeKeepingLinkTargetsSync(ownPath)
 }
 
 /** Returns false when the copy stays: it matches `replacementPath` or cannot be read. */
@@ -311,17 +328,7 @@ function discardResourceCopy(
       return true
     }
   }
-  // Another launch may replace this copy with a link to the user's folder, which holds the same names.
-  // Under a name of its own, the delete can't end up behind that link.
-  const discardedPath = `${targetPath}.orca-discarded-${randomUUID()}`
-  try {
-    renameFileWithWindowsRetry(targetPath, discardedPath)
-    removeTreeKeepingLinkTargetsSync(discardedPath)
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
-    }
-  }
+  removeUnderOwnName(targetPath)
   return true
 }
 

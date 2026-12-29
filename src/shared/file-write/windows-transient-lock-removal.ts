@@ -40,8 +40,14 @@ function removeWindowsTree(root: string): void {
       } else if (!lstatSync(path).isDirectory()) {
         unlinkSync(path)
       } else {
+        const entries = readdirSync(path, { withFileTypes: true })
+        if (!lstatSync(path).isDirectory()) {
+          // An empty folder became a junction just before it was listed; these are not its entries.
+          pending.push({ path })
+          continue
+        }
         pending.push({ path, remove: rmdirSync })
-        for (const entry of readdirSync(path, { withFileTypes: true })) {
+        for (const entry of entries) {
           const child = join(path, entry.name)
           pending.push({ path: child, remove: entry.isFile() ? unlinkSync : undefined })
         }
