@@ -26124,8 +26124,6 @@
         "equalizeSplitsFailed": "Terminal bölmelerini eşitleme özelliği kapatılamadı.",
         "equalizeSplitsNotice": "Terminal bölmeleri artık alanı eşit olarak paylaşıyor.",
         "equalizeSplitsNoticeBody": "Bir bölmeyi böldüğünüzde veya kapattığınızda Orca tüm satırı veya sütunu yeniden dengeler.",
-        "equalizeSplitsDiagram": "Bir bölme eskiden alanın yarısını, diğer iki bölmenin her biri ise dörtte birini kaplıyordu. Artık her bölme üçte birini alıyor.",
-        "settingsLink": "Ayarlar › Terminal",
         "turnOff": "Kapat",
         "copyTrimsGutterDescription": "Yalnızca seçili tüm satırların başındaki ortak boşlukları kaldırın.",
         "copyOnSelectDescription": "Terminal ve sohbetlerde seçilen metni otomatik kopyalayın.",

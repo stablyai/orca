@@ -27462,8 +27462,6 @@
         "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
         "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
         "equalizeSplitsNoticeBody": "O Orca reequilibra toda a linha ou coluna quando você divide ou fecha um painel.",
-        "equalizeSplitsDiagram": "Um painel ocupava metade do espaço e dois ocupavam um quarto cada. Agora cada painel recebe um terço.",
-        "settingsLink": "Configurações › Terminal",
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",

@@ -26046,8 +26046,6 @@
         "equalizeSplitsFailed": "Impossible de désactiver l’égalisation des divisions de terminal.",
         "equalizeSplitsNotice": "Les divisions de terminal partagent désormais l’espace équitablement.",
         "equalizeSplitsNoticeBody": "Orca rééquilibre toute la ligne ou la colonne lorsque vous divisez ou fermez un volet.",
-        "equalizeSplitsDiagram": "Un volet prenait la moitié de l’espace et deux en prenaient chacun un quart. Désormais, chaque volet en reçoit un tiers.",
-        "settingsLink": "Paramètres › Terminal",
         "turnOff": "Désactiver",
         "copyTrimsGutterDescription": "Supprimez uniquement les espaces initiaux communs à toutes les lignes sélectionnées.",
         "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans les terminaux et les chats.",
