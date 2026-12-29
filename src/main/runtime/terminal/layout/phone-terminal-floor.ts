@@ -6,7 +6,7 @@ import type { MobileDisplayModes } from './mobile-display-modes'
 import { pickMostRecentActor } from './mobile-subscriber-picks'
 import type { PhoneFitMemory } from './phone-fit-memory'
 import type { PhoneTerminalFit } from './phone-terminal-fit'
-import type { PhoneViewers } from './phone-viewers'
+import type { PhoneViewer, PhoneViewers } from './phone-viewers'
 import type { RemoteDesktopTerminalFloor } from './remote-desktop-terminal-floor'
 import type { TerminalLayouts } from './terminal-layouts'
 import type { TerminalSizeHost } from './terminal-size-host'
@@ -26,6 +26,8 @@ type PhoneTerminalFloorParts = {
 
 /** Moves a terminal between its desktop size and the size of the phone acting on it. */
 export class PhoneTerminalFloor {
+  private readonly lastClaim = new WeakMap<Map<string, PhoneViewer>, string>()
+
   constructor(
     private readonly host: Pick<TerminalSizeHost, 'getTerminalSize'>,
     private readonly parts: PhoneTerminalFloorParts
@@ -170,6 +172,9 @@ export class PhoneTerminalFloor {
     if (mode === 'desktop' || (!claim && driver.kind === 'desktop')) {
       return { updated: true, applied: false }
     }
+    if (claim) {
+      this.lastClaim.set(inner, clientId)
+    }
     if (claim && driver.kind === 'mobile' && driver.clientId === clientId) {
       const fit = records.fitOverrides.get(ptyId)
       const size = this.host.getTerminalSize(ptyId)
@@ -190,9 +195,23 @@ export class PhoneTerminalFloor {
       return { updated: false, applied: false }
     }
     const { cols, rows } = inner.get(winner.clientId)?.viewport ?? viewport
-    return {
-      updated: true,
-      applied: await phoneFit.fit(ptyId, winner.clientId, clampTerminalViewport(cols, rows))
-    }
+    const choice = displayModes.holdChoice(ptyId)
+    const applied = await phoneFit.fit(ptyId, winner.clientId, clampTerminalViewport(cols, rows))
+    // Only a still-current claim should ask the phone to resubscribe on failure.
+    const retry = !applied && claim && this.shouldRetryClaim(ptyId, inner, sub, choice)
+    return { updated: !retry, applied }
+  }
+
+  private shouldRetryClaim(
+    ptyId: string,
+    viewers: Map<string, PhoneViewer>,
+    sub: PhoneViewer,
+    choice: symbol
+  ) {
+    return (
+      this.lastClaim.get(viewers) === sub.clientId &&
+      this.parts.phones.subscribers.get(ptyId)?.get(sub.clientId) === sub &&
+      this.parts.displayModes.currentChoice(ptyId) === choice
+    )
   }
 }
