@@ -1,3 +1,8 @@
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { readStructuredLineageJournalPage } from '../archives/structured-worker-journal-page'
+import { reportBlockForTurn } from './worker-report-block'
+import type { ReportBlock } from './worker-turn-stop-wording'
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -102,7 +107,9 @@ export function chatWorkerTurnStopReporter(
     event: AgentSessionTurnCompletionEvent,
     readStatus: (
       sessionId: string
-    ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
+    ) =>
+      | (Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> & { agent?: string })
+      | undefined
   ): void | Promise<ApprovalCoordinator | null> => {
     try {
       if (lifetime.signal.aborted) {
@@ -126,10 +133,11 @@ export function chatWorkerTurnStopReporter(
       const stop = chatStop(event)
       // The Dispatch a stop belongs to is one open when it was seen.
       // Mail taken after the turn ended belongs to the next turn, though it lands before this report.
+      const targets = stop && db ? chatWorkerDispatches(stop.sessionId, db) : []
       const seen =
         stop && db
           ? new Map(
-              chatWorkerDispatches(stop.sessionId, db).map(({ dispatch }) => {
+              targets.map(({ dispatch }) => {
                 const key = `${stop.sessionId}:${dispatch.id}`
                 const workingSeq =
                   inFlightAfterSequence.get(key) ?? readWorkingTurnAfterSequence(db, dispatch.id)
@@ -169,6 +177,7 @@ export function chatWorkerTurnStopReporter(
       }
       let approval: AgentJournalApprovalItem | null = null
       let coordinator: ApprovalCoordinator | null = null
+      const blocks = new Map<string, ReportBlock>()
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -212,6 +221,7 @@ export function chatWorkerTurnStopReporter(
                 : undefined
             // A prompt Orca can't answer either way is a plain prompt: only the worker's chat can.
             const payload = candidate?.allowedActions.length ? candidate : undefined
+            const reportBlock = blocks.get(dispatch.id)
             const reported = observeWorker(
               current,
               { kind: 'local', dispatch },
@@ -226,7 +236,8 @@ export function chatWorkerTurnStopReporter(
                   // Unknown when no prior turn or working edge bounded this turn: a duplicate alert beats hiding a stall.
                   ...seen.get(dispatch.id),
                   // The payload names the prompt; the agent's prose before it adds nothing.
-                  lastOutput: payload ? undefined : status?.lastAssistantMessage,
+                  lastOutput: payload || reportBlock ? undefined : status?.lastAssistantMessage,
+                  ...(reportBlock ? { reportBlock } : {}),
                   ...(stop.awaitsReply ? { awaitsReply: true } : {}),
                   ...(payload ? { approval: payload } : {})
                 }
@@ -258,6 +269,31 @@ export function chatWorkerTurnStopReporter(
       }
       if (stop.reason === 'finished') {
         schedule(deliver, AGENT_DONE_QUIET_MS)
+        // Use the existing quiet period. A slow journal must never hold up a stop report.
+        if (
+          event.type === 'completion' &&
+          event.completion.scope &&
+          isNativeLocalLocation(event.completion.scope) &&
+          readStatus(sessionId)?.agent === 'codex'
+        ) {
+          const { turnId } = event.completion
+          void readStructuredLineageJournalPage([sessionId])
+            .then((page) => {
+              if (!page || lifetime.signal.aborted || generations.get(sessionId) !== generation) {
+                return
+              }
+              for (const { dispatch, from } of targets) {
+                const sender = dispatch.assignee_orca_session_id
+                  ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
+                  : from
+                const block = reportBlockForTurn(page.items, sessionId, turnId, sender, dispatch)
+                if (block) {
+                  blocks.set(dispatch.id, block)
+                }
+              }
+            })
+            .catch(() => console.warn('[orchestration] Could not classify worker report'))
+        }
       } else if (stop.promptId) {
         // A permission prompt is reported with what it asks; anything else as a plain prompt.
         const promptId = stop.promptId

@@ -15,6 +15,7 @@ import type {
 } from '#shared/orchestration/workers/orchestration-worker-view-results'
 
 type WorkerShowFields = {
+  reportBlock?: string
   settings?: ReturnType<typeof workerSettings>
   dispatchId: string
   taskId?: string
@@ -80,6 +81,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       server: value.server?.name,
       asOf: value.server?.asOf,
       lastReport: value.lastReport ?? undefined,
+      reportBlock: value.reportBlock,
       note: value.server ? value.observation?.reason : undefined,
       attention: actionableAttention(value.projection),
       // Silence means checked and clear; an older host or unreadable pane never evaluated it.

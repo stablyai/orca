@@ -1,3 +1,4 @@
+import { shownReportBlock } from '../../../../orchestration/workers/turn-stops/worker-report-block'
 import { notShared } from '../../../core'
 import { cancelWorkerStartWait } from './start/readiness/worker-start-waits'
 import type { z } from 'zod'
@@ -71,7 +72,11 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         })
       }
       if (!worker) {
-        return showContextOnlyWorker(runtime, db, dispatch)
+        const result = await showContextOnlyWorker(runtime, db, dispatch)
+        return {
+          ...result,
+          ...shownReportBlock(db, db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch)
+        }
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime, runtime.parts.mail) ?? worker
@@ -93,6 +98,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
+        ...shownReportBlock(db, shownDispatch),
         dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),

@@ -12,7 +12,7 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-report-relay'
 import { describeApprovalClosed } from './worker-approval-text'
-import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
+import { describeStop, describeStopSubject, type ReportBlock } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { RedirectedMailWaits } from './redirected-mail-waits'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
@@ -73,6 +73,7 @@ export type WorkerTurnStop = {
   startEvidence?: UnconfirmedStartEvidence
   /** How its going away settled the Dispatch; absent while the Dispatch stays open. */
   settled?: 'failed' | 'circuit_broken'
+  reportBlock?: ReportBlock
   /** A chat request that failed, reported in the chat's own error words. */
   requestError?: WorkerRequestError
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
@@ -90,6 +91,7 @@ export type WorkerRestFact =
   | 'turnStartedAfterSequence'
   | 'mailTaken'
   | 'latestCoordinatorSequence'
+  | 'reportBlock'
   | 'requestError'
   | 'startSurface'
   | 'startEvidence'
@@ -211,6 +213,7 @@ export function sendWorkerReport(
     dispatchId,
     handle: stop.from,
     ...(stop.requestError ? stop.requestError.facts : { stopReason: stop.reason }),
+    ...(stop.reportBlock ? { reportBlock: stop.reportBlock } : {}),
     ...(stop.closedBy ? { closedBy: stop.closedBy } : {}),
     ...(stop.approval ? { approval: stop.approval } : {})
   }

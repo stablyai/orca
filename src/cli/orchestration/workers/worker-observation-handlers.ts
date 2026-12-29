@@ -34,6 +34,9 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
       }
+      if (value.reportBlock) {
+        lines.push(value.reportBlock)
+      }
       const progress = workerProgressText(value)
       if (progress) {
         lines.push(`Progress: ${progress}`)

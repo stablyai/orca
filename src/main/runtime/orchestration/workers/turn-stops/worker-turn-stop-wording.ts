@@ -10,6 +10,18 @@ import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
 
+const reportBlocks = {
+  unavailable:
+    'Automatic approval was unavailable (HTTP 502). The worker_done command did not run.',
+  denied: 'The automatic reviewer denied the worker_done command.',
+  unknown: 'The worker_done attempt failed. Its approval outcome could not be verified.'
+}
+export type ReportBlock = keyof typeof reportBlocks
+
+export function reportBlockText(block: ReportBlock): string {
+  return `${reportBlocks[block]} The task is still open. Check the original worker chat. Do not rerun the task or resend the report.`
+}
+
 export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
   interrupted: 'Worker turn interrupted without reporting',
@@ -25,6 +37,9 @@ export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
 }
 
 export function describeStopSubject(stop: WorkerTurnStop): string {
+  if (stop.reportBlock) {
+    return 'Worker completion report blocked'
+  }
   return stop.approval
     ? 'Worker is waiting for permission'
     : stop.requestError?.usageLimit?.stalledSince !== undefined
@@ -130,6 +145,9 @@ function describeUsageLimitNextStep(
 }
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
+  if (stop.reportBlock) {
+    return `Completion report for task ${context.task}. ${reportBlockText(stop.reportBlock)}`
+  }
   if (stop.requestError) {
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
     // A settled Dispatch no longer holds the chat: the next step is a retry, whatever ran it.

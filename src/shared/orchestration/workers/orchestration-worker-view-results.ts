@@ -24,6 +24,7 @@ export type WorkerProjection = {
 }
 
 export type WorkerShowResult = {
+  reportBlock?: string
   dispatch: {
     id: string
     /** Hosts before v1.4.199 name it `task_id`. */
