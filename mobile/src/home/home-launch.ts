@@ -8,7 +8,6 @@ import {
 } from '../mobile-web-shell/app-page/app-page-generation'
 import {
   decodeAppPageRecord,
-  mustDrawFirst,
   NO_APP_PAGE,
   recordDrawn,
   recordAsked,
@@ -232,7 +231,7 @@ export function prepareNextHomePage<Source extends AppPageSource>(
   const look = async (): Promise<readonly Source[] | null> => {
     // Until this launch has chosen, the record and the slot in use are not known.
     await launch
-    if (signal.aborted || swapping || mustDrawFirst(record, shownPage?.slot ?? null)) {
+    if (signal.aborted || swapping) {
       return null
     }
     // Read only now: the look before this one may have asked some of them.
