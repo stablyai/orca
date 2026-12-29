@@ -65,7 +65,8 @@ const PLAIN_MAX_CHARS = 1000
 
 /** Short words without any Markdown, a link or an address: a text message shows them the same. */
 export async function isShortPlainText(text: string): Promise<boolean> {
-  if (text.length > PLAIN_MAX_CHARS) {
+  // In a text message Lark shows words like [OK] as an emoji.
+  if (text.length > PLAIN_MAX_CHARS || text.includes('[')) {
     return false
   }
   const isPlain = (node: Nodes): boolean =>
