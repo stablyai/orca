@@ -5,18 +5,27 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
+import { listIntentToAddPaths } from '../mutations/intent-to-add-discard'
 
 // A pathspec for the destination alone would hide the deletion Git needs to recognize a rename.
-export async function readStagedRenameSource(
+export async function readRenameSource(
   worktreePath: string,
   filePath: string,
+  area: 'staged' | 'unstaged',
   options: GitRuntimeOptions,
   env?: NodeJS.ProcessEnv
 ): Promise<string | undefined> {
+  // A real empty file also has the empty blob. Only git add -N can be an unstaged rename.
+  if (
+    area === 'unstaged' &&
+    !(await listIntentToAddPaths(worktreePath, [filePath], options)).size
+  ) {
+    return undefined
+  }
   const renames = await gitExecFileAsync(
     [
       'diff',
-      '--cached',
+      ...(area === 'staged' ? ['--cached'] : []),
       '--relative',
       '--name-status',
       '-z',

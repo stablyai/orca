@@ -27,7 +27,7 @@ import {
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
-import { isUnfetchedBlobError, readStagedRenameSource } from './staged-rename-source'
+import { isUnfetchedBlobError, readRenameSource } from './rename-source'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -40,7 +40,7 @@ import {
   subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
-import { getRepoRelativePrefix } from '../mutations/intent-to-add-discard'
+import { EMPTY_BLOB_OBJECT_NAMES, getRepoRelativePrefix } from '../mutations/intent-to-add-discard'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -359,7 +359,36 @@ async function loadDiff(
         }
       }
     } else {
-      // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
+      const renameSource = async (target: string, area: 'staged' | 'unstaged') => {
+        // A destination stamp covers neither the source's attributes nor its possible return to disk.
+        checkedRenames = true
+        try {
+          return await readRenameSource(worktreePath, target, area, options, offlineGitEnv())
+        } catch (error) {
+          options.signal?.throwIfAborted()
+          if (area === 'staged' && isUnfetchedBlobError(error)) {
+            return undefined
+          }
+          throw new UnreadableGitBlobError(target, area === 'staged' ? 'HEAD' : 'index')
+        }
+      }
+      const readOriginal = (source: string, ref: 'HEAD' | undefined) => {
+        const original = blobConversion(worktreePath, source, options, 'checkout')
+        return readGitSide(worktreePath, ref, source, options, original, false)
+      }
+      const readIndexSide = async (): Promise<GitBlobReadResult> => {
+        const blob = await readIndexBlob(filePath)
+        if (!blob.exists || blob.isBinary || blob.content !== '') {
+          return blob
+        }
+        const source = await renameSource(filePath, 'unstaged')
+        // A concurrent stage can replace the placeholder or remove the source during the scan.
+        const original = await readOriginal(source ?? filePath, undefined)
+        if (!original.exists || original.failed) {
+          throw new UnreadableGitBlobError(source ?? filePath, 'index')
+        }
+        return original
+      }
       const readHeadSide = async (): Promise<GitBlobReadResult> => {
         const blob = await readHeadBlob(filePath)
         if (blob.exists || blob.failed) {
@@ -371,34 +400,27 @@ async function loadDiff(
           return head
         }
         const target = trackedPath ?? filePath
-        // An untracked file cannot be a staged rename. Avoid scanning the index for rename pairs.
+        // Untracked files cannot be Git rename destinations.
         const entry = await readDiffEntry(worktreePath, undefined, target, options, 'preview')
         if (entry?.type !== 'blob') {
           return head
         }
-        // Neither rename settings nor the source path's attributes are in the destination stamp.
-        checkedRenames = true
-        const source = await readStagedRenameSource(
-          worktreePath,
-          target,
-          options,
-          offlineGitEnv()
-        ).catch((error: unknown) => {
-          options.signal?.throwIfAborted()
-          if (isUnfetchedBlobError(error)) {
-            return undefined
+        const moved = EMPTY_BLOB_OBJECT_NAMES.has(entry.oid)
+          ? await renameSource(target, 'unstaged')
+          : undefined
+        if (moved) {
+          const original = await readOriginal(moved, 'HEAD')
+          if (original.exists || original.failed) {
+            return original
           }
-          throw new UnreadableGitBlobError(target, 'HEAD')
-        })
-        if (!source) {
-          return head
         }
-        const original = blobConversion(worktreePath, source, options, 'checkout')
-        return readGitSide(worktreePath, 'HEAD', source, options, original, false)
+        // A staged rename can be followed by another move in the working tree.
+        const source = await renameSource(moved ?? target, 'staged')
+        return source ? readOriginal(source, 'HEAD') : head
       }
       blobs = await Promise.all([
         // Only the editor names a file as the disk does; other callers pass Git's own spelling.
-        compareAgainstHead ? readHeadSide() : readIndexBlob(filePath),
+        compareAgainstHead ? readHeadSide() : readIndexSide(),
         readWorktreeFile(worktreePath, filePath, options)
       ])
     }

@@ -6,7 +6,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 
 // Intent-to-add entries record the empty blob (SHA-1 and SHA-256 repositories).
-const EMPTY_BLOB_OBJECT_NAMES = new Set([
+export const EMPTY_BLOB_OBJECT_NAMES: ReadonlySet<string> = new Set([
   'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391',
   '473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813'
 ])

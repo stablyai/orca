@@ -79,6 +79,31 @@ it('keeps unchanged lines available for revert after a staged rename in Changes 
   })
 })
 
+it('keeps the staged edit out of an unstaged rename revert and in Changes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  const old = join(dir, 'colour.ts')
+  await writeFile(old, 'one\nkeep this line intact\ntwo\n')
+  await git(['add', 'colour.ts'])
+  await commitFixture(git)
+  await writeFile(old, 'ONE\nkeep this line intact\ntwo\n')
+  await git(['add', 'colour.ts'])
+  await rename(old, join(dir, 'color.ts'))
+  await writeFile(join(dir, 'color.ts'), 'ONE\nkeep this line intact\nTWO\n')
+  await git(['add', '-N', 'color.ts'])
+
+  expect(await getDiff(dir, 'color.ts', false)).toMatchObject({
+    originalContent: 'ONE\nkeep this line intact\ntwo\n',
+    modifiedContent: 'ONE\nkeep this line intact\nTWO\n'
+  })
+  expect(await getDiff(dir, 'color.ts', false, true)).toMatchObject({
+    originalContent: 'one\nkeep this line intact\ntwo\n',
+    modifiedContent: 'ONE\nkeep this line intact\nTWO\n'
+  })
+})
+
 it('finds the committed file under the letter case Git tracks when the host ignores case', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
   repo = dir

@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
-import { readStagedRenameSource } from '../git/source-control/diffs/staged-rename-source'
+import { readRenameSource } from '../git/source-control/diffs/rename-source'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
@@ -105,9 +105,10 @@ export async function readFolderAwareDiff(
   }
 
   // The CLI cannot get rename sources from the non-Git parent. Only probe apparent staged additions.
-  const oldPath = await readStagedRenameSource(
+  const oldPath = await readRenameSource(
     paths.worktreePath,
     paths.filePath,
+    'staged',
     request.gitOptions
   )
   return oldPath ? read({ ...paths, oldPath }) : result
