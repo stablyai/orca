@@ -276,7 +276,11 @@ async function runInactiveAntigravityPass(
       const { outcome } = await (shared ??
         probeInactiveAccount(host, account, runner, signal, async (input) => {
           renewed = true
-          pendingUpdates.push(isCancelled() ? { ...input, limits: null } : input)
+          pendingUpdates.push({
+            ...input,
+            selectedAtRead: snapshot.selectedAccountId === account.id,
+            ...(isCancelled() ? { limits: null } : {})
+          })
           await flushPending()
         }))
       if (outcome?.kind === 'unsupported-runtime') {

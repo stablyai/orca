@@ -196,8 +196,6 @@ export async function fetchInactiveAntigravityAccountUsage(
   const cliDir = join(privateHome, ...ANTIGRAVITY_CLI_DATA_SUBPATH)
   const tokenPath = join(cliDir, antigravityTokenFileForSlot(slot))
   activeInactiveAntigravityHomeNames.add(dirName)
-  let probed = false
-  let limits: ProviderRateLimits | undefined
 
   try {
     await mkdir(cliDir, { recursive: true, mode: 0o700 })
@@ -222,43 +220,41 @@ export async function fetchInactiveAntigravityAccountUsage(
 
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
-    probed = true
-    const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
-      env: privateEnv,
-      cwd: privateHome
-    })
-
-    const reading = parseAntigravityUsageStdout(result.stdout)
-    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
-    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-      markAntigravityUsageRuntimeUnsupported(runtimeKey)
-      return { kind: 'unsupported-runtime' }
-    }
-    if (options.signal?.aborted) {
-      return { kind: 'skipped', probed: true }
-    }
-    if (
-      !reading &&
-      (result.timedOut || result.code !== 0) &&
-      stderrShowsInteractiveSignIn(result.stderr)
-    ) {
-      return { kind: 'sign-in-hold' }
-    }
-    if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-      return { kind: 'error' }
-    }
-
-    const projected = projectAntigravityUsageLimits(reading, now())
-    limits = {
-      ...projected,
-      usageMetadata: { ...projected.usageMetadata, authProvenance: runtimeKey }
-    }
-    return { kind: 'ok', limits }
-  } finally {
+    let limits: ProviderRateLimits | undefined
     try {
-      const refreshedCredentials = probed
-        ? await readRefreshedTokenFile(tokenPath, account.credentials)
-        : null
+      const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
+        env: privateEnv,
+        cwd: privateHome
+      })
+
+      const reading = parseAntigravityUsageStdout(result.stdout)
+      // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
+      if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+        markAntigravityUsageRuntimeUnsupported(runtimeKey)
+        return { kind: 'unsupported-runtime' }
+      }
+      if (options.signal?.aborted) {
+        return { kind: 'skipped', probed: true }
+      }
+      if (
+        !reading &&
+        (result.timedOut || result.code !== 0) &&
+        stderrShowsInteractiveSignIn(result.stderr)
+      ) {
+        return { kind: 'sign-in-hold' }
+      }
+      if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
+        return { kind: 'error' }
+      }
+
+      const projected = projectAntigravityUsageLimits(reading, now())
+      limits = {
+        ...projected,
+        usageMetadata: { ...projected.usageMetadata, authProvenance: runtimeKey }
+      }
+      return { kind: 'ok', limits }
+    } finally {
+      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
       if (refreshedCredentials) {
         await options.saveRenewal?.({
           accountId: account.id,
@@ -267,9 +263,9 @@ export async function fetchInactiveAntigravityAccountUsage(
           limits
         })
       }
-    } finally {
-      await rm(privateHome, { recursive: true, force: true }).catch(() => {})
-      activeInactiveAntigravityHomeNames.delete(dirName)
     }
+  } finally {
+    await rm(privateHome, { recursive: true, force: true }).catch(() => {})
+    activeInactiveAntigravityHomeNames.delete(dirName)
   }
 }
