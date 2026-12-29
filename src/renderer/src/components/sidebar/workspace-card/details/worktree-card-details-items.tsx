@@ -341,6 +341,7 @@ export function identityHoverContent(
     autoNameFailure: card.autoNameFailure,
     branchName,
     workspaceTitle,
+    titleTab: card.tab?.tab,
     identityNotes: card.compactLine ? lineIdentityNotes(card) : undefined,
     renameFrom: card.lineTask ? worktree.displayName : undefined,
     workspaceTitleRenameDisabled: card.isDeleting || affiliateListMode,
