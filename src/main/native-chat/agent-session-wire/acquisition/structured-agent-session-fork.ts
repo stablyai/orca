@@ -25,7 +25,11 @@ import type { AgentSessionAttachParams } from './structured-agent-session-attach
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 
 export async function prepareStructuredAgentSessionFork(
-  input: StructuredAgentSessionForkInput
+  input: StructuredAgentSessionForkInput & {
+    resolveDestinationHome?: (
+      location: AgentSessionAttachParams['location']
+    ) => Promise<AgentSessionAccountHome>
+  }
 ): Promise<AgentSessionAttachParams> {
   const { host } = input
   const name = acpAgentName(input.agent)
@@ -51,12 +55,16 @@ export async function prepareStructuredAgentSessionFork(
     agent: input.agent,
     runtimeKind: 'native' as const,
     options: {
-      ...record.options,
-      ...(record.permissionMode
-        ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: record.permissionMode }
-        : {})
+      ...(input.continueFromWorkspaceId ? {} : record.options),
+      ...(input.continueFromWorkspaceId
+        ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask' }
+        : record.permissionMode
+          ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: record.permissionMode }
+          : {})
     },
-    ...(record.launchArgs ? { launchArgs: record.launchArgs } : {})
+    ...(!input.continueFromWorkspaceId && record.launchArgs
+      ? { launchArgs: record.launchArgs }
+      : {})
   }
   const fork = (prepared: JournalSqlForkCopy) => ({
     sessionId: record.sessionId,
@@ -73,12 +81,16 @@ export async function prepareStructuredAgentSessionFork(
   })
   // The first message starts a fresh session and hands it the copied history.
   if (proof.capability === 'portable') {
+    const accountHome = input.continueFromWorkspaceId
+      ? ((await input.resolveDestinationHome?.(input.location)) ??
+        fail('Could not resolve the destination account.'))
+      : record.accountHome
     const prepared = await host.deps.journalDatabase.prepareForkCopy({ source: proof })
     return {
       envelope: input.envelope,
       fork: { ...fork(prepared), conversationName: title },
       ...inherited,
-      accountHome: record.accountHome
+      accountHome
     }
   }
   if (!sourceHead || !metadata || !transcriptImport || !providerSessionId) {

@@ -111,7 +111,10 @@ export async function launchNativeChatFork(
   if (failure && !(failure.error instanceof StructuredAgentSessionCreateAbandonedError)) {
     const unconfirmed = launch.isVisibilityUnknown()
     reportNativeChatForkFailure(request.agent, failure.error, unconfirmed)
-    return { ...(unconfirmed ? { chat } : {}), ...(delivery ? { question: delivery } : {}) }
+    return {
+      ...(unconfirmed && !request.forkFrom.continueFromWorkspaceId ? { chat } : {}),
+      ...(delivery ? { question: delivery } : {})
+    }
   }
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {

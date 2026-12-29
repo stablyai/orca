@@ -255,3 +255,53 @@ it('forks from the founding home when the last account was removed or no longer 
   expect(childHome).toEqual(original)
   expect(startedHomes).toEqual([original.path, launched.path, original.path])
 })
+
+it('copies the journal into another workspace without inheriting the launching account or permissions', async () => {
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    hostDeps: { resolveWorkspacePath: async () => tmpdir() },
+    attach: {
+      accountHome: codexHome,
+      options: { permissionMode: 'full-access', model: 'source-model' }
+    },
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      copyConversation: async () => {
+        throw new Error('Unexpected native copy')
+      }
+    })
+  })
+  const current = rig
+  const send = await current.workingSend()
+  const reply = await codexReply(current, 'latest', 'Search plan')
+  await current.settleAccepted(send, 'latest')
+  await current.host.close(SESSION, 'user-close')
+  const intent = await resolveStructuredAgentSessionForkIntent({
+    host: current.host,
+    agent: 'codex',
+    location: {
+      executionHostId: 'local',
+      workspaceKind: 'git-worktree',
+      workspaceId: 'workspace-2',
+      wslDistro: null
+    },
+    forkFrom: {
+      sessionId: SESSION,
+      throughItemId: agentJournalItemKey(reply),
+      continueFromWorkspaceId: 'workspace-1'
+    },
+    resolveDestinationHome: async () => ({
+      variable: 'CODEX_HOME',
+      path: '/private-fixture/destination'
+    }),
+    envelope: { sessionId: randomUUID(), clientOperationId: hostTestOperationId() }
+  })
+  expect(intent.options).toEqual({ permissionMode: 'ask' })
+  expect(intent.accountHome).toEqual({
+    variable: 'CODEX_HOME',
+    path: '/private-fixture/destination'
+  })
+  expect(intent.launchArgs).toBeUndefined()
+  expect(await openFork(current, intent)).toContain('Search plan')
+  expect(current.store.requireWritableRecord(SESSION).location.workspaceId).toBe('workspace-1')
+})

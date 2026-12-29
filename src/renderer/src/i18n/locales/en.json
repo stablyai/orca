@@ -37445,5 +37445,36 @@
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host."
+  },
+  "chat": {
+    "continue": {
+      "error": "Could not continue the chat.",
+      "destination": "Destination",
+      "workspace": "Existing workspace",
+      "branch": "Existing local branch in a new worktree",
+      "new": "New branch and worktree",
+      "choose": "Workspace",
+      "permission": "Copy this conversation into a different project, including any sensitive details in its history.",
+      "empty": "Open another local workspace in Orca to continue there.",
+      "closeOriginal": "Close the original tab once the copy opens. The original stays in Session History.",
+      "cancel": "Cancel",
+      "pending": "Opening…",
+      "move": "Move tab",
+      "action": "Fork with context",
+      "name": "Branch name",
+      "branchInfo": "Use a local branch without an open worktree. Setup scripts are skipped.",
+      "newInfo": "Starts from {{base}}. Uncommitted changes stay here. Setup scripts are skipped.",
+      "useWorkspace": "Use existing workspace",
+      "invalid": "Enter a valid branch name different from the current one.",
+      "loadFailed": "Could not load workspaces.",
+      "afterCreate": "The worktree was created. Check Session History before trying again with Existing workspace.",
+      "wait": "Wait for the chat to finish, then try again.",
+      "openFailed": "The copy was created. Open it from Session History in the destination workspace.",
+      "kept": "The original tab changed or is pinned, so it was left open.",
+      "title": "Continue in…",
+      "description": "Copy this conversation to another local workspace. Codex starts in Ask mode and receives the saved context when you send your next message.",
+      "unavailable": "The workspace is unavailable or has changed. Open the picker again.",
+      "created": "The worktree was created. Open it from the sidebar and verify its branch before continuing."
+    }
   }
 }

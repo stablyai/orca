@@ -38,6 +38,7 @@ export type StructuredAgentSessionForkInput = {
   host: StructuredAgentSessionHost
   sessionId: string
   throughItemId: string
+  continueFromWorkspaceId?: string
   agent: StructuredAgentId
   location: AgentSessionExecutionLocation
   envelope: AgentSessionAttachParams['envelope']
@@ -120,9 +121,10 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         `${name} cannot copy a chat. Update ${name}, then try again.`
       )
     }
+    const continuing = input.continueFromWorkspaceId !== undefined
     if (
       record.provider !== input.agent ||
-      !agentSessionExecutionLocationsEqual(record.location, input.location) ||
+      !matchesForkLocation(input, record.location) ||
       input.sessionId === input.envelope.sessionId
     ) {
       fail(`${name} could not open the source chat in this workspace. Open it again and try again.`)
@@ -141,12 +143,17 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
           : 'conversationCleared'
       )
     }
+    // Portable history starts a fresh Codex thread rooted at the chosen checkout.
+    if (continuing) {
+      capability = 'portable'
+    }
+    const needsLatest = () => capability === 'tip' || continuing
     const anchor = record.forkedFrom?.childBoundary
     const { snapshot, submissionsToken: dispatch } = await host.forkBoundary(
       record.sessionId,
       input.throughItemId,
       anchor?.kind === 'item' ? anchor.itemId : undefined,
-      capability === 'tip'
+      needsLatest()
     )
     const boundary = (mode: typeof capability) =>
       structuredAgentSessionForkBoundary(snapshot, record, input.throughItemId, mode) ??
@@ -154,6 +161,9 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         `${name} could not find this response in the current chat. Open the chat again and try again.`
       )
     let selected = boundary(capability)
+    if (continuing && !selected.latest) {
+      fail('The chat has moved on. Continue from its latest completed response.', 'turnActive')
+    }
     const inherited = isInheritedAgentSessionItem(snapshot.items, anchor, input.throughItemId)
     // Orca copies a reply the agent's own copy cannot reach (an inherited one goes to the original
     // unless this chat has no conversation yet) or past its available tip.
@@ -253,7 +263,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         record.sessionId,
         throughItemId,
         currentAnchor?.kind === 'item' ? currentAnchor.itemId : undefined,
-        capability === 'tip'
+        needsLatest()
       )
       const currentSnapshot = currentRead.snapshot
       const context = activeProviderContext(current)
@@ -270,7 +280,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       if (
         !agentSessionExecutionLocationsEqual(current.location, record.location) ||
         currentBoundary?.retained !== selected.retained ||
-        (capability === 'tip' &&
+        (needsLatest() &&
           (host.deps.store.admittedSendCount(record.sessionId) !== admissions ||
             currentRead.submissionsToken !== dispatch ||
             !currentBoundary.latest))
@@ -288,6 +298,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         capability,
         retained: selected.retained,
         location: record.location,
+        requireLatest: continuing,
         submissionsToken: dispatch
       },
       metadata,
@@ -300,4 +311,18 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       throughItemId
     }
   }
+}
+
+function matchesForkLocation(
+  input: StructuredAgentSessionForkInput,
+  location: AgentSessionExecutionLocation
+) {
+  return input.continueFromWorkspaceId !== undefined
+    ? input.agent === 'codex' &&
+        location.workspaceId === input.continueFromWorkspaceId &&
+        location.workspaceId !== input.location.workspaceId &&
+        location.executionHostId === 'local' &&
+        input.location.executionHostId === 'local' &&
+        location.wslDistro === input.location.wslDistro
+    : agentSessionExecutionLocationsEqual(location, input.location)
 }

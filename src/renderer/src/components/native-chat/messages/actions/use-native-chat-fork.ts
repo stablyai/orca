@@ -28,6 +28,7 @@ import {
   nativeChatLatestForkItemId,
   type NativeChatForkSupport
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
+import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import {
   launchNativeChatFork,
   nativeChatForkSurfaceAddress,
@@ -46,10 +47,12 @@ export type NativeChatForkRowAction = {
   support: Exclude<NativeChatForkSupport, { kind: 'none' }>
   /** The row whose fork is opening; every fork action in the chat waits for it. */
   pendingItemId: string | null
+  continueFrom?: { worktreeId: string; sessionId: string; tabId: string }
   /** Undefined when nothing started: a fork is already opening, or the chat has no workspace. */
   request: (
     throughItemId: string,
-    side?: NativeChatSideChatRequest
+    side?: NativeChatSideChatRequest,
+    destination?: string
   ) => Promise<NativeChatForkOutcome | undefined>
 }
 
@@ -76,6 +79,7 @@ export function useNativeChatFork(input: {
   agent: AgentType
   target: RuntimeClientTarget
   worktreeId: string | null
+  idle?: boolean
   items: readonly AgentJournalRenderItem[]
   submissions?: readonly AgentJournalSubmission[]
   latestTurn?: AgentSessionLatestTurn | null
@@ -114,10 +118,21 @@ export function useNativeChatFork(input: {
   const request = useCallback(
     (
       throughItemId: string,
-      side?: NativeChatSideChatRequest
+      side?: NativeChatSideChatRequest,
+      destination?: string
     ): Promise<NativeChatForkOutcome | undefined> => {
       const { agent, sessionId, tabId, target, worktreeId } = latest.current
       if (inFlight.current || readPending() !== null || !worktreeId || !isTuiAgent(agent)) {
+        return Promise.resolve(undefined)
+      }
+      if (
+        destination &&
+        (side ||
+          agent !== 'codex' ||
+          target.kind !== 'local' ||
+          !latest.current.idle ||
+          worktreeId === destination)
+      ) {
         return Promise.resolve(undefined)
       }
       inFlight.current = true
@@ -126,9 +141,13 @@ export function useNativeChatFork(input: {
       let outcome: NativeChatForkOutcome = {}
       return launchNativeChatFork({
         agent,
-        worktreeId,
+        worktreeId: destination ?? worktreeId,
         target,
-        forkFrom: { sessionId, throughItemId },
+        forkFrom: {
+          sessionId,
+          throughItemId,
+          ...(destination ? { continueFromWorkspaceId: worktreeId } : {})
+        },
         forkRequiresInheritedOriginal:
           latest.current.support.kind === 'known'
             ? nativeChatForkRequiresInheritedOriginal(
@@ -141,7 +160,9 @@ export function useNativeChatFork(input: {
                 }
               )
             : undefined,
-        surfaceAddress: nativeChatForkSurfaceAddress(worktreeId, tabId),
+        surfaceAddress: destination
+          ? captureStructuredLaunchSurfaceAddress(destination)
+          : nativeChatForkSurfaceAddress(worktreeId, tabId),
         ...(side ? { side } : {})
       })
         .then((launched) => (outcome = launched))
@@ -200,13 +221,24 @@ export function useNativeChatFork(input: {
   const supportKind = support.kind
   const fork = support.kind === 'known' ? support.fork : undefined
   const inheritedOriginal = support.kind === 'known' && support.inheritedOriginal === true
+  const continueFrom =
+    input.agent === 'codex' &&
+    input.target.kind === 'local' &&
+    input.idle &&
+    input.worktreeId &&
+    fork
+      ? input.worktreeId
+      : undefined
   const rowAction = useMemo<NativeChatForkRowAction>(
     () => ({
       support: fork ? { kind: 'known', fork, inheritedOriginal } : { kind: 'unknown' },
       pendingItemId,
+      continueFrom: continueFrom
+        ? { worktreeId: continueFrom, sessionId: input.sessionId, tabId: input.tabId }
+        : undefined,
       request
     }),
-    [fork, inheritedOriginal, pendingItemId, request]
+    [fork, inheritedOriginal, pendingItemId, request, continueFrom, input.sessionId, input.tabId]
   )
   return useMemo(
     () =>
@@ -243,6 +275,8 @@ export type NativeChatPaneForks = {
 export function useNativeChatPaneFork(
   pane: Pick<NativeChatStructuredViewProps, 'sessionId' | 'tabId' | 'agent' | 'target'>,
   chat: {
+    turnId: string | null
+    sendsWait: boolean
     journalItems: readonly AgentJournalRenderItem[]
     submissions?: readonly AgentJournalSubmission[]
     latestTurn?: AgentSessionLatestTurn | null
@@ -258,6 +292,7 @@ export function useNativeChatPaneFork(
     agent: pane.agent,
     target: pane.target,
     worktreeId,
+    idle: chat.turnId === null && !chat.sendsWait,
     items: chat.journalItems,
     submissions: chat.submissions,
     latestTurn: chat.latestTurn,
