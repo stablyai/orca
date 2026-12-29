@@ -1,4 +1,3 @@
-import '../emulation/xterm-env-polyfill'
 import { expect, it } from 'vitest'
 import { DaemonPtyProcessInspection } from '../providers/adapter/daemon-pty-process-inspection'
 import { Session } from './session'

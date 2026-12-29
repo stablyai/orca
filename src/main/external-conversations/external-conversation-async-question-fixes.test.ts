@@ -31,6 +31,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 
@@ -271,17 +272,18 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
 
   const host = makeTestHost(chat)
 
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
-    onAgentPaneChange: (listener) => {
-      paneListeners.add(listener)
-      return () => paneListeners.delete(listener)
-    },
-    promptsAudience: () => true
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
+      onAgentPaneChange: (listener) => {
+        paneListeners.add(listener)
+        return () => paneListeners.delete(listener)
+      },
+      promptsAudience: () => true
+    })
+  )
 
   const events: ConversationEvent[] = []
   const cards = new ConnectorPromptCards<{ id: string }>((card) => card.id)
@@ -575,14 +577,15 @@ describe('PR #71684 review-note regression tests', () => {
     } as unknown as ConversationChat
     const host = makeTestHost(chat)
     const paneListeners = new Set<(change: AgentPaneChange) => void>()
-    const seam = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => (pendingReplyTurn ? makeHookRow('working', 2_100) : null),
-      onAgentPaneChange: (fn) => (paneListeners.add(fn), () => paneListeners.delete(fn)),
-      promptsAudience: () => true
-    })
+    const seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        readHookRow: () => (pendingReplyTurn ? makeHookRow('working', 2_100) : null),
+        onAgentPaneChange: (fn) => (paneListeners.add(fn), () => paneListeners.delete(fn)),
+        promptsAudience: () => true
+      })
+    )
     try {
       // 1) Watch after restart does zero point reads and posts no card on idle hydration OR when a
       //    typed reply opens a new turn before the pending user message clears the old question.

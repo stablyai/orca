@@ -47,11 +47,13 @@ export type ComposerPageSections = {
   nameRow: React.RefObject<HTMLDivElement | null>
   box: React.RefObject<HTMLDivElement | null>
   projectSection: React.ReactNode
+  runTargetSection: React.ReactNode
   nameSection: React.ReactNode
   memberBranchesSection: React.ReactNode
   advancedSection: React.ReactNode
   host: { name: string; status: string; connect: string }
   projectErrorId: string
+  onAddProject: () => void
   disabledReason: string | undefined
 }
 
@@ -94,6 +96,12 @@ export type NewWorkspaceComposerCardProps = {
   projectHostSetupOptions?: ProjectHostSetupOption[]
   selectedProjectHostSetupId?: string | null
   onProjectHostSetupChange?: (setupId: string) => void
+  /** Set while there is no project: the hosts to run on instead of the project's own. */
+  noProjectRunOn?: {
+    options: ProjectHostSetupOption[]
+    hostId: ExecutionHostId
+    onChange: (setupId: string) => void
+  } | null
   ephemeralVmRecipes?: EphemeralVmRecipeOption[]
   selectedEphemeralVmRecipeId?: string | null
   onEphemeralVmRecipeChange?: (recipeId: string | null) => void
@@ -180,6 +188,7 @@ export type NewWorkspaceComposerCardProps = {
   canUseSparseCheckout: boolean
   sparsePresets: SparsePreset[]
   sparseSelectedPresetId: string | null
+  sparseSelectedPresetName?: string | null
   onSparseSelectPreset: (preset: SparsePreset | null) => void
   sparseControlsEnabled?: boolean
   onAddProjectOverride?: () => void

@@ -31,6 +31,10 @@ import { structuredAgentSessionPermissionDescriptor } from '../permissions/struc
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
+import {
+  ULTRACODE_EFFORT,
+  ULTRACODE_EFFORT_LEVEL
+} from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {
@@ -185,7 +189,22 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
       values = { ...values, effort: { ...requested, value: effort } }
     }
   }
-  return { catalog, models, ...shown, controls, values }
+  return { catalog, models, ...shown, controls, values: withOwnUltracode(controls, values) }
+}
+
+/** A chat saved before Ultracode was a setting of its own holds it as an effort. */
+function withOwnUltracode(
+  controls: readonly CatalogOption[],
+  values: Readonly<Record<string, TrackedNativeChatSessionOption>>
+): Readonly<Record<string, TrackedNativeChatSessionOption>> {
+  const { effort } = values
+  return effort?.value === ULTRACODE_EFFORT && controls.some(({ id }) => id === 'ultracode')
+    ? {
+        ...values,
+        effort: { ...effort, value: ULTRACODE_EFFORT_LEVEL },
+        ultracode: values.ultracode ?? { ...effort, value: true }
+      }
+    : values
 }
 
 /** Without model evidence, a saved speed some model lists stays shown so Standard can turn it off. */
@@ -281,7 +300,7 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly && !['effort', 'ultracode', 'serviceTier', 'fastMode'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -312,6 +331,6 @@ export function canSetStructuredAgentSessionOption(
     (['model', 'effort', 'serviceTier', 'personality'].includes(id) &&
       typeof value === 'string' &&
       value.length > 0) ||
-    (id === 'fastMode' && typeof value === 'boolean')
+    ((id === 'fastMode' || id === 'ultracode') && typeof value === 'boolean')
   )
 }

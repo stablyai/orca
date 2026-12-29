@@ -86,9 +86,11 @@ async function callOwnerShow(
   const params = method.params.parse(rawParams)
   const context = {
     runtime: {
-      botItems: host,
       parts: {
-        bots: { records: { assertEnabled: () => {}, list: () => [BOT] } },
+        bots: {
+          botItems: host,
+          records: { assertEnabled: () => {}, list: () => [BOT] }
+        },
         orchestration: { openedDb, orchestrationDbPath }
       }
     }
