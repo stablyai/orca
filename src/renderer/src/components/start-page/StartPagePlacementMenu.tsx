@@ -1,5 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, Folder, FolderPlus, GitBranch, House, Search, Settings2 } from 'lucide-react'
+import {
+  Check,
+  Folder,
+  FolderPlus,
+  GitBranch,
+  History,
+  House,
+  Search,
+  Settings2
+} from 'lucide-react'
 import { VirtualizedList, VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,9 +33,11 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Worktree } from '#shared/worktree/types'
+import type { ChatStart } from './StartPageDefaultPlaceQuestion'
 
 const placeKey = (row: Worktree) => row.id
 const NEW_WORKSPACE = 'new-workspace'
+const LAST_WORKSPACE = 'last-workspace'
 // matchDestination scores a name or branch that contains the words at least this high.
 const WORDS_MATCH = 0.6
 
@@ -38,7 +49,10 @@ export type PlacementLeave = 'task' | 'sources'
 
 export type PlacementActions = {
   projectGroup?: boolean
-  onChange: (workspace: Worktree | null) => void
+  /** The workspace the user was in last, or null where the project has none. */
+  readLastUsed: () => Worktree | null
+  /** `startIn` is set where the row could be every new chat's place. */
+  onChange: (workspace: Worktree | null, startIn?: ChatStart) => void
   onName: (name: string) => void
   /** Opens the page's search for issues, PRs and branches. */
   onBrowseSources: (query: string) => void
@@ -119,6 +133,7 @@ export function StartPagePlacementMenu({
   workspaces,
   isGit,
   projectGroup,
+  readLastUsed,
   hasOptions,
   search,
   onSearch,
@@ -141,10 +156,22 @@ export function StartPagePlacementMenu({
   const [list, setList] = useState<HTMLDivElement | null>(null)
   const [highlighted, setHighlighted] = useState(value?.id ?? NEW_WORKSPACE)
   // Taken once, so background work can't move rows under the pointer.
-  const [recent] = useState(() => recentPlaces(workspaces, value))
+  const [recentIds] = useState(() => recentPlaces(workspaces, value).map(placeKey))
+  const [lastId] = useState(() => readLastUsed()?.id)
+  const { recent, lastUsed } = useMemo(() => {
+    const available = new Map(workspaces.map((row) => [row.id, row]))
+    return {
+      recent: recentIds.flatMap((id) => available.get(id) ?? []),
+      lastUsed: lastId ? available.get(lastId) : undefined
+    }
+  }, [recentIds, lastId, workspaces])
   const query = search.trim()
   const main = workspaces.find((row) => row.isMainWorktree) ?? null
 
+  const choose = (row: Worktree | null, startIn?: ChatStart): void => {
+    leaveFor('task')
+    onChange(row, startIn)
+  }
   const place = (row: Worktree | null): React.JSX.Element => {
     const name = placeName(row, isGit, t)
     const branch = row && isGit && row.branch ? branchDisplayName(row.branch) : undefined
@@ -162,10 +189,7 @@ export function StartPagePlacementMenu({
         // Something to make rather than a place to be in; the chip says when it is the choice.
         selected={row !== null && value === row}
         reserveSettings={row === null}
-        onSelect={() => {
-          leaveFor('task')
-          onChange(row)
-        }}
+        onSelect={() => choose(row, row || !workspaces.length ? undefined : 'new')}
       />
     )
   }
@@ -205,13 +229,18 @@ export function StartPagePlacementMenu({
     }
     const ids = matches.map(placeKey)
     if (!query) {
-      return [NEW_WORKSPACE, ...(main ? [main.id] : []), ...ids]
+      return [
+        NEW_WORKSPACE,
+        ...(lastUsed ? [LAST_WORKSPACE] : []),
+        ...(main ? [main.id] : []),
+        ...ids
+      ]
     }
     return sourceFirst ? ['find', ...ids, 'name'] : [...ids, 'name', 'find']
-  }, [matches, main, query, sourceFirst])
+  }, [matches, lastUsed, main, query, sourceFirst])
   // cmdk also picks its first mounted item then; as the active row, the top match is that item.
   const [highlightedFor, setHighlightedFor] = useState(search)
-  if (highlightedFor !== search) {
+  if (highlightedFor !== search || (navigation && !navigation.includes(highlighted))) {
     setHighlightedFor(search)
     setHighlighted(
       !query ? NEW_WORKSPACE : sourceFirst ? 'find' : matches.length ? placeKey(matches[0]) : 'name'
@@ -308,7 +337,13 @@ export function StartPagePlacementMenu({
                   : Math.max(0, Math.min(last, index + (down ? 1 : -1)))
             const id = navigation[next]
             setHighlighted(id)
-            if (id === NEW_WORKSPACE || id === main?.id || id === 'name' || id === 'find') {
+            if (
+              id === NEW_WORKSPACE ||
+              id === LAST_WORKSPACE ||
+              (!query && id === main?.id) ||
+              id === 'name' ||
+              id === 'find'
+            ) {
               list
                 ?.querySelector<HTMLElement>(`[cmdk-item][data-value="${CSS.escape(id)}"]`)
                 ?.scrollIntoView({ block: 'nearest' })
@@ -357,6 +392,15 @@ export function StartPagePlacementMenu({
                 {place(null)}
                 <OptionsButton hasOptions={hasOptions} onClick={onOpenOptions} />
               </div>
+              {lastUsed ? (
+                <PlaceItem
+                  id={LAST_WORKSPACE}
+                  icon={<History className="size-3.5" />}
+                  title={t('settings.unifiedSidebar.lastWorkspace', 'Last workspace')}
+                  detail={placeName(lastUsed, isGit, t)}
+                  onSelect={() => choose(lastUsed, 'last')}
+                />
+              ) : null}
               {main ? place(main) : null}
             </CommandGroup>
             {recent.length > 0 ? (
