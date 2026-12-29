@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
@@ -21,6 +21,27 @@ function distroSpelledFolder({ cwd, wslDistro }: CheckpointGitTarget): string | 
 }
 
 /**
+ * Where the links in a local folder's path lead, or null without any. A link in the root folder
+ * belongs to the system, as `/tmp` on macOS. Throws when a link can't be followed.
+ */
+async function resolveLocalLinkedFolder(cwd: string): Promise<string | null> {
+  const folders: string[] = []
+  for (let folder = path.resolve(cwd); folder !== path.dirname(folder);) {
+    folders.push(folder)
+    folder = path.dirname(folder)
+  }
+  const isSystemLink = (folder: string): boolean =>
+    process.platform !== 'win32' && path.dirname(folder) === '/'
+  for (const folder of folders) {
+    const info = await lstat(folder).catch(() => null)
+    if (info?.isSymbolicLink() && !isSystemLink(folder)) {
+      return realpath(cwd)
+    }
+  }
+  return null
+}
+
+/**
  * The workspace spelled so this computer can open it: Windows cannot follow a distro's symlinks.
  * `linkedFolder` is where such symlinks lead. Throws when Git can't tell.
  */
@@ -30,7 +51,8 @@ export async function resolveOpenableWorkspace(
   const spelled = distroSpelledFolder(target)
   if (spelled === null) {
     const gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
-    return { cwd: target.cwd, gitCommonDir, linkedFolder: null }
+    const linkedFolder = await resolveLocalLinkedFolder(target.cwd).catch(() => null)
+    return { cwd: target.cwd, gitCommonDir, linkedFolder }
   }
   const { folder, gitCommonDir } = await readWslRepositoryPaths(target)
   if (folder === null) {
@@ -43,19 +65,25 @@ export async function resolveOpenableWorkspace(
   return { cwd, gitCommonDir, linkedFolder: folder }
 }
 
-/** The folder a rewind may write to, refused when a distro's symlinks may lead elsewhere by now. */
+/** The folder a rewind may write to, refused when its links may lead elsewhere by now. */
 export async function resolveRewindWorkspace(
   row: RewindCheckpointRow,
   target: CheckpointGitTarget
 ): Promise<{ cwd: string } | { refusal: 'folder-changed' | 'file-restore-failed' }> {
+  const recorded = row.linkedFolder ?? null
   if (distroSpelledFolder(target) === null) {
-    return { cwd: target.cwd }
+    const linkedFolder = await resolveLocalLinkedFolder(target.cwd).catch(() => undefined)
+    if (linkedFolder === undefined) {
+      return { refusal: 'file-restore-failed' }
+    }
+    return linkedFolder === recorded ? { cwd: target.cwd } : { refusal: 'folder-changed' }
   }
   const workspace = await resolveOpenableWorkspace(target).catch(() => null)
   if (!workspace) {
     return { refusal: 'file-restore-failed' }
   }
-  if (workspace.linkedFolder !== (row.folderTarget ?? null)) {
+  // The first builds with this check kept a distro's folder as the letter's target.
+  if (workspace.linkedFolder !== (recorded ?? row.folderTarget ?? null)) {
     return { refusal: 'folder-changed' }
   }
   // Without the clock the restore could delete files that are older than the checkpoint.

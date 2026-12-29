@@ -3143,6 +3143,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
+        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
+        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
+        "active": "Actives dans cette session.",
+        "restartBanner": "Redémarrez Orca pour appliquer la modification.",
+        "restartNow": "Redémarrer maintenant",
+        "title": "Animations natives",
+        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
+        "kw": {
+          "spinner": "indicateur",
+          "animation": "animation",
+          "battery": "batterie",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
         "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
@@ -5542,7 +5558,8 @@
         "a26a48252e": "Propriétés affichées",
         "5d2d835467": "Tri",
         "5659da12fc": "Regroupement",
-        "9c57663908": "Affichage",
+        "9c57663908": "Voir",
+        "viewNoun": "Affichage",
         "af377b13b1": "Vue {{value0}}",
         "d47248df4d": "Mode d'affichage Linear",
         "f397d513e3": "Retour",
@@ -24299,7 +24316,7 @@
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
         "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
-        "folderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
+        "folderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
         "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",
         "workspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers, ou conservez les modifications de fichiers.",
         "gitIndexLocked": "Git est occupé dans cet espace de travail (.git/index.lock est verrouillé). Attendez la fin de l’autre opération Git et réessayez.",
@@ -24309,7 +24326,7 @@
         "unavailableCaptureFailed": "L’instantané des fichiers de ce message n’a pas pu être enregistré.",
         "unavailableNoCheckpoint": "Aucun instantané de fichiers n’a été enregistré pour ce message.",
         "unavailableFolderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
-        "unavailableFolderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris.",
+        "unavailableFolderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris.",
         "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
         "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
         "filesKeptAfterRewind": "Certains fichiers ont été conservés, car Orca n’a pas pu déterminer s’ils existaient avant ce message.",
@@ -30554,6 +30571,11 @@
       "title": "Redémarrer Orca en mode graphique sécurisé ?",
       "message": "Le processus graphique d'Orca a planté à plusieurs reprises.",
       "detail": "Le mode graphique sécurisé désactive l'accélération matérielle et WebGL pour cette version d'Orca. Les terminaux et le contenu 3D peuvent s'afficher plus lentement. « Continuer l'exécution » ne modifie pas les réglages graphiques."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Redémarrer",
+      "title": "Redémarrer Orca sans les animations natives ?",
+      "detail": "Les animations natives sont expérimentales et peuvent être la cause du problème. Elles restent désactivées au prochain démarrage jusqu’à ce qu’Orca soit mis à jour ou que vous les réactiviez dans les Paramètres."
     }
   },
   "profileState": {
@@ -36657,6 +36679,26 @@
         "entries": "Il ne répond plus. Il reste deux éléments que seul un administrateur de {{company}} peut supprimer.",
         "entriesUnnamed": "Il ne répond plus. Il reste deux éléments que seul un administrateur de votre entreprise peut supprimer.",
         "message": "L’assistant {{name}} n’est plus utilisé dans Microsoft Teams.\nMerci de le supprimer dans le centre d’administration Teams, sous Gérer les applications, ainsi que son identité dans Microsoft Entra : {{link}}"
+      },
+      "itsMe": {
+        "title": "Connectez votre compte Microsoft",
+        "why": "pour que vos assistants vous reconnaissent dans Teams",
+        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
+        "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
+        "goBack": "Retournez dans Teams et posez de nouveau votre question.",
+        "done": "Votre compte Microsoft est connecté"
+      },
+      "update": {
+        "button": "Mettre à jour dans Teams",
+        "old": "Teams affiche encore l’ancien nom ou l’ancienne image de {{name}}.",
+        "title": "Mettre à jour {{name}} dans Teams",
+        "how": "Teams affiche encore l’ancien nom et l’ancienne image. Votre administrateur Teams les met à jour avec ce fichier.",
+        "message": "Merci de mettre à jour l’assistant {{name}} dans le centre d’administration Teams : ouvrez-le sous Gérer les applications, choisissez Charger un fichier, puis le fichier joint.",
+        "addAgain": "Après la mise à jour, retirez {{name}} de chaque équipe et ajoutez-le de nouveau. Sinon, il pourrait ne plus voir les messages précédents des fils."
+      },
+      "unreadable": {
+        "team": "{{name}} ne peut pas lire les messages précédents dans {{team}}. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau.",
+        "unnamed": "{{name}} ne peut pas lire les messages précédents dans une équipe. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau."
       }
     }
   },
