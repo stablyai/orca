@@ -6952,6 +6952,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} ist pausiert",
     "mobile": {
       "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf dem Computer auf den Host {{distro}} oder entferne sie dort aus Orca. Falls {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
       "wslBridgeOfflineDrive": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie auf dem Computer unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",

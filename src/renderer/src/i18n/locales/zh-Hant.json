@@ -30936,6 +30936,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暫停",
     "externalManagers": {
       "onThisComputer": "這部電腦上的 {{providerLabel}}",
       "cliNotOnPath": "找到 {{providerLabel}} 工作，但 PATH 中找不到 {{provider}} CLI。"
@@ -31729,7 +31730,8 @@
       "addAnotherServer": "新增另一個伺服器",
       "telegram": "在 Telegram 群組、論壇主題與私訊中與 bot 聊天。",
       "lark": "在 Feishu 或 Lark 群組與私訊中與 bot 聊天。",
-      "title": "連接器"
+      "title": "連接器",
+      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與助理聊天。"
     },
     "files": {
       "tab": "檔案"
@@ -35770,13 +35772,65 @@
         "notTheMakerUnnamed": "你公司的其他人已開始設定 {{name}}。",
         "notTheMakerNext": "Microsoft 只允許該人員完成。請聯絡對方，或使用你開始時的帳號登入。",
         "anotherAccount": "使用其他帳號",
-        "signIn": "Microsoft 登入未完成。"
+        "signIn": "Microsoft 登入未完成。",
+        "blocked": "{{name}} 在 {{company}} 的 Teams 中已被封鎖或移除。",
+        "blockedUnnamed": "{{name}} 在 Teams 中已被封鎖或移除。",
+        "blockedNext": "只有你的 Teams 管理員可以重新允許。",
+        "blockedMessage": "請在 Teams 系統管理中心的「管理應用程式」中重新允許助理 {{name}}。",
+        "broken": "{{name}} 在 {{company}} 的身分已不存在，或不再信任 Orca。",
+        "brokenUnnamed": "{{name}} 在 Microsoft 的身分已不存在，或不再信任 Orca。",
+        "brokenNext": "有人在 Microsoft Entra 中變更了它。請重新設定 {{name}} 以修正。",
+        "setUpAgain": "重新設定",
+        "failed": "建立 {{name}} 時 Microsoft 沒有回應。",
+        "failedNext": "沒有遺失任何內容。重試即可從該處繼續。如果一直失敗，請中斷連線並重新設定 {{name}}。"
       },
       "prepare": {
         "seen": "其他人在 Teams 中看到的就是這樣。",
         "check": "請先檢查名稱和圖片。之後變更需要再次聯絡 Teams 管理員。"
       },
+      "done": {
+        "title": "{{name}} 已加入 Teams",
+        "at": "{{company}}",
+        "tryIt": "在它所在的任何頻道中提及 @{{name}}",
+        "example": "@{{name}} 總結這個討論串",
+        "direct": "在私訊中不需要提及它。",
+        "open": "開啟 Teams",
+        "finish": "完成"
+      },
+      "admin": {
+        "comeBack": "你可以關閉此視窗，等對方完成後再回到這裡。",
+        "message": "給管理員的訊息",
+        "copy": "複製訊息"
+      },
+      "consent": {
+        "ask": "{{company}} 的 Microsoft 管理員需要為所有人允許一次 Orca。",
+        "askUnnamed": "你公司的 Microsoft 管理員需要為所有人允許一次 Orca。",
+        "message": "Orca 是一款 AI 助理應用程式。我想在我們的 Teams 中使用我的助理 {{name}}。\n請為我們公司允許一次 Orca：{{link}}\n之後 Orca 可以準備助理以供核准，但不能讀取訊息。"
+      },
+      "allowed": {
+        "signIn": "{{company}} 已允許 Orca。請再登入一次以建立 {{name}}。",
+        "signInUnnamed": "你的公司已允許 Orca。請再登入一次以建立 {{name}}。"
+      },
+      "making": "正在 Teams 中建立 {{name}}…",
+      "review": {
+        "waiting": "正在等待你的 Teams 管理員…",
+        "message": "請為 Microsoft Teams 發佈助理 {{name}}：{{link}}\n如果我們公司會封鎖新的應用程式，請同時開放給成員。\n它只讀取所加入的團隊和聊天中的訊息。"
+      },
+      "upload": {
+        "send": "{{company}} 不接受個人直接提交的應用程式。請將此檔案傳給你的 Teams 管理員，由其在「管理應用程式」中上傳。",
+        "sendUnnamed": "你的公司不接受個人直接提交的應用程式。請將此檔案傳給你的 Teams 管理員，由其在「管理應用程式」中上傳。",
+        "message": "請在 Teams 系統管理中心的「管理應用程式」中上傳附件應用程式，即助理 {{name}}。\n然後發佈它，讓大家可以加入。\n它只讀取所加入的團隊和聊天中的訊息。"
+      },
+      "published": {
+        "add": "{{name}} 已發佈。請將它加入團隊，或直接傳訊息給它。",
+        "cantAdd": "找不到或無法加入？你的 Teams 管理員需要向成員開放 {{name}}，而且在某些公司只有團隊擁有者可以加入應用程式。"
+      },
+      "openInTeams": "在 Teams 中開啟",
       "unknown": "Orca 無法檢查 Teams 中的 {{name}}。",
+      "file": {
+        "failed": "無法儲存檔案。請重試。",
+        "save": "儲存檔案"
+      },
       "errors": {
         "off": "此 Orca 帳號無法使用 Microsoft Teams。",
         "unanswered": "Microsoft 沒有回應。請重試。",
