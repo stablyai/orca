@@ -20,6 +20,7 @@ import {
 } from '#shared/app-lifecycle/identity/app-icon'
 import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
+import { persistWindowsAppIcon } from './windows-app-icon'
 import { toError } from '#shared/errors/to-error'
 
 const isMac = process.platform === 'darwin'
@@ -334,4 +335,5 @@ export function applyAppIcon(value: unknown): void {
     }
   }
   persistMacDockIcon(value)
+  void persistWindowsAppIcon(value, image)
 }
