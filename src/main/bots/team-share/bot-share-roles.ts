@@ -26,10 +26,11 @@ type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
 type Person = { botId: string; accountId: string }
 
 const samePerson = (a: Person, b: Person) => a.botId === b.botId && a.accountId === b.accountId
-// A finished sign-in is never taken off, so only a person's newest are kept.
+// A finished sign-in is never taken off: past this many of one person, the oldest ends.
 const MAX_SIGN_INS = 20
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
+const READ_AGAIN_MS = 60 * 1000
 
 function withChanges(
   teams: ReadonlyMap<string, BotTeam>,
@@ -50,8 +51,10 @@ export class BotShareRoles {
   private loaded: ReadonlyMap<string, BotTeam> | null = null
   /** The file is there but can't be read: nobody is known to be more than a Member. */
   private unreadable = false
+  private readAgainAt = 0
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
+  private pausedSeen = ''
   private signIns: { person: Person; end: () => unknown }[] = []
 
   constructor(
@@ -60,6 +63,8 @@ export class BotShareRoles {
       file: () => string
       bots: () => SharedBots
       now?: () => number
+      /** Who is signed in here; null for nobody, when nothing is shared at all. */
+      account?: () => string | null
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
     }
@@ -110,14 +115,23 @@ export class BotShareRoles {
     return !this.unreadable
   }
 
-  /** The people who have the bot through the team alone wait for its next good read. */
+  /** The team the bot is offered to now: nobody new gets it while its people wait. */
+  offeringTeam(botId: string): BotTeam | undefined {
+    return this.isPaused(botId) ? undefined : this.teamOf(botId)
+  }
+
+  /** The people who have the bot through the team alone wait for its next good read, and for its owner
+   *  to be the one signed in here. */
   isPaused(botId: string): boolean {
     const team = this.teamOf(botId)
-    const now = this.deps.now?.() ?? Date.now()
+    const now = this.now()
+    const account = this.deps.account?.()
     // Either way: a read from the future is as unsure as an old one.
     return (
       team !== undefined &&
-      (team.notOnItSince !== undefined || Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
+      ((account && account !== team.ownerId) ||
+        team.notOnItSince !== undefined ||
+        Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
     )
   }
 
@@ -142,8 +156,13 @@ export class BotShareRoles {
     await write
   }
 
-  /** Time alone pauses people: this closes what they still have open. */
+  /** Time, or another sign-in, pauses people by itself: this closes what they still have open. */
   endPaused(): void {
+    const paused = [...this.teams().keys()].filter((botId) => this.isPaused(botId)).join()
+    if (paused !== this.pausedSeen) {
+      this.pausedSeen = paused
+      this.deps.changed()
+    }
     const people = [...this.teams().keys()].flatMap((botId) => this.peopleOf(botId))
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
@@ -159,6 +178,9 @@ export class BotShareRoles {
     const theirs = this.signIns.filter((entry) => samePerson(entry.person, person))
     const oldest = theirs.length >= MAX_SIGN_INS ? theirs[0] : undefined
     this.signIns = [...this.signIns.filter((entry) => entry !== oldest), { person, end }]
+    if (oldest) {
+      this.end([oldest])
+    }
     this.endSignIns()
   }
 
@@ -169,12 +191,20 @@ export class BotShareRoles {
       return
     }
     this.signIns = this.signIns.filter((entry) => !lost.includes(entry))
-    for (const { end } of lost) {
+    this.end(lost)
+  }
+
+  private end(signIns: readonly { end: () => unknown }[]): void {
+    for (const { end } of signIns) {
       // One already finished or gone may throw; the others still end.
       void Promise.resolve()
         .then(end)
         .catch((error: unknown) => console.warn('[bots] a sign-in did not end', error))
     }
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now()
   }
 
   private count(changes: ReadonlyMap<string, BotTeam | null>): void {
@@ -228,18 +258,24 @@ export class BotShareRoles {
   }
 
   private teams(): ReadonlyMap<string, BotTeam> {
-    this.loaded ??= this.read()
+    if (!this.loaded || (this.unreadable && this.now() >= this.readAgainAt)) {
+      this.loaded = this.read()
+    }
     return this.loaded
   }
 
   private read(): Map<string, BotTeam> {
     try {
       const { teams } = TeamsFile.parse(JSON.parse(readFileSync(this.deps.file(), 'utf8')))
+      this.unreadable = false
       return new Map(Object.entries(teams))
     } catch (error) {
       if (!isFileMissing(error)) {
         this.unreadable = true
+        this.readAgainAt = this.now() + READ_AGAIN_MS
         console.error('[bots] could not read who may change shared bots; nobody else can:', error)
+      } else {
+        this.unreadable = false
       }
       return new Map()
     }

@@ -11,7 +11,7 @@ import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccountCloudCall } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
 import { endBotShare } from '../bots/team-share/end-bot-share'
-import { askForTeam, TeamLists } from '../bots/team-share/team-list-read'
+import { askForTeam } from '../bots/team-share/team-list-read'
 import { withTeamOffers } from '../bots/team-share/team-offers'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
@@ -90,7 +90,9 @@ export function installConnectorHost({
   })
   const google = new ConnectorBotGoogle({
     bots: () =>
-      withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.teamOf(id)),
+      withTeamOffers(store.getBots(), (id) =>
+        runtime.parts.bots.records.shareRoles.offeringTeam(id)
+      ),
     accounts: () => getGoogleConnect()?.accounts() ?? null
   })
   const warnDropped = (error: unknown) =>
@@ -222,11 +224,8 @@ export function installConnectorHost({
         ? { orgId: activeOrgId, teamName: activeOrgName ?? '', ownerId: userId }
         : null
     },
-    lists: new TeamLists({
-      ask: (orgId) => askForTeam(runtime.parts.bots.botCloudAuth, orgId),
-      account,
-      now: Date.now
-    }),
+    ask: (orgId) => askForTeam(runtime.parts.bots.botCloudAuth, orgId),
+    account,
     endShare: (botId, shareId) => endBotShare(runtime, botId, shareId),
     sharingOn: teamSharingOn
   })

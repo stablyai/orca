@@ -22,7 +22,11 @@ import { cn } from '@/lib/class-names'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { teamSharePersonName, type TeamSharePerson } from '../team-share/bot-team-share-people'
+import {
+  teamSharePersonName,
+  teamShareWaitingStatus,
+  type TeamSharePerson
+} from '../team-share/bot-team-share-people'
 import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 
@@ -69,11 +73,7 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      status={
-        declined
-          ? { label: t('bots.teamShare.declined', 'Declined'), tone: 'warning' }
-          : { label: t('bots.teamShare.invited', 'Invited'), tone: 'neutral' }
-      }
+      status={{ label: teamShareWaitingStatus(person, t), tone: declined ? 'warning' : 'neutral' }}
       onOpen={null}
       muted
       actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}

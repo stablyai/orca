@@ -20,7 +20,8 @@ import {
 import {
   botShareScopeOf,
   holdToSharedAgent,
-  endSignInWithAccess
+  endSignInWithAccess,
+  requireStillFullAccess
 } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
@@ -57,8 +58,10 @@ const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
   (ctx: RpcContext) =>
-  (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) =>
-    ctx.runtime.parts.bots.records.update(id, u)
+  async (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) => {
+    requireStillFullAccess(ctx)
+    return await ctx.runtime.parts.bots.records.update(id, u)
+  }
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })
 

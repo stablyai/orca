@@ -5,46 +5,48 @@ import type { Bot } from '#shared/bot-types'
 import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
-import type { TeamLists } from './team-list-read'
+import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
+/** How often a team is read while a bot is shared with it: about 12 times an hour, windows aside. */
+const READ_EVERY_MS = 5 * 60 * 1000
+/** Windows opened one after another share a read this new. */
+const WINDOW_GAP_MS = 60 * 1000
+const TICK_MS = 60 * 1000
 /** "Not on that team" ends the sharing only when it still stands after this long. */
 export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
-const TICK_MS = 60 * 1000
-/** The teams are read every five minutes. */
-const TICKS_PER_READ = 5
-
-/** Which team the owner saw when they pressed the switch. */
-type SeenTeam = Pick<BotTeam, 'orgId' | 'ownerId'>
 
 export type BotTeamEveryoneDeps = {
   records: Pick<BotController, 'list' | 'update' | 'shareRoles'>
   /** The signed-in account and the team active in its Orca; null signed out or on no team. */
   activeTeam: () => (SeenTeam & Pick<BotTeam, 'teamName'>) | null
-  lists: Pick<TeamLists, 'read' | 'known'>
   /** Ends one share as the owner's Remove does. */
   endShare: (botId: string, shareId: string) => Promise<unknown>
   sharingOn: () => boolean
-}
+} & Pick<ConstructorParameters<typeof TeamLists>[0], 'ask' | 'account'>
 
 type SharePerson = { botId: string; shareId: string; accountId: string }
+
+const sameTeam = (a: SeenTeam, b: SeenTeam | null | undefined) =>
+  a.orgId === b?.orgId && a.ownerId === b.ownerId
 
 export class BotTeamEveryone {
   private tail: Promise<unknown> = Promise.resolve()
   private syncing: Promise<void> | null = null
   private timer: ReturnType<typeof setInterval> | undefined
+  private readonly lists: TeamLists
 
-  constructor(private readonly deps: BotTeamEveryoneDeps) {}
+  constructor(private readonly deps: BotTeamEveryoneDeps) {
+    const { ask, account } = deps
+    this.lists = new TeamLists({ ask, account, apply: (team, read) => this.apply(team, read) })
+  }
 
   start(): void {
     const sync = () => void this.sync().catch(warn)
-    let ticks = 0
     this.timer = setInterval(() => {
       // Calls are refused at the hour by themselves; this closes what is still open.
       this.deps.records.shareRoles.endPaused()
-      if (++ticks % TICKS_PER_READ === 0) {
-        sync()
-      }
+      sync()
     }, TICK_MS)
     this.timer.unref?.()
     sync()
@@ -57,57 +59,63 @@ export class BotTeamEveryone {
   /** The row as last known; with `refresh`, after a read of the team. Null when there is no team. */
   async view(botId: string, refresh: boolean): Promise<BotTeamEveryoneView | null> {
     const { shareRoles } = this.deps.records
-    if (refresh && shareRoles.teamOf(botId)) {
-      await this.sync()
+    const teamNow = () => shareRoles.teamOf(botId) ?? this.deps.activeTeam()
+    const asked = teamNow()
+    if (refresh && asked) {
+      await this.lists.read(asked, WINDOW_GAP_MS)
     }
     const on = shareRoles.teamOf(botId)
-    const team = on ?? this.deps.activeTeam()
-    if (!team) {
+    const team = teamNow()
+    const read = team && this.lists.known(team)
+    if (!team || (!on && read?.kind === 'not-on-it')) {
       return null
     }
     const { orgId, ownerId, teamName } = team
-    const read = on
-      ? undefined
-      : refresh
-        ? await this.deps.lists.read(orgId, ownerId)
-        : this.deps.lists.known(orgId, ownerId)
-    if (read?.kind === 'not-on-it') {
-      return null
-    }
     const shares = this.bot(botId).shares ?? []
     const people = on?.people ?? (read?.kind === 'team' ? read.people : null)
     const leftOut = people && offeredTeamShares(shares, { ...NO_ENTRY, ...team, people }).leftOut
+    const readable = shareRoles.readable()
     return {
       orgId,
       ownerId,
       teamName,
       on: on !== undefined,
+      readable,
       leftOut,
       paused: on !== undefined && shareRoles.isPaused(botId),
-      teamShareIds: shares
-        .filter((share) => isTeamShareId(share.shareId) && !('declinedAt' in share))
-        .map((share) => share.shareId),
-      memberShareIds: shares.flatMap((share) =>
-        share.kind === 'account' &&
-        !isTeamShareId(share.shareId) &&
-        shareRoles.roleOf({ botId, accountId: share.accountId }) === 'member'
-          ? [share.shareId]
-          : []
+      roles: Object.fromEntries(
+        shares.flatMap((share) => {
+          const role =
+            readable && share.kind === 'account'
+              ? shareRoles.roleOf({ botId, accountId: share.accountId })
+              : undefined
+          return role ? [[share.shareId, role]] : []
+        })
       )
     }
   }
 
-  /** On, for the team the owner saw; off, for whichever has it. Happened once this returns. */
-  set(botId: string, seen: SeenTeam | null): Promise<void> {
+  /** On or off, for the team the owner saw. Happened once this returns. */
+  set(botId: string, seen: SeenTeam, on: boolean): Promise<void> {
     return this.serialize(async () => {
       const { shareRoles } = this.deps.records
-      if (seen && !shareRoles.teamOf(botId)) {
-        const read = await this.deps.lists.read(seen.orgId, seen.ownerId)
+      const current = shareRoles.teamOf(botId)
+      if (!shareRoles.readable()) {
+        throw new Error('Orca can’t read who has this bot right now.')
+      }
+      if (current && !sameTeam(seen, current)) {
+        throw new Error(TEAM_CHANGED)
+      }
+      if (!on) {
+        await shareRoles.saveTeams(new Map([[botId, null]]))
+        await this.dropLeftovers(this.bot(botId))
+      } else if (!current) {
+        const read = await this.lists.read(seen, this.lists.known(seen) ? WINDOW_GAP_MS : 0)
         const active = this.deps.activeTeam()
-        if (active?.orgId !== seen.orgId || active.ownerId !== seen.ownerId) {
-          throw new Error('Your team changed. Look again and try once more.')
+        if (!active || !sameTeam(seen, active)) {
+          throw new Error(TEAM_CHANGED)
         }
-        if (read.kind !== 'team') {
+        if (read?.kind !== 'team') {
           throw new Error('Couldn’t read who is on the team. Try again.')
         }
         const people = teamInOrder([], read.people)
@@ -116,45 +124,56 @@ export class BotTeamEveryone {
           throw new Error(`${active.teamName} has too many people.`)
         }
         await shareRoles.saveTeams(new Map([[botId, team]]))
-      } else if (!seen) {
-        await shareRoles.saveTeams(new Map([[botId, null]]))
-        await this.dropLeftovers(this.bot(botId))
       }
     })
   }
 
-  /** Reads the teams and saves them once; a second ask while one runs waits for that one. */
+  /** Reads the teams whose list is due, and ends what a team gives no more. */
   sync(): Promise<void> {
-    this.syncing ??= this.serialize(() => this.syncNow()).finally(() => {
+    this.syncing ??= this.syncNow().finally(() => {
       this.syncing = null
     })
     return this.syncing
   }
 
   private async syncNow(): Promise<void> {
-    const { shareRoles } = this.deps.records
+    const { records } = this.deps
     // Off, sharing keeps everything as it is stored.
     if (!this.deps.sharingOn()) {
       return
     }
+    const teams = records.list().flatMap(({ id }) => records.shareRoles.teamOf(id) ?? [])
+    const due = teams.filter(
+      (team, at) =>
+        Math.abs(Date.now() - team.readAt) >= READ_EVERY_MS &&
+        teams.findIndex((other) => sameTeam(team, other)) === at
+    )
+    await Promise.all(due.map((team) => this.lists.read(team, READ_EVERY_MS)))
+    for (const bot of records.list()) {
+      await this.dropLeftovers(bot)
+    }
+  }
+
+  private async apply(seen: SeenTeam, read: TeamListRead): Promise<void> {
+    const { records } = this.deps
+    const { shareRoles } = records
     const changes = new Map<string, BotTeam | null>()
-    for (const { id } of this.deps.records.list()) {
+    for (const { id } of records.list()) {
       const team = shareRoles.teamOf(id)
-      const read = team && (await this.deps.lists.read(team.orgId, team.ownerId))
-      if (team && read?.kind === 'team') {
+      if (!team || !sameTeam(seen, team)) {
+        continue
+      }
+      if (read.kind === 'team') {
         const { notOnItSince: _since, ...rest } = team
         changes.set(id, { ...rest, readAt: read.at, people: teamInOrder(team.people, read.people) })
-      } else if (team && read?.kind === 'not-on-it') {
-        const since = team.notOnItSince ?? read.at
-        const ends = read.at - since >= NOT_ON_TEAM_ENDS_MS
-        changes.set(id, ends ? null : { ...team, notOnItSince: since })
+      } else if (team.notOnItSince === undefined) {
+        changes.set(id, { ...team, notOnItSince: read.at })
+      } else if (read.at - team.notOnItSince >= NOT_ON_TEAM_ENDS_MS) {
+        changes.set(id, null)
       }
     }
     if (changes.size > 0) {
       await shareRoles.saveTeams(changes)
-    }
-    for (const bot of this.deps.records.list()) {
-      await this.dropLeftovers(bot)
     }
   }
 
@@ -180,7 +199,7 @@ export class BotTeamEveryone {
   }
 
   private offerOf(bot: Pick<Bot, 'id' | 'shares'> | undefined, shareId: string, accountId: string) {
-    const team = bot && this.deps.records.shareRoles.teamOf(bot.id)
+    const team = bot && this.deps.records.shareRoles.offeringTeam(bot.id)
     return (
       team &&
       offeredTeamShares(bot.shares ?? [], team).offered.find(
@@ -196,8 +215,8 @@ export class BotTeamEveryone {
     if (!shareRoles.readable()) {
       return
     }
-    const team = shareRoles.teamOf(bot.id)
     for (const share of bot.shares ?? []) {
+      const team = shareRoles.teamOf(bot.id)
       const given =
         share.kind === 'account' &&
         team?.people.some(({ accountId }) => accountId === share.accountId) &&
@@ -223,6 +242,7 @@ export class BotTeamEveryone {
   }
 }
 
+const TEAM_CHANGED = 'Your team changed. Look again and try once more.'
 const NO_ENTRY = { key: '', readAt: 0 }
 
 function warn(error: unknown): void {

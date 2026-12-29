@@ -32,7 +32,7 @@ export const BotTeamSharesEveryone = lazyZodSchema(() =>
   z.object({
     botId: BotId,
     on: z.boolean().optional(),
-    /** The team the owner saw beside the switch; needed to turn it on. */
+    /** The team the owner saw beside the switch; needed with `on`. */
     team: z.object({ orgId: z.string().min(1), ownerId: z.string().min(1) }).optional(),
     refresh: z.boolean().optional()
   })

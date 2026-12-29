@@ -8,8 +8,6 @@ import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cl
 import type { BotInviteCloudCall } from './bot-invite-email'
 
 const READ_TIMEOUT_MS = 15_000
-/** Windows opened together, and a check beside them, share one read. */
-const SHARED_FOR_MS = 30_000
 
 const TeamMembers = lazyZodSchema(() =>
   z.object({
@@ -50,13 +48,20 @@ export function teamListOf({ status, body }: Answer, ownerId: string, at: number
   if (!members?.some((member) => member.userId === ownerId)) {
     return { kind: 'unread', at }
   }
-  const people = members.flatMap(({ userId, email, displayName, role }) => {
+  const people = new Map<string, BotTeam['people'][number]>()
+  for (const { userId, email, displayName, role } of members) {
     const name = displayName?.trim()
-    return userId && userId !== ownerId
-      ? [{ accountId: userId, role, ...(email ? { email } : {}), ...(name ? { name } : {}) }]
-      : []
-  })
-  return { kind: 'team', people, at }
+    // Listed twice, a person has the lesser role.
+    if (userId && userId !== ownerId && people.get(userId)?.role !== 'member') {
+      people.set(userId, {
+        accountId: userId,
+        role: people.get(userId)?.role === 'admin' && role === 'owner' ? 'admin' : role,
+        ...(email ? { email } : {}),
+        ...(name ? { name } : {})
+      })
+    }
+  }
+  return { kind: 'team', people: [...people.values()], at }
 }
 
 export async function askForTeam(
@@ -81,40 +86,50 @@ export async function askForTeam(
   return result?.status === 'ok' ? result.value : null
 }
 
-/** Reads each team once at a time for everybody who asks, however many bots are shared with it. */
+export type SeenTeam = Pick<BotTeam, 'orgId' | 'ownerId'>
+
+const keyOf = ({ orgId, ownerId }: SeenTeam) => `${ownerId}\0${orgId}`
+
+/** The one way a team is read: whoever asks while a read runs gets its answer too. */
 export class TeamLists {
-  private readonly reads = new Map<string, { at: number; read: Promise<TeamListRead> }>()
+  private readonly asking = new Map<string, Promise<TeamListRead>>()
+  private readonly askedAt = new Map<string, number>()
   private readonly last = new Map<string, TeamListRead>()
 
   constructor(
     private readonly deps: {
       ask: (orgId: string) => Promise<Answer | null>
       account: () => string | null
-      now: () => number
+      /** Gives the answer to every bot of the team, before anybody who asked has it. */
+      apply: (team: SeenTeam, read: TeamListRead) => Promise<void>
     }
   ) {}
 
-  read(orgId: string, ownerId: string): Promise<TeamListRead> {
-    const key = `${ownerId}\0${orgId}`
-    const at = this.deps.now()
-    const shared = this.reads.get(key)
-    if (shared && at >= shared.at && at - shared.at < SHARED_FOR_MS) {
-      return shared.read
+  /** Asks, unless that was done less than `gapMs` ago: then what is known. */
+  async read(team: SeenTeam, gapMs: number): Promise<TeamListRead | undefined> {
+    const key = keyOf(team)
+    const at = Date.now()
+    const asked = this.askedAt.get(key)
+    if (!this.asking.has(key)) {
+      if (asked !== undefined && Math.abs(at - asked) < gapMs) {
+        return this.last.get(key)
+      }
+      this.askedAt.set(key, at)
+      this.asking.set(
+        key,
+        this.ask(team, at).finally(() => this.asking.delete(key))
+      )
     }
-    const read = this.ask(orgId, ownerId, at)
-    this.reads.set(key, { at, read })
-    return read.then((answer) => {
-      this.last.set(key, answer)
-      return answer
-    })
+    return await this.asking.get(key)
   }
 
-  /** The newest answer, without asking. */
-  known(orgId: string, ownerId: string): TeamListRead | undefined {
-    return this.last.get(`${ownerId}\0${orgId}`)
+  /** The newest answer, without asking; none after a read that failed. */
+  known(team: SeenTeam): TeamListRead | undefined {
+    return this.last.get(keyOf(team))
   }
 
-  private async ask(orgId: string, ownerId: string, at: number): Promise<TeamListRead> {
+  private async ask(team: SeenTeam, at: number): Promise<TeamListRead> {
+    const { orgId, ownerId } = team
     // Signed out, or another account: whatever is said is not about this owner.
     const asOwner = () => this.deps.account() === ownerId
     const answer = asOwner()
@@ -126,6 +141,13 @@ export class TeamLists {
           return null
         })
       : null
-    return answer && asOwner() ? teamListOf(answer, ownerId, at) : { kind: 'unread', at }
+    const read = answer && asOwner() ? teamListOf(answer, ownerId, at) : null
+    if (!read || read.kind === 'unread') {
+      this.last.delete(keyOf(team))
+      return { kind: 'unread', at }
+    }
+    this.last.set(keyOf(team), read)
+    await this.deps.apply(team, read)
+    return read
   }
 }

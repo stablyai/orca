@@ -3,11 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
-import {
-  withBotShareInvites,
-  withBotShareRenewed,
-  withBotSharesEmailed
-} from '#shared/bots/sharing/bot-team-shares'
+import { withBotShareInvites, withBotShareRenewed } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
@@ -32,30 +28,55 @@ function sharerOnly(context: RpcContext): void {
   requireTeamSharing()
 }
 
-/** Emails each invite and marks the ones that went out; the share reaches them in Orca either way. */
+// All of one press, for everyone in it: over before a paired computer gives up on the call (15 s).
+const PRESS_LIMIT_MS = 12_000
+
+/** Emails each invite the cloud has by now, once, and marks each as it goes out. The rest wait for
+ *  Resend; the share reaches them in Orca either way. */
 async function emailInvites(
   context: RpcContext,
   bot: Bot,
   invites: readonly { shareId: string; email: string }[]
 ): Promise<{ bot: Bot; emailed: string[] }> {
+  const { records } = context.runtime.parts.bots
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
+  const account = cloud?.signedInAccount() ?? null
+  const pressedAt = Date.now()
+  const limit = AbortSignal.timeout(PRESS_LIMIT_MS)
+  const held = await cloud?.sharesHeld(invites.map((invite) => invite.shareId))
   // One at a time: the cloud sends one invite per sharer at once and answers a second with 429.
+  // So nobody gains from sending side by side.
   const avatar = parseBotAvatar(bot.avatar)
   const mascot = avatar?.kind === 'mascot' ? avatar.id : undefined
   const emailed: string[] = []
   for (const invite of invites) {
-    const email = { to: invite.email, agentName: bot.name, ...(mascot ? { mascot } : {}) }
-    if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email)) {
+    // Read again before each: a send takes seconds, and by now it may be removed or answered.
+    const share = records
+      .list()
+      .find((entry) => entry.id === bot.id)
+      ?.shares?.find((entry) => entry.shareId === invite.shareId)
+    if (
+      limit.aborted ||
+      !held?.includes(invite.shareId) ||
+      cloud?.signedInAccount() !== account ||
+      !share ||
+      (share.kind === 'account' && (share.acceptedAt ?? share.declinedAt) !== undefined)
+    ) {
+      console.warn('[bots] invite email not sent', { step: 'share', reason: 'not-ready' })
+      continue
+    }
+    const email = {
+      to: invite.email,
+      agentName: bot.name,
+      ...(mascot ? { mascot } : {}),
+      requestId: `${invite.shareId}-${pressedAt}`
+    }
+    if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)) {
       emailed.push(invite.shareId)
+      void records.shareEmailed(bot.id, invite.shareId, Date.now())
     }
   }
-  if (emailed.length === 0) {
-    return { bot, emailed }
-  }
-  const at = Date.now()
-  const marked = await context.runtime.parts.bots.records.update(bot.id, (saved) => ({
-    shares: withBotSharesEmailed(saved.shares ?? [], new Set(emailed), at)
-  }))
-  return { bot: marked, emailed }
+  return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }
 }
 
 export const BOT_TEAM_SHARES_METHODS = [
@@ -128,8 +149,8 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const team = context.runtime.parts.bots.records.shareRoles.teamOf(botId)
-      if (team && isTeamShareId(shareId)) {
+      const { shareRoles } = context.runtime.parts.bots.records
+      if (isTeamShareId(shareId) && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
         throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
       }
       const bot = await endBotShare(context.runtime, botId, shareId)
@@ -147,12 +168,12 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesEveryone,
-    // `on` turns it on, for `team`, or off; `refresh` reads the team first. everyone: null with no team.
+    // `on` turns it on or off for `team`; `refresh` reads the team first. everyone: null with no team.
     handler: async ({ botId, on, team, refresh }, context) => {
       sharerOnly(context)
       const { botTeamEveryone } = context.runtime.parts.bots
-      if (on === false || (on && team)) {
-        await botTeamEveryone?.set(botId, on && team ? team : null)
+      if (on !== undefined && team) {
+        await botTeamEveryone?.set(botId, team, on)
       }
       return { everyone: (await botTeamEveryone?.view(botId, refresh === true)) ?? null }
     }
