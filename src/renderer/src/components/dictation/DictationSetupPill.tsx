@@ -80,7 +80,9 @@ export function DictationSetupPill({
     announced = t('speechModelUpdate.pill.downloading', 'Setting up dictation')
     closeLabel = t('speechModelUpdate.pill.cancelDownload', 'Cancel download')
     close = () => {
-      if (!inline) download.cancel()
+      if (!inline) {
+        download.cancel()
+      }
       onClose()
     }
     message = (
@@ -203,7 +205,7 @@ function LanguagePreset({
   return (
     <Menu.DropdownMenu modal={false}>
       <Menu.DropdownMenuTrigger asChild>
-        <Button variant="secondary" size="xs" className="max-w-40 rounded-full">
+        <Button variant="secondary-pill" size="xs" className="max-w-40">
           <span className="truncate">
             {presets.find(([id]) => id === selected)?.[1] ?? target.model.label}
           </span>
@@ -214,14 +216,18 @@ function LanguagePreset({
         side="top"
         align="start"
         onCloseAutoFocus={(event) => {
-          if (anchor?.field?.() === document.activeElement) event.preventDefault()
+          if (anchor?.field?.() === document.activeElement) {
+            event.preventDefault()
+          }
         }}
       >
         {presets.map(([id, label]) => (
           <Menu.DropdownMenuItem
             key={id}
             onSelect={() => {
-              if (id !== selected) target.inline?.select(id)
+              if (id !== selected) {
+                target.inline?.select(id)
+              }
               anchor?.field?.()?.focus({ preventScroll: true })
             }}
           >

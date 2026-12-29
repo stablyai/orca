@@ -61,16 +61,6 @@ export function showDictationNoModelToast(): void {
   )
 }
 
-export function showDictationDisabledToast(): void {
-  toast(
-    translate(
-      'auto.components.dictation.DictationController.disabled',
-      'Voice dictation is disabled. Enable it in Settings > Voice.'
-    ),
-    { action: openVoiceSettingsAction() }
-  )
-}
-
 export function showMicrophoneFallbackToast(): void {
   toast.message(
     translate(

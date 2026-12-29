@@ -39,7 +39,9 @@ export function useDictationSpeechModelSetup(
 
   const setup = useCallback(
     (previous?: SpeechModelUpdateTarget) => {
-      if (isPairedWebClientWindow()) return false
+      if (isPairedWebClientWindow()) {
+        return false
+      }
       if (!cancelSetup.current) {
         setPillAnchor(dictationPillAnchorFor(captureInsertionTarget()))
         appStoreActions.markFeatureTipsSeen(['voice-dictation'])
@@ -59,7 +61,9 @@ export function useDictationSpeechModelSetup(
   )
 
   useEffect(() => {
-    if (onFirstRunEnd) setup()
+    if (onFirstRunEnd) {
+      setup()
+    }
     return () => {
       cancelSetup.current?.()
       cancelSetup.current = null
@@ -80,7 +84,9 @@ export function useDictationSpeechModelSetup(
   const enabled = voice?.enabled === true
   const sttModel = voice?.sttModel
   useEffect(() => {
-    if (cancelSetup.current) return
+    if (cancelSetup.current) {
+      return
+    }
     if (!enabled || !sttModel || isSpeechModelKnownReady({ enabled, sttModel })) {
       return
     }
@@ -98,7 +104,9 @@ export function useDictationSpeechModelSetup(
         const state = useAppStore
           .getState()
           .modelStates.find((item) => item.id === requested.sttModel)
-        if (setupTarget?.inline?.phase !== 'tracking' || !isSpeechModelReady(state)) return false
+        if (setupTarget?.inline?.phase !== 'tracking' || !isSpeechModelReady(state)) {
+          return false
+        }
         closeSetup()
       }
       if (isSpeechModelKnownReady(requested)) {

@@ -218,7 +218,9 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
 
     const modelId = voice?.sttModel
     if (!modelId || !voice?.enabled) {
-      if (!setup()) showDictationNoModelToast()
+      if (!setup()) {
+        showDictationNoModelToast()
+      }
       return
     }
 

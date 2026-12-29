@@ -97,7 +97,9 @@ it.each(['darwin', 'linux', 'win32'] as const)(
       control: platform !== 'darwin'
     }
     const action = resolveWindowShortcutAction(input, platform)
-    if (action?.type !== 'dictationKeyDown') throw new Error('Expected dictation shortcut')
+    if (action?.type !== 'dictationKeyDown') {
+      throw new Error('Expected dictation shortcut')
+    }
     const context = {
       input,
       voice: host.voice,
@@ -111,7 +113,9 @@ it.each(['darwin', 'linux', 'win32'] as const)(
     expect(
       resolveWindowShortcutDispatch(action, { ...context, input: { ...input, isComposing: true } })
     ).toBe('pass')
-    if (resolveWindowShortcutDispatch(action, context) === 'dispatch') host.press()
+    if (resolveWindowShortcutDispatch(action, context) === 'dispatch') {
+      host.press()
+    }
     await vi.waitFor(() => expect(host.downloads).toEqual(['multilingual']))
     host.permission.resolve('granted')
     host.transfers.get('multilingual')?.resolve()

@@ -10,8 +10,12 @@ export function setupPhase(
   inline: InlinePhase | undefined,
   download: 'notice' | 'downloading' | 'done' | 'failed'
 ) {
-  if (!inline) return download
-  if (inline !== 'tracking') return inline
+  if (!inline) {
+    return download
+  }
+  if (inline !== 'tracking') {
+    return inline
+  }
   return download === 'notice' ? 'failed' : download
 }
 

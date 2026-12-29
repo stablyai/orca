@@ -106,6 +106,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
     if (!shouldMountDictation && !firstRun && !isPairedWebClientWindow()) {
       return listenForDictationSetup(() => setFirstRun(true))
     }
+    return undefined
   }, [shouldMountDictation, firstRun])
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
