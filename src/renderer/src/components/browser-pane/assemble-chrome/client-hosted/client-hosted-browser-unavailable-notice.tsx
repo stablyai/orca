@@ -86,8 +86,7 @@ export function ClientHostedBrowserUnavailableNotice({
       />
     )
   }
-  // The page belongs on this desktop, so only its connection is gone.
-  const connectionLost =
+  const canRetry =
     mayHostHere &&
     ownHostClientId !== null &&
     (serverUnreachable ||
@@ -95,6 +94,8 @@ export function ClientHostedBrowserUnavailableNotice({
       (teammateDevice &&
         !statusListed &&
         (placementHostClientId !== null || restoredHandle?.placedHere)))
+  // A teammate page can be unavailable even when the host connection is healthy.
+  const connectionLost = canRetry && !teammateDevice
   const retry = (): void => {
     setRetrying(true)
     void onRetry().finally(() => setRetrying(false))
@@ -112,7 +113,7 @@ export function ClientHostedBrowserUnavailableNotice({
               ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
               : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
         </div>
-        {connectionLost || !runtimeHasBrowser ? (
+        {!teammateDevice && (connectionLost || !runtimeHasBrowser) ? (
           <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
             {connectionLost
               ? t(
@@ -122,7 +123,7 @@ export function ClientHostedBrowserUnavailableNotice({
               : t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
         ) : null}
-        {connectionLost ? (
+        {canRetry ? (
           <Button size="sm" className="mt-4" disabled={retrying} onClick={retry}>
             {retrying ? <Loader2 className="animate-spin" /> : null}
             {t('browser.loadFailure.retry', 'Retry')}
