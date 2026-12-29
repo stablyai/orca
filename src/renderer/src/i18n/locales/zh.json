@@ -23488,7 +23488,7 @@
         "claudeReloadPlugins": "在当前会话中激活待生效的插件更改",
         "claudeRename": "重命名当前对话",
         "claudeUltrareview": "启动云端智能体查找并验证当前分支中的缺陷（约 5–15 分钟，$5–$25 USD）· 在云端会话中运行。详见 https://code.claude.com/docs/en/claude-code-on-the-web",
-        "claudeSecurityReview": "对当前分支的待提交更改执行安全审查",
+        "claudeSecurityReview": "对当前分支的待处理的更改执行安全审查",
         "claudeUsageCredits": "配置用量额度，或在达到上限时向管理员申请",
         "claudeExtraUsage": "已更名为 /usage-credits",
         "claudeInsights": "生成分析你 Claude Code 会话的报告",
