@@ -17,6 +17,8 @@ export function createChildProcessWorker(mode?: 'runtime-ipc'): Worker {
   return spawnWorkerThread(workerPath, {
     name: 'orca-child-process-spawner',
     env: SHARE_ENV,
-    workerData: mode
+    workerData: mode,
+    // Keep idle runtime threads from holding as much uncollected short-lived memory.
+    ...(mode === 'runtime-ipc' ? { resourceLimits: { maxYoungGenerationSizeMb: 2 } } : {})
   })
 }
