@@ -39,24 +39,12 @@ export function createIdleTrimPolicy(): {
   }
 }
 
-/** Electron and Bun bring their own allocators. */
-function usesSystemMalloc(): boolean {
-  return process.platform === 'linux' && !process.versions.electron && !process.versions.bun
-}
-
-/** Compiling the server bundle leaves up to ~180 MB free in glibc. Call it before clients can connect. */
-export function trimMallocDuringStartup(): void {
-  if (usesSystemMalloc()) {
-    void isSwapped().then((swapped) => swapped || trimMalloc())
-  }
-}
-
 /**
  * glibc keeps what V8 and ended workers free in its arenas. Return it while idle, so steady requests
- * never pay for it.
+ * never pay for it. Electron and Bun bring their own allocators.
  */
 export function startIdleMallocTrim(): void {
-  if (!usesSystemMalloc()) {
+  if (process.platform !== 'linux' || process.versions.electron || process.versions.bun) {
     return
   }
   const policy = createIdleTrimPolicy()
@@ -87,13 +75,13 @@ export function startIdleMallocTrim(): void {
 }
 
 /** Trimming reads swapped-out free chunks back in with malloc locked: a stall on a slow disk. */
-async function isSwapped(): Promise<boolean> {
+export async function isSwapped(): Promise<boolean> {
   const status = await readFile('/proc/self/status', 'utf8').catch(() => '')
   return !/^VmSwap:\s+0 kB$/m.test(status)
 }
 
 /** False when this host's addon has no trim: musl, or built before it was added. */
-function trimMalloc(): boolean {
+export function trimMalloc(): boolean {
   try {
     const native = loadPatchedNodePtyAddon()
     if (
