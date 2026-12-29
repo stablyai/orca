@@ -4,8 +4,8 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 const DEFAULT_LOCATION = 'global'
 

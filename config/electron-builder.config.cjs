@@ -50,6 +50,11 @@ const {
 const { minifyPackagedRuntimeNodeModules } = require('./minify-packaged-runtime-node-modules.cjs')
 const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const {
+  prepareStablyElectron,
+  removeUnusedElectronFiles,
+  stablyElectronDist
+} = require('./stably-electron.cjs')
+const {
   assertNoWindowsExecutablesInRuntimeNodeModules
 } = require('./packaged-windows-only-runtime-files.cjs')
 const {
@@ -533,6 +538,7 @@ module.exports = {
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
   // so a test can point the guard at a scratch bundle instead of needing the repo's out/ built.
+  electronDist: stablyElectronDist,
   beforePack: (
     context,
     mobileWebBundleDir = MOBILE_WEB_BUNDLE_DIR,
@@ -558,6 +564,10 @@ module.exports = {
       ensureProviderExec(context.electronPlatformName, context.arch)
     }
     return Promise.all([
+      prepareStablyElectron(
+        context.electronPlatformName,
+        normalizeElectronArchitecture(context.arch)
+      ),
       import('./scripts/native-build/build-journal-file-lock.mjs').then(
         ({ buildJournalFileLock }) => {
           const lockName =
@@ -658,6 +668,7 @@ module.exports = {
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
+    await removeUnusedElectronFiles(context.appOutDir, resourcesDir)
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
@@ -1028,8 +1039,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
-    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Kept until
-    // Kelvin decides. The update-manifest gate reads this from Info.plist.
+    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Not lowered
+    // since. The update-manifest gate reads this from Info.plist.
     minimumSystemVersion: '13.4',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',

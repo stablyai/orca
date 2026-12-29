@@ -24,7 +24,28 @@ function useElementLoop(
     if (sharePhase) {
       animation.startTime = 0
     }
-    return () => animation.cancel()
+    // The chat footer stays mounted while reading older messages. Resume on the shared phase.
+    let observer: IntersectionObserver | undefined
+    if (
+      (keyframes === PULSE || keyframes === SHIMMER) &&
+      typeof IntersectionObserver === 'function'
+    ) {
+      observer = new IntersectionObserver((entries) => {
+        if (animation.playState === 'idle') {
+          return
+        }
+        if (entries.at(-1)?.isIntersecting) {
+          animation.startTime = 0
+        } else {
+          animation.pause()
+        }
+      })
+      observer.observe(element)
+    }
+    return () => {
+      observer?.disconnect()
+      animation.cancel()
+    }
   }, [active, element, keyframes, options, sharePhase])
   return ref
 }

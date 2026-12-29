@@ -1,6 +1,6 @@
-import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { withOwnerRepos } from '#shared/sidebar-list/feed-facts/workspace-rows'
 import {
   hostPRCacheKey,
   recordHostPROutcome,

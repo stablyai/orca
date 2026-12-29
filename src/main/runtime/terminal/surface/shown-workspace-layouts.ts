@@ -1,24 +1,24 @@
 // A workspace as the layout stream last sent it: its projection with live titles and start facts laid over.
 
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
 import {
   diffJsonValues,
   formatOracleMismatch,
   LayoutCacheOracleError
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffClosedTerminalTabs,
   type ClosedTerminalTabChanges
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-closed-tabs'
+} from '#shared/workspace-layout/published-layout/workspace-layout-closed-tabs'
 import {
   diffPublishedLayouts,
   indexPublishedLayout,
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneFactSources } from './pane-start-statuses'

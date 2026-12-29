@@ -3,12 +3,9 @@
  * the scrollback snapshots and blobs, then ask for the commit. Each step is journaled before the
  * next starts, and the commit is requested only from `blobs-transferred` (#29825's contract).
  */
-import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import type { OrcadMigrationCatalogState } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type {
-  WslMoveCutover,
-  WslMoveCutoverPhase
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { OrcadMigrationBlobDescriptor } from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import type { OrcadMigrationCatalogState } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { WslMoveCutover, WslMoveCutoverPhase } from '#shared/wsl-move/wsl-move-cutover'
 import {
   transferOrcadMigrationBlobs,
   type OrcadMigrationBlobSource

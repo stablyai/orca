@@ -1,7 +1,7 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { BrowserError } from '../../browser-error'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'

@@ -30,7 +30,10 @@ import {
   showSourceControlEntryFailureToast
 } from './source-control-entry-failure-toast'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
+import {
+  runGitPathMutationWithEditorsHeld,
+  saveEditorsBeforeStage
+} from './git-path-mutation-editor-hold'
 
 export function useSourceControlEntryMutations({
   activeRepoTarget,
@@ -91,8 +94,22 @@ export function useSourceControlEntryMutations({
   )
 
   const handleStage = useCallback(
-    (filePath: string): Promise<void> => runEntryMutation('stage', filePath, stageRuntimeGitPath),
-    [runEntryMutation]
+    (filePath: string): Promise<void> =>
+      runEntryMutation('stage', filePath, async (context, path) => {
+        if (activeWorktreeId && worktreePath) {
+          await saveEditorsBeforeStage(
+            {
+              worktreeId: activeWorktreeId,
+              worktreePath,
+              repoTarget: activeRepoTarget,
+              connectionId: context.connectionId
+            },
+            [path]
+          )
+        }
+        await stageRuntimeGitPath(context, path)
+      }),
+    [activeRepoTarget, activeWorktreeId, runEntryMutation, worktreePath]
   )
 
   const handleUnstage = useCallback(

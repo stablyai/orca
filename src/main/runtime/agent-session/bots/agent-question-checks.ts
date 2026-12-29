@@ -76,7 +76,7 @@ export class AgentQuestionChecks {
       terminalHandingOver: (ptyId) => mail().orchestrationMailboxPointerDelivery.handingOver(ptyId),
       botDeleted: (botId) => {
         // Not the bot list: it is also empty while no store is loaded.
-        const bots = host.store?.getBots?.()
+        const bots = host.store?.getBots()
         return bots !== undefined && !bots.some((bot) => bot.id === botId)
       }
     }

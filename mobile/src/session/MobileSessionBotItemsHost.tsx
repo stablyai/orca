@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { BotDraftBackContext } from '../bots/settings/use-bot-draft-back'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
 import {
   botItemsPageKey,
@@ -58,7 +59,7 @@ export function MobileSessionBotItemsHost({
   controller: MobileSessionBotItemsHostController
 }) {
   const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
-  const { itemReturn } = controller.fileActions
+  const { itemReturn, botDraftBack, closeActivityItem } = controller.fileActions
   const { canDockItems } = controller.screenLayout
   const { client, connState } = controller.connection
   const { showToast } = controller.feedback
@@ -135,6 +136,7 @@ export function MobileSessionBotItemsHost({
     openBotPanel,
     canDockItems,
     itemReturn,
+    closeActivityItem,
     pageKey
   }
   const actionsRef = useRef(latest)
@@ -345,11 +347,15 @@ export function MobileSessionBotItemsHost({
       return null
     }
     return ({ open, close, docked, shown }) => {
+      const onClose =
+        'item' in open && open.only
+          ? () => actionsRef.current.closeActivityItem(closePanel, close)
+          : close
       const panel = (
         <PhoneConnectTripContext.Provider value={connectTrips}>
           <MobileBotPanel
             open={open}
-            onClose={close}
+            onClose={onClose}
             docked={docked}
             shown={shown}
             routeBot={routeBot}
@@ -378,7 +384,9 @@ export function MobileSessionBotItemsHost({
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
             <BotItemCommentMicContext.Provider value={mic}>
-              {panel}
+              <BotDraftBackContext.Provider value={docked ? botDraftBack : null}>
+                {panel}
+              </BotDraftBackContext.Provider>
             </BotItemCommentMicContext.Provider>
           </MobileNativeChatDictationPreviewContext.Provider>
         </MobileDictationLiveContext.Provider>
@@ -390,6 +398,8 @@ export function MobileSessionBotItemsHost({
     hostId,
     executionHost,
     connectTrips,
+    botDraftBack,
+    closePanel,
     client,
     online,
     hostName,

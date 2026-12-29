@@ -1,8 +1,8 @@
-import { scopeHooksToRepoKind } from '../../../shared/folder-workspaces/folder-workspace-hooks'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationDispatchResult } from '../../../shared/automations/history/automation-run'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getSetupTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import { scopeHooksToRepoKind } from '#shared/folder-workspaces/folder-workspace-hooks'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationDispatchResult } from '#shared/automations/history/automation-run'
+import type { Repo } from '#shared/repository/repo-types'
+import { getSetupTrustContent } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
   checkCreatedWorktreeSetupTrust,
   hashOrcaHookTrustContent,
@@ -10,7 +10,7 @@ import {
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { readUnattendedSetupTrustContext } from '../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { RuntimeCommands } from '../../runtime/construction/runtime-commands-contract'
 
 /**
@@ -18,8 +18,11 @@ import type { RuntimeCommands } from '../../runtime/construction/runtime-command
  * from what was approved for the automation or lacks host trust; nobody is there to see a prompt.
  */
 export async function automationRunSetupSkip(
-  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree' | 'listRepos'> & {
-    parts: { commands: Pick<RuntimeCommands, 'getCommittedTrustedOrcaHooks'> }
+  runtime: {
+    parts: {
+      catalog: Pick<WorkspaceLookupsPart, 'listRepos' | 'showManagedWorktree'>
+      commands: Pick<RuntimeCommands, 'getCommittedTrustedOrcaHooks'>
+    }
   },
   automation: Pick<Automation, 'workspaceMode' | 'setupDecision' | 'setupTrustHash'>,
   repo: Repo,
@@ -29,7 +32,7 @@ export async function automationRunSetupSkip(
     return {}
   }
   try {
-    const worktree = await runtime.showManagedWorktree(`id:${workspaceId}`)
+    const worktree = await runtime.parts.catalog.showManagedWorktree(`id:${workspaceId}`)
     const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(worktree.path))
     if (automation.setupTrustHash) {
       const mismatch = checkCreatedWorktreeSetupTrust(repo, yamlHooks, automation.setupDecision, {
@@ -44,7 +47,7 @@ export async function automationRunSetupSkip(
         yamlHooks,
         automation.setupDecision,
         {},
-        readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
+        readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
       )
     ) {
       const scriptContent = getSetupTrustContent(yamlHooks)

@@ -1,13 +1,13 @@
-import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { BrowserNetworkTunnelEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../runtime/environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks,
   RemoteRuntimeSubscriptionOptions
-} from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { BrowserNetworkTunnelClient } from '../tunnels/browser-network-tunnel-client'
 import { browserHostIdleStopRefusal } from '../../client-hosts/leases/browser-host-lease-idle-stop'
 import type { BrowserNetworkTunnelOutboundMemoryLease } from '../tunnels/browser-network-tunnel-outbound-memory-budget'

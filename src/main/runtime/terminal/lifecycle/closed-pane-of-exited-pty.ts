@@ -1,9 +1,9 @@
 // Close removes the pane before exit; resolve it by PTY and incarnation in closed-pane records, then retire that entry.
-import { closedTerminalPaneOf } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-panes'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { closedTerminalPaneOf } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-panes'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 
 export type ClosedPaneOfExit = {
   tabId: string

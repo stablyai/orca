@@ -22,6 +22,18 @@ import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-w
 import { buildFrameDrawnWorkspaceStatusPatch } from '../frame-drawn/frame-drawn-workspace-status-patch'
 import { indexMirroredTerminalTabs } from '../terminal-handles/mirrored-terminal-tab-index'
 
+function mergeIdentityPatch(
+  state: WebSessionTabsSyncState,
+  patch: WebSessionTabsSyncState | Partial<WebSessionTabsSyncState>,
+  identityPatch: Partial<Pick<WebSessionTabsSyncState, 'agentSenderPublicationsByHost'>>,
+  isRemoteBatch: boolean
+): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
+  if (!identityPatch.agentSenderPublicationsByHost) {
+    return patch
+  }
+  return isRemoteBatch && patch === state ? identityPatch : { ...patch, ...identityPatch }
+}
+
 export function applyWebSessionTabsSnapshotWithContext(
   state: WebSessionTabsSyncState,
   receivedSnapshot: RuntimeMobileSessionTabsResult,
@@ -64,6 +76,7 @@ export function applyWebSessionTabsSnapshotWithContext(
     isFrameDrawnServerWorkspace(environmentId, worktreeId)
       ? previousSnapshotTabIds
       : null
+  const isRemoteBatch = Boolean(batchContext) && environmentId !== LOCAL_STRUCTURED_SESSION_OWNER
   if (frameDrawnPreviousTabIds) {
     // Server frames own tabs/IDs/focus and writes use server IDs; skip mirror intent ledgers for these workspaces.
     const patch = buildFrameDrawnWorkspaceStatusPatch(
@@ -75,7 +88,7 @@ export function applyWebSessionTabsSnapshotWithContext(
       now,
       batchContext
     )
-    return identityPatch.agentSenderPublicationsByHost ? { ...patch, ...identityPatch } : patch
+    return mergeIdentityPatch(state, patch, identityPatch, isRemoteBatch)
   }
   // Interim: from here on only for a server without `layout.remoteClient.v1`, until a
   // server cutoff retires the mirror's tab ids, close and focus intents.
@@ -96,7 +109,7 @@ export function applyWebSessionTabsSnapshotWithContext(
   const worktreeRecords = applyWorktreeRecordUpdates(browserRecords)
   const activeState = applyActiveStateUpdates(worktreeRecords)
   const patch = buildWebSessionTabsFinalPatch(activeState)
-  return identityPatch.agentSenderPublicationsByHost ? { ...patch, ...identityPatch } : patch
+  return mergeIdentityPatch(state, patch, identityPatch, isRemoteBatch)
 }
 
 /** Reconcile close, focus, handoff and host-tab-id ledgers for a frame-drawn workspace whose store patch is dropped. */

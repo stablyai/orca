@@ -31,6 +31,8 @@ import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
+import { MUSE_MSP_RUNTIME_REGISTRATION } from './muse-msp-runtime-registration'
+import { ZCODE_RUNTIME_REGISTRATION } from './zcode-runtime-registration'
 import {
   claudeLaunchEnvOverlay,
   claudeListingDeps
@@ -286,6 +288,10 @@ function registrationWithAdapter(
   switch (entry.kind) {
     case 'pi':
       return PI_RPC_RUNTIME_REGISTRATION
+    case 'muse':
+      return MUSE_MSP_RUNTIME_REGISTRATION
+    case 'zcode':
+      return ZCODE_RUNTIME_REGISTRATION
     case 'codex':
       return Object.assign(entry.metadata, { createAdapter: createCodexAdapter })
     case 'claude':

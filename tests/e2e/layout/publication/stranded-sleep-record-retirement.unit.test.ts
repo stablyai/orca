@@ -72,8 +72,9 @@ async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
   const sync = openWorkspaceLayoutFrameSync(useAppStore)
   onTestFinished(() => sync.close())
   sync.start()
-  const sub = main.runtime.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, (event) =>
-    sync.receive(event)
+  const sub = main.runtime.parts.layout.subscribeWorkspaceLayoutsForWindow(
+    MAIN_WINDOW_KEY,
+    (event) => sync.receive(event)
   )
   onTestFinished(sub.unsubscribe)
   sync.receive({ type: 'snapshot', workspaces: sub.snapshot, seq: sub.seq, epoch: sub.epoch })
@@ -188,10 +189,19 @@ type OpenedWorkspace = Awaited<ReturnType<typeof openWorkspaceWith>>
 async function deliverTabAndRecordToMain(main: OpenedWorkspace, tabId: string): Promise<void> {
   const inTab = { workspace: WORKTREE_ID, tabId }
   for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
-    await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
+    await main.runtime.parts.layout.applyLayoutCommand({
+      type: 'createTerminalTab',
+      ...inTab,
+      leafId
+    })
   }
   for (const { records, recordOnly } of layoutApplyTestTransport.sentOfType('sleep')) {
-    await main.runtime.applyLayoutCommand({ type: 'sleep', ...inTab, records, recordOnly })
+    await main.runtime.parts.layout.applyLayoutCommand({
+      type: 'sleep',
+      ...inTab,
+      records,
+      recordOnly
+    })
   }
 }
 
@@ -279,10 +289,14 @@ it('drops the record when a phone closes the fresh tab before its start is answe
   await settled(main.edits)
   const inTab = { workspace: WORKTREE_ID, tabId }
   for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
-    await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
+    await main.runtime.parts.layout.applyLayoutCommand({
+      type: 'createTerminalTab',
+      ...inTab,
+      leafId
+    })
   }
 
-  await main.runtime.applyLayoutCommand({
+  await main.runtime.parts.layout.applyLayoutCommand({
     type: 'closeTabs',
     workspace: WORKTREE_ID,
     tabIds: [tabId],

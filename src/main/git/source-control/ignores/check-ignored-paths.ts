@@ -11,9 +11,9 @@ import {
   GIT_CHECK_IGNORE_TIMEOUT_MS,
   parseGitCheckIgnorePaths,
   splitGitCheckIgnorePathsByStdinBytes
-} from '../../../../shared/git/paths/git-check-ignore-stdio'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+} from '#shared/git/paths/git-check-ignore-stdio'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { gitReportedPath } from '../git-pathspec'
 import { resolveGitDir } from '../resolve-git-dir'
 import { detectSparseCheckout } from '../../worktrees/sparse-checkout/worktree-sparse-state'

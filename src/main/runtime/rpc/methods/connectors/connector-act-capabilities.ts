@@ -7,11 +7,11 @@ import {
   CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE,
   type ConnectorCloudFeature
-} from '../../../../../shared/connector-cloud-features'
-import type { ConnectorActErrorCode } from '../../../../../shared/connector-action-contract'
-import { isChatAppSource } from '../../../../../shared/connectors/chat-app-registry'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
-import type { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
+} from '#shared/connector-cloud-features'
+import type { ConnectorActErrorCode } from '#shared/connector-action-contract'
+import { isChatAppSource } from '#shared/connectors/chat-app-registry'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import type { ConnectorAct } from '#shared/rpc-contract/connectors/connector-params'
 import type { z } from 'zod'
 import { ConnectorActError } from './connector-act-error'
 

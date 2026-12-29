@@ -1,5 +1,5 @@
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import { currentChat, type ConversationChatHost } from './external-conversation-chat'
 

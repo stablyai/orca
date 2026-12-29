@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { OrchestrationCoordinatorKey } from '../addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { MESSAGE_TYPES } from '../db/orchestration-records'
@@ -9,7 +9,7 @@ import { currentRunCoordinatorOrcaSessionIdSql } from '../db/runs/run-coordinato
 import {
   closedApproval,
   type WorkerApprovalPayload
-} from '../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { readApprovalReport } from '../workers/approvals/worker-approval-report'
 
 const nullable = lazyZodSchema(() => z.string().nullable())

@@ -1,4 +1,4 @@
-import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { HOST_LOST_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   sameEndpointIdentity,
   type DaemonPidOwner

@@ -1,6 +1,6 @@
 // What happens around a phone opened by sign-in: the person is told of it once, and once it is removed
 // here, or listed by Orca Cloud as ended, it may no longer open this computer.
-import { MAX_REMOVED_SESSIONS } from '../../shared/connector-computer-contract'
+import { MAX_REMOVED_SESSIONS } from '#shared/connector-computer-contract'
 import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import type { AccountPhonesStore } from './account-phones-store'
 

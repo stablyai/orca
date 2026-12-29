@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { splitAddresses } from './email-address-list'
+import { mailboxAddresses, splitAddresses } from './email-address-list'
 
 it.each([
   ['Team: a@x.com, "Lee, Kim" <lk@x.com>;', ['a@x.com', '"Lee, Kim" <lk@x.com>']],
@@ -17,3 +17,10 @@ it.each([
 ])('splits %s into its mailboxes', (header, mailboxes) => {
   expect(splitAddresses(header)).toEqual(mailboxes)
 })
+
+it.each(['a@x.com Team: b@x.com;', 'a@x.com: b@x.com'])(
+  'gives no address for %s instead of dropping the first one',
+  (header) => {
+    expect(mailboxAddresses(header)).toEqual([])
+  }
+)

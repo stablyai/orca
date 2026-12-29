@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { ROOT_SHELL_HANGUP_GRACE_MS } from '../../daemon/sessions/immediate-kill-reply-budget'
 import type { DescendantTreeVerdict } from './pty-descendant-exit-verification'
 import { signalPosixPtyProcessGroups } from './posix-pty-process-groups'

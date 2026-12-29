@@ -148,14 +148,14 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
-  runtime?.flushBrowserMetadataChanges()
+  runtime?.parts.browser.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
-  const paneGridFlush = runtime?.flushPaneGrids() ?? null
+  const paneGridFlush = runtime?.parts.views.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
-  const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
+  const paintLedgerSave = runtime?.parts.output.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
-  runtime?.stopRestoredMailRedrive()
+  runtime?.parts.mail.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -194,12 +194,14 @@ export function beginDesktopCoreShutdown(
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
-  const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
+  const botMemoryHistoryFlush =
+    runtime?.parts.bots.records.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
   const botSlackIconRecordsFlush =
-    runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
+    runtime?.parts.bots.records.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
-  const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  const emulatorShutdown =
+    runtime?.parts.browser.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
@@ -247,7 +249,7 @@ export function beginDesktopCoreShutdown(
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()
   // Capture ownership before awaits let other teardown paths clear runtime state.
   const ownedPid = process.pid
-  const ownedRuntimeId = runtime?.getRuntimeId()
+  const ownedRuntimeId = runtime?.parts.host.getRuntimeId()
   const rpcStopAndClear = core.runtimeRpc
     ? core.runtimeRpc
         .stop()

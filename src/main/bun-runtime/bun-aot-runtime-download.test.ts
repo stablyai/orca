@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import {
@@ -204,6 +204,32 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(seenRanges).toEqual([undefined, `bytes=${String(splitAt)}-`])
     expect(result.downloadedBytes).toBe(PAYLOAD.byteLength)
     expect((await readFile(installPath)).equals(PAYLOAD)).toBe(true)
+  })
+})
+
+describe('Windows runs only the signed runtime in the installer', () => {
+  it('ignores a downloaded copy that is already on disk', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'bun-aot-unsigned-'))
+    const resourcesPath = join(dir, 'resources')
+    const downloaded = bunAotRuntimeInstallPath(dir, '1.2.3', 'win32')
+    const bundled = join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime.exe')
+    const find = () =>
+      resolveAvailableBunAotBinary({
+        userDataPath: dir,
+        appVersion: '1.2.3',
+        resourcesPath,
+        platform: 'win32'
+      })
+    try {
+      await mkdir(dirname(downloaded), { recursive: true })
+      await writeFile(downloaded, PAYLOAD)
+      expect(await find()).toBeNull()
+      await mkdir(dirname(bundled), { recursive: true })
+      await writeFile(bundled, PAYLOAD)
+      expect(await find()).toEqual({ path: bundled, bundled: true })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

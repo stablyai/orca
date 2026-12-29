@@ -1,11 +1,11 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   relayedPlacementRootExited,
   type AgentSessionRunPlacement
-} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
-import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { isProvenDeadProbe } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionDeathEvidence } from '#shared/agent-session/lifecycle/leases/agent-session-death-evidence'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
+import { isProvenDeadProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { readEchoedAgentSessionSpawnToken } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 

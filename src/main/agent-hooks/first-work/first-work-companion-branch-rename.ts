@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { withCheckoutLock } from '../../git/worktrees/checkout/branch-switch'
 import {
   assertRealTaskFolderRoot,
@@ -40,7 +40,6 @@ export async function renameCompanionBranches(
   await Promise.all(
     companions.map((member) =>
       withCheckoutLock(member.checkoutPath, async () => {
-        let keptBecause: unknown
         try {
           const blocked = await renameCheckedOutBranch(
             worktreeId,
@@ -49,9 +48,7 @@ export async function renameCompanionBranches(
             newBranch,
             deps,
             attempt,
-            reportingVerdictBuilders((_label, log) => {
-              keptBecause = log
-            })
+            reportingVerdictBuilders(() => {})
           )
           if (!blocked) {
             renamed.add(member.checkoutPath)
@@ -60,13 +57,10 @@ export async function renameCompanionBranches(
             }
             return
           }
-        } catch (error) {
-          keptBecause = error
+        } catch {
+          // The companion keeps its branch; the line below reports it.
         }
-        console.info(
-          `[auto-branch-rename] companion ${member.displayName} kept branch "${currentBranch}":`,
-          keptBecause
-        )
+        console.info('[auto-branch-rename] companion kept its branch')
       })
     )
   )
@@ -97,7 +91,7 @@ async function recordTaskFolderBranch(
         members
       })
     }
-  } catch (error) {
-    console.warn('[auto-branch-rename] task folder record kept the old branch:', error)
+  } catch {
+    console.warn('[auto-branch-rename] task folder record kept the old branch')
   }
 }

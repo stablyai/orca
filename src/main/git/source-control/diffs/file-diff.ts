@@ -271,8 +271,7 @@ async function loadDiff(
             matchedSubmodule,
             staged,
             compareAgainstHead,
-            options,
-            submoduleWorktreePath
+            options
           )
         )
       }

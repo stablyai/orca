@@ -9,6 +9,7 @@ import {
 import {
   assertWorktreeUnlockedForRemoval,
   LOCKED_WORKTREE_REMOVAL_PREFIX,
+  PARTIAL_WORKTREE_REMOVAL_WARNING,
   worktreeRemovalDiagnostic
 } from '../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
@@ -110,7 +111,9 @@ export async function removeNestedWorktreePlanChildren(
       const verdict = worktreeRemovalDiagnostic(reason)
       // A lock reason and an archive log can quote each other. Send the verdict before the path.
       const detail =
-        verdict === ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX || verdict === LOCKED_WORKTREE_REMOVAL_PREFIX
+        verdict === PARTIAL_WORKTREE_REMOVAL_WARNING ||
+        verdict === ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX ||
+        verdict === LOCKED_WORKTREE_REMOVAL_PREFIX
           ? `${reason} ${context}.`
           : `${context}: ${reason}`
       throw new Error(`${detail}${kept}`, { cause: error })

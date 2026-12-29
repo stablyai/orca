@@ -79,7 +79,7 @@ export function botConversations(deps: {
 export function runtimeBotConversations(runtime: OrcaRuntimeService): ConversationBots {
   const chats = runtimeBotChats(runtime)
   return botConversations({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     ensureChat: (botId) => chats.ensure(botId, 'owner'),
     // Stamped as it is made, so whose its work is never waits on its first message being read.
     startSession: (bot, actsFor) =>
@@ -87,7 +87,8 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
     botWork: runtime.botWork,
-    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot),
+    launchOptions: (bot) =>
+      botEffectiveLaunchOptions(runtime.parts.host.requireStore().getSettings(), bot),
     pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)
   })
 }

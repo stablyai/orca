@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isProjectSectionGroupKey } from '../../../shared/sidebar-list/sections/group-keys'
-import { parseWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { isProjectSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import { parseWindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { isFullAppWindowKind } from '../app-window-registry'
 import type { WindowRect } from '../presentation/window-bounds-validation'
@@ -11,7 +11,7 @@ import {
   type PersistedWindowListFile,
   type PersistedWindowRecord
 } from './window-list-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const WINDOW_LIST_FILE_NAME = 'window-list.json'
 const DEFAULT_SAVE_DEBOUNCE_MS = 500

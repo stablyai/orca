@@ -581,6 +581,7 @@
 .rich-markdown-editor h6 {
   margin-top: 1.5em;
   margin-bottom: 0.5em;
+  scroll-margin-top: 12px;
   font-weight: 600;
   line-height: 1.3;
 }

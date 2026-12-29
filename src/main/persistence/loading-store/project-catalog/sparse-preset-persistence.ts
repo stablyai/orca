@@ -1,4 +1,4 @@
-import type { SparsePreset } from '../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 

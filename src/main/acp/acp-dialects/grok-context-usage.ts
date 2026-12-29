@@ -3,11 +3,11 @@
 // loops, so it can exceed the window; it stands in only for builds that never send the live count.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   AgentSessionContextUsage,
   AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())

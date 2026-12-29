@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import {
   decideStartupAutomaticWorkMode,
   parseAutomaticWorkRunMarker
-} from '../../../../shared/terminal/pty/admission/automatic-work-run-marker'
+} from '#shared/terminal/pty/admission/automatic-work-run-marker'
 import {
   automaticWorkMarkerPathFor,
   readBootIdentity
@@ -17,13 +17,13 @@ import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import type {
   TerminalLimitStatus,
   TerminalLimitUpdate
-} from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
+} from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import {
   AUTOMATIC_WORK_RESUME_UNSUPPORTED,
   type AutomaticWorkResumeOutcome,
   type AutomaticWorkResumePreview,
   type AutomaticWorkStatusOutcome
-} from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { HostTerminalPolicy } from '../../admission/host-terminal-policy'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
