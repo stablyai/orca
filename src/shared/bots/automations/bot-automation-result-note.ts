@@ -57,6 +57,19 @@ export function automationResultVerb(note: Pick<AutomationResultNote, 'outcome'>
     : AUTOMATION_RESULT_NOTE_COPY.couldNotFinish
 }
 
+export function automationResultReadCaption(
+  note: Pick<AutomationResultNote, 'botName' | 'readWith'>,
+  cleared = false
+): string {
+  const template =
+    note.readWith !== undefined
+      ? AUTOMATION_RESULT_NOTE_COPY.read
+      : cleared
+        ? AUTOMATION_RESULT_NOTE_COPY.cleared
+        : AUTOMATION_RESULT_NOTE_COPY.notRead
+  return template.replace('{{name}}', () => note.botName)
+}
+
 export function automationResultFirstLine(note: Pick<AutomationResultNote, 'result'>): string {
   return (
     note.result

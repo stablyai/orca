@@ -1,6 +1,6 @@
 import { Text } from 'react-native'
 import {
-  AUTOMATION_RESULT_NOTE_COPY as COPY,
+  automationResultReadCaption,
   type AutomationResultNote
 } from '../../../../../src/shared/bots/automations/bot-automation-result-note'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
@@ -62,10 +62,7 @@ export function MobileAutomationResultDetails({
     <>
       <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
       <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
-        {(note.readWith !== undefined ? COPY.read : cleared ? COPY.cleared : COPY.notRead).replace(
-          '{{name}}',
-          note.botName
-        )}
+        {automationResultReadCaption(note, cleared)}
       </Text>
     </>
   )
