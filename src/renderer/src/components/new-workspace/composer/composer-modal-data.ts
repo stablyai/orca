@@ -6,6 +6,7 @@ import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agen
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { DirectWorkItemSetupRequest } from '@/lib/workspace/creation/work-item/direct-work-item-setup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
+import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
@@ -33,14 +34,21 @@ export type ComposerModalData = {
     surface?: AgentLaunchSurface
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
+    /** The project and computer it was picked for. */
     contextKey?: string
+    hostKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
+  initialNote?: string
+  /** The opening note was generated from the linked review, not typed. */
+  initialNoteIsAuto?: boolean
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
   /** Unified sidebar only: opens as a new workspace, whatever the project has. */
   startsWorkspace?: boolean
+  /** An explicit chat shortcut starts without a project. */
+  startInChat?: boolean
   /** Unified sidebar only: generic New / Cmd+N may reopen any unsent draft while defaulting fresh pages to a workspace. */
   reopenAnyDraft?: boolean
   /** Unified sidebar only: a create failed after its form had closed, so this one brings it back. */
@@ -123,9 +131,13 @@ export function hasComposerModalUnsavedDraft(
   return (
     cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
     cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
-    Boolean(cardProps.branchNameOverride?.trim()) ||
+    // A Linear issue brings its own branch name.
+    ![undefined, '', getLinearLinkedWorkItemBranchName(modalData.linkedWorkItem)].includes(
+      cardProps.branchNameOverride?.trim()
+    ) ||
     (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
-    cardProps.smartNameSelection !== null ||
+    // A linked item is compared above; what is left is a picked branch.
+    (cardProps.smartNameSelection !== null && !cardProps.linkedWorkItem) ||
     (cardProps.setupDecision ?? null) !== (cardProps.defaultSetupDecision ?? null) ||
     Boolean(cardProps.sparseSelectedPresetId) ||
     Boolean(pickerDraft?.pendingArguments?.trim() || pickerDraft?.arguments?.trim())

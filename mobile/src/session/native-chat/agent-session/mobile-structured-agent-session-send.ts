@@ -1,4 +1,3 @@
-import type { AgentSessionSendResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSkillRef } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -63,7 +62,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     return 'rejected'
   }
   // Use one operation id per Send action so separate taps cannot replay each other.
-  const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
+  const result = await requestStructuredAgentSessionMutation({
     client: input.client,
     method: 'agentSession.send',
     fingerprintMethod: 'agentSession.send',

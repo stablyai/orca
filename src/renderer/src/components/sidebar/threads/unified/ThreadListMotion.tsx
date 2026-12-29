@@ -1,7 +1,7 @@
 import { Component, createRef, type ReactNode } from 'react'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import type { SidebarThread } from '../thread-record'
-import type { ThreadListRow } from './unified-thread-rows'
+import { NO_PROJECT_MORE_KEY, type ThreadListRow } from './unified-thread-rows'
 
 type Props = {
   scroller: HTMLElement | null
@@ -93,26 +93,32 @@ const sameOrder = (before: readonly ThreadListRow[], after: readonly ThreadListR
   before.length === after.length &&
   before.every((row, index) => motionKey(row) === motionKey(after[index]))
 
-const openParts = (rows: readonly ThreadListRow[]): Map<string, boolean> =>
-  new Map(
-    rows.flatMap((row): [string, boolean][] =>
-      row.kind === 'header'
-        ? [[row.key, !row.folded]]
-        : row.kind === 'more'
-          ? [[row.key, row.open]]
-          : []
-    )
-  )
-
 /** The user opened or closed a part of the list, or grouped it another way. */
 function changedView(before: readonly ThreadListRow[], after: readonly ThreadListRow[]): boolean {
-  const old = openParts(before)
-  const now = openParts(after)
-  const shared = [...now.keys()].filter((key) => old.has(key))
-  return (
-    shared.some((key) => old.get(key) !== now.get(key)) ||
-    (shared.length === 0 && old.size + now.size > 0)
-  )
+  const old = new Map<string, boolean>()
+  let hasGroup = false
+  for (const row of before) {
+    if (row.kind === 'header' || row.kind === 'more') {
+      old.set(row.key, row.kind === 'header' ? !row.folded : row.open)
+      hasGroup ||= row.key !== NO_PROJECT_MORE_KEY
+    }
+  }
+  let sharedGroup = false
+  for (const row of after) {
+    if (row.kind !== 'header' && row.kind !== 'more') {
+      continue
+    }
+    const previous = old.get(row.key)
+    if (previous !== undefined && previous !== (row.kind === 'header' ? !row.folded : row.open)) {
+      return true
+    }
+    // Crossing the cap without a project doesn't change the grouping.
+    if (row.key !== NO_PROJECT_MORE_KEY) {
+      hasGroup = true
+      sharedGroup ||= previous !== undefined
+    }
+  }
+  return hasGroup && !sharedGroup
 }
 
 /** A thread came, went or changed places. Going to another workspace can also add or drop a row, and must stay free. */

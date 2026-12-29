@@ -16,7 +16,7 @@ export const STRUCTURED_AGENT_SESSION_BACKGROUND_TASK_OUTPUT_METHODS = [
     name: AGENT_SESSION_BACKGROUND_TASK_OUTPUT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BackgroundTaskOutputParams,
     handler: async (params, ctx): Promise<AgentSessionBackgroundTaskOutput> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

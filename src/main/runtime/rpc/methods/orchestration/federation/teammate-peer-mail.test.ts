@@ -184,12 +184,12 @@ describe("a teammate's bots and the agent shared with them", () => {
     const runtime = new OrcaRuntimeService(null, undefined, transport)
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
     vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
       undefined
     )
-    vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+    vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
     runtime.parts.crew.setOrchestrationDb(db)
     return { db, runtime }
   }
@@ -240,7 +240,7 @@ describe("a teammate's bots and the agent shared with them", () => {
         clientId: principal.clientId,
         pairedDeviceId: shareDevice.deviceId,
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
       }
     )) as RuntimeRpcResponse<unknown>
   }

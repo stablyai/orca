@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -13,9 +14,7 @@ const LIVE_READ_MS = 1_000
 
 /** An older host does not know the method, and one that refuses it keeps refusing. */
 function isFinalRefusal(error: unknown): boolean {
-  return (
-    hasRuntimeRpcErrorCode(error, 'method_not_found') || hasRuntimeRpcErrorCode(error, 'forbidden')
-  )
+  return isRefusedByHost(error) || hasRuntimeRpcErrorCode(error, 'forbidden')
 }
 
 export type BackgroundTaskOutputRead = {

@@ -68,7 +68,7 @@ export const BackgroundCommandParams = lazyZodSchema(() =>
   }).strict()
 )
 
-/** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
+/** The end of a background command's log; `revision` works as in a workflow agent's transcript. */
 export const BackgroundTaskOutputParams = lazyZodSchema(() =>
   OptionsParams.extend({
     taskId: z.string().min(1).max(128),
@@ -76,6 +76,7 @@ export const BackgroundTaskOutputParams = lazyZodSchema(() =>
   }).strict()
 )
 
+/** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
 export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
   OptionsParams.extend({
     agentId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),

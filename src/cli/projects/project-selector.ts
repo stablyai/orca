@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { normalizeExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
@@ -98,7 +99,7 @@ async function listProjectsUnlessUnsupported(client: RuntimeClient): Promise<Pro
     return (await client.call('project.list')).result.projects
   } catch (error) {
     // Only a version gap permits the weaker name match; propagate network and permission failures.
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
       return null
     }
     throw error

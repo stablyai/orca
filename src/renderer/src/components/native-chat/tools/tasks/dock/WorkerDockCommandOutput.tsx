@@ -34,7 +34,7 @@ export function WorkerDockCommandOutput({
           const log = event.currentTarget
           atEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 8
         }}
-        className="max-h-72 overflow-auto scrollbar-sleek rounded-lg border border-chat-code-border bg-chat-code-surface px-2 py-1.5 font-mono text-chat-code whitespace-pre-wrap text-chat-foreground-faint [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-[1.5px] focus-visible:ring-ring focus-visible:ring-inset"
+        className="max-h-72 overflow-auto scrollbar-sleek font-mono text-chat-code whitespace-pre-wrap text-chat-foreground-faint [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-[1.5px] focus-visible:ring-ring focus-visible:ring-inset"
       >
         {/* Some commands, like Windows ping, print a blank line first. */}
         {text.replace(/^(?:[ \t]*\r?\n)+/, '')}
