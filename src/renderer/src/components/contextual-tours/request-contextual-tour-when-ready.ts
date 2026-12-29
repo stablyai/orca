@@ -41,7 +41,7 @@ export function requestContextualTourWhenReady(
       return
     }
 
-    if (!isTourHeldByStartPage(args.id, before)) {
+    if (!isTourHeldByStartPage(before, args.id, args.source)) {
       before.requestContextualTour(args.id, args.source, args.wasFeaturePreviouslyInteracted, {
         force: true
       })
