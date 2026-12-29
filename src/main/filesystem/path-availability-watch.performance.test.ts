@@ -10,6 +10,7 @@ import type * as WorkerThreadSpawn from '../worker-threads/worker-thread-spawn'
 import { watchForPathAvailability } from './path-availability-watch'
 
 const mainLooks = vi.hoisted((): string[] => [])
+let threads = 0
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof FsPromises>()
   return {
@@ -32,6 +33,7 @@ vi.mock('../worker-threads/worker-thread-spawn', async (original) => {
     ) => {
       // An async stat there would use the same four file threads as the app.
       expect(source).toContain('statSync(path)')
+      threads += 1
       const look = `path.includes('dead') ? ${HANG} : statSync(path)`
       return actual.spawnWorkerThread(source.replace('statSync(path)', look), options)
     }
@@ -46,7 +48,8 @@ it('sees a returning folder and leaves file threads and Git scan permits free wh
   const seen = Promise.withResolvers<void>()
   stops.push(watchForPathAvailability(back, seen.resolve))
   try {
-    await new Promise((resolve) => setTimeout(resolve, 3_500))
+    // Three hung looks keep theirs, so the fourth folder gets its own.
+    await expect.poll(() => threads, { timeout: 15_000 }).toBe(4)
     await withBackgroundWorktreeFsSlot(() => withBackgroundWorktreeFsSlot(async () => {}))
     mkdirSync(back)
     await seen.promise
