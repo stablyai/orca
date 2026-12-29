@@ -13,6 +13,7 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
 import type { ThreadNotification } from './thread-snooze'
+import type { AgentPopupDisplayChoice, AgentPopupPosition } from './agent-popup'
 
 export type NotificationSettings = {
   enabled: boolean
@@ -20,6 +21,9 @@ export type NotificationSettings = {
   agentTaskComplete: boolean
   agentNeedsInput: boolean
   terminalBell: boolean
+  windowsAgentPopups: boolean
+  windowsAgentPopupDisplay: AgentPopupDisplayChoice
+  windowsAgentPopupPosition: AgentPopupPosition
   suppressWhenFocused: boolean
   customSoundId:
     | 'system'
@@ -91,6 +95,18 @@ export function isNotificationAttentionAcknowledgement(
         (!('paneKey' in read) || typeof read.paneKey === 'string')
     ) &&
     (!('worktree' in value) || isAgentSessionExecutionLocation(value.worktree))
+  )
+}
+
+export function usesWindowsAgentPopup(
+  platform: string,
+  settings: NotificationSettings,
+  source: NotificationEventSource
+): boolean {
+  return (
+    platform === 'win32' &&
+    settings.windowsAgentPopups === true &&
+    (source === 'agent-task-complete' || source === 'test')
   )
 }
 
