@@ -241,6 +241,8 @@ cli="$HOME/.local/share/orca-server/bin/orca-ide"
 "$cli" pair --address <server-tailscale-ip-or-lan-address>
 ```
 
+If `pair` reports that the runtime is unavailable just after installation, wait a few seconds and retry only the `pair` command.
+
 Or prepend `"$HOME/.local/share/orca-server/bin"` to `PATH` before running `orca-ide serve service install` and `orca-ide pair --address <server-tailscale-ip-or-lan-address>`. That default works for Tailscale and LAN clients; if pairing over a public address, pass `--pairing-address <public-hostname>` or `--allow-public` to `serve service install`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
 On Linux x64, paired desktops (and phones connected through a paired desktop) can update a server running the default `orcad` runtime—installed from the server tarball (Node or standalone Bun), the AppImage, or a `.deb`/`.rpm` package—when it runs with `--supervise` (for example via `orca-ide serve service install`) and a writable data directory. Those `orcad` updates need no `sudo`: they stage and activate under `.orca-remote/` in the data directory without modifying the base install directory or the existing `systemd` user service unit. Unsupervised `orcad` servers (without `--supervise`), `arm64` Linux `orcad` installs, and Linux `.deb`/`.rpm` installs running the desktop GUI (**Share this computer**) or `ORCA_SERVE_RUNTIME=electron` still update by hand. Builds predating the remote updater need one manual upgrade first.
