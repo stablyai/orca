@@ -13,6 +13,8 @@ export const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-f
 
 // Chat roots whose focused composer, holding unsent text, went away in the current commit.
 const rootsLeftMidDraft = new WeakSet<Element>()
+// Cards that took focus from such a composer, even one that stayed a while below the open card.
+const cardsFocusedPastDraft = new WeakSet<Element>()
 // When each chat root's composer last took a text key; no wait by itself, as that message may be sent.
 const composerTypedAt = new WeakMap<Element, { at: number; inIme: boolean }>()
 // The guard survives a card remount but stops adding text after a shortcut or a cursor move.
@@ -70,6 +72,8 @@ export function noteComposerLeavingWithDraft(
       if (last && active === document.activeElement) {
         composerTypedAt.set(root, last)
       }
+    } else {
+      cardsFocusedPastDraft.add(document.activeElement)
     }
   })
 }
@@ -77,6 +81,10 @@ export function noteComposerLeavingWithDraft(
 export function replacesComposerMidDraft(card: HTMLElement): boolean {
   const root = card.closest(NATIVE_CHAT_ROOT_SELECTOR)
   return root !== null && rootsLeftMidDraft.has(root)
+}
+
+export function tookFocusPastDraft(card: HTMLElement): boolean {
+  return cardsFocusedPastDraft.has(card)
 }
 
 function interruptedText(event: KeyboardEvent): string | null {
