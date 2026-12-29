@@ -1,3 +1,13 @@
+import {
+  claiming,
+  pendingDispatch,
+  withdrawOnHide,
+  clearWithdrawal,
+  insertTimer,
+  removeWithdrawn,
+  timerWithdrawal,
+  withdrawTimer
+} from './delayed-chat-withdrawal'
 import { emitNativeChatMessageSent } from '../../telemetry/native-chat-telemetry'
 import { translate } from '@/i18n/i18n'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
@@ -8,17 +18,13 @@ import {
 import { SendBody } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   type DelayedChatSend,
-  findStructuredAgentSessionPendingSend,
   chatSendTimers,
   publishStructuredAgentSessionSends,
   holdStructuredAgentSessionSends,
   structuredAgentSessionSendsHeld
 } from '../structured-agent-session-pending-sends'
 import { sendStructuredAgentSessionMessage } from './structured-agent-session-message-sender'
-import {
-  installStructuredAgentSessionSendTeardown,
-  stopStructuredAgentSessionPendingSend
-} from './structured-agent-session-send-runtime'
+import { installStructuredAgentSessionSendTeardown } from './structured-agent-session-send-runtime'
 import {
   timerRecord,
   noteUnissuedTimer,
@@ -45,26 +51,6 @@ function storageError(sessionId: string) {
 function validMessage(row: ChatTimerRecord) {
   return SendBody.safeParse(structuredAgentSessionSendBody(row.text, row.attachments, row.skills))
     .success
-}
-
-// From the start of the storage write until dispatch is handed to the live sender.
-const claiming = new WeakMap<DelayedChatSend, ChatTimerRecord>()
-const pendingDispatch = new WeakMap<DelayedChatSend, string>()
-
-function withdrawOnHide(row: DelayedChatSend, sessionId: string, record: ChatTimerRecord) {
-  const claim = claiming.get(row)
-  if (claim) {
-    noteUnissuedTimer(claim)
-    return
-  }
-  const messageId = pendingDispatch.get(row)
-  if (
-    messageId &&
-    findStructuredAgentSessionPendingSend(sessionId, messageId)?.issued === false &&
-    stopStructuredAgentSessionPendingSend(sessionId, messageId)
-  ) {
-    noteUnissuedTimer(record)
-  }
 }
 
 function reviewClaim(
@@ -110,69 +96,138 @@ async function settleClaim(
   }
 }
 
-function showTimer(
+async function dispatchClaim(
+  address: Address,
+  store: TimerStore,
+  claim: ChatTimerRecord,
+  deadline: number
+) {
+  const { text, delayed } = claim
+  const sending = showTimer(address, claim, store, true)
+  // An interrupted claim stays visible for review. Never replay a send whose outcome is unknown.
+  const sent = sendStructuredAgentSessionMessage({
+    ...address,
+    text,
+    delayed,
+    onCreated: (messageId) => pendingDispatch.set(sending, messageId),
+    delayDeadline: deadline,
+    scheduledAt: claim.scheduledAt,
+    attachments: claim.attachments,
+    options: claim.options,
+    selection: claim.selection,
+    optionsAgent: claim.optionsAgent,
+    targetSelection: claim.targetSelection,
+    skills: claim.skills,
+    delivery: delayed.turnId ? undefined : 'queue-if-active',
+    callerKeepsText: true
+  })
+  const outcome = await sent?.outcome
+  pendingDispatch.delete(sending)
+  if (outcome === 'unconfirmed') {
+    reviewClaim(address, store, claim, sending)
+    return
+  }
+  if (outcome === 'recorded') {
+    emitNativeChatMessageSent({
+      agent: delayed.agent,
+      runtime: address.target.kind === 'local' ? 'local' : 'remote'
+    })
+  }
+  await settleClaim(address, store, claim, sending, outcome === 'recorded')
+}
+
+function timerActions(
   address: Address,
   record: ChatTimerRecord,
   store: TimerStore,
-  issuing = false,
-  resumeOnClose?: AbortSignal
-): DelayedChatSend {
+  owner: () => DelayedChatSend,
+  stopTimeout: () => void
+) {
   const { sessionId } = address
-  const { id, dueAt, state, text, delayed } = record
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  let changing = false
+  const { state, dueAt } = record
+  const current = () => chatSendTimers(sessionId).includes(owner())
+  let writing: Promise<ChatTimerRecord | null> | undefined
+  let cancellation: Promise<boolean> | undefined
   let stopped = false
 
-  function resumeEditor() {
-    if (!stopped && current() && dueAt > Date.now()) {
-      void save(text)
-    }
-  }
-
-  const current = () => chatSendTimers(sessionId).includes(row)
-  function detach(pageHide?: true) {
-    if (pageHide) {
-      withdrawOnHide(row, sessionId, record)
-    }
-    clearTimeout(timeout)
-    resumeOnClose?.removeEventListener('abort', resumeEditor)
+  async function reload() {
     if (current()) {
-      publishStructuredAgentSessionSends(sessionId, {
-        timers: chatSendTimers(sessionId).filter((t) => t !== row)
-      })
+      owner().detach()
+      await restoreChatTimers(sessionId, address.target, store)
     }
   }
 
-  // The pending write owns this revision, but Stop can still withdraw its intent.
-  async function write(next: ChatTimerRecord | null): Promise<boolean> {
-    if (changing || !current()) {
-      return false
-    }
-    changing = true
-    stopped = false
+  async function commit(next: ChatTimerRecord) {
     try {
       if (await store.replace(record, next)) {
-        return true
+        return next
       }
-      if (current()) {
-        detach()
-        await restoreChatTimers(sessionId, address.target, store)
-      }
+      await reload()
+      return null
     } catch {
       storageError(sessionId)
-      changing = false
+      return record
+    }
+  }
+
+  // Cancel waits for the exact revision won by this row, including a claim not yet dispatched.
+  async function remove() {
+    const saved = writing ? await writing : record
+    if (!saved) {
+      clearWithdrawal(record)
+      return false
+    }
+    try {
+      if (await removeWithdrawn(saved, store)) {
+        clearWithdrawal(record)
+        owner().detach()
+        return true
+      }
+      await reload()
+    } catch {
+      if (current()) {
+        const recover = state === 'sending' ? saved : { ...saved, state: 'held' as const }
+        showTimer(address, recover, store)
+      }
+      storageError(sessionId)
     }
     return false
   }
 
-  async function change(next: ChatTimerRecord | null, editor?: AbortSignal): Promise<boolean> {
-    if (!(await write(next)) || !current()) {
+  function cancel() {
+    if (!current()) {
+      return Promise.resolve(false)
+    }
+    stopTimeout()
+    withdrawTimer(record, 'cancel')
+    const claim = claiming.get(owner())
+    if (claim) {
+      noteUnissuedTimer(claim)
+    }
+    cancellation ??= remove()
+    return cancellation
+  }
+
+  async function write(next: ChatTimerRecord) {
+    if (writing || cancellation || !current()) {
       return false
     }
-    if (!next) {
-      detach()
-      return true
+    writing = commit(next)
+    const saved = await writing
+    if (saved === record) {
+      writing = undefined
+      if (stopped && !cancellation && current()) {
+        showTimer(address, { ...record, state: 'held' }, store)
+      }
     }
+    return saved === next
+  }
+
+  async function change(next: ChatTimerRecord, editor?: AbortSignal) {
+    if (!(await write(next)) || cancellation || !current()) {
+      return false
+    }
+    clearWithdrawal(record)
     const replacement = showTimer(address, next, store, false, stopped ? undefined : editor)
     if (stopped && next.state === 'armed') {
       await replacement.pause()
@@ -187,8 +242,16 @@ function showTimer(
     revision: record.revision + 1
   })
   async function pause(editor?: AbortSignal) {
-    if (!editor) {
+    if (!editor && current()) {
       stopped = true
+      stopTimeout()
+      if (state === 'armed') {
+        withdrawTimer(record, 'hold')
+      }
+      const claim = claiming.get(owner())
+      if (claim) {
+        noteUnissuedTimer(claim)
+      }
     }
     return state === 'armed'
       ? change(update({ state: 'held' }), editor)
@@ -210,63 +273,102 @@ function showTimer(
       dueAt: deadline,
       ...(delayMs === undefined ? {} : { scheduledAt: now })
     })
-    return validMessage(next) && change(next)
+    if (!validMessage(next) || writing || cancellation || timerWithdrawal(record) === 'cancel') {
+      return false
+    }
+    stopped = false
+    return change(next)
   }
 
   async function deliver(deadline: number) {
     if (store.isCurrent?.() === false) {
-      detach()
+      owner().detach()
       return
     }
     if (state === 'sending' || structuredAgentSessionSendsHeld(sessionId)) {
       await pause()
       return
     }
-    if (changing || !current()) {
+    if (writing || !current()) {
+      return
+    }
+    const withdrawal = timerWithdrawal(record)
+    if (withdrawal === 'cancel') {
+      await cancel()
+      return
+    }
+    if (state === 'armed' && (stopped || withdrawal === 'hold')) {
+      await pause()
       return
     }
     const claim = update({ state: 'sending', claimId: createNonSecureContextUuid() })
-    claiming.set(row, claim)
+    claiming.set(owner(), claim)
     const acquired = await write(claim)
-    claiming.delete(row)
+    claiming.delete(owner())
+    // A click can cancel this write while the claim is waiting for IndexedDB.
+    if (cancellation) {
+      await cancellation
+      return
+    }
     if (!acquired) {
       return
     }
-    if (stopped || !current() || store.isCurrent?.() === false) {
-      await settleClaim(address, store, claim, row, false)
+    if (timerWithdrawal(record) === 'cancel') {
+      await cancel()
       return
     }
-    const sending = showTimer(address, claim, store, true)
-    // An interrupted claim stays visible for review. Never replay a send whose outcome is unknown.
-    const sent = sendStructuredAgentSessionMessage({
-      ...address,
-      text,
-      delayed,
-      onCreated: (messageId) => pendingDispatch.set(sending, messageId),
-      delayDeadline: deadline,
-      scheduledAt: record.scheduledAt,
-      attachments: record.attachments,
-      options: record.options,
-      selection: record.selection,
-      optionsAgent: record.optionsAgent,
-      targetSelection: record.targetSelection,
-      skills: record.skills,
-      delivery: delayed.turnId ? undefined : 'queue-if-active',
-      callerKeepsText: true
-    })
-    const outcome = await sent?.outcome
-    pendingDispatch.delete(sending)
-    if (outcome === 'unconfirmed') {
-      reviewClaim(address, store, claim, sending)
+    const hold = state === 'armed' && timerWithdrawal(record) === 'hold'
+    if (stopped || !current() || store.isCurrent?.() === false || hold) {
+      if (hold) {
+        clearWithdrawal(record)
+      }
+      await settleClaim(address, store, claim, owner(), false)
       return
     }
-    if (outcome === 'recorded') {
-      emitNativeChatMessageSent({
-        agent: delayed.agent,
-        runtime: address.target.kind === 'local' ? 'local' : 'remote'
+    if (withdrawal === 'hold') {
+      clearWithdrawal(record)
+    }
+    await dispatchClaim(address, store, claim, deadline)
+  }
+
+  function resumeEditor() {
+    if (!stopped && current() && dueAt > Date.now()) {
+      void save(record.text)
+    }
+  }
+
+  return { cancel, pause, save, deliver, resumeEditor }
+}
+
+function showTimer(
+  address: Address,
+  record: ChatTimerRecord,
+  store: TimerStore,
+  issuing = false,
+  resumeOnClose?: AbortSignal
+): DelayedChatSend {
+  const { sessionId } = address
+  const { id, dueAt, state, text, delayed } = record
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const { cancel, pause, save, deliver, resumeEditor } = timerActions(
+    address,
+    record,
+    store,
+    () => row,
+    () => clearTimeout(timeout)
+  )
+  const current = () => chatSendTimers(sessionId).includes(row)
+  function detach(pageHide?: true) {
+    if (pageHide) {
+      withdrawOnHide(row, sessionId, record)
+    }
+    clearTimeout(timeout)
+    resumeOnClose?.removeEventListener('abort', resumeEditor)
+    if (current()) {
+      publishStructuredAgentSessionSends(sessionId, {
+        timers: chatSendTimers(sessionId).filter((t) => t !== row)
       })
     }
-    await settleClaim(address, store, claim, sending, outcome === 'recorded')
   }
 
   const row: DelayedChatSend = {
@@ -278,7 +380,7 @@ function showTimer(
     scope: store.scope,
     steer: Boolean(delayed.turnId),
     attachmentCount: record.attachments.length,
-    cancel: () => change(null),
+    cancel,
     pause,
     save,
     detach,
@@ -353,11 +455,7 @@ export async function scheduleChatSend(
       targetSelection,
       skills
     })
-    if (!validMessage(record) || !(await store.replace(null, record))) {
-      return null
-    }
-    if (signal.aborted || store.isCurrent?.() === false) {
-      await store.replace(record, null)
+    if (!validMessage(record) || !(await insertTimer(store, record, signal))) {
       return null
     }
     return showTimer({ sessionId, target }, record, store)
@@ -390,15 +488,32 @@ export async function restoreChatTimers(
         return
       }
       const current = chatSendTimers(sessionId).find((t) => t.id === saved.id)
-      const withdrawn = wasUnissuedTimer(saved)
+      const withdrawal = timerWithdrawal(saved)
+      if (withdrawal === 'cancel') {
+        if (current?.revision === saved.revision) {
+          current.detach()
+        }
+        await removeWithdrawn(saved, store).catch(() => storageError(sessionId))
+        continue
+      }
+      const withdrawn = wasUnissuedTimer(saved) || withdrawal === 'hold'
       if ((current && current.revision >= saved.revision && !withdrawn) || !validMessage(saved)) {
         continue
       }
       let record = saved
       if (withdrawn || (saved.state === 'armed' && saved.dueAt <= Date.now())) {
         record = { ...saved, revision: saved.revision + 1, state: 'held' }
-        if (!(await store.replace(saved, record)) || !active()) {
-          continue
+        try {
+          if (!(await store.replace(saved, record)) || !active()) {
+            continue
+          }
+          clearWithdrawal(saved)
+        } catch {
+          storageError(sessionId)
+          if (!active()) {
+            return
+          }
+          record = { ...saved, state: 'held' }
         }
       }
       showTimer({ sessionId, target }, record, store)
