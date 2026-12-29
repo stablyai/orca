@@ -134,7 +134,7 @@ function createWindowDirectory(
         markCrashed(existing)
       } else if (row.loading && !previous.loading && !row.crashed) {
         markNavigation(row.windowId, true)
-      } else if (!row.crashed && (previous.loading || previous.crashed)) {
+      } else if (!row.crashed && !row.loading && (previous.loading || previous.crashed)) {
         markNavigation(row.windowId, false)
       }
       return
