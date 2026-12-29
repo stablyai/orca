@@ -6,7 +6,7 @@ import {
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { UIZoomControl } from './UIZoomControl'
-import { getZoomEntries } from './appearance-search'
+import { getUiZoomEntries } from './appearance-zoom-search'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 
@@ -18,8 +18,8 @@ export function AppearanceZoomSetting({
   const t = useTranslate()
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
-  // getZoomEntries is empty in paired browsers, where UI zoom is desktop-only.
-  const zoomEntry = getZoomEntries()[0]
+  // getUiZoomEntries is empty in paired browsers, where UI zoom is desktop-only.
+  const zoomEntry = getUiZoomEntries()[0]
   if (!zoomEntry) {
     return null
   }

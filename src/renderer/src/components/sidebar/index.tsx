@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { publishSidebarZoom } from '@/app-shell/chrome/sidebar-zoom'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
@@ -72,6 +73,8 @@ function Sidebar({
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
   const { setAgentDashboardDrawerOpen } = appStoreActions
+  const sidebarZoomLevel = useAppStoreKey('sidebarZoomLevel')
+  useLayoutEffect(() => publishSidebarZoom(sidebarZoomLevel), [sidebarZoomLevel])
   const settings = useAppStoreKey('settings')
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
@@ -273,6 +276,7 @@ function Sidebar({
       <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
         <div
           ref={sidebarRef}
+          data-sidebar-zoom=""
           data-sidebar-content-shell=""
           // Lets the app-rail shell fill the content panel's rounded corners with the tint (main.css).
           data-sidebar-tinted={leftSidebarStyle ? '' : undefined}

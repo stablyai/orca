@@ -1,4 +1,5 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
+import { normalizeSidebarZoomLevel } from '#shared/app-lifecycle/windows/sidebar-zoom-level'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
@@ -142,6 +143,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           agentsReadFilterStartupState: nextAgentsReadFilterStartupState,
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
+          sidebarZoomLevel: normalizeSidebarZoomLevel(ui.sidebarZoomLevel),
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
           nativeChatFontSize:
             typeof ui.nativeChatFontSize === 'number' && Number.isFinite(ui.nativeChatFontSize)

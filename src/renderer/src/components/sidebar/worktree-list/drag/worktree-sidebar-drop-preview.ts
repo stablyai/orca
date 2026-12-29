@@ -119,9 +119,7 @@ function getWorktreeSidebarPointerDropIndex(args: {
 }
 
 type DropPreviewArgs = {
-  pointerY: number
-  containerTop: number
-  scrollTop: number
+  localY: number
   rects: readonly WorktreeSidebarDragRect[]
   groupIds: readonly string[]
   draggedIds: readonly string[]
@@ -171,7 +169,7 @@ function computeDropAmongRows(args: DropPreviewArgs): WorktreeSidebarDropPreview
     return null
   }
 
-  const localY = args.pointerY - args.containerTop + args.scrollTop
+  const { localY } = args
   const activeGroupIndex = args.draggingWorktreeId
     ? args.groupIds.indexOf(args.draggingWorktreeId)
     : -1

@@ -93,6 +93,7 @@ function SidebarSectionDragOverlay({
         'data-sidebar-section-title',
         'data-contextual-tour-target'
       ])
+      clone.dataset.sidebarDragCopy = ''
       clone.classList.remove('mt-2', 'opacity-0', 'pointer-events-none')
       node.replaceChildren(clone)
     },

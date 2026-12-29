@@ -5,8 +5,9 @@ import {
 
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]:not(.hidden)'
 
+/** In the section's own pixels: a zoomed sidebar draws its rects in viewport pixels. */
 export function renderedHeight(element: HTMLElement): number {
-  return element.getBoundingClientRect().height
+  return element.getBoundingClientRect().height / (element.currentCSSZoom || 1)
 }
 
 export function sectionMinimum(section: HTMLElement): number {
@@ -49,7 +50,8 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
     // Spare height sits in the auto margin above Threads, or below the last section.
     const free =
       (Number.parseFloat(getComputedStyle(section).marginTop) || 0) +
-      Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom)
+      Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom) /
+        (section.currentCSSZoom || 1)
     return computeSidebarBotsMaxHeight(renderedHeight(section), free, siblingSpare)
   }
   const viewport = section.parentElement

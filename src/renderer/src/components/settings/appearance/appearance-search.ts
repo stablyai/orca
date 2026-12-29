@@ -3,7 +3,6 @@ import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../search/settings-search-keywords'
@@ -14,6 +13,7 @@ import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-form
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
+import { getZoomEntries } from './appearance-zoom-search'
 import {
   getPluginIconThemeSearchEntry,
   getThemeEntries,
@@ -88,23 +88,6 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
     ]
   }
 ])
-
-const getZoomEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
-    description: translate(
-      'auto.components.settings.appearance.search.adddb91a3d',
-      'Scale the entire application interface.'
-    ),
-    keywords: searchKeywords([
-      ['auto.components.settings.appearance.search.3ae5de6101', 'zoom'],
-      ['auto.components.settings.appearance.search.0952091186', 'scale'],
-      ['auto.components.settings.appearance.search.0c83659f48', 'shortcut']
-    ])
-  }
-])
-
-export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())
 
 export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {

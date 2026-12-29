@@ -5,6 +5,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { getThemeEntries, getTypographyEntries } from './appearance-search'
+import { getSidebarZoomEntries } from './appearance-zoom-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceThemeControl } from './themes/AppearanceThemeControl'
@@ -12,6 +13,7 @@ import { AppearanceInterfaceAdvancedSettings } from './AppearanceInterfaceAdvanc
 import { AppearanceLanguageSetting } from './AppearanceLanguageSetting'
 import { AppearanceThemeSlotSettings } from './AppearanceThemeSlotSettings'
 import { AppearanceZoomSetting } from './AppearanceZoomSetting'
+import { SidebarZoomControl } from './SidebarZoomControl'
 import { PluginIconThemeSetting } from './PluginIconThemeSetting'
 
 type AppearanceInterfaceSectionProps = {
@@ -39,6 +41,7 @@ export function AppearanceInterfaceSection({
   const themeEntry = getThemeEntries()[0]
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const typographyEntry = getTypographyEntries()[0]
+  const sidebarZoomEntry = getSidebarZoomEntries()[0]
 
   return (
     <>
@@ -81,6 +84,19 @@ export function AppearanceInterfaceSection({
       ) : null}
 
       <AppearanceZoomSetting forceVisible={forceVisiblePrimary} />
+
+      <SearchableSetting
+        title={t('settings.appearance.sidebarZoom.title', 'Sidebar zoom')}
+        description={sidebarZoomEntry?.description}
+        keywords={sidebarZoomEntry?.keywords}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={t('settings.appearance.sidebarZoom.title', 'Sidebar zoom')}
+          description={sidebarZoomEntry?.description}
+          control={<SidebarZoomControl />}
+        />
+      </SearchableSetting>
 
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}

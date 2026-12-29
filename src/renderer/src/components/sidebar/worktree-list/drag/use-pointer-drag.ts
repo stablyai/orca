@@ -145,6 +145,7 @@ export function useWorktreePointerDrag(args: {
         draggedCount: drag.draggedIds.length
       })
       const { preview, offsetX, offsetY, height } = lifted
+      const zoom = drag.sourceRow.currentCSSZoom || 1
       drag.active = true
       drag.lifted = lifted
       drag.preview = preview
@@ -163,7 +164,7 @@ export function useWorktreePointerDrag(args: {
         reorderUnitDraggedKeys: drag.reorderUnitDraggedKeys,
         rects: drag.rects,
         // Hit-test the floating card’s visual offset rather than the raw pointer.
-        grab: getWorktreeSidebarDragGrab({ offsetY, height }),
+        grab: getWorktreeSidebarDragGrab({ offsetY: offsetY / zoom, height: height / zoom }),
         anchor: null,
         lifts: isMultiCardDrag(drag)
       }

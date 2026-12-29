@@ -110,6 +110,7 @@ export function createSidebarDragPreview(args: {
   const rect = source.getBoundingClientRect()
   const preview = document.createElement('div')
   const clone = cloneSidebarDragSource(source)
+  clone.dataset.sidebarDragCopy = ''
   // Kept within the row, not the card: it can be grabbed beside its card.
   const offsetX = Math.min(Math.max(args.pointerX, row.left), row.right) - rect.left
   const offsetY = Math.min(Math.max(args.pointerY, row.top), row.bottom) - rect.top

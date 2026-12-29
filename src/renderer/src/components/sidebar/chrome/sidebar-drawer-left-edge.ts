@@ -8,7 +8,7 @@ export function resolveSidebarDrawerLeftEdge({
   sidebarWidth: number
   railWidth: number
 }): { left: number; leftCss: string } {
-  const listLeftCss = `var(--workspace-sidebar-live-width, ${sidebarWidth}px)`
+  const listLeftCss = `calc(var(--workspace-sidebar-live-width, ${sidebarWidth}px) * var(--sidebar-zoom-ratio, 1))`
   if (!sidebarOpen) {
     return { left: railWidth, leftCss: `${railWidth}px` }
   }
