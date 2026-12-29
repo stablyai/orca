@@ -107,9 +107,11 @@ function prefetchSavedAgentPickerAnswers(
       ...(worktree ? { worktree } : {})
     })
       .then((answer) => {
-        // Nothing saved proves nothing, and an account change since makes it another account's.
+        // Nothing saved proves nothing, an account change since makes it another account's, and the
+        // menu's own read may have answered first.
         if (
           (answer.origin !== 'unknown' || answer.unavailable) &&
+          !savedAgentPickerAnswer(target, agent, worktree) &&
           hostModelCatalogAgentGeneration(target, agent) === generation
         ) {
           rememberAgentPickerAnswer(target, agent, worktree, answer)
