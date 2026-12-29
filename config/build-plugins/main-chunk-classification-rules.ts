@@ -11,6 +11,7 @@ export const BACKEND_CORE_STARTUP_ROOT_SUFFIXES = [
   '/src/main/wsl/host-lifecycle/orca-serve-profile-marker.ts',
   '/src/main/persistence/moving-wsl-projects/startup/wsl-move-startup.ts',
   '/src/main/runtime/agent-session/records/agent-session-record-store.ts',
+  '/src/main/zcode/structured/catalog/zcode-model-catalog-probe.ts',
   '/src/main/github/pr-watch/pr-watch-service.ts',
   '/src/main/ipc/linear/register-handlers.ts',
   '/src/main/ipc/jira/register-handlers.ts',
