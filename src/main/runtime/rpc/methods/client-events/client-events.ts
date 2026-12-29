@@ -54,7 +54,9 @@ const legacyBotCounts = new WeakMap<BotNeedsYouCounts, Promise<BotNeedsYouCounts
 function legacyCountsForNotice(runtime: RpcContext['runtime'], counts: BotNeedsYouCounts) {
   let legacy = legacyBotCounts.get(counts)
   if (!legacy) {
-    legacy = runtime.botItems.needsYouCounts(counts.at, { legacy: true }).catch(() => null)
+    legacy = runtime.parts.bots.botItems
+      .needsYouCounts(counts.at, { legacy: true })
+      .catch(() => null)
     legacyBotCounts.set(counts, legacy)
   }
   return legacy

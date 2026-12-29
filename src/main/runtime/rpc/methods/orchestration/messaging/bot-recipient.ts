@@ -70,7 +70,7 @@ export function botAddressReach(
   if (name !== null) {
     const bot = botOfAddress(bots, name)
     // Mail another computer sent here with --on: it chose this computer, and our --on names mean nothing there.
-    const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
+    const paired = fromPairedComputer ? undefined : runtime.parts.bots.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
       : refuse(botNotFound(name, bots, paired))
