@@ -34,9 +34,6 @@ export function isNonMeaningfulTerminalTitle(
   if (!trimmed) {
     return true
   }
-  if (isHomeRelativeDirectoryTitle(trimmed)) {
-    return trimmed === defaultTitle?.trim()
-  }
   return (
     DEFAULT_TERMINAL_TITLE_RE.test(trimmed) ||
     titleShowsNoAgent(trimmed, defaultTitle) ||
@@ -57,6 +54,9 @@ export function resolveMeaningfulShellOscTitle(
   strippedOscTitle: string,
   defaultTitle: string | undefined
 ): string | null {
+  if (isHomeRelativeDirectoryTitle(strippedOscTitle)) {
+    return strippedOscTitle === defaultTitle ? null : strippedOscTitle
+  }
   if (!strippedOscTitle || isNonMeaningfulTerminalTitle(strippedOscTitle, defaultTitle)) {
     return null
   }
