@@ -4,7 +4,10 @@ import {
   isCodexHomeAuthReadyForLaunch,
   waitForManagedCodexAuthReady
 } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
-import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import {
+  getCodexSelectionLaneKey,
+  type CodexAccountSelectionTarget
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
   getCodexPaneAccount,
@@ -252,6 +255,54 @@ export function codexAccountOfLaunchHome(args: {
     target: args.target,
     unclaimedHomeAccountId: args.pinnedByResume ? undefined : unclaimedHomeAccountId
   })
+}
+
+/** Undefined when unproven: shell startup restores CODEX_HOME from ORCA_CODEX_HOME, so both must agree. */
+function codexHomeOfSpawn(spawn: {
+  env?: Record<string, string>
+  envToDelete?: readonly string[]
+}): string | null | undefined {
+  const names = Object.keys(spawn.env ?? {}).filter((key) => !spawn.envToDelete?.includes(key))
+  if (
+    process.platform === 'win32' &&
+    names.some((key) => /^(ORCA_)?CODEX_HOME$/i.test(key) && key !== key.toUpperCase())
+  ) {
+    return undefined
+  }
+  const [home, orcaHome] = CODEX_HOME_ENV_KEYS.map((key) =>
+    names.includes(key) ? (spawn.env?.[key] ?? null) : null
+  )
+  if (home === orcaHome) {
+    return home
+  }
+  return orcaHome === null && codexHomeSelectionsEqual(home, getSystemCodexHomePath())
+    ? null
+    : undefined
+}
+
+/** Callers and projects can still replace or delete the prepared home, so the final launch decides. */
+export function codexAccountOfSpawn(args: {
+  spawn: Parameters<typeof codexHomeOfSpawn>[0]
+  preparedCodexHomePath: string | null
+  preparedAccount: CodexPaneAccountRecord | null
+  target: CodexAccountSelectionTarget
+}): CodexPaneAccountRecord | null {
+  const home = codexHomeOfSpawn(args.spawn)
+  if (home === null) {
+    return {
+      selectionKey: getCodexSelectionLaneKey(args.target),
+      accountId: null,
+      homeRoute: 'real-home'
+    }
+  }
+  // The daemon drops a home whose distro is not exactly the launch's.
+  const homeDistro = home && args.target.wslDistro ? parseWslPath(home)?.distro : undefined
+  if (homeDistro && homeDistro !== args.target.wslDistro) {
+    return null
+  }
+  return home !== undefined && codexHomeSelectionsEqual(home, args.preparedCodexHomePath)
+    ? args.preparedAccount
+    : null
 }
 
 export function snapshotCodexPaneHomeRoutes(

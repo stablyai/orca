@@ -10,7 +10,7 @@ import type { PtyBindingSourceExpectation } from '../../../persistence/loading-s
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type {
   CodexPaneAccountRecord,
@@ -75,6 +75,8 @@ export type PtySpawnCommitState = {
   codexResumeUnavailable?: boolean
   selectedCodexHomePath: string | null
   codexLaunchAccount: CodexPaneAccountRecord | null
+  /** As handed to the provider, after every edit. */
+  spawnOptions: Pick<PtySpawnOptions, 'env' | 'envToDelete'>
   codexSelectionTarget: CodexAccountSelectionTarget
   codexHomeLaunchStartedAt: Date | undefined
   codexHomeLaunchStartedSequence: number | undefined
