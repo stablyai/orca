@@ -43,3 +43,7 @@ PART 2, TRIAL on Windows (run 52623204243, not counted): 3 rounds, each with a r
 PART 2, TRIAL on macOS (run 52624760458, not counted): 0 lines wrong, but no output was really lost, so it proves nothing. The Linux machine inside the Mac runner delivers the 6.9 MB in about 22 s instead of 7, a third of the planned
   1 MB/s, so 4 s without reading leave too little behind. On macOS only, the stall and its start over the end are 3.1 times as long (12.4 s, from 11.2 s on), which is the same amount of output as on the other hosts; the end marker is
   waited for 25 s after the end of that slower flood, as before. The limits and the 8 of 10 real losses stay. Another trial comes first. The two systems run in separate runs and are judged together, once.
+PART 1, COUNTED RUN (run 52625892820), judged once: NOT MET. With both PRs one repeated joint in each of 3 rounds of 228, all "disconnects and connects again", in the window that itself reconnected (Bun with phone round 54, Bun with window
+  round 49, Node with phone round 59). Everything else is met: every case proven, 0 wrong rows at the end, no viewer disturbed by the other, longest pause of an undisturbed viewer 0.13 s. main had 0 such repeats in 36 reconnect rounds and
+  8 faults of other kinds in its 228 rounds; 3 of 36 beside 0 of 36 can be chance.
+  Cause, read in the code after the verdict: the first picture after a connect comes from the terminal process and can already show a block that has not reached the server yet; the server then sends that block again. main has the same code.
