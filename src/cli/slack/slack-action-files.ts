@@ -177,8 +177,7 @@ async function downloadRefusal(
       )
 }
 
-// Keep the handle open during the comparison so its inode cannot be reused.
-// A symlink back to the original file is also a replacement directory entry.
+// The open handle keeps its inode from being reused by a replacement.
 async function stillOwnsDownload(path: string, handle: FileHandle): Promise<boolean> {
   const opened = await handle.stat({ bigint: true })
   const current = await lstat(path, { bigint: true })
@@ -215,31 +214,23 @@ export async function saveDownload(
     )
   }
   const { path, handle } = await openDownload(cwd, out, file)
+  let saved = false
   try {
-    try {
-      if (file.data !== undefined) {
-        await handle.writeFile(Buffer.from(file.data, 'base64'))
-      } else if (storedPath) {
-        for await (const chunk of createReadStream(storedPath)) {
-          await handle.writeFile(chunk)
-        }
-      } else if (link) {
-        await streamDownload(handle, file, link, request, source)
+    if (file.data !== undefined) {
+      await handle.writeFile(Buffer.from(file.data, 'base64'))
+    } else if (storedPath) {
+      for await (const chunk of createReadStream(storedPath)) {
+        await handle.writeFile(chunk)
       }
-    } catch (error) {
-      if (await stillOwnsDownload(path, handle).catch(() => false)) {
-        await unlink(path).catch(() => {})
-      }
-      throw error
+    } else if (link) {
+      await streamDownload(handle, file, link, request, source)
     }
-    if (!(await stillOwnsDownload(path, handle).catch(() => false))) {
-      throw new RuntimeClientError(
-        'unavailable',
-        'Could not confirm the download destination. Check the file before retrying.'
-      )
-    }
+    saved = true
     return toWslCallerPath(path)
   } finally {
+    if (!saved && (await stillOwnsDownload(path, handle).catch(() => false))) {
+      await unlink(path).catch(() => {})
+    }
     await handle.close()
   }
 }
