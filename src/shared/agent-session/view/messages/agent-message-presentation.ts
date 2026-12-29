@@ -5,6 +5,7 @@ import type {
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
+import { isOrcaSystemSender } from '../../../orchestration/mailbox/background-wake-sender'
 import {
   pairedLabelParts,
   selfNamedSenderName,
@@ -138,9 +139,10 @@ export function agentMessageSavedKind(
   return sender?.agent === 'unknown' ? undefined : sender?.agent
 }
 
-/** A Dispatch address names work, not a pane; every other sender address can be opened. */
+/** A Dispatch address names work and Orca's own senders name no agent; every other sender address can be opened. */
 export function agentMessageSenderCanOpen(sender: AgentMessageSender): boolean {
   return (
+    !isOrcaSystemSender(pairedLabelParts(sender.party.address).own) &&
     !sender.party.address.startsWith('dispatch:') &&
     !(
       sender.party.address.startsWith('run:') &&
