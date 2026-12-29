@@ -1,5 +1,5 @@
 import { writeMainThreadDiagnosticMarker } from '../../diagnostics/main-thread-churn-probe'
-import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+import type { DelayedUpdate, UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { prepareElectronUpdaterProxySession } from '../lifecycle/electron-updater-proxy-session'
 import { PrereleaseFallback } from '../releases/prerelease-fallback'
 import type { UpdateFeed } from '../releases/update-feed'
@@ -133,7 +133,7 @@ export class UpdateCheckRun {
 
   setFeedFallbacks(
     prereleaseFallback: Parameters<PrereleaseFallback['arm']>[0],
-    lastGoodTag?: string
+    lastGoodTag?: string | null
   ): void {
     this.prereleaseFallback.arm(prereleaseFallback)
     // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.

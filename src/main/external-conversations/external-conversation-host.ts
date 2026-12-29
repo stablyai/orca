@@ -29,6 +29,8 @@ export type ExternalConversationHost = {
   workers?: ConversationWorkersHost
   /** A local bridge watches with it (asLocalBridge): it routes or masks prompts by who raised them. */
   localBridge?: true
+  /** The Orca account whose cloud watches and delivers. */
+  account?: string
 }
 
 // Pending finishes must not keep the process alive.

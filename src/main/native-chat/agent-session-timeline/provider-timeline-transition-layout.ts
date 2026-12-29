@@ -1,4 +1,4 @@
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import {
   providerTimelineSettlementId,
   type ProviderTimelineContext

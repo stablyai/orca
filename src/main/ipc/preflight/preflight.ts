@@ -1,17 +1,15 @@
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
-import { detectRemoteWindowsTerminalCapabilities } from '../../preflight/preflight-remote-windows-terminal-capabilities'
 import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,
   refreshAgentsOnHost,
   type AgentDetectionHost
 } from '../../preflight/workspace-agent-detection'
-import type { PreflightStatus } from '../../preflight/agent-detection'
+import type { PreflightStatus } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import type { PreflightRuntimeContext } from '../../preflight/preflight-runtime-target'
-import type { RemoteWindowsTerminalCapabilities } from '../../preflight/preflight-remote-windows-terminal-capabilities'
 
 import { readZCodeInteractiveCapability } from '../../zcode/interactive-capability'
 import { getPreflightWslTarget } from '../../preflight/preflight-runtime-target'
@@ -34,8 +32,8 @@ function runPreflightAct<T>(
 }
 
 export function registerPreflightHandlers(
-  store?: Pick<Store, 'getSettings'>,
-  ipc: IpcHandleRegistrar = ipcMain
+  store: Pick<Store, 'getSettings'> | undefined,
+  ipc: IpcHandleRegistrar
 ): void {
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
@@ -82,7 +80,7 @@ export function registerPreflightHandlers(
     async (
       _event,
       args?: AgentDetectionRequest &
-        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly string[] }
+        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly TuiAgent[] }
     ) => {
       const background = Array.isArray(args?.backgroundPreviousAgents)
         ? { previousAgents: args.backgroundPreviousAgents }
@@ -104,12 +102,5 @@ export function registerPreflightHandlers(
     'preflight:detectRemoteAgents',
     async (_event, args: { connectionId: string }): Promise<string[]> =>
       detectAgentsOnHost({ kind: 'ssh', connectionId: args.connectionId })
-  )
-
-  ipc.handle(
-    'preflight:detectRemoteWindowsTerminalCapabilities',
-    async (_event, args: { connectionId: string }): Promise<RemoteWindowsTerminalCapabilities> => {
-      return detectRemoteWindowsTerminalCapabilities(args)
-    }
   )
 }

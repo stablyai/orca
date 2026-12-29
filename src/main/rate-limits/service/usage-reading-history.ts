@@ -1,12 +1,12 @@
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   createEmptyUsageReadingsSnapshot,
   LOCAL_USAGE_READINGS_HOST_ID,
   type UsageReadingsSnapshot
-} from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import type { InternalRateLimitState } from './service-types'
 

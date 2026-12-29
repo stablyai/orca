@@ -1,5 +1,7 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { releasePageClaims } from './client-download-claims'
 import { BrowserClientDownloadTransferStore } from './browser-client-download-transfers'
+import type { RuntimeKey } from '../../construction/runtime-key'
 import {
   captureRuntimeFileMutationExpectation,
   type RuntimeFileMutationExpectation
@@ -11,8 +13,12 @@ type ExpectationArgs = [
   expectedExecutionHostId: string
 ]
 
-type RuntimeFileChannelHost = {
-  resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+type RuntimeFileChannelHost = RuntimeKey & {
+  parts: {
+    commands: {
+      resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+    }
+  }
   writeFileExplorerFileBase64Chunk(
     worktree: string,
     relativePath: string,
@@ -43,17 +49,15 @@ function expectationArgs(expectation: RuntimeFileMutationExpectation): Expectati
   ]
 }
 
-// Lease cleanup knows only the runtime id; file-channel hosts create the store.
-type DownloadTransferRuntime = RuntimeFileChannelHost | { getRuntimeId(): string }
-
-const stores = new WeakMap<DownloadTransferRuntime, BrowserClientDownloadTransferStore>()
+const stores = new WeakMap<RuntimeKey, BrowserClientDownloadTransferStore>()
 
 /** Clean staged downloads during retirement/fencing even after transport loss; no-op without a store. */
 export function releaseBrowserClientDownloadTransfersForPage(
-  runtime: DownloadTransferRuntime,
+  runtime: RuntimeKey,
   browserPageId: string,
   pageHostGeneration?: number
 ): Promise<void> {
+  releasePageClaims(browserPageId, pageHostGeneration)
   return stores.get(runtime)?.releasePage(browserPageId, pageHostGeneration) ?? Promise.resolve()
 }
 
@@ -66,7 +70,7 @@ export function getBrowserClientDownloadTransferStore(
       // The server is the writer: pin the workspace's current host for the whole transfer.
       pinWorkspaceHost: async (workspaceId) =>
         captureRuntimeFileMutationExpectation(
-          (await runtime.resolveRuntimeFileTarget(workspaceId)).executionHostId
+          (await runtime.parts.commands.resolveRuntimeFileTarget(workspaceId)).executionHostId
         ),
       writeChunk: async ({ workspaceId, expectation, relativePath, contentBase64, append }) => {
         await runtime.writeFileExplorerFileBase64Chunk(

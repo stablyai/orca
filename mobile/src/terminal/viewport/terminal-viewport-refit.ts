@@ -2,7 +2,7 @@ import type { TerminalViewportRefitOptions } from './terminal-viewport-refit-opt
 import { terminalPaneViewport } from '../session/pane-layout/mobile-terminal-pane-layout'
 import { useCallback, useEffect, useRef } from 'react'
 import { AppState, Platform, useWindowDimensions, type AppStateStatus } from 'react-native'
-import { shouldRecoverTerminalOnAppStateChange } from '../webview/terminal-foreground-recovery'
+import { createIosBackgroundResumeTracker } from '../webview/terminal-foreground-recovery'
 import { terminalViewportUpdate } from '../host-operations/mobile-terminal-operations'
 import {
   isTerminalViewportRefitTargetCurrent,
@@ -270,15 +270,9 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     if (Platform.OS !== 'ios') {
       return
     }
-    let previousAppState: AppStateStatus | null = currentAppStateStatus()
+    const observeAppState = createIosBackgroundResumeTracker(currentAppStateStatus(), Platform.OS)
     const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      const shouldRefit = shouldRecoverTerminalOnAppStateChange(
-        previousAppState,
-        nextAppState,
-        Platform.OS
-      )
-      previousAppState = nextAppState
-      if (!shouldRefit) {
+      if (!observeAppState(nextAppState)) {
         return
       }
       // Why: cached grid can match while the host PTY changed in background; reassert equal dims to converge after iOS resume.

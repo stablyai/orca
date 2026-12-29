@@ -377,6 +377,7 @@ it.skipIf(process.platform === 'win32')(
       // A send's reservation already moved the fence; writes go at the current one.
       fence: () => 4,
       settle,
+      reattachKept: async () => 'attached',
       logger: { warn: () => {} }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
@@ -400,5 +401,119 @@ it.skipIf(process.platform === 'win32')(
     await expect(launch()).resolves.toBeNull()
     expect(settle).toHaveBeenCalledTimes(1)
     opens.dispose()
+  }
+)
+
+it.skipIf(process.platform === 'win32').each(['attached', 'gone'] as const)(
+  "a closed chat's late '%s' reattach leaves the reopened chat waiting for its own",
+  async (staleOutcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const record = chat(relayed(process.pid, process.pid))
+    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const closed = openChat()
+    const reopened = openChat()
+    const sessions = new Map([[SESSION, closed]])
+    const stale = Promise.withResolvers<'attached' | 'gone'>()
+    const closedAsked = Promise.withResolvers<void>()
+    const reopenedAsked = Promise.withResolvers<void>()
+    const settle = vi.fn(async () => {})
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: () => record,
+      fence: () => 4,
+      settle,
+      reattachKept: async (_id, open) => {
+        if (open === closed) {
+          closedAsked.resolve()
+          return stale.promise
+        }
+        reopenedAsked.resolve()
+        return 'attached'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      opens.adopted(SESSION, closed)
+      listing = [relay('r-1')]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await closedAsked.promise
+
+      opens.closed(SESSION)
+      sessions.set(SESSION, reopened)
+      expect(opens.adopted(SESSION, reopened, true)).toBe(true)
+      stale.resolve(staleOutcome)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      await reopenedAsked.promise
+      expect(settle).not.toHaveBeenCalled()
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "one chat's unfinished reattach never holds the next ask for its daemon start's other chats",
+  async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const OTHER = 'other-chat'
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const run = relayed(process.pid, process.pid)
+    const records = new Map([
+      [SESSION, chat(run)],
+      [OTHER, { ...chat({ ...run, relayId: 'r-2' }), sessionId: OTHER }]
+    ])
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const sessions = new Map([
+      [SESSION, openChat()],
+      [OTHER, openChat()]
+    ])
+    const asked = new Map([...records.keys()].map((id) => [id, Promise.withResolvers<void>()]))
+    const settled = Promise.withResolvers<string>()
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: (id) => records.get(id) ?? null,
+      fence: () => 4,
+      settle: async (id) => settled.resolve(id),
+      reattachKept: async (id) => {
+        asked.get(id)?.resolve()
+        return id === SESSION ? new Promise(() => {}) : 'unresolved'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      for (const [id, record] of records) {
+        expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+        opens.adopted(id, sessions.get(id)!)
+      }
+      const other = { ...relay('r-2'), chatKey: OTHER }
+      listing = [relay('r-1'), other]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await Promise.all([...asked.values()].map(({ promise }) => promise))
+
+      listing = [relay('r-1'), { ...other, exit: { code: 0, signal: null } }]
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(await settled.promise).toBe(OTHER)
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
   }
 )

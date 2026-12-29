@@ -1,7 +1,3 @@
-import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
-import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
-import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -17,14 +13,18 @@ import {
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import { nodeHostAfter } from '../executable-host/linux/orcad-bun-daemon'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
-import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
+import { recordClassifiedDaemonBunAotFallback } from '../../bun-runtime/bun-aot-circuit-breaker'
 import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
-import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
+import { DaemonStartError } from './daemon-start-error'
+import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
+import { removeBunDaemonRun } from './bun-daemon-run-record'
+import { getDaemonRuntimeDirPath } from './daemon-launch-paths'
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
 import { errorMessage } from '../../../shared/errors/error-message'
 
@@ -55,10 +55,18 @@ export function launchedDaemonHandle({
     launchNonce: identity.launchNonce,
     observedIdentity: identity,
     shutdown: async () => {
-      await terminateLaunchedDaemonChild(child)
+      await terminateReadyDaemonChild({ child, identity })
     }
   }
 }
+
+export const terminateReadyDaemonChild = ({
+  child,
+  identity
+}: LaunchedDaemonChild): Promise<boolean> =>
+  terminateLaunchedDaemonChild(child, () =>
+    removeBunDaemonRun(getDaemonRuntimeDirPath(), identity.launchNonce)
+  )
 
 export async function launchDaemonChild(
   options: DaemonChildSpawnOptions,
@@ -102,7 +110,7 @@ export async function launchDaemonChild(
       )
     }
   }
-  let directOptions = {
+  let directOptions: DaemonChildSpawnOptions = {
     ...options,
     relocatedAotRuntimePath: await resolveAotDaemonExecutablePath(options),
     appImage: undefined,
@@ -125,7 +133,13 @@ export async function launchDaemonChild(
         errorMessage(error)
       )
       recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath, bunRole)
-      directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
+      const node = await nodeHostAfter('start_failed', directOptions)
+      directOptions = {
+        ...directOptions,
+        ...(node ? { ...node, forkEntryPath: node.entryPath } : {}),
+        disableDesktopBunAot: true,
+        launchNonce: randomUUID()
+      }
     }
   }
 }
@@ -216,7 +230,7 @@ async function launchDaemonChildAttempt(
       }
       releaseStderr()
       const startupError = stderrTail
-        ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`)
+        ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`, { cause: error })
         : error
       try {
         await terminateLaunchedDaemonChild(child)
@@ -274,10 +288,12 @@ async function launchDaemonChildAttempt(
         code,
         endpointUnavailableReason
       )
-      void fail(new Error(`Daemon exited during startup with code ${code}`))
+      void fail(
+        new DaemonStartError('child_exited', `Daemon exited during startup with code ${code}`)
+      )
     }
     timer = setTimeout(
-      () => void fail(new Error('Daemon startup timed out')),
+      () => void fail(new DaemonStartError('child_timeout', 'Daemon startup timed out')),
       resolveDaemonStartupTimeoutMs(options.startupTimeoutMs, bunRole)
     )
 
@@ -298,28 +314,4 @@ async function launchDaemonChildAttempt(
     throw new Error('Daemon readiness identity is incomplete')
   }
   return { child, identity: launchedIdentity }
-}
-
-export async function cleanupFailedChildLease(
-  launched: LaunchedDaemonChild,
-  pidPath: string,
-  error: unknown
-): Promise<boolean> {
-  const removeExitedPidRecord = () =>
-    claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
-      const owner = parseDaemonPidOwner(contents)
-      return !!owner && sameEndpointIdentity(owner, launched.identity)
-    })
-  let terminatedBySignal = false
-  if (error instanceof DaemonEndpointOwnershipError) {
-    terminatedBySignal = await terminateLaunchedDaemonChild(launched.child)
-    if (terminatedBySignal) {
-      takeLastDaemonExit(undefined, launched.identity)
-    }
-  } else if (!childProcessHasExited(launched.child)) {
-    launched.child.once('exit', () => void removeExitedPidRecord())
-    return false
-  }
-  await removeExitedPidRecord()
-  return terminatedBySignal
 }

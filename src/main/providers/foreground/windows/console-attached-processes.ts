@@ -2,12 +2,9 @@ import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
-import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
-import {
-  installSiblingRequire,
-  nodeModeEnv
-} from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
+import { installSiblingRequire, nodeModeEnv } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import type { WindowsPaneProcessInventory, WindowsProcessCandidate } from './process-rows'
 
 const CONPTY_PROCESS_LIST_TIMEOUT_MS = 3_000

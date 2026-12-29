@@ -1,6 +1,6 @@
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { BrowserError } from '../browser-error'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function browserNavigationError(error: unknown, ...urls: string[]): Error {
   const failedUrl = isPlainRecord(error) && typeof error.url === 'string' ? error.url : ''

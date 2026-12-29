@@ -1,18 +1,18 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
   isNonSubscriptionEnvInUse
 } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-rollout-layout'
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
 

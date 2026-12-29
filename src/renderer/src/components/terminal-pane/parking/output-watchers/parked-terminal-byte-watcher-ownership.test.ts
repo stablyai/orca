@@ -7,7 +7,8 @@ import { createGlobalSettingsFixture } from '../../../../../../shared/settings/g
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
 import {
   enqueueTerminalSideEffectBatch,
-  flushPendingTerminalSideEffectBatches
+  flushPendingTerminalSideEffectBatches,
+  registerTerminalSideEffectFactConsumer
 } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
@@ -180,5 +181,33 @@ describe('parked terminal byte-watcher ownership', () => {
       disposeClosing?.()
       disposeStandby()
     }
+  })
+
+  it('does not revive a withdrawn light/dark subscription from an older snapshot', async () => {
+    const snapshot = { seq: 5, facts: [{ kind: '2031-subscribe' }] }
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          getSideEffectSnapshot: (ptyId: string) => Promise.resolve({ ...snapshot, ptyId })
+        }
+      }
+    })
+    const restored: string[] = []
+    const register = (ptyId: string) =>
+      registerTerminalSideEffectFactConsumer({
+        ptyId,
+        restoreTitleOnRegister: true,
+        callbacks: { onMode2031Restored: () => restored.push(ptyId) }
+      })
+    const unregister = [register('pty-withdrew'), register('pty-subscribed')]
+    enqueueTerminalSideEffectBatch({
+      ptyId: 'pty-withdrew',
+      seq: 10,
+      facts: [{ kind: '2031-unsubscribe' }]
+    })
+    await Promise.resolve()
+
+    expect(restored).toEqual(['pty-subscribed'])
+    unregister.forEach((stop) => stop())
   })
 })

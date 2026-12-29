@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
-import { Worker } from 'node:worker_threads'
+import { bundleCommonJs } from './bundle-common-js.mjs'
 import { runProcess } from '@orca/process-host'
 import { build as esbuild } from 'esbuild'
 import { VARIANTS } from './xterm-bundles.mjs'
@@ -42,16 +42,6 @@ async function run(program, args, options) {
     const reason = result.timedOut ? 'timed out' : (result.signal ?? result.code)
     throw new Error(`xterm build step failed (${reason}):\n${result.stdout}${result.stderr}`)
   }
-}
-
-/** `git apply` skips every hunk in silence when it finds a repository above the working directory. */
-async function applyPatch(directory, patchPath) {
-  // Windows git otherwise rewrites patched files with CRLF.
-  const args = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'apply', '--whitespace=nowarn']
-  await run('git', [...args, patchPath], {
-    cwd: directory,
-    env: { ...process.env, GIT_DIR: join(directory, '.no-repository') }
-  })
 }
 
 /** Copies the source without tests, so they are neither compiled nor type-checked. */
@@ -168,23 +158,6 @@ async function compile(stage, { target, emit, keepComments = false }, index) {
   }
 }
 
-function bundleCommonJs(stage, bundle, define) {
-  return new Promise((resolveBundle, reject) => {
-    const worker = new Worker(new URL('./bundle-worker.mjs', import.meta.url), {
-      workerData: { stage, bundle, define }
-    })
-    worker.once('error', reject)
-    worker.once('message', ({ error }) => {
-      void worker.terminate()
-      if (error) {
-        reject(new Error(`xterm ${bundle.output}.js:\n${error}`))
-      } else {
-        resolveBundle()
-      }
-    })
-  })
-}
-
 /** Even unused code changes the names esbuild picks, so desktop and the addons see only what `fast/` exports. */
 const hideFastPath = {
   name: 'xterm-hide-fast-path',
@@ -220,12 +193,9 @@ async function bundleModule(stage, { source, output, platform }, define) {
   return Object.keys(inputs).filter((path) => inputs[path].bytesInOutput > 0)
 }
 
-async function buildVariant(variant, { sourceRoot, stage, usePatches, version }) {
+async function buildVariant(variant, { sourceRoot, stage, version }) {
   rmSync(stage, { recursive: true, force: true })
   copySource(sourceRoot, stage)
-  if (usePatches && variant.patch) {
-    await applyPatch(stage, join(PACKAGE_DIR, 'variants', variant.patch))
-  }
   if (variant.stampVersion) {
     stampVersion(stage, version)
   }
@@ -256,7 +226,7 @@ function checkNoFastPath(stage, output, moduleInputs) {
 }
 
 /** Builds every bundle; returns the directory each variant was staged in. */
-export async function buildBundles({ sourceRoot, stagingRoot, usePatches, version }) {
+export async function buildBundles({ sourceRoot, stagingRoot, version }) {
   const stages = {}
   await Promise.all(
     VARIANTS.map((variant) => {
@@ -264,7 +234,6 @@ export async function buildBundles({ sourceRoot, stagingRoot, usePatches, versio
       return buildVariant(variant, {
         sourceRoot,
         stage: stages[variant.name],
-        usePatches,
         version
       })
     })

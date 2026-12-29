@@ -11,6 +11,7 @@ import {
   DialogTitle
 } from '../../../ui/dialog'
 import { DialogDisclosure } from '@/components/ui/dialog-parts'
+import { removedSshConfigAliases } from '@/components/settings/ssh/targets/removed-ssh-config-aliases'
 
 type RemovedAliases =
   | { status: 'loading' }
@@ -43,13 +44,7 @@ export function SshRestoreRemovedHostsDialog({
       .listConfigHosts({ refresh: true })
       .then((result) => {
         if (!cancelled) {
-          const aliases = result.hosts.filter((host) => host.previouslyRemoved)
-          setRemoved({
-            status: 'ready',
-            aliases: aliases.map((host) => host.alias),
-            // The host list is capped; a cut-off list has no exact count.
-            complete: result.hosts.length === result.matchCount
-          })
+          setRemoved({ status: 'ready', ...removedSshConfigAliases(result) })
         }
       })
       // The list informs confirmation; unreadability must not block restore.

@@ -1,5 +1,6 @@
 import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async-questions'
 import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
+import { useMobileChatAttentionReadState } from '../status/use-mobile-chat-attention-read'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
@@ -204,7 +205,8 @@ export function useMobileStructuredAgentSession(
     questionItemId: questionPrompt?.itemId,
     mutate,
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
-    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
+    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText },
+    sendFollowUp: options.steering === 'inject' ? turnIndicator.sendFollowUp : null
   })
   const busy = isWorking || queueSendsNext
   const liveQueue = online && state.status === 'ready' && savedAt === null
@@ -220,6 +222,7 @@ export function useMobileStructuredAgentSession(
     queueCurrent: state.status !== 'loading' && savedAt === null,
     nextWhileMonitoring:
       liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
+    commandStop: { state, stateRef },
     batchWorking: sendsWait,
     batchTurn: { turnId, queueSendsNext, sendsOut, sends },
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
@@ -234,8 +237,18 @@ export function useMobileStructuredAgentSession(
   })
   const requestCancel = useMobileStructuredRequestCancel(common)
 
+  const attentionRead = useMobileChatAttentionReadState({
+    client,
+    sessionId,
+    supported: hostSupport?.phoneAttentionAck === true,
+    online,
+    state,
+    savedAt
+  })
+
   return {
     ...optionFields,
+    attentionRead,
     journal: { items: state.items, submissions: state.submissions },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),

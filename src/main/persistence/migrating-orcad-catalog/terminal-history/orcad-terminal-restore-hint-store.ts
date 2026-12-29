@@ -2,15 +2,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
 import {
   MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS,
   isOrcadMigrationTerminalRestoreHintCwd,
   isOrcadMigrationTerminalRestoreHintPaneKey,
   type OrcadMigrationTerminalRestoreHint
-} from '../../../../shared/orcad-migration/orcad-migration-terminal-restore-hints'
+} from '#shared/orcad-migration/orcad-migration-terminal-restore-hints'
 import { ensureOrcadMigrationDirectory } from '../blob-transfer/orcad-migration-staged-file'
 
 const STORE_VERSION = 2

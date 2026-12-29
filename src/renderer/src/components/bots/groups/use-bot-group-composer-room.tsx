@@ -14,7 +14,7 @@ import {
   botGroupSingleRecipient,
   formatBotGroupAudience
 } from '../../../../../shared/bots/groups/bot-group-mentions'
-import { useNativeChatReplyTarget } from '../../native-chat/composer/reply/native-chat-reply-target'
+import { useNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
@@ -90,12 +90,13 @@ export function useBotGroupComposerRoom(
               text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
             return formatBotGroupAudience(audience, group, localBots, t)
           },
-          render: (label) => (
+          render: (label, focusComposer) => (
             <BotGroupReplyPicker
               group={group}
               bots={localBots}
               label={label}
               onChange={changeGroup}
+              focusComposer={focusComposer}
             />
           )
         },

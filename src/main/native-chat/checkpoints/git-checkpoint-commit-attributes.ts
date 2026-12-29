@@ -22,7 +22,7 @@ import {
 } from './git-checkpoint-core-attributes-snapshot'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { resolveContainedHostTarget, toHostFsPath } from './git-checkpoint-path-containment'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type CheckpointCoreAttributesResult = {
   gitArgs: readonly string[]

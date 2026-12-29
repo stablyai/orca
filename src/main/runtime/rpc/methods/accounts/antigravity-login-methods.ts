@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import { AntigravityLoginUnsubscribeParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import { AntigravityLoginUnsubscribeParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   agyLoginRevision,
   followAgyLoginChanges
@@ -44,6 +44,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
     name: 'accounts.antigravityLoginSubscribe',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, ctx, emit) => {
       const frame = ctx.requestId ? `:${ctx.requestId}` : ''
@@ -72,6 +73,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
     name: 'accounts.antigravityLoginUnsubscribe',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AntigravityLoginUnsubscribeParams,
     handler: async ({ subscriptionId }, ctx) => {
       ctx.runtime.releaseSubscriptionByRequest(ctx.connectionId, subscriptionId)

@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
 import {
   commitFileExplorerOp,
-  getFileExplorerHistoryMark
+  startFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
 import {
@@ -30,7 +30,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
   const { oldPath, newName, worktreeId, worktreePath, refreshDir } = args
   const parentDir = dirname(oldPath)
   const newPath = joinPath(parentDir, newName)
-  const historyMark = getFileExplorerHistoryMark()
+  const started = startFileExplorerOp()
 
   try {
     const operationGuard = captureFileExplorerOperationGuard(
@@ -56,7 +56,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
       worktreePath,
       documentScoped: args.documentScoped
     })
-    commitFileExplorerOp(historyMark, {
+    commitFileExplorerOp(started, {
       undo: async () => {
         operationGuard.assertCurrent()
         await executeOpenEditorPathMove({
@@ -95,6 +95,8 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
         })
       )
     )
+  } finally {
+    started.end()
   }
   if (refreshDir) {
     await refreshDir(parentDir)

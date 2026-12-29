@@ -1,13 +1,13 @@
 // Capture once at acceptance; afterward only child identity can exclude the accepted target.
 
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import { stopReachesUnrecordedWork } from '../delivery/structured-agent-session-queued-stop'
 import { isMainAgentWorking } from './structured-agent-session-turns-cancel'
 import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionStoppedTurnId } from '../termination/structured-agent-session-turn-stop-notes'
 import type { AgentSessionTurnContext } from './structured-agent-session-turns'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 
 /** close joins shutdown; starting ends startup; interrupt reaches live work; withdraw only settles queued sends. */
 export type ChatStopReach = 'close' | 'starting' | 'interrupt' | 'withdraw'

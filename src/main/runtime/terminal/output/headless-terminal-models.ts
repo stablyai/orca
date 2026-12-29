@@ -22,6 +22,7 @@ export type HeadlessTerminalModelsHost = {
   getWslDistro(ptyId: string): string | undefined
   getController(): RuntimePtyController | null
   getScrollbackRows(): number
+  rendersInlineImages(): boolean
   getSize(ptyId: string): { cols: number; rows: number } | null
   getLifecycleGeneration(ptyId: string): number
   forwardsQueryReply(ptyId: string, reply: string): boolean
@@ -82,7 +83,7 @@ export class HeadlessTerminalModels {
       }
     })
     if (isNativeWindowsConptyPty(ptyId)) {
-      emulator.installConptyPrimaryDeviceAttributesOverride()
+      emulator.installConptyPrimaryDeviceAttributesOverride(this.host.rendersInlineImages)
     }
     // Read latest viewer attributes at parse time; remain silent before the first push.
     emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
@@ -117,7 +118,9 @@ export class HeadlessTerminalModels {
   /** Idempotently retrofit ConPTY DA1 when spawn metadata arrives after live bytes created the emulator. */
   ensureNativeWindowsConptyDa1Override(ptyId: string): void {
     if (isNativeWindowsConptyPty(ptyId)) {
-      this.live.get(ptyId)?.emulator.installConptyPrimaryDeviceAttributesOverride()
+      this.live
+        .get(ptyId)
+        ?.emulator.installConptyPrimaryDeviceAttributesOverride(this.host.rendersInlineImages)
     }
   }
 

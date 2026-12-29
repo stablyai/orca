@@ -107,6 +107,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface
   },
   codeHeader: {
+    // On web, leaving the action buttons selectable adds blank lines to copied text.
+    userSelect: 'none',
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',

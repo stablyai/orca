@@ -129,6 +129,30 @@ export function answerInMobileNativeChatBox(scope: string, question: string): ()
   }
 }
 
+/** Empties a chat that moves to another tab; its own message leaves with the picks it names, as each answer does. */
+export function takeMobileNativeChatDrafts(scope: string): {
+  question: MobileNativeChatDraftQuestion
+  draft: MobileNativeChatDraft
+  skills: readonly AgentJournalSkillRef[]
+}[] {
+  if (readMobileNativeChatBoxQuestion(scope) !== null) {
+    showInBox(scope, null)
+  }
+  const message = messages.get(scope)
+  const drafts = new Map<MobileNativeChatDraftQuestion, MobileNativeChatDraft>(answers.get(scope))
+  if (message) {
+    drafts.set(null, message)
+  }
+  const taken = [...drafts].map(([question, draft]) => ({
+    question,
+    draft,
+    skills: readMobileNativeChatDraftSkills(scope, question)
+  }))
+  writeMobileNativeChatDraftSkills(scope, null, [])
+  dropMobileNativeChatDrafts(scope)
+  return taken
+}
+
 export function dropMobileNativeChatDrafts(scope: string): boolean {
   parkedSkills.delete(scope)
   answers.delete(scope)

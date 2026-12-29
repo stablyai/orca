@@ -10,18 +10,18 @@ vi.mock('electron', () => {
 vi.mock('../window/app-window-routing', () => {
   throw new Error('Backend file write handlers loaded desktop window routing')
 })
-vi.mock('../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
 
-import * as env from '../../shared/app-lifecycle/app-environment'
+import * as env from '#shared/app-lifecycle/app-environment'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BackendRuntimeControlInvokeParamsSchema,
   isBackendRuntimeControlInvokeChannel
-} from '../../shared/backend/backend-control-lane'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
-import * as rt from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-control-lane'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
+import * as rt from '#shared/backend/backend-runtime-contract'
 import * as localDiskReplace from '../filesystem/local-file-io/local-disk-bytes-replace'
 import {
   closeTestStores,
@@ -86,8 +86,10 @@ async function openBackend(
     store,
     callHost,
     runtime: {
-      beforeEditorSave: opts?.beforeEditorSave,
-      ensureStructuredAgentSessionHost: async () => {}
+      parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        workspaces: { beforeEditorSave: opts?.beforeEditorSave ?? (async () => null) }
+      }
     }
   })
   backendRpc = new BackendPortRpc(wrapPort(port2), 'be-writes', async (method, params, s) => {

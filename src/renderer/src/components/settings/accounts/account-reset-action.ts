@@ -36,7 +36,6 @@ export function accountResetAction({
     creditCount: reset.creditCount,
     isRedeeming,
     failed,
-    tooltip: reset.tooltip,
     onReset: () => reset.onReset(accountId)
   }
 }

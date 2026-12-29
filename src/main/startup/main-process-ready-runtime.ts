@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
-import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
+import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import {
   attachRuntimeBrowserHost,
   configureBrowserAutomationWhenHubLoads,
@@ -24,6 +24,8 @@ import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-cra
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
+import { trackGpuProcessCrash } from '../telemetry/animation-offload-telemetry'
+import { noteGpuCrashForAnimationOffload } from './animation-offload/animation-offload'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -75,6 +77,8 @@ function startProcessCrashObservers(): void {
     })
     if (details.type === 'GPU' && details.reason !== 'clean-exit') {
       noteGpuProcessGone()
+      void noteGpuCrashForAnimationOffload()
+      trackGpuProcessCrash(details.reason)
     }
     if (
       isGpuFallbackCrashCandidate({

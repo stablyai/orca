@@ -1,6 +1,6 @@
 /** Narrows why a WSL move or its preview failed onto the schema's codes; the text never leaves. */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../shared/remote-runtime/remote-runtime-client-error-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 
 type ResetReason = EventProps<'wsl_move'>['reset_reason']
 

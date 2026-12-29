@@ -77,7 +77,6 @@ async function buildInto(outputRoot, stagingRoot) {
   const stages = await buildBundles({
     sourceRoot: PACKAGE_DIR,
     stagingRoot,
-    usePatches: true,
     version
   })
   const copy = (source, file) => {
@@ -102,7 +101,9 @@ async function buildInto(outputRoot, stagingRoot) {
 
 export async function buildXterm(packageDir = PACKAGE_DIR) {
   // Outside the repository: tools otherwise find its tsconfig and node_modules above the stage.
-  const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-xterm-build-')))
+  // As root, pnpm points TMPDIR into node_modules during install, where esbuild ignores tsconfig files.
+  const temporary = /[\\/]node_modules[\\/]/.test(tmpdir()) ? '/tmp' : tmpdir()
+  const work = realpathSync(mkdtempSync(join(temporary, 'orca-xterm-build-')))
   const release = await lock(packageDir, {
     lockfilePath: join(packageDir, '.dist-build.lock'),
     realpath: false,

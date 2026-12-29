@@ -1,11 +1,11 @@
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotController } from '../core/bot-controller'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { botToolRelay, type BotToolRelay } from '../tool-relay/bot-tool-relay'
 
 export type BotCallerRuntime = {
-  bots: Pick<BotController, 'enabled' | 'list'>
+  parts: { bots: { records: Pick<BotController, 'enabled' | 'list'> } }
   lookAround: Pick<BotLookAroundStore, 'botOfLook'>
 }
 
@@ -18,15 +18,17 @@ export function botOfCaller(
   callerSessionId: string | undefined,
   pairedDeviceId: string | undefined
 ): Bot | null {
-  if (!callerSessionId || pairedDeviceId !== undefined || !runtime.bots.enabled()) {
+  if (!callerSessionId || pairedDeviceId !== undefined || !runtime.parts.bots.records.enabled()) {
     return null
   }
-  const bot = botOfSession(runtime.bots, callerSessionId)
+  const bot = botOfSession(runtime.parts.bots.records, callerSessionId)
   if (bot) {
     return bot
   }
   const lookBotId = runtime.lookAround.botOfLook(callerSessionId)
-  return lookBotId ? (runtime.bots.list().find((entry) => entry.id === lookBotId) ?? null) : null
+  return lookBotId
+    ? (runtime.parts.bots.records.list().find((entry) => entry.id === lookBotId) ?? null)
+    : null
 }
 
 /** A token that names no bot now: its bot was deleted, or Orca restarted since its run started. */
@@ -40,7 +42,7 @@ export type BotTokenCaller = { kind: 'owner' } | { kind: 'bot'; bot: Bot } | { k
  * its token passes as the owner, the same limit as its tools. A token names a bot only on its host.
  */
 export function botOfToken(
-  runtime: { bots: Pick<BotController, 'enabled' | 'list'> },
+  runtime: { parts: { bots: { records: Pick<BotController, 'enabled' | 'list'> } } },
   botToken: string | undefined,
   pairedDeviceId: string | undefined,
   relay: Pick<BotToolRelay, 'botOf'> = botToolRelay
@@ -48,7 +50,9 @@ export function botOfToken(
   if (!botToken || pairedDeviceId !== undefined) {
     return { kind: 'owner' }
   }
-  const botId = runtime.bots.enabled() ? relay.botOf(botToken) : null
-  const bot = botId ? runtime.bots.list().find((entry) => entry.id === botId) : undefined
+  const botId = runtime.parts.bots.records.enabled() ? relay.botOf(botToken) : null
+  const bot = botId
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+    : undefined
   return bot ? { kind: 'bot', bot } : { kind: 'ended' }
 }

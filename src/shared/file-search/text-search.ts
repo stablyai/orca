@@ -5,6 +5,7 @@ import {
   type RipgrepMatchMessage
 } from '../ripgrep/ripgrep-dense-match-json'
 import { normalizeSearchResult } from './search-match-count'
+import { createMatchLineLocator } from './match-line-locator'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
@@ -17,7 +18,8 @@ import {
 } from './text-search-paths'
 import { ripgrepMatchRanges } from '../ripgrep/ripgrep-match-offsets'
 import { decodeRipgrepLine } from '../ripgrep/ripgrep-line-decoding'
-import { ripgrepPatternModeArgs } from '../ripgrep/ripgrep-pattern-mode-args'
+import { escapeGlobPath } from '../quick-open/quick-open-filter'
+import { ripgrepPatternArgs } from '../ripgrep/ripgrep-pattern-mode-args'
 
 export type SearchAccumulator = {
   fileMap: Map<string, SearchFileResult>
@@ -41,27 +43,66 @@ const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
 
 export type SearchOptionsLike = Pick<
   SearchOptions,
-  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern'
->
+  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern' | 'maxResults'
+> & {
+  /** Root-relative, `/`-separated folders to skip. */
+  excludePathPrefixes?: readonly string[]
+  /** File name globs that, unlike an include glob, do not override .gitignore. */
+  includeNameGlobs?: readonly string[]
+}
 
-/** Use target . with cwd at the search root so anchored globs match root-relative paths. */
+// Windows fails to start a process whose command line exceeds 32,767 characters.
+const MAX_EXCLUDE_FOLDER_GLOB_CHARS = 16_000
+
+function excludeFolderGlobs(prefixes: readonly string[], otherArgs: readonly string[]): string[] {
+  // Quoting can double an argument, so leave room for that.
+  const otherChars = otherArgs.reduce((sum, arg) => sum + arg.length * 2 + 3, 0)
+  const maxChars = Math.min(MAX_EXCLUDE_FOLDER_GLOB_CHARS, 32_000 - otherChars)
+  let chars = 0
+  return (
+    prefixes
+      // rg trims an unescaped trailing space.
+      .map((prefix) => `!/${escapeGlobPath(prefix).replace(/ $/, '\\ ')}`)
+      .filter((glob) => (chars += glob.length + '--glob "" '.length) <= maxChars)
+  )
+}
+
+/** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
+  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
+  const nameGlobs = opts.includeNameGlobs ?? []
+  const globs = [
+    ...toRgIncludeGlobs(opts.includePattern ?? ''),
+    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.')
+  ].flatMap((glob) => ['--glob', glob])
+  const filters = [
+    ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
+    ...(nameGlobs.length > 0 ? ['--type', 'orca'] : []),
+    ...globs
+  ]
   const args: string[] = [
     '--no-config',
     '--json',
     '--hidden',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
+    // rg buffers a whole file's matches before printing, so one dense file costs hundreds of MB without a cap.
+    '--max-count',
+    String(opts.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
-    ...ripgrepPatternModeArgs(query, opts.useRegex),
-    ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
-    ...toRgExcludeGlobs(opts.excludePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    ...modeArgs,
+    ...filters,
+    ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...filters, pattern]).flatMap((glob) => [
+      '--glob',
+      glob
+    ]),
     // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
     '--glob',
     '!{.git,.jj}',
     '--',
-    query,
+    pattern,
     target
   ]
   return args
@@ -107,7 +148,7 @@ export function ingestRgJsonLine(
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
-  const lineNumber = data.line_number ?? 0
+  const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true
   })) {
@@ -120,10 +161,7 @@ export function ingestRgJsonLine(
       pushSearchMatch({
         fileResult,
         accumulator: acc,
-        lineContent,
-        matchStart: sub.start,
-        matchLength: sub.end - sub.start,
-        lineNumber,
+        ...locate(sub.start, sub.end),
         maxResults
       }) === 'stop'
     ) {

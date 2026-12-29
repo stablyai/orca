@@ -1,5 +1,5 @@
-import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
-import type { OrcaUninstallPath } from '../../shared/uninstall/orca-uninstall-types'
+import { collapseHomePath } from '#shared/skills/bundled/bundled-skill-locations'
+import type { OrcaUninstallPath } from '#shared/uninstall/orca-uninstall-types'
 
 const CODEX_ACCOUNT_HOME = /^codex-accounts[\\/][^\\/]+[\\/]home[\\/](.+)$/u
 

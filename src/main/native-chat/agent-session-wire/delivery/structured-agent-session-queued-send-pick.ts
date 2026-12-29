@@ -45,6 +45,13 @@ export function queuedCardPicksOtherAgent(
   )
 }
 
+/** Whether a turn runs, or a send already entered will open one. */
+export function queuedSendBusy(
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): boolean {
+  return work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+}
+
 /** A manual Send that can't hand over now stays a card. Work that can't take input yet (starting,
  *  stopping) gets it as a steer, which the drain requeues if its Codex turn opens with other
  *  settings; a card picked for another agent never steers, and switches once the turn ends. */
@@ -57,7 +64,7 @@ async function queuedSendWaits(
   picksOtherAgent: boolean,
   joinedOptions?: AgentSessionExecutionOptions
 ): Promise<boolean> {
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  const busy = queuedSendBusy(work)
   if (picksOtherAgent) {
     return busy
   }
@@ -119,7 +126,7 @@ async function queuedSendPickRefusal(
   if (deviceRefusal) {
     return deviceRefusal
   }
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  const busy = queuedSendBusy(work)
   // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
@@ -147,6 +154,57 @@ export async function queuedSendAllPickRefusal(
     context.sessions.get(sessionId)
   )
   return block ? owedSwitchWorkRefusal(block) : null
+}
+
+/** How the chat could take this card now, read without changing it. `join`: on the running turn's
+ *  settings, not its own. */
+export async function queuedCardFit(
+  context: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  record: AgentSessionRecord | null,
+  row: QueuedMessageRow,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  picksOtherAgent: boolean,
+  picksApply: boolean
+): Promise<{
+  kind: 'send' | 'join' | 'wait' | 'new-turn'
+  options?: Record<string, string>
+  targetSelection?: QueuedMessageRow['targetSelection']
+}> {
+  const returned = row.state === 'returned'
+  const options = queuedSendOptions(context, record, row, picksOtherAgent, picksApply)
+  const pick = picksApply ? row.targetSelection : undefined
+  const targetSelection =
+    returned && !picksOtherAgent && pick && options ? { ...pick, options } : pick
+  const sent = { options, targetSelection }
+  const sentRow = returned
+    ? { ...row, ...(options && { options }), ...(targetSelection && { targetSelection }) }
+    : row
+  const child = context.sessions.get(sessionId)?.child
+  const needsNewTurn =
+    !picksOtherAgent &&
+    (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
+  if (needsNewTurn) {
+    const joinedOptions =
+      !returned && record && child
+        ? codexRunningTurnOptions(captureCodexSteeringInputs(context.deps, record, child), options)
+        : null
+    const joins =
+      joinedOptions &&
+      !(await queuedSendWaits(context, sessionId, record, work, row, false, joinedOptions))
+    return { kind: joins ? 'join' : 'new-turn', ...sent }
+  }
+  // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
+  const turnOpening =
+    !picksOtherAgent &&
+    !returned &&
+    record?.provider === 'codex' &&
+    work.activeTurnId() === null &&
+    codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
+  const waits =
+    turnOpening ||
+    (await queuedSendWaits(context, sessionId, record, work, sentRow, picksOtherAgent))
+  return { kind: waits ? 'wait' : 'send', ...sent }
 }
 
 /** Only a returned message follows the staged switch on Retry. Commands act on the current chat. */
@@ -185,38 +243,18 @@ export async function prepareQueuedSendDispatch(args: {
   if (refusal) {
     return { kind: 'refused', refusal }
   }
-  const options = queuedSendOptions(context, record, retargeted, picksOtherAgent, picksApply)
-  const pick = picksApply ? retargeted.targetSelection : undefined
-  const targetSelection =
-    returned && !picksOtherAgent && pick && options ? { ...pick, options } : pick
-  const sentRow = returned
-    ? { ...retargeted, ...(options && { options }), ...(targetSelection && { targetSelection }) }
-    : row
-  const child = context.sessions.get(sessionId)?.child
-  const needsNewTurn =
-    !picksOtherAgent &&
-    (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
-  // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
-  const turnOpening =
-    !picksOtherAgent &&
-    !returned &&
-    record?.provider === 'codex' &&
-    work.activeTurnId() === null &&
-    codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
-  const joinedOptions =
-    needsNewTurn && !returned && record && child
-      ? codexRunningTurnOptions(captureCodexSteeringInputs(context.deps, record, child), options)
-      : null
-  if (
-    joinedOptions &&
-    !(await queuedSendWaits(context, sessionId, record, work, row, false, joinedOptions))
-  ) {
+  const { kind, options, targetSelection } = await queuedCardFit(
+    context,
+    sessionId,
+    record,
+    retargeted,
+    work,
+    picksOtherAgent,
+    picksApply
+  )
+  if (kind === 'join') {
     markPickedSteer(journal, submissionId)
-  } else if (
-    needsNewTurn ||
-    turnOpening ||
-    (await queuedSendWaits(context, sessionId, record, work, sentRow, picksOtherAgent))
-  ) {
+  } else if (kind !== 'send') {
     assertUpdateAllowsSend(context, sessionId, picksOtherAgent)
     // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
     if (returned) {
@@ -228,7 +266,7 @@ export async function prepareQueuedSendDispatch(args: {
         )
       }
     }
-    if (needsNewTurn) {
+    if (kind === 'new-turn') {
       // Release any hold so the drain sends it after the turn; reuse Send all's translated words.
       await journal.queuedMessages.steerWhenReady(row.messageId, true)
       return {

@@ -5,6 +5,7 @@ import {
   type AgentSessionChangeOrigin
 } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
 import { botHomes } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -30,7 +31,7 @@ function excludedNonHomeRoots(
   nonHomeRoots: readonly string[],
   rootOf: (sessionId: string) => string
 ): Set<string> {
-  const rows = runtime
+  const rows = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
       'SELECT DISTINCT assignee_orca_session_id FROM dispatch_contexts WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?))'
@@ -54,7 +55,9 @@ function excludedNonHomeRoots(
   }
   const own = new Set(ownIds)
   const recorded = own.size
-    ? runtime.getOrchestrationDb().botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
+    ? runtime.parts.orchestration
+        .getOrchestrationDb()
+        .botConversationActsFor.listBotConversationActsFor(nonHomeRoots)
     : []
   for (const [root, { automationId }] of recorded) {
     if (automationId && own.has(automationId)) {
@@ -83,7 +86,10 @@ async function syncGroupSeats(
     return
   }
   const seatIds = readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? []
-  const options = botEffectiveLaunchOptions(runtime.requireStore().getSettings(), committed)
+  const options = botEffectiveLaunchOptions(
+    runtime.parts.host.requireStore().getSettings(),
+    committed
+  )
   // Batched so writing thousands of seats never holds the main process for a frame.
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
@@ -92,6 +98,21 @@ async function syncGroupSeats(
       editedKeys,
       ...(changedBy ? { changedBy } : {})
     })
+  }
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  // A paused bot's queued post would fail for good if its queue looked now.
+  if (
+    previousSetup?.agent === committed.agent ||
+    bot?.paused ||
+    !runtime.parts.bots.records.enabled()
+  ) {
+    return
+  }
+  // A post held by the old agent's usage limit can start on the new one now.
+  for (const id of seatIds) {
+    if (host.hasSession(id) && host.deps.store.getRecord(id)?.provider !== committed.agent) {
+      host.queued.refresh(id)
+    }
   }
 }
 
@@ -108,11 +129,11 @@ export function syncBotLaunchOptions(
       if (!host) {
         return 'host_unavailable'
       }
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (!bot || bot.agent !== committed.agent) {
         return 'superseded'
       }
-      const settings = runtime.requireStore().getSettings()
+      const settings = runtime.parts.host.requireStore().getSettings()
       const options = botEffectiveLaunchOptions(settings, committed)
       const previousOptions =
         previousSetup?.agent === bot.agent
@@ -156,12 +177,21 @@ export function syncBotLaunchOptions(
         if (!rec) {
           return []
         }
-        if (rec.provider !== bot.agent) {
-          return [{ sessionId, targetSelection: defaultTarget }]
+        const expectedHomeKey = rec.confirmedHomeKey
+        if (
+          expectedHomeKey &&
+          expectedHomeKey ===
+            botHomeSwitchKey(bot, rec.stagedTargetSelection?.agent ?? rec.provider)
+        ) {
+          return []
         }
-        return isExternalStagedTarget(rec.stagedTargetSelection) ||
+        if (rec.provider !== bot.agent) {
+          return [{ sessionId, expectedHomeKey, targetSelection: defaultTarget }]
+        }
+        return expectedHomeKey ||
+          isExternalStagedTarget(rec.stagedTargetSelection) ||
           rec.defaultSwitchDismissedAt !== undefined
-          ? [{ sessionId, targetSelection: null }]
+          ? [{ sessionId, expectedHomeKey, targetSelection: null }]
           : []
       })
       const excluded =

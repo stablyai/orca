@@ -36,6 +36,7 @@ export type MobileFileTabDocRequest = {
   relativePath: string
   diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
   oldPath?: string
+  stagedInSubmodule?: boolean
   ignoreTrimWhitespace?: boolean
   /** The user opened or refreshed this diff, so it may start a stopped WSL distro. */
   wakeWslDistro?: boolean
@@ -54,6 +55,9 @@ export async function resolveMobileFileTabDoc(
       worktree,
       filePath: relativePath,
       staged: request.diffSource === 'staged',
+      ...(request.diffSource === 'staged' && request.stagedInSubmodule
+        ? { stagedInSubmodule: true }
+        : {}),
       ...(request.diffSource === 'staged' && request.oldPath ? { oldPath: request.oldPath } : {}),
       ...(request.wakeWslDistro ? { wakeWslDistro: true } : {})
     })

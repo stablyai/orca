@@ -46,7 +46,7 @@ export class CoreService extends Disposable implements ICoreService {
 
   private readonly _onData = this._register(new Emitter<string>());
   public readonly onData = this._onData.event;
-  private readonly _onUserInput = this._register(new Emitter<void>());
+  private readonly _onUserInput = this._register(new Emitter<boolean>());
   public readonly onUserInput = this._onUserInput.event;
   private readonly _onBinary = this._register(new Emitter<string>());
   public readonly onBinary = this._onBinary.event;
@@ -71,7 +71,7 @@ export class CoreService extends Disposable implements ICoreService {
     this.kittyKeyboard = DEFAULT_KITTY_KEYBOARD_STATE();
   }
 
-  public triggerDataEvent(data: string, wasUserInput: boolean = false): void {
+  public triggerDataEvent(data: string, wasUserInput: boolean = false, isMouseReport: boolean = false): void {
     // Prevents all events to pty process if stdin is disabled
     if (this._optionsService.rawOptions.disableStdin) {
       return;
@@ -85,7 +85,7 @@ export class CoreService extends Disposable implements ICoreService {
 
     // Fire onUserInput so listeners can react as well (eg. clear selection)
     if (wasUserInput) {
-      this._onUserInput.fire();
+      this._onUserInput.fire(isMouseReport);
     }
 
     // Fire onData API

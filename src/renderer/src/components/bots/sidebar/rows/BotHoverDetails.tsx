@@ -41,9 +41,7 @@ export function useBotRowDetails(
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
-  const description = useBotSoulDescription(
-    skipHostReads ? null : { bot, folderPath: home.folderPath }
-  )
+  const description = useBotSoulDescription({ bot, folderPath: home.folderPath }, skipHostReads)
   const activity = useBotRowLine(bot, home, undefined, {
     ...options,
     skipIdleTicks: true

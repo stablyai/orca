@@ -25,8 +25,8 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
   async function unconfirmedStop(userKeeps = false) {
     fixture = createWorkerReleaseFixture()
     const { db, runtime, call } = fixture
-    const paneKeyOf = vi.mocked(runtime.getTerminalPaneKey).getMockImplementation()!
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    const paneKeyOf = vi.mocked(runtime.parts.records.getTerminalPaneKey).getMockImplementation()!
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_dev' ? devPaneKey : paneKeyOf(handle)
     )
     const worker = await fixture.startWorker()
@@ -36,7 +36,7 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
       paneKey: devPaneKey,
       role: 'created'
     })
-    vi.mocked(runtime.closeTerminal).mockResolvedValueOnce({
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockResolvedValueOnce({
       handle: 'term_worker',
       tabId: 'tab-worker',
       ptyKilled: false
@@ -46,7 +46,7 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     if (userKeeps) {
       keepPaneOpen(db, workerPaneKey)
     }
-    vi.mocked(runtime.closeTerminal).mockClear()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockClear()
     return worker
   }
 
@@ -56,7 +56,7 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     const { db, runtime } = fixture
     observeTerminalWorkerExit(
       db,
-      runtime.getRuntimeId(),
+      runtime.parts.host.getRuntimeId(),
       {
         handle: 'term_worker',
         paneKey: workerPaneKey,
@@ -91,13 +91,17 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
       const { db, runtime } = fixture
       const [ptyId = '', incarnationId = ''] = workerIncarnation.split(':')
       const [tabId = '', leafId = ''] = workerPaneKey.split(':')
-      runtime.registerPty(ptyId, 'repo::worktree', null, { tabId, leafId, incarnationId })
-      runtime.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
+      runtime.parts.registry.registerPty(ptyId, 'repo::worktree', null, {
+        tabId,
+        leafId,
+        incarnationId
+      })
+      runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
 
-      await runtime.onPtyExit(ptyId, 0, incarnationId, { providerExitObserved: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0, incarnationId, { providerExitObserved: true })
 
       expect(db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.state).toBe('stopped')
-      expect(vi.mocked(runtime.closeTerminal).mock.calls).toEqual(closed)
+      expect(vi.mocked(runtime.parts.tabClose.closeTerminal).mock.calls).toEqual(closed)
       expect(listWorkerBoundTerminals(db, worker.dispatchId)).toHaveLength(bound)
     }
   )
@@ -112,7 +116,9 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
   ])('%s closes the terminals still bound to it', async (_label, act) => {
     const worker = await stoppedByExit()
     await act(worker)
-    expect(vi.mocked(fixture.runtime.closeTerminal).mock.calls).toEqual([['term_dev']])
+    expect(vi.mocked(fixture.runtime.parts.tabClose.closeTerminal).mock.calls).toEqual([
+      ['term_dev']
+    ])
     expect(listWorkerBoundTerminals(fixture.db, worker.dispatchId)).toEqual([])
   })
 
@@ -129,14 +135,14 @@ describe('a worker whose unconfirmed stop is settled by its exit', () => {
     })
     await call('orchestration.workerRelease', { dispatch: worker.dispatchId })
     await retry(worker)
-    expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
+    expect(fixture.runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
     expect(listWorkerBoundTerminals(db, worker.dispatchId)).toHaveLength(1)
   })
 
   it('a retry leaves them open when the user chose Keep open', async () => {
     const worker = await stoppedByExit(true)
     await retry(worker)
-    expect(fixture.runtime.closeTerminal).not.toHaveBeenCalled()
+    expect(fixture.runtime.parts.tabClose.closeTerminal).not.toHaveBeenCalled()
     expect(listWorkerBoundTerminals(fixture.db, worker.dispatchId)).toHaveLength(1)
   })
 })

@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { nativeChatRewindOutcomeUnknownCopy } from './native-chat-rewind-outcome-unknown-copy'
+import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-text/native-chat-rewind-outcome-unknown-copy'
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored
@@ -103,6 +103,11 @@ const copy = {
     translate(
       'components.native-chat.rewind.filesRestoreFailedAfterRewind',
       'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
+    ),
+  'files-kept-after-rewind': () =>
+    translate(
+      'components.native-chat.rewind.filesKeptAfterRewind',
+      "Some files were kept because Orca couldn't tell whether they were there before this message."
     ),
   'files-restore-partial-after-rewind': (left) =>
     left

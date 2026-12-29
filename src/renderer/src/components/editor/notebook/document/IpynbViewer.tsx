@@ -1,40 +1,31 @@
+// @protected-copy: this viewer asks before it runs a notebook's code.
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
-import { AlertCircle, Save } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { IpynbCellToolbar, IpynbToolbarButton } from '../cells/IpynbCellToolbar'
+import { IpynbCellToolbar } from '../cells/IpynbCellToolbar'
 import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
-import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
+import { IpynbHeader } from './IpynbHeader'
 import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
+import { IpynbRunConfirmation } from './IpynbRunConfirmation'
+import { useIpynbImageContext } from './useIpynbImageContext'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { MarkdownPreviewImageContext } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
-import { useDocumentImageRuntimeContext } from '../../markdown-preview/surface/use-document-image-runtime-context'
-import { deriveMarkdownPreviewSourceRoot } from '../../markdown-preview/links/markdown-preview-source-routing'
 
 type IpynbViewerProps = {
   content: string
@@ -64,30 +55,7 @@ export default function IpynbViewer({
     (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null
   )
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
-  const openFile = useAppStoreKey('openFiles', (openFiles) =>
-    openFiles.find((file) => file.id === fileId)
-  )
-  // Markdown cell images resolve against the notebook like a .md preview's do, on the same host.
-  const { runtimeContext: documentRuntimeContext } = useDocumentImageRuntimeContext({
-    filePath,
-    worktreeId,
-    // Why: folder workspaces are not indexed worktrees; derive their root as the .md preview does.
-    worktreeRoot:
-      rootPath ??
-      (worktreeId ? deriveMarkdownPreviewSourceRoot(filePath, openFile?.relativePath) : null),
-    runtimeEnvironmentId: openFile?.runtimeEnvironmentId,
-    externalSshTargetId: openFile?.externalSshTargetId
-  })
-  // Why: with no root, undefined would read a runtime-owned file's images off the client disk.
-  // null reads nothing; https images and attachments bypass the owner check in the cell.
-  const imageRuntimeContext =
-    documentRuntimeContext === undefined && openFile?.runtimeEnvironmentId?.trim()
-      ? null
-      : documentRuntimeContext
-  const imageContext = useMemo(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext } }),
-    [filePath, imageRuntimeContext]
-  )
+  const imageContext = useIpynbImageContext({ fileId, filePath, worktreeId, rootPath })
   const parsed = useMemo(() => {
     try {
       const notebook = parseIpynb(content)
@@ -142,7 +110,6 @@ export default function IpynbViewer({
     applyContent
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
-  const saveShortcut = useShortcutKeyDetails('editor.save')
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {
@@ -211,7 +178,8 @@ export default function IpynbViewer({
     <div
       data-ipynb-viewport
       ref={setRootRef}
-      className="h-full min-h-0 overflow-auto bg-editor-surface scrollbar-editor"
+      tabIndex={-1}
+      className="h-full min-h-0 overflow-auto outline-none bg-editor-surface scrollbar-editor"
       style={{ fontSize }}
       onKeyDownCapture={handleNotebookKeyDownCapture}
       onBlur={(event) => {
@@ -219,38 +187,17 @@ export default function IpynbViewer({
         flushOnFocusLeave(event)
       }}
     >
-      <div
-        data-ipynb-header
-        className="sticky top-0 z-10 flex items-center gap-3 border-b border-border/60 bg-background/95 px-4 py-2 text-xs text-muted-foreground backdrop-blur"
-      >
-        <span className="font-medium text-foreground">{filePath.split(/[/\\]/).pop()}</span>
-        <span>
-          {t('auto.components.editor.IpynbViewer.cellCount', '{{count}} cells', {
-            count: notebook.cells.length,
-            defaultValue_one: '{{count}} cell'
-          })}
-        </span>
-        <span>{notebook.language}</span>
-        <div className="ml-auto flex items-center gap-2">
-          {canRun ? (
-            <IpynbKernelToolbar
-              filePath={filePath}
-              rootPath={rootPath}
-              onRunAll={() => execution.runAll(notebook.cells.length)}
-              onClearAll={execution.clearAllOutputs}
-            />
-          ) : null}
-          <IpynbToolbarButton
-            label={t('auto.components.editor.IpynbViewer.15ec40a735', 'Save notebook')}
-            shortcut={saveShortcut}
-            onClick={() => void saveNotebook()}
-          >
-            <Save className="size-3.5" />
-          </IpynbToolbarButton>
-        </div>
-      </div>
+      <IpynbHeader
+        filePath={filePath}
+        rootPath={rootPath}
+        notebook={notebook}
+        canRun={canRun}
+        onRunAll={() => execution.runAll(notebook.cells.length)}
+        onClearOutputs={execution.clearAllOutputs}
+        onSave={() => void saveNotebook()}
+      />
       <MarkdownPreviewImageContext value={imageContext}>
-        <div className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
+        <div data-ipynb-cells className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
           {notebook.cells.length === 0 ? (
             <div className="flex items-center justify-center rounded-md border border-border bg-background p-8 text-sm text-muted-foreground">
               {t('auto.components.editor.IpynbViewer.d6f37a640b', 'Empty notebook')}
@@ -304,12 +251,12 @@ export default function IpynbViewer({
                     kind={cell.kind}
                     canEdit={cell.editable}
                     canDelete={cell.deletable}
-                    canMoveUp={index > 0}
+                    index={index}
                     canMoveDown={index < notebook.cells.length - 1}
-                    onKindChange={(kind) => updateCellKind(index, kind)}
-                    onInsert={(offset, kind) => insertCell(index + offset, kind)}
-                    onMove={(direction) => moveCell(index, direction)}
-                    onDelete={() => deleteCell(index)}
+                    onKindChange={updateCellKind}
+                    onInsert={insertCell}
+                    onMove={moveCell}
+                    onDelete={deleteCell}
                   />
                 </section>
               )
@@ -317,36 +264,11 @@ export default function IpynbViewer({
           )}
         </div>
       </MarkdownPreviewImageContext>
-      <Dialog
+      <IpynbRunConfirmation
         open={execution.pendingRun !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            execution.cancelPendingRun()
-          }
-        }}
-      >
-        <DialogContent surface="security" className="max-w-md sm:max-w-md" showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle className="text-sm">
-              {t('auto.components.editor.IpynbViewer.9e06ae5d36', 'Run Notebook Code?')}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {t(
-                'auto.components.editor.IpynbViewer.10ed04a685',
-                'Notebook cells execute local Python on this machine from the notebook folder. Only run cells from files you trust.'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={execution.cancelPendingRun}>
-              {t('auto.components.editor.IpynbViewer.7f0d7077c6', 'Cancel')}
-            </Button>
-            <Button type="button" size="sm" autoFocus onClick={execution.confirmPendingRun}>
-              {t('auto.components.editor.IpynbViewer.859bf9fc21', 'Run cell')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onCancel={execution.cancelPendingRun}
+        onConfirm={execution.confirmPendingRun}
+      />
     </div>
   )
 }

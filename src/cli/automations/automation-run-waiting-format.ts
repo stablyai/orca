@@ -1,5 +1,5 @@
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 
 const WAITING_LABEL = {
   permission: 'waiting on a permission prompt',

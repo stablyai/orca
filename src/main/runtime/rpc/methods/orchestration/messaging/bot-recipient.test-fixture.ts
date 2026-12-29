@@ -68,7 +68,7 @@ export const botChatSessionMock = {
           latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
       }
     },
-    setUserConversationName
+    mutations: { setUserConversationName }
   }),
   runtimeBotChats: () => ({ withChat }),
   // Records whom the conversation acts for, as the real start does.
@@ -79,7 +79,7 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationDb()
         .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
@@ -160,9 +160,9 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
       members: [{ id: 'U_DANA', name: 'Dana', source: 'slack', workspaceId: 'T1' }]
     })
   ]
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
-  vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
+  vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
   const seam = {
     replyTarget: () => ({
@@ -174,10 +174,12 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot path reads only replyTarget and conversationTurn from the seam.
   const seamStub = seam as unknown as ReturnType<OrcaRuntimeService['getExternalConversationSeam']>
-  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seamStub)
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seamStub)
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   // A `--chat new` chat's tab, shown in the bot's home.
-  const publishTab = vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  const publishTab = vi
+    .spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab')
+    .mockResolvedValue()
   startBotSession.mockClear()
   closeBotSession.mockClear()
   setUserConversationName.mockClear()

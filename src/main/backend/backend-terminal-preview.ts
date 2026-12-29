@@ -1,10 +1,10 @@
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import type { BackendDocumentDirect } from './backend-document-peers'
-import type { BackendDocumentBinding } from '../../shared/backend/backend-service-contract'
+import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import {
   allowsTerminalChannel,
   type BackendStreamFrame
-} from '../../shared/backend/backend-terminal-port-contract'
+} from '#shared/backend/backend-terminal-port-contract'
 import {
   registerTerminalPreviewHandlers,
   type PreviewHandler

@@ -75,10 +75,13 @@ it('only continues the interrupted lead and restores a permission wait without i
     status: 'running' as const,
     exitCode: null
   })
-  Object.assign(runtime, {
+  const { catalog, input, startupPrompts } = runtime.parts
+  Object.assign(catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    waitForFreshWorkerComposer: ready,
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
+  })
+  Object.assign(startupPrompts, { waitForFreshWorkerComposer: ready })
+  Object.assign(input, {
     waitForTerminal: ready,
     sendTerminalAgentPrompt: async (
       handle: string,
@@ -86,7 +89,7 @@ it('only continues the interrupted lead and restores a permission wait without i
       options: { expectedBinding: { ptyId: string; processIncarnation: string } }
     ) => {
       const { ptyId, processIncarnation } = options.expectedBinding
-      continued.push([runtime.getTerminalPaneKey(handle), ptyId, processIncarnation])
+      continued.push([runtime.parts.records.getTerminalPaneKey(handle), ptyId, processIncarnation])
       return { handle, accepted: true, bytesWritten: 1 }
     }
   })

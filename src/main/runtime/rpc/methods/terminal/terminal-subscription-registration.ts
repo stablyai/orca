@@ -1,17 +1,23 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
+import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
+import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
-type RegistrationRuntime = Pick<
-  OrcaRuntimeService,
-  | 'registerOwnedSubscriptionCleanup'
-  | 'subscribeToPtyExit'
-  | 'handleMobileSubscribe'
-  | 'handleMobileUnsubscribe'
-  | 'holdHeadlessTerminalThroughExit'
-  | 'getDriver'
-  | 'subscribeToDriverChanges'
-  | 'canReleaseMobilePresence'
->
+type RegistrationRuntime = Pick<OrcaRuntimeService, 'registerOwnedSubscriptionCleanup'> & {
+  parts: {
+    ptyHost: Pick<PtyHostPart, 'subscribeToPtyExit'>
+    screens: Pick<HeadlessScreensPart, 'holdHeadlessTerminalThroughExit'>
+    views: Pick<
+      TerminalViewsPart,
+      | 'handleMobileSubscribe'
+      | 'handleMobileUnsubscribe'
+      | 'getDriver'
+      | 'subscribeToDriverChanges'
+      | 'canReleaseMobilePresence'
+    >
+  }
+}
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
 export type TerminalSubscriptionTeardown = (release: { ptyExited: boolean }) => void
@@ -92,9 +98,13 @@ export function registerTerminalSubscription({
         if (presence) {
           try {
             if (
-              runtime.canReleaseMobilePresence(presence.ptyId, presence.clientId, presenceOwner)
+              runtime.parts.views.canReleaseMobilePresence(
+                presence.ptyId,
+                presence.clientId,
+                presenceOwner
+              )
             ) {
-              runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+              runtime.parts.views.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
             }
           } finally {
             getTerminalInputSequenceLedger(runtime).finishLeave(
@@ -115,7 +125,7 @@ export function registerTerminalSubscription({
       return
     }
     const { ptyId, clientId } = presence
-    if (!runtime.canReleaseMobilePresence(ptyId, clientId, presenceOwner)) {
+    if (!runtime.parts.views.canReleaseMobilePresence(ptyId, clientId, presenceOwner)) {
       return
     }
     const ledger = getTerminalInputSequenceLedger(runtime)
@@ -123,8 +133,8 @@ export function registerTerminalSubscription({
       return
     }
     const ownership = new AbortController()
-    const floor = runtime.getDriver(ptyId)
-    const stop = runtime.subscribeToDriverChanges(ptyId, (next) => {
+    const floor = runtime.parts.views.getDriver(ptyId)
+    const stop = runtime.parts.views.subscribeToDriverChanges(ptyId, (next) => {
       if (next !== floor) {
         ownership.abort()
       }
@@ -176,7 +186,7 @@ export function registerTerminalSubscription({
     },
     releaseOnPtyExit(ptyId) {
       exitPtyId = ptyId
-      const unsubscribe = runtime.subscribeToPtyExit(ptyId, () => {
+      const unsubscribe = runtime.parts.ptyHost.subscribeToPtyExit(ptyId, () => {
         ptyExited = true
         if (!publishingFirstScreen) {
           release()
@@ -192,7 +202,7 @@ export function registerTerminalSubscription({
     async publishFirstScreen(publish) {
       // The exit disposes the PTY's model; hold it so publication can still serialize it.
       const releaseModel = exitPtyId
-        ? runtime.holdHeadlessTerminalThroughExit?.(exitPtyId)
+        ? runtime.parts.screens.holdHeadlessTerminalThroughExit(exitPtyId)
         : undefined
       publishingFirstScreen = true
       try {
@@ -211,11 +221,14 @@ export function registerTerminalSubscription({
       }
       // Release during layout await must undo presence/driver registered before it.
       presence = { ptyId, clientId }
-      await runtime.handleMobileSubscribe(ptyId, clientId, viewport, { intent, presenceOwner })
+      await runtime.parts.views.handleMobileSubscribe(ptyId, clientId, viewport, {
+        intent,
+        presenceOwner
+      })
       if (
         !released &&
         !leaving &&
-        runtime.canReleaseMobilePresence(ptyId, clientId, presenceOwner)
+        runtime.parts.views.canReleaseMobilePresence(ptyId, clientId, presenceOwner)
       ) {
         getTerminalInputSequenceLedger(runtime).resume(ptyId, clientId)
       }

@@ -27,15 +27,25 @@ import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/workt
 import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
 import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
-import { wslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { wslBridgeHoldReasons } from '../wsl/host-lifecycle/wsl-host-setup-failures'
+import {
+  wslBridgeOfflineState,
+  wslBridgeStaysOnReason
+} from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
   isOnUnknownDrive,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
+import { wasProfileServedByOrcaServe } from '../wsl/host-lifecycle/orca-serve-profile-marker'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
-import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
+import { wasDefaultWslCliUsedLately } from '../git/command-runner/hosted-cli/default-wsl-cli-use'
+import {
+  countUnmovableBridgeProjects,
+  isFloatingFolderInDistro
+} from './wsl-usage-unmovable-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
 import { countDistrosWithUnprovenLegacyAuth } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
@@ -62,7 +72,7 @@ function readWslPackageVersion(): string | null {
 /**
  * Windows-drive WSL git repos with a linked worktree whose link is a Linux path (WSL Git made it).
  * File reads only, one folder per such repo; no Git is spawned, so a repo whose `.git` is a file
- * (bare, or itself a linked worktree) reads as having none.
+ * (bare, itself a linked worktree, or unreadable) reads as having none.
  */
 export async function countWindowsDriveReposWithWslWorktrees(
   store: WslUsageStore
@@ -85,7 +95,7 @@ export async function countWindowsDriveReposWithWslWorktrees(
     if (!noWslForMappedDrives() && isOnUnknownDrive(repo.path)) {
       continue
     }
-    const links = await readWorktreeLinks(join(repo.path, '.git', 'worktrees'))
+    const links = await readWorktreeLinks(join(repo.path, '.git', 'worktrees')).catch(() => [])
     // As Windows Git would read it: a POSIX link, not a `//server/share` one.
     if (links.some(({ link }) => isForeignLink(link, false))) {
       total += 1
@@ -171,11 +181,18 @@ export async function gatherWslUsageSnapshotInput(
     windowsDriveReposWithWslWorktrees: await countWindowsDriveReposWithWslWorktrees(store),
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),
+    wslHostsSettingOn: isWslHostsSettingOn(store.getSettings()),
     wslHostsPolicy: wslHostsAppliedPolicyState(),
     wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
+    bridgeStaysOnReason: wslBridgeStaysOnReason(),
+    bridgeHoldReasons: await wslBridgeHoldReasons(),
+    ghFromDefaultDistro: await wasDefaultWslCliUsedLately('gh'),
+    glabFromDefaultDistro: await wasDefaultWslCliUsedLately('glab'),
+    floatingFolderInDistro: isFloatingFolderInDistro(store),
+    servedByOrcaServe: await wasProfileServedByOrcaServe(userDataPath),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(

@@ -10,6 +10,7 @@ files:
   - '**/src/renderer/src/lib/bot-*'
   - '**/src/renderer/src/lib/bots-*'
   - '**/src/renderer/src/lib/bots/**'
+  - '**/src/renderer/src/lib/workspace/tabs/order/bot-*'
   - '**/src/renderer/src/app-shell/ipc-events/bot-*'
 ignores:
   - '**/src/renderer/src/lib/bot-hosts.ts'
@@ -34,6 +35,7 @@ files:
   - '**/src/renderer/src/lib/bot-*'
   - '**/src/renderer/src/lib/bots-*'
   - '**/src/renderer/src/lib/bots/**'
+  - '**/src/renderer/src/lib/workspace/tabs/order/bot-*'
   - '**/src/renderer/src/app-shell/ipc-events/bot-*'
 ignores:
   - '**/src/renderer/src/lib/bot-hosts.ts'
