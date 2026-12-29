@@ -28,16 +28,21 @@ export function reseedOffZoneNextRuns(
       return automation
     }
     try {
-      const reseeded = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
+      const upcoming = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
       // A run still ahead has to be the very next one: 3 PM fits a schedule for 9 AM and 3 PM, too.
       const occurrence =
         nextRunAt > now && !automation.once
-          ? reseeded
+          ? upcoming
           : latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone)
       if (occurrence === nextRunAt) {
         return automation
       }
       changed = true
+      // An hour that passed here since the last save is still owed: catch-up runs or reports it.
+      const reseeded =
+        timezone === undefined && automation.updatedAt < now
+          ? nextAutomationOccurrenceAfter(rrule, dtstart, automation.updatedAt, timezone)
+          : upcoming
       return { ...automation, nextRunAt: reseeded }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
