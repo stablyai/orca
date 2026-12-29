@@ -1,6 +1,9 @@
 // A bot row's second line on the desktop: the shared pick (`selectBotRowLine`) read from the window's
 // agent rows, as a workspace's agent row says them.
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { newestBotActivity } from '#shared/bots/sidebar/bot-row-activity'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
@@ -45,9 +48,24 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
   }
 }
 
+/** A waiting or failed pane can outrank a running one in the workspace summary. */
+export function workerWorkTitles(
+  entries: readonly AgentStatusEntry[],
+  status: WorktreeStatus,
+  name: string,
+  now: number
+): string[] {
+  const running = entries.filter((entry) => resolveAgentRowState(entry, now, false) === 'working')
+  if (running.length) {
+    return running.map((entry) => getAgentRowPrimaryText(entry) || name)
+  }
+  return status === 'working' || status === 'monitoring' ? [name] : []
+}
+
 export function currentBotWorkLine(
   input: BotRowLineInput,
   workerTitles: readonly string[],
+  homeWorking: boolean,
   preview: BotRowLine | null,
   t: Translate
 ): BotRowLine {
@@ -55,7 +73,8 @@ export function currentBotWorkLine(
     (row) => row.rowSource !== 'subagent' && row.state === 'working'
   )
   const active = newestBotActivity(running, (row) => row.entry.updatedAt)
-  const count = running.length + workerTitles.length
+  // Home can be working from terminal title evidence alone, with no explicit agent row.
+  const count = (running.length || Number(homeWorking)) + workerTitles.length
   if (!count) {
     if (preview?.kind === 'reading') {
       return preview

@@ -17,7 +17,6 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { useAppStoreFields, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -28,6 +27,7 @@ import { formatWaitTime } from '../../automations/bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../../../native-chat/NativeChatConnectorAskerTag'
 import {
   currentBotWorkLine,
+  workerWorkTitles,
   selectBotRowLine,
   type BotRowLine,
   type BotRowPlace,
@@ -164,10 +164,13 @@ export function useBotRowLine(
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
   const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
+  const currentWork = options?.showCurrentWork && !skipHostReads && !bot.paused
+  const watchWorkers = Boolean(currentWork && workerStatuses.size)
   // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
   const now = useNow(
     60_000,
     !options?.skipIdleTicks ||
+      watchWorkers ||
       entries.some((entry) => entry.state !== 'done' || entry.subagents?.length) ||
       waits.length > 0 ||
       stop !== undefined
@@ -219,29 +222,35 @@ export function useBotRowLine(
     itemsNeedingYou: listedItems ?? undefined,
     now
   }
-  const currentWork = options?.showCurrentWork && !skipHostReads && !bot.paused
   const workerTitles = useAppStoreKeyWhen(
-    Boolean(currentWork && workers.working),
+    watchWorkers,
     'agentStatusByPaneKey',
     useShallow((statuses) =>
       statusWorkers.flatMap((worker) => {
         const status = workerStatuses.get(worker.id)
-        if (status !== 'working' && status !== 'monitoring') {
+        // A missing status means this worker's host is disconnected.
+        if (!status) {
           return []
         }
-        const active = statuses.projection
+        const visible = statuses.projection
           .entries(worker.id, statuses)
-          .filter((entry) => entry.state === 'working' && !others.hasPane(entry.paneKey))
-        return active.length
-          ? active.map((entry) => getAgentRowPrimaryText(entry) || worker.displayName)
-          : [worker.displayName]
+          .filter((entry) => !others.hasPane(entry.paneKey))
+        return workerWorkTitles(visible, status, worker.displayName, now)
       })
     ),
     NO_WORKER_TITLES
   )
   const preview = selectBotRowLine(input, t)
   const line =
-    currentWork && !pairedServerAsk ? currentBotWorkLine(input, workerTitles, preview, t) : preview
+    currentWork && !pairedServerAsk
+      ? currentBotWorkLine(
+          input,
+          workerTitles,
+          homeStatus === 'working' || homeStatus === 'monitoring',
+          preview,
+          t
+        )
+      : preview
   // What the line says where a badge already counts who needs the owner.
   const quietLine =
     line?.kind === 'needYouElsewhere'
