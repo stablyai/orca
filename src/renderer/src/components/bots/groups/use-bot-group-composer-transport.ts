@@ -6,7 +6,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+  BOTS_GROUP_COMPACT_TARGETS_RUNTIME_CAPABILITY
+} from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
@@ -111,7 +114,8 @@ export function useBotGroupComposerTransport(props: {
     sendThreadId: string | undefined,
     messageId: string,
     text: string,
-    images: readonly string[]
+    images: readonly string[],
+    expectedCompactBotIds?: string[]
   ): Promise<BotGroupMessage | null> => {
     try {
       const { message } = await callBotRpc(sendGroup, 'bots.groups.send', {
@@ -120,6 +124,7 @@ export function useBotGroupComposerTransport(props: {
         revision: sendGroup.revision,
         messageId,
         followUps,
+        ...(expectedCompactBotIds ? { expectedCompactBotIds } : {}),
         text,
         ...(images.length > 0 ? { images } : {})
       })
@@ -133,14 +138,25 @@ export function useBotGroupComposerTransport(props: {
   }
 
   /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
-  const post = async (text: string, images: string[] = []): Promise<BotGroupMessage | null> => {
+  const post = async (
+    text: string,
+    images: string[] = [],
+    expectedCompactBotIds?: string[]
+  ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
       return null
     }
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images)
+    const message = await postToGroup(
+      group,
+      threadId,
+      messageId,
+      text,
+      images,
+      expectedCompactBotIds
+    )
     clearPending(messageId)
     return message
   }
@@ -154,6 +170,12 @@ export function useBotGroupComposerTransport(props: {
     true
   )
   const commands = useBotGroupCommands(group, bots)
+  const compactTargets = useStructuredAgentSessionHostCapabilityState(
+    runtimeEnvironmentId !== null ? target : null,
+    BOTS_GROUP_COMPACT_TARGETS_RUNTIME_CAPABILITY,
+    true
+  )
+  const canTargetCompact = runtimeEnvironmentId === null || compactTargets === 'supported'
   // An unknown paired-host capability still blocks `images` until verified, but never blames host version.
   const hostTakesAttachments = runtimeEnvironmentId === null || remoteCapability === 'supported'
   const hostName = hostLabel ?? t('bots.items.comment.thisServer', 'This server')
@@ -312,5 +334,5 @@ export function useBotGroupComposerTransport(props: {
     }
   }
 
-  return { transport, post, pendingPost, retryPendingPost, discardPendingPost }
+  return { transport, post, canTargetCompact, pendingPost, retryPendingPost, discardPendingPost }
 }

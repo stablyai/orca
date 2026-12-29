@@ -272,7 +272,7 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
+  const { transport, post, canTargetCompact, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
       threadId,
@@ -284,14 +284,14 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
-  if (group && canCompactGroup(group, transport.conversationCommands)) {
+  if (group && canTargetCompact && canCompactGroup(group, transport.conversationCommands)) {
     headerActions.push(
       <BotGroupCompactMenu
         key="compact"
         group={group}
         bots={localBots}
         sessions={sessions}
-        post={post}
+        post={(text, ids) => post(text, [], ids)}
         disabled={!data || Boolean(transport.sendBlockedReason)}
       />
     )

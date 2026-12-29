@@ -24,7 +24,7 @@ type Props = {
   group: BotGroup
   bots: readonly Bot[]
   sessions: ReadonlyMap<string, BotGroupSession>
-  post: (text: string) => Promise<BotGroupMessage | null>
+  post: (text: string, ids: string[]) => Promise<BotGroupMessage | null>
   disabled: boolean
 }
 
@@ -72,26 +72,19 @@ function CompactItems({ group, bots, sessions, post, disabled }: Props): React.J
   const agents = useRuntimeStatusesViewSelector((statuses) =>
     readHostStructuredAgents(group.hostId, statuses)
   )
-  // Never let a renamed or ambiguous member turn a command into a post to the default audience.
   const commandFor = (targets: readonly Bot[], broadcast = false) => {
     const address = broadcast
       ? '@everyone '
       : targets.map((bot) => botGroupMentionToken(bot.name)).join('')
     const text = `${address}/compact`
+    const ids = targets.map((bot) => bot.id)
     try {
-      const { command, audience } = botGroupPostReach(text, 0, group, bots)
-      if (
-        command &&
-        !command.instructions &&
-        audience.length === targets.length &&
-        targets.every((bot) => audience.includes(bot.id))
-      ) {
-        return text
-      }
+      botGroupPostReach(text, 0, group, bots, ids)
+      return { text, ids }
     } catch {
-      // The host refuses conflicting mentions too.
+      // The host checks the same IDs again before reserving turns.
+      return null
     }
-    return null
   }
   const members = bots.map((bot) => {
     const seat = group.members.find((member) => member.botId === bot.id)
@@ -125,13 +118,12 @@ function CompactItems({ group, bots, sessions, post, disabled }: Props): React.J
   })
   // A paired member has no seat on the room host. Address only the seats it actually owns.
   const mixed = Boolean(group.remoteMembers?.length)
-  const all =
-    members.length === group.members.length && members.every(({ reason }) => !reason)
-      ? commandFor(bots, !mixed)
-      : null
-  const send = (command: string | null) => () => {
+  const available = members.filter(({ reason }) => !reason).map(({ bot }) => bot)
+  const everyone = !mixed && available.length === group.members.length
+  const all = available.length ? commandFor(available, everyone) : null
+  const send = (command: ReturnType<typeof commandFor>) => () => {
     if (command && !disabled) {
-      void post(command)
+      void post(command.text, command.ids)
     }
   }
   return (
@@ -154,9 +146,11 @@ function CompactItems({ group, bots, sessions, post, disabled }: Props): React.J
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={disabled || !all} onSelect={send(all)}>
         <Users />
-        {mixed
-          ? t('bots.groups.compactOnHost', 'Compact all members on this host')
-          : t('bots.groups.compactAll', 'Compact all members')}
+        {everyone
+          ? t('bots.groups.compactAll', 'Compact all members')
+          : mixed
+            ? t('bots.groups.compactOnHost', 'Compact available members on this host')
+            : t('bots.groups.compactAvailable', 'Compact available members')}
       </DropdownMenuItem>
     </>
   )

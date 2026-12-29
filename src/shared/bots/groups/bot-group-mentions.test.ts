@@ -23,6 +23,18 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
   replyMode: { kind: 'bot', botId: 'bot-bob' }
 }
 
+it('refuses to compact a different bot after the selected name is reassigned', () => {
+  const renamed = [
+    { id: 'bot-alice', name: 'Carol' },
+    { id: 'bot-bob', name: 'Alice' }
+  ]
+  const text = '@Alice\t/compact'
+  expect(botGroupPostReach(text, 0, group, renamed).audience).toEqual(['bot-bob'])
+  expect(() => botGroupPostReach(text, 0, group, renamed, ['bot-alice'])).toThrow(
+    new BotFailureError('groupChangedBeforeSend')
+  )
+})
+
 it.each([
   ['https://x.org/@Alice', false],
   ['https://x.org/search?q=ping+@Alice', false],
