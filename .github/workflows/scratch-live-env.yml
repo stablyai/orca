@@ -1,0 +1,25 @@
+name: scratch live env
+on:
+  push:
+    branches: [nwparker/scratch-live-env]
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy: { fail-fast: false, matrix: { side: [fixed, main] } }
+    name: ${{ matrix.side }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env: { ORCA_BACKGROUND_LAUNCH: '1', VITE_EXPOSE_STORE: 'true' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 3 }
+      - run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential python3 ripgrep xvfb zsh strace x11-utils
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - if: matrix.side == 'main'
+        run: git checkout HEAD~2 -- config tests && rm -f config/scripts/test-runtime/environment/remove-live-orca-env.mjs
+      - run: bash scratch-proof/prove.sh ${{ matrix.side }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'proof-${{ matrix.side }}', path: proof, retention-days: 7 }
