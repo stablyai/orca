@@ -24409,7 +24409,6 @@
         "paused": "Hedef duraklatıldı",
         "blocked": "Hedef engellendi",
         "limited": "Hedef sınırına ulaşıldı",
-        "attachmentsUnsupported": "Hedef belirlemeden önce ekleri kaldırın.",
         "checks_one": "{{count}} kontrol",
         "checks_other": "{{count}} kontrol",
         "last-check": "Son hedef kontrolü"
@@ -35908,6 +35907,7 @@
     "contactBot": "Bot",
     "reasoning": "Akıl yürütme",
     "openInTerminal": "Terminalde aç",
+    "terminalIgnoresModel": "{{agent}} terminalde kendi modelini kullanır. Seçiminiz sohbetler için geçerlidir.",
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",

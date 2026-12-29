@@ -18,6 +18,10 @@ import {
 } from '../credentials/zcode-account-config-push'
 import { resolveZcodeAppServer } from '../launch/zcode-app-server-launch'
 import {
+  zcodeRuntimePreferences,
+  type ZcodeNewerPreference
+} from '../launch/zcode-runtime-preferences'
+import {
   parseZcodeAvailableModels,
   parseZcodeModelSelection,
   type ZcodeModelRef
@@ -32,17 +36,11 @@ function handleNamingServerRequest(
   method: string,
   params: unknown,
   id: number | string,
-  account: ZcodeAccount | undefined
+  account: ZcodeAccount | undefined,
+  unknownPreferences: readonly ZcodeNewerPreference[]
 ): void {
   if (method === 'session/requestRuntimePreferences') {
-    connection.respond(id, {
-      askUserQuestionAutoResolutionEnabled: false,
-      memoryEnabled: false,
-      nativeSearchEnhancementsEnabled: false,
-      toolSearchMode: 'off',
-      totalTokensReminderEnabled: false,
-      agentAlwaysBackgroundEnabled: false
-    })
+    connection.respond(id, zcodeRuntimePreferences(unknownPreferences, { alwaysBackground: false }))
     return
   }
   if (method === 'session/readReplyLanguage') {
@@ -282,7 +280,8 @@ export async function runZcodeGenerateText(input: {
     args,
     env: serverEnv,
     envToDelete,
-    account
+    account,
+    unknownPreferences
   } = await resolveZcodeAppServer(baseEnv, commandSettings)
   // Use ZCODE_STORAGE_DIR (not ZCODE_HOME) so naming runs never touch ~/.zcode/cli/db/db.sqlite.
   const scratchStorageDir = await mkdtemp(join(tmpdir(), 'orca-zcode-naming-'))
@@ -307,7 +306,7 @@ export async function runZcodeGenerateText(input: {
         onSessionNotification?.(method, params)
       },
       onRequest: (method, params, id) =>
-        handleNamingServerRequest(connection, method, params, id, account)
+        handleNamingServerRequest(connection, method, params, id, account, unknownPreferences)
     },
     { lifetime: 'one-shot' }
   )
