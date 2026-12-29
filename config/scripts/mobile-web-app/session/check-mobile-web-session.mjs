@@ -241,6 +241,10 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   }
 
   function answerNativeVerb(frame) {
+    const scripted = scenario.answerNativeVerb?.(frame)
+    if (scripted !== undefined) {
+      return scripted
+    }
     if (frame.method === 'native.store.rows') {
       const params = frame.params ?? {}
       const table = params.table ?? 'cache'

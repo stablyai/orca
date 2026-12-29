@@ -6,6 +6,11 @@ import {
   readTerminalFontStyle,
   type TerminalFontStyle
 } from '../terminal/preferences/terminal-font-style'
+import {
+  IMPORTED_TERMINAL_FONT_KEY,
+  parseImportedTerminalFontChoice,
+  type ImportedTerminalFontChoice
+} from '../terminal/fonts/imported-terminal-font'
 
 // Push-service consent is independent of legacy socket notifications.
 const NOTIF_KEY = 'orca:pushServiceNotificationsEnabled'
@@ -115,6 +120,29 @@ export async function loadTerminalFontStyle(
 
 export async function saveTerminalFontStyle(style: TerminalFontStyle): Promise<void> {
   await persistMirrored(FONT_STYLE_KEY, JSON.stringify(style))
+}
+
+export async function loadImportedTerminalFontChoice(): Promise<ImportedTerminalFontChoice | null> {
+  try {
+    return parseImportedTerminalFontChoice(await AsyncStorage.getItem(IMPORTED_TERMINAL_FONT_KEY))
+  } catch {
+    return null
+  }
+}
+
+/** Null removes the choice, which a page with a mounted terminal is told like any other change. */
+export async function saveImportedTerminalFontChoice(
+  choice: ImportedTerminalFontChoice | null
+): Promise<void> {
+  await persistMirrored(IMPORTED_TERMINAL_FONT_KEY, choice === null ? null : JSON.stringify(choice))
+}
+
+export function subscribeImportedTerminalFontChoice(
+  listener: (choice: ImportedTerminalFontChoice | null) => void
+): () => void {
+  return subscribeMirroredKey(IMPORTED_TERMINAL_FONT_KEY, (raw) =>
+    listener(parseImportedTerminalFontChoice(raw))
+  )
 }
 
 /** Saved terminal font changes from any screen, so a screen below the one editing them keeps up. */

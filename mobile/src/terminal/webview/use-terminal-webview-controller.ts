@@ -39,6 +39,7 @@ export function useTerminalWebViewController(
     interactionActive = true,
     textScale = 1,
     fontStyle = DEFAULT_TERMINAL_FONT_STYLE,
+    importedFont = null,
     onWebReady,
     onEngineError,
     onTerminalInput,
@@ -106,6 +107,7 @@ export function useTerminalWebViewController(
       interactionActive,
       textScale,
       fontStyle,
+      importedFont,
       isWebReadyRef,
       sendToDocument
     })

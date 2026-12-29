@@ -1,5 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../terminal/preferences/terminal-font-style'
+import { useImportedTerminalFont } from '../terminal/fonts/use-imported-terminal-font'
 import type { ToastContent } from '../components/feedback/toast-content'
 import { useState, useRef, useMemo } from 'react'
 import { useTerminalSplitLayout } from '../terminal/session/pane-layout/use-terminal-split-layout'
@@ -45,6 +46,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
   const [terminalsLoaded, setTerminalsLoaded] = useWorktreeSessionTabsLoaded(worktreeId)
   const [terminalTextScale, setTerminalTextScale] = useState(1)
   const [terminalFontStyle, setTerminalFontStyle] = useState(DEFAULT_TERMINAL_FONT_STYLE)
+  const importedTerminalFont = useImportedTerminalFont()
   const terminalTextScaleRevisionRef = useRef(0)
   const [linkOpenMode, setLinkOpenMode] = useState<MobileLinkOpenMode>(DEFAULT_LINK_OPEN_MODE)
   const [liveInputCapture] = useState(createLiveInputCapture)
@@ -153,6 +155,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       terminalTextScaleRevisionRef,
       terminalFontStyle,
       setTerminalFontStyle,
+      importedTerminalFont,
       linkOpenMode,
       setLinkOpenMode
     },

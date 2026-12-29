@@ -1,4 +1,5 @@
 import type { TerminalFontStyle } from '../../preferences/terminal-font-style'
+import type { ImportedTerminalFont } from '../../fonts/imported-terminal-font'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, StyleSheet, View, Pressable } from 'react-native'
 import { useFocusEffect } from 'expo-router'
@@ -39,6 +40,7 @@ type TerminalPaneViewProps = {
   hostSettings?: TerminalHostSettings
   textScale: number
   fontStyle: TerminalFontStyle
+  importedFont: ImportedTerminalFont | null
   onRef: (handle: string, ref: TerminalWebViewHandle | null) => void
   // Must keep one identity: the pane reports its document gone when it unmounts.
   onDocumentReleased: (handle: string) => void
@@ -79,6 +81,7 @@ export function TerminalPaneView({
   hostSettings,
   textScale,
   fontStyle,
+  importedFont,
   onRef,
   onDocumentReleased,
   onWebReady,
@@ -205,6 +208,7 @@ export function TerminalPaneView({
             hostSettings={hostSettings}
             textScale={textScale}
             fontStyle={fontStyle}
+            importedFont={importedFont}
             shownAtMount={visible}
             interactionActive={visible && appActive && routeFocused}
             onWebReady={() => onWebReady(handle)}

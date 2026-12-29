@@ -26,6 +26,7 @@ import {
   clipboardReadResultSchema,
   a11yAnnounceResultSchema,
   clipboardWriteResultSchema,
+  terminalFontReadResultSchema,
   pdfViewResultSchema,
   documentViewResultSchema,
   fileShareResultSchema,
@@ -71,6 +72,13 @@ export type NativeVerbs = {
   readAudio: (maxBytes: number) => Promise<BridgeAudioChunk>
   // Stop carries final ring audio; stopped:false is normal after a repeated stop or an OS-ended capture.
   stopAudio: () => Promise<z.infer<typeof audioStopResultSchema>>
+  /** Whether the shell serves the imported terminal font; an older one does not. */
+  canReadTerminalFont: boolean
+  /** One range of the stored font, from `offset` up to the shell's chunk size. */
+  readTerminalFont: (
+    fileName: string,
+    offset: number
+  ) => Promise<z.infer<typeof terminalFontReadResultSchema>>
   canOpenPdf: boolean
   openPdf: (params: BridgePdfOpenParams) => Promise<void>
   cancelPdf: () => Promise<void>
@@ -217,6 +225,9 @@ export function useNativeVerbs(): NativeVerbs {
         call('native.audio.start', { sampleRate }, audioStartResultSchema),
       readAudio: (maxBytes) => call('native.audio.read', { maxBytes }, audioReadResultSchema),
       stopAudio: () => call('native.audio.stop', {}, audioStopResultSchema),
+      canReadTerminalFont: has('native.font.read'),
+      readTerminalFont: (fileName, offset) =>
+        call('native.font.read', { fileName, offset }, terminalFontReadResultSchema),
       canOpenPdf: has('native.pdf.view'),
       openPdf: async (params) => {
         await call('native.pdf.view', { action: 'open', ...params }, pdfViewResultSchema)

@@ -45,3 +45,31 @@ it('keeps only unacknowledged page settings when a refresh crosses a write', asy
     await disposeBridgePortPair(pair)
   }
 })
+
+it('tells a mounted page of an imported terminal font and of its removal', async () => {
+  const font = 'orca:terminalFont'
+  const imported = JSON.stringify({ name: 'D2Coding', fileName: 'font-1.ttf' })
+  const native: Record<string, string> = {}
+  const pair = createFakeBridgePortPair({ storage: native })
+  try {
+    await pair.flush()
+    expect(pair.client.getShellSession()?.storage).toEqual({})
+
+    native[font] = imported
+    pair.host.publishStorage()
+    await pair.flush()
+    expect(pair.client.getShellSession()?.storage).toEqual({ [font]: imported })
+
+    native[font] = JSON.stringify({ name: 'Icons', fileName: 'font-2.woff2' })
+    pair.host.publishStorage()
+    await pair.flush()
+    expect(pair.client.getShellSession()?.storage).toEqual({ [font]: native[font] })
+
+    delete native[font]
+    pair.host.publishStorage()
+    await pair.flush()
+    expect(pair.client.getShellSession()?.storage).toEqual({})
+  } finally {
+    await disposeBridgePortPair(pair)
+  }
+})

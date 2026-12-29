@@ -84,7 +84,10 @@ export function startTextScaling(scope: TerminalDocumentScope) {
 export function terminalFontOptions(scope: TerminalDocumentScope) {
   const style = scope.terminalFontStyle
   return {
-    fontFamily: scope.terminalFontFamily,
+    // The imported face leads; the picked font's stack still draws every glyph it lacks.
+    fontFamily:
+      (scope.importedFontFamily ? `"${scope.importedFontFamily}", ` : '') +
+      scope.terminalFontFamily,
     fontWeight: String(style.weight),
     fontWeightBold: String(terminalBoldWeight(style.weight)),
     lineHeight: style.lineHeight
@@ -117,7 +120,7 @@ function fontFaceLoaded(face: string) {
 }
 
 // Keep the grid: the new cell box reaches native as a refit, and native resizes the PTY.
-function commitTerminalFont(scope: TerminalDocumentScope, family: string) {
+export function commitTerminalFont(scope: TerminalDocumentScope, family: string) {
   scope.terminalFontFamily = family
   const term = scope.term
   if (!term) {

@@ -21,6 +21,7 @@ import { serveNativeAlertVerb } from './alert/native-alert-verb'
 import { BRIDGE_ALERT_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-alert-verb'
 import { BRIDGE_APP_VERB } from '../mobile-web-shell/bridge/app-page/bridge-app-page-names'
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
+import { serveNativeTerminalFontVerb } from './terminal-fonts/native-terminal-font-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
 import { recomputeOn } from '../hooks/recompute-on'
@@ -78,6 +79,9 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)
+      }
+      if (verb === 'native.font.read') {
+        return serveNativeTerminalFontVerb(params)
       }
       if (verb === BRIDGE_ALERT_VERB) {
         return serveNativeAlertVerb(params)

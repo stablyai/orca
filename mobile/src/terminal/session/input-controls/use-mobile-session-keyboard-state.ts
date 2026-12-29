@@ -29,7 +29,7 @@ export function useMobileSessionKeyboardState(
   const { hostId, worktreeId } = scope.route
   const { connState } = scope.connection
   const { terminals } = scope.terminalState
-  const { terminalTextScale, terminalFontStyle } = scope.terminalPreferences
+  const { terminalTextScale, terminalFontStyle, importedTerminalFont } = scope.terminalPreferences
   const { setCustomKeys } = scope.keyPreferences
   const { deviceTokenRef, clientRef } = scope.connectionRefs
   const {
@@ -63,7 +63,7 @@ export function useMobileSessionKeyboardState(
     deviceTokenRef,
     connState,
     tabStripVisible: terminals.length > 1,
-    fontMetricsKey: `${terminalTextScale}/${terminalFontStyle.font}/${terminalFontStyle.lineHeight}/${terminalFontStyle.weight}`,
+    fontMetricsKey: `${terminalTextScale}/${terminalFontStyle.font}/${terminalFontStyle.lineHeight}/${terminalFontStyle.weight}/${importedTerminalFont?.id ?? ''}`,
     unsubscribeTerminal,
     subscribeToTerminal
   })

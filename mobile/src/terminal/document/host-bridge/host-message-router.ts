@@ -19,6 +19,7 @@ import {
 } from '../engine/predictive-echo'
 import { init, resize, write } from '../engine/terminal-init'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
+import { applyImportedTerminalFont } from '../viewport/imported-font-face'
 import { afterQueuedWrites, resetWriteQueue } from '../engine/write-queue'
 
 export type TerminalHostMessage = {
@@ -31,6 +32,7 @@ export type TerminalHostMessage = {
   terminalTheme?: Parameters<typeof applyTerminalTheme>[1]
   fontScale?: number
   fontStyle?: unknown
+  font?: unknown
   // Native hosts only: the picked bundled face, which a WebView without an asset server cannot fetch.
   fontFaceCss?: unknown
   preserveScroll?: boolean
@@ -104,6 +106,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   } else if (msg.type === 'set-font-style') {
     resetDocumentPredictiveEcho(scope)
     applyTerminalFontStyle(scope, msg.fontStyle, msg.fontFaceCss)
+  } else if (msg.type === 'set-imported-font') {
+    applyImportedTerminalFont(scope, msg.font)
   } else if (msg.type === 'resize') {
     resetDocumentPredictiveEcho(scope)
     holdHostFrame(scope, msg)
