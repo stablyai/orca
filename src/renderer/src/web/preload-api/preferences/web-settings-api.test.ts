@@ -12,7 +12,6 @@ vi.mock('../../runtime/client/web-runtime-session', async (importOriginal) => ({
   requireActiveEnvironmentOrNull: () => ({ id: 'host', createdAt: 1 })
 }))
 
-import { resolveAgentPermission } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { SETTINGS_STORAGE_KEY } from '../web-storage'
 import { createWebSettingsApi } from './web-settings-api'
 
@@ -61,47 +60,6 @@ it('keeps the browser’s own settings when a host answers a settings change', a
   expect(after).toMatchObject({ compactWorktreeCards: true, workspaceDir: '/host/workspaces' })
   expect(after).not.toHaveProperty('settingAddedByNewerHost')
   expect(callRuntimeResult).toHaveBeenCalledOnce()
-})
-
-it('removes agent variables the host also holds and keeps everything else', async () => {
-  localStorage.setItem(
-    SETTINGS_STORAGE_KEY,
-    JSON.stringify({
-      ...browserOwned,
-      agentCmdOverrides: { codex: 'my-codex' },
-      agentDefaultArgs: { codex: '--mine' },
-      agentDefaultEnv: {
-        codex: { COPIED: 'same', CHANGED: 'mine', ONLY_HERE: 'mine' },
-        claude: { COPIED: 'same' },
-        goose: { GOOSE_MODE: 'auto' }
-      }
-    })
-  )
-  callRuntimeResult.mockResolvedValue({
-    settings: {
-      agentCmdOverrides: { codex: 'my-codex' },
-      agentDefaultArgs: { codex: '--mine' },
-      agentDefaultEnv: {
-        codex: { COPIED: 'same', CHANGED: 'host' },
-        claude: { COPIED: 'same' },
-        goose: { GOOSE_MODE: 'auto' }
-      }
-    }
-  })
-
-  const { settings } = createWebSettingsApi()
-  const after = await settings.get?.()
-
-  expect(storedSettings().agentDefaultEnv).toEqual(after?.agentDefaultEnv)
-  expect(after?.agentDefaultEnv?.codex).toEqual({ CHANGED: 'mine', ONLY_HERE: 'mine' })
-  expect(after?.agentDefaultEnv).not.toHaveProperty('claude')
-  // Goose kept its permission in a variable: removing that before it becomes a choice would lose it.
-  expect(after && resolveAgentPermission('goose', after).choice).toBe('full-access')
-  expect(after).toMatchObject({
-    sourceControlAi: browserOwned.sourceControlAi,
-    agentCmdOverrides: { codex: 'my-codex' },
-    agentDefaultArgs: { codex: '--mine' }
-  })
 })
 
 it('does not save fallbacks for settings an older host leaves out of its reply', async () => {

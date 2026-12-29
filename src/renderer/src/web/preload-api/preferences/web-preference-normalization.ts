@@ -113,23 +113,6 @@ function migrateBrowserSavedAgentPermission(stored: Partial<GlobalSettings>) {
   return permission
 }
 
-/** Drops agent variables the host holds with the same value; any other may be the browser's only copy. */
-export function agentEnvNotOnHost(
-  own: GlobalSettings['agentDefaultEnv'],
-  host: GlobalSettings['agentDefaultEnv']
-): GlobalSettings['agentDefaultEnv'] {
-  const onHost: Partial<Record<string, Record<string, string>>> = normalizeTuiAgentEnvRecord(host)
-  return Object.fromEntries(
-    Object.entries(own ?? {}).flatMap(([agent, env]) => {
-      const hostEnv = onHost[agent] ?? {}
-      const kept = Object.entries(env).filter(
-        ([name, value]) => !Object.hasOwn(hostEnv, name) || hostEnv[name] !== value
-      )
-      return kept.length || !Object.keys(env).length ? [[agent, Object.fromEntries(kept)]] : []
-    })
-  )
-}
-
 export function mergeSettings(
   base: GlobalSettings,
   updates: Partial<GlobalSettings>,

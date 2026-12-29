@@ -116,14 +116,8 @@ export function writeStoredSettings(
   republishWebKeybindingsForSettings(durable)
 }
 
-function settleRuntimeSettings(
-  patch: Partial<GlobalSettings>,
-  hostAgentEnv?: GlobalSettings['agentDefaultEnv']
-): GlobalSettings {
-  // Already past the step that turns old permission variables into the saved choice.
-  const stored = getStoredSettings()
-  const agentDefaultEnv = prefNorm.agentEnvNotOnHost(stored.agentDefaultEnv, hostAgentEnv)
-  const next = prefNorm.mergeSettings(stored, { ...patch, agentDefaultEnv })
+function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
+  const next = prefNorm.mergeSettings(getStoredSettings(), patch)
   writeStoredSettings(next)
   return next
 }
@@ -194,9 +188,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       )
     )
     chatSettings.publish(requestedEnvironment, result.settings)
-    return settingsForActiveVisibilityOwner(
-      settleRuntimeSettings(runtimeSettings, result.settings.agentDefaultEnv)
-    )
+    return settingsForActiveVisibilityOwner(settleRuntimeSettings(runtimeSettings))
   } catch {
     // Why: unpaired/offline web clients keep a local settings fallback.
     return settingsForActiveVisibilityOwner(getStoredSettings())
