@@ -1,9 +1,11 @@
 import { isWindowsAbsolutePathLike } from '../../../../src/shared/file-access/cross-platform-path'
 import { formatImageDropPasteText } from '../../../../src/shared/terminal/input/image-path-paste'
 import { formatAgentImagePath } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { HOSTS_BEFORE } from '../../../../src/shared/older-versions/hosts-before'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from './mobile-clipboard-image-upload-chunk'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { isHostNotConnectedError } from '../../transport/connection/logical-client-suspended-error'
+import { isMethodMissingForPhone } from '../../transport/rpc/mobile-method-unavailable'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   clipboardImageSaveAsTempFile,
@@ -100,10 +102,10 @@ async function uploadMobileClipboardImageTransaction(
     ...(fileName ? { fileName } : {})
   })
 
-  // Read method_not_found before interpretation to allow a small image’s legacy single-frame fallback.
+  // An older host takes only a small image, in one request.
   if (!startResponse.ok) {
     if (
-      startResponse.error.code === 'method_not_found' &&
+      isMethodMissingForPhone(startResponse.error, HOSTS_BEFORE.v1_4_66) &&
       contentBase64.length <= MOBILE_CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
     ) {
       return clipboardImageSaveAsTempFile.interpret(

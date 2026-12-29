@@ -12,6 +12,8 @@ import {
   getPreparedQuickOpenFiles,
   rankQuickOpenFiles
 } from '../../../../../../src/shared/quick-open/quick-open-path-search'
+import { isMethodMissingForPhone } from '../../../../transport/rpc/mobile-method-unavailable'
+import { HOSTS_BEFORE } from '../../../../../../src/shared/older-versions/hosts-before'
 import { withFolderPaths } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
 
 const FILE_SEARCH_DEBOUNCE_MS = 120
@@ -67,9 +69,11 @@ export function useMobileNativeChatFileSearch(args: {
   const sequenceRef = useRef(0)
   const queryCacheRef = useRef(new Map<string, { paths: string[]; at: number }>())
   const queryCacheGenerationRef = useRef<number | null>(null)
-  const searchSupportedRef = useRef<boolean | null>(null)
   const inventory = useRef(
-    new GenerationScopedRequestOwner<WorkspaceInventoryParameters, string[]>()
+    new GenerationScopedRequestOwner<
+      WorkspaceInventoryParameters,
+      { paths: string[]; at: number }
+    >()
   ).current
 
   const loadRef = useRef<(query: string) => void>(() => {})
@@ -85,7 +89,6 @@ export function useMobileNativeChatFileSearch(args: {
     sequenceRef.current++
     queryCacheRef.current.clear()
     queryCacheGenerationRef.current = null
-    searchSupportedRef.current = null
     setNativeChatFilePaths([])
     return () => {
       // Unmount must retire the owner too: no future call remains to notice a changed scope.
@@ -108,7 +111,6 @@ export function useMobileNativeChatFileSearch(args: {
       if (queryCacheGenerationRef.current !== generation) {
         queryCacheGenerationRef.current = generation
         queryCacheRef.current.clear()
-        searchSupportedRef.current = null
         inventory.reset()
       }
       const normalizedQuery = normalizeFileSearchQuery(query)
@@ -167,9 +169,12 @@ export function useMobileNativeChatFileSearch(args: {
           // Scope inventory to host/workspace/logical authority, not physical reconnect; capture once so cutover cannot split an attempt’s identity.
           const inventoryScope: RequestScope = [client, worktreeId, generation]
           const held = inventory.read(inventoryScope, WHOLE_WORKSPACE)
-          if (held) {
-            applyPaths(rankWithFolders(held, normalizedQuery, limit))
+          if (held && Date.now() - held.at < FILE_SEARCH_MAX_AGE_MS) {
+            applyPaths(rankWithFolders(held.paths, normalizedQuery, limit))
             return
+          }
+          if (held) {
+            inventory.reset()
           }
           // Share overlapping legacy full-inventory reads, especially across slow SSH.
           const loaded = await inventory.load(inventoryScope, WHOLE_WORKSPACE, async () => {
@@ -177,7 +182,7 @@ export function useMobileNativeChatFileSearch(args: {
               worktree: `id:${worktreeId}`
             })
             const accepted = nativeChatFileInventoryRead.interpret(response)
-            return accepted.accepted ? accepted.value : null
+            return accepted.accepted ? { paths: accepted.value, at: Date.now() } : null
           })
           if (
             !loaded ||
@@ -187,14 +192,10 @@ export function useMobileNativeChatFileSearch(args: {
             answerLastPaths()
             return
           }
-          applyPaths(rankWithFolders(loaded.value, normalizedQuery, limit))
+          applyPaths(rankWithFolders(loaded.value.paths, normalizedQuery, limit))
         }
         void (async () => {
           if (!isCurrentRequest()) {
-            return
-          }
-          if (searchSupportedRef.current === false) {
-            await loadLegacyPaths()
             return
           }
           const response = await nativeChatFileSearchRead.request(client, {
@@ -207,13 +208,10 @@ export function useMobileNativeChatFileSearch(args: {
             return
           }
           if (accepted.accepted) {
-            searchSupportedRef.current = true
             applyPaths(rankWithFolders(accepted.value, normalizedQuery, limit))
             return
           }
-          // Inspect method_not_found before policy interpretation to choose legacy inventory fallback.
-          if (!response.ok && response.error.code === 'method_not_found') {
-            searchSupportedRef.current = false
+          if (!response.ok && isMethodMissingForPhone(response.error, HOSTS_BEFORE.v1_4_144)) {
             await loadLegacyPaths()
             return
           }

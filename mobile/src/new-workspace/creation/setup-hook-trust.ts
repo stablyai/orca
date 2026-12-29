@@ -1,3 +1,5 @@
+import { HOSTS_BEFORE } from '../../../../src/shared/older-versions/hosts-before'
+import { isMethodMissingForPhone } from '../../transport/rpc/mobile-method-unavailable'
 import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import {
@@ -156,16 +158,6 @@ type HookTrustApproval = {
   alwaysTrust: boolean
 }
 
-function isMissingAtomicHookTrustMethod(
-  error: { code?: string; message?: string } | undefined
-): boolean {
-  return (
-    error?.code === 'method_not_found' ||
-    (error?.code === 'forbidden' &&
-      Boolean(error.message?.toLowerCase().includes('not available to mobile clients')))
-  )
-}
-
 /** A guarded save that got no reply, unlike a host's refusal. */
 export class HookTrustUnansweredError extends Error {}
 
@@ -214,7 +206,7 @@ export async function persistOrcaHookTrustApproval(
     const response = await send(() =>
       orcaHookTrustMutationWrite.request(args.client, mutation, ...options)
     )
-    if (!response.ok && isMissingAtomicHookTrustMethod(response.error)) {
+    if (!response.ok && isMethodMissingForPhone(response.error, HOSTS_BEFORE.v1_4_316)) {
       persisted = null
       break
     }
