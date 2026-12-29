@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -91,12 +91,12 @@ describe('Antigravity usage proxy env', () => {
 })
 
 describe('Antigravity usage check home', () => {
-  // Data loss: agy moves a login its keyring refuses into the home it runs in, which Orca deletes.
-  it('runs without MCP servers for a keyring login only, and keeps one agy moved to a file', async () => {
+  // Data loss: a check on the person's own home empties saved MCP tool lists; one on another home
+  // must not hold a login, or let agy move the shared one there.
+  it('runs without MCP servers or a place for the login, for a keyring login only', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-usage-home-')))
     const userData = join(root, 'orca')
     const gemini = join(root, '.gemini')
-    const token = join(gemini, 'antigravity-cli', 'antigravity-oauth-token')
     const previous = hasAppEnvironment() ? getAppEnvironment() : null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getPath is read.
     setAppEnvironment({ getPath: () => userData } as unknown as AppEnvironment)
@@ -134,7 +134,9 @@ describe('Antigravity usage check home', () => {
       const args = await check(true, async (own) => {
         home = own
         expect(await readdir(join(own, 'config'))).toEqual(['config.json'])
-        await writeFile(join(own, 'antigravity-cli', 'antigravity-oauth-token'), 'moved')
+        await expect(
+          writeFile(join(own, 'antigravity-cli', 'antigravity-oauth-token'), 'moved')
+        ).rejects.toThrow()
       })
       expect(args).toEqual([
         '--gemini_dir',
@@ -146,14 +148,7 @@ describe('Antigravity usage check home', () => {
         'json'
       ])
       expect(home.startsWith(userData)).toBe(true)
-      expect(await readFile(token, 'utf8')).toBe('moved')
       expect(await readdir(join(userData, 'agy-discovery'))).toEqual([])
-
-      await check(true, async (own) => {
-        expect(await readdir(join(own, 'antigravity-cli'))).not.toContain('antigravity-oauth-token')
-        await writeFile(join(own, 'antigravity-cli', 'antigravity-oauth-token'), 'moved later')
-      })
-      expect(await readFile(token, 'utf8')).toBe('moved')
 
       expect(await check(false, async () => {})).toEqual(['usage', '--output-format', 'json'])
     } finally {

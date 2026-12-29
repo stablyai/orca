@@ -67,7 +67,7 @@ function ignoreMissing(error: unknown): void {
   }
 }
 
-export async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
+async function copyBoundedRegularFile(source: string, destination: string): Promise<void> {
   const opened = await openLocalRegularFile(source).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
@@ -102,6 +102,7 @@ export async function agyDiscoveryHomeArgs(
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
     userHome?: string
+    linkSkills?: boolean
   }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
@@ -113,7 +114,8 @@ export async function agyDiscoveryHomeArgs(
   await mkdir(join(home, 'config'), { mode: 0o700 })
   if (sourceHome) {
     const from = join(sourceHome, appData)
-    for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
+    const skills = [join('config', 'skills'), 'skills', join(appData, 'skills')]
+    for (const path of options?.linkSkills === false ? [] : skills) {
       const directory = join(sourceHome, path)
       try {
         if ((await stat(directory)).isDirectory()) {

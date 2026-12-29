@@ -242,7 +242,7 @@ async function readAntigravityUsage(
     // `-p /usage` stays as is: it can open a sign-in.
     run = (args, timeoutMs) =>
       loginOnlyInKeyring && args === ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
-        ? withAntigravityUsageHome(hostRunner.homePath, (homeArgs) =>
+        ? withAntigravityUsageHome(hostRunner.homePath, hostRunner.env, (homeArgs) =>
             hostRunner.run([...homeArgs, ...args], timeoutMs)
           )
         : hostRunner.run(args, timeoutMs)
