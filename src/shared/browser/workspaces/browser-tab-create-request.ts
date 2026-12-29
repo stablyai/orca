@@ -9,7 +9,8 @@ export type BrowserTabCreateRequest = {
   onThisDevice?: boolean
   /** With `onThisDevice`: a selector that may name a paired host's workspace. */
   thisDeviceSelector?: string
-  /** With `onThisDevice`: the \\wsl.localhost folder whose workspace on a WSL host takes the page. */
+  /** With `onThisDevice`: the \\wsl.localhost folder whose workspace on a WSL host takes the page,
+   * before the one `thisDeviceSelector` names. */
   thisDeviceWslFolder?: string
   browserPageId?: string
   sessionProfileId?: string | null

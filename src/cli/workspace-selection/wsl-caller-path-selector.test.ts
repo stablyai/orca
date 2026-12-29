@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
 import { getBrowserWorktreeSelector } from './workspace-selector'
+import { BROWSER_TAB_HANDLERS } from '../browser/browser-tab'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 
 function clientWith(paths: { worktrees: string[]; folders?: string[] }): RuntimeClient {
@@ -69,5 +70,51 @@ it("never leaves a Windows shell's unmatched distro folder to the workspace on s
     )
   } finally {
     vi.unstubAllEnvs()
+  }
+})
+
+// Else a page for a moved project opens in the project of the terminal that ran the command.
+it('sends the unlisted distro folder along with the workspace of the terminal', async () => {
+  vi.stubEnv('ORCA_WORKTREE_ID', 'x::C:\\work\\x')
+  vi.stubEnv('ORCA_CLI_WSL_DISTRO', '')
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const app = '\\\\wsl.localhost\\Ubuntu\\home\\u\\app'
+    const call = vi.fn(async (method: string) => ({
+      result:
+        method === 'worktree.list'
+          ? {
+              worktrees: [
+                { id: 'x::C:\\work\\x', path: 'C:\\work\\x' },
+                { id: `y::${app}`, path: app }
+              ]
+            }
+          : method === 'folderWorkspace.list'
+            ? { folderWorkspaces: [] }
+            : { browserPageId: 'p' }
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls client.call and reads isRemote.
+    const client = { call, isRemote: false } as unknown as RuntimeClient
+    const sent = async (cwd: string, flags: [string, string][] = []) => {
+      await BROWSER_TAB_HANDLERS['tab create']({
+        flags: new Map<string, string | boolean>([['on-this-device', true], ...flags]),
+        client,
+        cwd,
+        json: true
+      })
+      return call.mock.lastCall
+    }
+    const moved = '\\\\wsl.localhost\\Ubuntu\\home\\u\\moved'
+    const params = (worktree: string, wslFolder?: string) => [
+      'browser.tabCreate',
+      expect.objectContaining({ worktree, placement: { kind: 'thisDevice', wslFolder } }),
+      expect.anything()
+    ]
+    expect(await sent(moved)).toEqual(params('id:x::C:\\work\\x', moved))
+    expect(await sent(app)).toEqual(params(`id:y::${app}`))
+    expect(await sent(moved, [['worktree', `id:y::${app}`]])).toEqual(params(`id:y::${app}`))
+  } finally {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
   }
 })

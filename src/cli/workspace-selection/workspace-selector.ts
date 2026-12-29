@@ -1,5 +1,4 @@
 import { resolve as resolvePath } from 'node:path'
-import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveFolderWorkspaceSelector } from './folder-workspace-selector'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 import type { RuntimeClient } from '../runtime/client'
@@ -11,6 +10,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { callerWslFolder } from './caller-cwd-containment'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
@@ -165,7 +165,7 @@ export async function getBrowserWorktreeSelector(
     : getCallerWorkspaceIds().length > 0
       ? selectCallerTerminalWorkspace(catalog, hostId)
       : await selectCallerChatWorkspace(catalog, hostId, client)
-  if (own === undefined && unmatchedWslFolder === 'refuse' && isWslUncPath(cwd)) {
+  if (own === undefined && unmatchedWslFolder === 'refuse' && callerWslFolder(cwd)) {
     // A project that moved to its WSL host is not listed here under its old folder.
     throw new RuntimeClientError(
       'selector_not_found',
@@ -179,6 +179,24 @@ export async function getBrowserWorktreeSelector(
     )
   }
   return own
+}
+
+/** The caller's WSL folder when no workspace listed here contains it, as after its project moved. */
+export async function unlistedCallerWslFolder(
+  cwd: string,
+  client: RuntimeClient
+): Promise<string | undefined> {
+  const folder = callerWslFolder(cwd)
+  const listed =
+    folder &&
+    (await selectCallerEnclosingWorktree(
+      await readEnclosingWorkspaceCatalog(client, cwd),
+      cwd,
+      getCallerExecutionHostId(),
+      client,
+      'worktree'
+    ))
+  return listed ? undefined : folder
 }
 
 /** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */
