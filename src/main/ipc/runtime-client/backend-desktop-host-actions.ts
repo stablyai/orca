@@ -358,7 +358,7 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'restartToFinishMove') {
     const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
     if (!signal?.aborted) {
-      restartToFinishMove(undefined, parsed.reason, parsed.confirmed)
+      restartToFinishMove(undefined, parsed.reason, parsed.recoveryCreatedAt)
     }
     return null
   }

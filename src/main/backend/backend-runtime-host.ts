@@ -140,7 +140,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       config,
       progress,
       callHost,
-      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+      (reason, recoveryCreatedAt) =>
+        void notifyHost({ op: 'restartToFinishMove', reason, recoveryCreatedAt })
     )
   )
   const hostSend = (
