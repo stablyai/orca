@@ -126,7 +126,7 @@ export function startPaneThroughMain(
             return
           }
           adoptMainBinding(session, useAppStore.getState())
-          attach()
+          startEnded()
         },
         asToday: () => {
           if (!fallback()) {
