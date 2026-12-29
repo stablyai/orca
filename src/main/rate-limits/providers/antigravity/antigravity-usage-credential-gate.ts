@@ -49,6 +49,7 @@ export type AntigravityCredentialPresenceCheck = (options: {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
+  onLoginOnlyInKeyring?: () => void
   signal?: AbortSignal
 }) => Promise<AgyCredentialPresence>
 
@@ -206,6 +207,7 @@ export async function checkHostAntigravityUsageCredentials(options: {
   platform: NodeJS.Platform
   checkCredentialPresence?: AntigravityCredentialPresenceCheck
   onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
+  onLoginOnlyInKeyring?: () => void
   signal?: AbortSignal
   now: () => number
 }): Promise<ProviderRateLimits | null> {
@@ -214,12 +216,13 @@ export async function checkHostAntigravityUsageCredentials(options: {
   }
   const checkPresence =
     options.checkCredentialPresence ??
-    (({ homePath, env, onSlot, signal }) =>
+    (({ homePath, env, onSlot, onLoginOnlyInKeyring, signal }) =>
       agyCredentialPresence(homePath, {
         env,
         trustKeyringFallbackMarker: false,
         requireConfirmedCredentials: true,
         onSlot,
+        onLoginOnlyInKeyring,
         signal
       }))
   let presence: AgyCredentialPresence
@@ -229,6 +232,7 @@ export async function checkHostAntigravityUsageCredentials(options: {
       env: options.env,
       platform: options.platform,
       onSlot: options.onSlot,
+      onLoginOnlyInKeyring: options.onLoginOnlyInKeyring,
       signal: options.signal
     })
   } catch (error) {

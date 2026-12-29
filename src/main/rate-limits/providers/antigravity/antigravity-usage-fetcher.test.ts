@@ -1,4 +1,14 @@
+import { mkdir, mkdtemp, readdir, realpath, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ProcessResult } from '@orca/process-host/process-spec'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '#shared/app-lifecycle/app-environment'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { describe, expect, it } from 'vitest'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
 
@@ -77,5 +87,86 @@ describe('Antigravity usage proxy env', () => {
     )
     expect(layeredEnv.HTTP_PROXY).toBe('http://127.0.0.1:8788')
     expect(layeredEnv.HTTPS_PROXY).toBe('http://127.0.0.1:8080')
+  })
+})
+
+describe('Antigravity usage check home', () => {
+  // Data loss: a check on the person's own home empties saved MCP tool lists; one on another home
+  // must not hold a login, or let agy move the shared one there.
+  it('runs without MCP servers or a place for the login, for a keyring login only', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-usage-home-')))
+    const userData = join(root, 'orca')
+    const gemini = join(root, '.gemini')
+    const previous = hasAppEnvironment() ? getAppEnvironment() : null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getPath is read.
+    setAppEnvironment({ getPath: () => userData } as unknown as AppEnvironment)
+    const check = async (
+      inKeyring: boolean,
+      whileRunning: (home: string) => Promise<void>,
+      beforeRun?: () => Promise<void>
+    ) => {
+      let args: readonly string[] = []
+      const result = await fetchAntigravityRateLimits({
+        resolveEnvironment: async () => ({ HOME: root, USERPROFILE: root }),
+        resolveCommand: async () => join(root, 'agy'),
+        checkCredentialPresence: async ({ onLoginOnlyInKeyring }) => {
+          if (inKeyring) {
+            onLoginOnlyInKeyring?.()
+          }
+          return 'present'
+        },
+        runCommand: async (spec) => {
+          if (spec.args?.[0] === '--version') {
+            await beforeRun?.()
+            return probeResult(VERSION_STDOUT)
+          }
+          args = spec.args ?? []
+          await whileRunning(args[1]!)
+          return probeResult(USAGE_STDOUT)
+        }
+      })
+      expect(result.status).toBe('ok')
+      return args
+    }
+
+    try {
+      await mkdir(join(gemini, 'antigravity-cli'), { recursive: true })
+      await mkdir(join(gemini, 'config'))
+      await writeFile(join(gemini, 'config', 'mcp_config.json'), '{}')
+      await writeFile(join(gemini, 'config', 'config.json'), '{"gateway":"https://gw.example"}')
+
+      let home = ''
+      const args = await check(true, async (own) => {
+        home = own
+        expect(await readdir(join(own, 'config'))).toEqual(['config.json'])
+        await expect(
+          writeFile(join(own, 'antigravity-cli', 'antigravity-oauth-token'), 'moved')
+        ).rejects.toThrow()
+      })
+      expect(args).toEqual([
+        '--gemini_dir',
+        home,
+        '--app_data_dir',
+        'antigravity-cli',
+        'usage',
+        '--output-format',
+        'json'
+      ])
+      expect(home.startsWith(userData)).toBe(true)
+      expect(await readdir(join(userData, 'agy-discovery'))).toEqual([])
+
+      const personalHome = ['usage', '--output-format', 'json']
+      expect(await check(false, async () => {})).toEqual(personalHome)
+
+      // Another agy moved the login to a file after Orca looked.
+      const token = join(gemini, 'antigravity-cli', 'antigravity-oauth-token')
+      const moved = () => writeFile(token, '{}', { mode: 0o600 })
+      expect(await check(true, async () => {}, moved)).toEqual(personalHome)
+      expect(await readdir(join(userData, 'agy-discovery'))).toEqual([])
+    } finally {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null is how an unset one is stored.
+      setAppEnvironment(previous as unknown as AppEnvironment)
+      await removeTree(root)
+    }
   })
 })

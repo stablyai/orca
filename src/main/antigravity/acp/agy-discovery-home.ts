@@ -102,6 +102,8 @@ export async function agyDiscoveryHomeArgs(
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
     userHome?: string
+    /** Links no skills and copies no login; rejects once there is a login file. */
+    bare?: boolean
   }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
@@ -113,7 +115,8 @@ export async function agyDiscoveryHomeArgs(
   await mkdir(join(home, 'config'), { mode: 0o700 })
   if (sourceHome) {
     const from = join(sourceHome, appData)
-    for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
+    const skills = [join('config', 'skills'), 'skills', join(appData, 'skills')]
+    for (const path of options?.bare ? [] : skills) {
       const directory = join(sourceHome, path)
       try {
         if ((await stat(directory)).isDirectory()) {
@@ -146,11 +149,16 @@ export async function agyDiscoveryHomeArgs(
     const tokenName = antigravityTokenFileForSlot(slot)
     const tokenSource = join(from, tokenName)
     const tokenCopy = join(target, tokenName)
+    if (options?.bare && (await stat(tokenSource).catch(ignoreMissing))) {
+      throw new Error('agy has a login file now')
+    }
     // copyFile keeps the source's mode, which agy may have left wider than private.
     const copyToken = () =>
-      copyFile(tokenSource, tokenCopy)
-        .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
-        .then(() => true)
+      options?.bare
+        ? Promise.resolve(false)
+        : copyFile(tokenSource, tokenCopy)
+            .then(() => (process.platform === 'win32' ? undefined : chmod(tokenCopy, 0o600)))
+            .then(() => true)
     const copied = await copyToken().catch(async (error) => {
       if (
         isDefinitiveAbsence(error) &&
