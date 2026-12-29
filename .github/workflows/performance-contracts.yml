@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Cross check renderer cache peaks with six interleaved CI bypasses on each host
+run-name: Measure Git work in two preflight commands
 on:
   workflow_dispatch:
 
@@ -9,18 +9,22 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Compiler checks on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Preflight change discovery on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04
+          - os: ubuntu-24.04-arm
             order: head-first
           - os: ubuntu-24.04
             order: parent-first
-    timeout-minutes: 23
+          - os: macos-15
+            order: head-first
+          - os: windows-2022
+            order: parent-first
+    timeout-minutes: 18
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,19 +39,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 9a7a91108d637437e9545562a91e427d5091ecc8
+          ref: dffd1dc28c1c638be4ea69c23797ddefd6ca0b78
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Alternate edits and repeats with disabled disk cache controls
+      - name: Compare change lists, rename handling, Git traces, results and resource use
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 9a7a91108d637437e9545562a91e427d5091ecc8
-          test "$(git rev-parse HEAD~1)" = 6c2ccd60bc476906444c2eb211fc18f046f3b971
+          test "$(git rev-parse HEAD)" = dffd1dc28c1c638be4ea69c23797ddefd6ca0b78
+          test "$(git rev-parse HEAD~1)" = 6c2b1bf6c4c9b23743453c250992022c94fe2068
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/scope.sh" <<'PROBE'
@@ -143,198 +147,154 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import fs from'node:fs'
-          import path from'node:path'
-          import {execFileSync}from'node:child_process'
-          import {pathToFileURL}from'node:url'
-          import {createHash}from'node:crypto'
-          import assert from'node:assert/strict'
-          const safe='export function useRows(count){return {getTotalSize: () => count}}'
-          const helper='import {useVirtualizer} from "@tanstack/react-virtual";export function useRows(count){return useVirtualizer({count})}'
-          const reader='export function scopeKey(id){return id}'
-          const live='export function scopeKey(id){return getProviderRuntimeContextKey(id)}'
-          const consumer=`import {useRows} from './use-rows'
-          import {scopeKey} from './scope-key'
-          export function List({count, id}: {count:number; id:string}) {
-           const rows=useRows(count)
-           const key=scopeKey(id)
-           return <div data-key={key}><i>{rows.getTotalSize()}</i></div>
-          }`
-          const temp=fs.mkdtempSync(path.join(process.env.RUNDIR,'react-run-'))
-          const p='src/renderer/src/'
-          const base=path.join(temp,'work'),peer=path.join(temp,'peer')
-          const folder=path.join(base,'.git','orca-cache','react-compiler-ratchet-v1-shards')
-          const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',windowsHide:true,timeout:13000,stdio:['ignore','pipe','pipe']})
-          const {scanRenderer}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs')))
-          const digest=o=>createHash('sha256').update(JSON.stringify(o,(_,v)=>v instanceof Map||v instanceof Set?[...v]:v)).digest('hex')
-          const snap=()=>new Map(fs.readdirSync(folder).sort().map(name=>[name,digest(fs.readFileSync(path.join(folder,name),'utf8'))]))
-          const update=(root,a,b)=>{
-           fs.writeFileSync(path.join(root,p,'use-rows.ts'),a)
-           fs.writeFileSync(path.join(root,p,'scope-key.ts'),b)
-          }
-          const check=async(root,want)=>{
-           const v=await scanRenderer(root)
-           assert.deepEqual([...v.hazards.keys()].sort(),want.map(s=>p+'list.tsx#List:'+s))
-           return digest(v)
-          }
-          try{
-           delete process.env.CI
-           delete process.env.ORCA_REACT_COMPILER_RATCHET_CACHE
-           fs.mkdirSync(base);git(base,'init','-q')
-           git(base,'-c','user.name=Cache Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','--allow-empty','-m','Independent caches')
-           git(base,'worktree','add','--detach','--no-checkout',peer,'HEAD')
-           for(const root of [base,peer]){
-            fs.mkdirSync(path.join(root,p),{recursive:true})
-            update(root,safe,reader)
-            fs.writeFileSync(path.join(root,p,'list.tsx'),consumer)
-            fs.writeFileSync(path.join(root,p,'α.ts'),'export const unicode = "🚢"')
-           }
-           process.env.CI='true'
-           const first=await check(base,[])
-           delete process.env.CI
-           assert.ok(!fs.existsSync(folder))
-           assert.equal(await check(base,[]),first)
-           const files=snap()
-           assert.ok(files.size>0)
-           assert.equal(await check(peer,[]),first)
-           assert.deepEqual(snap(),files)
-           update(peer,helper,reader)
-           await check(peer,['virtualizer-in-memo-block'])
-           update(peer,helper,live)
-           const both=['live-read-in-memo-block','virtualizer-in-memo-block']
-           const bad=await check(peer,both)
-           const part=fs.readdirSync(folder).map(f=>path.join(folder,f)).find(f=>fs.readFileSync(f,'utf8').includes('List:virtualizer-in-memo-block'))
-           assert.ok(part)
-           const bytes=fs.readFileSync(part,'utf8')
-           for(const t of ['',bytes.slice(0,-7),bytes.replace('List:','Lost:')]){
-            fs.writeFileSync(part,t)
-            assert.equal(await check(peer,both),bad)
-           }
-           const state=snap()
-           process.env.ORCA_REACT_COMPILER_RATCHET_CACHE='0'
-           assert.equal(await check(peer,both),bad)
-           assert.deepEqual(snap(),state)
-           delete process.env.ORCA_REACT_COMPILER_RATCHET_CACHE
-           assert.equal(await check(base,[]),first)
-           update(peer,safe,reader)
-           assert.equal(await check(peer,[]),first)
-           console.log('PASS linked checkout, mixed hits, virtualizer and live reader through helpers, Unicode, corruption, CI, opt-out and reverting')
-          }finally{fs.rmSync(temp,{recursive:true,force:true})}
-          PROBE
-          cat > "$RUNDIR/summary.mjs" <<'PROBE'
-          import {createHash} from 'node:crypto'
+          cat > "$RUNDIR/probe.mjs" <<'PROBE'
+          import {execFileSync}from 'node:child_process'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync,renameSync,unlinkSync,symlinkSync}from 'node:fs'
           import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {availableParallelism} from 'node:os'
-          import assert from'node:assert/strict'
-          if(!process.env.GITHUB_ACTIONS)assert.ok(availableParallelism()<=2)
-          const {scanRenderer}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs')))
-          const result=await scanRenderer()
-          const value=JSON.stringify(result,(_,v)=>v instanceof Map||v instanceof Set?[...v]:v)
-          console.log('SCAN',result.files,result.compiled,result.diagnostics.size,result.hazards.size,result.virtualizerHooks.size,result.liveReaders.size,createHash('sha256').update(value).digest('hex'))
+          import {fileURLToPath,pathToFileURL}from 'node:url'
+          import assert from 'node:assert/strict'
+          const here=path.dirname(fileURLToPath(import.meta.url))
+          const root=mkdtempSync(path.join(here,'git-fixture-'))
+          const get=rel=>import(pathToFileURL(path.resolve('config/scripts',rel+'.mjs')))
+          const {listTrackedChanges,listChangedFiles,readChangedSources}=await get('git/pr-diff-base/changed-sources')
+          const {collectAddedLineRanges}=await get('preflight/changed-checks/check-changed-code-quality')
+          const git=(...args)=>execFileSync('git',['-c','user.name=fixture','-c','user.email=fixture@localhost',...args],{cwd:root,windowsHide:true,encoding:'utf8',timeout:13000}).trim()
+          const file=s=>path.join(root,s)
+          const put=(s,source)=>{mkdirSync(path.dirname(file(s)),{recursive:true});writeFileSync(file(s),source)}
+          const odd=process.platform==='win32'?'src/test す.ts':'src/名 \n "q".ts'
+          const isTs=s=>s.endsWith('.ts')
+          const origin='export const kind = "moved"\n'
+          try{
+           git('init','-q')
+           git('config','core.autocrlf','false')
+           put('.gitignore','ignored.ts\n')
+           put('src/old name.ts',origin)
+           put('src/touched.ts','export const n=0\n')
+           put('src/gone.ts','export const deleted=true\n')
+           put('src/maybe.txt','export const nowTypescript=true\n')
+           put(odd,'export const odd = true\n')
+           git('add','-A')
+           git('commit','-qm','seed')
+           const base=git('rev-parse','HEAD')
+           assert.deepEqual(listTrackedChanges(root,base),[])
+           renameSync(file('src/old name.ts'),file('src/new name.ts'))
+           renameSync(file('src/maybe.txt'),file('src/maybe.ts'))
+           put('src/added.ts','export const added=true\n')
+           git('add','-A')
+           put('src/touched.ts','export const n=1\n')
+           put(odd,'export const odd = false\n')
+           unlinkSync(file('src/gone.ts'))
+           put('src/new file.ts','export const target=1\n')
+           put('src/ignored.ts','ignored\n')
+           put('src/other.txt','other\n')
+           if(process.platform!=='win32')symlinkSync('missing.ts',file('src/orphan.ts'))
+           const all=listChangedFiles(root,base)
+           const tracked=listTrackedChanges(root,base)
+           assert.deepEqual(tracked,all.filter(x=>!x.untracked))
+           const renamed=({file:f,basePath:b})=>f&&b&&f!==b
+           assert.deepEqual(tracked.filter(renamed),all.filter(renamed))
+           assert.equal(tracked.filter(renamed).length,2)
+           assert.equal(all.some(x=>x.file==='src/ignored.ts'),false)
+           const {changedFiles,rangesByFile}=collectAddedLineRanges(root,base)
+           assert.deepEqual(changedFiles,all)
+           const sources=readChangedSources(root,base,isTs,changedFiles)
+           assert.deepEqual(sources,readChangedSources(root,base,isTs))
+           assert.equal(sources.find(x=>x.file==='src/new name.ts').baseSource,origin)
+           assert.equal(sources.find(x=>x.file==='src/maybe.ts').basePath,null)
+           assert.equal(sources.find(x=>x.basePath==='src/gone.ts').source,null)
+           assert.equal(sources.find(x=>x.file===odd).source,'export const odd = false\n')
+           assert.equal(sources.find(x=>x.file==='src/new file.ts').baseSource,null)
+           for(const f of [odd,'src/touched.ts','src/added.ts','src/new file.ts','src/maybe.ts'])assert.ok(rangesByFile.get(f)?.length,f)
+           for(const f of ['src/gone.ts','src/ignored.ts','src/orphan.ts','src/new name.ts'])assert.ok(!rangesByFile.has(f),f)
+           put('src/next.ts','export const next=1\n')
+           assert.equal(collectAddedLineRanges(root,base).rangesByFile.has('src/next.ts'),true)
+           console.log('PASS rename edges, staged, untracked, ignored, edited, deleted, unusual names and next-invocation discovery')
+          }finally{rmSync(root,{recursive:true,force:true,maxRetries:3})}
+          PROBE
+          cat > "$RUNDIR/run.sh" <<'PROBE'
+          set -euo pipefail
+          dir=config/scripts/preflight/changed-checks
+          node "$dir/check-changed-code-quality.mjs" HEAD
+          node "$dir/check-moved-file-ci-jobs.mjs" HEAD
           PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
           from pathlib import Path
-          import os,subprocess as sp,sys,json,statistics,hashlib,re
+          import os,json,subprocess as sp,hashlib,statistics,re
           d=Path(os.environ['RUNDIR'])
-          def git(*args):return sp.check_output(['git',*args],encoding='utf8',timeout=35).strip()
+          def git(*args):return sp.check_output(['git',*map(str,args)],encoding='utf8',timeout=60).strip()
           assert os.environ.get('GITHUB_ACTIONS')=='true'
           head,parent=git('rev-parse','HEAD'),git('rev-parse','HEAD^')
           assert not git('status','--porcelain')
           order=[('before',parent),('after',head)]
           if os.environ['PAIR']=='head-first':order.reverse()
           env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_REACT_COMPILER_RATCHET_CACHE','ORCA_RATCHET_TREE_SNAPSHOT']:
-           env.pop(k,None)
-          env.update(NO_COLOR='1',ORCA_CODE_QUALITY_BASE=parent)
-          cache=Path('.git/orca-cache')
-          def snapshot(kind):
-           part=cache/('react-compiler-ratchet-v1'+('-shards'if kind=='after'else''))
-           return {f.name:hashlib.sha256(f.read_bytes()).digest()for f in part.glob('*.json')}
-          def contents(kind):
-           part=cache/('react-compiler-ratchet-v1'+('-shards'if kind=='after'else''))
-           entries={}
-           for f in part.glob('*.json'):
-            raw=f.read_bytes()
-            assert raw[:64].decode()==hashlib.sha256(raw[65:]).hexdigest()
-            for k,(_,v)in json.loads(raw[65:]):
-             assert k not in entries
-             entries[k]=v
-           assert len(entries)>13000
-           return len(entries),hashlib.sha256(json.dumps(entries,sort_keys=True).encode()).hexdigest()
-          def move(a,b):
-           if a.exists():
-            assert not b.exists()
-            a.rename(b)
-          move(cache,d/'initial')
+          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','GITHUB_EVENT_NAME','ORCA_CODE_QUALITY_BASE']:env.pop(k,None)
+          env.update(NO_COLOR='1')
+          touched=Path('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs')
+          extra=touched.with_name('untracked file.mjs')
+          original=touched.read_bytes()
           ref={}
-          def same(label,thing):
-           assert ref.setdefault(label,thing)==thing,(label,str(thing)[:231],str(ref[label])[:231])
-          source=Path('src/renderer/src/web/pairing/WebPairingSecurityNotice.tsx')
-          original=source.read_bytes()
-          script='config/scripts/static-analysis/ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs'
+          def run(phase,kind,sha,i,trace=False):
+           git('switch','--detach',sha)
+           assert not git('status','--porcelain') and not extra.exists() and touched.read_bytes()==original
+           if phase in ('one','mixed'):touched.write_bytes(original+b'\n// isolated benchmark edit '+str(i).encode()+b'\n')
+           if phase=='mixed':extra.write_text('export const amount = 3\n')
+           if phase=='ci':touched.write_bytes(original+b'\n// isolated staged edit\n');git('add',touched)
+           try:
+            tracefile=d/(kind+'.trace')
+            args=['bash',d/'run.sh']
+            setup={**env,'CI':'true'}if phase=='ci' else env
+            if trace:setup={**env,'GIT_TRACE2_EVENT':str(tracefile)}
+            else:args=['bash',d/'scope.sh',d/'meter.py',kind,phase+'-'+str(i),*args]
+            p=sp.run(args,env=setup,capture_output=True,encoding='utf8',errors='replace',timeout=145)
+            raw=p.stdout+p.stderr
+            if p.returncode:print(raw[-1440:]);p.check_returncode()
+            if trace:
+             commands=[x['argv']for x in map(json.loads,tracefile.read_text().splitlines())if x['event']=='start']
+             status=sum('--name-status'in c for c in commands)
+             others=sum('--others'in c for c in commands)
+             print('Git calls',kind,status,'name-status',others,'untracked')
+             assert (status,others)==((3,3) if kind=='before' else (2,1)),commands
+            output=[l.replace(sha[:12],'BASE') for l in raw.splitlines()if not l.startswith("{'kind'")]
+            assert any('Changed-code quality gate passed' in l for l in output),output
+            assert ref.setdefault((phase,i),output)==output,(ref[(phase,i)],output)
+            print('PASS',phase,i,kind,'diagnostics',hashlib.sha256(json.dumps(output).encode()).hexdigest()[:12])
+           finally:
+            if phase=='ci':git('restore','--staged','--worktree',touched)
+            else:touched.write_bytes(original)
+            if phase=='mixed':extra.unlink()
+           assert not git('status','--porcelain')
           try:
-           for i in range(19):
-            phase='first'if i==0 else 'ci' if i%3==0 else 'repeat' if i%3==1 else 'edit'
-            label=phase+'-'+str(i)
-            for kind,sha in order:
-             git('switch','--detach',sha)
-             assert not git('status','--porcelain') and source.read_bytes()==original
-
-             move(d/('cache-'+kind),cache)
-             old=snapshot(kind)
-             if phase=='edit':source.write_bytes(original+b'\n// edit '+str(i).encode()+b'\n')
-             try:
-              p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,'node',script],stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env=dict(env,CI='true')if phase=='ci'else env,timeout=320)
-              print(label,kind,p.stdout[-1180:],flush=True)
-              p.check_returncode()
-              text='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind'"))
-              assert 'ratchet OK' in text
-              same(label,re.sub(r'\([0-9.]+s\)','(seconds)',text))
-              cur=snapshot(kind)
-              changed=[f for f,v in cur.items()if old.get(f)!=v]
-              assert len(cur)==(64 if kind=='after' else 1),(kind,phase,len(cur))
-              assert len(changed)==(len(cur)if phase=='first' else 1 if phase=='edit'else 0),(kind,phase,len(changed))
-              if i in (0,8,17,18):
-               scan=sp.check_output(['node',d/'summary.mjs'],env=env,text=True,timeout=45).strip()
-               print('PROOF',label,kind,scan)
-               same('scan'+label,scan)
-               assert snapshot(kind)==cur
-               code=contents(kind)
-               print('FACTS',label,kind,*code)
-               same('facts'+label,code)
-              print('PASS',phase,kind,'changed',len(changed),'of',len(cur),'parts')
-             finally:
-              if phase=='edit':source.write_bytes(original)
-             move(cache,d/('cache-'+kind))
-             assert not git('status','--porcelain')
+           for kind,sha in order:run('mixed',kind,sha,-1,True)
+           for i,phase in enumerate(['one','mixed']*4+['ci']*2):
+            for kind,sha in order:run(phase,kind,sha,i)
             order.reverse()
+            if i in (3,7):order.reverse()
           finally:git('switch','--detach',head)
-          rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==38,len(rows)
-          for m in rows:print('Metric',json.dumps(m))
-          out=['### Renderer compiler checks','','Runs use separate checkout caches and alternate revisions. Six distinct edits touch the same real translated component. CI parses all sources. Peak is cgroup anonymous, shared and swapped memory less the starting value.','','| Phase | Version | Count | Wall s | CPU s | Peak MiB | Stable PSS MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for phase,n in [('first',1),('repeat',6),('edit',6),('ci',6)]:
+          metrics=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
+          assert len(metrics)==20
+          for row in metrics:print('Metric',json.dumps(row))
+          out=['### Changed-code quality and moved-file checks','','A working tree edit, a second untracked file, and a staged edit with CI enabled. Two commands in sequence with identical diagnostics and a separate Git tracing control.','','| Inputs | Revision | Runs | Wall s | CPU s | Peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for phase,n in [('one',4),('mixed',4),('ci',2)]:
            for kind in ['before','after']:
-            items=[m for m in rows if m['label'].startswith(phase)and m['kind']==kind]
-            assert len(items)==n
-            out.append('| '+phase+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{statistics.mean(m[k]for m in items):.3f}'for k in ('wall','cpu','peak','stable','memorySeconds','writes'))+' |')
+            rows=[m for m in metrics if m['kind']==kind and m['label'].startswith(phase)]
+            assert len(rows)==n
+            out.append('| '+phase+' | '+kind+' | '+str(n)+' | '+' | '.join(f'{statistics.mean(m[k]for m in rows):.3f}'for k in ('wall','cpu','peak','memorySeconds','writes'))+' |')
           print(*out,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          print('PASS 38 matching commands')
+          print('PASS 20 matched commands and separate Git trace controls')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/proof.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" = Linux ]];then
+          node "$RUNDIR/probe.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$RUNNER_OS" == Linux ]];then
            python3 -u "$RUNDIR/compare.py"
           fi
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 860s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
