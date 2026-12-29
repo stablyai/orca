@@ -49,13 +49,19 @@ type PrTextWriteVars = {
   gitlabProject: GitLabProjectRef | null
   field: PrTextField
   text: string
-  /** The text the edit started from, which a refusal puts back. */
+  /** The text shown at Save, which a refusal puts back. */
   previous: string
+  /** The text the edit started from, so GitLab keeps what others wrote since. */
+  base: string
   summaryKey: QueryKey | null
   detailsKey: QueryKey | null
 }
 
-async function sendTextWrite(client: RpcClient, vars: PrTextWriteVars): Promise<void> {
+async function sendTextWrite(
+  client: RpcClient,
+  vars: PrTextWriteVars,
+  unconfirmedBodies?: string[]
+): Promise<void> {
   const { provider, worktreeId, prNumber, prRepo, gitlabProject, text } = vars
   // Preserve delivery-unknown/cutover errors across settle helpers so `runHostMutation` runs `confirm` instead of rolling back.
   let lost: Error | null = null
@@ -75,7 +81,10 @@ async function sendTextWrite(client: RpcClient, vars: PrTextWriteVars): Promise<
     provider === 'gitlab'
       ? await fetchUpdateGitLabMR(trackedClient, worktreeId, {
           iid: prNumber,
-          updates: vars.field === 'title' ? { title: text } : { body: text },
+          updates:
+            vars.field === 'title'
+              ? { title: text }
+              : { body: text, baseBody: vars.base, unconfirmedBodies },
           projectRef: gitlabProject
         })
       : vars.field === 'title'
@@ -106,21 +115,23 @@ function writeText(queryClient: QueryClient, vars: PrTextWriteVars, text: string
   }
 }
 
-// The saved text is the whole change, so a confirmed write needs no re-read; a refusal puts the old text back.
+// The saved text is the whole change, except where GitLab merged it; a refusal puts the old text back.
 const prTextWrite = defineHostMutation({
   offline: 'draft',
-  send: sendTextWrite,
+  send: (client, vars: PrTextWriteVars) => sendTextWrite(client, vars),
   // Setting the same text again is harmless, so a lost reply is settled by sending it again.
-  confirm: sendTextWrite,
+  confirm: (client, vars) => sendTextWrite(client, vars, [vars.text]),
   optimistic: {
     keys: (_hostId, vars: PrTextWriteVars) =>
       [vars.summaryKey, vars.detailsKey].filter((key): key is QueryKey => key !== null),
     apply: (queryClient, _hostId, vars) => writeText(queryClient, vars, vars.text),
-    // A refusal puts back the text the edit started from, in this field only.
+    // A refusal puts back the text shown at Save, in this field only.
     revert: (queryClient, vars) => writeText(queryClient, vars, vars.previous)
   },
   // A poll that started before the host applied the text may have landed the old one meanwhile.
-  accept: (queryClient, _hostId, vars) => writeText(queryClient, vars, vars.text)
+  accept: (queryClient, _hostId, vars) => writeText(queryClient, vars, vars.text),
+  invalidates: (_hostId, vars) =>
+    vars.provider === 'gitlab' && vars.field === 'body' && vars.detailsKey ? [vars.detailsKey] : []
 })
 
 // Title and description edits share one in-flight lock: both rewrite the same PR.
@@ -157,7 +168,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
   const keys = useMemo(() => prQueryKeys(queries), [queries])
 
   const write = useCallback(
-    async (field: PrTextField, draft: string, current: string): Promise<boolean> => {
+    async (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> => {
       const params =
         field === 'title'
           ? buildUpdatePRTitleParams(prNumber, draft, current)
@@ -189,6 +200,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
           field,
           text: 'title' in params ? params.title : params.body,
           previous: current,
+          base,
           ...keys
         })
         return true
@@ -206,8 +218,8 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
     [gitlabProject, identity, keys, mutate, prNumber, prRepo, provider, ready, worktreeId]
   )
   const save = useCallback(
-    (field: PrTextField, draft: string, current: string): Promise<boolean> =>
-      ownership.save(() => write(field, draft, current)),
+    (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> =>
+      ownership.save(() => write(field, draft, current, base)),
     [ownership, write]
   )
 
