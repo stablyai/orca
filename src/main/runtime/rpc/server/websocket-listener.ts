@@ -1,4 +1,8 @@
 import {
+  BindAddressMissingError,
+  isBindAddressMissing
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import {
   createServeNetworkSourceGuard,
   type ServeNetworkSourceOptions
 } from './serve-network-source-policy'
@@ -75,6 +79,10 @@ export class WebSocketListener {
       requirePinnedPort,
       // Persist fallback ports for paired endpoints (STA-1511); explicit zero remains random for E2E.
       ...(port !== 0 ? { fallbackPort: readWsFallbackPort(userDataPath) } : {})
+    }).catch((error: unknown) => {
+      throw this.options.pinnedBindHost && isBindAddressMissing(error)
+        ? new BindAddressMissingError(host, error)
+        : error
     })
   }
 

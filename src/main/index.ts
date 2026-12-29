@@ -72,6 +72,10 @@ import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
+import {
+  BindAddressMissingError,
+  SERVE_EXIT_BIND_ADDRESS_MISSING
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { errorMessage } from '../shared/errors/error-message'
 import {
   consumePendingOpenMobilePairing,
@@ -352,7 +356,7 @@ if (preflightReady) {
           console.warn('[profile-state] Recovery dialog failed; exiting safely:', dialogError)
         }
       }
-      app.exit(1)
+      app.exit(error instanceof BindAddressMissingError ? SERVE_EXIT_BIND_ADDRESS_MISSING : 1)
     }
   })
 }

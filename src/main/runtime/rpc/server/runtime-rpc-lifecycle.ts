@@ -11,6 +11,7 @@ import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import { isBrowserEngineSidecarLaunch } from '../callers/browser-engine-sidecar-launch'
 import type { RpcTransport } from '../transport'
+import { BindAddressMissingError } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { PinnedPortUnavailableError } from '../transports/websocket/ws-transport'
 import type { ClientSockets } from './client-sockets'
 import type { LiveTransports } from './live-transports'
@@ -118,10 +119,13 @@ export class RuntimeRpcLifecycle {
           activeTransports.push(transport)
           transportsMeta.push({ kind: 'websocket', endpoint })
         } catch (error) {
-          // WS is supplementary; keep Unix transport serving if it fails.
-          console.error('[runtime] Failed to start WebSocket transport:', error)
+          const addressMissing = error instanceof BindAddressMissingError
+          if (!addressMissing) {
+            console.error('[runtime] Failed to start WebSocket transport:', error)
+          }
           host.sockets.dispose()
-          if (error instanceof PinnedPortUnavailableError) {
+          // WS is supplementary unless the owner named its port or address; else Unix keeps serving.
+          if (addressMissing || error instanceof PinnedPortUnavailableError) {
             await socketTransport.stop().catch(() => {})
             throw error
           }
