@@ -21,6 +21,38 @@ export type PreparedPluginHostCall =
       execute: (ctx: PluginHostMethodContext) => Promise<{ value: unknown } | null>
     }
 
+type PluginValidationIssue = {
+  path?: readonly PropertyKey[]
+  message?: string
+  code?: string
+  errors?: readonly (readonly PluginValidationIssue[])[]
+}
+
+/** Returns the deepest actionable issue, including paths hidden in invalid_union branches. */
+export function firstPluginValidationIssue(
+  issue: PluginValidationIssue | undefined
+): PluginValidationIssue | undefined {
+  if (issue?.code === 'invalid_union' && issue.errors) {
+    for (const branch of issue.errors) {
+      const nested = firstPluginValidationIssue(branch[0])
+      if (nested) {
+        return { ...nested, path: [...(issue.path ?? []), ...(nested.path ?? [])] }
+      }
+    }
+  }
+  return issue
+}
+
+export function formatPluginValidationPath(path: readonly PropertyKey[] | undefined): string {
+  return (
+    path?.reduce(
+      (result, segment) =>
+        typeof segment === 'number' ? `${result}[${segment}]` : `${result}.${String(segment)}`,
+      'input'
+    ) ?? 'input'
+  )
+}
+
 export type BoundPluginHostMethod = {
   spec: PluginHostMethodSpec
   prepare: (params: unknown) => PreparedPluginHostCall
@@ -35,8 +67,8 @@ export function bind<P extends z.ZodType, R extends z.ZodType>(
     prepare(raw) {
       const parsed = spec.params.safeParse(raw)
       if (!parsed.success) {
-        const issue = parsed.error.issues[0]
-        const path = issue?.path.join('.') || '(root)'
+        const issue = firstPluginValidationIssue(parsed.error.issues[0])
+        const path = formatPluginValidationPath(issue?.path)
         return { ok: false, issue: `${path}: ${issue?.message ?? 'invalid params'}` }
       }
       return {
