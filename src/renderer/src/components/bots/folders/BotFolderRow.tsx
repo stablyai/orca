@@ -309,7 +309,7 @@ export function BotFolderRow({
         </ContextMenuContent>
       </ContextMenu>
       {!folder.folded && !members.length && (!filtered || showFilterHint) && (
-        <div className="pl-3">
+        <div className="pl-5 @3xs/bot-rows:pl-9">
           {filtered ? (
             <p className="px-2.5 py-1 text-xs text-muted-foreground">
               {t('bots.options.noneMatch', 'No bots match these filters.')}
