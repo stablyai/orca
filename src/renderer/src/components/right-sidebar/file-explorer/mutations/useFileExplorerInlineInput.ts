@@ -6,7 +6,7 @@ import { initialContentForNewFile } from '../../../../../../shared/editor/notebo
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -264,7 +264,7 @@ export function useFileExplorerInlineInput({
               await openFile(
                 {
                   filePath: fullPath,
-                  relativePath: worktreePath ? fullPath.slice(worktreePath.length + 1) : name,
+                  relativePath: getRelativePathInsideRoot(fullPath, worktreePath) ?? name,
                   worktreeId: activeWorktreeId,
                   runtimeEnvironmentId: runtimeEnvironmentId ?? undefined,
                   language: detectLanguage(name),

@@ -319,7 +319,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
 
     const third = await restart()
     const restored = (await third.spawn(pane)).coldRestore?.scrollback ?? ''
-    expect(restored).toMatch(/ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT[^]*LATE-OUTPUT/)
+    expect(restored).toMatch(/ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT\r\nSECOND-OUTPUT[^]*LATE-OUTPUT/)
     // Each once and in order: the daemon alone keeps only about 1,000 rows.
     expect(restored.match(/NEW-\d+-/g) ?? []).toEqual(unsaved)
     expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
