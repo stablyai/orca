@@ -72,7 +72,7 @@ function generationProvenEnded(evidence: PromptStandingEvidence, fence: number):
   const { ended, replaced, releasedThroughFence } = evidence
   return (
     (ended?.rootGone === true && ended.fence === fence) ||
-    (replaced !== undefined && fence <= replaced.fence) ||
+    (replaced !== undefined && !replaced.kept && fence <= replaced.fence) ||
     (releasedThroughFence !== null && fence <= releasedThroughFence)
   )
 }
