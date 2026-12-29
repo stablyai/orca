@@ -9,8 +9,8 @@ import { storedMessageBody } from '../../../../native-chat/agent-session-journal
 import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentMessageDisplayText } from '../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { foldedMailCard } from '../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { agentMessageSenderCanOpen } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
-import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { agentMessageSenderCanOpen } from '#shared/agent-session/view/messages/agent-message-presentation'
+import { offersReplyHint } from '#shared/orchestration/mailbox/background-wake-sender'
 import { agentMessageSender } from '../senders/agent-message-sender'
 import { openerAnswerDeliveryId } from '../../../../external-conversations/external-conversation-turn-opener'
 
