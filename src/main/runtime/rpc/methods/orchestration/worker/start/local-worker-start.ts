@@ -101,8 +101,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
+  let deliveryAgent = agent ?? null
   if (terminal) {
-    await assertExplicitWorkerUsable({
+    const observedAgent = await assertExplicitWorkerUsable({
       runtime,
       db,
       terminal,
@@ -111,6 +112,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       coordinator,
       resolvedWorktreeId: resolvedWorktree?.id
     })
+    deliveryAgent = observedAgent ?? deliveryAgent
   }
   const preflight = await preflightWorkerLaunchMode({
     ...args,
@@ -242,7 +244,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     const slept = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
-    const launchedAgent = external || workerChat ? null : (agent ?? null)
+    const launchedAgent = external || workerChat ? null : deliveryAgent
     const wokenAgent = slept?.agent
     const reusedProcess =
       readiness.reusesTerminal && !workerChat
@@ -266,7 +268,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       runtime,
       handle,
       readiness,
-      startedAgent: launchedAgent ?? wokenAgent,
+      startedAgent: wokenAgent ?? deliveryAgent,
       verifyForeground: !structuredSession && !workerChat && !placement.startupPromptCarried
     })
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<WorkerStartReceipt> => {
@@ -290,7 +292,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         coordinatorHandle: params.from,
         devMode: params.devMode,
         requestId,
-        agent: agent ?? null,
+        agent: deliveryAgent,
         launchedAgent,
         initialOwnership: verifiedReadiness.getOwnership(),
         reusedProcess,

@@ -1,7 +1,10 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
+import {
+  recognizeAgentProcess,
+  requiresVerifiedForegroundAgent
+} from '#shared/agent-status/process/agent-process-recognition'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   verifiedProcessKeyFor,
@@ -39,6 +42,7 @@ export type LaunchedAgentForegroundPinRuntime = LaunchedAgentWriteGuardRuntime &
 
 export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentForegroundPinRuntime & {
   parts: {
+    agents: Pick<PaneAgentsPart, 'getPaneTerminalAgent'>
     queries: Pick<TerminalQueriesPart, 'inspectTerminalProcess'>
   }
 }
@@ -308,13 +312,20 @@ export function createWorkerBriefWriteGuard(
 export async function createReusedWorkerBriefWriteGuard(
   runtime: ReusedWorkerBriefWriteGuardRuntime,
   terminalHandle: string,
-  options: { requestedAgent?: string | null; expectedIncarnationId?: string } = {}
+  options: {
+    requestedAgent?: string | null
+    expectedIncarnationId?: string
+    initialOwnership?: LaunchedAgentWriteOwnership
+  } = {}
 ): Promise<LaunchedAgentWriteGuard | null> {
   const requestedAgent = isTuiAgent(options.requestedAgent) ? options.requestedAgent : null
   const requestedVerified = requiresVerifiedForegroundAgent(requestedAgent)
   const ptyId = readReusedPtyId(runtime, terminalHandle)
+  const paneAgent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
   const binding = ptyId ? launchedAgentTerminalBinding(runtime, ptyId) : null
-  if (requestedVerified && (!ptyId || !binding || !bindingIsKnown(binding))) {
+  const requiresProof =
+    requestedVerified || requiresVerifiedForegroundAgent(paneAgent) || !!options.initialOwnership
+  if (requiresProof && (!ptyId || !binding || !bindingIsKnown(binding))) {
     throw new Error('agent_not_in_foreground')
   }
   const checked = await inspectReusedVerifiedForegroundAgent(
@@ -342,8 +353,9 @@ export async function createReusedWorkerBriefWriteGuard(
     ) {
       throw new Error('agent_not_in_foreground')
     }
-    const ownership = pinLaunchedAgentWriteOwnership(runtime, ptyId, checked.processKey)
-    if (!ownership) {
+    const ownership =
+      options.initialOwnership ?? pinLaunchedAgentWriteOwnership(runtime, ptyId, checked.processKey)
+    if (!ownership || ownership.processKey !== checked.processKey) {
       throw new Error('agent_not_in_foreground')
     }
     return createLaunchedAgentWriteGuard(runtime, checkedAgent, {
@@ -351,7 +363,10 @@ export async function createReusedWorkerBriefWriteGuard(
       initialOwnership: ownership
     })
   }
-  return checkedAgent ? createWorkerBriefWriteGuard(runtime, checkedAgent, false) : null
+  if (requiresProof || checked.requiresProof) {
+    throw new Error('agent_not_in_foreground')
+  }
+  return null
 }
 
 function readReusedPtyId(
@@ -369,7 +384,7 @@ async function inspectReusedVerifiedForegroundAgent(
   runtime: ReusedWorkerBriefWriteGuardRuntime,
   terminalHandle: string,
   expectedIncarnationId?: string
-): Promise<{ agent: TerminalAgent | null; processKey?: string }> {
+): Promise<{ agent: TerminalAgent | null; processKey?: string; requiresProof?: boolean }> {
   try {
     const inspection = await runtime.parts.queries.inspectTerminalProcess(terminalHandle, {
       ...(expectedIncarnationId ? { expectedIncarnationId } : {}),
@@ -378,7 +393,13 @@ async function inspectReusedVerifiedForegroundAgent(
     const evidence = readConsistentForegroundEvidence(inspection)
     const agent = evidence.verifiedForegroundAgent ?? null
     const processKey = agent ? verifiedProcessKeyFor(evidence, agent) : undefined
-    return processKey ? { agent, processKey } : { agent }
+    // A bare name or inconsistent sample can require proof but can never supply it.
+    const requiresProof = [
+      recognizeAgentProcess(inspection.foregroundProcess)?.agent,
+      inspection.verifiedForegroundAgent,
+      inspection.foregroundObservation?.verifiedForegroundAgent
+    ].some(requiresVerifiedForegroundAgent)
+    return { agent, processKey, requiresProof }
   } catch {
     return { agent: null }
   }

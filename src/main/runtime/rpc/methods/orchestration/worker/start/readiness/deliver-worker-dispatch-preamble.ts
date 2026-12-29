@@ -64,7 +64,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   launchedAgent?: string | null
   /** The verified process readiness pinned for a launched or woken verified-only agent. */
   initialOwnership?: LaunchedAgentWriteOwnership
-  /** The requested agent; a reused terminal's guard uses host-verified foreground identity instead. */
+  /** A verified-only agent observed at admission takes precedence over the request. */
   agent: string | null
   /** The process a caller's terminal must still run to be sent the brief. */
   reusedProcess?: AgentPromptExpectedBinding
@@ -94,7 +94,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       : undefined
   // A verified-only terminal launch/wake must carry the process readiness pinned, before any CLI or
   // preamble work; a replacement must not take the brief. Structured and chat workers have no PTY
-  // brief, and reused terminals pin inside their own guard below.
+  // brief. A reused terminal's guard also checks its current foreground against any earlier pin.
   if (
     !structuredSession &&
     !chat &&
@@ -182,6 +182,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     ? createWorkerBriefWriteGuard(runtime, startedAgent, true, initialOwnership)
     : await createReusedWorkerBriefWriteGuard(runtime, terminalHandle, {
         requestedAgent: args.agent,
+        initialOwnership,
         ...(args.reusedProcess
           ? { expectedIncarnationId: args.reusedProcess.processIncarnation }
           : {})

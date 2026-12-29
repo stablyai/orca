@@ -255,7 +255,7 @@ function briefsTyped({ write }: Pick<Awaited<ReturnType<typeof followUp>>, 'writ
 
 function deliverReusedPreamble(
   worker: Awaited<ReturnType<typeof followUp>>,
-  agent: string
+  agent: string | null
 ): Promise<unknown> {
   return deliverWorkerDispatchPreamble({
     runtime: worker.runtime,
@@ -697,5 +697,16 @@ it('refuses a reused Step brief when the host cannot verify its foreground agent
   })
   const written = recordPromptWrites(worker.runtime)
   await expect(deliverReusedPreamble(worker, 'step')).rejects.toThrow('agent_not_in_foreground')
+  expect(written).toEqual([])
+})
+
+it('keeps a reused Step brief out of the shell when no agent was requested and inspection fails', async () => {
+  const worker = await followUp(WORKING, true, 'step')
+  cancelWorkerStartWait(worker.dispatchId)
+  vi.spyOn(worker.runtime.parts.queries, 'inspectTerminalProcess').mockRejectedValue(
+    new Error('exited')
+  )
+  const written = recordPromptWrites(worker.runtime)
+  await expect(deliverReusedPreamble(worker, null)).rejects.toThrow('agent_not_in_foreground')
   expect(written).toEqual([])
 })
