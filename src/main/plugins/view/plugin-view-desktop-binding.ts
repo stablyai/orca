@@ -31,7 +31,7 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
-  const ownership = runtime.windowOwnership
+  const ownership = runtime.parts.window.windowOwnership
   function contents(key: string = MAIN_WINDOW_KEY, reveal = false) {
     const entry = appWindowByKey(key)
     if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {

@@ -194,6 +194,7 @@ export const WINDOWS_PACKAGE_PREFIXES = [
   'src/main/pty/process-retirement/windows-',
   'src/main/startup/windows-install-permissions/',
   'src/main/startup/windows-startup/',
+  'src/main/startup/quit/windows-administrator-restart.ts',
   'src/main/windows/'
 ]
 
@@ -216,6 +217,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/windows-worktree-removal-real-git.test.ts',
+  'src/main/avatar-generation/avatar-generation-capability.win32.test.ts',
   'src/main/text-generation/execution/source-control-agent-launch.win32.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
@@ -238,6 +240,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/ssh/system-transport/system-ssh-termination.win32.test.ts',
   // The ubuntu unit shards skip these cases or cannot reproduce them (real NTFS junctions).
   'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
+  'src/main/antigravity/sessions/antigravity-session-store.test.ts',
   'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',
   'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
   'src/main/grok/windows-grok-hook-script.test.ts',
@@ -280,6 +283,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/cli/launchers/cli-dev-launcher',
   'src/main/cli/wsl/',
   'src/main/agent-hooks/installation/',
+  'src/main/antigravity/sessions/',
   'src/main/command-code/command-code-managed-script.ts',
   'src/main/jcode/hook-service.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor',
@@ -304,6 +308,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/ssh/system-transport/system-ssh-termination',
   'src/main/text-generation/execution/source-control-agent-launch',
   'src/main/text-generation/execution/source-control-agent-termination',
+  'src/main/startup/quit/windows-administrator-restart.ts',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
   'src/shared/agent-launch/startup/windows-powershell-prompt-quotes',

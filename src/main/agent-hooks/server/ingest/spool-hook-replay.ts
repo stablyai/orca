@@ -3,6 +3,7 @@ import {
   buildSpoolHookBody,
   type SpoolRecord
 } from '#shared/agent-hook-listener/transport/agent-hook-spool'
+import { claimsPaneAfterExit } from '../exits/agent-exit-evidence'
 import type { AgentExits } from '../exits/agent-exits'
 import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
@@ -28,7 +29,7 @@ export class SpoolHookReplay {
       normalizer: Pick<LocalHookNormalizer, 'normalize'>
       ownerChecks: Pick<HookOwnerChecks, 'check'>
       transcriptPrefetch: Pick<HookTranscriptPrefetch, 'prefetchSpool'>
-      exits: Pick<AgentExits, 'get'>
+      exits: Pick<AgentExits, 'get' | 'withdrawProof'>
       paneGate: Pick<PaneStatusGate, 'decide'>
       launchAuthority: Pick<LaunchAuthority, 'observe'>
       followUp: Pick<LocalHookFollowUp, 'applyReplay'>
@@ -81,9 +82,14 @@ export class SpoolHookReplay {
     if (!normalized.event) {
       return
     }
-    const exit = this.parts.exits.get(this.parts.aliases.resolve(normalized.event.paneKey))
+    const paneKey = this.parts.aliases.resolve(normalized.event.paneKey)
+    const exit = this.parts.exits.get(paneKey)
     // Whole-second spool timestamps prove pre-exit ownership only with a full second of separation.
     if (exit && record.receivedAt + 1000 <= exit.at) {
+      // The dropped hook may be a live successor's, so this exit must not fail the pane's Dispatch.
+      if (claimsPaneAfterExit(normalized.event, exit)) {
+        this.parts.exits.withdrawProof(paneKey)
+      }
       return
     }
     const replay = { ...normalized.event, isReplay: true as const }

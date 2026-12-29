@@ -14,6 +14,7 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import {
   type NativeChatAnswerOperation,
   formatAskAnswer,
+  nativeChatAnswerEditedAway,
   nativeChatAnswerRecorded
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/native-chat/input/questions/use-native-chat-answer-given-back'
@@ -155,9 +156,11 @@ export function NativeChatStructuredAsyncQuestion({
     return status
   }
   const { promptKey, memoryKey } = keys
-  if (operation?.promptKey === promptKey && nativeChatAnswerRecorded(operation, submissions)) {
+  const answer = operation?.promptKey === promptKey ? operation : null
+  if (answer && nativeChatAnswerRecorded(answer, submissions)) {
     return status
   }
+  const editedAway = answer && nativeChatAnswerEditedAway(answer, answerCards, submissions)
   return (
     <>
       {status}
@@ -172,7 +175,7 @@ export function NativeChatStructuredAsyncQuestion({
           key={promptKey}
           prompt={prompt}
           memoryKey={memoryKey}
-          isSubmitting={answerPending || (operation?.promptKey === promptKey && !givenBack)}
+          isSubmitting={answerPending || (answer !== null && !givenBack && !editedAway)}
           onCollapse={() => setCollapsed(true)}
           onAnswer={(selections) => {
             const current: PromptAnswerOperation = { promptKey, inFlight: true }

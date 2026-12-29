@@ -27,6 +27,7 @@ export type PtySpawnOperationState = Pick<
   | 'pendingRegistrationClaim'
   | 'rejectedRegistrationCandidate'
   | 'provedSnapshotSeq'
+  | 'earlyOutput'
   | 'preparedProvisionalExecutionContext'
   | 'paneSpawnReservationKey'
   | 'paneSpawnReservation'
