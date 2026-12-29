@@ -56,12 +56,7 @@ export function MobileTasksScreen() {
   const projectBoard = useProjectBoard(stage9, projectBoardState, projectBoardRepositories)
   const stage11 = useMobileTasksListAndDetailEffects(stage9)
   const stage13 = useMobileTasksItemDetailLoading(stage11)
-  useMobileTasksProjectDetailLoading(
-    stage13,
-    openProjectRow,
-    projectBoard,
-    projectRowEditorState.resetProjectRowDrafts
-  )
+  useMobileTasksProjectDetailLoading(stage13, openProjectRow, projectBoard)
   const projectRowEditors = useProjectRowEditors(
     { ...stage13, ...projectBoard, ...openProjectRow },
     projectRowEditorState
