@@ -399,7 +399,8 @@ const METER = `function () {
       w.statusGiven += a; w.attributesGiven += b
       if (a + b) note('query given to the terminal', a, b)
     }
-    if (!after || typeof d !== 'string' || !d) return write.apply(this, arguments)
+    if (typeof d === 'string') for (const c of waiting) if (d.includes(c.mark)) { w.acrossDrawn++; note('acrossDrawn', c.seq); waiting.splice(waiting.indexOf(c), 1); break }
+    if (!after || typeof d !== 'string' || !/\\d\\r?\\n\\d/.test(d)) return write.apply(this, arguments)
     after--
     write.call(this, d.slice(0, 1200), joint)
     return write.call(this, d.slice(1200) || new Uint8Array(0), done)
@@ -422,6 +423,7 @@ const METER = `function () {
   const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   const hold = s.reattachDeferral, finish = hold.finish
   let held = [], drawn = null, asked = -1, open = [], crossed = []
+  const waiting = []
   hold.finish = function (...a) {
     const was = again; again = true; drawn = new Set()
     if (held.length) { after = 3; fresh = false }
@@ -431,7 +433,7 @@ const METER = `function () {
         const lost = drawn.size ? held.filter((b) => !drawn.has(b[1])) : []
         evicted = lost.length > 0
         // Only output that is really drawn can show a repeat; the rest was thrown away or was already in a newer picture.
-        for (const c of crossed) { const k = c.covered ? 'acrossCovered' : drawn.has(c.seq) ? 'acrossDrawn' : 'acrossEvicted'; w[k]++; note(k, c.seq) }
+        for (const c of crossed) { const k = c.covered ? 'acrossCovered' : drawn.has(c.seq) ? 'waits to be drawn' : 'acrossEvicted'; if (k in w) { w[k]++; note(k, c.seq); if (waiting.includes(c)) waiting.splice(waiting.indexOf(c), 1) } }
         crossed = []
         if (evicted) { w.evictions++; note('evicted', lost.reduce((n, b) => n + b[1] - b[0], 0), lost[0][0], lost.at(-1)[1]); for (const b of lost) asks(b[2], 'Evicted', false) }
         held = []
@@ -453,7 +455,7 @@ const METER = `function () {
     const kind = at === null || from === at || (from > at && from <= asked) ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
     if (kind) w[kind]++
     if (kind === 'gaps') open.push(from)
-    if (kind === 'across') { if (hold.active) crossed.push({ seq: x.seq, at }); else { w.acrossDrawn++; note('acrossDrawn', x.seq) } }
+    if (kind === 'across') { const c = { seq: x.seq, at, mark: d.slice(Math.max(0, at - from - 40), at - from + 40) }; waiting.push(c); if (waiting.length > 8) waiting.shift(); if (hold.active) crossed.push(c) }
     if (hold.active) held.push([from, x.seq, d])
     else if (fresh) { fresh = false; evicted = false; after = 3 }
     note(kind || 'output', from, x.seq)

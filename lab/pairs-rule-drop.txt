@@ -76,3 +76,12 @@ record, six crossings: three were drawn and all three showed a repeat; three wer
 every crossing. The judge shows how many floods with a drawn crossing also had a repeat read there; a low share means that the line check is blind, and there is no verdict.
 The recorder also names the stage at which the app loses an answer: not given to the terminal, no answer made, or made and not let out. Each such flood keeps its record.
 Limits unchanged. One query of 198 did not reach the app with the fix. That stands as a miss of the trial; what follows from it is not decided here.
+
+CORRECTED AFTER THE FIFTH TRIAL (52415612024). With the fix all 396 queries (the app of main and v1.4.324) reached the app; on main 38 of 198 did not. No repeat was seen, although 8 crossings counted as drawn.
+Two faults of the recorder: "drawn" only meant handed to the app's own write queue, which a newer picture can empty first; and queries that lead the held output used up the
+readings meant for it. A crossing now counts as drawn when its text is given to the terminal, and only writes with numbered lines use up a reading.
+The build "fix" is new. It hands back queries on three more server paths that were already on main: output dropped behind a picture that the app asked for; queued output that such a
+picture already shows; output dropped while a recovery picture was on its way. Limit 1 is unchanged at 100%. main in both arms is now 4991226f2e0, with #90505 in it.
+Part 1 gets more jobs for the old app, because everybody with an older app and an updated server is in that group: beside the 12 jobs with four pairs, 12 jobs with
+main, oldapp and oldmain (v1.4.324's app with main's server). Limit 2 for oldapp is judged over all 24 jobs, for fix over its 12. oldmain is only shown: if oldapp misses
+limit 2, it tells whether the server or the old app is the reason. A miss stays a miss.
