@@ -198,9 +198,10 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
       // A new dictation replaces a failed one's kept recording.
       setKeptFailure(null)
       recordingRef.current.clear()
+      meter.forgetSpeech()
       await startMobileDictation(run, capture, setupIfHost)
     },
-    [capture, run, setKeptFailure]
+    [capture, meter, run, setKeptFailure]
   )
 
   const retry = useCallback(async () => {

@@ -129,7 +129,10 @@ export async function fallBackMobileDictationToHost(
     run.failActiveDictation(dictationId, new Error(phoneDictationFailedMessage(translate)))
     return
   }
-  run.showEngine('computer', true)
+  // A start allowed to fail quietly shows the computer only once it accepts.
+  if (!onStartFailed) {
+    run.showEngine('computer')
+  }
   // A stop that began while the phone was still live is already processing; the computer must finish it too.
   run.stopWhenStarted.current = finishing || run.status.current === 'processing'
   await replayMobileDictationToHost(run, client, dictationId, run.generation.current, onStartFailed)
@@ -229,7 +232,8 @@ export async function finishMobileDictationOnDevice(
   const text = finished.text.trim()
   const settle = () => settleMobileDictation(run, text, emptyTranscriptMessage)
   // A recognizer set to another language hears speech as nothing; if the computer can't start, the phone's answer stands.
-  if (!text && run.lastSpeechAt() > 0 && replayClient(run, engine)) {
+  const heardSpeech = run.lastSpeechAt() > 0 && run.recording.current.bytes > 0
+  if (finished.heardNothing && heardSpeech && replayClient(run, engine)) {
     await fallBackMobileDictationToHost(run, dictationId, true, settle)
     return
   }
