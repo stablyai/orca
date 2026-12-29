@@ -50,7 +50,8 @@ jobs:
         with: { sparse-checkout: "lab\n.github/actions", persist-credentials: false }
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
-      - uses: ./.github/actions/setup-wsl-test-runtime
+      - shell: pwsh
+        run: '& lab/two/wsl2.ps1'
       - name: The app and the host
         shell: pwsh
         run: |
