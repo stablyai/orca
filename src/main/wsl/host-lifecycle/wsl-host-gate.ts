@@ -108,8 +108,8 @@ export type WslHostsResolvedGate = {
   state: WslHostsGateState
   policy: WslHostsPolicyState | null
   movedProjects: WslHostsMovedProjects
-  /** The bridge's end state for the run; absent from older mains, so off. */
   autoMove?: ReturnType<typeof resolvedWslMoveAutoMove>
+  /** The bridge's end state for the run; absent from older mains, so off. */
   bridgeOffline?: boolean
 }
 

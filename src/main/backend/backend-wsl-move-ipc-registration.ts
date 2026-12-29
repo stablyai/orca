@@ -1,3 +1,4 @@
+import { noteWslMoveAutoMoveLive } from '../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import type { WslMoveWindows } from '../ipc/wsl/wsl-move-windows'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
@@ -5,7 +6,10 @@ import { WSL_MOVE_CALLS } from '#shared/backend/backend-wsl-ipc-channels'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { connectWslMoveHost } from '../ipc/wsl/wsl-move-host-wiring'
 import { wslMoveReloadableWindow } from '../ipc/wsl/wsl-move-reloadable-window'
-import { setWslMoveWindowFlush } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
+import {
+  flushWslMoveProfile,
+  setWslMoveWindowFlush
+} from '../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 import { ensureWslMoveStartupRegistered } from '../persistence/moving-wsl-projects/startup/wsl-move-registration'
 import { runGatedWslMoveDesktopRewritePass } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
@@ -27,6 +31,11 @@ export function registerBackendWslMoves(
   directory: ReturnType<typeof installBackendWindowRelays>['moveWindows']
 ): void {
   const { registrar, windowSenders } = coreIpcHost
+  registrar.on('wsl:desktopState', (_event, _shown, _watch, _acceptsNewWork, cap) => {
+    if (typeof cap === 'number' && cap >= 0 && cap <= 100) {
+      noteWslMoveAutoMoveLive(cap)
+    }
+  })
   const handlers = new Map<string, IpcHandleListener>()
   const browser = backendWslMoveBrowserCookies(userDataPath, callHost)
   const windowByKey = (key: string) =>
@@ -38,7 +47,7 @@ export function registerBackendWslMoves(
   const install = async () => {
     const { registerWslMoveWiring } = await import('../ipc/wsl/wsl-move-driver-wiring')
     setWslMoveWindowFlush(async () => {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      await flushWslMoveProfile(store)
       runtime.parts.layout.remoteServerLayouts.partitions.overlay.flushOrThrow()
       if ((await callHost({ op: 'markMovePagesOutdated' })) !== true) {
         throw new Error('window_not_saved')

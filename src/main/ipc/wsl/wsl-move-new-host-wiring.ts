@@ -1,4 +1,7 @@
-import { flushWslMoveWindows } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
+import {
+  flushWslMoveProfile,
+  flushWslMoveWindows
+} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 /** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
@@ -142,7 +145,7 @@ export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomati
         store.parts.automations.advanceAutomationNextRuns(new Set(ids))
       }
     },
-    flushHere: () => store.flushPendingOrThrowAsync()
+    flushHere: () => flushWslMoveProfile(store)
   }
 }
 
