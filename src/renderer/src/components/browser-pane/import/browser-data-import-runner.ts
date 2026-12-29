@@ -87,8 +87,13 @@ export async function runBrowserDataImport(args: {
         args.option.browserFamily,
         args.option.profileDirectory,
         args.pageRoute,
-        args.sites
+        args.sites,
+        args.option.machine
       )
+    if (!cookieRes.ok && cookieRes.reasonCode === 'sourceMachineChanged') {
+      // A Retry would repeat the stale source, so the dialog goes back to choosing.
+      throw new Error(browserCookieImportFailureText(cookieRes))
+    }
     if (cookieRes.ok) {
       const warning = summarizeCookieWarning(cookieRes.summary)
       const failedAll = cookieRes.summary.importedCookies === 0 && warning !== undefined
