@@ -161,4 +161,55 @@ describe('Honest Definition-Signature Hover & Markdown injection safety', () => 
     const localDoc = ['/// Outer doc.', '[[nodiscard]]', '/// Local [0]', 'int foo();'].join('\n')
     expect(extractDeclarationSnippet(localDoc, 4, 'cpp')?.docComment).toBe('Local [0]')
   })
+
+  it('reads C++ doc comments above template headers without crossing template declarations', () => {
+    const templated = [
+      '/// Computes a 64-bit hash.',
+      'template <',
+      '  typename T,',
+      '  typename Alloc = std::allocator<T>,',
+      '  typename Fn = auto(int) -> int,',
+      '  int N = 1 << 4,',
+      '  bool Ok = (N > 0) && N <= 64 && sizeof(T) >= 1,',
+      '  auto Cmp = 1 <=> 2',
+      '> // header',
+      '[[nodiscard]]',
+      'uint64_t computeHash(const std::vector<T, Alloc>& items);'
+    ].join('\n')
+    expect(extractDeclarationSnippet(templated, 11, 'cpp')?.docComment).toBe(
+      'Computes a 64-bit hash.'
+    )
+
+    const specialized = ['/// Resets int boxes.', 'template <>', 'void Box<int>::reset() {}'].join(
+      '\n'
+    )
+    expect(extractDeclarationSnippet(specialized, 3, 'cpp')?.docComment).toBe('Resets int boxes.')
+
+    const siblingDecl = [
+      '/// Previous doc.',
+      'template <typename T> int prev = 0;',
+      'int next();'
+    ].join('\n')
+    expect(extractDeclarationSnippet(siblingDecl, 3, 'cpp')?.docComment).toBeNull()
+
+    const explicitInst = ['/// Previous doc.', 'template class Box<int>;', 'int next();'].join('\n')
+    expect(extractDeclarationSnippet(explicitInst, 3, 'cpp')?.docComment).toBeNull()
+
+    const acrossSemicolon = [
+      '/// Previous doc.',
+      'template <bool B = 1 < 2>',
+      'void prev();',
+      '#define GT >',
+      'void next();'
+    ].join('\n')
+    expect(extractDeclarationSnippet(acrossSemicolon, 5, 'cpp')?.docComment).toBeNull()
+
+    const localDoc = [
+      '/// Outer doc.',
+      'template <typename T>',
+      '/// Inner a > b.',
+      'void f(T);'
+    ].join('\n')
+    expect(extractDeclarationSnippet(localDoc, 4, 'cpp')?.docComment).toBe('Inner a > b.')
+  })
 })
