@@ -290,6 +290,8 @@ export function useOnboardingFlow(
     setStepIndex,
     selectedAgent,
     agentSurface,
+    yoloPermissions,
+    yoloPermissionsChosen,
     themeLookBaseline,
     setTheme,
     updateSettings: updateSettingsOrThrow,
