@@ -54,6 +54,8 @@ export type MobileNativeChatListHandle = {
   forgetSentRow?: () => void
   /** The pinned send was answered: its row may leave the chat, as when it goes to the queue. */
   sentRowAnswered?: (messageId?: string) => void
+  /** Lists anchored at their end keep the reader's place only once it is noted. */
+  notePlace?: () => void
 }
 
 export type MobileNativeChatTailFollow = {
@@ -77,6 +79,8 @@ export type MobileNativeChatTailFollow = {
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
   onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
+  /** Before the reader opens text in a row, so it grows below their tap. */
+  releaseFollowInPlace: () => void
   beginUserScroll: () => void
   endUserDrag: (event: MobileScrollTailEvent) => void
   beginMomentum: () => void
@@ -253,6 +257,11 @@ export function useMobileNativeChatTailFollow(args: {
     setFollowing(false)
   }, [clearUserScrollSettle, setFollowing])
 
+  const releaseFollowInPlace = useCallback(() => {
+    releaseFollow()
+    listRef.current?.notePlace?.()
+  }, [releaseFollow])
+
   const beginUserScroll = useCallback(() => {
     clearUserScrollSettle()
     userScrollActiveRef.current = true
@@ -358,6 +367,7 @@ export function useMobileNativeChatTailFollow(args: {
     sendWithPin,
     onStructuredSendSettled,
     releaseFollow,
+    releaseFollowInPlace,
     beginUserScroll,
     endUserDrag,
     beginMomentum,

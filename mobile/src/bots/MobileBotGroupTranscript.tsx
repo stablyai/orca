@@ -20,6 +20,7 @@ import {
   distanceFromTail,
   useMobileNativeChatTailFollow
 } from '../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import { MobileNativeChatLeaveTailContext } from '../session/native-chat/transcript/viewport/mobile-native-chat-leave-tail-context'
 import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
@@ -190,7 +191,9 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            {renderedPosts}
+            <MobileNativeChatLeaveTailContext value={tail.releaseFollowInPlace}>
+              {renderedPosts}
+            </MobileNativeChatLeaveTailContext>
             <View ref={endRef} />
           </ScrollView>
         </MobileNativeChatPinchZoom>

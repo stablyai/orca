@@ -303,6 +303,7 @@ export function MobileNativeChatPageList({
     isFollowing,
     unhold,
     redraw,
+    notePlace,
     cancelTopTrip: topTrip.cancel
   })
 
