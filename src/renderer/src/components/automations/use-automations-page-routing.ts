@@ -183,7 +183,13 @@ export function useAutomationsPageRouting(
                   location.externalKey
                 )
               }
-            : { key: location.page, page: location.page, parents: [], returnSelector: null }
+            : {
+                key: location.page,
+                page: location.page,
+                parents: [],
+                returnSelector: null,
+                searchActive: location.page === 'list' && list.searchCounts.searchActive
+              }
   useAutomationsPageFocus(focusTarget, mainRef)
 
   return { isRunNowPending }
