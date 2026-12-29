@@ -15,6 +15,7 @@ import {
 import {
   botPreviewFacts,
   botPreviewSignal,
+  rankBotsForPreview,
   type BotPreviewSignal
 } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -151,10 +152,13 @@ const ATTENTION_RING_CLASS_NAME =
 
 export function BotCollapsedPreview({
   facts,
+  pinned,
   onOpenBot,
   onRenameBot
 }: {
   facts: BotPreviewFact[]
+  /** Pinned rows in the open list's order; group chats among them have no face. */
+  pinned?: readonly { id: string }[]
   onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
 }) {
@@ -172,14 +176,16 @@ export function BotCollapsedPreview({
   const [focusedFace, setFocusedFace] = useState<{ key: string; keyboard: boolean } | null>(null)
   const focusedKey = focusedFace?.key ?? null
   const { ordered, indexByKey } = useMemo(() => {
-    const ordered = facts.map((fact) => ({
+    const factByKey = new Map(facts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
+    const pinnedFacts = pinned?.flatMap(({ id }) => factByKey.get(id) ?? []) ?? []
+    const ordered = rankBotsForPreview(facts, pinnedFacts).map((fact) => ({
       fact,
       key: botSidebarEntryKey(fact.bot),
       signal: botPreviewSignal(fact)
     }))
     const indexByKey = new Map(ordered.map(({ key }, index) => [key, index]))
     return { ordered, indexByKey }
-  }, [facts])
+  }, [facts, pinned])
   const currentIndex = useMemo(() => {
     if (!activeChat) {
       return undefined

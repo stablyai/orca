@@ -11,7 +11,7 @@ export function BotPreviewEdge({
   onPage
 }: {
   direction: -1 | 1
-  /** The faces hidden past this edge; pins can put any status anywhere. */
+  /** The faces hidden past this edge; a quiet pin can come before an unread or working bot. */
   signals: readonly BotPreviewSignal[]
   onPage: (direction: -1 | 1, keyboard: boolean) => void
 }) {

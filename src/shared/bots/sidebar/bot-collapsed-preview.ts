@@ -26,15 +26,22 @@ export function botPreviewSignalPriority(signal: BotPreviewSignal): number {
   return signal === null ? 3 : PRIORITY[signal]
 }
 
-/** The collapsed preview ranks unpinned bots by signal; ties retain the host's saved order. */
-export function rankBotsForPreview<T extends BotPreviewFacts>(bots: readonly T[]): T[] {
-  return bots
-    .map((bot, index) => ({
-      bot,
-      index,
-      priority: botPreviewSignalPriority(botPreviewSignal(bot))
-    }))
-    .sort((a, b) => a.priority - b.priority || a.index - b.index)
+/** Needs you first, then the other pins, then the rest by signal. Ties keep pin order, then the host's saved order. */
+export function rankBotsForPreview<T extends BotPreviewFacts>(
+  bots: readonly T[],
+  pinned: readonly T[]
+): T[] {
+  const pins = new Set(pinned)
+  const rankOf = (bot: T): number => {
+    const signal = botPreviewSignal(bot)
+    if (signal === 'attention') {
+      return 0
+    }
+    return pins.has(bot) ? 1 : 1 + botPreviewSignalPriority(signal)
+  }
+  return [...pins, ...bots.filter((bot) => !pins.has(bot))]
+    .map((bot) => ({ bot, rank: rankOf(bot) }))
+    .sort((a, b) => a.rank - b.rank)
     .map(({ bot }) => bot)
 }
 

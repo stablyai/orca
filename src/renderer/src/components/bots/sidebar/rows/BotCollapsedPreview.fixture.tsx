@@ -342,19 +342,19 @@ function stubPinnedBots(owners: readonly Bot[], pinned: readonly Bot[]) {
   saveBotPins(() => ({ keys: pinned.map(({ id }) => `local/pinned-${id}`), folded: false }))
 }
 
-/** Two quiet pins lead in pin order, ahead of the bots that need you, are unread or are working. */
+/** Two quiet pins, in pin order, follow the bots that need you and lead the unread and working ones. */
 export const foldedPinnedHeader = defineFixture({
   ...foldedHeader,
   setup: () => stubPinnedBots(BOTS, [BOTS[6]!, BOTS[5]!])
 })
 
-/** The same pins with the list open: the order the folded faces follow. */
+/** The same pins with the list open, where they lead every other bot. */
 export const expandedPinned = defineFixture({
   ...foldedPinnedHeader,
   store: { ...foldedHeader.store, collapsedGroups: new Set() }
 })
 
-/** Ten quiet pins fill a narrow header, so its edge counts the hidden bots that need you. */
+/** Bots that need you fill a narrow header first, so its edge counts them with ten quiet pins behind. */
 export const foldedManyPinnedNarrowHeader = defineFixture({
   ...foldedManyNarrowHeader,
   setup: () =>
