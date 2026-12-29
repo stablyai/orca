@@ -17,7 +17,7 @@ type ExpandableMarkdownImageProps = {
   onAuxClick?: React.MouseEventHandler<HTMLButtonElement>
   triggerAttributes?: Record<`data-${string}`, string | undefined>
   triggerRef?: React.Ref<HTMLButtonElement>
-  /** Sizes the trigger until the image loads; the image or label is drawn over it. */
+  /** Replaces the fallback label and sizes the trigger until the image loads. */
   spacer?: React.ReactNode
   dialogProps?: Omit<
     React.ComponentProps<typeof PanZoomImageDialog>,
@@ -84,14 +84,12 @@ export function ExpandableMarkdownImage({
             src={src}
             alt={alt ?? ''}
             decoding="async"
-            className={cn(className, 'pointer-events-none', spacer && 'absolute inset-0')}
+            className={cn(className, 'pointer-events-none', spacer && 'invisible absolute inset-0')}
             onError={onError}
             onLoad={onLoad}
           />
-        ) : (
-          <span className={cn('text-sm text-muted-foreground', spacer && 'absolute inset-0')}>
-            {label}
-          </span>
+        ) : spacer ? null : (
+          <span className="text-sm text-muted-foreground">{label}</span>
         )}
       </button>
       <PanZoomImageDialog

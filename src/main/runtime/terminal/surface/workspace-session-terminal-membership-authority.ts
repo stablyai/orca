@@ -89,9 +89,11 @@ function rebaseTabGroups(
       return []
     }
     const tabIds = new Set(tabOrder)
-    const activeTabId =
-      group.activeTabId && tabIds.has(group.activeTabId) ? group.activeTabId : (tabOrder[0] ?? null)
     const recentTabIds = group.recentTabIds?.filter((tabId) => tabIds.has(tabId))
+    const activeTabId =
+      group.activeTabId && tabIds.has(group.activeTabId)
+        ? group.activeTabId
+        : (recentTabIds?.at(-1) ?? tabOrder[0] ?? null)
     return [
       {
         ...group,

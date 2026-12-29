@@ -164,11 +164,12 @@ export type AutomationRun = {
   sessionKind: 'terminal' | 'chat'
   chatSessionId: string | null
   terminalSessionId: string | null
-  /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. */
-  terminalPaneKey: string | null
-  terminalPtyId: string | null
+  /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. Hosts before v1.4.100 omit both. */
+  terminalPaneKey?: string | null
+  terminalPtyId?: string | null
   outputSnapshot: AutomationRunOutputSnapshot | null
-  precheckResult: AutomationPrecheckResult | null
+  /** Hosts before v1.4.36 omit it. */
+  precheckResult?: AutomationPrecheckResult | null
   usage: AutomationRunUsage | null
   error: string | null
   /** Localizes `error`; old records omit it and clients show `error` as stored. */
@@ -214,6 +215,10 @@ export type AutomationRun = {
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }
+
+/** What this version stores and sends, with the fields older hosts omit. */
+export type SentAutomationRun = AutomationRun &
+  Required<Pick<AutomationRun, 'precheckResult' | 'terminalPaneKey' | 'terminalPtyId'>>
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
 

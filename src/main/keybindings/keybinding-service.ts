@@ -20,7 +20,7 @@ import {
   inactiveFloatingWorkspaceActionIds,
   omitInactiveFloatingWorkspaceOverrides
 } from '../../shared/settings/floating-workspace-cohort'
-import { resolveKeybindingOverrides } from '../../shared/keybindings/profile-defaults'
+import { resolveStoredKeybindingOverrides } from '../../shared/keybindings/profile-defaults'
 import { maskUnavailableKeybindingOverrides } from '../../shared/keybindings/keybinding-feature-gates'
 
 export type KeybindingServiceOptions = {
@@ -169,11 +169,12 @@ export class KeybindingService {
       platform: getKeybindingPlatform(this.platform),
       exists: false,
       defaultOverrides: this.defaultOverrides,
-      overrides: resolveKeybindingOverrides(
+      overrides: resolveStoredKeybindingOverrides(
         this.platform,
         this.fallbackOverrides,
         this.defaultOverrides,
-        inactiveFloatingWorkspaceActionIds(false)
+        inactiveFloatingWorkspaceActionIds(false),
+        this.unavailableActionIds()
       ),
       commonOverrides: {},
       platformOverrides: {},
