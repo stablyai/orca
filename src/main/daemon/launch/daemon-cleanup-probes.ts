@@ -229,12 +229,15 @@ export async function probePreConnectCleanupResult(params: {
     return null
   }
   if (!probe.endpointIsProvenDead(probeOutcome)) {
-    if (
+    const targetExited =
       params.expectedOwnerPid !== undefined &&
-      !params.options?.isCanceled?.() &&
       (params.options?.targetConfirmedExited === true ||
         exitWait.isTargetDaemonProcessExited(params.observedPid, target))
-    ) {
+    // A hung daemon may accept no connection, so let the full attempt decide.
+    if (target && params.options?.ownedLaunchNonce === target.launchNonce && !targetExited) {
+      return null
+    }
+    if (targetExited && !params.options?.isCanceled?.()) {
       safeCallback(params.options?.onTargetStopped)
     }
     throw new DaemonEndpointOwnershipError(

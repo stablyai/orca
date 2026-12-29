@@ -25,6 +25,8 @@ export type BotHostEntry = {
   // Until the first full read, an empty list says nothing about whether the host has a bot. A list kept
   // from an earlier launch shows, but only this session's read says a bot missing from it is gone.
   listed: 'pending' | 'kept' | 'read' | 'failed'
+  // Whether this session's first read ended, answered or not; a kept list shows either way.
+  firstReadEnded: boolean
   // Whether the host's Orca Cloud binds an event's run to its thread, from the last full read.
   threadReplies: boolean
   // Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say.
@@ -55,6 +57,7 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
     state,
     bots: [],
     listed: 'pending',
+    firstReadEnded: false,
     threadReplies: false,
     webhooks: undefined,
     connectorNeedsSignIn: false,
@@ -109,6 +112,7 @@ export function startingBotHostEntry(hostId: ExecutionHostId, state: BotHostStat
         state,
         bots: stampBotHostEntries(hostId, kept.bots),
         listed: 'kept',
+        firstReadEnded: false,
         threadReplies: kept.threadReplies,
         webhooks: kept.webhooks,
         connectorNeedsSignIn: kept.connectorNeedsSignIn,
@@ -148,6 +152,7 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
   return [
     entry.bots,
     entry.listed,
+    entry.firstReadEnded,
     entry.threadReplies,
     entry.webhooks,
     entry.waits,

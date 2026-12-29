@@ -6,6 +6,7 @@ import type { HostNotificationSettings } from '../../notifications/notification-
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { HostChatNamingSettings } from '../../settings/host-chat-naming-settings'
 import type { ReportedHostOwnedSettings } from '../../settings/host-owned-settings'
+import type { UnifiedSidebarView } from '../../settings/unified-sidebar-view'
 import type { SourceControlAiActionDefaults } from '../../source-control/ai/recipes/source-control-ai-actions'
 import type { SourceControlAiPrCreationDefaults } from '../../source-control/ai/settings/source-control-ai-settings-types'
 import type { VoiceSettings } from '../../speech/speech-types'
@@ -105,6 +106,7 @@ export type RuntimeClientSettings = Pick<
   trackerAccountHost: ExecutionHostId
   /** Set from when a history cleanup change applies here until it is saved, as a restart could revert it. */
   historyCleanupUnsaved?: true
+  newChatsStartIn: UnifiedSidebarView['newChatsStartIn']
 } & ReportedHostOwnedSettings &
   Pick<GlobalSettings, ClientReadableSettingKey>
 

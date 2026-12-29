@@ -288,6 +288,8 @@ export async function readHostBots(
       read.listedRuntimeId = status?.runtimeId
       read.listedInstallationId = verifiedInstall
       read.listedEpoch = listedEpoch
+    }
+    if (options?.signal || relay?.bindPeer) {
       read.listedPeer = typeof peer === 'string' ? peer : undefined
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)

@@ -13,7 +13,7 @@ import type {
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
-import type { WslMovePauseReason } from './wsl-move-pause-reason'
+import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
 export type WslMoveRequest = {
@@ -56,6 +56,8 @@ export type WslMoveBlocker = {
   actions: WslMoveBlockerAction[]
   /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
   chats?: WslMoveBlockingChat[]
+  /** The `ids` of `agent-working` whose agent waits for the user; the rest work. */
+  waitingIds?: string[]
 }
 
 export type WslMoveRefusalCode =
@@ -111,6 +113,7 @@ export type WslMovePreview =
       refused: WslMoveRefusedProject[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
+      usableUntilRestart?: true
       /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** A phone reaches this computer through another one, which won't show it the host. */
@@ -122,14 +125,30 @@ export type WslMovePreview =
     }
   | WslMoveRefusal
 
+/** What fills most of a manifest; telemetry sends these as they are. */
+export const WSL_MOVE_MANIFEST_PART_VALUES = [
+  'run_history',
+  'workspace_details',
+  'tabs',
+  'other'
+] as const
+export type WslMoveManifestPart = (typeof WSL_MOVE_MANIFEST_PART_VALUES)[number]
+/** `projects` absent: the automation run history alone is too large. */
+export type WslMoveTooLargeSize = { bytes: number; limitBytes: number; projects?: number }
+
 export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats: number }
 
 export type WslMoveRefusal = {
   outcome: 'refused'
   code: WslMoveRefusalCode
-  /** User-facing, for `wsl_move_manifest_too_large` and `connect_failed`. */
+  /** User-facing, for `connect_failed`. */
   message?: string
   blockers?: WslMoveBlocker[]
+  /** With `blockers`: they brought offline projects back for this run, as Orca won't try the move itself. */
+  usableUntilRestart?: true
+  /** With `wsl_move_manifest_too_large`; telemetry sends only this. */
+  largestPart?: WslMoveManifestPart
+  tooLarge?: WslMoveTooLargeSize
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
@@ -142,6 +161,8 @@ export type WslMoveRefusal = {
   hostFailure?: WslHostFailureReason
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With the pause reason `workspace_not_found`, for telemetry. */
+  missingWorkspaceReason?: WslMoveMissingWorkspaceReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
   terminalNames?: string[]
   /** With `wsl_move_pause_failed`: the second window that could not pause, for the user only. */
