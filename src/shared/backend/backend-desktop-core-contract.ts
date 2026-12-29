@@ -98,6 +98,8 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
         persist: z.boolean()
       })
     }),
+    z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({ call: z.literal('getBrowserStartupState') }),
     z.object({ call: z.literal('canStopAllSessions') }),
     z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })
   ])
@@ -130,3 +132,19 @@ export const ApproveUncHostResultSchema = lazyZodSchema(() =>
   })
 )
 export type ApproveUncHostResult = z.infer<typeof ApproveUncHostResultSchema>
+
+export const ListLocalSshTargetIdsResultSchema = lazyZodSchema(() => z.array(z.string().min(1)))
+export type ListLocalSshTargetIdsResult = z.infer<typeof ListLocalSshTargetIdsResultSchema>
+
+export const BrowserStartupStateResultSchema = lazyZodSchema(() =>
+  z.object({
+    hasSavedBrowserTabs: z.boolean(),
+    restoredLocalTabSessions: z.array(
+      z.object({
+        sessionPartition: z.string().optional(),
+        sessionProfileId: z.string().optional()
+      })
+    )
+  })
+)
+export type BrowserStartupStateResult = z.infer<typeof BrowserStartupStateResultSchema>
