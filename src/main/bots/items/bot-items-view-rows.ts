@@ -55,8 +55,8 @@ export function readBotItemViewRows(
   const ids = JSON.stringify(uids)
   const rows = db
     .prepare(`SELECT ${columns.item},
-      (SELECT id FROM item_events WHERE item_uid = items.uid AND kind = 'commented'
-         AND json_extract(actor, '$.kind') = 'bot' ORDER BY id DESC LIMIT 1) AS last_bot_comment
+      (SELECT MAX(id) FROM item_events WHERE item_uid = items.uid AND kind = 'commented'
+         AND json_extract(actor, '$.kind') = 'bot') AS last_bot_comment
       FROM items WHERE uid IN (SELECT value FROM json_each(?))`)
     .all(ids)
   const items = rows.map(itemRecordOf)
