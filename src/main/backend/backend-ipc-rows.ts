@@ -1,3 +1,4 @@
+import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
@@ -30,6 +31,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
 export type RegisterBackendIpcRowsOptions = {
+  windowRestore?: BackendWindowRestore
   userDataPath: string
   desktopPid?: number
   coreIpcHost: BackendCoreIpcHost
@@ -136,13 +138,14 @@ export async function registerBackendIpcRows(
     })
   )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
-  registerCleanup(
-    installBackendWindowHost({
-      ...ipcOptions,
-      onWindowRowOpened: relays.ensureRow,
-      onRestoreFinished: relays.onRestoreFinished
-    }).dispose
-  )
+  const windowHost = installBackendWindowHost({
+    windowRestore: options.windowRestore,
+    ...ipcOptions,
+    onWindowRowOpened: relays.ensureRow,
+    onRestoreFinished: relays.onRestoreFinished
+  })
+  registerCleanup(windowHost.dispose)
+  await windowHost.installed
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
   if (telemetry) {
     registerCleanup(
