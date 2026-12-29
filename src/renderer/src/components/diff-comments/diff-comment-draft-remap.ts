@@ -19,6 +19,16 @@ export function remapDiffCommentDraft(
       ? { lineNumber }
       : { startLine: draft.startLine + delta, lineNumber }
   }
+  if (!isUnmoved && firstLine < draft.lineNumber) {
+    const text = oldLines.slice(firstLine - 1, draft.lineNumber)
+    const found = findOnlyOccurrence(newLines, text, 0, newLines.length)
+    if (
+      found !== null &&
+      findOnlyOccurrence(oldLines, text, 0, oldLines.length) === firstLine - 1
+    ) {
+      return { startLine: found + 1, lineNumber: found + text.length }
+    }
+  }
   return (
     mapDiffCommentDraftThroughEdit(draft, oldLines, newLines) ??
     clampDiffCommentDraft(draft, newLines.length)

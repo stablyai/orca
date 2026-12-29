@@ -71,7 +71,6 @@ list and no `--prune`:
 | [`runtime-electron`](process-boundaries/check-runtime-electron-ratchet.mjs)                              | importing `electron` from the runtime, the CLI or structured chat                                               | a port in `src/main/host/`                                                                                 |
 | [`tab-map-seam`](ratchets/renderer-state/check-tab-map-seam-ratchet.mjs)                                 | in the modules it pins: walking whole tab maps, or storing a hand-built copy of one                             | follow the failure message; the check lists what each reader may import                                    |
 | [`terminal-parking-ownership`](ratchets/renderer-state/check-terminal-parking-ownership-ratchet.mjs)     | reading whole tab and layout maps in terminal parking code, and changing them without saying which keys changed | read the entries by id; follow the failure message for a write                                             |
-| [`ts-nocheck`](ratchets/source-budget/check-ts-nocheck-ratchet.mjs)                                      | the `@ts-nocheck` header                                                                                        | fix the types                                                                                              |
 
 [`react-compiler-compat`](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs) also forbids renderer code
 React Compiler would run differently, outside the hand-kept

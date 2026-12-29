@@ -62,8 +62,8 @@ export type FocusEditorTabOptions =
   | { inPlace: true }
 export type RuntimeNotifier = {
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
-  agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
-  automationsChanged?(payload: {
+  agentHookNotice(ptyId: string, notice: AgentHookNotice): void
+  automationsChanged(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'
   }): void
@@ -73,18 +73,18 @@ export type RuntimeNotifier = {
     // Why: false for metadata-only changes (sort order) that leave Git scan results valid.
     options?: { invalidateGitScans?: boolean }
   ): void
-  workspaceMetadataSet?(set: WorkspaceMetadataSet): void
-  worktreeBaseStatus?(event: WorktreeBaseStatusEvent): void
-  worktreeRemoteBranchConflict?(event: WorktreeRemoteBranchConflictEvent): void
+  workspaceMetadataSet(set: WorkspaceMetadataSet): void
+  worktreeBaseStatus(event: WorktreeBaseStatusEvent): void
+  worktreeRemoteBranchConflict(event: WorktreeRemoteBranchConflictEvent): void
   reposChanged(): void
-  browserProfilesChanged?(): void
+  browserProfilesChanged(): void
   /** A bot, its automations or its Activity's work changed; debounced by the runtime. */
-  botsChanged?(scope: BotChangeScope): void
-  orchestrationSessionWorkersChanged?(sessionId: string): void
-  peerMailReturned?(): void
-  mcpServersChanged?(): void
-  workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
-  codexHistorySizeChanged?(): void
+  botsChanged(scope: BotChangeScope): void
+  orchestrationSessionWorkersChanged(sessionId: string): void
+  peerMailReturned(): void
+  mcpServersChanged(): void
+  workspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void
+  codexHistorySizeChanged(): void
   activateWorktree(
     repoId: string,
     worktreeId: string,
@@ -142,14 +142,14 @@ export type RuntimeNotifier = {
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished>
   /** A launch pane's fate, for the window to keep on its tab or act on. */
-  agentLaunchPaneVerdict?(event: AgentLaunchPaneVerdictEvent): void
+  agentLaunchPaneVerdict(event: AgentLaunchPaneVerdictEvent): void
   /** A draft main was to paste into a window tab's agent never landed: the window says so. */
-  startupDraftNotPasted?(event: StartupDraftNotPastedEvent): void
+  startupDraftNotPasted(event: StartupDraftNotPastedEvent): void
   /** A launch's recipe when no reveal carried it, so resume can replay it. */
   rememberLaunchRecipe?(recipe: PaneLaunchRecipe, worktreeId: string): void
   /** A terminal worker's restart resume now waits on a person beside the cut chats. */
-  restartOffersChanged?(): void
-  resolveLegacyWorkerTerminalRecovery?(
+  restartOffersChanged(): void
+  resolveLegacyWorkerTerminalRecovery(
     paneKey: string,
     resolution: 'adopted' | 'exited' | 'rolled_back',
     ptyId?: string
@@ -160,7 +160,7 @@ export type RuntimeNotifier = {
     paneRuntimeId: number,
     opts: Omit<RendererTerminalSplitRequest, 'tabId' | 'paneRuntimeId'> & { worktreeId: string }
   ): void
-  terminalSplitEqualized?(worktreeId: string, tabId: string): void
+  terminalSplitEqualized(worktreeId: string, tabId: string): void
   /** `recordInteraction: false` marks a title the host applied, not one the user typed. Tab acts
    *  name their tab's workspace, which the window guard reads (window-relay-guard.ts). */
   renameTerminal(
@@ -217,10 +217,10 @@ export type RuntimeNotifier = {
     options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
   ): Promise<void>
   /** A sleep main runs, for the window to follow; optional as only the real bridge wires it. */
-  workspaceSleepChanged?(notice: WorkspaceSleepNotice): void
+  workspaceSleepChanged(notice: WorkspaceSleepNotice): void
   // Only the host renderer owns slept-agent wake records; phones request navigation-free wake through this optional bridge.
   /** False when the window could not take it (reloading, gone); the next send is then the whole set. */
-  sleepingMailChanged?(change: SleepingMailChange): boolean | void
+  sleepingMailChanged(change: SleepingMailChange): boolean | void
   resumeSleepingAgents?(
     worktreeId: string,
     paneKey?: string,
@@ -237,14 +237,14 @@ export type RuntimeNotifier = {
   ): void
   // Publish driver/clientId so the lock banner distinguishes mobile actors; boolean lock state loses identity.
   terminalDriverChanged(ptyId: string, driver: RuntimeTerminalDriverState): void
-  nativeChatLaunchDraftResolved?(
+  nativeChatLaunchDraftResolved(
     tabId: string,
     resolution: { text: string; createdAt: number },
     worktreeId: string
   ): void
-  browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
-  browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
-  clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
+  browserDriverChanged(browserPageId: string, driver: RuntimeTerminalDriverState): void
+  browserRemoteViewersChanged(browserPageId: string, hasRemoteViewers: boolean): void
+  clientHostedBrowserRowsChanged(event: ClientHostedBrowserRowsEvent): void
   emulatorAutoAttach?(
     worktreeId: string,
     info: EmulatorSessionInfo,
@@ -258,9 +258,9 @@ export type RuntimeNotifier = {
     deviceStopped: boolean
   ): boolean | void
   /** An account switch left this terminal's agent where it was, to keep the text in its prompt. */
-  agentHeldForUnsentText?(ptyId: string, event: AgentHeldForUnsentTextEvent): void
+  agentHeldForUnsentText(ptyId: string, event: AgentHeldForUnsentTextEvent): void
   /** The CLI, a phone or another client switched an agent's account on this host. */
-  accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
+  accountSelectedElsewhere<A extends keyof AccountSelectedElsewhere>(
     agent: A,
     change: AccountSelectedElsewhere[A]
   ): void
