@@ -51,7 +51,7 @@ export function askerHandleOf(
     return runtime.parts.orchestration.orchestrationCallerVerifier.confirmAgent(
       asker.paneKey,
       { processIncarnation: asker.processIncarnation, launchTokenHash: asker.launchTokenHash },
-      (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+      (paneKey) => runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     )
   }
   const sessionId = asker.orcaSessionId

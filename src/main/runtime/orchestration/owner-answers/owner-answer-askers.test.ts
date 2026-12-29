@@ -16,7 +16,7 @@ describe('the answer of an asker that ended unseen', () => {
     readers = {
       confirmAgent: (...args) =>
         runtime.parts.orchestration.orchestrationCallerVerifier.confirmAgent(...args),
-      handleForPane: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+      handleForPane: (paneKey) => runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     }
     h.db.askerStillRuns = (asker) => askerStillRuns(readers, asker)
   })

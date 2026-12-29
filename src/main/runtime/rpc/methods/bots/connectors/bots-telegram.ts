@@ -51,17 +51,18 @@ const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
-  (ctx: RpcContext) => (id: string, u: Parameters<typeof ctx.runtime.bots.update>[1]) =>
-    ctx.runtime.bots.update(id, u)
+  (ctx: RpcContext) =>
+  (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) =>
+    ctx.runtime.parts.bots.records.update(id, u)
 const pairingClient = (ctx: RpcContext) =>
-  createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
+  createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })
 
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
     offError: BOT_TELEGRAM_OFF,
     isEnabled: telegramConnectorOn,
-    getHost: (ctx) => ctx.runtime.telegramHost,
-    getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
+    getHost: (ctx) => ctx.runtime.parts.bots.telegramHost,
+    getLifecycle: (ctx) => ctx.runtime.parts.bots.telegramHostLifecycle,
     isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
     teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>
@@ -95,8 +96,8 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.startPairing']> =>
       telegramRpc.withSetupHost(ctx, async () => {
-        const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
-        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
+        const bot = ctx.runtime.parts.bots.records.list().find((e) => e.id === botId)
+        const account = ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
         return bot
           ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
               account,
@@ -123,8 +124,8 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride,
-            getCurrentAccount: () => ctx.runtime.getConnectorCloud()?.knownAccount?.()
+            apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride,
+            getCurrentAccount: () => ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
           })
         )
       )
@@ -164,7 +165,7 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+            apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride
           })
         )
       )
@@ -181,7 +182,7 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.connectToken']> =>
       telegramRpc.withSetupHost(ctx, async (host, recovery) => {
-        const bots = ctx.runtime.bots.list()
+        const bots = ctx.runtime.parts.bots.records.list()
         const bot = bots.find((e) => e.id === botId)
         return bot
           ? connectTelegramWithToken({
@@ -191,7 +192,7 @@ export const BOT_TELEGRAM_METHODS = [
               bot,
               token,
               replaceTelegramBotId,
-              apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+              apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride
             })
           : fail('bot_not_found')
       })

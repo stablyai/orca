@@ -72,9 +72,11 @@ function call(options: Call = {}): Promise<unknown> {
   }
   const held = options.heldLaunchToken && sha256(options.heldLaunchToken)
   const runtime = {
-    getTerminalWorktreeIdForPaneKey: () => 'wt_1',
-    getTerminalHandleForPaneKey: () => 'term_a',
     parts: {
+      records: {
+        getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+        getTerminalHandleForPaneKey: () => 'term_a'
+      },
       orchestration: {
         verifyOrchestrationCompatibilityCaller: () => null,
         getOrchestrationDispatchAuthority: () => authority,

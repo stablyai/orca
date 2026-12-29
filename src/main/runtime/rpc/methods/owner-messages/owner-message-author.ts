@@ -51,7 +51,7 @@ export function askingAgentOf(context: AgentContext): OwnerMessageAuthor | null 
     return null
   }
   return {
-    worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
+    worktreeId: runtime.parts.records.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
     paneKey: terminal.paneKey,
     orcaSessionId: null,
     processIncarnation: terminal.processIncarnation,
@@ -90,11 +90,11 @@ function heldLaunchAgentOf(context: AgentContext): OwnerMessageAuthor | null {
   const confirmed = orchestration.orchestrationCallerVerifier.confirmAgent(
     paneKey,
     { processIncarnation: terminal.processIncarnation, launchTokenHash },
-    (key) => runtime.getTerminalHandleForPaneKey(key)
+    (key) => runtime.parts.records.getTerminalHandleForPaneKey(key)
   )
   return confirmed === terminalHandle
     ? {
-        worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
+        worktreeId: runtime.parts.records.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
         paneKey: terminal.paneKey,
         orcaSessionId: null,
         processIncarnation: terminal.processIncarnation,
@@ -120,7 +120,7 @@ export async function verifiedAgentOf(
   const agent = await handTypedAgentPane(context, callerPid, readProcessTable, readProcess)
   return agent
     ? {
-        worktreeId: context.runtime.getTerminalWorktreeIdForPaneKey(agent.paneKey),
+        worktreeId: context.runtime.parts.records.getTerminalWorktreeIdForPaneKey(agent.paneKey),
         paneKey: agent.paneKey,
         orcaSessionId: null,
         processIncarnation: agent.processIncarnation,

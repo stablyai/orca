@@ -22,11 +22,13 @@ export function createOwnerQuestionHarness() {
 
   function context(caller: 'owner' | 'agent', evidence?: OrchestrationCompatibilityEvidence) {
     const runtime = {
-      getTerminalWorktreeIdForPaneKey: () => 'wt_1',
-      getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
-      getLiveTerminalPaneKey: (handle: string) =>
-        Object.keys(liveHandles).find((paneKey) => liveHandles[paneKey] === handle) ?? null,
       parts: {
+        records: {
+          getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+          getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+          getLiveTerminalPaneKey: (handle: string) =>
+            Object.keys(liveHandles).find((paneKey) => liveHandles[paneKey] === handle) ?? null
+        },
         agents: { getAgentStatusRowsForPane: () => [] },
         host: {
           requireStore: () => ({

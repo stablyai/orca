@@ -1,6 +1,10 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  isSharedBotHost,
+  sharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -23,6 +27,8 @@ import type {
   ConnectorTripStart,
   ConnectorTripWait
 } from '#shared/connectors/connector-connect-result'
+import { BOT_TEAMS_STATES } from '#shared/connector-bot-teams-contract'
+import { isMicrosoftPageUrl } from '#shared/connectors/microsoft-page-url'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
@@ -52,6 +58,7 @@ type CallScope = { requiredCapability?: string; expectedEnvironmentPairingRevisi
 const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
+const TEAMS_OWNER_UPDATES = 'owner_updates'
 
 export { call as connectorHostCall }
 
@@ -227,6 +234,102 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botTeamsCalls(hostId: ExecutionHostId) {
+  return {
+    /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */
+    offered: () =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.teams.offered').catch(
+        (error: unknown): RpcResultByMethod['bots.teams.offered'] => ({
+          ok: false,
+          // An owner's older Orca refuses a teammate every question about Teams but its state.
+          error:
+            isSharedBotHost(hostId) &&
+            error instanceof RuntimeRpcCallError &&
+            (error.code === 'forbidden' || error.code === 'method_not_found')
+              ? TEAMS_OWNER_UPDATES
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
+    state: async (args: { botId: string }): Promise<RpcResultByMethod['bots.teams.state']> => {
+      const state = await call(hostId, 'bots.teams.state', args)
+      return state.ok
+        ? {
+            ok: true,
+            value: {
+              companies: state.value.companies.map(({ actionUrl, ...company }) => ({
+                ...company,
+                // A newer server's own state reads as one nobody here can check.
+                state: BOT_TEAMS_STATES.includes(company.state) ? company.state : 'unknown',
+                ...(actionUrl && isMicrosoftPageUrl(actionUrl) ? { actionUrl } : {})
+              }))
+            }
+          }
+        : state
+    },
+    people: (args: { botId: string; companyId: string; query: string }) =>
+      call(hostId, 'bots.teams.people', args),
+    /** Answers with the page where the company's admin deletes what is left, if something is. */
+    disconnect: async (args: {
+      botId: string
+      companyId: string
+    }): Promise<BotSlackResult<{ adminUrl: string } | undefined>> => {
+      const removed = await call(hostId, 'bots.teams.disconnect', args)
+      const adminUrl = removed.ok ? removed.value?.adminUrl : undefined
+      return removed.ok
+        ? { ok: true, value: adminUrl && isMicrosoftPageUrl(adminUrl) ? { adminUrl } : undefined }
+        : removed
+    },
+    /** Whether Teams shows the bot's name of today; it asks Microsoft every time. */
+    name: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.name', args),
+    /** The app for the company's Teams admin to upload, made anew on each ask. */
+    file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
+  }
+}
+
+/** "It's me": starts the sign-in of whom `pressed` was made for, at this computer's own account. */
+export const teamsLinkMeStart =
+  (hostId: ExecutionHostId, pressed: string): ConnectorTripCalls['start'] =>
+  async () => {
+    const started = await call(hostId, 'bots.teams.linkMe', { pressed })
+    return !started.ok || isMicrosoftPageUrl(started.value.authorizeUrl)
+      ? started
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
+
+/** A Teams trip starts with its bot, in place of `connectorTripCalls().start`. */
+export function teamsSetupStart(
+  hostId: ExecutionHostId,
+  botId: string,
+  expectedEnvironmentPairingRevision?: number
+): ConnectorTripCalls['start'] {
+  return async (switchAccount, _addAccess, returnTo, clientLoopback) => {
+    const started = await call(
+      hostId,
+      'bots.teams.setUp',
+      {
+        botId,
+        switchAccount,
+        ...(returnTo ? { returnTo } : {}),
+        ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
+      },
+      undefined,
+      expectedEnvironmentPairingRevision === undefined
+        ? undefined
+        : { expectedEnvironmentPairingRevision }
+    )
+    if (!started.ok) {
+      return started
+    }
+    const { allowUrl, ...trip } = started.value
+    return isMicrosoftPageUrl(trip.authorizeUrl)
+      ? {
+          ok: true,
+          value: { ...trip, ...(allowUrl && isMicrosoftPageUrl(allowUrl) ? { allowUrl } : {}) }
+        }
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
@@ -234,7 +337,7 @@ export function connectorLinksCalls(hostId: ExecutionHostId) {
   }
 }
 
-type ConnectorTripCalls = {
+export type ConnectorTripCalls = {
   /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
    *  back from a host that has them. */
   start: (
@@ -269,6 +372,20 @@ export function connectorTripCalls(
     expectedEnvironmentPairingRevision === undefined
       ? undefined
       : { expectedEnvironmentPairingRevision }
+  // A teammate's own trip on a shared bot's host, which takes nothing else of theirs.
+  const shared = source === 'teams' ? sharedBotHostOf(hostId) : null
+  const own = shared && {
+    wait: (tripId: string) =>
+      callRuntimeRpc(
+        botHostTarget(hostId),
+        'bots.teams.wait',
+        { botId: shared.botId, tripId },
+        { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
+      ),
+    cancel: () => call(hostId, 'bots.teams.cancel', { botId: shared.botId }, undefined, scope),
+    redeem: (result: string) =>
+      call(hostId, 'bots.teams.redeem', { botId: shared.botId, result }, undefined, scope)
+  }
   return {
     start: (switchAccount, addAccess, returnTo, clientLoopback) =>
       call(
@@ -296,7 +413,8 @@ export function connectorTripCalls(
         ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
         : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
       ).catch(() => {}),
-    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope)
+    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
+    ...own
   }
 }
 

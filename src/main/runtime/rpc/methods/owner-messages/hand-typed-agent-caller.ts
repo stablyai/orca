@@ -208,7 +208,7 @@ export async function handTypedAgentStillRuns(
   readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot,
   readProcess: ReadAgentProcess = readHostAgentProcess
 ): Promise<boolean | undefined> {
-  const handle = runtime.getTerminalHandleForPaneKey(asker.paneKey)
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(asker.paneKey)
   const terminal = handle ? localTerminal(runtime, handle) : null
   if (!terminal) {
     return undefined

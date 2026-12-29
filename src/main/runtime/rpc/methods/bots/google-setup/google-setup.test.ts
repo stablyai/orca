@@ -128,12 +128,14 @@ if (
 const context = {
   runtime: {
     parts: {
+      bots: {
+        lookAround: { botOfLook: () => null },
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] }
+      },
       host: {
         getRuntimeId: () => 'rt-test'
       }
-    },
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
-    lookAround: { botOfLook: () => null }
+    }
   }
 } as unknown as RpcContext
 

@@ -25,7 +25,7 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)
-    const { botItems } = context.runtime
+    const { botItems } = context.runtime.parts.bots
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
@@ -64,7 +64,7 @@ async function postOwnerComment(
       local: caller?.kind === 'desktop',
       claim: getAgentSessionAttachmentClaimer(),
       chat: async () => {
-        const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+        const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
         return bot
           ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null }
           : null
