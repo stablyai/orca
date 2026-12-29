@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { LinearTeam } from '../mobile-tasks-provider-detail-types'
 import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   resolveLinearStatusWorkspaceId,
@@ -7,6 +8,22 @@ import {
 } from '../screen-state/task-queries'
 import { linearAccountStatusRead, linearWorkspaceTeamListRead } from './mobile-task-list-operations'
 import type { ProviderLoadActionsInput } from './use-mobile-tasks-provider-load-actions'
+
+/** The screen's teams, and the New issue sheet's own answer: a partial one must not narrow the screen's filter. */
+export function useLinearTeamLists() {
+  const [linearTeams, setScreenTeams] = useState<LinearTeam[]>([])
+  const [sheetTeams, setCreateLinearTeams] = useState<LinearTeam[] | null>(null)
+  const setLinearTeams = useCallback((teams: LinearTeam[]) => {
+    setScreenTeams(teams)
+    setCreateLinearTeams(null)
+  }, [])
+  return {
+    linearTeams,
+    setLinearTeams,
+    createLinearTeams: sheetTeams ?? linearTeams,
+    setCreateLinearTeams
+  }
+}
 
 /** The host's Linear workspace and its teams; the newest read or pick wins over any still out. */
 export function useLinearWorkspaceContext({

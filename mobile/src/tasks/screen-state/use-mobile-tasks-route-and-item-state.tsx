@@ -22,6 +22,7 @@ import { useHostProtocolGates } from '../../components/host-connection/host-prot
 import { useTaskHostRepos } from '../repositories/use-task-host-repos'
 import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-options'
 import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
+import { useLinearTeamLists } from '../task-list/use-linear-workspace-context'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
   GitHubTaskKind,
@@ -35,7 +36,6 @@ import type {
 } from '../mobile-tasks-view-state-types'
 import type {
   GitHubRepoSources,
-  LinearTeam,
   RepoSummary,
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
@@ -158,18 +158,22 @@ export function useMobileTasksRouteAndItemState() {
   const [linearWorkspaces, setLinearWorkspaces] = useState<LinearWorkspace[]>([])
   const [selectedLinearWorkspaceId, setLinearWorkspaceId] = useState<string | null>(null)
   const [activeLinearWorkspaceId, setActiveLinearWorkspaceId] = useState<string | null>(null)
-  const [linearTeams, setLinearTeams] = useState<LinearTeam[]>([])
+  const linearTeamLists = useLinearTeamLists()
+  const { setLinearTeams } = linearTeamLists
   const [selectedLinearTeamIds, setSelectedLinearTeamIds] = useState<Set<string>>(new Set())
   const linearWorkspaceIdRef = useRef<string | null>(null)
   // Teams belong to one workspace: another's would filter this one's tasks to nothing.
-  const setSelectedLinearWorkspaceId = useCallback((workspaceId: string | null) => {
-    if (linearWorkspaceIdRef.current !== workspaceId) {
-      linearWorkspaceIdRef.current = workspaceId
-      setLinearWorkspaceId(workspaceId)
-      setLinearTeams([])
-      setSelectedLinearTeamIds(new Set())
-    }
-  }, [])
+  const setSelectedLinearWorkspaceId = useCallback(
+    (workspaceId: string | null) => {
+      if (linearWorkspaceIdRef.current !== workspaceId) {
+        linearWorkspaceIdRef.current = workspaceId
+        setLinearWorkspaceId(workspaceId)
+        setLinearTeams([])
+        setSelectedLinearTeamIds(new Set())
+      }
+    },
+    [setLinearTeams]
+  )
   const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
   const [showLinearConnect, setShowLinearConnect] = useState(false)
   const linearAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
@@ -372,8 +376,7 @@ export function useMobileTasksRouteAndItemState() {
     ...createDraft,
     createRepoId,
     setCreateRepoId,
-    linearTeams,
-    setLinearTeams,
+    ...linearTeamLists,
     creatingTask,
     setCreatingTask,
     loading,

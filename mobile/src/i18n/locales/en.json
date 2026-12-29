@@ -6794,7 +6794,8 @@
       "loadLinearContextFailed": "Failed to load Linear context",
       "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
       "loadTasksFailed": "Failed to load tasks",
-      "updateIssueSourceFailed": "Failed to update issue source"
+      "updateIssueSourceFailed": "Failed to update issue source",
+      "selectLinearTeam": "Select a Linear team first."
     },
     "projectBoard": {
       "addProjectFailed": "Failed to add project.",

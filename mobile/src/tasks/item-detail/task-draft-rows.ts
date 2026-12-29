@@ -1,5 +1,5 @@
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   flushDurableDraftFields,
   loadDurableDraftFields,
@@ -41,41 +41,53 @@ export function useTaskCreateDraft(open: boolean) {
   const key = open ? TASK_CREATE_DRAFT_KEY : null
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
-  const [createTeamId, saveCreateTeamId] = useDurableDraftField(key, 'linearTeam')
-  const [opened, setOpened] = useState<'empty' | 'started' | null>(null)
+  const [savedTeamId, saveTeamId] = useDurableDraftField(key, 'linearTeam')
+  // Null until the draft is read or a team is set.
+  const [lastCreateTeamId, setLastCreateTeamId] = useState<string | null>(null)
+  const teamSetRef = useRef(false)
   useEffect(() => {
     if (!open) {
       return
     }
     let closed = false
     void loadDurableDraftFields(TASK_CREATE_DRAFT_KEY).then((readable) => {
-      if (!closed && readable) {
-        const { title = '', body = '' } = readDurableDraftFields(TASK_CREATE_DRAFT_KEY)
-        setOpened((now) => now ?? (title.trim() || body.trim() ? 'started' : 'empty'))
+      if (closed || !readable) {
+        return
+      }
+      const {
+        title = '',
+        body = '',
+        linearTeam = ''
+      } = readDurableDraftFields(TASK_CREATE_DRAFT_KEY)
+      const blank = !title.trim() && !body.trim() && !teamSetRef.current
+      setLastCreateTeamId(blank ? linearTeam : '')
+      // A blank issue doesn't own the saved team, which may be of another workspace by now.
+      if (blank && linearTeam) {
+        saveTeamId('')
       }
     })
     return () => {
       closed = true
-      setOpened(null)
+      teamSetRef.current = false
+      setLastCreateTeamId(null)
     }
-  }, [open])
-  // A team picked before the default is chosen must not be replaced by it.
+  }, [open, saveTeamId])
   const setCreateTeamId = useCallback(
     (teamId: string) => {
-      setOpened('started')
-      saveCreateTeamId(teamId)
+      teamSetRef.current = true
+      setLastCreateTeamId((last) => last ?? '')
+      saveTeamId(teamId)
     },
-    [saveCreateTeamId]
+    [saveTeamId]
   )
   return {
     createTitle,
     setCreateTitle,
     createBody,
     setCreateBody,
-    createTeamId,
+    createTeamId: lastCreateTeamId === null ? '' : savedTeamId,
     setCreateTeamId,
-    // 'started' once it has text or a team was set; null until the draft is read.
-    createDraftOpened: opened
+    lastCreateTeamId
   }
 }
 

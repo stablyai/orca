@@ -59,7 +59,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     hostedRepos,
     items,
     jiraConnection,
-    linearTeams,
+    createLinearTeams,
     provider,
     githubHasMorePages,
     githubPages,
@@ -87,12 +87,12 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
               <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
             )
           }))
-        : linearTeams.map((team) => ({
+        : createLinearTeams.map((team) => ({
             value: team.id,
             label: team.name,
             subtitle: team.workspaceName
           })),
-    [createSource, hostedRepos, linearTeams, repoHostLabels, styles]
+    [createSource, hostedRepos, createLinearTeams, repoHostLabels, styles]
   )
   const selectedCreateRepo =
     createSource !== 'linear'
@@ -101,7 +101,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const selectedCreateTeam =
     createSource !== 'linear'
       ? null
-      : (linearTeams.find((team) => team.id === createTeamId) ?? null)
+      : (createLinearTeams.find((team) => team.id === createTeamId) ?? null)
   // Teams of two workspaces can share a name.
   const selectedCreateTeamLabel =
     selectedCreateTeam &&

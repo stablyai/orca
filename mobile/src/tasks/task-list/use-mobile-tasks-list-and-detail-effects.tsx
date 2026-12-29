@@ -3,7 +3,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 import { defaultNewIssueTeam } from '../item-detail/mobile-tasks-reviewer-linear'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
-import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useState } from 'react'
 import {
   linearComposerTeamListRead,
   linearTeamStateListRead
@@ -15,20 +15,20 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     activeLinearWorkspaceId,
     client,
     copiedLinkResetTimerRef,
-    createDraftOpened,
+    createLinearTeams,
     createSource,
     createTeamId,
     hostedRepos,
+    lastCreateTeamId,
     linearMetadataItem,
-    linearTeams,
     selectedLinearWorkspaceId,
     setCreateRepoId,
+    setCreateLinearTeams,
     setCreateTeamId,
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
     setLinearSubIssueTitle,
-    setLinearTeams,
     showCreateTask,
     taskStateHydrated,
     tasksSupported
@@ -70,7 +70,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
         // A failed read keeps the teams the screen already has.
         setCreateTeamsRead(accepted.accepted ? 'done' : 'failed')
         if (accepted.accepted) {
-          setLinearTeams(accepted.value)
+          setCreateLinearTeams(accepted.value)
         }
       })
       .catch(() => {
@@ -92,39 +92,26 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     tasksSupported
   ])
 
-  // The sheet settles its Linear team once per opening; after that only a pick changes it.
-  const createTeamSettledRef = useRef(false)
+  // Only a sheet without a team gets the default; after that only a pick changes it.
   useEffect(() => {
-    if (!showCreateTask) {
-      createTeamSettledRef.current = false
+    if (!showCreateTask || createSource !== 'linear' || lastCreateTeamId === null || createTeamId) {
       return
     }
-    const workspaceKnown = selectedLinearWorkspaceId !== 'all' || activeLinearWorkspaceId
-    if (
-      createTeamSettledRef.current ||
-      createSource !== 'linear' ||
-      !createDraftOpened ||
-      !workspaceKnown ||
-      linearTeams.length === 0
-    ) {
-      return
-    }
-    createTeamSettledRef.current = true
-    // A started issue keeps its team even while it is missing.
-    const keep =
-      createDraftOpened === 'started' || linearTeams.some((team) => team.id === createTeamId)
-    if (!createTeamId || !keep) {
-      setCreateTeamId(
-        defaultNewIssueTeam(linearTeams, selectedLinearWorkspaceId, activeLinearWorkspaceId)?.id ??
-          ''
-      )
+    const team = defaultNewIssueTeam(
+      createLinearTeams,
+      selectedLinearWorkspaceId,
+      activeLinearWorkspaceId,
+      lastCreateTeamId
+    )
+    if (team) {
+      setCreateTeamId(team.id)
     }
   }, [
     activeLinearWorkspaceId,
-    createDraftOpened,
+    createLinearTeams,
     createSource,
     createTeamId,
-    linearTeams,
+    lastCreateTeamId,
     selectedLinearWorkspaceId,
     setCreateTeamId,
     showCreateTask
