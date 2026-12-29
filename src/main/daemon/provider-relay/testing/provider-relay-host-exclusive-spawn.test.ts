@@ -76,11 +76,13 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     platform?: NodeJS.Platform
     unproven?: () => boolean
     onSpawn?: () => void
+    adjust?: (agent: ManagedProviderProcess) => void
   }): Promise<{
     spawn: (
       chatKey: string,
       exclusive?: true,
-      agent?: string
+      agent?: string,
+      spawnFence?: ProviderRelaySpawnSpec['spawnFence']
     ) => ReturnType<ProviderRelayHost['spawn']>
     started: () => number
     stopAccepting: () => void
@@ -93,6 +95,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       runtimeDir: dir,
       appVersion: '1.0.0',
       entryPath: null,
+      daemonInstance: 'start-a',
       platform: opts?.platform ?? 'linux',
       acceptsWork: () => accepting,
       onLiveCountChanged: () => {},
@@ -102,7 +105,9 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         spawn: () => {
           started += 1
           opts?.onSpawn?.()
-          return runningAgent(opts?.unproven?.() ?? false)
+          const agent = runningAgent(opts?.unproven?.() ?? false)
+          opts?.adjust?.(agent)
+          return agent
         },
         reaper: () => ({
           capture: async () => {},
@@ -120,8 +125,13 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       ownerExecutable: '/usr/local/bin/orca-provider-exec'
     }
     return {
-      spawn: (chatKey, exclusive, agent = 'claude') =>
-        relays.spawn({ ...spec, ...(exclusive ? { exclusive } : {}) }, chatKey, undefined, agent),
+      spawn: (chatKey, exclusive, agent = 'claude', spawnFence) =>
+        relays.spawn(
+          { ...spec, ...(exclusive ? { exclusive } : {}), ...(spawnFence ? { spawnFence } : {}) },
+          chatKey,
+          undefined,
+          agent
+        ),
       started: () => started,
       stopAccepting: () => void (accepting = false),
       relays
@@ -161,6 +171,37 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
 
     expect(await spawn('chat-a', true)).toHaveProperty('relayId')
   })
+
+  it('starts no second agent for a chat closed while its failed scope is cleaned up', async () => {
+    const cleaning = Promise.withResolvers<void>()
+    const cleaned = Promise.withResolvers<void>()
+    const { spawn, started, relays } = await start({
+      adjust: (agent) => {
+        if (started() > 1) {
+          return
+        }
+        const close = agent.close.bind(agent)
+        const ready = Promise.reject(new Error('scope ended'))
+        ready.catch(() => {})
+        Object.assign(agent.child, { ready, scopeFailed: true })
+        agent.close = async (grace) => {
+          cleaning.resolve()
+          await cleaned.promise
+          return close(grace)
+        }
+      }
+    })
+    const fence = { instance: 'start-a', deadlineAtMs: Date.now() + 60_000 }
+    const spawned = spawn('chat-a', true, 'claude', fence)
+    await cleaning.promise
+
+    const closed = relays.close(relays.list().relays[0].relayId, undefined)
+    cleaned.resolve()
+
+    expect(await spawned).toEqual({ refused: 'unavailable' })
+    await closed.catch(() => {})
+    expect(started()).toBe(1)
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a systemd scope', () => {
@@ -173,13 +214,16 @@ describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a syst
     await rm(dir, { recursive: true, force: true })
   })
 
-  /** Real owner and agent; `scope` stands in for systemd-run, and both note each time they run. */
+  /** Real owner and agent; `scope` stands in for systemd-run, and all three note each time they run. */
   async function startThrough(scope: string, command: string) {
     dir = await mkdtemp(join(tmpdir(), 'orca-relay-scope-'))
     const [ran, wrapper] = [join(dir, 'ran'), join(dir, 'systemd-run')]
     const ownerExecutable = join(dir, 'orca-provider-exec')
+    const owner = join(dir, 'owner')
     const source = resolve(__dirname, '../../../../../native/provider-exec/provider-exec.c')
-    execFileSync('cc', ['-std=c11', '-O2', source, '-o', ownerExecutable])
+    execFileSync('cc', ['-std=c11', '-O2', source, '-o', owner])
+    const noted = `#!/bin/sh\necho owner >> '${ran}'\nexec '${owner}' "$@"\n`
+    await writeFile(ownerExecutable, noted, { mode: 0o755 })
     await writeFile(wrapper, `#!/bin/sh\necho scope >> '${ran}'\n${scope}\n`, { mode: 0o755 })
     installProviderOwnerScope((file, args, env) => ({ file: wrapper, args: [file, ...args], env }))
     host = new ProviderRelayHost({
@@ -201,13 +245,13 @@ describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a syst
     const { result, ran } = await startThrough('exit 1', '/bin/sh')
 
     expect(result).toHaveProperty('relayId')
-    await expect.poll(ran).toBe('scope\nagent\n')
+    await expect.poll(ran).toBe('scope\nowner\nagent\n')
   })
 
   it('never tries again once the scope reached the agent', async () => {
     const { result, ran } = await startThrough('exec "$@"', '/nonexistent/agent')
 
     expect(result).toMatchObject({ spawnError: { code: 'ENOENT' } })
-    expect(await ran()).toBe('scope\n')
+    expect(await ran()).toBe('scope\nowner\n')
   })
 })

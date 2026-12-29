@@ -195,7 +195,7 @@ export class ProviderRelayHost {
           this.cap.spawned(relay)
         }
       } else {
-        retryUnscoped = failed === true
+        retryUnscoped = failed === true && !relay.clientClosed
         this.remove(relay)
       }
       return result
@@ -267,6 +267,7 @@ export class ProviderRelayHost {
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
   async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
+    relay.clientClosed = true
     if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
     }
