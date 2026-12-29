@@ -204,17 +204,18 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         return false
       }
       const limit = scrollLimit(s)
-      const correctResize = limit !== notedLimit.current && !scrollWritesStopMomentum()
-      if (!regrouped && !resting() && !force && !correctResize) {
+      // The scroll limit rounds to whole pixels. A line can move even when that limit stays the same.
+      if (!regrouped && !resting() && !force && scrollWritesStopMomentum()) {
         // A prepend alone must not pick a new anchor. A layout write can absorb the last scroll event.
         if (heldAt === 0 || Math.abs(s.scrollTop - notedTop.current) >= 0.5) {
           notePlace(s)
         }
         return false
       }
-      // A layout can beat the scroll event. Preserve the reader's move, excluding a shorter list's clamp.
+      // A shorter range only clamps a reader who lands at its new limit.
       const top = s.scrollTop
-      const pendingScroll = top - Math.max(limit, notedTop.current)
+      const clamped = notedTop.current < limit && Math.abs(top - limit) < 1
+      const pendingScroll = clamped ? 0 : top - notedTop.current
       const reachedTail = pendingScroll > 0 && top >= -1
       const overscrolled = top < limit - 0.5 || notedTop.current < notedLimit.current - 0.5
       const drift =
