@@ -41,6 +41,7 @@ import {
 } from './first-work-rename-attempts'
 import {
   failedGenerationVerdict,
+  noDistinctBranchNameVerdict,
   unlistedBranchNamesVerdict,
   unpreparedTargetVerdict,
   resolveFirstWorkContext,
@@ -230,7 +231,7 @@ async function runAutoRename(
     return defer('project-moving', 'a WSL move started during generation')
   }
   if (!generated.success) {
-    return failedGenerationVerdict(worktreeId, generated, deps, verdicts)
+    return failedGenerationVerdict(worktreeId, generated, deps)
   }
 
   // An in-app branch switch can land during generation; recheck and rename under its lock.
@@ -261,12 +262,12 @@ async function runAutoRename(
         (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
         currentBranch,
         'publishable'
-      ).catch((error: unknown) => unlistedBranchNamesVerdict(error, verdicts))
+      ).catch(() => unlistedBranchNamesVerdict())
       if (newBranch && typeof newBranch !== 'string') {
         return newBranch
       }
       if (!newBranch || newBranch === currentBranch) {
-        return stop('no-distinct-name', `no distinct unique branch name for slug "${slug}"`, true)
+        return noDistinctBranchNameVerdict(worktreeId, deps)
       }
       return (
         (await renameCheckedOutBranch(
@@ -317,8 +318,8 @@ async function runAutoRename(
   if (deps.renameWorktreeFolder && !folderBlocked) {
     try {
       folderRenamed = await deps.renameWorktreeFolder(worktreeId, newBranchLeaf)
-    } catch (error) {
-      console.warn('[auto-branch-rename] folder rename failed:', error)
+    } catch {
+      console.warn('[auto-branch-rename] folder rename failed')
     }
   }
 

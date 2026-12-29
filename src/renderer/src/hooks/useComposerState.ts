@@ -29,6 +29,7 @@ export type UseComposerStateResult = {
   snapshotSource: ComposerSnapshotSource
   /** Reads refs, so only from an effect or event. */
   readFilled: () => ComposerFilled
+  hasStoppedForSetup: boolean
   selectAddedProjectGroup: (groupId: string) => boolean
   selectAddedProjectRepo: (repoId: string) => void
 }
@@ -49,6 +50,7 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     parentBranchPrefill: groups.workspaceIdentityState.parentBranchPrefill,
     snapshotSource: composerSnapshotSource(groups),
     readFilled: () => readComposerFilled(groups),
+    hasStoppedForSetup: groups.asyncComposerState.hasStoppedForSetup,
     selectAddedProjectRepo: groups.branchStartPointActions.selectAddedProjectRepo,
     selectAddedProjectGroup: groups.projectTargetActions.selectAddedProjectGroup
   }

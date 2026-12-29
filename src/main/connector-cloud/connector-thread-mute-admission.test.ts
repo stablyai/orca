@@ -293,26 +293,25 @@ function leaver(
       return answer
     }
   }
+  const bots = {
+    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+    // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
+    getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
+    getExternalConversationSeam: () => ({
+      replyTarget: () => ({ key: FIRST, turnId: TURN_ID }),
+      // The thread's queue: deliveries ahead of the leave run first.
+      queued:
+        queue ??
+        (async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+          await ahead
+          return void (await work(new AbortController().signal))
+        })
+    }),
+    records: { enabled: () => true }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
   const context = {
-    runtime: {
-      bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      parts: { host: { requireStore: () => store } },
-      // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
-      getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
-      getExternalConversationSeam: () => ({
-        replyTarget: () => ({ key: FIRST, turnId: TURN_ID }),
-        // The thread's queue: deliveries ahead of the leave run first.
-        queued:
-          queue ??
-          (async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-            await ahead
-            await work(new AbortController().signal)
-            return undefined
-          })
-      })
-    }
+    runtime: { parts: { bots, host: { requireStore: () => store } } }
   } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
   // As Orca verified the caller: the bot's own chat, unless a test names another.
   const leave = (caller = 'session-bot1') =>

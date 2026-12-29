@@ -101,13 +101,27 @@ describe('closeFinishedBotChat', () => {
       bots: [bot],
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
+    const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
+    const existingStore = async () => asyncItemsRemote(store, () => onItemsRead?.())
     const runtime = asRuntime({
-      bots: {
-        list: () => bg.bots,
-        assertEnabled: () => {},
-        workChoices: () => choices
-      },
       parts: {
+        bots: {
+          lookAround: {
+            botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
+            botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
+            get: () => ({
+              runs: bg.lookRuns,
+              suggestions: [],
+              dismissals: [],
+              tidyUp: { runs: bg.tidyRuns }
+            })
+          },
+          getExternalConversationSeam: () => ({
+            linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
+          }),
+          botItems: { itemWrites, existingStore },
+          records
+        },
         host: {
           requireStore: () =>
             withCatalogReads({
@@ -139,24 +153,7 @@ describe('closeFinishedBotChat', () => {
         },
         tabClose: { closeChatTabs: async () => ({ hostList: true }) }
       },
-      listAutomations: () => automations,
-      lookAround: {
-        botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
-        botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
-        get: () => ({
-          runs: bg.lookRuns,
-          suggestions: [],
-          dismissals: [],
-          tidyUp: { runs: bg.tidyRuns }
-        })
-      },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites,
-        existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
-      }
+      listAutomations: () => automations
     })
     return {
       tabPeople,

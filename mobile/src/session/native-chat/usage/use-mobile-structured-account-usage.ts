@@ -33,7 +33,7 @@ export function useMobileStructuredAccountUsage(
     if (!client || !sessionId) {
       return { status: 'failed' }
     }
-    return await callAgentSession<AgentSessionAccountUsage>(
+    return await callAgentSession(
       client,
       'agentSession.accountUsage',
       { sessionId },

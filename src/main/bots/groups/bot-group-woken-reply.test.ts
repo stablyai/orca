@@ -87,9 +87,11 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime: OrcaRuntimeService = Object.assign(Object.create(null), {
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {},
     parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db
