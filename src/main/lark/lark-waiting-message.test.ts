@@ -143,6 +143,17 @@ describe('a Lark message that waits to start', () => {
     return { ...h, ask, taken, reached, reading, card, settle }
   }
 
+  it('drops a public question when the owner restores the allowlist during topic reads', async () => {
+    const w = await world()
+    const bot = w.bots[0]!
+    bot.larkApps![0]!.askPolicy = 'all'
+    await w.ask('om_public', 'ou_guest')
+    await w.reading(1)
+    w.bots[0] = { ...bot, larkApps: [{ ...bot.larkApps![0]!, askPolicy: 'allowlist' }] }
+    await w.settle(1)
+    expect(w.taken).toEqual([])
+  })
+
   it('never starts after Stop on its card', async () => {
     const w = await world()
     await w.ask('om_1')

@@ -17,7 +17,7 @@ import {
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import { larkConnectionNow, larkRoleNow } from './lark-role-now'
+import { larkConnectionNow, larkPublicAsk, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -208,6 +208,7 @@ export class LarkRouter {
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
+      publicAsk: larkPublicAsk(bot, app, event),
       addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
       bufferTeammate: Boolean(thread),
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,

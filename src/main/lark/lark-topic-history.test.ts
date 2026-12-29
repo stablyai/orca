@@ -314,4 +314,46 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       { kind: 'no_access', userId: 'ou_teammate_lin', name: 'Lin', text: 'look here\n\n[image]' }
     ])
   })
+
+  it('does not grant public askers access to unmentioned bystanders files', async () => {
+    const outsiderMsg = {
+      message_id: 'om_pub_outsider',
+      chat_id: 'oc_topic_grp',
+      thread_id: 'omt_public',
+      msg_type: 'image',
+      create_time: '1700000300000',
+      sender: { id: 'ou_teammate_lin', id_type: 'open_id', sender_type: 'user', tenant_key: 't' },
+      body: { content: JSON.stringify({ image_key: 'img_pub_outsider' }) }
+    }
+    const { server, fake, bots, push } = await createHarness({
+      threadMessages: {
+        omt_public: [
+          outsiderMsg,
+          historyTextMsg({
+            id: 'om_pub_ask',
+            threadId: 'omt_public',
+            rootId: 'om_pub_outsider',
+            createTime: '1700000301000',
+            senderId: 'ou_guest_maya',
+            senderType: 'user',
+            text: '@_user_1 what is this'
+          })
+        ]
+      }
+    })
+    bots[0]!.larkApps![0]!.askPolicy = 'all'
+    await push(APP_SCOUT, {
+      id: 'om_pub_ask',
+      threadId: 'omt_public',
+      rootId: 'om_pub_outsider',
+      senderOpenId: 'ou_guest_maya',
+      createTime: '1700000301000',
+      text: '@_user_1 what is this'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+    expect(server.resourceRequests).toEqual([])
+    expect(fake.turns[0]!.asker!.context).toEqual([
+      { kind: 'no_access', userId: 'ou_teammate_lin', name: 'Lin', text: '[image]' }
+    ])
+  })
 })

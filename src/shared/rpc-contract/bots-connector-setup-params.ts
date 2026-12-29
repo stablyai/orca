@@ -122,6 +122,9 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
 export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
 export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
+export const BotLarkSetAskPolicy = lazyZodSchema(() =>
+  z.object({ botId: Id, appId: Id, askPolicy: z.enum(['allowlist', 'all']) })
+)
 
 const TripSource = lazyZodSchema(() => z.enum(CONNECTOR_TRIP_SOURCES))
 const ClientLoopback = lazyZodSchema(() =>

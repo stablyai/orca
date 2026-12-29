@@ -177,6 +177,7 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
   const larkLink = (link: BotLarkLink) => ({
     appId: link.appId,
     region: link.region,
+    ...(link.askPolicy ? { askPolicy: link.askPolicy } : {}),
     ...(link.botName !== undefined ? { botName: link.botName } : {}),
     ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
   })

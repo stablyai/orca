@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
@@ -89,6 +90,7 @@ describe('LarkRouter', () => {
       now: () => nowMs
     })
     return {
+      bot,
       router,
       stateStore,
       routed,
@@ -102,6 +104,93 @@ describe('LarkRouter', () => {
       }
     }
   }
+
+  it('allows only direct human questions and fresh mentions on the selected app, until revoked', async () => {
+    const { bot, router, routed, stateStore } = setup([makeApp({}), makeApp({ appId: APP_B })])
+    bot.larkApps = [
+      { appId: APP_A, region: 'feishu', askPolicy: 'all' },
+      { appId: APP_B, region: 'feishu' }
+    ]
+    const dm = {
+      appId: APP_A,
+      messageId: 'om_dm',
+      chatId: 'oc_dm',
+      chatType: 'p2p',
+      senderOpenId: 'ou_guest',
+      senderType: 'user',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'hello' }),
+      mentions: []
+    }
+    await router.handleMessage({ ...dm, appId: APP_B })
+    await router.handleMessage({ ...dm, senderOpenId: 'invalid' })
+    await router.handleMessage({ ...dm, senderType: '' })
+    await router.handleMessage(dm)
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_topic',
+      rootMessageId: 'om_root',
+      chatId: 'oc_group',
+      botId: bot.id,
+      now: 1
+    })
+    const group = {
+      ...dm,
+      chatId: 'oc_group',
+      chatType: 'group',
+      threadId: 'omt_topic',
+      messageId: 'om_group'
+    }
+    await router.handleMessage(group)
+    const named = {
+      ...group,
+      messageId: 'om_named',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout' }]
+    }
+    await router.handleMessage({ ...named, senderType: 'bot' })
+    installLocalThreadMute('lark', {isMuted:()=>true,unmute:async()=>{throw new Error('must stay muted')}})
+    try {
+      await router.handleMessage({...named,messageId:'om_muted'})
+    } finally {
+      installLocalThreadMute('lark',null)
+    }
+    await router.handleMessage(named)
+    expect(routed.map((m) => m.event.messageId)).toEqual(['om_dm', 'om_named'])
+    expect(
+      await router.handleCardAction({
+        appId: APP_A,
+        openMessageId: 'om_prompt',
+        openChatId: dm.chatId,
+        operatorOpenId: dm.senderOpenId,
+        actionValue: { action: 'answer', optionId: 'allow' }
+      })
+    ).toMatchObject({ toast: { type: 'warning' } })
+    expect(
+      await router.handleCardAction({
+        appId: APP_A,
+        operatorOpenId: dm.senderOpenId,
+        openMessageId: 'om_status',
+        openChatId: 'oc_1',
+        actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+      })
+    ).toEqual({
+      toast: {
+        type: 'warning',
+        content:
+          'Only the bot’s owner and people they added can stop this. Ask the owner to add you.'
+      }
+    })
+    expect(router.roleNow(routed[0]!)).toBe('member')
+    expect(router.roleNow(routed[1]!)).toBe('member')
+    bot.paused = true
+    expect(router.roleNow(routed[0]!)).toBeNull()
+    bot.paused = false
+    bot.larkApps[0]!.askPolicy = 'allowlist'
+    expect(router.roleNow(routed[0]!)).toBeNull()
+    expect(router.roleNow(routed[1]!)).toBeNull()
+    await router.handleMessage(dm)
+    expect(routed).toHaveLength(2)
+  })
 
   it('scopes invited members strictly to their workspaceId appId (app-A member rejected on app-B)', async () => {
     const { router, routed, notices } = setup([

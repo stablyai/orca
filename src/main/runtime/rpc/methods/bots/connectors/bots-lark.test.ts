@@ -98,8 +98,14 @@ describe('BOT_LARK_METHODS', () => {
             larkHost: host,
             records: {
               list: () => bots,
-              update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
-                bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
+              update: async (id: string, updater: (saved: Bot) => Partial<Bot> | null) => {
+                bots = bots.map((b) => {
+                  if (b.id !== id) {
+                    return b
+                  }
+                  const patch = updater(b)
+                  return patch ? { ...b, ...patch } : b
+                })
                 return bots.find((b) => b.id === id)
               }
             }
@@ -143,6 +149,45 @@ describe('BOT_LARK_METHODS', () => {
     vi.restoreAllMocks()
     host.stop()
     rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  it('updates only the targeted Lark app policy and enforces owner-only access', async () => {
+    const member = { id: 'ou_sam', name: 'Sam', source: 'lark' as const, workspaceId: APP_ID }
+    bots = [
+      {
+        ...makeBot([
+          { appId: APP_ID, region: 'feishu', ownerOpenId: 'ou_owner' },
+          { appId: APP_ID_QR, region: 'lark', askPolicy: 'all' },
+          { appId: 'new', region: 'feishu' }
+        ]),
+        members: [member]
+      }
+    ]
+    const args = { botId: 'bot-scout', appId: APP_ID, askPolicy: 'all' as const }
+    await expect(
+      callMethod('bots.lark.setAskPolicy', args, { ...ctx, caller: { kind: 'local-cli' } })
+    ).rejects.toThrow(/owner/)
+    await expect(
+      callMethod('bots.lark.setAskPolicy', args, {
+        ...ctx,
+        callerScope: { kind: 'bot-share', botId: 'bot-scout', accountId: 'mate' }
+      })
+    ).rejects.toThrow(/owner/)
+    expect(await callMethod('bots.lark.setAskPolicy', args, ctx)).toEqual({
+      ok: true,
+      value: { askPolicy: 'all' }
+    })
+    expect(bots[0]?.larkApps).toEqual([
+      { appId: APP_ID, region: 'feishu', ownerOpenId: 'ou_owner', askPolicy: 'all' },
+      { appId: APP_ID_QR, region: 'lark', askPolicy: 'all' },
+      { appId: 'new', region: 'feishu' }
+    ])
+    expect(bots[0]?.members).toEqual([member])
+    bots = [makeBot()]
+    expect(await callMethod('bots.lark.setAskPolicy', args, ctx)).toEqual({
+      ok: false,
+      error: 'app_not_found'
+    })
   })
 
   it.each([

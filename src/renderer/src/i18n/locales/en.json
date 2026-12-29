@@ -35518,6 +35518,15 @@
       "setupTitle": "Set up Telegram"
     },
     "lark": {
+      "policy": {
+        "all": "Allow all users",
+        "confirm": "Allow all users to ask {{name}}?",
+        "risk": "Anyone who can reach this app can ask the bot to use its tools and may see private data in replies. Approval and management permissions stay unchanged.",
+        "failed": "Policy was not saved. Update Orca on the host and try again.",
+        "allowlist": "Allowlist",
+        "note": "Anyone who can reach this app can send a direct message or @mention it for each group question. Your allowlist is saved.",
+        "saving": "Saving…"
+      },
       "setup": {
         "isIn": "{{name}} is in {{service}}",
         "pendingMentionOnly": "Direct messages and <code>@{{name}}</code> mentions work now (mention again for each group follow-up).",

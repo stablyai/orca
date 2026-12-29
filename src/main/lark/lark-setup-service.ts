@@ -317,6 +317,9 @@ export async function saveAndConnectLarkApp(
       {
         appId: saved.appId,
         region: saved.region,
+        askPolicy: existing.larkApps?.find(
+          (entry) => entry.appId === saved.appId && entry.region === saved.region
+        )?.askPolicy,
         ...(saved.botName ? { botName: saved.botName } : {}),
         ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
         ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),

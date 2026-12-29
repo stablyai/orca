@@ -406,6 +406,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.lark.hearsApps': CALLERS_9,
   'bots.lark.people': CALLERS_11,
   'bots.lark.pollQr': CALLERS_9,
+  'bots.lark.setAskPolicy': CALLERS_0,
   'bots.lark.startQr': CALLERS_9,
   'bots.lark.state': CALLERS_13,
   'bots.linear.members': CALLERS_8,

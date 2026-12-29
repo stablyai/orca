@@ -29,6 +29,7 @@ export type InboundMessage = {
   readonly author: ChatAuthor
   readonly text: string | null
   readonly hasContent?: boolean
+  readonly publicAsk?: boolean
   readonly mentioned?: boolean
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
@@ -172,9 +173,13 @@ export class LocalConnectorAdmission {
       personalRole ??
       (isGroup && mentioned && localGroupAllowed(bot, this.source, accountId, place.chatId)
         ? 'member'
-        : null)
+        : null) ??
+      (msg.publicAsk && !threadLeft ? 'member' : null)
     const role = this.options.ownerOnly && rawRole !== 'owner' ? null : rawRole
     if (!role) {
+      if (threadLeft && msg.publicAsk) {
+        return MUTED_IGNORED
+      }
       if (bot.paused) {
         return IGNORED
       }

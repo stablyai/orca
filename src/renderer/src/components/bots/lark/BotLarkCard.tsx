@@ -16,7 +16,8 @@ import { larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
-import { BotConnectorSection } from '../connectors/bot-connector-people'
+import { BotConnectorCaption, BotConnectorSection } from '../connectors/bot-connector-people'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
@@ -26,6 +27,7 @@ import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
+import { LarkAskPolicy } from './LarkAskPolicy'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
@@ -169,9 +171,11 @@ export function BotLarkCard(p: {
     }
   }
 
+  const paged = useBotConnectorPaged()
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
   const isPendingAdmin = face.kind === 'pending-admin'
-  const howToAsk = isPendingAdmin
+  const mentionOnly = isPendingAdmin || app.askPolicy === 'all'
+  const howToAsk = mentionOnly
     ? t(
         'bots.lark.connection.howToAskMentionOnly',
         'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).',
@@ -404,12 +408,22 @@ export function BotLarkCard(p: {
               </p>
             </div>
           </BotConnectorSection>
-          <BotWhoCanAskInsetList bot={bot} service={people} />
-          <LarkHearAppsNote
-            bot={bot}
-            app={app}
-            className="mt-2 text-xs leading-5 text-muted-foreground"
-          />
+          <div className={paged ? 'mt-3.5' : undefined}>
+            <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+            <LarkAskPolicy bot={bot} app={app} />
+          </div>
+          {app.askPolicy !== 'all' ? (
+            <>
+              <div className="mt-3">
+                <BotWhoCanAskInsetList bot={bot} service={people} hideCaption />
+              </div>
+              <LarkHearAppsNote
+                bot={bot}
+                app={app}
+                className="mt-2 text-xs leading-5 text-muted-foreground"
+              />
+            </>
+          ) : null}
         </>
       }
     >

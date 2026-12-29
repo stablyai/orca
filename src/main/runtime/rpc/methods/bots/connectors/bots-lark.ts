@@ -18,6 +18,7 @@ import {
   BotLarkDisconnect,
   BotLarkPeople,
   BotLarkQrSession,
+  BotLarkSetAskPolicy,
   BotLarkStartQr
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { buildLarkDiagnosticsBundle } from '../../../../../lark/lark-diagnostics'
@@ -38,7 +39,9 @@ import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { defineMethod } from '../../../core'
+import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import { ownerOnly } from '../access/caller-gates'
+import { defineMethod, InvalidArgumentError } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
@@ -319,6 +322,45 @@ export const BOT_LARK_METHODS = [
           })
         return ok(undefined)
       })
+  }),
+  defineMethod({
+    name: 'bots.lark.setAskPolicy',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotLarkSetAskPolicy,
+    handler: async (
+      { botId, appId, askPolicy },
+      ctx
+    ): Promise<ConnectorLarkResult<{ askPolicy: 'allowlist' | 'all' }>> => {
+      const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
+      ownerOnly(ctx, refusal)
+      if (botShareScopeOf(ctx)) {
+        throw new InvalidArgumentError(refusal)
+      }
+      let missing = false
+      await ctx.runtime.parts.bots.records
+        .update(botId, (saved) => {
+          const apps = saved.larkApps ?? []
+          if (!apps.some((entry) => entry.appId === appId)) {
+            missing = true
+            return null
+          }
+          return {
+            larkApps: apps.map((entry) =>
+              entry.appId === appId ? { ...entry, askPolicy } : entry
+            )
+          }
+        })
+        .catch((error: unknown) => {
+          if (error instanceof Error && error.message === 'bot_not_found') {
+            missing = true
+            return
+          }
+          throw error
+        })
+      return missing ? fail('app_not_found') : ok({ askPolicy })
+    }
   }),
   defineMethod({
     name: 'bots.lark.exportDiagnostics',

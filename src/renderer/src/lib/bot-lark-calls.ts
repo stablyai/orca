@@ -23,6 +23,8 @@ export function botLarkCalls(hostId: ExecutionHostId) {
     hearsApps: (args: { appId: string }) => call(hostId, 'bots.lark.hearsApps', args),
     disconnect: (args: { botId: string; appId: string }) =>
       call(hostId, 'bots.lark.disconnect', args),
+    setAskPolicy: (args: { botId: string; appId: string; askPolicy: 'allowlist' | 'all' }) =>
+      call(hostId, 'bots.lark.setAskPolicy', args),
     exportDiagnostics: (args: { appId: string }) =>
       call(hostId, 'bots.lark.exportDiagnostics', args)
   }

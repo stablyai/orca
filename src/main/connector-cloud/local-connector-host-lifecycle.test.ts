@@ -169,7 +169,9 @@ describe('local connector host lifecycle & recovery edge cases', () => {
     })
     await server.start()
 
-    let bots: Bot[] = [makeBot()]
+    let bots: Bot[] = [
+      makeBot({ larkApps: [{ appId: LARK_APP_ID, region: 'feishu', askPolicy: 'all' }] })
+    ]
     const store = new LarkCredentialStore(credPath)
     await store.saveApp({
       appId: LARK_APP_ID,
@@ -209,6 +211,7 @@ describe('local connector host lifecycle & recovery edge cases', () => {
         }
       )
       expect(res.status).toBe('connected')
+      expect(bots[0]?.larkApps?.[0]?.askPolicy).toBe('all')
       expect(await store.getApp(LARK_APP_ID)).toMatchObject({
         appSecret: 'sec_new_secret_2',
         ownerOpenId: 'ou_owner_maya'

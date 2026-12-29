@@ -1,4 +1,5 @@
 // Topic-turn context, log-once failure tracking, per-topic serialization, and container helpers.
+import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import { isThreadPost } from '../../shared/connector-asker-prompt'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
@@ -261,6 +262,13 @@ export async function deliverLarkTopicTurn(params: {
   const forwarded = params.routed.event.msgType === 'merge_forward'
   // Their own files are named in the text; other pictures are the quoted message's.
   const wordless = !params.text
+  const mayAnswer = canActOnLocalConversation(
+    routed.bot,
+    'lark',
+    routed.app.appId,
+    routed.app.ownerOpenId,
+    routed.event.senderOpenId
+  )
   const input = {
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
@@ -271,7 +279,7 @@ export async function deliverLarkTopicTurn(params: {
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
     ...(images.length > 0 ? { images } : {}),
-    ...(forwarded || wordless ? { notAnAnswer: true as const } : {})
+    ...(forwarded || wordless || !mayAnswer ? { notAnAnswer: true as const } : {})
   }
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
   if (routed.isGroup && !routed.event.threadId && !routed.senderName) {

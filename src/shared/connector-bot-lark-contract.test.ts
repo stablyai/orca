@@ -35,6 +35,7 @@ describe('Feishu / Lark contracts and bot schema', () => {
         {
           appId: 'cli_testapp00000001',
           region: 'feishu',
+          askPolicy: 'unknown',
           botName: 'Scout',
           tenantName: 'Acme',
           ownerOpenId: 'ou_testowner000001',
@@ -42,6 +43,7 @@ describe('Feishu / Lark contracts and bot schema', () => {
         }
       ]
     })
+    expect(botLarkApps(withApp)[0]?.askPolicy).toBe('allowlist')
     expect(botLarkApps(withApp)).toHaveLength(1)
     expect(botLarkApps(withApp)[0]?.region).toBe('feishu')
 

@@ -123,6 +123,7 @@ export type ConnectorRpcResults = {
   'bots.lark.hearsApps': BotSlackResult<ConnectorLarkHearsAppsResult>
   'bots.lark.people': BotSlackResult<ConnectorLarkPeopleResult>
   'bots.lark.pollQr': BotSlackResult<ConnectorLarkQrPollResult>
+  'bots.lark.setAskPolicy': BotSlackResult<{ askPolicy: 'allowlist' | 'all' }>
   'bots.lark.startQr': BotSlackResult<ConnectorLarkQrStartResult>
   'bots.lark.state': BotSlackResult<ConnectorLarkState>
   'bots.linear.members': BotSlackResult<ConnectorLinearMembersResponse>

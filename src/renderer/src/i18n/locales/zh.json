@@ -35421,6 +35421,15 @@
       "setupTitle": "设置 Telegram"
     },
     "lark": {
+      "policy": {
+        "all": "允许所有用户",
+        "confirm": "允许所有用户向 {{name}} 提问？",
+        "risk": "所有能联系此应用的用户都可以要求机器人使用工具，回复中可能包含隐私数据。审批和管理权限保持不变。",
+        "failed": "未能保存设置。请更新主机上的 Orca 后重试。",
+        "allowlist": "白名单",
+        "note": "能联系此应用的用户都可以私聊提问，在群里每次提问都要 @机器人。白名单已保留。",
+        "saving": "保存中…"
+      },
       "setup": {
         "isIn": "{{name}} 已接入 {{service}}",
         "pendingMentionOnly": "私信和 <code>@{{name}}</code> 提及现在即可使用（在群组中每次跟进需再次 @ 提及）。",

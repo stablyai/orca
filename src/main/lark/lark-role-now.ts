@@ -16,10 +16,29 @@ export function larkConnectionNow(deps: Connections, { appId, installationId }: 
   return app && bot ? { app, bot } : null
 }
 
+export function larkPublicAsk(
+  bot: LarkRoutedMessage['bot'],
+  app: LarkAppCredential,
+  event: LarkRoutedMessage['event']
+): boolean {
+  return (
+    event.appId === app.appId &&
+    event.senderType === 'user' &&
+    !event.writtenFor &&
+    /^ou_\w+$/.test(event.senderOpenId) &&
+    event.senderOpenId !== app.botOpenId &&
+    (event.chatType === 'p2p' ||
+      (event.chatType === 'group' &&
+        Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)))) &&
+    bot.larkApps?.find((link) => link.appId === app.appId && link.region === app.region)
+      ?.askPolicy === 'all'
+  )
+}
+
 /** Null once the sender may no longer ask, or their app was disconnected. */
 export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): SenderRole | null {
   const now = larkConnectionNow(deps, routed.app)
-  if (!now || now.bot.id !== routed.bot.id) {
+  if (!now || now.bot.paused || now.bot.id !== routed.bot.id) {
     return null
   }
   const { app, bot } = now
@@ -38,5 +57,8 @@ export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): Sende
     routed.isGroup &&
     routed.mentionedBot &&
     localGroupAllowed(bot, 'lark', app.appId, chatId)
-  return role ?? (groupMayAsk ? 'member' : null)
+  return (
+    role ??
+    (groupMayAsk || (!routed.via && larkPublicAsk(bot, app, routed.event)) ? 'member' : null)
+  )
 }

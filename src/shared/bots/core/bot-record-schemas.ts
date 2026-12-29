@@ -127,6 +127,7 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string().min(1),
     region: LarkRegionSchema,
+    askPolicy: z.enum(['allowlist', 'all']).catch('allowlist').optional(),
     botName: z.string().optional(),
     tenantName: z.string().optional(),
     ownerOpenId: z.string().optional(),

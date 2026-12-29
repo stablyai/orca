@@ -129,14 +129,14 @@ export function decodeInboundMessageEvent(
     eventId: asLarkString(root.event_id),
     messageId,
     chatId,
-    chatType: asLarkString(message.chat_type) ?? 'p2p',
+    chatType: asLarkString(message.chat_type) ?? '',
     threadId: asLarkString(message.thread_id),
     rootId: asLarkString(message.root_id),
     parentId: asLarkString(message.parent_id),
     msgType: asLarkString(message.message_type) ?? 'text',
     content: asLarkString(message.content) ?? '',
     senderOpenId: asLarkString(senderId?.open_id) ?? '',
-    senderType: asLarkString(sender?.sender_type) ?? 'user',
+    senderType: asLarkString(sender?.sender_type) ?? '',
     mentions: decodeLarkMentions(message.mentions),
     createTime: asLarkString(message.create_time)
   }

@@ -30,10 +30,13 @@ const memberName = (member: BotMember): string => member.name || member.id
 
 export function BotWhoCanAskInsetList({
   bot,
-  service
+  service,
+  hideCaption
 }: {
   bot: Bot
   service: BotWhoCanAskService
+  /** The caller already shows the "Who can ask" heading; skip AskSection's BotConnectorCaption. */
+  hideCaption?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotWhoCanAsk(bot, service)
@@ -42,7 +45,7 @@ export function BotWhoCanAskInsetList({
   const roleInfo = (member: BotMember) =>
     member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
   return (
-    <AskSection>
+    <AskSection hideCaption={hideCaption}>
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
@@ -233,13 +236,12 @@ export function BotWhoCanAskInsetList({
   )
 }
 
-function AskSection({ children }: { children: React.ReactNode }) {
+function AskSection({ children, hideCaption }: { children: React.ReactNode; hideCaption?: boolean }) {
   const t = useTranslate()
-  // On the connector's own page the list is one of its cards.
   const paged = useBotConnectorPaged()
   return (
     <div className={paged ? 'mt-3.5' : undefined}>
-      <BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
+      {!hideCaption && (<BotConnectorCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />)}
       {children}
     </div>
   )
