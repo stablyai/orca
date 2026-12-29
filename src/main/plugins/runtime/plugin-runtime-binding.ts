@@ -36,6 +36,10 @@ import {
 import type { MobileSessionSnapshotsByWorktree } from '../../runtime/session-tabs/publication/mobile-session-snapshots-by-worktree'
 import type { PluginEventAudience } from '../events/plugin-event-delivery'
 import { pluginActiveTab } from './plugin-active-tab'
+import type {
+  AgentHookStatusRowIdentity,
+  AgentHookStatusRowMutation
+} from '../../agent-hooks/server/rows/status-subscribers'
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown, audience?: PluginEventAudience): void
@@ -276,10 +280,18 @@ function pluginWorkspaceChangeAudience(
   return next.full !== previous.full ? { alsoRequires: 'agent:read' } : null
 }
 
+/** The parts of an agent row that `activeSessionId` reads: where the row is, and its session. */
+function agentRowKey(row: AgentHookStatusRowIdentity | null): string {
+  return row
+    ? JSON.stringify([row.paneKey, row.worktreeId, row.terminalHandle, row.providerSession?.id])
+    : ''
+}
+
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed) or the focused workspace's tab in front or focused pane changes, re-read the
- * context and emit when it differs from the last one sent.
+ * or are renamed), the focused workspace's tab in front or focused pane changes, or an agent row
+ * gains, loses or changes its session, re-read the context and emit when it differs from the last
+ * one sent.
  * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
  */
 export function watchPluginWorkspaceContext(input: {
@@ -289,17 +301,28 @@ export function watchPluginWorkspaceContext(input: {
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
   /** Each write that may move a workspace's tab in front or focused pane. */
   onTabSelectionChanged?: (listener: (worktreeId: string) => void) => () => void
+  /** Each agent status row change; `activeSessionId` is read from those rows. */
+  onAgentRowChanged?: (listener: (mutation: AgentHookStatusRowMutation) => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: { full: string; shared: string; worktreeId: string | null } | null = null
+  let started = 0
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
+      // A read still running was for subscribers that are gone.
+      started++
       last = null
       return
     }
+    const read = ++started
     const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    // Why: a slow read can finish after a newer one. Its context is out of date, and its worktree
+    // would make the tab filter below drop the focused workspace's next tab switch.
+    if (read !== started) {
+      return
+    }
     const next = {
       full: JSON.stringify({ worktreeId, change }),
       shared: JSON.stringify({
@@ -333,10 +356,19 @@ export function watchPluginWorkspaceContext(input: {
       schedule()
     }
   })
+  // Why: a working or idle change alone cannot move the session id, and rows change state often.
+  const stopAgentRows = input.onAgentRowChanged?.(({ before, after }) => {
+    if (agentRowKey(before) !== agentRowKey(after)) {
+      schedule()
+    }
+  })
   return () => {
+    // Drops a read still running, so nothing is sent after the watcher stops.
+    started++
     stopSession()
     stopCatalog()
     stopTabs?.()
+    stopAgentRows?.()
     if (timer) {
       clearTimeout(timer)
     }

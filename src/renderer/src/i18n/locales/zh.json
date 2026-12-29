@@ -14452,7 +14452,7 @@
           "worktreeRemoved": "移除工作区时",
           "agentStatusChanged": "智能体状态变化时",
           "detail": "后台代码会运行",
-          "workspaceChanged": "切换工作区或其终端发生变化时",
+          "workspaceChanged": "切换工作区、标签页或窗格，或其终端发生变化时",
           "editorTypographyChanged": "编辑器字体或缩放比例变化时"
         },
         "pluginInstallAction": {

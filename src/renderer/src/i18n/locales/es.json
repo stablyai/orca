@@ -14672,7 +14672,7 @@
           "worktreeRemoved": "Cuando se elimina un espacio de trabajo",
           "agentStatusChanged": "Cuando cambia el estado de un agente",
           "detail": "Se ejecuta código en segundo plano",
-          "workspaceChanged": "Cuando cambias de espacio de trabajo o cambian sus terminales",
+          "workspaceChanged": "Cuando cambias de espacio de trabajo, pestaña o panel, o cambian sus terminales",
           "editorTypographyChanged": "Cuando cambia la fuente o el zoom del editor"
         },
         "pluginInstallAction": {

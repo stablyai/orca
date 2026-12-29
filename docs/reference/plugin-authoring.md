@@ -345,10 +345,12 @@ Otherwise `terminalId` is the id `workspace.readContext` lists (with each termin
 (`workspace:read`) carries the new `workspace.readContext` answer whenever focus moves to another
 workspace, its terminals open, close or are renamed, or another tab or pane comes to the front,
 and once right when a panel or worker subscribes, so a panel never polls and never starts out
-stale. It fires only when the answer the plugin gets changes. In that answer, `activeTerminalId`
-is the terminal of the focused pane in the tab in front. `activeSessionId` is the session the tab
-in front shows, a native chat's too, as `agents.list` gives it in `sessionId`. Only plugins with
-`agent:read` get `activeSessionId`. Each field is absent when the tab in front has none.
+stale. It fires only when the answer the plugin gets changes, so a tab or pane switch that leaves
+it the same sends nothing; a move to another workspace always fires, even when the answer looks the
+same. In that answer, `activeTerminalId` is the terminal of the focused pane in the tab in front.
+`activeSessionId` is the session the tab in front shows, a native chat's too, as `agents.list`
+gives it in `sessionId`. Only plugins with `agent:read` get `activeSessionId`. Each field is absent
+when the tab in front has none.
 
 ```ts
 import { atom, host, on, set } from 'orca'

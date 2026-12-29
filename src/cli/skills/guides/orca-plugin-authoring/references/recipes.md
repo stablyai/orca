@@ -45,13 +45,15 @@ agent events with `on(...)` (frames: `orca.on`) without `contributes.events`.
 
 1. In `setup(ctx)`, `host.call('agents.list')` once: each agent's `terminalId`, `title`, `agent`,
    `state` and `stateStartedAt` in the focused workspace.
-2. Push `on('agent.status.changed', ({ terminalId, title, state }) => ...)` into
-   `ctx.subscriptions` and update the row with that `terminalId` (the id `workspace.readContext`
-   lists and `terminal.sendText` takes; `paneKey` is Orca's own id).
+2. Push `on('agent.status.changed', ...)` into `ctx.subscriptions` and re-run `agents.list`.
+   Don't merge the event into a row: a native chat's row has `terminalId: null`, and its event
+   has no `terminalId`. (`terminalId` is the id `workspace.readContext` lists and
+   `terminal.sendText` takes; `paneKey` is Orca's own id.)
 3. Push `on('workspace.changed', ...)` too and re-run `agents.list`: it fires once with the
    current context as you subscribe, then when focus moves, terminals open, close or are renamed,
-   or another tab or pane comes to the front, with the new `readContext` answer in `context`.
-   Highlight the row whose `sessionId` is `context.activeSessionId` (or whose `terminalId` is
+   or a tab or pane switch changes what `readContext` answers, with that answer in `context`.
+   `context` is null when no workspace is focused: clear the highlight then. Otherwise highlight
+   the row whose `sessionId` is `context.activeSessionId` (or whose `terminalId` is
    `context.activeTerminalId`): that is the agent in the tab in front, a native chat included.
 4. Keep the rows in an atom and render them as a `Table` (or `List`/`ListItem`); show "since" with
    a `{ type: 'relative', at: stateStartedAt }` cell, which Orca keeps current. Never poll.

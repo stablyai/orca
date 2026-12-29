@@ -14452,7 +14452,7 @@
           "worktreeRemoved": "워크스페이스가 제거될 때",
           "agentStatusChanged": "에이전트 상태가 바뀔 때",
           "detail": "백그라운드 코드가 실행됩니다",
-          "workspaceChanged": "워크스페이스를 전환하거나 해당 터미널이 변경될 때",
+          "workspaceChanged": "워크스페이스, 탭 또는 창을 전환하거나 해당 터미널이 변경될 때",
           "editorTypographyChanged": "편집기 글꼴 또는 확대/축소가 변경될 때"
         },
         "pluginInstallAction": {

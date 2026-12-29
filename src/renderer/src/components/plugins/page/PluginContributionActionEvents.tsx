@@ -35,7 +35,7 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
     case 'workspace.changed':
       return t(
         'auto.components.settings.PluginContributionActionEvents.workspaceChanged',
-        'When you switch workspace or its terminals change'
+        'When you switch workspace, tab or pane, or its terminals change'
       )
     case 'editor.typography.changed':
       return t(

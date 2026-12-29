@@ -71,7 +71,8 @@ export function bindMainProcessPluginRuntimeAndEvents(input: BindPluginRuntimeIn
       onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
       onStateWritten: (listener) => store.onStateWritten(listener),
       onTabSelectionChanged: (listener) =>
-        runtime.parts.tabs.mobileSessionTabsByWorktree.onSelectionChanged(listener)
+        runtime.parts.tabs.mobileSessionTabsByWorktree.onSelectionChanged(listener),
+      onAgentRowChanged: (listener) => agentHookServer.subscribeStatusRowMutations(listener)
     })
   )
   registerRollback(
