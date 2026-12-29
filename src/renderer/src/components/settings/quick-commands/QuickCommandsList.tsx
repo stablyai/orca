@@ -252,13 +252,15 @@ export function QuickCommandsList({
     getExecutionHostIdForWorktree(state, worktreeId)
   )
   const repoId = worktreeId ? getRepoIdFromWorktreeId(worktreeId) : null
+  // The active workspace can belong to a shared host whose repos aren't managed in Settings.
+  const hasRepo = useAppStoreKey('repos', (repos) => repos.some((repo) => repo.id === repoId))
   const projectHostSetups = useProjectHostSetupProjection().setups
   const pin = useQuickCommandPin(
     worktreeId &&
       groupId &&
       hasGroup &&
       repoId &&
-      repoById.has(repoId) &&
+      hasRepo &&
       (hostId === LOCAL_EXECUTION_HOST_ID || hostId === targetHostId)
       ? quickCommandPinKey(targetHostId, worktreeId, groupId)
       : null

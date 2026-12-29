@@ -29,6 +29,7 @@ export function QuickCommandPinButton({
       )}
     >
       <Button
+        data-quick-command-pin=""
         type="button"
         variant={pinned ? 'ghost' : 'ghost-muted'}
         size={compact ? 'icon-xs' : 'icon-sm'}

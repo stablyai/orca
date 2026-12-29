@@ -15,6 +15,29 @@ import type {
   TerminalQuickCommandHost
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 
+// Radix traps Tab. Keep the highlighted command's pin in the menu's focus order.
+function moveQuickCommandFocus(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  searchInput: HTMLInputElement | null,
+  addButtons: HTMLButtonElement[]
+): void {
+  if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+    return
+  }
+  const content = event.currentTarget
+  const pinButton = content.querySelector<HTMLButtonElement>(
+    '[role="option"][aria-selected="true"] [data-quick-command-pin]'
+  )
+  if (!pinButton || !(event.target instanceof HTMLElement)) {
+    return
+  }
+  event.preventDefault()
+  const stops: HTMLElement[] = [searchInput ?? content, pinButton, ...addButtons]
+  const index = stops.indexOf(event.target)
+  const step = event.shiftKey ? -1 : 1
+  stops[(index + step + stops.length) % stops.length]?.focus()
+}
+
 export function TabBarQuickCommandsMenuContent({
   isFocused,
   menuOpen,
@@ -220,6 +243,10 @@ export function TabBarQuickCommandsMenuContent({
         const addButtons = [
           ...content.querySelectorAll<HTMLButtonElement>('[data-quick-command-add]')
         ]
+        if (event.key === 'Tab') {
+          moveQuickCommandFocus(event, searchInputRef.current, addButtons)
+          return
+        }
         const addButton =
           event.target instanceof Element
             ? event.target.closest<HTMLButtonElement>('[data-quick-command-add]')

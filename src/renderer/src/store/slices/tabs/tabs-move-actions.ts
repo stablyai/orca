@@ -13,6 +13,7 @@ import {
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { prepareGroupPinRemoval } from '@/store/terminals/quick-commands/quick-command-pin'
 
 export function createTabsMoveActions(
   set: AppStoreSet,
@@ -21,6 +22,7 @@ export function createTabsMoveActions(
   return {
     moveUnifiedTabToGroup: (tabId, targetGroupId, opts) => {
       let moved = false
+      let clearPin: (() => void) | undefined
       set((state) => {
         const foundTab = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
         const foundTarget = findGroupAndWorktree(state.groupsByWorktree, targetGroupId)
@@ -94,6 +96,7 @@ export function createTabsMoveActions(
         let filteredGroups = nextGroups
         const currentLayout = state.layoutByWorktree[worktreeId]
         if (sourceOrder.length === 0) {
+          clearPin = prepareGroupPinRemoval(state, worktreeId, sourceGroup.id)
           filteredGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
           if (currentLayout) {
             const collapsed = collapseWorktreeGroupLayout(
@@ -143,6 +146,7 @@ export function createTabsMoveActions(
             : {})
         }
       })
+      clearPin?.()
       if (moved && opts?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('tab-splits')
       }
