@@ -28,8 +28,6 @@ import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web
 
 export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 
-export const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
-
 export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
 export function assertClipboardImageBlobWithinLimit(blob: Blob): void {
@@ -184,16 +182,6 @@ export async function saveClipboardImageAsTempFileInRuntime(
     CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
   )
   if (!startResponse.ok) {
-    if (
-      startResponse.error.code === 'method_not_found' &&
-      contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return callRuntimeResult(
-        'clipboard.saveImageAsTempFile',
-        { contentBase64, connectionId },
-        CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
-      )
-    }
     throw new Error(startResponse.error.message)
   }
 
