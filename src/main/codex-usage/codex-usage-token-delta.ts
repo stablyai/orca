@@ -72,6 +72,7 @@ function rawUsageEquals(left: CodexUsageRawUsage, right: CodexUsageRawUsage): bo
   return (
     left.inputTokens === right.inputTokens &&
     left.cachedInputTokens === right.cachedInputTokens &&
+    left.cacheWriteTokens === right.cacheWriteTokens &&
     left.outputTokens === right.outputTokens &&
     left.reasoningOutputTokens === right.reasoningOutputTokens
   )
@@ -81,6 +82,7 @@ function rawUsageIsMonotonic(current: CodexUsageRawUsage, previous: CodexUsageRa
   return (
     current.inputTokens >= previous.inputTokens &&
     current.cachedInputTokens >= previous.cachedInputTokens &&
+    current.cacheWriteTokens >= previous.cacheWriteTokens &&
     current.outputTokens >= previous.outputTokens &&
     current.reasoningOutputTokens >= previous.reasoningOutputTokens
   )
@@ -169,6 +171,7 @@ export function buildCodexUsageEventKey(
       ? [
           usage.inputTokens,
           usage.cachedInputTokens,
+          usage.cacheWriteTokens,
           usage.outputTokens,
           usage.reasoningOutputTokens,
           usage.totalTokens

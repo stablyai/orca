@@ -9,6 +9,10 @@ import { CodexStructuredSessionAdapter } from '../codex/structured/session-lifec
 import { scanClaudeUsageFiles } from '../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../codex-usage/scanner'
 import { resolveCodexAutomationRunUsage } from '../codex-usage/codex-automation-run-attribution'
+import {
+  buildCodexUsageEventKey,
+  resolveCodexUsageDelta
+} from '../codex-usage/codex-usage-token-delta'
 import { recordCodexBackgroundUsage } from './background-run-usage'
 
 // The scans read the home folder, some of it at import: it must never be the real one.
@@ -305,6 +309,41 @@ it('counts a Codex report that lacks its total or its last count', async () => {
     const totalOf = (id: string) => sessions.find((s) => s.sessionId === id)?.totalTokens
     expect([totalOf('thread-total-only'), totalOf('thread-last-only')]).toEqual([260, 400])
   })
+})
+
+it('counts a Codex report whose totals change only in cache writes and keeps distinct event keys', () => {
+  const usage = (cacheWriteTokens: number) => ({
+    inputTokens: 1_000,
+    cachedInputTokens: 200,
+    cacheWriteTokens,
+    outputTokens: 100,
+    reasoningOutputTokens: 0,
+    totalTokens: 1_100
+  })
+  expect(resolveCodexUsageDelta(usage(400), usage(400), usage(0))).toEqual({
+    kind: 'event',
+    delta: usage(400),
+    nextTotals: usage(400)
+  })
+  expect(resolveCodexUsageDelta(usage(400), null, usage(0))).toEqual({
+    kind: 'event',
+    delta: {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 400,
+      outputTokens: 0,
+      reasoningOutputTokens: 0,
+      totalTokens: 0
+    },
+    nextTotals: usage(400)
+  })
+  expect(resolveCodexUsageDelta(usage(100), null, usage(400))).toEqual({
+    kind: 'baseline',
+    nextTotals: usage(100)
+  })
+  expect(buildCodexUsageEventKey('turn-1', usage(0), usage(0))).not.toBe(
+    buildCodexUsageEventKey('turn-1', usage(400), usage(400))
+  )
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
