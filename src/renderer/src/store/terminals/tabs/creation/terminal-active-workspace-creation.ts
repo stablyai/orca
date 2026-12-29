@@ -100,7 +100,7 @@ export async function openNewTerminalTabInWorkspace(
       ...(command ? { pendingStartup: { command } } : {})
     })
     if (!activate) {
-      return
+      return undefined
     }
     // Main-first creation selects and focuses once main's frame draws the tab.
     if (!get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)) {
@@ -108,6 +108,7 @@ export async function openNewTerminalTabInWorkspace(
     }
     onOpened?.()
     selectLocalTerminalTab(get, worktreeId, terminal.id)
+    return undefined
   }
   if (allowExternalTerminal && !split && !shell && !command && !onOpened) {
     return openTerminalWithExternalPreference(get, worktreeId, groupId, openLocalTerminalTab)
