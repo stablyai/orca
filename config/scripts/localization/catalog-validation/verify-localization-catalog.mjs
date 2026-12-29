@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
+import { visit as visitJson } from 'jsonc-parser'
 
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
@@ -316,8 +317,35 @@ function applyMissingEnglishEntries(catalog, missing) {
   return changed
 }
 
-// Why: JSON.parse silently keeps the last duplicate key.
+// Only build a syntax tree for diagnostics. JSON.parse would silently keep the last duplicate.
+function needsDuplicateDiagnostics(text) {
+  const objects = []
+  let check = false
+  visitJson(text, {
+    onObjectBegin() {
+      objects.push(new Set())
+    },
+    onObjectProperty(name) {
+      const keys = objects.at(-1)
+      if (keys.has(name)) {
+        check = true
+      }
+      keys.add(name)
+    },
+    onObjectEnd() {
+      objects.pop()
+    },
+    onError() {
+      check = true
+    }
+  })
+  return check
+}
+
 function collectDuplicateCatalogKeys(fileName, text) {
+  if (!needsDuplicateDiagnostics(text)) {
+    return []
+  }
   const sourceFile = ts.parseJsonText(fileName, text)
   const duplicates = []
   const visit = (node, prefix) => {
