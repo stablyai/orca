@@ -104,10 +104,20 @@ async function validateReusedTerminal(
 }
 
 /** The chat record and the terminal's command would each drop a value they cannot read. */
-function assertLaunchAutoCompactWindow({ agent, sessionOptions }: AgentLaunchParams): void {
+function assertLaunchAutoCompactWindow({
+  agent,
+  sessionOptions,
+  reuseTerminal
+}: AgentLaunchParams): void {
   const requested = sessionOptions?.[AUTO_COMPACT_WINDOW_OPTION_ID]
-  if (requested === DEFAULT_AUTO_COMPACT_WINDOW) {
+  if (requested === undefined || requested === DEFAULT_AUTO_COMPACT_WINDOW) {
     return
+  }
+  if (reuseTerminal) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--autocompact cannot be applied when reusing an existing terminal.'
+    )
   }
   const checked = checkLaunchAutoCompactWindow(agent, requested)
   if ('refusal' in checked) {

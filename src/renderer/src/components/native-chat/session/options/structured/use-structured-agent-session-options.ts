@@ -26,7 +26,7 @@ import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
-import { useStructuredAgentSessionAutoCompactWindow } from '../../../usage/use-structured-agent-session-auto-compact-window'
+import { useStructuredAgentSessionAutoCompactWindow } from '@/components/native-chat/usage/use-structured-agent-session-auto-compact-window'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {

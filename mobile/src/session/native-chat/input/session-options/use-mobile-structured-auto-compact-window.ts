@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionOptionResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { agentSessionWriteNoticeParts } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import { AUTO_COMPACT_WINDOW_OPTION_ID } from '../../../../../../src/shared/agent-session/options/auto-compact-window'
@@ -19,9 +19,8 @@ export type MobileStructuredAutoCompactWindow = {
 }
 
 type Pick = {
-  sessionId: string
   value: string
-  /** Unset while the save is out; then the answer it outdates, which the next read replaces. */
+  /** Unset while the save is out; then the chat's last answer, which the next read replaces. */
   savedOver?: SavedWindow
 }
 
@@ -37,14 +36,20 @@ export function useMobileStructuredAutoCompactWindow(args: {
   onError?: (message: string) => void
 }): MobileStructuredAutoCompactWindow | null {
   const { saved, sessionId, live, mutate, reread, onError } = args
-  const [pick, setPick] = useState<Pick | null>(null)
+  // One hook serves every chat tab, so each chat keeps its own pick and last answer.
+  const [picks, setPicks] = useState<ReadonlyMap<string, Pick>>(new Map())
+  const answers = useRef(new Map<string, SavedWindow>())
+  useLayoutEffect(() => {
+    if (saved && sessionId) {
+      answers.current.set(sessionId, saved)
+    }
+  }, [saved, sessionId])
   return useMemo(() => {
     if (!saved || !sessionId) {
       return null
     }
-    // One hook serves every chat tab, so a pick shows only in its own chat.
-    const own = pick?.sessionId === sessionId ? pick : null
-    const pending = own !== null && own.savedOver === undefined
+    const own = picks.get(sessionId)
+    const pending = own !== undefined && own.savedOver === undefined
     const value = own && (pending || own.savedOver === saved) ? own.value : saved.value
     const blocked = saved.environmentOverride ? 'environment' : live ? null : 'offline'
     return {
@@ -55,8 +60,8 @@ export function useMobileStructuredAutoCompactWindow(args: {
         if (pending || blocked !== null || next === value) {
           return
         }
-        const mine: Pick = { sessionId, value: next }
-        setPick(mine)
+        const mine: Pick = { value: next }
+        setPicks((all) => new Map(all).set(sessionId, mine))
         void mutate<AgentSessionOptionResult>('agentSession.setOption', 'agentSession.setOption', {
           key: AUTO_COMPACT_WINDOW_OPTION_ID,
           value: next
@@ -69,11 +74,19 @@ export function useMobileStructuredAutoCompactWindow(args: {
               )
             )
           }
-          const settled = result.status === 'accepted' ? { ...mine, savedOver: saved } : null
-          setPick((current) => (current === mine ? settled : current))
+          const savedOver = answers.current.get(sessionId) ?? saved
+          setPicks((all) => {
+            const rest = new Map(all)
+            if (result.status === 'accepted') {
+              rest.set(sessionId, { ...mine, savedOver })
+            } else {
+              rest.delete(sessionId)
+            }
+            return rest
+          })
           reread()
         })
       }
     }
-  }, [saved, sessionId, live, mutate, reread, onError, pick])
+  }, [saved, sessionId, live, mutate, reread, onError, picks])
 }

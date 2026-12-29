@@ -45,8 +45,8 @@ export type ClaudeKeptAgentRelay = {
   ownSettings: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
-  /** The `--autocompact` window it launched with, where its launch noted one. */
-  launchedAutoCompactWindow: string | undefined
+  /** The `--autocompact` window it launched with; see `claudeKeptLaunchAutoCompactWindow`. */
+  launchedAutoCompactWindow: string | null | undefined
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }

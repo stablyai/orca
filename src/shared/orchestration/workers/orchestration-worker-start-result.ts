@@ -4,8 +4,6 @@ type LaunchChoice = {
   agent?: string | null
   model?: string | null
   effort?: string | null
-  /** `--autocompact`; present only when asked for. */
-  autoCompactWindow?: string | null
 }
 
 export type WorkerStartReceipt = {
@@ -30,7 +28,11 @@ export type WorkerStartReceipt = {
   screen?: string
   setup?: { state: string }
   mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice | null }
+  launch?: {
+    /** The window is a request only: Claude's version or the host's environment can overrule it. */
+    requested?: LaunchChoice & { autoCompactWindow?: string | null }
+    effective?: LaunchChoice | null
+  }
   warning?: string
   effects?: unknown[]
   residualResources?: unknown[]

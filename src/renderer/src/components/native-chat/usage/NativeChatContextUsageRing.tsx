@@ -183,12 +183,15 @@ export function NativeChatContextUsageRing({
       // Only mouse hover drives delays; touch leaves before click, and portal entry must cancel pending close.
       onPointerEnter={(event) => {
         if (event.pointerType === 'mouse') {
-          openedByKeyboard.current = false
+          if (!tookFocus.current) {
+            openedByKeyboard.current = false
+          }
           setOpenAfterHover(true)
         }
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType === 'mouse') {
+        // A pointer passing over must not close the card under someone using the keyboard.
+        if (event.pointerType === 'mouse' && !(openedByKeyboard.current && tookFocus.current)) {
           setOpenAfterHover(false)
         }
       }}

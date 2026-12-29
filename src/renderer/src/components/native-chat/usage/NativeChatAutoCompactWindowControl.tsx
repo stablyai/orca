@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -38,6 +38,7 @@ export function NativeChatAutoCompactWindowControl({
   const t = useTranslate()
   const id = useId()
   const [dragged, setDragged] = useState<string | null>(null)
+  const dragging = useRef(false)
   const spinning = useDeferredPending(control.saving)
   const value = dragged ?? control.value
   const position = autoCompactWindowLinePosition(value)
@@ -84,43 +85,39 @@ export function NativeChatAutoCompactWindowControl({
         </div>
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{valueLabel}</span>
       </div>
-      <div className="relative mt-3">
-        {/* Inset by half a thumb, so each dot sits where the thumb stops. */}
-        <div aria-hidden className={cn('absolute inset-x-2 top-1/2', disabled && 'opacity-50')}>
-          {AUTO_COMPACT_WINDOW_LINE_VALUES.map((stop, index) => (
-            <span
-              key={stop}
-              className={cn(
-                'absolute size-2 -translate-1/2 rounded-full',
-                index < position ? 'bg-primary' : 'bg-muted-foreground',
-                // A disabled thumb is see-through.
-                index === position && 'invisible'
-              )}
-              style={{ left: `${(index / LAST_AUTO_COMPACT_WINDOW_LINE_POSITION) * 100}%` }}
-            />
-          ))}
-        </div>
-        <Slider
-          value={[position]}
-          min={0}
-          max={LAST_AUTO_COMPACT_WINDOW_LINE_POSITION}
-          step={1}
-          disabled={disabled}
-          thumbLabels={[label]}
-          thumbValueLabels={[valueLabel]}
-          onValueChange={([next]) => setDragged(AUTO_COMPACT_WINDOW_LINE_VALUES[next!]!)}
-          onValueCommit={([next]) => pickPosition(next!)}
-          onLostPointerCapture={() => setDragged(null)}
-          onKeyDown={(event) => {
-            const step = STEP_BY_ARROW_KEY.get(event.key)
-            // From a size set by the CLI, an arrow goes to the next stop rather than past it.
-            if (step !== undefined && !Number.isInteger(position)) {
-              event.preventDefault()
-              pickPosition(step > 0 ? Math.ceil(position) : Math.floor(position))
-            }
-          }}
-        />
-      </div>
+      <Slider
+        className="mt-3"
+        value={[position]}
+        min={0}
+        max={LAST_AUTO_COMPACT_WINDOW_LINE_POSITION}
+        step={1}
+        stops={AUTO_COMPACT_WINDOW_LINE_VALUES.length}
+        disabled={disabled}
+        thumbLabels={[label]}
+        thumbValueLabels={[valueLabel]}
+        onPointerDown={() => {
+          dragging.current = true
+        }}
+        onValueChange={([next]) => {
+          // A key commits first and reports its change after, which would outlive a failed save.
+          if (dragging.current) {
+            setDragged(AUTO_COMPACT_WINDOW_LINE_VALUES[next!]!)
+          }
+        }}
+        onValueCommit={([next]) => pickPosition(next!)}
+        onLostPointerCapture={() => {
+          dragging.current = false
+          setDragged(null)
+        }}
+        onKeyDown={(event) => {
+          const step = STEP_BY_ARROW_KEY.get(event.key)
+          // From a size set by the CLI, an arrow goes to the next stop rather than past it.
+          if (step !== undefined && !Number.isInteger(position)) {
+            event.preventDefault()
+            pickPosition(step > 0 ? Math.ceil(position) : Math.floor(position))
+          }
+        }}
+      />
       <div className="relative mx-2 mt-1 h-5">
         {AUTO_COMPACT_WINDOW_LINE_VALUES.map((stop, index) => (
           <Button

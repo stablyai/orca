@@ -29,7 +29,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 
-import { autoCompactWindowPicksFor } from '../../../usage/auto-compact-window-picks'
+import { autoCompactWindowPicksFor } from '@/components/native-chat/usage/auto-compact-window-picks'
 import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 
 /** The picker's option state for one session: seeded, kept across its fences, re-read each turn. */

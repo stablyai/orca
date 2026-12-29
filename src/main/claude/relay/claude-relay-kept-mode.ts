@@ -34,8 +34,9 @@ const TOOLS_NOTE = 'tools='
 const TASK_STOPS_NOTE = 'task-stops'
 /** The note every launch now carries: Claude was not given the folder of all chats' attachments. */
 const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
-/** The note's word for the `--autocompact` window the agent launched with. */
+/** The note's word for the `--autocompact` window the agent launched with, or that it had none. */
 const AUTOCOMPACT_NOTE = 'autocompact='
+const NO_AUTOCOMPACT = 'none'
 
 function launchedAutoCompactWindow(args: readonly string[]): string | null {
   const at = args.findIndex((arg) => arg === '--autocompact' || arg.startsWith('--autocompact='))
@@ -57,12 +58,11 @@ export function claudeRelayKeepFor(
       arg === '--permission-mode' ||
       arg.startsWith('--permission-mode=')
   )
-  const window = launchedAutoCompactWindow(args)
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
     ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
     ...(perTaskStops ? [TASK_STOPS_NOTE] : []),
-    ...(window ? [AUTOCOMPACT_NOTE + window] : []),
+    AUTOCOMPACT_NOTE + (launchedAutoCompactWindow(args) ?? NO_AUTOCOMPACT),
     ISOLATED_ATTACHMENTS_NOTE
   ]
   return { ...CLAUDE_RELAY_KEEP, note: words.join(' ') }
@@ -76,11 +76,14 @@ export function claudeKeptLaunchSparesTasks(child: RelayedProviderChild): boolea
   return noteWords(child).includes(TASK_STOPS_NOTE)
 }
 
-/** Undefined without the flag, or from an earlier build that didn't note it. */
-export function claudeKeptLaunchAutoCompactWindow(child: RelayedProviderChild): string | undefined {
-  return noteWords(child)
+/** Null without the flag; undefined from an earlier build, which noted neither. */
+export function claudeKeptLaunchAutoCompactWindow(
+  child: RelayedProviderChild
+): string | null | undefined {
+  const window = noteWords(child)
     .find((word) => word.startsWith(AUTOCOMPACT_NOTE))
     ?.slice(AUTOCOMPACT_NOTE.length)
+  return window === NO_AUTOCOMPACT ? null : window
 }
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */

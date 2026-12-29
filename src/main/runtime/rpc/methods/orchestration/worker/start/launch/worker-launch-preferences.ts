@@ -21,12 +21,11 @@ export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
-  /** Present only when the start asked for one. */
-  autoCompactWindow?: string
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
-  requested: OrchestrationWorkerLaunchSelection
+  /** The window is only ever a request: Claude's version or the host's environment can overrule it. */
+  requested: OrchestrationWorkerLaunchSelection & { autoCompactWindow?: string }
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
@@ -41,10 +40,15 @@ export function createWorkerLaunchReceipt(args: {
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
-    effort: args.effort ?? null,
-    ...(args.autoCompactWindow ? { autoCompactWindow: args.autoCompactWindow } : {})
+    effort: args.effort ?? null
   }
-  return { requested: selection, effective: { ...selection } }
+  return {
+    requested: {
+      ...selection,
+      ...(args.autoCompactWindow ? { autoCompactWindow: args.autoCompactWindow } : {})
+    },
+    effective: selection
+  }
 }
 
 /** A chat worker launches with the model and effort its session was seeded with, not only those the caller asked for. */
