@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Repeat renderer and web filters in reversed pairs on Linux
+run-name: Compare mobile declaration emitters and strict test programs
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare Vite hook outputs on ${{ matrix.os }}
+    name: Mobile declaration and test programs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,8 +17,12 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: parent-first
+            order: head-first
           - os: ubuntu-24.04
+            order: parent-first
+          - os: macos-15
+            order: parent-first
+          - os: windows-2022
             order: head-first
     timeout-minutes: 20
     env:
@@ -35,208 +39,188 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 092684e22f5bce7853e27416ff0dff2fc0782501
+          ref: 6ed86196be4054a010ea25056b6b600b0eae1a20
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
           native-runtime: none
           node-version: '24'
-      - name: Verify hook parity and measure full Electron and web builds on Linux
+      - name: Install mobile dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile
+      - name: Compare program inputs and declarations and time both on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 092684e22f5bce7853e27416ff0dff2fc0782501
-          test "$(git rev-parse HEAD^)" = f50025b7b6dc84a2c68e7094748986fb67b5025e
-          export RUNDIR="$RUNNER_TEMP/renderer-hooks"
+          test "$(git rev-parse HEAD)" = 6ed86196be4054a010ea25056b6b600b0eae1a20
+          test "$(git rev-parse HEAD^)" = 0f0db072139b7376181e151d60d91b435a78feeb
+          export RUNDIR="$RUNNER_TEMP/mobile-emit"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          cat > "$RUNDIR/time.py" <<'PROBE'
+          import sys,subprocess,time,os,resource
           t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
+          p=subprocess.run(sys.argv[2:])
           elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          line='| %s | %.2f | %.2f | %.1f | %.1f |'%(sys.argv[1],elapsed,r.ru_utime+r.ru_stime,r.ru_maxrss/1024,r.ru_oublock/2048)
+          print(line,flush=True)
+          if p.returncode:sys.exit(p.returncode)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(line,file=f)
           PROBE
-          cat > "$RUNDIR/fixture.mjs" <<'PROBE'
+          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
           import {createRequire} from 'node:module'
           import {createHash} from 'node:crypto'
-          import {readFileSync,writeFileSync} from 'node:fs'
+          const root=process.cwd(),d=process.env.RUNDIR,v=process.argv[2]
+          const {runProcessSync}=createRequire(path.resolve('package.json'))('@orca/process-host')
+          const api=await import(pathToFileURL(path.resolve('mobile/scripts/check-node-tests-typecheck.mjs')))
+          let k=0
+          const load=(f)=>createHash('sha256').update(fs.readFileSync(f)).digest('hex')
+          const result=api.runNodeTestsTypecheck({run(spec){
+           const start=performance.now(),pass=k++
+           const r=runProcessSync(spec)
+           const info=api.parseCompilerPass(r.stdout+'\n'+r.stderr,r.code)
+           const files=info.files,inside=files.filter(f=>f.startsWith(root+'/')&&!f.includes('/node_modules/'))
+           const selected=files.filter(f=>f.startsWith(path.resolve(api.DECLARATION_OUTPUT)+'/'))
+           const fingerprint=selected.sort().map(f=>[path.relative(root,f),load(f)])
+           if(pass===2)fs.writeFileSync(path.resolve(d,v+'-files.json'),JSON.stringify(selected.map(f=>[path.relative(root,f),fs.readFileSync(f,'utf8')])))
+           const suffix=pass+''
+           fs.writeFileSync(path.join(d,v+'-'+suffix+'.files'),files.sort().join('\n'))
+           fs.writeFileSync(path.join(d,v+'-'+suffix+'.digests'),JSON.stringify(fingerprint))
+           console.log(v,pass,info.ok,Math.round(performance.now()-start),'ms',files.length,'files',inside.length,'owned',inside.filter(f=>f.includes('/src/shared/')).length,'shared',selected.length,'generated')
+           if(!info.ok)console.log((r.stdout.slice(0,560)+r.stderr.slice(0,185)).split('\n').map(l=>l.slice(0,154)))
+           return r
+          }})
+          console.log('contract',result.ok,result.expected.length,result.programTestFiles.length,result.problems.slice(0,3))
+          if(!result.ok)process.exitCode=1
+          PROBE
+          cat > "$RUNDIR/compare.mjs" <<'PROBE'
           import path from 'node:path'
+          import {readFileSync} from 'node:fs'
+          import {createRequire} from 'node:module'
           import assert from 'node:assert/strict'
-          const req=createRequire(path.resolve('package.json'))
-          const plugin=(name,fn,arg)=>req('./config/build-plugins/'+name+'.ts')[fn](arg)
-          const shiki=plugin('pierre-diffs-shiki-stub','createPierreDiffsShikiStubPlugin')
-          const alias=plugin('pierre-highlights-core-alias','createPierreHighlightsCoreAliasPlugin')
-          const css=plugin('renderer-css-supported-fallbacks','createRendererCssSupportedFallbacksPlugin')
-          const hash=x=>createHash('sha256').update(x).digest('hex')
-          let count=0,hits=0
-          const digest=createHash('sha256')
-          const emitFile=a=>{digest.update(a.name);digest.update(hash(a.source));return 'ref'}
-          const invoke=(plugin,key,...args)=>{
-           const fn=plugin[key],id=args[key==='transform'?1:0]
-           const cb=typeof fn==='function'?fn:fn.handler
-           const result=cb.apply({emitFile},args)
-           if(typeof fn!=='function'&&!fn.filter.id.test(id))assert.equal(result,null,id)
-           count++;if(result!=null)hits++
-           digest.update(JSON.stringify([plugin.name,key,result]))
-           return result
+          const {parseSync}=createRequire(path.resolve('package.json'))('vite')
+          const [left,right]=process.argv.slice(2)
+          const d=path.resolve(process.env.RUNDIR)
+          const load=(v,ext)=>readFileSync(path.join(d,v+'-'+ext),'utf8')
+          for(let i=0;i<3;i++){
+           const key=x=>load(x,i+'.files').split('\n').filter(f=>i===2|| !/\/node_modules\/(?:@typescript\/typescript-[^/]+\/lib|@tsrs\/[^/]+)\/lib\.[^/]+\.d\.ts$/.test(f))
+           const a=key(left),b=key(right)
+           assert.deepEqual(a,b,'program inputs differ beyond compiler standard libraries at '+i)
+           console.log('PASS same program inputs',i,a.length)
           }
-          const stubs=new Set()
-          const suffixes=['','?import','?worker#x','#tag']
-          const importers=['/n/@pierre/diffs/dist/core.js','/n/@pierre/diffs/dist/worker/a.js','C:\\pkg\\@pierre\\diffs\\dist\\worker\\a.js','/app/script.js',undefined]
-          for(const source of ['shiki','shiki/langs','shiki/core','shiki/textmate','shiki/engine/oniguruma','shiki/engine/javascript','shiki/internal','@shikijs/core','./backends/shiki.js','./shiki-X1y.js','@pierre/theming/themes','@pierre/highlights','@pierre/highlights/core','./demo.ts','other','shikimock','@pierre/theming'])for(const suffix of suffixes)for(const importer of importers){
-           const stub=invoke(shiki,'resolveId',source+suffix,importer)
-           if(stub)stubs.add(stub)
-           invoke(alias,'resolveId',source+suffix,importer)
+          const decls=v=>new Map(JSON.parse(load(v,'files.json')))
+          const a=decls(left),b=decls(right)
+          assert.deepEqual([...a.keys()],[...b.keys()])
+          const changed=[]
+          const canonical=(file,text)=>{
+           const s=text.replace('export declare const [REUSE_WINDOW_MS, CACHE_RETENTION_MS, MAX_HOME_SLOTS]: [number, number, number];','export declare const REUSE_WINDOW_MS: number, CACHE_RETENTION_MS: number, MAX_HOME_SLOTS: number;')
+           const ast=parseSync(file,s)
+           assert.equal(ast.errors.length,0,file)
+           const walk=node=>{
+            if(!node||typeof node!=='object')return
+            if(node.type==='TSTypeLiteral' && node.members.every(t=>t.type==='TSPropertySignature'&&!t.computed&&t.key.type==='Identifier')){
+             const names=new Set(node.members.map(t=>t.key.name))
+             if(names.size===node.members.length)node.members.sort((x,y)=>x.key.name.localeCompare(y.key.name))
+            }
+            for(const k of ['start','end','range','loc'])delete node[k]
+            for(const part of Object.values(node))walk(part)
+           }
+           const program=ast.program
+           walk(program)
+           return program
           }
-          assert.equal(stubs.size,8)
-          for(const id of [...stubs,'src/index.ts','shiki','@pierre/highlights'])invoke(shiki,'load',id)
-          for(const ext of ['.css','.ts','.scss','.CSS','.module.css','.css?raw','.css#tag'])for(const code of ['.a{color:blue}', '.a{color:blue}@supports (color:color-mix(in lab, red, red)){.a{color:red}}'])invoke(css,'transform',code,'test'+ext)
-          const pierre=path.dirname(req.resolve('@pierre/highlights/package.json'))
-          const bases=[req.resolve('@shikijs/engine-oniguruma/wasm-inlined'),path.resolve(pierre,'dist/highlights.wasm.mjs'),path.resolve(pierre,'dist/emitter.wasm.mjs')]
-          for(const command of ['build','serve'])for(const keepInlined of [[],['pierre-highlights-emitter']]){
-           const wasm=plugin('inlined-wasm-assets','createInlinedWasmAssetsPlugin',{keepInlined})
-           wasm.configResolved({command})
-           for(const id of [...bases,'/n/not-a-wasm.js','/app/script.js'])for(const suffix of suffixes)invoke(wasm,'load',id+suffix)
-           for(const id of ['/n/@pierre/highlights/dist/highlighter.js','C:\\n\\@pierre\\highlights\\dist\\highlighter.js','/app/script.js','highlighter.js'])for(const suffix of suffixes)invoke(wasm,'transform','function wasmBytes(bin) { return null }',id+suffix)
+          for(const [file,s]of a){
+           if(s===b.get(file))continue
+           changed.push(path.basename(file))
+           assert.deepEqual(canonical(file,s),canonical(file,b.get(file)),file)
           }
-          assert.ok(hits>150)
-          console.log('PASS',count,'probes,',hits,'non-empty results. Digest',digest.digest('hex'))
+          console.log('PASS',a.size,'consumed declarations,',changed.length,'differences in property order or numeric tuple declaration',changed.slice(0,12))
           PROBE
-          cat > "$RUNDIR/assets.py" <<'PROBE'
-          from pathlib import Path
-          import sys,os,hashlib,json
-          d=Path(os.environ['RUNDIR']);tag=sys.argv[1];mode=sys.argv[2]
-          root=Path(sys.argv[3]);rows={}
-          def exact(pairs):
-           assert len(pairs)==len(dict(pairs))
-           return dict(pairs)
-          for p in sorted(root.rglob('*')):
-           if not p.is_file():continue
-           name=p.relative_to(root).as_posix()
-           data=p.read_bytes()
-           if name=='.vite/manifest.json':
-            manifest=json.loads(data,object_pairs_hook=exact)
-            print(mode,tag,'manifest',len(manifest),'keys. Preserve array order.')
-            data=json.dumps(manifest,sort_keys=True).encode()
-           rows[name]=hashlib.sha256(data).hexdigest()
-          print(mode,tag,'assets',len(rows),'wasm',sum(name.endswith('.wasm')for name in rows))
-          assert len(rows)>500
-          (d/(mode+'-'+tag+'.json')).write_text(json.dumps(rows,sort_keys=True))
+          cat > "$RUNDIR/append.ts" <<'PROBE'
+
+          import {
+            REUSE_WINDOW_MS as __probeWindow,
+            CACHE_RETENTION_MS as __probeRetention,
+            MAX_HOME_SLOTS as __probeSlots
+          } from '@orca/test-host/main/rate-limits/providers/claude/claude-usage-holds'
+          type __IsNumber<T> = 0 extends (1 & T) ? false : [T] extends [number] ? [number] extends [T] ? true : false : false
+          const __types: [__IsNumber<typeof __probeWindow>, __IsNumber<typeof __probeRetention>, __IsNumber<typeof __probeSlots>] = [true, true, true]
+          void __types
+          // @ts-expect-error An accepted string assignment would mean the check lost a number type.
+          const __invalidWindow: string = __probeWindow
+          void __invalidWindow
           PROBE
-          cat > "$RUNDIR/results.py" <<'PROBE'
-          from pathlib import Path
-          from statistics import mean
-          import os,json
-          data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
-          assert len(data)==8
-          lines=['','### Renderer and web build','',
-          'Two CPUs per runner. Two builds per target and revision, reversing order on each runner. The two platforms reverse the order for each pair. Electron E2E and production web. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
-          '| Scope | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
-          for mode in ['renderer','web']:
-           for version in ['before','after']:
-            rows=[x for x in data if x['kind']==version and x['label']==mode]
-            assert len(rows)==2
-            values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
-            lines.append('| %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,version,*values))
-          lines.extend(['','| Repeat | Revision | Wall s | CPU s | Peak MiB |','|---|---|---:|---:|---:|'])
-          for x in data:
-           lines.append('| %s run | %s | %.3f | %.3f | %.1f |'%(x['label'],x['kind'],x['wall'],x['cpu'],x['pss']))
-          print(*lines,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:print(*lines,sep='\n',file=log)
+          cat > "$RUNDIR/route.mjs" <<'PROBE'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          const local=f=>import(pathToFileURL(path.resolve(f)))
+          const api=await local('mobile/scripts/check-node-tests-typecheck.mjs')
+          const {resolveProjectCompilerInfo}=await local('config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs')
+          const {resolveTsrsLauncher}=await local('config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs')
+          const version=process.argv[2]
+          const systems={linux:['arm64','x64'],darwin:['arm64']}
+          const enabled=version==='after' && !!systems[process.platform]?.includes(process.arch)
+          for(const option of [undefined,'bun','native']){
+           if(option)process.env.ORCA_MOBILE_TYPECHECK_COMPILER=option
+           else delete process.env.ORCA_MOBILE_TYPECHECK_COMPILER
+           const projects=[...api.DECLARATION_PROJECTS,api.NODE_TEST_PROJECT]
+           const roots=api.readNodeTestRoots().map(p=>path.resolve('mobile',p)).join('\n')
+           assert(roots.length>1)
+           let count=0
+           const result=api.runNodeTestsTypecheck({run(spec){
+             const i=count++,p=projects[i],rust=i<2&&enabled&&option!=='native'
+             const expected=rust?resolveTsrsLauncher(process.cwd()).launcher:resolveProjectCompilerInfo(p).program
+             assert.equal(spec.program,process.execPath)
+             assert.equal(spec.args[0],expected)
+             assert.equal(spec.args[2],path.resolve(p))
+             assert.equal(spec.args.includes('--fast'),rust)
+             assert.equal(spec.args.includes('--checkers'),!rust)
+             assert.equal(spec.args.includes('--noEmit'),i===2)
+             assert(spec.args.includes('--listFiles'))
+             return {code:0,stdout:i===2?roots:'',stderr:''}
+           }})
+           assert.equal(count,3)
+           assert(result.ok,result.problems.join('\n'))
+          }
+          console.log('PASS command selection',version,process.platform,process.arch,enabled?'Rust emit + native check':'native emit + native check','including override')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          files=(
-          config/build-plugins/inlined-wasm-assets.ts
-          config/build-plugins/pierre-diffs-shiki-stub.ts
-          config/build-plugins/pierre-highlights-core-alias.ts
-          config/build-plugins/renderer-css-supported-fallbacks.ts
-          )
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}")"
-          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
+          file=mobile/scripts/check-node-tests-typecheck.mjs
+          src=mobile/src/worktree/catalog/large-catalog-page.test.ts
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file" "$src"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
            if [[ "$1" = before ]];then rev=HEAD^;fi
-           git restore --source="$rev" --worktree -- "${files[@]}"
+           git restore --source="$rev" --worktree -- "$file"
           }
-          for version in "$a" "$b";do
-           select_revision "$version"
-           node --import tsx "$d/fixture.mjs" |tee "$d/hooks-$version"
+          for v in "$a" "$b";do
+           select_revision "$v"
+           node "$d/route.mjs" "$v" |tee -a "$GITHUB_STEP_SUMMARY"
           done
-          cmp "$d/hooks-before" "$d/hooks-after"
-          cat "$d/hooks-before" >>"$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" != Linux ]];then exit 0;fi
-          for mode in renderer web;do
-           for version in "$a" "$b" "$b" "$a";do
-            select_revision "$version"
-            if [[ $mode = renderer ]];then
-             cli=(node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode e2e --config config/electron-vite-target.config.cts --ignoreConfigWarning)
-            else
-             cli=(node config/scripts/web-build/execution/run-vite-web-build.mjs)
-            fi
-            timeout 195s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=renderer NODE_OPTIONS=--max-old-space-size=5856 "${cli[@]}" >"$d/$mode-$version.log" 2>&1 || { tail -18 "$d/$mode-$version.log";exit 1; }
-            grep -E 'built in|modules transformed' "$d/$mode-$version.log" |tail -2
-            python3 "$d/assets.py" "$version" "$mode" "out/$mode"
-            if [[ ! -e "$d/$mode-check.json" ]];then cp "$d/$mode-$version.json" "$d/$mode-check.json";fi
-            cmp "$d/$mode-check.json" "$d/$mode-$version.json"
-           done
-           cmp "$d/$mode-before.json" "$d/$mode-after.json"
-           echo "MATCH $mode file names and contents. JSON object key order ignored only for the Vite manifest." |tee -a "$GITHUB_STEP_SUMMARY"
-           tmp=$a;a=$b;b=$tmp
+          free -h
+          cat "$d/append.ts" >>"$src"
+          printf '\n| Revision | Wall s | CPU s | Largest RSS MiB | Written MiB |\n| --- | ---: | ---: | ---: | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
+          for v in "$a" "$b";do
+           select_revision "$v"
+           timeout 630s python3 "$d/time.py" "$v" node "$d/check.mjs" "$v"
           done
-          python3 "$d/results.py"
+          echo >>"$GITHUB_STEP_SUMMARY"
+          node "$d/compare.mjs" before after |tee -a "$GITHUB_STEP_SUMMARY"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
