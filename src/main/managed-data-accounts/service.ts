@@ -6,6 +6,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
+  ManagedDataAccountSummary,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
@@ -125,14 +126,19 @@ export class ManagedDataAccountService {
   select(
     provider: ManagedDataAccountProvider,
     accountId: string | null,
-    when?: (activeAccountId: string | null) => boolean
+    when?: (
+      activeAccountId: string | null,
+      accounts: readonly ManagedDataAccountSummary[]
+    ) => boolean
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
-      const moves = when?.(state.activeAccountId) !== false
+      if (when?.(state.activeAccountId, state.accounts) === false) {
+        return state
+      }
       const activeAccountId =
         accountId === null ? null : this.requireAccount(provider, accountId).id
-      return moves ? this.persist(provider, { ...state, activeAccountId }) : state
+      return this.persist(provider, { ...state, activeAccountId })
     })
   }
 

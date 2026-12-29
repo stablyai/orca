@@ -123,6 +123,22 @@ describe.skipIf(process.platform === 'win32')(
       expect(service.list('opencode').activeAccountId).toBe(A)
     })
 
+    it.each(['signed out', 'removed'])(
+      'skips a profile %s while recovery waits',
+      async (change) => {
+        const { service, run, adapter } = await harness()
+        await run(onProfile(A))
+        expect(service.list('opencode').activeAccountId).toBe(C)
+        await service.markSignedOut('opencode', C, NOW)
+        const invalidate =
+          change === 'removed'
+            ? service.remove('opencode', D)
+            : service.markSignedOut('opencode', D, NOW)
+        await Promise.all([invalidate, adapter.hopAfterSignOut(C)])
+        expect(service.list('opencode').activeAccountId).toBe(E)
+      }
+    )
+
     it.each<{ change: string; edits: Partial<AccountSwitchSettings>[]; expected: string }>([
       {
         change: 'an order change',
@@ -133,6 +149,16 @@ describe.skipIf(process.platform === 'win32')(
         change: 'pausing the first choice',
         edits: [{ pausedAccounts: { opencode: [A] } }],
         expected: E
+      },
+      {
+        change: 'a cooldown on the first choice',
+        edits: [{ accountCooldowns: { opencode: { [A]: RESET, [D]: RESET } } }],
+        expected: E
+      },
+      {
+        change: 'disabling automatic switching',
+        edits: [{ automaticAccountSwitching: false }],
+        expected: C
       },
       {
         change: 'two successive order changes',

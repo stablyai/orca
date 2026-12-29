@@ -9,7 +9,7 @@ import {
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts
 } from '../../shared/settings/host-owned-settings'
-import { readPausedAccountIds, samePausedAccountIds } from '../../shared/settings/paused-accounts'
+import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -291,17 +291,16 @@ export function createManagedDataSwitchAdapter(
         let applied = false
         let reselect = false
         await service
-          .select(provider, next.id, (current) => {
+          .select(provider, next.id, (current, accounts) => {
             const latest = deps.settings()
             const ownsProfile = onward === from && current === from.to
+            const available = accounts.some(
+              (account) => account.id === next.id && account.signedOutAt === undefined
+            )
+            applied =
+              ownsProfile && available && sameAutomaticSwitchSettings(provider, settings, latest)
             reselect =
-              ownsProfile &&
-              (latest.automaticAccountSwitchStrategy !== settings.automaticAccountSwitchStrategy ||
-                !samePausedAccountIds(
-                  latest.pausedAccounts?.[provider],
-                  settings.pausedAccounts?.[provider]
-                ))
-            applied = ownsProfile && sameAutomaticSwitchSettings(provider, settings, latest)
+              ownsProfile && !applied && automaticAccountSwitchAfter(latest, provider) !== Infinity
             moving = applied
             return applied
           })
