@@ -55,6 +55,10 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = retry
       ? await client.call('bots.chat.reset', params, {
           requestSelection: {
+            // The relayed route reads the host's status on another socket than the reset rides,
+            // so a host swapped in between never sees this check and would run it as a new Home.
+            separateSocketRefusal:
+              'A Home Chat handoff retry cannot be verified through a paired machine’s WSL host. Nothing was sent; run `orca bot new-chat --retry-handoff` inside that WSL host.',
             paramsForStatus: (raw) => {
               const capabilities = parseHostStatusCapabilities(raw)
               if (
@@ -73,7 +77,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       : await callBots(client, 'bots.chat.reset', params)
     printResult(result, json, ({ sessionId, finalizationPending, queueRetained }) => {
       if (finalizationPending) {
-        return `The Home Chat handoff is pending. From the new Home Chat, or outside the bot with --bot, run orca bot new-chat --retry-handoff ${sessionId}.`
+        return `The Home Chat handoff is pending. From the new Home Chat, or outside the bot with --bot, run orca bot new-chat --retry-handoff ${sessionId}.${queueRetained ? ' Some queued messages stayed in the previous chat.' : ''}`
       }
       if (queueRetained) {
         return 'The Home Chat is ready. Some queued messages stayed in the previous chat.'

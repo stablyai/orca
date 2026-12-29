@@ -24,6 +24,24 @@ import {
 } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
+/** A send this host recorded replays its answer in `host.send`; the pending-handoff fence only stops first runs. */
+async function sendReceiptRecorded(
+  store: Pick<StructuredAgentSessionHost['deps']['store'], 'readCommandReceipt'>,
+  operationId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const read = await store.readCommandReceipt(
+      { kind: 'global' },
+      operationId,
+      signal ? { signal } : undefined
+    )
+    return read.verdict !== 'absent'
+  } catch {
+    return false
+  }
+}
+
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
 export async function sendStructuredAgentSessionForClient(
@@ -41,7 +59,10 @@ export async function sendStructuredAgentSessionForClient(
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }
   const bot = botOfSession(context.runtime.parts.bots.records, params.envelope.sessionId, host)
-  if (bot) {
+  if (
+    bot &&
+    !(await sendReceiptRecorded(host.deps.store, params.envelope.clientOperationId, context.signal))
+  ) {
     requireSessionHandoffComplete(bot, params.envelope.sessionId)
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
