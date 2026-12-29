@@ -39,6 +39,7 @@ import {
 } from './gallery/native-chat-image-gallery-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native-chat-image-copy'
 import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-link'
+import { tryOpenLocalChatPreview } from '../../links/actions/native-chat-local-file-preview'
 import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-file-link-click'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import { useFirstLoadScrollHold } from './use-first-load-scroll-hold'
@@ -364,7 +365,11 @@ function NativeChatMarkdownImagePreview({
       }
       onClick={(event) => {
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-        if (!modified && gallery?.tryOpen(event.currentTarget)) {
+        if (
+          !modified &&
+          (tryOpenLocalChatPreview(localSrc ? target : null, fileLinkContext) ||
+            gallery?.tryOpen(event.currentTarget))
+        ) {
           event.preventDefault()
           return
         }

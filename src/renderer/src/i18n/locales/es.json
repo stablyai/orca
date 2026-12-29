@@ -25307,6 +25307,8 @@
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "siguiente prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
+        "systemFilePreviewsTitle": "Abrir imágenes y HTML locales en aplicaciones del sistema",
+        "systemFilePreviewsCopy": "Al hacer clic en una imagen o archivo HTML local del chat, se abrirá con la aplicación predeterminada.",
         "linkPreviewsToggleLabel": "Activar o desactivar las vistas previas de enlaces",
         "linkPreviewsTitle": "Vistas previas de enlaces",
         "linkPreviewsCopy": "Pasa el cursor sobre los enlaces web del chat o la terminal para obtener una vista previa. El sitio puede ver la solicitud de Orca.",

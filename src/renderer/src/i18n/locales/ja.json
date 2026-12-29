@@ -25046,6 +25046,8 @@
         "shellEnvSearchVariables": "環境変数",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "プロキシ",
+        "systemFilePreviewsTitle": "ローカルの画像と HTML をシステムアプリで開く",
+        "systemFilePreviewsCopy": "チャット内のローカル画像や HTML ファイルをクリックすると、既定のアプリで開きます。",
         "linkPreviewsToggleLabel": "リンクプレビューの切り替え",
         "linkPreviewsTitle": "リンクプレビュー",
         "linkPreviewsCopy": "チャットやターミナルのウェブリンクにマウスを合わせるとプレビューします。サイトには Orca のリクエストが見えます。",

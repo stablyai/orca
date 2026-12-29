@@ -26238,6 +26238,8 @@
         "shellEnvSearchVariables": "environment variables",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "proxy",
+        "systemFilePreviewsTitle": "Open local images and HTML in system apps",
+        "systemFilePreviewsCopy": "Click a local image or HTML file in chat to open it with the default app.",
         "linkPreviewsToggleLabel": "Toggle link previews",
         "linkPreviewsTitle": "Link previews",
         "linkPreviewsCopy": "Hover over web links in chat or the terminal to preview them. The site can see Orca’s request.",

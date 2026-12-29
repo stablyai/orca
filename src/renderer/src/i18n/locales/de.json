@@ -26244,6 +26244,8 @@
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
+        "systemFilePreviewsTitle": "Lokale Bilder und HTML-Dateien mit System-Apps öffnen",
+        "systemFilePreviewsCopy": "Ein Klick auf ein lokales Bild oder eine HTML-Datei im Chat öffnet die Standard-App.",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
         "linkPreviewsTitle": "Linkvorschauen",
         "linkPreviewsCopy": "Bewege den Mauszeiger über Weblinks im Chat oder Terminal, um eine Vorschau zu sehen. Die Website kann Orcas Anfrage sehen.",

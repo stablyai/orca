@@ -27569,6 +27569,8 @@
         "turnDiffsCopy": "Liste arquivos alterados e contagens de linhas abaixo de cada resposta.",
         "turnDiffsSearchChangedFiles": "arquivos alterados",
         "turnDiffsSearchEdits": "edições",
+        "systemFilePreviewsTitle": "Abrir imagens e HTML locais em aplicativos do sistema",
+        "systemFilePreviewsCopy": "Clique em uma imagem ou arquivo HTML local no chat para abrir com o aplicativo padrão.",
         "linkPreviewsToggleLabel": "Alternar visualizações de links",
         "linkPreviewsTitle": "Visualizações de links",
         "linkPreviewsCopy": "Passe o mouse sobre links da web no chat ou no terminal para ver uma prévia. O site pode ver a solicitação do Orca.",

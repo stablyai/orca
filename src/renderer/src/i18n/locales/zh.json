@@ -25076,6 +25076,8 @@
         "markNewMessagesTitle": "标记新消息",
         "markNewMessagesCopy": "返回聊天时标记新消息的起始位置。如果你之前在最新消息处，则滚动到标记。",
         "markNewMessagesSearchUnread": "未读",
+        "systemFilePreviewsTitle": "用系统应用打开本地图片和 HTML",
+        "systemFilePreviewsCopy": "在聊天中点击本地图片或 HTML 文件时，使用系统默认应用打开。",
         "linkPreviewsToggleLabel": "切换链接预览",
         "linkPreviewsTitle": "链接预览",
         "linkPreviewsCopy": "将鼠标悬停在聊天或终端中的网页链接上即可预览。网站可以看到 Orca 的请求。",

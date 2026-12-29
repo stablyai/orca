@@ -26244,6 +26244,8 @@
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "sonraki istem",
         "promptSuggestionsSearchGhost": "hayalet metin",
+        "systemFilePreviewsTitle": "Yerel görselleri ve HTML dosyalarını sistem uygulamalarında aç",
+        "systemFilePreviewsCopy": "Sohbetteki yerel görsele veya HTML dosyasına tıkladığınızda varsayılan uygulamada açılır.",
         "linkPreviewsToggleLabel": "Bağlantı önizlemelerini aç veya kapat",
         "linkPreviewsTitle": "Bağlantı önizlemeleri",
         "linkPreviewsCopy": "Sohbetteki veya terminaldeki web bağlantılarını önizlemek için üzerlerine gelin. Site Orca'nın isteğini görebilir.",

@@ -27170,6 +27170,8 @@
         "shellEnvSearchVariables": "переменные окружения",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "прокси",
+        "systemFilePreviewsTitle": "Открывать локальные изображения и HTML в системных приложениях",
+        "systemFilePreviewsCopy": "При нажатии на локальное изображение или HTML-файл в чате он откроется в приложении по умолчанию.",
         "linkPreviewsToggleLabel": "Переключить предпросмотр ссылок",
         "linkPreviewsTitle": "Предпросмотр ссылок",
         "linkPreviewsCopy": "Наведите указатель на веб-ссылку в чате или терминале для предпросмотра. Сайт может видеть запрос Orca.",

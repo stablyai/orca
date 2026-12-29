@@ -238,6 +238,7 @@ const PORTABLE_SETTINGS = {
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
   nativeChatCiResultLines: setting('chat.showCiResults', bool),
+  nativeChatSystemFilePreviews: setting('chat.systemFilePreviews', bool),
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
   nativeChatLinkPreviews: setting('links.previews', bool),
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),

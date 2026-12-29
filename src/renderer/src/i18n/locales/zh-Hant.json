@@ -26215,6 +26215,8 @@
         "shellEnvSearchVariables": "環境變數",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "代理",
+        "systemFilePreviewsTitle": "以系統應用程式開啟本機圖片和 HTML",
+        "systemFilePreviewsCopy": "在聊天中點選本機圖片或 HTML 檔案時，以系統預設應用程式開啟。",
         "linkPreviewsToggleLabel": "切換連結預覽",
         "linkPreviewsTitle": "連結預覽",
         "linkPreviewsCopy": "將滑鼠移到聊天或終端機中的網頁連結上即可預覽。網站能看到 Orca 的請求。",

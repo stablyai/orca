@@ -1,3 +1,4 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
@@ -138,6 +139,17 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.linkPreviewsSearchHover', 'hover card']
     ])
   },
+  systemFilePreviews: {
+    targetSectionId: 'chat-system-file-previews',
+    title: translate(
+      'components.settings.nativeChat.systemFilePreviewsTitle',
+      'Open local images and HTML in system apps'
+    ),
+    description: translate(
+      'components.settings.nativeChat.systemFilePreviewsCopy',
+      'Click a local image or HTML file in chat to open it with the default app.'
+    )
+  },
   bareGitHubReferences: {
     targetSectionId: 'chat-bare-github-references',
     title: translate(
@@ -248,5 +260,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
 }))
 
 export function getChatBehaviorSearchEntries(t?: Translate): SettingsSearchEntry[] {
-  return [{ title: getChatBehaviorTitle(t) }, ...Object.values(getChatBehaviorEntriesByKey())]
+  const entries = getChatBehaviorEntriesByKey()
+  const rows = Object.values(entries)
+  return [
+    { title: getChatBehaviorTitle(t) },
+    ...(isPairedWebClientWindow() ? rows.filter((row) => row !== entries.systemFilePreviews) : rows)
+  ]
 }

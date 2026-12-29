@@ -26138,6 +26138,8 @@
         "shellEnvSearchVariables": "variables d'environnement",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "proxy",
+        "systemFilePreviewsTitle": "Ouvrir les images et fichiers HTML locaux avec les applications système",
+        "systemFilePreviewsCopy": "Un clic sur une image ou un fichier HTML local dans la discussion l’ouvre avec l’application par défaut.",
         "linkPreviewsToggleLabel": "Activer/désactiver les aperçus de liens",
         "linkPreviewsTitle": "Aperçus de liens",
         "linkPreviewsCopy": "Survolez un lien web dans le chat ou le terminal pour en voir l’aperçu. Le site peut voir la requête d’Orca.",

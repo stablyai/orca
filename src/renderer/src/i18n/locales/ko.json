@@ -25050,6 +25050,8 @@
         "shellEnvSearchVariables": "환경 변수",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "프록시",
+        "systemFilePreviewsTitle": "로컬 이미지와 HTML을 시스템 앱으로 열기",
+        "systemFilePreviewsCopy": "채팅에서 로컬 이미지나 HTML 파일을 클릭하면 기본 앱에서 열립니다.",
         "linkPreviewsToggleLabel": "링크 미리보기 전환",
         "linkPreviewsTitle": "링크 미리보기",
         "linkPreviewsCopy": "채팅이나 터미널에서 웹 링크 위에 마우스를 올리면 미리보기를 표시합니다. 사이트는 Orca의 요청을 볼 수 있습니다.",
