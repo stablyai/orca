@@ -71,6 +71,20 @@ it('refuses conflicting end and duration before changing any event fields', asyn
   }
 })
 
+it('reads a new local arrival time in the destination zone and keeps both flight zones', async () => {
+  const { writes, update } = storedEvent({
+    start: { dateTime: '2027-01-10T09:00:00-05:00', timeZone: 'America/New_York' },
+    end: { dateTime: '2027-01-10T12:00:00-08:00', timeZone: 'America/Los_Angeles' }
+  })
+
+  await update({ end: '2027-01-10T13:00' })
+
+  expect(writes[0].json).toMatchObject({
+    start: { dateTime: '2027-01-10T14:00:00.000Z', timeZone: 'America/New_York' },
+    end: { dateTime: '2027-01-10T21:00:00.000Z', timeZone: 'America/Los_Angeles' }
+  })
+})
+
 it.each([
   ['2026-12-04T10:00:20Z', '2026-12-04T12:00:20.000Z'],
   ['2026-12-04T10:01:30Z', '2026-12-04T12:01:30.000Z']

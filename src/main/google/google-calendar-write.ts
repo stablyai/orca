@@ -137,7 +137,9 @@ export async function updateCalendarEvent(
     throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
   }
   const { calendar, event } = await targetEvent(api, args)
-  const timeZone = validTimeZone(args.tz) ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
+  const overrideZone = validTimeZone(args.tz)
+  const timeZone = overrideZone ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
+  const endTimeZone = overrideZone ?? event.end.timeZone ?? timeZone
   const patch: Record<string, unknown> = {}
   if (args.title !== undefined) {
     patch.summary = args.title.trim()
@@ -159,7 +161,7 @@ export async function updateCalendarEvent(
     // A day alone would drop a timed event's time, so making it all-day takes --all-day.
     checkAllDayStart(start, args.allDay, wasAllDay)
     const switched = (start.kind === 'day') !== wasAllDay
-    const end = args.end ? parseEventTime(args.end, timeZone, '--end') : null
+    const end = args.end ? parseEventTime(args.end, endTimeZone, '--end') : null
     const minutes = args.duration ? parseDuration(args.duration) : null
     // A moved start keeps the event's length; a switch to or from all-day takes the default one.
     const kept =
@@ -171,7 +173,7 @@ export async function updateCalendarEvent(
               minutes: null
             }
           : { end: null, minutes: length.minutes }
-    const times = startAndEnd(start, kept.end, kept.minutes, timeZone)
+    const times = startAndEnd(start, kept.end, kept.minutes, timeZone, endTimeZone)
     // PATCH merges start and end into the stored ones, so a switch clears the old kind's fields.
     const cleared = switched
       ? wasAllDay
