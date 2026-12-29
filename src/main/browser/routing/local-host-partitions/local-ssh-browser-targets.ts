@@ -1,3 +1,4 @@
+import { persistedStore } from '../../../ssh/application/ssh-application-context'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
 
@@ -28,5 +29,5 @@ export async function isRegisteredSshTarget(id: string): Promise<boolean> {
 export async function browserSshTargetIds(): Promise<string[]> {
   return backend
     ? backend.listLocalSshTargetIds()
-    : (getSshTargetRegistryStore()?.listTargets() ?? []).map((target) => target.id)
+    : (persistedStore?.getSshTargets() ?? []).map((target) => target.id)
 }

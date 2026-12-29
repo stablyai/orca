@@ -5,14 +5,14 @@ import { killAllPty } from '../providers/pty/kill-all'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
 
 export async function finishDesktopRuntime(runtime: {
-  bots: { memory: Pick<BotMemoryRecord, 'historySettled'> }
+  parts: { bots: { records: { memory: Pick<BotMemoryRecord, 'historySettled'> } } }
   disposeSkillUploadSessions(): Promise<void>
 }): Promise<void> {
   stopQuitService('WSL hook relays', disposeLoadedWslHookRelays)
   stopQuitService('in-process terminals', killAllPty)
   await Promise.all([
     settle('connector turn events', ConnectorTurnEvents.settled),
-    settle('bot memory', () => runtime.bots.memory.historySettled()),
+    settle('bot memory', () => runtime.parts.bots.records.memory.historySettled()),
     settle('skill uploads', () => runtime.disposeSkillUploadSessions()),
     process.platform === 'win32'
       ? settle('WSL channels', async () => {

@@ -17,13 +17,9 @@ import { translateMain } from '../i18n/main-i18n'
 import { setSharedBotAnswerTranslator } from '../bots/shared-with-me/shared-bot-host-answers'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
 import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
-import {
-  createSharedBotHosts
-} from '../bots/shared-with-me/shared-bot-hosts-install'
+import { createSharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts-install'
 import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
-import {
-  removeOldSharedBotHomes
-} from '../bots/shared-with-me/shared-bot-home-cleanup'
+import { removeOldSharedBotHomes } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 

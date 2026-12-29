@@ -33,7 +33,7 @@ it('keeps the last bot memory row on disk when the desktop core stops', async ()
       }
     )
     await finishDesktopRuntime({
-      bots: { memory: { historySettled } },
+      parts: { bots: { records: { memory: { historySettled } } } },
       disposeSkillUploadSessions: async () => {}
     })
     expect(await files.read('scout')).toContain('Remember the blue folder')

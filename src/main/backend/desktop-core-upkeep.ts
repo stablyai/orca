@@ -24,7 +24,7 @@ export function installDesktopCoreUpkeep({
       return
     }
     stopTerminalUpkeep = scheduleTerminalUpkeep(store, { requireInventory: true })
-    warmup = setTimeout(() => runtime.noteAgentLaunchStartupSettled(), 1_500)
+    warmup = setTimeout(() => runtime.parts.host.noteAgentLaunchStartupSettled(), 1_500)
     warmup.unref()
     if (store.getSshTargets().length > 0) {
       void import('../ssh/authentication/ssh2-module-load').then(({ preloadSsh2 }) => {
