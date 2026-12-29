@@ -70,7 +70,7 @@ export class ConnectorCloud {
     const account = this.signingOut ? null : this.options.account()
     if (account !== this.lastAccount) {
       this.lastAccount = account
-      this.invites.accountChanged()
+      this.invites.stop()
       this.options.onAccountSwitched?.()
       if (account) {
         this.reach.accountSwitched()

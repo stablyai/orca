@@ -49,9 +49,7 @@ export async function renameFileWithWindowsRetryAsync(
 ): Promise<boolean> {
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted()
-    // A synchronous guard must stay in the same turn as the rename, including on retries.
-    const current = isCurrent()
-    if (!(typeof current === 'boolean' ? current : await current)) {
+    if (!(await isCurrent())) {
       return false
     }
     try {

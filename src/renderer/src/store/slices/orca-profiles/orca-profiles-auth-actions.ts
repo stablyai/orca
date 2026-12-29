@@ -213,15 +213,6 @@ export const createOrcaProfilesAuthActions: StateCreator<
         const result = await window.api.orcaProfiles.signOutCurrent(
           expectedUserId ? { expectedUserId } : undefined
         )
-        if (!expectedUserId && result.status === 'account-changed') {
-          toast.error(
-            translate(
-              'auto.store.slices.orca.profiles.signOutProfileChanged',
-              'The active profile changed. Open the profile you want to sign out of and try again.'
-            )
-          )
-          return null
-        }
         // Another account's pending sign-in must still land when its account was left alone.
         if (expectedUserId && result.status === 'signed-out') {
           supersedeOlderConnects()
@@ -235,11 +226,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
               }
             : {})
         })
-        if (
-          result.status === 'signed-out' &&
-          !options?.suppressSuccessToast &&
-          result.auth.state !== 'connected'
-        ) {
+        if (!options?.suppressSuccessToast && result.auth.state !== 'connected') {
           toast.success(
             translate('auto.store.slices.orca.profiles.a37b5e6d37', 'Signed out of Orca')
           )

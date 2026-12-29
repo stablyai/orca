@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { readPngDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { ACCOUNT_AVATAR_SIZE, accountAvatarKey } from '#shared/orca-profiles/account-avatar'
 import type { OrcaAccountAvatarSnapshot } from '#shared/orca-profiles/orca-profiles'
-import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 
 export type OrcaAccountAvatarSession = {
@@ -40,6 +40,31 @@ function validThumbnail(bytes: Buffer): boolean {
     size?.width === ACCOUNT_AVATAR_SIZE &&
     size.height === ACCOUNT_AVATAR_SIZE
   )
+}
+
+// Keep the session check and rename dispatch in one turn, including after a Windows lock.
+async function publishAvatar(
+  temp: string,
+  path: string,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  for (let attempt = 1; isCurrent(); attempt++) {
+    try {
+      await rename(temp, path)
+      return true
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (
+        process.platform !== 'win32' ||
+        attempt >= 6 ||
+        (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')
+      ) {
+        throw error
+      }
+      await delay(attempt * 50)
+    }
+  }
+  return false
 }
 
 async function readThumbnail(path: string): Promise<string | null> {
@@ -146,8 +171,7 @@ export class OrcaAccountAvatarStore {
       let published = false
       try {
         await writeFile(temp, bytes, { mode: 0o600, flag: 'wx' })
-        // Recheck after staging and before each Windows retry. Dispatching rename commits the change.
-        published = await renameFileWithWindowsRetryAsync(
+        published = await publishAvatar(
           temp,
           current.path,
           () => this.current()?.version === current.version

@@ -51,11 +51,11 @@ export class OrcaServerSignIn {
       }
     )
     const stopInvalidation = onOrcaCloudSessionInvalidated(() => this.publish())
-    // Both desktop and RPC sign-outs reach this hook only after the service accepts the request.
-    const stopSignOutWatch = deps.account.onSignOutStarted(() => this.cancelActive())
+    // The desktop window signs out through the account service directly, not through signOut() here.
+    const stopSignOutWatch = deps.account.onSignOutStarted?.(() => this.cancelActive())
     this.stopInvalidation = () => {
       stopInvalidation()
-      stopSignOutWatch()
+      stopSignOutWatch?.()
     }
   }
 
@@ -114,10 +114,12 @@ export class OrcaServerSignIn {
   }
 
   async signOut(): Promise<OrcaAccountServerStatus> {
-    const result = await this.deps.account.signOut()
-    if (result.status === 'account-changed') {
-      throw new Error('The Orca profile changed. Open the intended profile and retry sign-out.')
+    // A sign-in still waiting for its code must not land after the sign-out.
+    const pending = this.flows.activeFlow()
+    if (pending) {
+      await this.flows.cancel(pending.owner, pending.flowId)
     }
+    await this.deps.account.signOut()
     console.info('[orca-account] Signed out')
     return this.publish()
   }

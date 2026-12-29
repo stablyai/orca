@@ -20,7 +20,7 @@ import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { OrcaCloudSession, OrcaCloudSessionReadResult } from './profile-cloud-session-store'
 import {
-  markAccountSignedIn,
+  startAvatarSession,
   readCloudSession,
   restoreCloudSession,
   sessionFromExchange,
@@ -148,7 +148,7 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
     list = published
   }
   markCloudConnectAttemptLinked(attempt)
-  markAccountSignedIn(profileId, userDataPath)
+  startAvatarSession(profileId, userDataPath)
   if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
     revokeInBackground(
       config,

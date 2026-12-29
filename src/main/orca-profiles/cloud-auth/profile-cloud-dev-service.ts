@@ -5,7 +5,7 @@ import type {
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { createCloudLinkedOrcaProfileRecord, linkOrcaProfileToCloud } from './profile-cloud-index'
 import {
-  markAccountSignedIn,
+  startAvatarSession,
   readCloudSession,
   signInCloudSession
 } from '../cloud-session/profile-cloud-session-owner'
@@ -37,7 +37,7 @@ export function connectDevOrcaCloudProfile(
     userDataPath,
     session.capabilities
   )
-  markAccountSignedIn(active.profile.id, userDataPath)
+  startAvatarSession(active.profile.id, userDataPath)
   return list
 }
 

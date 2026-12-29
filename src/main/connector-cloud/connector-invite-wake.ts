@@ -2,9 +2,6 @@
 // that runs no connector, so the share list is read when the cloud says it changed instead of polled.
 // It also routes each share-list read: as the sign-in itself while it may hold this socket.
 import type { z } from 'zod'
-import { THIS_COMPUTER_PATH } from '#shared/connector-computer-contract'
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { pendingComputerDeparture } from '../phone-account-access/leave-account'
 import {
   CONNECTOR_WAKE_CLOSE_CODE,
   ConnectorWakeOfferSchema
@@ -46,7 +43,6 @@ export type ShareRead = <TSchema extends z.ZodType>(
 ) => Promise<ConnectorResult<z.infer<TSchema>>>
 
 export type InviteWakeDeps = {
-  userDataPath: string
   /** Absent on a host that reads shares only as a connector. */
   signIn?: InviteWakeSignIn
   /** The read with a connector token, as before. */
@@ -75,7 +71,8 @@ export class InviteWake {
     shares: null,
     computers: null
   }
-  private computerAccess = new AbortController()
+  // Counts releases, so an offer still waiting for its token when phone access ends is dropped.
+  private computersReleased = 0
   // The newest wake token the session gave a read or a dial.
   private issued: OrcaCloudWakeToken | null = null
   // Country refused or a frame too big: no socket until the app restarts.
@@ -158,32 +155,14 @@ export class InviteWake {
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const { signIn } = this.deps
     const account = this.deps.account()
-    if (!signIn || !account) {
+    const machineId = signIn && account ? await signIn.machineId().catch(() => null) : null
+    if (!signIn || !machineId || this.deps.account() !== account) {
       return SIGNED_OUT
-    }
-    const { signal } = this.computerAccess
-    const machineId = await waitForPromiseWithSignal(signIn.machineId(), signal).catch(() => null)
-    const current = () => !signal.aborted && this.deps.account() === account
-    if (!machineId || !current()) {
-      return SIGNED_OUT
-    }
-    if (path === THIS_COMPUTER_PATH) {
-      let departure = pendingComputerDeparture(this.deps.userDataPath, account)
-      while (departure) {
-        await waitForPromiseWithSignal(departure, signal).catch(() => undefined)
-        if (!current()) {
-          return SIGNED_OUT
-        }
-        departure = pendingComputerDeparture(this.deps.userDataPath, account)
-      }
     }
     const { result } = await requestWithSignIn({
       method: 'PUT',
       body,
       call: signIn.call,
-      current: () =>
-        current() &&
-        (path !== THIS_COMPUTER_PATH || !pendingComputerDeparture(this.deps.userDataPath, account)),
       url: `${this.deps.origin}${path}`,
       machineId,
       schema,
@@ -198,27 +177,21 @@ export class InviteWake {
     if (!this.deps.signIn || !account || this.deps.connectorHolds()) {
       return
     }
-    const { signal } = this.computerAccess
+    const released = this.computersReleased
     const issued = await this.deps.signIn.freshWakeToken().catch(() => this.issued)
-    if (!signal.aborted && this.deps.account() === account && !this.deps.connectorHolds()) {
+    if (
+      released === this.computersReleased &&
+      this.deps.account() === account &&
+      !this.deps.connectorHolds()
+    ) {
       this.issued = issued
       this.offer('computers', wakeUrl)
     }
   }
 
-  private cancelComputerWaits(): void {
-    this.computerAccess.abort()
-    this.computerAccess = new AbortController()
-  }
-
   releaseComputers(): void {
-    this.cancelComputerWaits()
+    this.computersReleased++
     this.offer('computers', null)
-  }
-
-  accountChanged(): void {
-    this.cancelComputerWaits()
-    this.stop()
   }
 
   /** Sharing turned off: the socket stays only for phone access. */
@@ -316,7 +289,6 @@ export type SignInCall = <T>(
 /** A request as the sign-in itself (no connector token), with the answer's wake URL. */
 export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
   call: SignInCall
-  current?: () => boolean
   url: string
   machineId?: string
   schema: TSchema
@@ -326,12 +298,9 @@ export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
   timeoutMs?: number
   signal?: AbortSignal
 }): Promise<{ result: ConnectorResult<z.infer<TSchema>>; wakeUrl: string | null }> {
-  const { call, schema, fetchImpl, machineId, current, ...rest } = request
+  const { call, schema, fetchImpl, machineId, ...rest } = request
   try {
     const outcome = await call(async (accessToken) => {
-      if (current && !current()) {
-        return { result: SIGNED_OUT, wakeUrl: null }
-      }
       let wakeUrl: string | null = null
       const result = await requestConnector(
         {
