@@ -4,7 +4,7 @@ import type {
   NestedRepoCandidate,
   NestedRepoScanResult
 } from '../../shared/project/groups/project-group-types'
-import { hasErrorCode } from '#shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
@@ -200,8 +200,8 @@ export async function scanNestedRepos(args: {
     try {
       entries = await filesystem.readDirectory(currentFolder.path)
     } catch (error) {
-      // An unread folder must not pass for one without repositories; a file has none.
-      if (currentFolder.depth === 0 && !hasErrorCode(error, 'ENOTDIR')) {
+      // A missing folder must not pass for one without repositories.
+      if (currentFolder.depth === 0 && isFileMissing(error)) {
         throw error
       }
       continue
