@@ -8,6 +8,7 @@ import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/ca
 import { unpickedFastModeIsOff } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import {
+  NATIVE_CHAT_SESSION_OPTION_COPY,
   nativeChatModelPillLabel,
   nativeChatOptionValuesLabel,
   type NativeChatSessionOptionSay
@@ -45,7 +46,7 @@ function chosenWithoutControls(
     drawn.push({
       ...base,
       id: 'ultracode',
-      label: 'Ultracode',
+      label: NATIVE_CHAT_SESSION_OPTION_COPY.ultracode,
       category: 'mode',
       kind: { type: 'boolean', currentValue: true }
     })
