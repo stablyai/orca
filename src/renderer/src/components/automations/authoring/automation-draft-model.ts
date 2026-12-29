@@ -2,10 +2,7 @@ import { buildAutomationRrule } from '../../../../../shared/automations/scheduli
 import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import type {
-  Automation,
-  AutomationPrecheck
-} from '../../../../../shared/automations/automation-definition'
+import type { Automation, AutomationPrecheck } from '#shared/automations/automation-definition'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   hasExtraAgentArgs,
