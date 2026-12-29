@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { SERVE_LAUNCHD_LABEL_PREFIX } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { resolveServeBindValue } from '../../commands/serve-bind-flag'
+import { getOptionalServePort } from '../../commands/serve-port-flag'
 
 export type ServeServiceManager = 'launchd' | 'systemd'
 
@@ -221,6 +223,36 @@ function unquoteSystemdToken(token: string): string | null {
   return systemdQuote(unescaped) === token ? unescaped : null
 }
 
+function isValidLegacyPortToken(token: string): boolean {
+  const unquoted = unquoteSystemdToken(token)
+  if (unquoted === null || !/^\d+$/.test(unquoted)) {
+    return false
+  }
+  try {
+    const validated = getOptionalServePort(new Map([['port', unquoted]]))
+    return (
+      validated !== null &&
+      String(Number(validated)) === validated &&
+      systemdQuote(validated) === token
+    )
+  } catch {
+    return false
+  }
+}
+
+function isValidLegacyBindToken(token: string): boolean {
+  const unquoted = unquoteSystemdToken(token)
+  if (unquoted === null) {
+    return false
+  }
+  try {
+    const canonical = resolveServeBindValue(unquoted)
+    return canonical === unquoted && systemdQuote(canonical) === token
+  } catch {
+    return false
+  }
+}
+
 function isStockLegacyExecStart(value: string): boolean {
   const tokens = splitSystemdArgs(value)
   if (!tokens || tokens.join(' ') !== value) {
@@ -235,13 +267,13 @@ function isStockLegacyExecStart(value: string): boolean {
   }
   let i = 4
   if (tokens[i] === '--port') {
-    if (!tokens[i + 1] || !/^\d+$/.test(tokens[i + 1]!)) {
+    if (!tokens[i + 1] || !isValidLegacyPortToken(tokens[i + 1]!)) {
       return false
     }
     i += 2
   }
   if (tokens[i] === '--bind') {
-    if (!tokens[i + 1] || unquoteSystemdToken(tokens[i + 1]!) === null) {
+    if (!tokens[i + 1] || !isValidLegacyBindToken(tokens[i + 1]!)) {
       return false
     }
     i += 2

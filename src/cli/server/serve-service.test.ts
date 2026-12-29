@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -20,6 +21,10 @@ import {
   isStockOrcaSystemdUnit,
   ORCA_SYSTEMD_UNIT_MARKER_PREFIX
 } from '../runtime/serve/supervision/serve-service-unit'
+import {
+  readExistingSystemdUnit,
+  writeSystemdUnitSafely
+} from '../runtime/serve/supervision/serve-systemd-unit-file'
 import { installServeService, type ServeServiceDeps } from './serve-service'
 
 const tempDirs: string[] = []
@@ -84,10 +89,13 @@ describe('installServeService systemd unit protection', () => {
     writeFileSync(unitPath, legacyStock)
     expect(isStockOrcaSystemdUnit(legacyStock, expected)).toBe(true)
 
-    await installServeService({ command, port: '6769', dryRun: false }, deps)
+    await installServeService({ command, port: '6769', bind: 'localhost', dryRun: false }, deps)
     const updated = readFileSync(unitPath, 'utf8')
-    expect(updated).toContain('--port 6769')
+    expect(updated).toContain('--port 6769 --bind 127.0.0.1')
     expect(updated.startsWith(ORCA_SYSTEMD_UNIT_MARKER_PREFIX)).toBe(true)
+
+    const canonicalLegacyWithBindAndPort = updated.slice(updated.indexOf('\n') + 1)
+    expect(isStockOrcaSystemdUnit(canonicalLegacyWithBindAndPort, expected)).toBe(true)
   })
 
   it('refuses in-place edits on marked and legacy units without --force, and overwrites with --force', async () => {
@@ -116,7 +124,34 @@ describe('installServeService systemd unit protection', () => {
         'prepended PATH',
         (u) => u.replace(`PATH=${servicePath}`, `PATH=/custom/bin:${servicePath}`)
       ],
-      ['bare ExecStart wrapper', (u) => u.replace(`ExecStart=${command}`, 'ExecStart=orca-wrapper')]
+      [
+        'bare ExecStart wrapper',
+        (u) => u.replace(`ExecStart=${command}`, 'ExecStart=orca-wrapper')
+      ],
+      [
+        'non-canonical --bind localhost',
+        (u) =>
+          u.replace(
+            'serve --supervise --no-pairing\n',
+            'serve --supervise --no-pairing --bind localhost\n'
+          )
+      ],
+      [
+        'invalid --bind example.com',
+        (u) =>
+          u.replace(
+            'serve --supervise --no-pairing\n',
+            'serve --supervise --no-pairing --bind example.com\n'
+          )
+      ],
+      [
+        'out-of-range --port 70000',
+        (u) =>
+          u.replace(
+            'serve --supervise --no-pairing\n',
+            'serve --supervise --no-pairing --port 70000\n'
+          )
+      ]
     ]
 
     for (const [label, mutate] of edits) {
@@ -207,5 +242,31 @@ describe('installServeService systemd unit protection', () => {
     expect(readFileSync(hardLink, 'utf8')).toBe(beforeContent)
     expect(readFileSync(unitPath, 'utf8')).toContain('--port 7002')
     expect(lstatSync(unitPath).mode & 0o777).toBe(0o640)
+  })
+
+  it('refuses replacing a regular unit when its mode changes between snapshot and commit', async () => {
+    const { unitPath, unitDir, command, deps } = setupLinuxService()
+    await installServeService({ command, dryRun: false }, deps)
+    chmodSync(unitPath, 0o644)
+    const originalContent = readFileSync(unitPath, 'utf8')
+    const snapshot = readExistingSystemdUnit(unitPath)
+    expect(snapshot.kind).toBe('regular')
+
+    chmodSync(unitPath, 0o600)
+
+    let err: unknown
+    try {
+      writeSystemdUnitSafely(unitPath, `${originalContent}# updated\n`, snapshot, false)
+    } catch (error) {
+      err = error
+    }
+    expect(err).toBeInstanceOf(RuntimeClientError)
+    if (!(err instanceof RuntimeClientError)) {
+      throw new Error('Expected RuntimeClientError on concurrent chmod')
+    }
+    expect(err.code).toBe('service_unit_customized')
+    expect(lstatSync(unitPath).mode & 0o777).toBe(0o600)
+    expect(readFileSync(unitPath, 'utf8')).toBe(originalContent)
+    expect(readdirSync(unitDir)).toEqual(['orca-serve.service'])
   })
 })

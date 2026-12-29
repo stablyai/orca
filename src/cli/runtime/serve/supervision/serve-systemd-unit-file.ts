@@ -12,7 +12,7 @@ import {
   renameSync,
   unlinkSync,
   writeFileSync,
-  type Stats
+  type BigIntStats
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { RuntimeClientError } from '../../connection/types'
@@ -26,7 +26,7 @@ export type ExistingSystemdUnit =
   | { kind: 'directory' }
   | { kind: 'nonregular' }
   | { kind: 'too-large'; mode: number }
-  | { kind: 'regular'; content: string; stat: Stats }
+  | { kind: 'regular'; content: string; stat: BigIntStats }
 
 function errorCode(error: unknown): string | undefined {
   return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
@@ -34,15 +34,15 @@ function errorCode(error: unknown): string | undefined {
     : undefined
 }
 
-function classifyNonRegular(stat: Stats): ExistingSystemdUnit | null {
+function classifyNonRegular(stat: BigIntStats): ExistingSystemdUnit | null {
   return stat.isDirectory() ? { kind: 'directory' } : !stat.isFile() ? { kind: 'nonregular' } : null
 }
 
 /** Reads an existing systemd unit path without following symlinks, blocking on FIFOs, or reading unbounded files. */
 export function readExistingSystemdUnit(unitPath: string): ExistingSystemdUnit {
-  let entry: Stats
+  let entry: BigIntStats
   try {
-    entry = lstatSync(unitPath)
+    entry = lstatSync(unitPath, { bigint: true })
   } catch (error) {
     if (errorCode(error) === 'ENOENT') {
       return { kind: 'absent' }
@@ -70,13 +70,13 @@ export function readExistingSystemdUnit(unitPath: string): ExistingSystemdUnit {
     throw error
   }
   try {
-    const stat = fstatSync(fd)
+    const stat = fstatSync(fd, { bigint: true })
     const fdNonRegular = classifyNonRegular(stat)
     if (fdNonRegular) {
       return fdNonRegular
     }
-    if (stat.size > MAX_SYSTEMD_UNIT_BYTES) {
-      return { kind: 'too-large', mode: stat.mode & 0o777 }
+    if (stat.size > BigInt(MAX_SYSTEMD_UNIT_BYTES)) {
+      return { kind: 'too-large', mode: Number(stat.mode & 0o777n) }
     }
     const buf = Buffer.allocUnsafe(MAX_SYSTEMD_UNIT_BYTES + 1)
     let total = 0
@@ -88,7 +88,7 @@ export function readExistingSystemdUnit(unitPath: string): ExistingSystemdUnit {
       total += read
     }
     return total > MAX_SYSTEMD_UNIT_BYTES
-      ? { kind: 'too-large', mode: stat.mode & 0o777 }
+      ? { kind: 'too-large', mode: Number(stat.mode & 0o777n) }
       : { kind: 'regular', content: buf.subarray(0, total).toString('utf8'), stat }
   } finally {
     closeSync(fd)
@@ -103,8 +103,10 @@ function sameRegularUnit(
     after.kind === 'regular' &&
     after.stat.dev === before.stat.dev &&
     after.stat.ino === before.stat.ino &&
+    after.stat.mode === before.stat.mode &&
     after.stat.size === before.stat.size &&
-    after.stat.mtimeMs === before.stat.mtimeMs &&
+    after.stat.mtimeNs === before.stat.mtimeNs &&
+    after.stat.ctimeNs === before.stat.ctimeNs &&
     after.content === before.content
   )
 }
@@ -143,7 +145,7 @@ export function writeSystemdUnitSafely(
   const preserveMode = existing.kind === 'regular' || existing.kind === 'too-large'
   const mode =
     existing.kind === 'regular'
-      ? existing.stat.mode & 0o777
+      ? Number(existing.stat.mode & 0o777n)
       : existing.kind === 'too-large'
         ? existing.mode
         : 0o644
