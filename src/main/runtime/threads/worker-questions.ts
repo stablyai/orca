@@ -20,12 +20,17 @@ function question(row: ThreadRow, context: AgentStatusOrchestrationContext | und
     : undefined
 }
 
+/** Up to the first agent whose own dispatch is over: it no longer answers to anyone. */
 function startedBy(pane: string, orchestration: Orchestration): Set<string> {
   const leads = new Set<string>()
-  let lead = orchestration?.[pane]?.parentPaneKey
-  while (lead && !leads.has(lead)) {
+  let context = orchestration?.[pane]
+  while (context && !isRestoredLineage(context) && hasUnsettledOrchestrationDispatch(context)) {
+    const lead = context.parentPaneKey
+    if (!lead || leads.has(lead)) {
+      break
+    }
     leads.add(lead)
-    lead = orchestration?.[lead]?.parentPaneKey
+    context = orchestration?.[lead]
   }
   return leads
 }
