@@ -150,6 +150,9 @@ export function registerSidePanelNamespace(): void {
       getOptions: defineBrowserExtensionMethod(
         z.tuple([z.object({ tabId: tabIdSchema.optional() }).loose()]),
         (caller, { tabId }) => {
+          if (tabId !== undefined) {
+            requireCallerTab(caller, tabId)
+          }
           const options = getSidePanelOptionsForTab(
             caller.browserProfileId,
             caller.extension,
