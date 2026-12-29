@@ -98,7 +98,6 @@ function LevelSegment(props: {
   }
   return (
     <Tooltip>
-      {/* Wrap the tooltip trigger so its data-state cannot replace the segment’s on/off state. */}
       <TooltipTrigger asChild>
         <span className="inline-flex">
           {/* Link the full description directly; the tooltip links only its wrapper while open. */}

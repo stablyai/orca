@@ -38,6 +38,14 @@ export type DrawerMotion = {
   reducedMotion: boolean
 }
 
+export type DrawerPosition = Pick<DrawerMotion, 'progress' | 'fade'>
+
+export function useDrawerPosition(): DrawerPosition {
+  const progress = useSharedValue(0)
+  const fade = useSharedValue(0)
+  return useMemo(() => ({ progress, fade }), [progress, fade])
+}
+
 /** What opening and closing touch: the two values, read and written whole. */
 type DrawerValues = {
   progress: { value: number }
