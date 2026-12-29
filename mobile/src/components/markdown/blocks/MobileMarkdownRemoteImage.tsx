@@ -19,7 +19,7 @@ export function MobileMarkdownRemoteImage({
   width
 }: {
   uri: string
-  /** What a tap opens, when `uri` is a signed address that soon expires. */
+  /** What a tap opens, and what loads once a signed `uri` has expired. */
   href?: string
   alt: string
   width?: number
@@ -28,19 +28,21 @@ export function MobileMarkdownRemoteImage({
   const [expanded, setExpanded] = useState(false)
   const markdownStyles = useThemedStyles(stylesSheet)
   const [size, setSize] = useState<Size | 'failed' | null>(null)
+  const [refusedUri, setRefusedUri] = useState<string | null>(null)
+  const source = refusedUri === uri ? href : uri
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   useEffect(() => {
     let live = true
     Image.getSize(
-      uri,
+      source,
       (naturalWidth, naturalHeight) =>
         live && setSize({ width: naturalWidth, height: naturalHeight }),
-      () => live && setSize('failed')
+      () => live && (source === href ? setSize('failed') : setRefusedUri(source))
     )
     return () => {
       live = false
     }
-  }, [uri])
+  }, [source, href])
   if (size === 'failed') {
     return (
       <Text
@@ -64,10 +66,10 @@ export function MobileMarkdownRemoteImage({
         disabled={!size}
         onPress={() => (inTable ? setExpanded(true) : onOpenLink(href))}
       >
-        <ImageFadeIn uri={uri} aspectRatio={size ? size.width / size.height : undefined} />
+        <ImageFadeIn uri={source} aspectRatio={size ? size.width / size.height : undefined} />
       </Pressable>
       {expanded && (
-        <MobileImageViewer uri={uri} label={alt || href} onClose={() => setExpanded(false)} />
+        <MobileImageViewer uri={source} label={alt || href} onClose={() => setExpanded(false)} />
       )}
     </>
   )
