@@ -28311,7 +28311,6 @@
     "pathInstructions": "저장소에서 폴더를 선택하거나 저장소 기준 상대 경로를 입력하세요.",
     "retryLoad": "사전 설정 불러오기 다시 시도",
     "fullCheckout": "전체 체크아웃",
-    "checkoutPreset": "체크아웃 사전 설정",
     "search": "사전 설정 찾기…",
     "noMatches": "일치하는 사전 설정이 없습니다.",
     "allFiles": "저장소의 모든 파일",

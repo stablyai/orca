@@ -28572,7 +28572,6 @@
     "pathInstructions": "Repo içinden klasör seçin veya repo köküne göre bir yol yazın.",
     "retryLoad": "Ön ayarları yüklemeyi yeniden dene",
     "fullCheckout": "Tam checkout",
-    "checkoutPreset": "Checkout ön ayarı",
     "search": "Ön ayar bul…",
     "noMatches": "Eşleşen ön ayar yok.",
     "allFiles": "Tüm repo dosyaları",

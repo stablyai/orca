@@ -377,7 +377,6 @@ export function NewWorkspaceComposerAdvancedSection({
                               onSelectPreset={onSparseSelectPreset}
                               disabled={!canUseSparseCheckout}
                               labelId={checkoutLabelId}
-                              compact
                             />
                           </React.Suspense>
                         </div>
