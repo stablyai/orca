@@ -43,7 +43,7 @@ export function TabCards({
     const unread = unreadIds.length > 0 ? unreadIds.includes(tab.id) : front
     return {
       ...card,
-      tab: { tab, among: tabs.length },
+      tab: { tab, among: tabs.length, minimalList: card.newCardStyleV2 },
       // One line, so it is the Minimal card whichever style the list draws.
       newCardStyle: true,
       newCardStyleV2: true,
