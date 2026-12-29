@@ -84,15 +84,31 @@ function Tile({
       accessibilityLabel={image.label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image
-        source={{ uri }}
-        style={styles.image}
-        resizeMode="cover"
-        onLoad={({ nativeEvent }) =>
-          nativeEvent.source.height > 0 &&
-          setAspect(nativeEvent.source.width / nativeEvent.source.height)
-        }
-      />
+      {/* React Native Web forwards a detached load event without the image dimensions. */}
+      {Platform.OS === 'web' && height === null ? (
+        <img
+          src={uri}
+          alt=""
+          draggable={false}
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+            if (naturalWidth && naturalHeight) {
+              setAspect(naturalWidth / naturalHeight)
+            }
+          }}
+        />
+      ) : (
+        <Image
+          source={{ uri }}
+          style={styles.image}
+          resizeMode="cover"
+          onLoad={({ nativeEvent: { source } }) => {
+            if (source?.height && source.width) {
+              setAspect(source.width / source.height)
+            }
+          }}
+        />
+      )}
     </Pressable>
   )
 }
