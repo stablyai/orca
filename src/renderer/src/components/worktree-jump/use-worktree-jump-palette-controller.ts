@@ -221,7 +221,15 @@ export function useWorktreeJumpPaletteController({
   })
 
   return {
-    ...storeState,
+    visible,
+    resultsReady: storeState.resultsReady,
+    paletteStatusInputsActive: storeState.paletteStatusInputsActive,
+    activeWorktreeId: storeState.activeWorktreeId,
+    activeWorkspaceExecutionHostId: storeState.activeWorkspaceExecutionHostId,
+    lastVisitedAtByWorktreeId: storeState.lastVisitedAtByWorktreeId,
+    settingsStatus: storeState.settingsStatus,
+    waitingForSettings: storeState.waitingForSettings,
+    settingsUnavailable: storeState.settingsUnavailable,
     ...localState,
     ...taskUrl,
     ...taskSearch,
