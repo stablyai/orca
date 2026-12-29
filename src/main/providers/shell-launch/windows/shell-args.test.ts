@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { runPowerShellAgentCommands } from './powershell-agent-exit.test-fixture'
 import { resolveWindowsShellLaunchArgs } from './shell-args'
 import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
 
@@ -32,6 +33,26 @@ describe('resolveWindowsShellLaunchArgs', () => {
       )
       expect(resolved.startupCommandDeliveredInShellArgs).toBeUndefined()
       expect(resolved.shellArgs).toEqual(['/K', 'chcp 65001 > nul'])
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'reports wrapped exits once without changing the next command’s status',
+    () => {
+      const output = runPowerShellAgentCommands(
+        'claude 130',
+        'omp 7',
+        'cmd /d /c exit 9',
+        'cmd /d /c exit 0',
+        '$lock = [IO.File]::Open("$PWD\\claude.exe", "CreateNew"); try { claude 2>$null } finally { $lock.Dispose() }'
+      )
+      expect(output.match(/133;D;-?\d+/g)).toEqual([
+        '133;D;130',
+        '133;D;7',
+        '133;D;1',
+        '133;D;0',
+        '133;D;1'
+      ])
     }
   )
 

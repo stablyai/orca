@@ -21,6 +21,7 @@ import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 export let capturedBootstrap: BackendBootstrap | undefined
 // Replacement children retry the same launch until the profile records it.
 const desktopLaunchId = randomUUID()
+let hasBootstrappedRuntime = false
 
 /** Capture at the same pre-name-change phase as the former usage path initializers. */
 export function captureBackendBootstrap(): void {
@@ -52,6 +53,10 @@ export function sendBackendBootstrap(
   isCurrent: () => boolean,
   role?: BackendSupervisorRole
 ): () => void {
+  const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
+  if (role === 'runtime') {
+    hasBootstrappedRuntime = true
+  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   void Promise.all([
@@ -80,7 +85,10 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
-          ...(role === 'runtime' ? { desktopLaunchId, orcaRootTrace: orcaRootTraceAtEntry() } : {}),
+          ...(role === 'runtime'
+            ? { desktopLaunchId, desktopPid: process.pid, orcaRootTrace: orcaRootTraceAtEntry() }
+            : {}),
+          ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
