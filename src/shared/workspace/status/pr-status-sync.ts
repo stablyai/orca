@@ -1,13 +1,13 @@
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { WorkspaceStatus, WorkspaceStatusDefinition } from '../../worktree/types'
 
-/** The board column each PR lane moves a workspace to; a closed PR is finished work too (#30824). */
+/** The board column each PR lane moves a workspace to; closed without merge may be unfinished, so it stays put. */
 export const PR_LANE_WORKSPACE_STATUS = {
   'in-progress': 'in-progress',
   'in-review': 'in-review',
   done: 'completed',
-  closed: 'completed'
-} as const satisfies Record<PRGroupKey, WorkspaceStatus>
+  closed: null
+} as const satisfies Record<PRGroupKey, WorkspaceStatus | null>
 
 export type PRStatusSyncSettings = {
   /** Host-owned; absent means off. */
@@ -26,7 +26,7 @@ export type PRStatusSyncRow = {
 export type PRStatusSyncWrite = {
   worktreeId: string
   prStatusSyncLane: PRGroupKey
-  /** Absent when the host has no such column or the card is already there. */
+  /** Absent when the lane moves nothing, the host has no such column or the card is already there. */
   workspaceStatus?: WorkspaceStatus
 }
 
@@ -43,7 +43,7 @@ export function planPRStatusSync(
     }
     const target = PR_LANE_WORKSPACE_STATUS[lane]
     writes.push(
-      columns.has(target) && target !== status
+      target && columns.has(target) && target !== status
         ? { worktreeId, prStatusSyncLane: lane, workspaceStatus: target }
         : { worktreeId, prStatusSyncLane: lane }
     )

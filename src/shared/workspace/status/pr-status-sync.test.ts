@@ -27,11 +27,18 @@ it('moves a card only when its PR lane changes, so a manual move stands until th
       DEFAULT_WORKSPACE_STATUSES
     )
   ).toEqual([{ worktreeId: 'w', prStatusSyncLane: 'in-review', workspaceStatus: 'in-review' }])
+  // Closed without merge only records the lane, so a reopen still counts as a change.
+  expect(
+    planPRStatusSync(
+      [row({ status: 'in-review', syncedLane: 'in-review', lane: 'closed' })],
+      DEFAULT_WORKSPACE_STATUSES
+    )
+  ).toEqual([{ worktreeId: 'w', prStatusSyncLane: 'closed' }])
 })
 
 it('never writes a column the host does not have, and never acts without a PR', () => {
   const noDone = DEFAULT_WORKSPACE_STATUSES.filter((status) => status.id !== 'completed')
-  expect(planPRStatusSync([row({ lane: 'closed' }), row({ worktreeId: 'x' })], noDone)).toEqual([
-    { worktreeId: 'w', prStatusSyncLane: 'closed' }
+  expect(planPRStatusSync([row({ lane: 'done' }), row({ worktreeId: 'x' })], noDone)).toEqual([
+    { worktreeId: 'w', prStatusSyncLane: 'done' }
   ])
 })
