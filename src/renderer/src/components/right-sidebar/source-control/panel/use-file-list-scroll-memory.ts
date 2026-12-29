@@ -61,11 +61,28 @@ export function useFileListScrollMemory({
       }
       scrollTopByList.set(listKey, scrollTop)
     }
+    // Rows that load later must not move the list under a user who already acts in it.
+    const keepCurrentPosition = (): void => {
+      if (pendingScrollTop.current !== null) {
+        pendingScrollTop.current = null
+        scrollTopByList.set(listKey, scroller.scrollTop)
+      }
+    }
     // Clearing a filter can move the list without a scroll event.
     if (pendingScrollTop.current === null) {
       scrollTopByList.set(listKey, scroller.scrollTop)
     }
     scroller.addEventListener('scroll', remember, { passive: true })
-    return () => scroller.removeEventListener('scroll', remember)
+    // Capture, so a row that stops propagation cannot hide the input.
+    const userInput = { capture: true, passive: true }
+    scroller.addEventListener('pointerdown', keepCurrentPosition, userInput)
+    scroller.addEventListener('keydown', keepCurrentPosition, userInput)
+    scroller.addEventListener('wheel', keepCurrentPosition, userInput)
+    return () => {
+      scroller.removeEventListener('scroll', remember)
+      scroller.removeEventListener('pointerdown', keepCurrentPosition, userInput)
+      scroller.removeEventListener('keydown', keepCurrentPosition, userInput)
+      scroller.removeEventListener('wheel', keepCurrentPosition, userInput)
+    }
   }, [scroller, listKey, filtering])
 }
