@@ -11,6 +11,7 @@ export type ServerOwnedWorkerRow = Pick<
   | 'status'
   | 'worker_state'
   | 'agent'
+  | 'worktree_id'
   | 'task_settled_here'
   | 'progress_note'
   | 'progress_updated_at'
@@ -22,12 +23,13 @@ export type ServerOwnedWorkerRow = Pick<
   display_name: string | null
   link_state: string | null
   server_name: string | null
+  peer_fingerprint: string | null
 }
 
 const SERVER_OWNED_WORKERS_SQL = `SELECT r.dispatch_id, r.environment_id, r.task_id, r.status,
-  r.worker_state, r.agent, r.task_settled_here, r.progress_note, r.progress_updated_at,
-  r.created_at, r.updated_at, t.spec, t.task_title, t.display_name,
-  l.state AS link_state, l.server_name
+  r.worker_state, r.agent, r.worktree_id, r.task_settled_here, r.progress_note,
+  r.progress_updated_at, r.created_at, r.updated_at, t.spec, t.task_title, t.display_name,
+  l.state AS link_state, l.server_name, l.peer_fingerprint
   FROM remote_dispatches r JOIN tasks t ON t.id = r.task_id
   LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id
   WHERE r.dispatch_id IN (SELECT value FROM json_each(?))`
