@@ -168,7 +168,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           args.dispatchId,
           cliTarget,
           args.devMode,
-          runtime
+          runtime.parts.host
         ),
         operationId: args.requestId
       }

@@ -41,7 +41,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   runtime,
   signal
 }) => {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -110,7 +110,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   } else {
     account = { kind: custom ? 'shared' : 'system', email: login?.email }
   }
-  const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
+  const cache = runtime.parts.host.accounts.usageRateLimits()?.cachedAccountUsage('claude')
   const live =
     cache && authPreparation.readingAccount
       ? getObservedAccountUsage(cache, authPreparation.readingAccount)

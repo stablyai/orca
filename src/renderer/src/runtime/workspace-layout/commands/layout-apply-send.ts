@@ -157,13 +157,7 @@ export type WindowLayoutCommand =
       createdAt?: number
       split?: NewGroupSplit
     }
-  | {
-      type: 'moveTabToWorkspace'
-      toWorkspace: string
-      tabs: { tabId: string; newTabId: string; newEntityId: string; view?: LayoutEditorView }[]
-      groupId: string
-      file?: LayoutEditorFile
-    }
+  | Omit<CommandOf<'moveTabToWorkspace'>, 'workspace'>
   | {
       type: 'renameEditorFiles'
       renames: EditorFileRename[]

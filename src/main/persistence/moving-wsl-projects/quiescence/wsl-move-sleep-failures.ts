@@ -37,7 +37,7 @@ export async function wslMoveSleepFailures(
   facts: WslMoveSleepFacts
 ): Promise<WslMoveSleepResult> {
   const outcomes = await Promise.all(slept.map((outcome) => withChatsChecked(outcome, facts)))
-  const removed = await wslMoveRemovedWorkspaces(
+  const verdicts = await wslMoveRemovedWorkspaces(
     outcomes.filter(onlyMissing).map((outcome) => outcome.worktreeId),
     facts,
     [
@@ -46,7 +46,7 @@ export async function wslMoveSleepFailures(
     ]
   )
   const failed = outcomes.filter(
-    (outcome) => stayedAwake(outcome) && !removed.has(outcome.worktreeId)
+    (outcome) => stayedAwake(outcome) && verdicts.get(outcome.worktreeId) !== 'removed'
   )
   const unprovenChatIds = outcomes.flatMap(({ receipts }) =>
     receipts.flatMap((receipt) => receipt.unprovenSessionIds ?? [])
@@ -56,10 +56,15 @@ export async function wslMoveSleepFailures(
     return { failedWorktreeIds: [], ...unproven }
   }
   const reasons = new Set(failed.flatMap(failureReasons))
+  const pauseReason = REASON_ORDER.find((reason) => reasons.has(reason)) ?? 'other'
+  const [missing] = failed.flatMap(({ worktreeId }) => verdicts.get(worktreeId) ?? [])
   return {
     ...unproven,
     failedWorktreeIds: failed.map((outcome) => outcome.worktreeId),
-    pauseReason: REASON_ORDER.find((reason) => reasons.has(reason)) ?? 'other'
+    pauseReason,
+    ...(pauseReason === 'workspace_not_found' && missing && missing !== 'removed'
+      ? { missingWorkspaceReason: missing }
+      : {})
   }
 }
 

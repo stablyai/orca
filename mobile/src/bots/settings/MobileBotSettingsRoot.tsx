@@ -12,6 +12,7 @@ import type {
   BotWorkChoices,
   BotWorkChoicesEdit
 } from '../../../../src/shared/bots/settings/bot-work-choices'
+import type { BotWorkTopic } from '../../../../src/shared/bots/settings/bot-work-intro'
 import { useBotWorkChoiceRows } from './MobileBotWorkChoiceRows'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
 import { botStartingPermission } from '../../../../src/shared/bots/access/bot-access-reach'
@@ -57,8 +58,12 @@ export type SettingsSlotRow = {
 /** What a feature adds to Settings: its rows, and the page that replaces the list while one is open. */
 export type SettingsFeature = { rows: SettingsSlotRow[]; page: ReactNode }
 
-/** A Settings page to open on from outside Settings: one the list opens, or one of Connectors' pages. */
-export type BotSettingsTarget = SettingsRootPage | ConnectorPage
+/** A Settings page to open on from outside Settings: one the list opens, or one of Connectors' pages,
+ *  or the list with a row on how the bot works lit. */
+export type BotSettingsTarget =
+  | SettingsRootPage
+  | ConnectorPage
+  | { kind: 'work-choice'; topic: BotWorkTopic }
 
 /** The mode new sessions start in, as the desktop shows it; an agent this phone doesn't know keeps its saved one. */
 export function botPermissionSetting(bot: SheetBot) {
@@ -123,6 +128,7 @@ export function MobileBotSettingsRoot(props: {
   setActive: (active: boolean) => void
   setNotification: (key: keyof BotNotifications, on: boolean) => void
   setWorkChoice: (updates: BotWorkChoicesEdit) => void
+  lit?: BotWorkTopic
   onDelete: () => void
   /** Above the list, under the page's header. */
   header: ReactNode
@@ -145,7 +151,7 @@ export function MobileBotSettingsRoot(props: {
       .filter((row) => row.group === group)
       .map((row) => <Fragment key={row.key}>{row.node}</Fragment>)
   const schedule = rowsIn('schedule')
-  const workChoices = useBotWorkChoiceRows(bot, props.locked, props.setWorkChoice)
+  const workChoices = useBotWorkChoiceRows(bot, props.locked, props.setWorkChoice, props.lit)
   const workChoice = (key: keyof BotWorkChoices) => workChoices.filter((row) => row.key === key)
   const sharing = rowsIn('sharing')
   const notification = (key: keyof BotNotifications, label: string, detail: string) => (

@@ -156,7 +156,15 @@ describe('bot deletion & group cleanup invariants', () => {
     )
     expect(rejected).toEqual([false, false, false])
     await removeBotGroupHome(
-      { deleteFolderWorkspace: () => Promise.resolve(), requireStore: boom, botHomeDeps: homeFs },
+      {
+        deleteFolderWorkspace: () => Promise.resolve(),
+        parts: {
+          host: {
+            requireStore: boom
+          }
+        },
+        botHomeDeps: homeFs
+      },
       { folderWorkspaceId: 'fw-deleted', folder: 'group-shared' }
     )
     expect(dirs.every((d) => existsSync(d))).toBe(true)
@@ -209,9 +217,13 @@ describe('bot deletion & group cleanup invariants', () => {
       createdAt: 1
     })
     const runtime = {
-      bots: controller,
       deleteFolderWorkspace,
-      requireStore: () => ctrlStore,
+      parts: {
+        bots: { records: controller },
+        host: {
+          requireStore: () => ctrlStore
+        }
+      },
       botHomeDeps: homeFs
     }
     const groupsRuntime = stub<BotGroupRuntime>({

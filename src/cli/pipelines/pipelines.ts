@@ -1,11 +1,7 @@
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import {
-  getOptionalStringFlag,
-  getPresentStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspace-selector'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
@@ -18,7 +14,7 @@ import type {
 } from '#shared/pipelines/pipeline-catalog'
 
 async function catalogParams({ flags, cwd, client }: HandlerContext): Promise<{ repo?: string }> {
-  const repo = getOptionalStringFlag(flags, 'repo')
+  const repo = getPresentStringFlag(flags, 'repo')
   if (repo) {
     return { repo }
   }
