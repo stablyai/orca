@@ -13,9 +13,11 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
   if (!pane) {
     return undefined
   }
-  return tabs.find((tab) =>
+  const exact = tabs.find((tab) =>
     tab.type === 'terminal'
       ? (tab.parentTabId ?? tab.id) === pane.tabId && tab.leafId === pane.leafId
       : tab.type === 'agent-session' && tab.id === pane.tabId
   )
+  // A pane moved to another tab keeps its leaf id but not its tab id.
+  return exact ?? tabs.find((tab) => tab.type === 'terminal' && tab.leafId === pane.leafId)
 }
