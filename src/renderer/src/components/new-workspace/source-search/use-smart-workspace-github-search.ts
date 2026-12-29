@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
-import { findGitHubIssueOrPRLinkInText } from '../../../../../shared/github/repositories/links'
+import {
+  findGitHubIssueOrPRLinkInText,
+  parseGitHubIssueOrPRLink
+} from '../../../../../shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource
@@ -109,6 +112,7 @@ export function useSmartWorkspaceGithubSearch({
         repoSlugCache: repoSlugCacheRef.current,
         handledCrossRepoUrlRef,
         query: linkQuery,
+        offerSwitch: parseGitHubIssueOrPRLink(linkQuery) !== null,
         wake: retrying || settledLinkQueryRef.current !== linkQuery
       })
         .then((result) => {
