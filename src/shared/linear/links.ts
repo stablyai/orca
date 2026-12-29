@@ -1,3 +1,4 @@
+import { LINK_FIELD_BREAK } from '../text/link-in-text'
 import type { LinearIssue } from './issue-types'
 import type { LinearConnectionStatus, LinearWorkspace } from './workspace-types'
 
@@ -55,7 +56,7 @@ function isLinearHost(host: string): boolean {
 
 export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | null {
   const trimmed = input.trim()
-  if (!trimmed) {
+  if (!trimmed || LINK_FIELD_BREAK.test(trimmed)) {
     return null
   }
 
@@ -96,6 +97,9 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
 
 export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent | null {
   const trimmed = input.trim()
+  if (LINK_FIELD_BREAK.test(trimmed)) {
+    return null
+  }
   try {
     const url = new URL(trimmed)
     const pathMatch = /^\/([^/]+)\/issue\/([^/]+)(?:\/[^/]+)?\/?$/.exec(url.pathname)

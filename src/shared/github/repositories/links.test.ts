@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { findGitHubIssueOrPRLinkInText } from './links'
+import {
+  findGitHubIssueOrPRLinkInText,
+  parseGitHubIssueOrPRLink,
+  parseGitHubIssueOrPRNumber
+} from './links'
 import { parseLinearIssueUrlIntent } from '../../linear/links'
 import { parseGitLabIssueOrMRLink } from '../../new-workspace/gitlab-links'
 import { findLinkInText } from '../../text/link-in-text'
@@ -24,8 +28,20 @@ it.each([
   })
 })
 
+it('keeps a number from the next spreadsheet cell out of a GitHub pull request', () => {
+  const row = 'https://github.com/acme/app/pull/42\t2'
+  expect(findGitHubIssueOrPRLinkInText(row)?.number).toBe(42)
+  expect(parseGitHubIssueOrPRLink(row)).toBeNull()
+  expect(parseGitHubIssueOrPRNumber(row)).toBeNull()
+})
+
+it('keeps a scheme-less issue link separate from a number on the next line', () => {
+  expect(findGitHubIssueOrPRLinkInText('\ngithub.com/acme/app/issues/42\r\n7')?.number).toBe(42)
+})
+
 it.each([
   'Fix https://gitlab.com/acme/shop/-/issues/7.',
+  'https://gitlab.com/acme/shop/-/issues/7\t10',
   'Fix **https://gitlab.com/acme/shop/-/issues/7** then https://gitlab.com/acme/shop/-/issues/8',
   '请修复 https://gitlab.com/acme/shop/-/issues/7，谢谢',
   'https://github.com/acme/app/issues/42 (moved to https://gitlab.com/acme/shop/-/issues/7)'
@@ -39,6 +55,7 @@ it.each([
 
 it.each([
   'Fix https://linear.app/acme/issue/ENG-1/checkout-fails, please',
+  'https://linear.app/acme/issue/ENG-1\n35',
   '[ENG-1](https://linear.app/acme/issue/ENG-1/checkout-fails) and https://linear.app/other/issue/ENG-2'
 ])('finds the first Linear issue in %s', (text) => {
   expect(findLinkInText(text, parseLinearIssueUrlIntent)).toEqual({
