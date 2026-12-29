@@ -325,7 +325,9 @@ export class TelegramRouter {
         : []
     const refused = decision
       .takeTeammateContext()
-      .map((line) => localConnectorContextItem(line, 'member'))
+      .map((line) =>
+        localConnectorContextItem(line, localSenderRole(bot, 'telegram', botId, null, line.userId))
+      )
     return { ...routed, context: [...recent, ...refused, ...quoted, ...own.forwarded] }
   }
 

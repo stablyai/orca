@@ -44,9 +44,13 @@ export class LocalBotAsks {
     return outcome
   }
 
-  /** Takes back that the stop was said, when the line could not be sent. */
-  unsaid = (msg: InboundMessage): void =>
-    setNewest(this.inARow, conversationKey(msg), MAX_BOT_ASKS_IN_A_ROW)
+  /** Takes back that the stop was said, when the line could not be sent and nobody wrote meanwhile. */
+  unsaid(msg: InboundMessage): void {
+    const key = conversationKey(msg)
+    if ((this.inARow.get(key) ?? 0) > MAX_BOT_ASKS_IN_A_ROW) {
+      setNewest(this.inARow, key, MAX_BOT_ASKS_IN_A_ROW)
+    }
+  }
 
   private count(msg: InboundMessage, now: number): 'taken' | 'refused' | 'stopped' {
     const { accountId, place, author } = msg

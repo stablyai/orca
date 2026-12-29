@@ -375,8 +375,13 @@ describe('TelegramRouter', () => {
     if (unsent.kind === 'notice') {
       unsent.unsent?.()
     }
-    expect((await say(pip, `${name} and 2.5?`, underAnswer)).kind).toBe('notice')
+    const late = await say(pip, `${name} and 2.5?`, underAnswer)
+    expect(late.kind).toBe('notice')
     expect((await say(maya, '@pip_bot carry on')).kind).toBe('ignore')
+    // Failing only now, the line doesn't take that back.
+    if (late.kind === 'notice') {
+      late.unsent?.()
+    }
     expect((await say(pip, `${name} and 2.5?`, underAnswer)).kind).toBe('message')
 
     expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
