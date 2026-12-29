@@ -7,6 +7,9 @@ import type {
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
@@ -23,12 +26,12 @@ type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
  * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
 async function agentLaunchTarget(
   params: AgentLaunchParams,
-  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope'>
+  catalog: Pick<WorkspaceLookupsPart, 'showTerminalWorkspaceLaunchScope'>
 ): Promise<AgentLaunchTarget> {
   if (params.target.kind !== 'existing') {
     return { kind: params.target.kind, create: { ...params.target.create } }
   }
-  const workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+  const workspace = await catalog.showTerminalWorkspaceLaunchScope(params.target.worktree)
   return {
     kind: 'existing',
     worktree: workspace.id,
@@ -46,7 +49,7 @@ async function agentLaunchIntent(
   const paneKey = publishedPaneKey ?? params.paneKey
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target: await agentLaunchTarget(params, runtime.parts.catalog),
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),
@@ -67,8 +70,12 @@ async function agentLaunchIntent(
 
 async function validateReusedTerminal(
   intent: AgentLaunchIntent,
-  runtime: Pick<OrcaRuntimeService, 'isTerminalRunningAgent' | 'isTerminalLaunchStarting'> & {
-    parts: { queries: Pick<TerminalQueriesPart, 'showTerminal'> }
+  runtime: {
+    parts: {
+      records: Pick<TerminalRecordsPart, 'isTerminalLaunchStarting'>
+      agents: Pick<PaneAgentsPart, 'isTerminalRunningAgent'>
+      queries: Pick<TerminalQueriesPart, 'showTerminal'>
+    }
   }
 ): Promise<void> {
   if (!intent.reuseTerminal) {
@@ -83,8 +90,8 @@ async function validateReusedTerminal(
   }
   const { handle } = intent.reuseTerminal
   if (
-    !runtime.isTerminalLaunchStarting(handle, intent.agent) &&
-    !(await runtime.isTerminalRunningAgent(handle))
+    !runtime.parts.records.isTerminalLaunchStarting(handle, intent.agent) &&
+    !(await runtime.parts.agents.isTerminalRunningAgent(handle))
   ) {
     throw new Error('agent_launch_terminal_not_running_agent')
   }
@@ -101,7 +108,7 @@ export async function resolveUnlaunchedIntent(
   if (!params.reuseTerminal) {
     assertTuiAgentLaunchEnabled(
       params.agent,
-      runtime.requireStore().getSettings().disabledTuiAgents
+      runtime.parts.host.requireStore().getSettings().disabledTuiAgents
     )
   }
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)

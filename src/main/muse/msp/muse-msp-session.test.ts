@@ -452,12 +452,15 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Long task' }] }
       })
 
-      // Mid-turn steer against live turn-1.
+      // The turn is live once its start notice arrives, which can come after the reply to the send.
+      await waitUntil(() => h.adapter.liveTurnId(IDENTITY.sessionId) === 'p:muse-s1:turn-1')
+
+      // Mid-turn steer against live turn-1 (using Orca's journal turn ID).
       const steered = await h.adapter.dispatch({
         sessionId: IDENTITY.sessionId,
         fence: 1,
         clientMessageId: 'cm-c2',
-        liveTurnId: 'turn-1',
+        liveTurnId: h.adapter.liveTurnId(IDENTITY.sessionId)!,
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Focus on tests' }] }
       })
       expect(steered.state).toBe('accepted')
@@ -465,12 +468,11 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         expect(steered.answeredInTurn?.via).toBe('steer')
       }
 
-      // Steer rejected with -32030 falls back cleanly to turn/start.
+      // Ordinary send whose opportunistic steer is rejected with -32030 falls back cleanly to turn/start.
       const fallback = await h.adapter.dispatch({
         sessionId: IDENTITY.sessionId,
         fence: 1,
         clientMessageId: 'cm-c3',
-        liveTurnId: 'turn-1',
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'fallback-steer' }] }
       })
       expect(fallback.state).toBe('accepted')

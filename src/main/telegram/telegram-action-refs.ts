@@ -194,7 +194,11 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
-  resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
+  resolveLocalActionHost(
+    runtime.parts.bots.telegramHost,
+    runtime.parts.bots.telegramHostLifecycle,
+    isTelegramHost
+  )
 
 /** What is wrong with a link, from the state its card shows; null while it works or reconnects. */
 export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, id: string) {
@@ -267,7 +271,7 @@ export async function sendTelegramActionPost(
       disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-    if (dest.kind === 'message' && threadId === undefined) {
+    if (dest.kind === 'message') {
       const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
       if (chain) {
         await stateStore

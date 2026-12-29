@@ -1,4 +1,5 @@
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
@@ -19,20 +20,26 @@ const sessionIdOf = (from: string): string | undefined =>
 
 /** Durable `botOwner` for the actor on this machine starting a worker on a paired server. */
 export async function resolveCrossMachineActorBotOwner(
-  runtime: DispatchCallerWorkspaceRuntime & Pick<OrcaRuntimeService, 'resolveActorBotOwner'>,
+  runtime: DispatchCallerWorkspaceRuntime & {
+    parts: { bots: Pick<RuntimeBotsPart, 'resolveActorBotOwner'> }
+  },
   from: string,
   callerSession: OrchestrationEntryCaller | undefined
 ): Promise<WorkspaceBotOwner | undefined> {
   const callerId = await resolveDispatchCallerWorktreeId(runtime, from, callerSession).catch(
     () => undefined
   )
-  return callerId ? runtime.resolveActorBotOwner(callerId, sessionIdOf(from)) : undefined
+  return callerId ? runtime.parts.bots.resolveActorBotOwner(callerId, sessionIdOf(from)) : undefined
 }
 
 /** Cross-machine parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`) for `--on <server>`. */
 export async function resolveRemoteOwnedWorktreeLinkage(
-  runtime: DispatchCallerWorkspaceRuntime &
-    Pick<OrcaRuntimeService, 'resolveActorBotOwner' | 'getRuntimeId'>,
+  runtime: DispatchCallerWorkspaceRuntime & {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'resolveActorBotOwner'>
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+    }
+  },
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>,
   worktree: string | undefined,
   from: string,
@@ -57,7 +64,9 @@ export async function resolveRemoteOwnedWorktreeLinkage(
  * workspace on this machine, by the same verified ref the CLI's caller auto-nest builds.
  */
 export async function resolveCrossMachineChildParent(
-  runtime: DispatchCallerWorkspaceRuntime & Pick<OrcaRuntimeService, 'getRuntimeId'>,
+  runtime: DispatchCallerWorkspaceRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'> }
+  },
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>,
   from: string,
   callerSession: OrchestrationEntryCaller | undefined
@@ -70,7 +79,10 @@ export async function resolveCrossMachineChildParent(
       envParentWorkspace: `id:${callerId}`,
       ...(callerAgentSessionId ? { callerAgentSessionId } : {})
     },
-    await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+    await readCallerStoreInstallationId(
+      runtime.parts.host.getRuntimeId(),
+      getCanonicalUserDataPath()
+    )
   )
   if ('reason' in resolved) {
     throw new OrchestrationError(

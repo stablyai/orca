@@ -213,7 +213,7 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id)
+  const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
   const store = readAgentSessionRecordStore()
   const rootOf = createChatOrcaSessionIdResolver(store)
   const root = createCanonicalOrcaSessionResolver(store)(failure.sessionId)
@@ -222,12 +222,13 @@ export async function alertBotSideChatFailure(
     !currentBot ||
     botHomeOfSession(currentBot, failure.sessionId, rootOf) !== null ||
     (record && clearedInto(record) !== null) ||
-    isBotBackgroundRun(runtime.lookAround, record ?? { sessionId: failure.sessionId }) ||
-    (root !== failure.sessionId && isBotBackgroundRun(runtime.lookAround, { sessionId: root }))
+    isBotBackgroundRun(runtime.parts.bots.lookAround, record ?? { sessionId: failure.sessionId }) ||
+    (root !== failure.sessionId &&
+      isBotBackgroundRun(runtime.parts.bots.lookAround, { sessionId: root }))
   ) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = sideChatFailureAlertId(root, failure)
   const host = getStructuredAgentSessionHost()
   if (
@@ -243,7 +244,7 @@ export async function alertBotSideChatFailure(
     if (!(await isEligibleLatestFailure(runtime, host, failure))) {
       return
     }
-    const latestBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+    const latestBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
     if (!latestBot) {
       return
     }
@@ -257,7 +258,7 @@ export async function alertBotSideChatFailure(
       ) {
         return null
       }
-      const liveBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+      const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
       if (!liveBot) {
         return null
       }
@@ -306,7 +307,7 @@ export async function alertBotSideChatFailure(
     }
     const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
-      runtime.notifyMessageArrived(notifiedTo, 'status')
+      runtime.parts.mail.notifyMessageArrived(notifiedTo, 'status')
     }
   } finally {
     inFlightAlerts.delete(id)
