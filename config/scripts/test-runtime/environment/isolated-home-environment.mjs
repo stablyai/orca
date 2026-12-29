@@ -29,6 +29,10 @@ export const HOME_ENV_KEYS = new Set([
   'ENV'
 ])
 
+// Git refuses to run when GIT_CONFIG_COUNT is set without its numbered keys.
+const isCredential = (/** @type {string} */ name) =>
+  isCredentialLikeEnvName(name) && !/^GIT_CONFIG_KEY_\d+$/i.test(name)
+
 /**
  * The inherited environment without the developer's home, keys and tokens, on a home inside `parentDir`.
  * @param {NodeJS.ProcessEnv} env
@@ -46,7 +50,7 @@ export function isolatedHomeEnvironment(env, parentDir) {
     mkdirSync(path.join(home, 'AppData', 'Local'), { recursive: true })
   }
   const kept = Object.entries(env).flatMap(([key, value]) =>
-    value === undefined || HOME_ENV_KEYS.has(key.toUpperCase()) || isCredentialLikeEnvName(key)
+    value === undefined || HOME_ENV_KEYS.has(key.toUpperCase()) || isCredential(key)
       ? []
       : [[key, value]]
   )
