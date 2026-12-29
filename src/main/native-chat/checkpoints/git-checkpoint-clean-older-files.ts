@@ -87,6 +87,37 @@ function newFolderOf(relPath: string, knownFolders: ReadonlySet<string>): string
   return undefined
 }
 
+/** Asks the distro about Linux links, which Windows can't look at. */
+async function statDistroLinks(
+  files: readonly Omit<StatedFile, 'stats'>[],
+  onUnreadableName: (relPath: string) => void
+): Promise<StatedFile[]> {
+  const links = await readDistroLinks(files.map(({ hostPath }) => hostPath))
+  const stated: StatedFile[] = []
+  await forEachFile(files, (file) => {
+    const link = links.get(file.hostPath)
+    if (!link) {
+      onUnreadableName(file.relPath)
+      return
+    }
+    const { target, mtimeMs, ctimeMs } = link
+    stated.push({
+      ...file,
+      linkTarget: target,
+      stats: {
+        mtimeMs,
+        ctimeMs,
+        birthtimeMs: 0,
+        nlink: 1,
+        size: 0,
+        isFile: () => false,
+        isSymbolicLink: () => true
+      }
+    })
+  })
+  return stated
+}
+
 /** Finds files the checkpoint does not hold and the agent did not make, e.g. in an ignored folder it renamed. */
 export function createOlderFilesFinder(input: {
   ctx: SeededRestoreContext
@@ -139,29 +170,7 @@ export function createOlderFilesFinder(input: {
     if (!onUnreadableName || distroLinks.length === 0) {
       return files
     }
-    const links = await readDistroLinks(distroLinks.map(({ hostPath }) => hostPath))
-    await forEachFile(distroLinks, (file) => {
-      const link = links.get(file.hostPath)
-      if (!link) {
-        onUnreadableName(file.relPath)
-        return
-      }
-      const { target, mtimeMs, ctimeMs } = link
-      files.push({
-        ...file,
-        linkTarget: target,
-        stats: {
-          mtimeMs,
-          ctimeMs,
-          birthtimeMs: 0,
-          nlink: 1,
-          size: 0,
-          isFile: () => false,
-          isSymbolicLink: () => true
-        }
-      })
-    })
-    return files
+    return files.concat(await statDistroLinks(distroLinks, onUnreadableName))
   }
 
   /**
