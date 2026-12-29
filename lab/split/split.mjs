@@ -47,16 +47,6 @@ const processes = () =>
   readdirSync('/proc')
     .filter((p) => /^\d+$/.test(p))
     .map((p) => [+p, read(`/proc/${p}/cmdline`).replaceAll('\0', ' ')])
-const hostPid = (folder) => {
-  const found = processes().filter(
-    ([, c]) =>
-      /^\S*orca-terminal-host /.test(c) && c.includes('--listen') && c.includes(`${folder}/`)
-  )
-  if (found.length !== 1) {
-    throw new Error(`${found.length} terminal hosts under ${folder}`)
-  }
-  return found[0][0]
-}
 // `orca serve` keeps its compile cache in the profile, which every round starts anew.
 const profileCache = (v) => join(root, FOLDER[v], 'u', 'orcad-compile-cache')
 const savedCache = (v) => join(W, 'saved-cache', v)
@@ -268,7 +258,13 @@ async function boot(v) {
 // What a desktop does after connecting: a project, four terminals and one chat.
 async function attach(x) {
   const { v, rpc, pair, repo } = x
-  await rpc('repo.add', { path: repo })
+  const step = async (what, run) => {
+    const t = performance.now(),
+      value = await run()
+    put({ r, op: 'step', v, what, ms: +(performance.now() - t).toFixed(1) })
+    return value
+  }
+  await step('add a project', () => rpc('repo.add', { path: repo }))
   x.sel = `id:${(await rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(repo)).id}`
   const streams = new Map()
   let up
@@ -371,8 +367,8 @@ async function attach(x) {
     }
     return s
   }
-  x.t1 = await x.term()
-  x.t2 = await x.term()
+  x.t1 = await step('first terminal', () => x.term())
+  x.t2 = await step('second terminal', () => x.term())
   x.t3 = await x.term()
   x.t4 = await x.term()
   await sleep(1500)
@@ -382,15 +378,17 @@ async function attach(x) {
     await w
   }
   x.chat = randomUUID()
-  const made = await rpc(
-    'agentSession.create',
-    C.structuredAgentSessionCreateParams({
-      sessionId: x.chat,
-      worktree: x.sel,
-      agent: 'kiro',
-      randomUuid: randomUUID,
-      firstMessage: { clientMessageId: randomUUID(), body: words('count please') }
-    })
+  const made = await step('first chat', () =>
+    rpc(
+      'agentSession.create',
+      C.structuredAgentSessionCreateParams({
+        sessionId: x.chat,
+        worktree: x.sel,
+        agent: 'kiro',
+        randomUuid: randomUUID,
+        firstMessage: { clientMessageId: randomUUID(), body: words('count please') }
+      })
+    )
   )
   if (!made.ok) {
     throw new Error(JSON.stringify(made).slice(0, 600))
@@ -454,7 +452,7 @@ async function firstUse(x, put) {
       const t = performance.now()
       let err
       await x.rpc(method, p).catch((e) => (err = e.message.slice(0, 160)))
-      put({ op: 'first', v: x.v, method, n, ms: +(performance.now() - t).toFixed(2), err })
+      put({ op: 'first', v: x.v, method, n, ms: +(performance.now() - t).toFixed(2), refused: err })
     }
   }
 }
@@ -506,7 +504,7 @@ for (; r < ROUNDS && !code; r++) {
   try {
     const folders = shuffle(V.map((_, i) => `s${i + 1}`))
     FOLDER = Object.fromEntries(V.map((v, i) => [v, folders[i]]))
-    COLD = r % 2 === 0
+    COLD = r < SPEED && r % 2 === 0
     for (const v of shuffle(V)) {
       const x = await boot(v)
       put({ r, op: 'up', v, ...x.note, code: x.code, pid: x.c.pid, dpid: x.daemon })

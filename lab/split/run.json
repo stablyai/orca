@@ -1,0 +1,12 @@
+{
+  "starts": 20,
+  "full": 4,
+  "jobs": 2,
+  "builds": {
+    "main": "split:52445888646",
+    "one": "split:52445888646",
+    "split": "split:52445888646",
+    "trim": "split:52445888646",
+    "both": "split:52445888646"
+  }
+}

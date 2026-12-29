@@ -1,0 +1,17 @@
+[
+  ["settings.get", null],
+  ["git.status", { "worktree": "$SEL" }],
+  ["skills.listManagedInstalls", null],
+  ["mcpServers.list", null],
+  ["automation.list", null],
+  ["bots.list", null],
+  ["aiVault.listSessions", {}],
+  ["accounts.list", null],
+  ["ssh.listTargets", null],
+  ["linear.status", null],
+  ["orchestration.workerList", {}],
+  ["speech.models.list", null],
+  ["workspaceCleanup.getCachedScan", null],
+  ["google.status", null],
+  ["session.tabs.listAll", null]
+]
