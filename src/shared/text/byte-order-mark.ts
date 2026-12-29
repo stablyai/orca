@@ -36,11 +36,11 @@ export function hasUtf16ByteOrderMark(bytes: Uint8Array): boolean {
 }
 
 /** For text files and stdin: Windows PowerShell 5.1 writes UTF-16 with a BOM by default.
- *  Sniffs the BOM, then strips it; no BOM means UTF-8. Undefined for UTF-32, which TextDecoder
+ *  A BOM overrides the fallback encoding (UTF-8 by default). Undefined for UTF-32, which TextDecoder
  *  cannot read and whose FF FE 00 00 signature would otherwise pass as UTF-16LE. */
 export function decodeTextWithByteOrderMark(
   bytes: Uint8Array,
-  options?: { fatal: boolean }
+  options?: { fallbackEncoding?: string; fatal?: boolean }
 ): string | undefined {
   const utf32 =
     bytes.length >= 4 &&
@@ -54,6 +54,8 @@ export function decodeTextWithByteOrderMark(
       ? 'utf-16le'
       : bytes[0] === 0xfe && bytes[1] === 0xff
         ? 'utf-16be'
-        : 'utf-8'
-  return new TextDecoder(encoding, options).decode(bytes)
+        : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+          ? 'utf-8'
+          : (options?.fallbackEncoding ?? 'utf-8')
+  return new TextDecoder(encoding, { fatal: options?.fatal }).decode(bytes)
 }

@@ -1,5 +1,6 @@
 // `orca drive read`: any Drive file as text where Orca can make it (Docs as Markdown, Sheets tab by
 // tab, Slides as text, PDFs read off the main thread), paged, or the file itself to save.
+import { MIMEType } from 'node:util'
 import type { DriveDownload, DriveReadView } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
@@ -57,15 +58,32 @@ async function contentFile(
   return { file: await getDriveFile(api, target.id, target.headers), ref: target }
 }
 
-/** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
-function decodeFileText(data: Buffer): string {
-  const text = decodeTextWithByteOrderMark(data)
+/** Keep the warning outside the text so paging offsets still refer to the original content. */
+function decodeFileText(data: Buffer, mimeType: string): { text: string; source: string } {
+  let source = mimeType
+  let text: string | undefined
+  let fallbackEncoding = 'utf-8'
+  try {
+    if (mimeType.includes(';')) {
+      fallbackEncoding = new MIMEType(mimeType).params.get('charset') ?? 'utf-8'
+    }
+    text = decodeTextWithByteOrderMark(data, { fallbackEncoding, fatal: true })
+  } catch (error) {
+    if (!(error instanceof TypeError || error instanceof RangeError)) {
+      throw error
+    }
+    // An unknown label raises RangeError; malformed bytes can still use their declared decoder.
+    text = decodeTextWithByteOrderMark(data, {
+      fallbackEncoding: error instanceof RangeError ? 'utf-8' : fallbackEncoding
+    })
+    source += '; some characters may be unreadable. Use --download for the original bytes.'
+  }
   if (text === undefined) {
     throw new GoogleToolError(
       'This text file uses UTF-32. Save it with --download, or convert it to UTF-8 to read it here.'
     )
   }
-  return text
+  return { text, source }
 }
 
 async function fileText(
@@ -108,7 +126,7 @@ async function fileText(
   }
   if (TEXT_TYPES.test(file.mimeType) || STRUCTURED_TEXT_TYPES.test(file.mimeType)) {
     const { data } = await bytes(mediaUrl(file.id))
-    return { text: decodeFileText(data), source: file.mimeType }
+    return decodeFileText(data, file.mimeType)
   }
   throw new GoogleToolError(
     file.mimeType === FOLDER_TYPE
