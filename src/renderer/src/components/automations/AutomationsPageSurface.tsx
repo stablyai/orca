@@ -192,7 +192,7 @@ export function AutomationsPageSurface({
             loading={runsDashboard.loading}
             hasMore={runsDashboard.hasMore}
             onLoadMore={runsDashboard.loadMore}
-            now={Math.max(relativeNow, runsDashboard.loadedAt)}
+            now={relativeNow}
             worktreeForRun={(entry) =>
               resolveAutomationRunTarget(
                 useAppStore.getState(),
