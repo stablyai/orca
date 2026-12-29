@@ -16,6 +16,7 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
+  browserHostIds: Set<string>
   browserCommandIds: Set<string>
   browserIds: Set<string>
   actionIds: Set<string>
@@ -89,11 +90,13 @@ function classifyBackendDesktopModule(
   if (afterPaint) {
     return `${prefix}after-paint`
   }
-  if (sets.browserIds.has(id)) {
+  const browser = sets.browserIds.has(id)
+  if (browser || sets.browserHostIds.has(id)) {
     // Other desktop handlers and startup maintenance must not load the browser hub.
-    return action || tool || isDesktopStartupStatic(id, sets)
-      ? `${prefix}browser-shared`
-      : `${prefix}browser`
+    if (action || tool || isDesktopStartupStatic(id, sets)) {
+      return `${prefix}browser-shared`
+    }
+    return browser ? `${prefix}browser` : `${prefix}browser-host`
   }
   // Normal startup shares these dependencies but must not pull in the handlers.
   if (packed && (action || tool || browserCommand) && sets.mainBootStaticIds.has(id)) {

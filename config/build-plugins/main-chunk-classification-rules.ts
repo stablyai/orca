@@ -115,6 +115,11 @@ export const BACKEND_BROWSER_ROOT_SUFFIXES = [
   '/src/main/browser/sessions/profiles/browser-session-profile-retirement.ts'
 ] as const
 
+export const BACKEND_BROWSER_HOST_ROOT_SUFFIXES = [
+  '/src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime.ts',
+  '/src/main/backend-desktop/backend-hosted-browser.ts'
+] as const
+
 export const BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES = [
   '/src/main/ipc/doc-preview-grant-ipc.ts',
   '/src/main/browser/document-preview/doc-preview-visual.ts',

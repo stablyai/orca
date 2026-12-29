@@ -1,6 +1,7 @@
 import type { Rollup } from 'vite'
 import {
   BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
+  BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
   BACKEND_BROWSER_ROOT_SUFFIXES,
   BACKEND_ACTION_ROOT_SUFFIXES,
   BACKEND_TOOL_ROOT_SUFFIXES,
@@ -65,6 +66,8 @@ const BACKEND_AFTER_PAINT_CHUNKS = new Set([
 ])
 
 const BACKEND_ON_DEMAND_CHUNKS = new Set([
+  'main-lazy-backend-browser-host',
+  'packed-backend-browser-host',
   'main-lazy-backend-browser-commands',
   'packed-backend-browser-commands',
   'main-lazy-backend-browser',
@@ -186,6 +189,7 @@ function describeImport(
 
 const ACTION_ROOTS = [
   ...BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
+  ...BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
   ...BACKEND_ACTION_ROOT_SUFFIXES,
   ...BACKEND_TOOL_ROOT_SUFFIXES
 ]
