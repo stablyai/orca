@@ -69,6 +69,7 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
   const reached: [draft: string, ids: string[]][] = [
     ['Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check', ['bot-bob']],
     ['Example:\n\n    ```\n    // ```\n\n@Bob check', ['bot-bob']],
+    ['Example:\n\n    // ``` “ ```\n\n@Bob check “this”', ['bot-bob']],
     ['Example:\n\n    // ```\n\n```js\n@everyone\n```\n@Bob check', ['bot-bob']],
     ['Example:\r\n\r\n\t@everyone\r\n@Bob check', ['bot-bob']],
     ['# Title\n    @everyone\n@Bob check', ['bot-bob']],
@@ -126,9 +127,11 @@ it.each([
   '````\n```\n@everyone\n`````\n@Alice over to you',
   '@Alice check\n```js\nconst fence = "```";\n// @everyone hi\n```',
   '```md\n    ```\n@everyone hi\n```\n@Alice check',
+  '```\nx\n```@Alice check',
+  '~~~\nx\n~~~@Alice check',
   '```js\n// ```\n```\n@Alice check',
   '```\n@everyone\n``` @Alice over to you'
-])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
+])('keeps the address outside the fenced code: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })

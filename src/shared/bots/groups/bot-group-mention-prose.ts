@@ -11,7 +11,7 @@ const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
 const UNADDRESSED_PROSE =
   /(?=```|~~~)(?<=(?<prefix>^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*))(?:~{3,}(?!~)[^\r\n]*?~~~|(?<fence>`{3,}(?!`)(?![^\r\n]*`)|~{3,}))|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"/gmu
 // A closing line may carry an explicit address, as in "``` @Alice please check".
-const FENCE_END = /^([ \t]*)(`{3,}|~{3,})(?=[ \t]*$|[ \t]+@)/gm
+const FENCE_END = /^([ \t]*)(`{3,}|~{3,})(?=[ \t]*(?:$|@))/gm
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -48,17 +48,24 @@ function indentedCode(text: string) {
   return { first, contains }
 }
 
-// Run before image markers go: the spaces they leave are no indent.
-export function blankIndentedMentions(text: string): string {
+function blankInIndentedCode(text: string, tokens: RegExp): string {
   const code = indentedCode(text)
   return text.replace(INDENTED_LINE, (line, offset: number) =>
-    code.contains(offset) ? line.replaceAll('@', ' ') : line
+    code.contains(offset) ? line.replace(tokens, ' ') : line
   )
 }
 
+// Run before image markers go: the spaces they leave are no indent.
+export function blankIndentedMentions(text: string): string {
+  return blankInIndentedCode(text, /@/g)
+}
+
 export function maskGroupMentionData(text: string, reply: boolean): string {
+  // A quote in a code example cannot open or close a multiline quote in the surrounding prose.
+  const prose =
+    !reply && text.includes('\u201c') ? blankInIndentedCode(text, /[\u201c\u201d]/gu) : text
   return maskProse(
-    text.replace(QUOTED_FILE_REFERENCES, blank),
+    prose.replace(QUOTED_FILE_REFERENCES, blank),
     reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT
   )
 }
