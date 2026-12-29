@@ -199,6 +199,21 @@ describe('telegram albums', () => {
     expect(delivered).toHaveLength(3)
   })
 
+  it('keeps text sent between album photos when Orca quits before handling it', async () => {
+    const album = [sendItem('a', { chat: DM })]
+    send({ chat: DM, text: 'which is clearer?' })
+    album.push(sendItem('a', { chat: DM }))
+    const quitting = vi.spyOn(seamStub, 'send').mockRejectedValue(new Error('quitting'))
+    await vi.waitFor(() => expect(quitting).toHaveBeenCalled(), { timeout: 5_000 })
+    await stopHost(hosts[0]!)
+    quitting.mockRestore()
+    expect(hosts[0]!.stateStore.getOffset(BOT_ID)).toBe(11)
+
+    await allHandled(await startHost())
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([album, []])
+    expect(delivered[1]!.prompt).toContain('which is clearer?')
+  })
+
   it('hands over a whole album after a restart when Orca quit while downloading it', async () => {
     const getFile = vi.spyOn(hosts[0]!.getClient(BOT_ID)!, 'getFile').mockImplementationOnce(
       (_id, signal) =>
