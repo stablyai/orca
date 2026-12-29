@@ -152,8 +152,8 @@ export class BotShareDeviceStore {
   }
 
   /** The row `match` finds, else a new one from `input` (`added`), in one turn of the write queue,
-   *  so concurrent asks for the same device never make two rows. One found keeps its newest accept, and
-   *  a phone its newest sign-in. */
+   *  so concurrent asks for the same device never make two rows. One found keeps its newest accept
+   *  that counts, and a phone its newest sign-in. */
   async findOrAdd(
     match: (device: BotShareDevice) => boolean,
     input: Omit<BotShareDevice, 'deviceId' | 'pairedAt'>
@@ -161,18 +161,17 @@ export class BotShareDeviceStore {
     let found: BotShareDevice | undefined
     let added: BotShareDevice | undefined
     await this.save((devices) => {
-      found = devices.find(match)
-      if (found) {
+      const old = (found = devices.find(match))
+      if (old) {
         const { accountPhone, acceptedShareId } = input
-        if (!accountPhone && (!acceptedShareId || acceptedShareId === found.acceptedShareId)) {
+        const signedInAgain = { ...old, ...(accountPhone ? { accountPhone } : {}) }
+        const accepted = { ...signedInAgain, ...(acceptedShareId ? { acceptedShareId } : {}) }
+        // A late accept of a share that ended never takes the place of the one that counts now.
+        const kept = (found = this.granted(accepted) ? accepted : signedInAgain)
+        if (!accountPhone && kept.acceptedShareId === old.acceptedShareId) {
           return null
         }
-        const signedInAgain = (found = {
-          ...found,
-          ...(accountPhone ? { accountPhone } : {}),
-          ...(acceptedShareId ? { acceptedShareId } : {})
-        })
-        return devices.map((row) => (row.deviceId === signedInAgain.deviceId ? signedInAgain : row))
+        return devices.map((row) => (row.deviceId === kept.deviceId ? kept : row))
       }
       added = { ...input, deviceId: randomUUID(), pairedAt: Date.now() }
       return [...devices, added]

@@ -541,6 +541,8 @@ describe('Everyone on the team', () => {
     await accept(throughTeam)
     expect(signIn()).toEqual(['refused', 'refused'])
     expect(await accept(shareId)).toBe(computer)
+    // The ended share's accept once more, late.
+    await accept(throughTeam)
     expect([signIn(), signIn(open())]).toEqual([
       ['found', 'found'],
       ['found', 'found']
