@@ -364,10 +364,11 @@ function IpynbSourceEditor({
       }
     })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
+    // Monaco's commands fire in every editor and outlive this one, so match the editor too.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
       () => callbacksRef.current.onEscape(),
-      '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible'
+      `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
