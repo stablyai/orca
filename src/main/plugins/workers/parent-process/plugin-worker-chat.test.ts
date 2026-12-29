@@ -701,6 +701,7 @@ describe('orca.chat between Orca and a plugin', () => {
       true
     )
     const shown: unknown[] = []
+    const asked: string[] = []
     const answers = [{ password: 'hunter-22' }]
     const result = handle.chat!.signIn({
       app: 'my-app',
@@ -709,17 +710,24 @@ describe('orca.chat between Orca and a plugin', () => {
       secrets: ['xoxo-secret'],
       signal,
       show: (step) => shown.push(step),
-      ask: async () => answers.pop() ?? new Promise(() => undefined)
+      ask: async (fields) => {
+        asked.push(...fields.map(({ title }) => title))
+        return answers.pop() ?? new Promise(() => undefined)
+      }
     })
-    return { handle, shown, result }
+    return { handle, shown, asked, result }
   }
 
   // The window is the only place where a login could be seen by whoever looks on.
   it('keeps what was typed for a sign-in out of every text, and opens only web pages', async () => {
     const seen: unknown[] = []
-    const { handle, shown, result } = await signIn(async ({ fields, show, ask }) => {
+    const { handle, shown, asked, result } = await signIn(async ({ fields, show, ask }) => {
       show({ text: `Trying ${fields.token}`, link: 'https://chat.example.com/a' })
-      const { password } = await ask([{ key: 'password', title: 'Password', secret: true }])
+      // A code or a link cannot be masked, so these are not shown at all.
+      show({ code: fields.token })
+      show({ link: `https://chat.example.com/${fields.token}` })
+      const title = `Password for ${fields.token}`
+      const { password } = await ask([{ key: 'password', title, secret: true }])
       for (const link of ['file:///etc/hosts', 'my-app://open']) {
         expect(() => show({ link })).toThrow()
       }
@@ -729,6 +737,7 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(handle.chat!.signIns).toEqual(['my-app'])
     await expect(result).rejects.toThrow('no access with [hidden] and [hidden]')
     expect(seen).toEqual(['hunter-22'])
+    expect(asked).toEqual(['Password for [hidden]'])
     expect(shown).toEqual([{ text: 'Trying [hidden]', link: 'https://chat.example.com/a' }])
 
     const wrong = await signIn(() => ({ login: { token: 7, secret: 'abc-secret' } }))

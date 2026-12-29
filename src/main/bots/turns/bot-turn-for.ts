@@ -32,10 +32,18 @@ export async function botTurnFor(
     return 'none'
   }
   try {
-    const turn = known ?? (await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)).turn
+    const turn = known ?? (await runningTurnOf(runtime, sessionId))
     return turnActsForOwner(turn) ? 'owner' : 'someone_else'
   } catch (error) {
     console.warn('[bots] could not read whom a turn acts for', error)
     return 'someone_else'
   }
+}
+
+/** The chat's running turn. */
+export async function runningTurnOf(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): Promise<BotActingTurn> {
+  return (await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)).turn
 }

@@ -75,6 +75,7 @@ export async function dispatchLocalConnectorAction(
   input: {
     bot: Bot
     sessionId: string
+    verifiedSessionId?: string
     source: ConnectorSource | undefined
     verb: ConnectorActionVerb
     ref: string | undefined
@@ -111,6 +112,10 @@ export async function dispatchLocalConnectorAction(
       bot: input.bot,
       runtime,
       wakingTarget: target,
+      whom: async () => {
+        const { whomLocalActionIsFor } = await import('../../../../bots/turns/local-turn-person')
+        return whomLocalActionIsFor(runtime, input.sessionId, input.verifiedSessionId)
+      },
       ...(context.signal ? { signal: context.signal } : {})
     }
   )

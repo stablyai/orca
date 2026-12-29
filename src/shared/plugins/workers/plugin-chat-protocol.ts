@@ -20,7 +20,7 @@ export const CHAT_WORKER_METHODS = {
   history: 'chat.history',
   openDirect: 'chat.openDirect',
   find: 'chat.find',
-  canSee: 'chat.canSee',
+  isMember: 'chat.isMember',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
@@ -34,7 +34,7 @@ export const CHAT_OPTIONAL_CALLS = [
   'history',
   'openDirect',
   'find',
-  'canSee'
+  'isMember'
 ] as const
 /** What a chat app may show besides the simple text. */
 const CHAT_RICH_TEXT = ['tables', 'headings'] as const
@@ -322,7 +322,7 @@ const sendResultSchema = lazyZodSchema(() =>
       sentAt: time().optional().catch(undefined),
       messages: historySchema.optional().catch(undefined),
       chat: id().optional().catch(undefined),
-      sees: z.boolean().optional().catch(undefined),
+      member: z.boolean().optional().catch(undefined),
       people: found(() => chatPersonSchema)
         .optional()
         .catch(undefined),

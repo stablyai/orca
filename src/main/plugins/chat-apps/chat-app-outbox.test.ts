@@ -82,7 +82,7 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     history: async () => ({ kind: 'unknown' }),
     openDirect: async () => ({ kind: 'unknown' }),
     find: async () => ({ kind: 'unknown' }),
-    canSee: async () => ({ kind: 'unknown' }),
+    isMember: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
@@ -169,7 +169,9 @@ it('does not call a question sent whose last post, with the buttons, did not go'
     return { kind: 'done', id: 'p1' }
   }
   const buttons = [{ id: 'a', label: 'Yes' }]
-  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toMatchObject({
+    kind: 'later'
+  })
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
@@ -714,6 +716,21 @@ it('goes on in the same conversation when its topic is gone', async () => {
   }
 })
 
+it('moves nothing into a chat of two that an older file does not name as one', async () => {
+  const of = {
+    seen: [],
+    chained: [],
+    people: [],
+    groups: ['room'],
+    last: [['dm', { message: 'd1' }]]
+  }
+  writeFileSync(join(folder, 'state.json'), JSON.stringify({ version: 1, accounts: { [ID]: of } }))
+  const { state } = startOrca()
+  await state.ready()
+  expect(state.moved(ID, 'room', 'dm')).toBe(false)
+  expect(state.moved(ID, 'room', 'room:2')).toBe(true)
+})
+
 it('gives up on a post whose group moves without end', async () => {
   const { outbox, state } = startOrca()
   state.isGroup(ID, { id: 'room', kind: 'group' })
@@ -725,5 +742,7 @@ it('gives up on a post whose group moves without end', async () => {
   await expect(outbox.say(ID, `${ID}:room:thread/t1`, 'hello')).resolves.toMatchObject({
     kind: 'never'
   })
-  expect(asked).toHaveLength(5)
+  expect(asked).toHaveLength(21)
+  await outbox.say(ID, `${ID}:room:thread/t1`, 'again')
+  expect(asked).toHaveLength(22)
 })

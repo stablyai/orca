@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import type { ChatDone, ChatOutgoing } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { LocalActionContext } from '../../local-connectors/chat-actions'
+import type { LocalActionContext, LocalTurnPerson } from '../../local-connectors/chat-actions'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { ChatAppActions } from './chat-app-actions'
 import { ChatAppOutbox } from './chat-app-outbox'
@@ -20,26 +20,35 @@ let folder: string
 let state: ChatAppStateStore
 let bot: Bot
 let sent: ChatOutgoing[]
-let app: Pick<PluginChatConnection, 'can' | 'openDirect' | 'find' | 'canSee'>
+let onSend: (post: ChatOutgoing) => ChatDone | Promise<ChatDone>
+let app: Pick<PluginChatConnection, 'can' | 'openDirect' | 'find' | 'isMember'>
 let actions: ChatAppActions
-/** The groups that the app says the owner is in. */
-let ownerIn: string[]
+/** Who is in which group, as the app says it. */
+let inside: Record<string, string[]>
+let whom: LocalTurnPerson
+/** The account's connection, as it comes and goes. */
+let connect: () => void
+let disconnect: () => void
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-actions-'))
   state = new ChatAppStateStore(join(folder, 'state.json'))
   sent = []
-  ownerIn = []
+  inside = {}
+  whom = { kind: 'owner' }
   bot = makeTestBot({
     id: 'bot-1',
     pluginAccounts: [{ id: ID, pluginKey: 'acme.my-app', appName: 'My App', owner: NOOR }],
     members: [listed('ben')]
   })
   app = {
-    can: ['canSee'],
-    openDirect: async (person) => ({ kind: 'done', chat: `dm-${person}` }),
+    can: ['isMember'],
+    openDirect: async ({ person }) => ({ kind: 'done', chat: `dm-${person}` }),
     find: async () => ({ kind: 'done' }),
-    canSee: async (_person, chat) => ({ kind: 'done', sees: ownerIn.includes(chat) })
+    isMember: async ({ person, chat }) => ({
+      kind: 'done',
+      member: inside[chat]?.includes(person) ?? false
+    })
   }
   const outbox = new ChatAppOutbox({
     state,
@@ -57,37 +66,46 @@ beforeEach(() => {
     owner: ''
   }
   const nothing = async (): Promise<ChatDone> => ({ kind: 'unknown' })
-  outbox.connected(account, {
-    ...app,
-    me: { id: 'scout' },
-    limits: { text: { max: 4_000, countIn: 'characters' }, writesFirst: true },
-    start: () => undefined,
-    edit: nothing,
-    remove: nothing,
-    busy: nothing,
-    download: nothing,
-    history: nothing,
-    get can() {
-      return app.can
-    },
-    openDirect: (...asked) => app.openDirect(...asked),
-    find: (...asked) => app.find(...asked),
-    canSee: (...asked) => app.canSee(...asked),
-    gone: new AbortController().signal,
-    close: async () => undefined,
-    send: async (post) => {
-      sent.push(post)
-      return { kind: 'done', id: `p${sent.length}` }
-    }
-  })
-  actions = new ChatAppActions({ state, outbox })
+  disconnect = () => outbox.disconnected(ID)
+  connect = () =>
+    outbox.connected(account, {
+      ...app,
+      me: { id: 'scout' },
+      limits: { text: { max: 4_000, countIn: 'characters' }, writesFirst: true },
+      start: () => undefined,
+      edit: nothing,
+      remove: nothing,
+      busy: nothing,
+      download: nothing,
+      history: nothing,
+      get can() {
+        return app.can
+      },
+      openDirect: (...asked) => app.openDirect(...asked),
+      find: (...asked) => app.find(...asked),
+      isMember: (...asked) => app.isMember(...asked),
+      gone: new AbortController().signal,
+      close: async () => undefined,
+      send: async (post) => {
+        sent.push(post)
+        return onSend(post)
+      }
+    })
+  onSend = () => ({ kind: 'done', id: `p${sent.length}` })
+  connect()
+  actions = new ChatAppActions({ state, outbox, bot: () => bot })
 })
 afterEach(() => {
   state.close()
   rmSync(folder, { recursive: true, force: true })
 })
 
-async function act(verb: 'find' | 'post', ref?: string, waking?: string) {
+async function answerTo(
+  verb: 'find' | 'post',
+  ref?: string,
+  waking?: string,
+  text = 'The build is done.'
+) {
   const wakingTarget: LocalActionContext['wakingTarget'] = waking
     ? {
         key: { source: 'plugin', externalId: waking },
@@ -96,10 +114,13 @@ async function act(verb: 'find' | 'post', ref?: string, waking?: string) {
         place: 'My App'
       }
     : null
-  const answer = await actions.act(
-    { verb, ref, args: verb === 'post' ? { text: 'The build is done.' } : {} },
-    { bot, runtime: {}, wakingTarget }
+  return actions.act(
+    { verb, ref, args: verb === 'post' ? { text } : {} },
+    { bot, runtime: {}, wakingTarget, whom: async () => whom }
   )
+}
+async function act(...asked: Parameters<typeof answerTo>) {
+  const answer = await answerTo(...asked)
   return answer.ok ? answer.result : answer.refusal
 }
 const refs = async (query?: string) => {
@@ -115,53 +136,135 @@ const chats = () => sent.map(({ chat }) => chat)
 it('posts only to groups that the owner is in or chose, whatever the app finds', async () => {
   group('garden', 'Garden')
   group('strangers', 'Strangers')
-  ownerIn = ['garden', 'new']
-  app.can = ['canSee', 'find']
+  inside = { garden: ['noor'], new: ['noor'] }
+  app.can = ['isMember', 'find']
   const chat = (id: string) => ({ id, kind: 'group' as const, name: `Launch ${id}` })
-  app.find = async () => ({
-    kind: 'done',
-    people: [{ id: 'eve', name: 'Launch Eve' }],
-    chats: [chat('new'), chat('strangers')]
-  })
+  app.find = async () => ({ kind: 'done', chats: [chat('new'), chat('strangers')] })
   expect(await refs('launch')).toEqual(['new:group'])
   expect(await act('post', 'Garden')).toMatchObject({ target: { label: 'Garden (group, My App)' } })
   expect(await act('post', 'Strangers')).toBe('no_permission')
   expect(await act('post', `plugin:${ID}:strangers:thread/t1`)).toBe('no_permission')
   expect(await act('post', `plugin:${ID}:eve:person`)).toBe('refused')
-  app.canSee = async () => ({ kind: 'unknown' })
+  app.isMember = async () => ({ kind: 'unknown' })
   expect(await act('post', 'Garden')).toBe('failed')
-  // Without the call Orca goes by who wrote there.
+  // Who was seen there may have left long ago, and a tag proves nothing at all.
   app.can = []
-  expect(await act('post', 'Garden')).toBe('no_permission')
   state.metIn(ID, 'garden', NOOR)
-  expect(await act('post', 'Garden')).toMatchObject({ target: {} })
+  expect(await act('post', 'Garden')).toBe('no_permission')
   bot.members = [listed('strangers', 'group')]
   expect(await act('post', 'Strangers')).toMatchObject({ target: {} })
-  expect(chats()).toEqual(['garden', 'garden', 'strangers'])
+  expect(chats()).toEqual(['garden', 'strangers'])
+})
+
+// Else whoever may ask learns the names of the owner's groups, and writes into them.
+it('reaches for somebody who may only ask no group that they are not in', async () => {
+  for (const [id, people] of Object.entries({
+    room1: ['noor', 'ben'],
+    room2: ['noor'],
+    room3: ['ben'],
+    room4: []
+  })) {
+    group(id, 'Launch')
+    inside[id] = people
+  }
+  bot.members = [listed('ben'), listed('room4', 'group')]
+  app.can = ['isMember', 'openDirect']
+  expect(await refs('launch')).toEqual(['room4:group', 'room2:group', 'room1:group'])
+  whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID }
+  expect(await refs('launch')).toEqual(['room1:group'])
+  expect(await act('post', 'launch')).toMatchObject({ target: {} })
+  expect(chats()).toEqual(['room1'])
+  const outside = await answerTo('post', `plugin:${ID}:room2:group`)
+  const nowhere = await answerTo('post', `plugin:${ID}:room9:group`)
+  const message = (answer: typeof outside) => (answer.ok ? '' : answer.message)
+  expect(message(outside).replace('room2', 'room9')).toBe(message(nowhere))
+  expect(message(outside)).not.toContain('Launch')
+  for (const other of [
+    { ...whom, workspaceId: 'acme.my-app/my-app/other/scout' },
+    { ...whom, source: 'slack' as const },
+    { kind: 'unknown' as const }
+  ]) {
+    whom = other
+    expect(await refs('launch')).toEqual([])
+    expect(await refs()).toEqual(['noor:person', 'ben:person'])
+  }
+  // The owner hears what to do about it.
+  whom = { kind: 'owner' }
+  app.isMember = async () => ({ kind: 'never', why: 'refused' })
+  expect(message(await answerTo('post', `plugin:${ID}:room2:group`))).toContain('not in Launch')
 })
 
 it('writes to the owner and to who may ask, and never into a chat that is not theirs alone', async () => {
   expect(await act('post', 'owner')).toBe('refused')
   expect(await refs()).toEqual([])
-  state.isGroup(ID, { id: 'dm-1', kind: 'direct' })
+  state.isWith(ID, 'dm-1', 'noor')
   state.met(ID, { ...NOOR, handle: '@noor' }, 'dm-1')
+  // Ben tags the owner in his own chat: it stays his.
+  state.isWith(ID, 'dm-2', 'ben')
+  state.metIn(ID, 'dm-2', NOOR)
+  expect(state.isWith(ID, 'dm-2', 'noor')).toBe(false)
   expect(await act('post', '@noor')).toMatchObject({ target: { ref: `plugin:${ID}:dm-1:direct` } })
-  expect(await act('post', 'Ben')).toBe('refused')
+  expect(await actions.ownerPlace(bot, true)).toMatchObject({ externalId: `${ID}:dm-1:direct` })
+  bot.members = [listed('eve')]
+  expect(await act('post', 'eve')).toBe('refused')
   app.can = ['openDirect']
-  group('dm-ben')
-  expect(await act('post', 'ben')).toBe('refused')
-  app.openDirect = async (person) => ({ kind: 'done', chat: `chat-${person}` })
-  expect(await act('post', 'ben')).toMatchObject({ target: { label: 'ben (My App)' } })
+  group('dm-eve')
+  expect(await act('post', 'eve')).toBe('refused')
+  app.openDirect = async () => ({ kind: 'done', chat: 'dm-1' })
+  expect(await act('post', 'eve')).toBe('refused')
+  app.openDirect = async ({ person }) => ({ kind: 'done', chat: `chat-${person}` })
+  expect(await act('post', 'eve')).toMatchObject({ target: { label: 'eve (My App)' } })
   bot.members = []
-  expect(await act('post', 'ben')).toBe('refused')
-  expect(await act('post', `plugin:${ID}:chat-ben:direct`)).toBe('refused')
-  expect(chats()).toEqual(['dm-1', 'chat-ben'])
-  expect(await actions.ownerPlace(bot)).toMatchObject({ externalId: `${ID}:dm-1:direct` })
+  expect(await act('post', 'eve')).toBe('refused')
+  expect(await act('post', `plugin:${ID}:chat-eve:direct`)).toBe('refused')
+  expect(chats()).toEqual(['dm-1', 'chat-eve'])
+})
+
+it('opens a chat with the owner only for a post', async () => {
+  app.can = ['openDirect']
+  expect(await actions.ownerPlace(bot, false)).toBeNull()
+  expect(await actions.ownerPlace(bot, true)).toMatchObject({ externalId: `${ID}:dm-noor:direct` })
+  expect(await actions.ownerPlace(bot, false)).toMatchObject({ lastUsedAt: 0 })
+})
+
+it.each(['workspace', '%ZZ:group', ':group', 'room:thread', 'room:bogus', 'room:group/5'])(
+  'takes %s for no place',
+  async (place) => {
+    group('workspace')
+    inside = { workspace: ['noor'], room: ['noor'] }
+    expect(await act('post', `plugin:${ID}:${place}`)).toBe('invalid_args')
+    expect(sent).toEqual([])
+  }
+)
+
+// What allowed a post can be gone by the time it is its turn.
+it('checks again right before each post goes, and says what has arrived of a long one', async () => {
+  group('room', 'Launch')
+  bot.members = [listed('room', 'group')]
+  const long = `${'a'.repeat(3_000)}\n\n${'b'.repeat(3_000)}`
+  onSend = () => {
+    bot = { ...bot, members: [] }
+    return { kind: 'done', id: 'p1' }
+  }
+  const answer = await answerTo('post', 'Launch', undefined, long)
+  expect(answer).toMatchObject({ ok: false, refusal: 'post_uncertain' })
+  expect(answer.ok ? '' : answer.message).toMatch(/first 1 of its messages arrived/)
+  expect(sent).toHaveLength(1)
+
+  // Signed in again meanwhile: the new connection knows nothing of the check.
+  inside = { room: ['noor'] }
+  app.isMember = async () => {
+    disconnect()
+    connect()
+    return { kind: 'done', member: true }
+  }
+  expect(await act('post', 'Launch')).toBe('rate_limited')
+  expect(sent).toHaveLength(1)
 })
 
 it('answers in the conversation that woke it, and finds a moved group under each of its ids', async () => {
   group('room', 'Launch')
-  ownerIn = ['room', 'big']
+  inside = { room: ['noor'], big: ['noor'] }
   const chain = `${ID}:room:reply/5`
   state.take(ID, 'room', '6', chain, Date.now())
   state.threadOpened(ID, 'room', 't9', chain)
@@ -175,7 +278,12 @@ it('answers in the conversation that woke it, and finds a moved group under each
   expect(sent[0]).toMatchObject({ chat: 'room', replyTo: '6' })
   // Whoever answers that post goes on in the same conversation.
   expect(state.chainOf(ID, 'room', 'p1')).toBe(chain)
-  state.moved(ID, 'room', 'big')
+  // The app says so only when it is asked who is in the group.
+  const { isMember } = app
+  app.isMember = async (asked, signal) =>
+    asked.chat === 'room' && state.moved(ID, 'room', 'big')
+      ? { kind: 'never', why: 'gone' }
+      : isMember(asked, signal)
   await act('post', `plugin:${ID}:room:group`)
   await act('post', 'launch')
   expect(chats()).toEqual(['room', 'big', 'big'])

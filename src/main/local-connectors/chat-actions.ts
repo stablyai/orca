@@ -9,6 +9,7 @@ import type {
   ConnectorActionResponse,
   ConnectorActionVerb
 } from '#shared/connector-action-contract'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './admission'
@@ -19,10 +20,23 @@ export type LocalChatActionRuntime = Partial<PostToOwnerRuntime> & {
   getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
 }
 
+/** Whom a turn is for: the owner, one person who may only ask, or somebody Orca cannot name. */
+export type LocalTurnPerson =
+  | { kind: 'owner' }
+  | {
+      kind: 'person'
+      source: ConnectorSource | 'orca'
+      userId: string
+      workspaceId: string | null
+    }
+  | { kind: 'unknown' }
+
 export type LocalActionContext = {
   readonly bot: Bot
   readonly runtime: LocalChatActionRuntime
   readonly wakingTarget: ReplyTarget | null
+  /** Read only by those who need it, as it means reading the chat. */
+  readonly whom?: () => Promise<LocalTurnPerson>
   readonly signal?: AbortSignal
 }
 
