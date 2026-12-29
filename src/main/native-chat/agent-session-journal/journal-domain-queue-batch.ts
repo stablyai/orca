@@ -249,6 +249,11 @@ export function admitJournalQueueBatch(
         ...waitingBase,
         queuedAt: first.card.queuedAt,
         enqueuedAt: first.card.enqueuedAt,
+        sentAt: run.rows.reduce<number | undefined>(
+          (latest, { card }) =>
+            card.sentAt === undefined ? latest : Math.max(latest ?? card.sentAt, card.sentAt),
+          undefined
+        ),
         deliveryMode: 'queue',
         unattended: false,
         ...(run.options

@@ -4,25 +4,25 @@ import { createHash, randomUUID } from 'node:crypto'
 import {
   ORCAD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+} from '#shared/orcad-migration/orcad-migration-manifest-validation'
 
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifest
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 
 import {
   ORCAD_MIGRATION_BLOB_KIND_CONTRACTS,
   type OrcadMigrationBlobDescriptor
-} from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
 
 import {
   orcadMigrationAutomationRunHistoryBlob,
   serializeOrcadMigrationAutomationRunHistory,
   withOrcadMigrationAutomationRunHistory
-} from '../../../../../shared/orcad-migration/orcad-migration-automation-run-history'
+} from '#shared/orcad-migration/orcad-migration-automation-run-history'
 
-import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../loading-store/store'
 import { collectOrcadMigrationSourceCatalog } from './orcad-source-catalog'
 import { computeOrcadMigrationManifestSha256 } from '../../../../orcad/migration/orcad-migration-manifest-digest'
@@ -37,7 +37,7 @@ import {
   describeOversizedOrcadMigrationPayload
 } from '../../../../managed-server/migration/catalog/orcad-migration-payload-capacity'
 
-import { formatFileSize } from '../../../../../shared/text/format-bytes'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 import { hasDormantState } from '../dormancy/orcad-migration-dormant-state'
 

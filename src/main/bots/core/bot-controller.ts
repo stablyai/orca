@@ -1,3 +1,6 @@
+import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
+import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import {
@@ -86,6 +89,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private sharesWrite: Promise<void> | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -118,6 +122,11 @@ export class BotController {
 
   assertEnabled(): void {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())
+  }
+
+  /** How `bot` works now, the host's default included; without one, the default alone. */
+  workChoices(bot: Pick<Bot, 'codeWork' | 'questions'> | null): BotWorkChoices {
+    return botWorkChoices(bot, this.deps.getStore()?.getSettings())
   }
 
   list(): Bot[] {
@@ -225,7 +234,8 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -243,6 +253,13 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      // A change and restore still supersede the previous Home choice if chat sync was offline.
+      if (
+        (updates.agent !== undefined || updates.launch !== undefined) &&
+        !sameBotAgentSetup(bot, updated)
+      ) {
+        updated.launchRevision = (bot.launchRevision ?? 0) + 1
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
@@ -258,6 +275,9 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (updates.shares) {
+        await this.persistShares(store, stored)
+      }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -265,6 +285,45 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Resolves once no changed share list still waits for the disk: a hello before that could name a
+   *  share a crash takes back. */
+  async sharesSaved(): Promise<void> {
+    while (this.sharesWrite) {
+      await this.sharesWrite
+    }
+  }
+
+  /** A refused write restores the record, so a retried removal still ends the person's access. */
+  private async persistShares(store: BotStore, before: Bot): Promise<void> {
+    const write = Promise.withResolvers<void>()
+    this.sharesWrite = write.promise
+    try {
+      await persistBotStore(store)
+    } catch (error) {
+      store.saveBot(before)
+      throw error
+    } finally {
+      this.sharesWrite = null
+      write.resolve()
+    }
+  }
+
+  /** Marks an invite whose email went out. In memory at once and on disk with the next save, so a
+   *  failed write never calls it unsent. */
+  shareEmailed(botId: string, shareId: string, at: number): Promise<void> {
+    const mark = () => {
+      const store = this.deps.getStore()
+      const bot = store?.getBots().find((entry) => entry.id === botId)
+      if (store && bot?.shares) {
+        store.saveBot({ ...bot, shares: withBotSharesEmailed(bot.shares, new Set([shareId]), at) })
+        this.deps.notifyBotsWritten(false)
+      }
+    }
+    mark()
+    // Again after a change already under way, which saves over it.
+    return this.serialize(async () => mark())
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With

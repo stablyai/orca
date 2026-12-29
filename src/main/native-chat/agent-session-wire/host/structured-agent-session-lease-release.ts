@@ -36,7 +36,7 @@ function personSend(submission: AgentJournalSubmission): boolean {
  *  pending send `pendingBlocks` (by default, a person's). A read that fails proves nothing, so it holds. */
 export async function holdsOnlyAgentMail(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>,
-  blocks: (reason: QueuePauseReason) => boolean,
+  blocks: (reason: QueuePauseReason, released?: true) => boolean,
   pendingBlocks: (submission: AgentJournalSubmission) => boolean = personSend
 ): Promise<boolean> {
   return Promise.all([
@@ -45,7 +45,7 @@ export async function holdsOnlyAgentMail(
     journal.reads.pendingSubmissions()
   ]).then(
     ([pauses, cards, pending]) =>
-      !pauses.some((pause) => blocks(pause.reason)) &&
+      !pauses.some((pause) => blocks(pause.reason, pause.released)) &&
       !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
       !pending.some(pendingBlocks),
     () => false

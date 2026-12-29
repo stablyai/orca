@@ -7,13 +7,13 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   sealBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../../shared/bots/sharing/bot-team-share-seal'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/sharing/bot-team-share-seal'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { PhoneAccountAccess } from '../../../phone-account-access/phone-account-access'
@@ -35,7 +35,7 @@ vi.mock('../../../bots/chats/bot-chat-session', async (importOriginal) => ({
   startBotSession: vi.fn(
     async (runtime: OrcaRuntimeService, _bot: Bot, input: { actsFor: { actsFor: [] } }) => {
       const id = chatId(++started.count)
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationDb()
         .botConversationActsFor.recordBotConversationActsFor(id, input.actsFor)
       return id
@@ -89,14 +89,14 @@ beforeEach(async () => {
   db = new OrchestrationDb(join(userDataPath, 'orchestration.db'))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime.bots, 'assertEnabled').mockReturnValue(undefined)
+  vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockReturnValue(undefined)
   const bot = {
     id: 'bot-1',
     folderWorkspaceId: 'home-1',
     shares: [share('acct-alice', 'Alice'), share('acct-bob', 'Bob')]
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks, guard and start read only a bot's id, home folder and shares.
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([bot] as unknown as Bot[])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([bot] as unknown as Bot[])
   db.botConversationActsFor.recordBotConversationActsFor(OWN_CHAT, {
     actsFor: [person('acct-alice')]
   })

@@ -1,11 +1,8 @@
 // One Slack approval for a whole workspace, on the bot's computer: what leaves it, whose approval it
 // uses, and what it remembers. Statuses and bodies are the connector's own.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../../shared/bot-types'
-import {
-  applyBotUpdates,
-  type BotHostUpdates
-} from '../../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { requestConnector } from '../../../../../connector-cloud/connector-cloud-request'
 import type { RpcContext } from '../../../core'
 import { BOT_SLACK_METHODS } from './bots-slack'
@@ -73,14 +70,18 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
   const context = {
     callerScope,
     runtime: {
-      notifyConnectorStatusChanged: vi.fn(),
-      getConnectorCloud: () => cloud,
-      bots: {
-        assertEnabled: () => {},
-        list: () => [bot],
-        update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
-          const updates = edit(bot)
-          bot = updates ? applyBotUpdates(bot, updates) : bot
+      parts: {
+        bots: {
+          notifyConnectorStatusChanged: vi.fn(),
+          getConnectorCloud: () => cloud,
+          records: {
+            assertEnabled: () => {},
+            list: () => [bot],
+            update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
+              const updates = edit(bot)
+              bot = updates ? applyBotUpdates(bot, updates) : bot
+            }
+          }
         }
       }
     }

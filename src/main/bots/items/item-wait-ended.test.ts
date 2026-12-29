@@ -1,5 +1,6 @@
 // Each way a linked automation ends writes one `wait_ended` line on its item, through the real
 // automation store, scheduler tick and delete paths, and the real items store.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -23,6 +24,8 @@ import { eventViewOf } from './bot-items-rows'
 import { BotItemsStore } from './bot-items-store'
 import { deleteAutomationRecordingCancelledWait } from '../automations/bot-wait-cancel'
 import { waitEndEffects, type WaitEndRuntime } from '../automations/bot-waits'
+
+type WaitCancelRuntime = Parameters<typeof deleteAutomationRecordingCancelledWait>[0]
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -78,8 +81,9 @@ describe('a linked automation ending', () => {
   })
 
   /** The host's calls, on the real store; `waitEnded` writes the items store as the host does. */
-  function runtime(): WaitEndRuntime &
-    Parameters<typeof deleteAutomationRecordingCancelledWait>[0] {
+  function runtime(
+    inAutomationLane: WaitCancelRuntime['parts']['bots']['inAutomationLane'] = (_id, run) => run()
+  ): WaitEndRuntime & WaitCancelRuntime {
     const show = (id: string) => {
       const found = store.listAutomations().find((automation) => automation.id === id)
       if (!found) {
@@ -97,12 +101,14 @@ describe('a linked automation ending', () => {
       listAutomationRuns: (id?: string) => store.listAutomationRuns(id),
       deleteAutomation: remove,
       removeEndedWait: remove,
-      bots: { update: async () => undefined },
-      openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] }),
-      inAutomationLane: (_id, operation) => operation(),
-      botItems: {
-        waitEnded: async (ended) => {
-          items.waitEnded(ended)
+      parts: {
+        bots: {
+          inAutomationLane,
+          botItems: { waitEnded: async (ended) => void items.waitEnded(ended) },
+          records: { update: async () => undefined }
+        },
+        host: {
+          openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] })
         }
       }
     }
@@ -235,7 +241,9 @@ describe('a linked automation ending', () => {
         }),
         deliver: async () => ({ status: 'completed', outputSnapshot: null }),
         couldNotStart: () => undefined
-      }
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
     )
 
     const automation = watch(undefined)
@@ -287,7 +295,7 @@ describe('a linked automation ending', () => {
         available: () => true
       }
     })
-    const base = runtime()
+    const base = runtime((id, operation) => service.runInAutomationLane(id, operation))
     let inFlight = 0
     let maxConcurrent = 0
     let deleteCalls = 0
@@ -308,10 +316,8 @@ describe('a linked automation ending', () => {
       store.deleteAutomation(id)
       return { removed: true, id }
     }
-    const racingRuntime: WaitEndRuntime &
-      Parameters<typeof deleteAutomationRecordingCancelledWait>[0] = {
+    const racingRuntime: WaitEndRuntime & WaitCancelRuntime = {
       ...base,
-      inAutomationLane: (id, operation) => service.runInAutomationLane(id, operation),
       deleteAutomation: gatedRemove,
       removeEndedWait: gatedRemove
     }
@@ -410,7 +416,7 @@ describe('a linked automation ending', () => {
         completion: Promise.resolve({ status: 'completed' as const, outputSnapshot: null })
       }))
       const service = botService(launch)
-      const base = runtime()
+      const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
       service.start()
       try {
         await vi.advanceTimersByTimeAsync(2 * TICK_MS)
@@ -419,7 +425,6 @@ describe('a linked automation ending', () => {
         const removed = deleteAutomationRecordingCancelledWait(
           {
             ...base,
-            inAutomationLane: (id, operation) => service.runAutomationRemoval(id, operation),
             deleteAutomation: async (id) => {
               if (removal === 'refused') {
                 throw new Error('owner changed')
@@ -444,6 +449,44 @@ describe('a linked automation ending', () => {
       }
     }
   )
+
+  it('aborts an in-flight precheck only after removal deletes the automation', async () => {
+    let signal: AbortSignal | undefined
+    const pending = Promise.withResolvers<null>()
+    precheck.run.mockImplementation((args: { signal?: AbortSignal }) => {
+      signal = args.signal
+      return pending.promise
+    })
+    const automation = watch(Date.now() + TICK_MS)
+    store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
+    const service = botService(() => Promise.reject(new Error('unexpected launch')))
+    const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
+    const remove = (deleteAutomation: typeof base.deleteAutomation) =>
+      deleteAutomationRecordingCancelledWait(
+        {
+          ...base,
+          deleteAutomation
+        },
+        automation.id,
+        undefined
+      )
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+      await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
+      await expect(remove(() => Promise.reject(new Error('owner changed')))).rejects.toThrow(
+        'owner changed'
+      )
+      expect(signal?.aborted).toBe(false)
+      await remove((id) => base.deleteAutomation(id))
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      service.stop()
+      pending.resolve(null)
+      await service.runInAutomationLane(automation.id, async () => undefined)
+      precheck.run.mockReset()
+    }
+  })
 
   it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
     const automation = watch(Date.now() + 2 * HOUR)

@@ -50,20 +50,26 @@ function startOrca(history: RunHistory) {
   const rows: AgentTurnStatusRow[] = []
   let idle = false
   const host: AutomationRunTerminalHost = {
-    getTerminalHandleForPaneKey: () => 'term-1',
-    canOpenRunTerminals: () => graphAvailable,
-    readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] }),
-    waitForTerminal: (_handle, options) => {
-      if (!graphAvailable) {
-        return Promise.reject(new Error('runtime_unavailable'))
+    parts: {
+      records: { getTerminalHandleForPaneKey: () => 'term-1' },
+      window: { canOpenRunTerminals: () => graphAvailable },
+      queries: {
+        readTerminal: async () => ({ tail: idle ? ['DONE', '$ '] : ['working'] })
+      },
+      input: {
+        waitForTerminal: (_handle, options) => {
+          if (!graphAvailable) {
+            return Promise.reject(new Error('runtime_unavailable'))
+          }
+          if (idle) {
+            return Promise.resolve({ satisfied: true })
+          }
+          return new Promise((_resolve, reject) => {
+            pendingWaits.push(reject)
+            options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+        }
       }
-      if (idle) {
-        return Promise.resolve({ satisfied: true })
-      }
-      return new Promise((_resolve, reject) => {
-        pendingWaits.push(reject)
-        options?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      })
     }
   }
   const watcher = new AutomationRunCompletionWatcher({

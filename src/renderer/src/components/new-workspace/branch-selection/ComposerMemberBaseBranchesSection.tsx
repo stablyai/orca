@@ -24,6 +24,8 @@ import {
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
+  /** The start page's draft scope; null in the dialog. */
+  form: string | null
   projectId: string | null | undefined
   repoId: string
   executionHostId?: string | null
@@ -40,6 +42,7 @@ function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string
 }
 
 export function ComposerMemberBaseBranchesSection({
+  form,
   projectId,
   repoId,
   executionHostId,
@@ -98,11 +101,15 @@ export function ComposerMemberBaseBranchesSection({
   const [expanded, setExpanded] = useState(false)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
-    () => getComposerMemberDraft(activeProjectId),
-    () => getComposerMemberDraft(null)
+    () => getComposerMemberDraft(form, activeProjectId),
+    () => getComposerMemberDraft(form, null)
   )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
-  useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
+  // A start page also hides this for a place that needs no picks, so it drops its own.
+  useEffect(
+    () => (form ? undefined : () => clearComposerMemberBaseBranches(form, activeProjectId)),
+    [form, activeProjectId]
+  )
 
   const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
   const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
@@ -186,6 +193,7 @@ export function ComposerMemberBaseBranchesSection({
                           next.delete(member.id)
                         }
                         setComposerGitMembers(
+                          form,
                           activeProjectId,
                           gitMembers.filter((entry) => next.has(entry.id)).map((entry) => entry.id)
                         )
@@ -207,7 +215,12 @@ export function ComposerMemberBaseBranchesSection({
                   spellCheck={false}
                   value={drafts.memberBaseBranches?.[member.id] ?? ''}
                   onChange={(event) =>
-                    setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
+                    setComposerMemberBaseBranch(
+                      form,
+                      activeProjectId,
+                      member.id,
+                      event.target.value
+                    )
                   }
                   placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
                   className="w-2/5 max-w-48"

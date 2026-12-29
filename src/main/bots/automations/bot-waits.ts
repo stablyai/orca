@@ -20,7 +20,8 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
   // Never fails the expiry it reports.
   const expiredCard = async (automation: Automation): Promise<void> => {
     const target = automation.bot
-    const bot = target && runtime.bots.list().find((entry) => entry.id === target.botId)
+    const bot =
+      target && runtime.parts.bots.records.list().find((entry) => entry.id === target.botId)
     if (!target || !bot) {
       return
     }
@@ -50,7 +51,7 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
 export type WaitEndRuntime = Pick<
   OrcaRuntimeService,
   'showAutomation' | 'listAutomationRuns' | 'removeEndedWait'
-> & { botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> } }
+> & { parts: { bots: { botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> } } } }
 
 /** Deletes an ended wait, then records on its items how it ended. */
 export function waitEndEffects(
@@ -62,7 +63,7 @@ export function waitEndEffects(
       await expiredCard(automation)
       const result = await runtime.removeEndedWait(automation.id)
       if (result.removed) {
-        await runtime.botItems.waitEnded({
+        await runtime.parts.bots.botItems.waitEnded({
           ...itemWaitFacts(automation),
           ending: { kind: 'expired', at: Date.now() }
         })
@@ -73,7 +74,7 @@ export function waitEndEffects(
       const ended = waitEndedByRun(runtime, automationId)
       const result = await runtime.removeEndedWait(automationId)
       if (ended && result.removed) {
-        await runtime.botItems.waitEnded(ended)
+        await runtime.parts.bots.botItems.waitEnded(ended)
       }
       return result
     }

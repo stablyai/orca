@@ -38,6 +38,7 @@ import {
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { forgetRemovedProjectWorkspaces } from '../../runtime/workspace-layout/remote-server-removed-project'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { WorkspaceLayouts } from '../../runtime/workspace-layout/workspace-layouts-contract'
 import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
 import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
@@ -48,8 +49,11 @@ let stopRefreshingOnFocus: (() => void) | null = null
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'> & {
-    parts: { layout: Pick<WorkspaceLayouts, 'remoteServerLayouts'> }
+  runtime: Pick<OrcaRuntimeService, 'removeProject'> & {
+    parts: {
+      chats: Pick<ChatTabsPart, 'workspaceChatRecords'>
+      layout: Pick<WorkspaceLayouts, 'remoteServerLayouts'>
+    }
   },
   ipc: IpcHandleRegistrar
 ): void {
@@ -84,7 +88,7 @@ export function registerRepoCatalogHandlers(
     }
     const { withoutRemovedWslMovedProjects } = await import('../wsl/wsl-move-new-host-wiring')
     return withLocalWslMovedChatIds(await withoutRemovedWslMovedProjects(moved, userDataPath), () =>
-      runtime.workspaceChatRecords.listSaved()
+      runtime.parts.chats.workspaceChatRecords.listSaved()
     )
   })
 
@@ -178,11 +182,11 @@ export function registerRepoCatalogHandlers(
     const host = parseExecutionHostId(hostId)
     // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
     if (row && host?.kind !== 'runtime') {
-      await runtime.removeProject(row)
+      await runtime.removeProject(row, 'window')
       scheduleCurrentWorktreeBaseDirectoryWatcherSync()
       return
     }
-    store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
+    store.removeProjectForHost({ id: args.repoId, executionHostId: hostId }, 'window')
     if (host?.kind === 'runtime') {
       forgetHostRepoCatalogRepo(
         store.parts.hostRepoCatalogSnapshots,

@@ -14,7 +14,7 @@ import {
   conversationRecordReader,
   resolveLineageRunningSession
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { PluginService } from '../plugin-service'
 import type { PluginAgentStatusRow } from '../workers/host-api/plugin-workspace-projection'
 
@@ -69,11 +69,11 @@ export function pluginQueueIdForAgent(
 }
 
 export async function readPluginChatQueue(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> & WorkPersonSources,
+  runtime: ChatHostRuntime & WorkPersonSources,
   id: string
 ): Promise<PluginHostResult<'chat.queue.list'>> {
   if (!getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   const host = getStructuredAgentSessionHost()
   const target = host && openChat(runtime, host, id)

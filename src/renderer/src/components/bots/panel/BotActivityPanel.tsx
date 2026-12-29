@@ -35,7 +35,11 @@ import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
-import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import {
+  botSettingsKey,
+  setBotSettingsPlace,
+  useBotSettingsPlace
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,
@@ -56,8 +60,7 @@ import {
   botItemPersonMark,
   botPersonPick,
   botItemsWhoseOfPick,
-  botPickedOther,
-  type BotChatPersonPick
+  botPickedOther
 } from '../../../../../shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import { BotItemsSection } from '../items/list/BotItemsSection'
@@ -67,7 +70,7 @@ import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
-import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
+import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
@@ -118,7 +121,7 @@ function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
-  const settings = useBotSettingsPlace('panel', bot.id)
+  const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
@@ -170,8 +173,6 @@ function BotActivityTab({
     [listedActivity, deletion.hidden]
   )
   const now = useBotNow(bot)
-  const items = useBotItems(bot)
-  const read = items.read
   const [filter, setFilterState] = useBotItemsFilter(botRefKey(bot))
   // The row Back returns focus to; another filter shows other rows.
   const [returnTo, setReturnTo] = useState<string | null>(null)
@@ -181,7 +182,7 @@ function BotActivityTab({
   }
   // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPicked] = useState<BotChatPersonPick | null>(null)
+  const [picked, setPicked] = useBotPersonFilter(botRefKey(bot))
   const pick = botPersonPick(entries, picked)
   const personPick: BotItemsPeople | null = entries
     ? {
@@ -200,7 +201,10 @@ function BotActivityTab({
   // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
   // source for the list: its own read (the person's or chats' when scoped) gives its rows, seen mark,
   // failures and filter controls.
-  const latest = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
+  const whose = botItemsWhoseOfPick(pick, bot)
+  const items = useBotItems(bot, undefined, true, filter.chatIds === null && whose === 'default')
+  const read = items.read
+  const latest = useBotItemsShownRead(bot, read, filter, whose)
   // A person's first read keeps the last person's list up, named as theirs, until it lands.
   const {
     view: { shown, shownPick },
@@ -380,6 +384,7 @@ function BotActivityTab({
         <BotItemsSection
           bot={bot}
           list={isHeld ? { ...list, loadMoreClosed: null } : list}
+          listKey={`${botRefKey(bot)}:${botItemsWhoseOfPick(shownPick, bot)}`}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}
@@ -405,7 +410,9 @@ function BotActivityTab({
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}
-              onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
+              onOpenBotSettings={() =>
+                setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
+              }
             />
             <BotUpcomingSection
               bot={bot}

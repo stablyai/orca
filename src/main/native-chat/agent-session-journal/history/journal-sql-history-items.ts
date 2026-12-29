@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { codexToolTurnKey } from '../provider-history/journal-codex-tool-turn'
 import type Database from '../../../sqlite/sync-database'
 import { JOURNAL_HISTORY_ITEMS_LIMIT } from './journal-history-items'

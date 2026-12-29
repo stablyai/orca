@@ -63,6 +63,8 @@ export type QueuedMessageRow = {
   queuedAt: AgentJournalCursor | null
   /** Unix milliseconds at enqueue, only in the domain database. Older cards lack this field. */
   enqueuedAt?: number
+  /** Clock time it was queued; absent on older cards. */
+  sentAt?: number
   options?: AgentSessionExecutionOptions
   /** Agent whose execution options were saved in `options`; absent on legacy cards. */
   optionsAgent?: string

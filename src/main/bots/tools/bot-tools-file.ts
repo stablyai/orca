@@ -3,11 +3,13 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
-import type { BotOwnTool, BotToolServer } from '#shared/bot-tools'
+import type { BotOwnTool, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { redactedBotToolDetail } from './bot-tool-redaction'
 import {
   advanceBotToolsEpoch,
   botToolsEpoch,
+  botToolSettingsRevision,
   botToolsRevision,
   type BotLaunchedTools
 } from './bot-tools-revision'
@@ -38,8 +40,7 @@ export type BotToolNewCredential = BotToolCredential | { url: string; signIn: tr
 import { revokeBotToolSignIns } from '../tool-oauth/bot-tool-oauth-revoke'
 import { botToolSignInStatusOf } from '../tool-oauth/bot-tool-oauth-tokens'
 
-const stale = () =>
-  new Error('Tools changed since this editor opened. Close and reopen it before saving.')
+const stale = () => new BotFailureError('toolsChanged')
 
 export { botToolsPath }
 export { botToolEntries, type BotToolsSnapshot } from './bot-tools-snapshot'
@@ -150,7 +151,7 @@ function writeServers(
         current ? undefined : { url, grant: 0, record: { resource: url } }
       )
       if (!entry) {
-        throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
+        throw new BotFailureError('toolCredentialsRaced')
       }
       created.push(id)
     }
@@ -306,10 +307,16 @@ export async function listedBotOwnTools(
   servers: readonly BotToolServer[],
   folder: string,
   { unreadable = false }: { unreadable?: boolean } = {}
-): Promise<BotOwnTool[]> {
+): Promise<ListedBotOwnTool[]> {
   const reader = await readBotToolCredentialsReader(folder, servers)
   const lost = knownLostBotToolLogins(reader, servers, folder)
-  return servers.map((server) => ownTool(server, reader, unreadable, lost))
+  return servers.map((server) => ({
+    ...ownTool(server, reader, unreadable, lost),
+    revision: botToolSettingsRevision(
+      server,
+      'url' in server && server.credential ? reader.credential(server.credential) : null
+    )
+  }))
 }
 
 function ownTool(
