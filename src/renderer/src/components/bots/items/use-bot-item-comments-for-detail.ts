@@ -57,30 +57,36 @@ export function useBotItemCommentsForDetail({
   )
   useEffect(() => {
     // Events can arrive before the item snapshot catches up to the answer.
+    if (!answerReceipt || consumedAnswer.current === answerReceipt.eventId) {
+      return
+    }
+    const focused = document.activeElement
+    const itemPane = pane.current?.closest('[data-bot-item-pane]') ?? pane.current
     if (
-      !answerReceipt ||
-      consumedAnswer.current === answerReceipt.eventId ||
+      !onReturnAfterAnswer ||
+      offline ||
+      deleted ||
+      !draftEmpty ||
+      (focused && focused !== document.body && !itemPane?.contains(focused))
+    ) {
+      consumedAnswer.current = answerReceipt.eventId
+      return
+    }
+    // A read retry or another pending comment can settle without a new receipt.
+    if (
+      view.failed ||
       !view.eventsRead ||
       botItemRefreshCursor(item, view.events) ||
       !view.events.some((event) => event.id === answerReceipt.eventId) ||
-      pending.shown.some((entry) => entry.event.id === answerReceipt.pendingId)
+      pending.shown.length > 0
     ) {
       return
     }
     consumedAnswer.current = answerReceipt.eventId
-    const focused = document.activeElement
-    const itemPane = pane.current?.closest('[data-bot-item-pane]') ?? pane.current
     if (
-      onReturnAfterAnswer &&
-      !offline &&
-      !deleted &&
-      !view.failed &&
       item.status !== 'needs_you' &&
       !botItemHostWaitingAsk(item) &&
-      !botItemWaitingAsk(item, view.events) &&
-      draftEmpty &&
-      pending.shown.length === 0 &&
-      (!focused || focused === document.body || itemPane?.contains(focused))
+      !botItemWaitingAsk(item, view.events)
     ) {
       onReturnAfterAnswer()
     }
