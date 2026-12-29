@@ -5271,7 +5271,8 @@
           "branch": "era {{branch}}",
           "mr": "era MR !{{number}}",
           "pr": "era PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "O script de configuração ou sua configuração de execução foi alterado em outro lugar. Verifique-o e crie novamente."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Falha ao enviar os arquivos soltos.",
@@ -5952,6 +5953,7 @@
         "provisioningVm": "Provisionando VM…",
         "settingUpWorkspace": "Configurando seu espaço de trabalho…",
         "preparingWorkspace": "Preparando espaço de trabalho…",
+        "creatingNewWorkspace": "Criando novo espaço de trabalho",
         "creatingWorktree": "Criando worktree…",
         "fetchingBaseBranch": "Buscando branch base…",
         "checkingVmEnvironment": "Verificando o ambiente da VM…",
@@ -27012,7 +27014,10 @@
         "updateHostToSwitchAgents": "Trocar de agente requer uma versão mais recente em {{host}}",
         "hostOff": "{{host}} ainda não pode trocar de agente",
         "serverOff": "Este servidor ainda não pode trocar de agente",
-        "hostUnreachable": "Não foi possível alcançar {{host}}, então não é possível trocar de agente agora"
+        "hostUnreachable": "Não foi possível alcançar {{host}}, então não é possível trocar de agente agora",
+        "clearUnconfirmed": "O Orca não conseguiu confirmar que a troca de agente pendente foi limpa. Verifique o chat.",
+        "clearFailed": "A troca de agente pendente não foi limpa.",
+        "saveFailed": "Não foi possível salvar a troca de agente. Tente novamente."
       },
       "attachment": {
         "preview": "Visualizar anexo"
@@ -27689,6 +27694,7 @@
             "parakeetV3": "Rápido. {{languages}} idiomas europeus.",
             "parakeetV2": "Rápido. Só inglês, e o mais preciso nele.",
             "parakeetUnifiedEn": "Somente inglês. As palavras aparecem enquanto você fala.",
+            "qwen3Asr": "Detecta automaticamente {{languages}} idiomas, incluindo cantonês e hindi.",
             "whisperTiny": "O menor download. Bom para experimentar o ditado.",
             "whisperTurbo": "Mais idiomas, cerca de 100. Lento sem GPU.",
             "senseVoice": "Rápido. Para chinês, japonês e coreano.",
@@ -31389,7 +31395,13 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} projeto permaneceu neste computador porque a pasta dele já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} projetos permaneceram neste computador porque a pasta deles já é um projeto no host WSL: {{names}}. Remova a cópia de que você não precisa. Para manter a cópia deste computador, remova primeiro o projeto no host {{distro}} e depois use Mover projetos nesse host em Configurações.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} e mais {{others}}"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} e mais {{others}}",
+      "autoMovedNoticeChats_one": "Seu chat aberto continua neste computador. Encontre-o na barra lateral, em Movidos para hosts WSL.",
+      "showChats_one": "Mostrar chat",
+      "autoMovedNoticeChats_many": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
+      "showChats_many": "Mostrar chats",
+      "autoMovedNoticeChats_other": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
+      "showChats_other": "Mostrar chats"
     },
     "bridgePrompt": {
       "label": "Mover projetos para o host {{distro}}",
@@ -35098,7 +35110,8 @@
         "signedOut": "Não conectado neste computador",
         "remove": "Remover Google…",
         "removeNoteOnHost": "{{name}} não pode mais usar seu Gmail, Agenda e Drive. O Google continua conectado em {{host}}.",
-        "signedOutOnHost": "Não conectado em {{host}}"
+        "signedOutOnHost": "Não conectado em {{host}}",
+        "whoNoteOwner": "Qualquer pessoa que possa pedir algo a {{name}} pode fazer com que ele leia e envie os e-mails, a agenda e os arquivos de {{owner}}."
       },
       "disconnect": {
         "promotes": "{{email}} passa a ser a padrão.",
@@ -36555,6 +36568,11 @@
         "ask": "Peça a {{owner}} para entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams.",
         "unnamed": "O proprietário deste bot precisa entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
+      "adminOnly": "Só um administrador pode fazer isso.",
+      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir."
     }
   },
   "speechModelUpdate": {

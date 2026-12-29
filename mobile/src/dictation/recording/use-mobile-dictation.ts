@@ -173,9 +173,9 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     // Speech is held from the tap, so a stop before the host answers finishes once it does.
     if (statusRef.current === 'starting') {
       stopWhenStartedRef.current = true
-      return
+    } else if (statusRef.current === 'recording') {
+      await finishDictation(dictationSessionErrorMessage('no-speech'))
     }
-    await finishDictation(dictationSessionErrorMessage('no-speech'))
   }, [finishDictation])
 
   const start = useCallback(
