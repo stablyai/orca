@@ -265,6 +265,9 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   const checked = { id: 'a1', updates: { precheck } }
   expect(await refusedAutomation('automation.update', RANGER_THREAD, checked)).toBe(true)
   expect(await moved('other')).toBe(true)
+  saved = { bot: { ...bot, botId: 'other', home: 'lea' } }
+  expect(await moved('ranger')).toBe(true)
+  saved = { bot: { ...bot, home: 'lea' } }
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)
   journals[RANGER_THREAD] = [message('m2', typed('ben'))]
