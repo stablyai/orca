@@ -5,7 +5,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -20,6 +20,7 @@ import {
   projectGroupIdFromRepoId
 } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import { useTranslate } from '@/i18n/use-translate'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import {
   indexHiddenProjects,
@@ -41,6 +42,7 @@ import {
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
 import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
+import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
@@ -393,16 +395,6 @@ export function useListedThreads(
     }
     return hosts.size > 1
   }, [homeHosts, active, shownSnoozed, shownArchived])
-  const currentWorkspace = useMemo(
-    () =>
-      workspaces.find(
-        (worktree) =>
-          worktree.id === activeId &&
-          (activeHostId === null ||
-            getWorktreeExecutionHostId(worktree, repoOf(worktree)) === activeHostId)
-      ),
-    [workspaces, activeId, activeHostId, repoOf]
-  )
   // Snoozed and Done already stand for the threads they hold.
   const setAside = useMemo(
     () =>
@@ -426,6 +418,21 @@ export function useListedThreads(
   const plainHomes = useAppStoreFields(
     ['folderWorkspaces', 'unifiedTabsByWorktree', 'tabsByWorktree'],
     useShallow(selectPlainHomes)
+  )
+  const t = useTranslate()
+  const noProject = t('startPage.noProject', 'No project')
+  const hasTabs = useAppStoreEntry('unifiedTabsByWorktree', activeId, (tabs) => !!tabs?.length)
+  const currentWorkspace = useMemo(
+    () =>
+      workspaces.find(
+        (worktree) =>
+          worktree.id === activeId &&
+          // Only its tabs may list the shared folder.
+          (hasTabs || !isSharedThreadHome(worktree, noProject)) &&
+          (activeHostId === null ||
+            getWorktreeExecutionHostId(worktree, repoOf(worktree)) === activeHostId)
+      ),
+    [workspaces, hasTabs, activeId, activeHostId, repoOf, noProject]
   )
   // A thread without a project has no heading to find it under, so its open tabs keep it listed.
   const shownWorkspaces = useMemo(
