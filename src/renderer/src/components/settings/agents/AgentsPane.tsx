@@ -1,3 +1,4 @@
+import { useShowClaudeSettings } from './use-show-claude-settings'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
@@ -89,6 +90,7 @@ export function AgentsPane({
   wslCapabilitiesLoading
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const showClaude = useShowClaudeSettings(settings, hostScope.target.kind === 'environment')
   return (
     <div className="space-y-10">
       <AgentLaunchSettingsSection
@@ -143,11 +145,13 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <ClaudeSubagentNavigationSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          hostScope={hostScope}
-        />
+        {showClaude ? (
+          <ClaudeSubagentNavigationSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
+        ) : null}
         {!isPairedWebClientWindow() ? (
           <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
         ) : null}

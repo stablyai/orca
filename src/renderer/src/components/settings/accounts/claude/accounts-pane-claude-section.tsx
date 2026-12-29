@@ -1,3 +1,4 @@
+import { useShowClaudeSettings } from '../../agents/use-show-claude-settings'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
@@ -71,6 +72,7 @@ function ClaudeAccounts({
     visibleClaudeAccounts,
     wslCapabilitiesLoading
   } = model
+  const showClaude = useShowClaudeSettings(settings, isRemoteAccountScope)
   // Remote Claude has no targeted select, so System default resets only the shown lane and says so.
   const skipsWslLanes = clearsHiddenWslLanes(
     getSystemDefaultLanes(
@@ -112,6 +114,13 @@ function ClaudeAccounts({
     <AccountProvider
       id="accounts-claude"
       name={name}
+      configured={
+        showClaude ||
+        !summary.loaded ||
+        claudeAccounts.accounts.length > 0 ||
+        Boolean(claudeAccounts.systemDefaultEmail) ||
+        systemClaudeNeedsSignIn
+      }
       count={summary.count}
       current={summary.current}
       limits={systemClaudeNeedsSignIn ? null : summary.limits}
