@@ -76,10 +76,29 @@ export async function findLinkedParent(entry: HostLocation): Promise<string | nu
   return null
 }
 
-/** Tells the link that `findLinkedParent` finds from any other one, also at the same path. */
+/** Where a folder really is, also if it or folders above it are gone. */
+async function realFolder(folder: string): Promise<string> {
+  try {
+    return await realpath(folder)
+  } catch (error) {
+    const parent = path.dirname(folder)
+    if (!isDefinitiveAbsence(error) || parent === folder) {
+      throw error
+    }
+    return path.join(await realFolder(parent), path.basename(folder))
+  }
+}
+
+/** Tells the links above the path from any other ones, also at the same place. */
 export async function linkedParentIdentity(entry: HostLocation): Promise<string | null> {
   const linked = await findLinkedParent(entry)
-  return linked === null ? null : `${linked}\0${await pathStatFingerprint(linked)}`
+  return linked === null
+    ? null
+    : [
+        linked,
+        await pathStatFingerprint(linked),
+        await realFolder(path.dirname(entry.hostPath))
+      ].join('\0')
 }
 
 /**
