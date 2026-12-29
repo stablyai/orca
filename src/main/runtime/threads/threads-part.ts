@@ -78,8 +78,11 @@ export class ThreadsPart implements Threads {
   /** Its row can outlive the tab, or go before this is told. */
   chatTabHidden(sessionId: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([chatPaneKey(sessionId)])
+    const saved = row ? undefined : this.savedChat(sessionId)
     if (row) {
       this.captureChat(sessionId, row)
+    } else if (saved && !this.deps.bots.botOfWorkspace(saved.workspace)) {
+      this.store.put(saved)
     }
   }
 
@@ -164,20 +167,23 @@ export class ThreadsPart implements Threads {
   private chatsWithoutRow(open: ReadonlySet<string>): ThreadRecord[] {
     const chats = getStructuredAgentSessionHost()?.deps.store
     return (chats?.listVisibleSessionIds() ?? []).flatMap((sessionId) => {
-      const chat = chats?.getConversation(sessionId)
-      const thread = chat && {
-        workspace: chat.location.workspaceId,
-        agent: chat.provider,
-        chat: sessionId,
-        pane: chatPaneKey(sessionId)
-      }
-      if (!thread || !chat.lastTurn || open.has(threadKey(thread)) || this.isWorker(thread.pane)) {
-        return []
-      }
-      const { at, prompt } = chat.lastTurn
-      const { choice } = findThreadRecord(this.store.records(), thread) ?? {}
-      return [{ ...thread, choice, closed: { title: prompt ?? '', at } }]
+      const thread = this.savedChat(sessionId)
+      return thread && !open.has(threadKey(thread)) ? [thread] : []
     })
+  }
+
+  /** A chat as its own saved record tells it, for one with no status. */
+  private savedChat(sessionId: string): ThreadRecord | undefined {
+    const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+    const pane = chatPaneKey(sessionId)
+    if (!chat?.lastTurn || this.isWorker(pane)) {
+      return undefined
+    }
+    const { at, prompt } = chat.lastTurn
+    const { workspaceId: workspace } = chat.location
+    const thread = { workspace, agent: chat.provider, chat: sessionId, pane }
+    const { choice } = findThreadRecord(this.store.records(), thread) ?? {}
+    return { ...thread, ...(choice ? { choice } : {}), closed: { title: prompt ?? '', at } }
   }
 
   /** Its row can be gone from the lists while it still has its tab. */
