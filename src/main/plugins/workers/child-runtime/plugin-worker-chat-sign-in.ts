@@ -26,13 +26,18 @@ export async function runPluginSignIn(
     return readChatSignedIn(
       await signIn({
         ...given,
-        show(step: unknown): void {
-          const shown = { signIn: id, step: readChatSignInStep(step) }
-          void hostCalls.call(CHAT_SIGN_IN_HOST_METHODS.show, shown, until).catch(() => undefined)
+        show(step: unknown): Promise<unknown> {
+          const next = { signIn: id, step: readChatSignInStep(step) }
+          const shown = hostCalls.call(CHAT_SIGN_IN_HOST_METHODS.show, next, until)
+          // For a plugin that does not look at it.
+          shown.catch(() => undefined)
+          return shown
         },
-        ask(fields: unknown): Promise<unknown> {
+        ask({ fields = [] }: { fields?: unknown }): Promise<unknown> {
           const asked = { signIn: id, fields: readChatSignInFields(fields) }
-          const answer = hostCalls.call(CHAT_SIGN_IN_HOST_METHODS.ask, asked, until)
+          const answer = hostCalls
+            .call(CHAT_SIGN_IN_HOST_METHODS.ask, asked, until)
+            .then((values) => ({ values }))
           // A plugin may show a code and ask at once, and look only at what comes first.
           answer.catch(() => undefined)
           return answer

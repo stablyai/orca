@@ -79,8 +79,8 @@ type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unkno
 
 type PluginSignIn = (input: {
   fields: Record<string, string>
-  show: (step: unknown) => void
-  ask: (fields: unknown) => Promise<Record<string, string>>
+  show: (step: unknown) => Promise<void>
+  ask: (question: unknown) => Promise<{ values: Record<string, string> }>
   signal: AbortSignal
 }) => unknown
 
@@ -724,10 +724,12 @@ describe('orca.chat between Orca and a plugin', () => {
     const { handle, shown, asked, result } = await signIn(async ({ fields, show, ask }) => {
       show({ text: `Trying ${fields.token}`, link: 'https://chat.example.com/a' })
       // A code or a link cannot be masked, so these are not shown at all.
-      show({ code: fields.token })
-      show({ link: `https://chat.example.com/${fields.token}` })
+      await expect(show({ code: fields.token })).rejects.toThrow('secret')
+      const link = `https://chat.example.com/${fields.token}`
+      await expect(show({ link })).rejects.toThrow('secret')
       const title = `Password for ${fields.token}`
-      const { password } = await ask([{ key: 'password', title, secret: true }])
+      const { values } = await ask({ fields: [{ key: 'password', title, secret: true }] })
+      const { password } = values
       for (const link of ['file:///etc/hosts', 'my-app://open']) {
         expect(() => show({ link })).toThrow()
       }
@@ -748,9 +750,9 @@ describe('orca.chat between Orca and a plugin', () => {
     const window = new AbortController()
     const ends: string[] = []
     const closed = await signIn(async ({ ask, signal }) => {
-      await ask([])
+      await ask({})
       signal.addEventListener('abort', () => ends.push('signal'))
-      await ask([]).catch(() => ends.push('question'))
+      await ask({}).catch(() => ends.push('question'))
       return { login: { token: 'late' } }
     }, window.signal)
     closed.result.catch(() => undefined)
@@ -762,8 +764,8 @@ describe('orca.chat between Orca and a plugin', () => {
 
     let open: Promise<unknown> | undefined
     const scanned = await signIn(async ({ ask }) => {
-      await ask([])
-      open = ask([]).catch(() => 'ended')
+      await ask({})
+      open = ask({}).catch(() => 'ended')
       return { login: { token: 'scanned' }, owner: { id: 'maya', mail: 'x' } }
     })
     expect(await scanned.result).toEqual({ login: { token: 'scanned' }, owner: { id: 'maya' } })

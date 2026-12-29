@@ -88,8 +88,9 @@ export default function activate(orca: OrcaWorkerApi) {
       const scan = await scanLogin(fields, { signal })
       scan.onCode((code) => show({ qr: code.content, until: code.until, text: 'Scan it' }))
       scan.onDigits(async () => {
-        const typed = await ask([{ key: 'digits', title: 'Digits shown on your phone' }])
-        return typed.digits ?? ''
+        const fields = [{ key: 'digits', title: 'Digits shown on your phone' }]
+        const { values } = await ask({ fields })
+        return values.digits ?? ''
       })
       const { login, user } = await scan.finished
       return { login, owner: person(user) }

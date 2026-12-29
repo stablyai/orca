@@ -78,6 +78,8 @@ export type ChatAppLineDeps = {
   seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
   /** Everything kept for the account, except its login. */
   clearData: (record: ChatAppAccount) => Promise<void>
+  /** Whom the bot's record has for the account with that `pluginAccountId`; it outlives the login. */
+  ownerOf: (botId: string, id: string) => ChatAppAccount['owner']
   /** The bot's record lists its accounts, and who may ask there, as the file does. */
   updateBot: (botId: string) => Promise<void>
   log: (pluginKey: string, line: string) => void
@@ -379,7 +381,9 @@ export class ChatAppLine {
         }
         const { halted: _halted, leaving: _leaving, ...rest } = row
         const by = attempt.owner?.id === who.me.id ? undefined : attempt.owner
-        const owner = row.owner ?? by
+        // Also when it was added as if it were new.
+        const id = pluginAccountId({ ...this.key, ...who })
+        const owner = row.owner ?? this.deps.ownerOf(row.botId, id) ?? by
         return {
           ...rows,
           [account]: { ...rest, ...who, ...(owner ? { owner } : {}), login: attempt.login }
