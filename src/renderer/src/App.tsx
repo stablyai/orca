@@ -11,6 +11,7 @@ import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/l
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import BotFollowUpsChangeDialog from './components/bots/settings-view/BotFollowUpsChangeDialog'
+import { CheckoutFoldersDialog } from './components/worktree-creation/CheckoutFoldersDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
@@ -231,6 +232,7 @@ function App(): React.JSX.Element {
           </LazyBackgroundService>
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
+          <CheckoutFoldersDialog />
           <BotFollowUpsChangeDialog />
           <AccountSwitchDialog agent="claude" />
           <AccountSwitchDialog agent="antigravity" />

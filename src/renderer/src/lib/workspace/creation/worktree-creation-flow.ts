@@ -5,6 +5,7 @@ import {
   findPendingLinkedWorkItemCreationId,
   needsSetupDecision,
   pendingCreationChatDraftScopeKey,
+  pendingCreationHeldChatMessage,
   type PendingWorktreeCreation,
   type WorktreeCreationPhase,
   type WorktreeCreationRequest
@@ -14,6 +15,7 @@ import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
+  isPendingCreationInFront,
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import type * as WorktreeCreationExecuteModule from '@/lib/workspace/creation/worktree-creation-flow-execute'
@@ -23,6 +25,17 @@ import {
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import { translate } from '@/i18n/i18n'
+import {
+  chooseFoldersLabel,
+  shouldOfferFolders
+} from '@/lib/workspace/creation/worktree-create-timeout'
+import { showWorktreeCreateTimeoutToast } from '@/lib/workspace/creation/worktree-create-timeout-toast'
+import { setCheckoutFoldersRequest } from '@/lib/workspace/creation/checkout-folders-request'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 
 type CreationSurfaceOptions = {
   /** False once the user is elsewhere: the create goes on in the sidebar. */
@@ -68,7 +81,11 @@ function startWorktreeCreation(
     if (!store.pendingWorktreeCreations[creationId]) {
       return
     }
-    showWorktreeCreationError(store, creationId, originView, formatWorkspaceCreateError(error))
+    if (
+      showWorktreeCreationError(store, creationId, originView, formatWorkspaceCreateError(error))
+    ) {
+      showCreationTimeoutToast(creationId)
+    }
   })
 }
 
@@ -247,8 +264,79 @@ export function retryWithoutSetup(creationId: string): void {
   retryBackgroundWorktreeCreation(creationId)
 }
 
-/** Re-run a failed creation from its panel, reusing the captured request. */
-export function retryBackgroundWorktreeCreation(creationId: string): void {
+/** Goes away once the failure is retried, dismissed or opened anywhere else. */
+export function showCreationTimeoutToast(creationId: string): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry?.timeout) {
+    return
+  }
+  const { request, timeout } = entry
+  const offersFolders = shouldOfferFolders(timeout)
+  let unsubscribe = (): void => {}
+  const dismiss = showWorktreeCreateTimeoutToast({
+    name: request.displayName || request.name,
+    timeout,
+    action: {
+      label: offersFolders
+        ? chooseFoldersLabel(timeout.again, request.sparseCheckout)
+        : translate('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry'),
+      // The user is elsewhere, so what they start here goes on in the background.
+      onClick: () =>
+        offersFolders
+          ? chooseCreationFolders(creationId, { revealCreationSurface: false })
+          : retryBackgroundWorktreeCreation(creationId, { revealCreationSurface: false })
+    },
+    onClosed: () => unsubscribe()
+  })
+  unsubscribe = useAppStore.subscribe((state) => {
+    const current = state.pendingWorktreeCreations[creationId]
+    if (
+      current?.status !== 'error' ||
+      (state.activeView === 'terminal' && isPendingCreationInFront(state, creationId))
+    ) {
+      unsubscribe()
+      dismiss()
+    }
+  })
+}
+
+/** Re-run a timed-out creation with the folders the user picks; the rest of its request stays. */
+export function chooseCreationFolders(
+  creationId: string,
+  options: CreationSurfaceOptions = {}
+): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry) {
+    return
+  }
+  const { request } = entry
+  setCheckoutFoldersRequest({
+    name: request.displayName || request.name,
+    baseBranch: request.baseBranch,
+    prompt: pendingCreationHeldChatMessage(entry) ?? request.launchDraftPrompt,
+    repoId: request.repoId,
+    hostId:
+      normalizeExecutionHostId(request.workspaceRunContext?.hostId ?? request.executionHostId) ??
+      LOCAL_EXECUTION_HOST_ID,
+    sparseCheckout: request.sparseCheckout,
+    onCreate: (sparseCheckout) => {
+      const latest = useAppStore.getState().pendingWorktreeCreations[creationId]
+      if (latest?.status !== 'error') {
+        return
+      }
+      appStoreActions.updatePendingWorktreeCreation(creationId, {
+        request: { ...latest.request, sparseCheckout }
+      })
+      retryBackgroundWorktreeCreation(creationId, options)
+    }
+  })
+}
+
+/** Re-run a failed creation from its panel or toast, reusing the captured request. */
+export function retryBackgroundWorktreeCreation(
+  creationId: string,
+  options: CreationSurfaceOptions = {}
+): void {
   const store = useAppStore.getState()
   const entry = store.pendingWorktreeCreations[creationId]
   if (!entry) {
@@ -278,10 +366,12 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     worktreeId: undefined,
     chatHandedOffAt: undefined
   })
-  store.setActivePendingWorktreeCreation(creationId)
-  store.setActiveView('terminal')
-  store.setSidebarOpen(true)
-  startWorktreeCreation(creationId, entry.request)
+  if (options.revealCreationSurface !== false) {
+    store.setActivePendingWorktreeCreation(creationId)
+    store.setActiveView('terminal')
+    store.setSidebarOpen(true)
+  }
+  startWorktreeCreation(creationId, entry.request, options)
 }
 
 async function retryCreatedWorktreeChat(

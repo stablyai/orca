@@ -24704,6 +24704,16 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "无法创建 {{name}}",
+          "reason": "Git 未能在 {{duration}}内完成设置。",
+          "reasonAgain": "Git 仍未能在 {{duration}}内完成。",
+          "short": "已超时：{{duration}}",
+          "chooseFolders": "选择文件夹",
+          "edit": "编辑",
+          "wholeProject": "包含整个项目，时间限制不变。",
+          "unchosen": "选择要包含的内容。"
+        },
         "worktreeReadyToast": "工作树 {{name}} 已就绪",
         "workspaceReadyToast": "工作区 {{name}} 已就绪",
         "goToWorktree": "转到工作树",
@@ -28295,6 +28305,7 @@
     "name": "名称",
     "namePlaceholder": "Web应用与共享UI",
     "directories": "目录",
+    "contentsCue": "工作树将只包含这些文件夹，以及其上级文件夹中的文件。",
     "coneHelp": "Git还会保留仓库根目录以及这些目录的父文件夹中的文件",
     "cancel": "取消",
     "save": "保存预设",

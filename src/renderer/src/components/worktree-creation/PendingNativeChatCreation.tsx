@@ -9,7 +9,9 @@ import {
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { chooseFoldersLabel } from '@/lib/workspace/creation/worktree-create-timeout'
 import {
+  chooseCreationFolders,
   retryBackgroundWorktreeCreation,
   retryWithoutSetup
 } from '@/lib/workspace/creation/worktree-creation-flow'
@@ -243,6 +245,14 @@ export default function PendingNativeChatCreation({
         onSkipSetup={
           !repair.state && needsSetupDecision(entry)
             ? () => retryWithoutSetup(creationId)
+            : undefined
+        }
+        chooseFolders={
+          isError && entry.timeout
+            ? {
+                label: chooseFoldersLabel(entry.timeout.again, entry.request.sparseCheckout),
+                onClick: () => chooseCreationFolders(creationId)
+              }
             : undefined
         }
         onDismiss={dismiss}

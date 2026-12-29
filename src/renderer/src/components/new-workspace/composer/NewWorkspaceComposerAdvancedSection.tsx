@@ -19,6 +19,7 @@ import {
 } from '@/lib/text-input/paste/text-control-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { CheckoutContentsCue } from '@/components/sparse/CheckoutContentsCue'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { ComposerAdvancedBranchRow } from './ComposerAdvancedBranchRow'
@@ -373,6 +374,9 @@ export function NewWorkspaceComposerAdvancedSection({
                               compact
                             />
                           </React.Suspense>
+                          {sparseSelectedPresetId ? (
+                            <CheckoutContentsCue contents="folders" />
+                          ) : null}
                         </div>
                       </div>
                     ) : null}

@@ -14,6 +14,7 @@ import {
   getWorkspaceCreateErrorToastMessage,
   type WorkspaceCreateErrorDisplay
 } from '@/lib/workspace/creation/workspace-create-error-format'
+import { worktreeCreateTimeoutReason } from '@/lib/workspace/creation/worktree-create-timeout'
 
 export function isInstantFolderWorktreeCreation(
   state: Pick<AppState, 'repos'>,
@@ -186,6 +187,7 @@ export function isCreatedWorkspaceInView(
   )
 }
 
+/** True for a timeout the user is not looking at, which the caller still has to announce. */
 export function showWorktreeCreationError(
   state: Pick<
     AppState,
@@ -201,8 +203,17 @@ export function showWorktreeCreationError(
   originView: UISlice['activeView'],
   error: WorkspaceCreateErrorDisplay,
   request?: WorktreeCreationRequest
-): void {
-  const message = getWorkspaceCreateErrorToastMessage(error)
+): boolean {
+  const timeout =
+    error.timeoutSeconds === undefined
+      ? undefined
+      : {
+          seconds: error.timeoutSeconds,
+          again: state.pendingWorktreeCreations[creationId]?.timeout !== undefined
+        }
+  const message = timeout
+    ? worktreeCreateTimeoutReason(timeout)
+    : getWorkspaceCreateErrorToastMessage(error)
   const selected = isWorktreeCreationSelected(state, creationId, originView)
   if (!selected && state.activePendingCreationId === creationId) {
     state.setActivePendingWorktreeCreation(null)
@@ -211,11 +222,13 @@ export function showWorktreeCreationError(
     status: 'error',
     error: message,
     errorHelp: error.help,
+    timeout,
     ...(request ? { request } : {})
   })
   if (selected) {
     state.setActiveView('terminal')
-  } else {
+  } else if (!timeout) {
     toast.error(message)
   }
+  return !selected && timeout !== undefined
 }

@@ -11,7 +11,9 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { chooseFoldersLabel } from '@/lib/workspace/creation/worktree-create-timeout'
 import {
+  chooseCreationFolders,
   retryBackgroundWorktreeCreation,
   retryWithoutSetup,
   switchCreationToChat
@@ -158,6 +160,15 @@ export default function WorktreeCreationPanel({
                 {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
               </button>
             )}
+            {entry.timeout ? (
+              <button
+                type="button"
+                onClick={() => chooseCreationFolders(creationId)}
+                className="text-foreground hover:underline"
+              >
+                {chooseFoldersLabel(entry.timeout.again, entry.request.sparseCheckout)}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={dismiss}

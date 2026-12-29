@@ -52,6 +52,7 @@ export function WorktreeSetupSteps({
   onRetry,
   onRepair,
   onSkipSetup,
+  chooseFolders,
   onDismiss
 }: {
   steps: readonly WorktreeSetupStep[]
@@ -64,6 +65,8 @@ export function WorktreeSetupSteps({
   onRepair?: () => void
   /** Set when the host refused for a missing Run/Skip. */
   onSkipSetup?: () => void
+  /** Set when Git ran out of time: other folders may fit in it. */
+  chooseFolders?: { label: string; onClick: () => void }
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -129,6 +132,11 @@ export function WorktreeSetupSteps({
                 {t('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry')}
               </Button>
             )}
+            {chooseFolders ? (
+              <Button type="button" variant="outline" size="xs" onClick={chooseFolders.onClick}>
+                {chooseFolders.label}
+              </Button>
+            ) : null}
             <Button type="button" variant="ghost" size="xs" onClick={onDismiss}>
               {t('auto.components.worktree.creation.WorktreeCreationPanel.dabd226118', 'Dismiss')}
             </Button>

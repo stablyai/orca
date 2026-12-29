@@ -1,17 +1,29 @@
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  readWorktreeCreateTimeoutSeconds,
+  worktreeCreateTimeoutReason
+} from './worktree-create-timeout'
+
 export type WorkspaceCreateErrorDisplay = {
   title: string
   message: string
   help?: string
   /** `help` in the start page's words; it has no field called Create From. */
   startPageHelp?: string
+  /** Set when Git ran into the create's time limit. */
+  timeoutSeconds?: number
 }
 
 const MISSING_BASE_REF_ANCHOR = 'could not resolve a default base ref'
 const BASE_REF_LOOKUP_FAILED_ANCHOR = 'could not look up the default base branch'
 
 export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateErrorDisplay {
+  const timeoutSeconds = readWorktreeCreateTimeoutSeconds(error)
+  if (timeoutSeconds !== null) {
+    const reason = worktreeCreateTimeoutReason({ seconds: timeoutSeconds, again: false })
+    return { title: reason, message: reason, timeoutSeconds }
+  }
   const message =
     readIpcErrorDetail(error) ??
     translate('components.toastFallbacks.worktreeCreateFailed', 'Failed to create worktree.')

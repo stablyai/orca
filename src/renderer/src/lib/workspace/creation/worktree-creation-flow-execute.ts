@@ -8,6 +8,7 @@ import {
 } from '@/lib/workspace/creation/ephemeral-vm-worktree-creation'
 import { getProvisionedRootCreateOptions } from '@/lib/workspace/creation/provisioned-root-create-options'
 import { releaseVmCreateCheckout } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
+import { showCreationTimeoutToast } from '@/lib/workspace/creation/worktree-creation-flow'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -136,13 +137,17 @@ export async function executeWorktreeCreation(
       return
     }
     verifyRefusingHost(creationHostId, error)
-    showWorktreeCreationError(
-      useAppStore.getState(),
-      creationId,
-      originView,
-      formatWorkspaceCreateError(error),
-      preparedRequest.ephemeralVmRecipe ? request : undefined
-    )
+    if (
+      showWorktreeCreationError(
+        useAppStore.getState(),
+        creationId,
+        originView,
+        formatWorkspaceCreateError(error),
+        preparedRequest.ephemeralVmRecipe ? request : undefined
+      )
+    ) {
+      showCreationTimeoutToast(creationId)
+    }
     return
   }
 

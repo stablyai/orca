@@ -24819,6 +24819,16 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "{{name}} を作成できませんでした",
+          "reason": "Git の準備が{{duration}}で終わりませんでした。",
+          "reasonAgain": "Git は今回も{{duration}}で終わりませんでした。",
+          "short": "{{duration}}でタイムアウト",
+          "chooseFolders": "フォルダーを選択",
+          "edit": "編集",
+          "wholeProject": "プロジェクト全体が含まれます。制限時間は同じです。",
+          "unchosen": "含める内容を選択してください。"
+        },
         "worktreeReadyToast": "ワークツリー {{name}} の準備ができました",
         "workspaceReadyToast": "ワークスペース {{name}} の準備ができました",
         "goToWorktree": "ワークツリーに移動",
@@ -28275,6 +28285,7 @@
     "name": "名前",
     "namePlaceholder": "Webアプリと共通UI",
     "directories": "ディレクトリ",
+    "contentsCue": "これらのフォルダーと、その上位フォルダーにあるファイルだけがワークツリーに含まれます。",
     "coneHelp": "Gitはリポジトリのルートと、選択したディレクトリの親フォルダーにあるファイルも保持します。",
     "cancel": "キャンセル",
     "save": "プリセットを保存",

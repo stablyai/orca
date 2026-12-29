@@ -26009,6 +26009,16 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "Couldn’t create {{name}}",
+          "reason": "Git didn’t finish setup in {{duration}}.",
+          "reasonAgain": "Git still didn’t finish in {{duration}}.",
+          "short": "Timed out after {{duration}}",
+          "chooseFolders": "Choose folders",
+          "edit": "Edit",
+          "wholeProject": "Includes the whole project. The same time limit applies.",
+          "unchosen": "Choose what to include."
+        },
         "worktreeReadyToast": "Worktree {{name}} is ready",
         "workspaceReadyToast": "Workspace {{name}} is ready",
         "goToWorktree": "Go to worktree",
@@ -28584,6 +28594,7 @@
     "name": "Name",
     "namePlaceholder": "Web app and shared UI",
     "directories": "Directories",
+    "contentsCue": "Only these folders, plus files in the folders above them, will be in the worktree.",
     "coneHelp": "Git also keeps files at the repository root and along the parent folders of these directories.",
     "cancel": "Cancel",
     "save": "Save preset",

@@ -24823,6 +24823,16 @@
         }
       },
       "creation": {
+        "timeout": {
+          "title": "{{name}} 생성 실패",
+          "reason": "Git이 {{duration}} 안에 설정을 마치지 못했습니다.",
+          "reasonAgain": "Git이 이번에도 {{duration}} 안에 마치지 못했습니다.",
+          "short": "시간 초과: {{duration}}",
+          "chooseFolders": "폴더 선택",
+          "edit": "편집",
+          "wholeProject": "프로젝트 전체가 포함됩니다. 시간 제한은 같습니다.",
+          "unchosen": "포함할 내용을 선택하세요."
+        },
         "worktreeReadyToast": "워크트리 {{name}} 준비 완료",
         "workspaceReadyToast": "워크스페이스 {{name}} 준비 완료",
         "goToWorktree": "워크트리로 이동",
@@ -28289,6 +28299,7 @@
     "name": "이름",
     "namePlaceholder": "웹 앱 및 공용 UI",
     "directories": "디렉터리",
+    "contentsCue": "이 폴더들과 그 상위 폴더에 있는 파일만 워크트리에 포함됩니다.",
     "coneHelp": "Git은 저장소 루트와 선택한 디렉터리의 상위 폴더에 있는 파일도 유지합니다.",
     "cancel": "취소",
     "save": "사전 설정 저장",
