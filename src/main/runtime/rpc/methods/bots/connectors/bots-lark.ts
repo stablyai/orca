@@ -40,6 +40,12 @@ import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+type ApprovalAdds<Field extends keyof ConnectorLarkCheckApprovalResult> = AddedReplyField<
+  ConnectorLarkCheckApprovalResult,
+  Field
+>
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -194,7 +200,12 @@ export const BOT_LARK_METHODS = [
           return ok({
             paired: true,
             ownerOpenId: cred.ownerOpenId,
-            ...(live ? { app: toLarkAppStatus(live) } : {})
+            ...(live
+              ? ({ app: toLarkAppStatus(live) } satisfies AddedReplyField<
+                  { app?: ConnectorLarkAppStatus },
+                  'app'
+                >)
+              : {})
           })
         }
       )
@@ -221,8 +232,12 @@ export const BOT_LARK_METHODS = [
           })
         const probe = await client.probeAccess()
         const flags = {
-          ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
-          ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {})
+          ...(probe.appEnabled !== undefined
+            ? ({ appEnabled: probe.appEnabled } satisfies ApprovalAdds<'appEnabled'>)
+            : {}),
+          ...(probe.canSendReplies !== undefined
+            ? ({ canSendReplies: probe.canSendReplies } satisfies ApprovalAdds<'canSendReplies'>)
+            : {})
         }
         if (probe.status !== 'auth_error') {
           await host.updateAppMetadata(appId, {

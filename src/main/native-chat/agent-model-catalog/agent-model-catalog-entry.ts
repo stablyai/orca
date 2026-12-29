@@ -116,9 +116,12 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true
+  useConfigured = true,
+  withPublished = (listed: AgentSessionModelOption[]) => listed
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const models = withPublished(
+    useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  )
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
@@ -296,7 +299,8 @@ function buildEntryWithSuccess(
   let configured = previous?.configured ?? null
   if (choice) {
     const facts = configuredDefaultFacts(choice, configured)
-    configured = facts && { ...facts, at }
+    const learnedEffort = facts?.effort && !choice.effort && !configured?.fromDiscovery
+    configured = learnedEffort ? configured : facts && { ...facts, at, fromDiscovery: true }
   } else if (settings) {
     // The listing read the agent's settings but could not tell where its chats start.
     configured = null

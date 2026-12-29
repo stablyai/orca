@@ -54,7 +54,7 @@ export function MobileHomeAgentsBottomBar({
       <BottomSearchBar
         value={query}
         onChangeText={onQueryChange}
-        placeholder={t('homeSessions.search', 'Search sessions')}
+        placeholder={t('homeSessions.search', 'Search threads')}
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
         grouped

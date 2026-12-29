@@ -44,6 +44,7 @@ const testEnv = {
   ORCA_BACKGROUND_LAUNCH: '1'
 }
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
+const localeUrlPrefix = '\0orca-locale:'
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
 const transforms = {
@@ -111,6 +112,18 @@ const transforms = {
       // Unit tests have no asset server; retain real catalog parsing through fetch(data:).
       name: 'locale-catalog-test-assets',
       enforce: 'pre' as const,
+      resolveId(source, importer) {
+        if (
+          !source.endsWith('.json?url') ||
+          !importer ||
+          !normalizePath(importer).endsWith('/src/renderer/src/i18n/i18n.ts')
+        ) {
+          return null
+        }
+        // Keep Vite from hashing every JSON file and caching its multi-megabyte data URL.
+        const locale = /^\.\/locales\/([A-Za-z-]+)\.json\?url$/.exec(source)
+        return locale ? `${localeUrlPrefix}${locale[1]}` : null
+      },
       load(id: string) {
         const normalized = normalizePath(id)
         if (normalized.endsWith('/@pierre/highlights/dist/highlights.wasm?url')) {
@@ -125,7 +138,17 @@ const transforms = {
             `export default require.resolve(${JSON.stringify(`@vscode/tree-sitter-wasm/wasm/${fileName}`)})`
           ].join('\n')
         }
-        if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
+        if (id.startsWith(localeUrlPrefix)) {
+          const file = `${id.slice(localeUrlPrefix.length)}.json`
+          this.addWatchFile(resolve('src/renderer/src/i18n/locales', file))
+          return [
+            `import { readFileSync } from 'node:fs'`,
+            `import { join } from 'node:path'`,
+            `const file = join(process.cwd(), 'src/renderer/src/i18n/locales', ${JSON.stringify(file)})`,
+            `export default 'data:application/json;base64,' + readFileSync(file, 'base64')`
+          ].join('\n')
+        }
+        if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(normalized)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
         }
@@ -142,7 +165,7 @@ const transforms = {
         }
         return null
       }
-    }
+    } satisfies Plugin
   ],
   define: {
     ORCA_FEATURE_WALL_ENABLED: 'true',
@@ -190,7 +213,6 @@ const testOptions = {
   hookTimeout: 60_000,
   testTimeout: 30_000,
   // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
-  // Projects (`extends: false`) size their shared pool from their own maxWorkers, so the cap lives here.
   ...(process.env.CI
     ? {}
     : {
@@ -200,11 +222,16 @@ const testOptions = {
             : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
       })
 }
+// Linux unit shards and their cache warmer need the same transform graph.
+const shareViteServer =
+  !process.env.CI || (process.platform === 'linux' && Boolean(moduleCachePath))
+const projectDefaults = shareViteServer
+  ? { test: { exclude: testOptions.exclude, setupFiles: [] } }
+  : { extends: false, ...transforms, test: testOptions }
 const nodeProject = {
-  extends: false,
-  ...transforms,
+  ...projectDefaults,
   test: {
-    ...testOptions,
+    ...projectDefaults.test,
     name: process.versions.bun ? 'node-runtime' : 'node',
     env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: !process.versions.bun
@@ -219,10 +246,9 @@ const nodeProject = {
   }
 }
 const bunProject = {
-  extends: false,
-  ...transforms,
+  ...projectDefaults,
   test: {
-    ...testOptions,
+    ...projectDefaults.test,
     name: 'bun',
     env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
@@ -322,6 +348,8 @@ export default defineConfig(() => {
     ...vitestBaseConfig,
     test: {
       ...vitestBaseConfig.test,
+      // Vitest concatenates arrays when a project inherits its parent.
+      ...(shareViteServer ? { include: [], exclude: [] } : {}),
       forceRerunTriggers: [
         ...configDefaults.forceRerunTriggers,
         '**/pnpm-lock.yaml',

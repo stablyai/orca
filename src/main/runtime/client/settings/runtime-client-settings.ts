@@ -36,11 +36,13 @@ import {
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
   runtimeClientSettingsUpdateMovesWorktreeRoots,
-  type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
-  type RuntimeHostDisplayLabelOverrides,
   type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
+import type {
+  RuntimeClientSettings,
+  RuntimeHostDisplayLabelOverrides
+} from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
@@ -58,7 +60,7 @@ export class RuntimeClientSettingsController {
     private readonly isHeadless: () => boolean = () => false
   ) {}
 
-  get(): RuntimeClientSettings {
+  get(): RuntimeClientSettings & { voice: { modelsDir?: never; microphoneDeviceId?: never } } {
     if (!this.store?.getSettings) {
       throw new Error('runtime_unavailable')
     }

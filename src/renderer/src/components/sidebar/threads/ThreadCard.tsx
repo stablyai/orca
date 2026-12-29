@@ -88,7 +88,7 @@ export const ThreadCard = memo(function ThreadCard({
   )
   const project = thread.repo?.displayName
   const workspace = home
-    ? t('threads.home', 'Home')
+    ? t('threads.home', 'No project')
     : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
   const taskTitle =
     thread.paneTitle.trim() || workspace || project || t('threads.untitled', 'New thread')

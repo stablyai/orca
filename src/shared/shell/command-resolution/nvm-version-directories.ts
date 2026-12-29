@@ -1,5 +1,6 @@
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
+import { absoluteEnvDir } from './fnm-default-alias-dirs'
 
 function parseVersionSegment(raw: string): number[] {
   return raw
@@ -88,11 +89,36 @@ function matchNvmVersion(token: string, installed: string[]): string | null {
   return matches.sort(compareVersionDesc)[0] ?? null
 }
 
-/** nvm's bin dirs, default alias first; yields its reads so async callers stay off the event loop. */
-export function* nvmVersionDirectories(homePath: string): CliFsReads<string[]> {
-  const nvmVersionsDir = join(homePath, '.nvm', 'versions', 'node')
+/** nvm base dirs in nvm-sh/nvm's order: NVM_DIR, XDG_CONFIG_HOME/nvm (when set), ~/.nvm, then ~/.config/nvm. */
+function nvmBaseDirectories(platform: NodeJS.Platform, homePath: string): string[] {
+  const legacyDir = join(homePath, '.nvm')
+  if (platform === 'win32') {
+    return [legacyDir]
+  }
+  const nvmDir = absoluteEnvDir('NVM_DIR')
+  const xdgConfigHome = absoluteEnvDir('XDG_CONFIG_HOME')
+  const candidates = [
+    ...(nvmDir ? [nvmDir] : []),
+    ...(xdgConfigHome ? [join(xdgConfigHome, 'nvm')] : []),
+    legacyDir,
+    join(homePath, '.config', 'nvm')
+  ]
+  const unique: string[] = []
+  const seen = new Set<string>()
+  for (const dir of candidates) {
+    const normalized = resolve(dir)
+    if (!seen.has(normalized)) {
+      seen.add(normalized)
+      unique.push(dir)
+    }
+  }
+  return unique
+}
+
+function* nvmVersionDirectoriesForBase(baseDir: string): CliFsReads<string[]> {
+  const nvmVersionsDir = join(baseDir, 'versions', 'node')
   const entries = yield { kind: 'dirs', path: nvmVersionsDir }
-  if (!Array.isArray(entries)) {
+  if (!Array.isArray(entries) || entries.length === 0) {
     return []
   }
   const installed = entries.sort(compareVersionDesc)
@@ -106,6 +132,19 @@ export function* nvmVersionDirectories(homePath: string): CliFsReads<string[]> {
   return ordered.map((entry) => join(nvmVersionsDir, entry, 'bin'))
 }
 
-export function getNvmVersionDirectories(homePath: string): string[] {
-  return runCliFsReadsSync(nvmVersionDirectories(homePath))
+/** PATH-miss fallback nvm bin dirs across configured/XDG/legacy base dirs, each default alias first. */
+export function* nvmVersionDirectories(
+  platform: NodeJS.Platform,
+  homePath: string
+): CliFsReads<string[]> {
+  const directories: string[] = []
+  for (const baseDir of nvmBaseDirectories(platform, homePath)) {
+    directories.push(...(yield* nvmVersionDirectoriesForBase(baseDir)))
+  }
+  return directories
+}
+
+/** nvm bin dirs seeded into startup PATH: legacy ~/.nvm only, on purpose (mirrors getFnmPathSeedDirectories). */
+export function getNvmPathSeedDirectories(homePath: string): string[] {
+  return runCliFsReadsSync(nvmVersionDirectoriesForBase(join(homePath, '.nvm')))
 }

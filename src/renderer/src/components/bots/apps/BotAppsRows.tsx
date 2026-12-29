@@ -14,6 +14,7 @@ import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BotConnector } from '../connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
+import { hasTeamsRoom } from '../teams/teams-setup-request'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
@@ -30,6 +31,8 @@ export type DirectRow = { name: string; added: boolean } & (
       app: Extract<BotDirectApp, { route: 'connector' }>
       connector: BotConnector
       startupError?: LocalConnectorHostFailureReason
+      /** It can be managed, but not added to another place now. */
+      full?: boolean
     }
   | {
       app: Extract<BotDirectApp, { route: 'mcp' }>
@@ -129,9 +132,11 @@ export function DirectAppRow({
   const connector = 'connector' in row ? row.connector : null
   const startupError = 'startupError' in row ? row.startupError : undefined
   // A bot on Slack, Linear or GitHub can join another workspace or org; Google is once per bot.
-  // Telegram stops at the bots a record keeps, as the host refuses another.
+  // Telegram and Teams stop at what a record keeps, as the host refuses another.
   const full =
-    connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES
+    ('full' in row && row.full === true) ||
+    (connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES) ||
+    (connector?.id === 'teams' && !hasTeamsRoom(bot))
   const another =
     row.added &&
     connector &&

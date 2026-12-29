@@ -153,6 +153,22 @@ function pruneFiles(files: StagedFiles, removedByEdit = false): void {
   releaseFiles(files, released)
 }
 
+/** The IME candidate is written alone before its returned messages rejoin it in the same edit. */
+export function keepNativeChatStagedDraftForEdit(scope: string): (() => void) | undefined {
+  const files = staged.get(scope)
+  if (!files?.draftPaths.size) {
+    return
+  }
+  const paths = files.draftPaths
+  files.leases.add(paths)
+  return () => {
+    const owner = currentFiles(files)
+    if (owner.leases.delete(paths) && owner.draftPaths !== paths) {
+      pruneFiles(owner, true)
+    }
+  }
+}
+
 /** Draft edits release removed files; accepted sends keep their own leases until settlement. */
 export function reconcileNativeChatStagedDraft(
   scope: string,
