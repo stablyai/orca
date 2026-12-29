@@ -1,9 +1,9 @@
 import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
-import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { resolveContainedPluginArtifact } from '../artifacts/plugin-contained-artifact'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import { PluginWorkerManager } from './plugin-worker-manager'
+import type { PluginWorkerManagerOptions } from './worker-supervision/plugin-worker-manager-options'
 import type {
   PluginWorkerFactory,
   PluginWorkerSpawnSpec
@@ -27,12 +27,7 @@ export type PluginWorkerControllerOptions = {
   isCurrentApproved: (spec: PluginWorkerSpawnSpec) => boolean
   /** Gates crash restarts: a refresh's temporary pause is not revocation. */
   isApprovalKept?: (spec: PluginWorkerSpawnSpec) => boolean
-  executeHostCall: (
-    pluginKey: string,
-    method: string,
-    params: unknown,
-    signal?: AbortSignal
-  ) => Promise<PluginHostCallOutcome>
+  executeHostCall: PluginWorkerManagerOptions['executeHostCall']
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onStateChanged: (pluginKey: string) => void
@@ -73,7 +68,10 @@ export class PluginWorkerController {
     return this.activationErrors.get(pluginKey) ?? null
   }
 
-  async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
+  async ensure(
+    plugin: ValidDiscoveredPlugin,
+    onActivating?: () => void
+  ): Promise<PluginWorkerHandle> {
     if (!plugin.manifest.main) {
       throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
     }
@@ -91,7 +89,7 @@ export class PluginWorkerController {
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
       // between a crash and its restart; an already running worker is reused without hashing.
-      const handle = await this.manager.ensureActive(spec, {
+      const activation = this.manager.ensureActive(spec, {
         assertApproved: () => {
           if (!(this.options.isApprovalKept ?? this.options.isCurrentApproved)(spec)) {
             throw new Error(`plugin ${spec.pluginKey} changed or is no longer approved`)
@@ -104,8 +102,10 @@ export class PluginWorkerController {
             contentHash: spec.reviewedContentHash ?? null
           })
       })
+      onActivating?.()
+      const handle = await activation
       if (!this.options.isCurrentApproved(spec)) {
-        await this.manager.deactivate(plugin.pluginKey)
+        await this.manager.stopCurrent(plugin.pluginKey)
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
       }
       const declaredCommands = new Set(
@@ -115,7 +115,7 @@ export class PluginWorkerController {
       )
       const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
       if (undeclaredCommand) {
-        await this.manager.deactivate(plugin.pluginKey)
+        await this.manager.stopCurrent(plugin.pluginKey)
         throw new Error(
           `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
         )
@@ -139,7 +139,8 @@ export class PluginWorkerController {
   }
 
   /** Stops workers whose spec changed. With `resolveUpdated`, a worker that was running
-   *  restarts on its new spec so an update doesn't leave it stopped until the next trigger. */
+   *  restarts on its new spec so an update doesn't leave it stopped until the next trigger;
+   *  the old worker finishes in the background what it already took. */
   async reconcile(
     nextSpecs: ReadonlyMap<string, PluginWorkerSpawnSpec>,
     resolveUpdated?: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -148,6 +149,8 @@ export class PluginWorkerController {
     const running = this.manager.trackedSpecs()
     const current = new Map([...this.registeredSpecs, ...running])
     const restarts: ValidDiscoveredPlugin[] = []
+    // Started together: no stop waits for another plugin's worker.
+    const stops = [this.manager.replaced.stop((pluginKey) => !nextSpecs.has(pluginKey))]
     for (const [pluginKey, spec] of current) {
       const next = nextSpecs.get(pluginKey)
       if (next && pluginWorkerSpawnSpecsEqual(spec, next)) {
@@ -156,17 +159,31 @@ export class PluginWorkerController {
       this.registeredSpecs.delete(pluginKey)
       this.activationErrors.delete(pluginKey)
       this.bumpStopToken(pluginKey)
-      await this.manager.deactivate(pluginKey)
       const updated = next && running.has(pluginKey) ? resolveUpdated?.(pluginKey) : null
       if (updated) {
+        stops.push(this.manager.replace(pluginKey))
         restarts.push(updated)
+      } else {
+        stops.push(this.manager.deactivate(pluginKey))
       }
     }
+    await Promise.all(stops)
     // Why after every stop and generation-checked: a newer reconcile or dispose owns the workers.
     if (generation !== this.reconcileGeneration) {
       return
     }
-    await Promise.all(restarts.map((plugin) => this.ensure(plugin).catch(() => undefined)))
+    await Promise.all(restarts.map((plugin) => this.beginRestart(plugin)))
+  }
+
+  /** Resolves once a later stop or update can cancel the start, not once the worker is ready: a
+   *  disable or revocation queued behind a refresh must not wait for a slow one. */
+  private beginRestart(plugin: ValidDiscoveredPlugin): Promise<void> {
+    return new Promise((resolve) => {
+      this.ensure(plugin, resolve).then(
+        () => resolve(),
+        () => resolve()
+      )
+    })
   }
 
   async deactivate(pluginKey: string): Promise<void> {

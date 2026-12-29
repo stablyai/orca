@@ -121,8 +121,8 @@ export class PluginService {
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       isCurrentApproved: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey)),
       isApprovalKept: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey, true)),
-      executeHostCall: (pluginKey, method, params, signal) =>
-        this.executeHostCall(pluginKey, method, params, 'worker', signal ? { signal } : undefined),
+      executeHostCall: (worker, method, params, signal) =>
+        this.executeHostCall(worker.pluginKey, method, params, 'worker', { signal, worker }),
       onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)

@@ -45,6 +45,8 @@ export type PluginWorkerHandle = {
   /** Last completed work timestamp, in milliseconds, for idle reaping. */
   lastActivityAt(): number
   inFlightCount(): number
+  /** Resolves once nothing is in flight: all answered, cancelled, timed out, or the worker exited. */
+  whenIdle(): Promise<void>
   dispose(): Promise<void>
   kill(): void
   onExit(callback: (code: number | null) => void): void
