@@ -1,6 +1,7 @@
 // Nothing tells Orca that a stopped distro was started from outside: its own move keeps checking.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import { WSL_MOVE_TURN_LIMIT_MS } from './wsl-move-one-at-a-time'
 import { fakePorts, moved, stateOf } from './wsl-move-orchestrator.test-support'
 import { stage2Harness, type Stage2Harness } from './wsl-move-orchestrator-stage2.test-support'
 
@@ -64,15 +65,18 @@ it('moves at once when the user sets the failed host up by hand', async () => {
 
 describe('the check of every distro', () => {
   let running: string[] | null
+  let turnedOn: boolean
   const ports = fakePorts()
   let orchestrator: WslMoveOrchestrator
   const started = () => vi.mocked(ports.start).mock.calls.map(([distro]) => distro)
   beforeEach(() => {
     running = ['Ubuntu', 'Debian']
+    turnedOn = true
     Object.assign(
       ports,
       fakePorts({
         listKnownDistros: async () => ['Ubuntu', 'Debian', 'Fedora', 'NoProjects'],
+        autoMoveEnabled: () => turnedOn,
         isHostReady: () => false,
         hasUnmovedProject: (distro) => distro !== 'NoProjects',
         prepareHost: vi.fn(async (distro: string) =>
@@ -111,6 +115,51 @@ describe('the check of every distro', () => {
     await ports.advance(FIVE_MINUTES)
     expect(list).toHaveBeenCalledTimes(2)
     expect(started()).toEqual(['Ubuntu', 'Debian'])
+  })
+
+  it('reads the stored choices again when they could not be read at launch', async () => {
+    orchestrator.dispose()
+    const readable = ports.load
+    ports.load = () => ({ kind: 'unreadable' })
+    orchestrator = new WslMoveOrchestrator(ports)
+    await orchestrator.checkEveryDistro()
+    expect(started()).toEqual([])
+    ports.load = readable
+    await ports.advance(FIVE_MINUTES)
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+  })
+
+  it('checks again when moves were off while a distro waited its turn', async () => {
+    let finishUbuntu = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishUbuntu = resolve))
+      return moved
+    })
+    const checked = orchestrator.checkEveryDistro()
+    await ports.advance(0)
+    turnedOn = false
+    finishUbuntu()
+    await checked
+    expect(started()).toEqual(['Ubuntu'])
+    turnedOn = true
+    await orchestrator.checkEveryDistro()
+    expect(started()).toContain('Debian')
+  })
+
+  it('lets the next distro go when a move never ends', async () => {
+    let finishUbuntu = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishUbuntu = resolve))
+      return moved
+    })
+    const checked = orchestrator.checkEveryDistro()
+    await ports.advance(0)
+    await ports.advance(WSL_MOVE_TURN_LIMIT_MS - 1)
+    expect(started()).toEqual(['Ubuntu'])
+    await ports.advance(1)
+    expect(started()).toEqual(['Ubuntu', 'Debian'])
+    finishUbuntu()
+    await checked
   })
 
   it('never moves two at once, and a waiting one lets the user go first', async () => {

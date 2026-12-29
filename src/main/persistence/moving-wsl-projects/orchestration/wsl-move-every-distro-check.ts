@@ -18,8 +18,8 @@ export class WslMoveEveryDistroCheck {
       | 'listKnownDistros'
       | 'schedule'
     >,
-    /** False while the user's stored choices can't be read. */
-    private readonly choicesLoaded: () => boolean,
+    /** Reads the user's stored choices again if needed; false while they can't be read. */
+    private readonly readChoices: () => boolean,
     /** Runs the distro's step, which arms its own re-checks. */
     private readonly check: (distro: string) => Promise<void>
   ) {}
@@ -30,7 +30,7 @@ export class WslMoveEveryDistroCheck {
       return
     }
     // The registry, not wsl.exe: an uninstalled distro gets no check that would repeat for good.
-    const distros = this.choicesLoaded()
+    const distros = this.readChoices()
       ? await this.ports.listKnownDistros().catch(() => null)
       : null
     if (this.stopped) {

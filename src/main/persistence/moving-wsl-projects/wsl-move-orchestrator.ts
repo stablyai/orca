@@ -59,7 +59,7 @@ export class WslMoveOrchestrator {
   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
-  private readonly turns = new WslMoveOneAtATime()
+  private readonly turns: WslMoveOneAtATime
   private readonly everyDistro: WslMoveEveryDistroCheck
   private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
@@ -68,13 +68,18 @@ export class WslMoveOrchestrator {
   constructor(private readonly ports: WslMoveOrchestratorPorts) {
     this.sidecar = new WslMoveOrchestratorSidecar(ports)
     this.timers = new WslMoveOrchestratorTimers(ports, (distro) => this.trigger(distro, 'timer'))
+    this.turns = new WslMoveOneAtATime(ports.schedule)
     this.everyDistro = new WslMoveEveryDistroCheck(
       ports,
-      () => this.choicesLoaded,
+      () => {
+        this.retryLoad()
+        this.holdListedDistros()
+        return this.choicesLoaded
+      },
       // A step under way already checks its distro.
       async (distro) => {
         if (!this.busy.has(wslMoveJournalKey(distro))) {
-          await this.trigger(distro, 'project-restored')
+          await this.trigger(distro, 'launch-check')
         }
       }
     )
@@ -144,6 +149,10 @@ export class WslMoveOrchestrator {
       !this.projectOpened.take(key, trigger, this.ports.now())
     ) {
       return
+    }
+    if (trigger === 'launch-check') {
+      // Always runs; counted, so the window restoring the same project does not repeat it.
+      this.projectOpened.take(key, 'project-restored', this.ports.now())
     }
     await this.run(key, { distro, trigger, newHost })
   }
@@ -304,8 +313,6 @@ export class WslMoveOrchestrator {
   /** Once at launch, and when automatic moves come on: not only the open project's distro. */
   async checkEveryDistro(): Promise<void> {
     if (!this.disposed) {
-      this.retryLoad()
-      this.holdListedDistros()
       await this.everyDistro.run()
     }
   }
