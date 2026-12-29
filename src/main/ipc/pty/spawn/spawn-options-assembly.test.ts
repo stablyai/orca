@@ -1,8 +1,12 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -94,4 +98,53 @@ describe('a team that blocks full access', () => {
     })
     expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
   })
+})
+
+// Codex 0.180 records these with every turn, and when /permissions changes one between turns.
+const codexSettings = (settings: string) =>
+  `{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{${settings}}}}`
+const FULL_ACCESS = codexSettings(
+  '"approval_policy":"never","approvals_reviewer":"user","permission_profile":{"type":"disabled"}'
+)
+const READ_ONLY = codexSettings(
+  '"approval_policy":"on-request","approvals_reviewer":"user","permission_profile":{"type":"managed","file_system":{"type":"restricted","entries":[{"path":{"type":"special","value":{"kind":"root"}},"access":"read"}]},"network":"restricted"},"active_permission_profile":{"id":":read-only"}'
+)
+const APPROVE_FOR_ME = codexSettings(
+  '"approval_policy":"on-request","approvals_reviewer":"auto_review","permission_profile":{"type":"managed","file_system":{"type":"restricted","entries":[]},"network":"restricted"},"active_permission_profile":{"id":":workspace"}'
+)
+
+// Without a named permission Codex starts the terminal's next thread (/clear) from config.toml, so
+// Ask could become unrestricted; naming a stale one would hand full access back (#10886).
+it('resumes a Codex thread with the permission it has now, if Orca may still give it', async () => {
+  const id = '01a2c1ba-4a3c-7102-866c-dafe9f4464a8'
+  const dir = await mkdtemp(join(tmpdir(), 'orca-codex-permission-'))
+  const transcriptPath = join(dir, `rollout-2026-12-29T19-57-39-${id}.jsonl`)
+  const resumed = async (records: string[], agentPermissionDefault: 'full-access' | 'ask') => {
+    await writeFile(transcriptPath, `${records.join('\n')}\n`)
+    const { launchCommand } = await assemble({
+      args: {
+        cols: 80,
+        rows: 24,
+        launchAgent: 'codex',
+        resumeProviderSession: { key: 'session_id', id, transcriptPath }
+      },
+      launchCommand: `codex resume ${id}`,
+      getSettings: () => ({ ...getDefaultSettings(dir), agentPermissionDefault })
+    })
+    return launchCommand?.replaceAll(/['"]/g, '').replace(` resume ${id}`, '')
+  }
+  try {
+    expect(await resumed([FULL_ACCESS], 'full-access')).toBe(
+      'codex --dangerously-bypass-approvals-and-sandbox'
+    )
+    expect(await resumed([FULL_ACCESS], 'ask')).toBe('codex')
+    // Changed in Codex after its last turn.
+    expect(await resumed([FULL_ACCESS, READ_ONLY], 'full-access')).toBe(
+      'codex -a on-request -s read-only -c approvals_reviewer=user'
+    )
+    // No option states this one, so Codex restores it alone.
+    expect(await resumed([FULL_ACCESS, APPROVE_FOR_ME], 'full-access')).toBe('codex')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

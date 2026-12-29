@@ -102,7 +102,7 @@ export function withoutFullAccessCommand(
   const words = fullAccessRanges(agent, parsed.tokens, executable + 1, executable !== -1)
   const variables = fullAccessAssignments(agent, parsed.tokens, executable)
   const allowed = cutText(command, parsed.spans, [...variables, ...words])
-  return agent === 'codex' ? withCodexResumePermission(allowed, shell) : allowed
+  return agent === 'codex' ? withCodexResumePermission(allowed, shell, 'ask') : allowed
 }
 
 /** Which tokens a cut removes: from the first, up to but not including the second. */
@@ -191,12 +191,19 @@ export function withoutBlockedFullAccessWords(
 }
 
 const CODEX_NAMES_SANDBOX =
-  /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--full-auto$|sandbox_mode\s*=)/
+  /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--not-so-yolo$|--full-auto$|--yolo$|--dangerously-bypass-approvals-and-sandbox$|sandbox_mode\s*=)/
 const CODEX_NAMES_APPROVAL = /^(?:-a|--ask-for-approval(?:=|$)|approval_policy\s*=)/
 
-/** Codex restores a thread's saved full access unless the launch names a permission, so a resume
- *  that names none asks. */
-function withCodexResumePermission(command: string, shell: AgentStartupShell): string {
+/** The permissions a resume can name without changing the thread that has them. */
+export type CodexResumePermission = 'ask' | 'full-access'
+
+/** Codex restores a thread's saved permission unless the launch names one, so a resume that names
+ *  none is given this one. */
+export function withCodexResumePermission(
+  command: string,
+  shell: AgentStartupShell,
+  permission: CodexResumePermission
+): string {
   const parsed = tokenizeStartupCommand(command, shell)
   if (!parsed.ok) {
     return command
@@ -220,13 +227,17 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
   }
   const end = ends(subcommand)
   const args = all.filter((_, index) => index < end && isWord(index))
-  if (args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
+  const namesApproval = args.some((arg) => CODEX_NAMES_APPROVAL.test(arg))
+  if (
+    args.some((arg) => CODEX_NAMES_SANDBOX.test(arg)) ||
+    (namesApproval && permission === 'full-access')
+  ) {
     return command
   }
   // Codex refuses a repeated `-a`, so a launch that names only that gets just the sandbox.
-  const added = args.some((arg) => CODEX_NAMES_APPROVAL.test(arg))
+  const added = namesApproval
     ? ['-s', 'read-only']
-    : agentPermissionArgs('codex', 'ask').split(' ')
+    : agentPermissionArgs('codex', permission).split(' ')
   const quoted = added.map((arg) => quoteStartupArg(arg, shell)).join(' ')
   // Behind a wrapper Orca can't see through (`npx @openai/codex`), only the subcommand is a safe mark.
   const at = executable === -1 ? parsed.spans[subcommand]!.start : parsed.spans[executable]!.end + 1
