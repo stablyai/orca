@@ -9,6 +9,16 @@ export type BotConnectorTitleParts = {
   hints?: readonly (string | null | undefined)[]
 }
 
+/** A Teams company's title among `companies`: two of one domain are told apart by their ids. */
+export const teamsTitleParts = (
+  { companyId, domain }: { companyId: string; domain?: string | undefined },
+  companies: readonly { domain?: string | undefined }[]
+): Omit<BotConnectorTitleParts, 'key'> => ({
+  service: 'Microsoft Teams',
+  place: companies.filter((other) => other.domain === domain).length === 1 ? domain : null,
+  hints: [companyId]
+})
+
 /** "GitHub · stablyai", drawn so a narrow row cuts the service before the name. */
 export type BotConnectorTitle = { service: string; name: string | null }
 

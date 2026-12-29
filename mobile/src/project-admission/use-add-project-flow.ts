@@ -8,6 +8,7 @@ import { useProjectClone } from './use-project-clone'
 import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
 import { errorMessage } from '../../../src/shared/errors/error-message'
+import { resolveRuntimePath } from '../../../src/shared/file-access/cross-platform-path'
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
@@ -70,7 +71,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [createName, setCreateName] = useState('')
   const [createIn, setCreateIn] = useState<HostPath | null>(null)
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
+  const [createError, setCreateError] = useState<{ name: string; message: string } | null>(null)
 
   // Views swap in place inside one drawer, so there is no second sheet to wait out.
   function go(next: AddProjectPage | null): void {
@@ -161,7 +162,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       )
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setAddError({ path: folder.path, message: errorMessage(error) })
+      if (startedIn === opening.current) {
+        setAddError({ path: folder.path, message: errorMessage(error) })
+      }
     } finally {
       setAdding(false)
     }
@@ -222,10 +225,14 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     const startedIn = opening.current
     try {
       const repo = await createHostProject(host.client, parent, name)
-      setCreateName('')
+      if (startedIn === opening.current) {
+        setCreateName('')
+      }
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setCreateError(errorMessage(error))
+      if (startedIn === opening.current) {
+        setCreateError({ name, message: errorMessage(error) })
+      }
     } finally {
       setCreating(false)
     }
@@ -241,7 +248,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
-      if (folder.path !== parent) {
+      const flavor = hostPlaces?.pathFlavor === 'win32' ? 'windows' : 'posix'
+      const resolved = (path: string) => resolveRuntimePath(path, '.', flavor)
+      if (!parent || resolved(folder.path) !== resolved(parent)) {
         setCreateError(null)
       }
       go('create')
@@ -307,7 +316,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       },
       parent,
       creating,
-      error: createError,
+      error: createError?.name === createName.trim() ? createError.message : null,
       create
     },
     pickParent
