@@ -6,7 +6,7 @@ import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/exe
 import { validateFullGitObjectId } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { resolveForgeRemote } from '../../../providers/git/forge-web-remote'
+import { forgeRemotes } from '../../../providers/git/forge-web-remote'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export function registerFilesystemGitUrlHandlers(
@@ -37,7 +37,7 @@ export function registerFilesystemGitUrlHandlers(
       await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
       return getRemoteFileUrl(worktreePath, args.relativePath, args.line, args.endLine, {
         ...gitOptions,
-        resolveForgeRemote
+        forgeRemotes
       })
     }
   )
@@ -53,7 +53,7 @@ export function registerFilesystemGitUrlHandlers(
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha, { resolveForgeRemote })
+      return getRemoteCommitUrl(worktreePath, sha, { forgeRemotes })
     }
   )
 }

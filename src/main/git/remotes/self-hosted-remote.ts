@@ -6,14 +6,15 @@ import type { HostedRemote } from './hosted-remote-url'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
-export type ForgeRemoteResolver = (
+type ForgeRemoteResolver = (
   repoPath: string,
   remoteName: string,
   options: LocalGitExecOptions
 ) => Promise<HostedRemote | null>
 
 /** The caller brings the lookup for forges whose own code builds on this folder. */
-export type WebRemoteOptions = LocalGitExecOptions & { resolveForgeRemote?: ForgeRemoteResolver }
+export type ForgeRemoteResolvers = { azureDevOps: ForgeRemoteResolver; gitea: ForgeRemoteResolver }
+export type WebRemoteOptions = LocalGitExecOptions & { forgeRemotes?: ForgeRemoteResolvers }
 
 /** The repository a remote names on a server that the caller, `gh` or `glab` knows. */
 export async function resolveSelfHostedRemote(
@@ -24,9 +25,12 @@ export async function resolveSelfHostedRemote(
   batch?: GitHubHostAuthBatch
 ): Promise<HostedRemote | null> {
   return (
-    (await options.resolveForgeRemote?.(repoPath, remoteName, options)) ??
+    (await options.forgeRemotes?.azureDevOps(repoPath, remoteName, options)) ??
     (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl, options, batch)) ??
-    (await resolveSelfManagedGitLabRemote(repoPath, remoteName, remoteUrl, options))
+    (await resolveSelfManagedGitLabRemote(repoPath, remoteName, remoteUrl, options)) ??
+    // Last, because it matches on the hostname alone, which another forge can share.
+    (await options.forgeRemotes?.gitea(repoPath, remoteName, options)) ??
+    null
   )
 }
 
