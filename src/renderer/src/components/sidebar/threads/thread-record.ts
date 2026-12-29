@@ -1,3 +1,4 @@
+import { settledThreadKey } from './thread-keys'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   indexedDbConnection,
@@ -144,19 +145,15 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
   const pane = thread.tabPaneKey ?? thread.paneKey
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  const tabOnly = thread.plainTerminal || pane === `launch-${tab.id}`
+  const tabOnly = thread.plainTerminal || pane === `launch-${tab.id}` || undefined
   if (!chat && !entry && !tabOnly) {
     return null
   }
   const provider = chat || tabOnly ? null : (entry?.providerSession?.id ?? reported ?? null)
   const host = getWorktreeExecutionHostId(worktree, thread.repo ?? undefined)
   const workspace = worktree.id
-  const key = JSON.stringify([
-    host,
-    workspace,
-    ...(chat ? ['chat', chat] : ['terminal', agent, provider ?? pane]),
-    ...(thread.plainTerminal && thread.tabPaneKey ? [thread.paneKey] : [])
-  ])
+  const boundPane = thread.tabPaneKey ? thread.paneKey : undefined
+  const key = settledThreadKey({ host, workspace, agent, chat, provider, pane, tabOnly, boundPane })
   return {
     key,
     host,
@@ -166,8 +163,8 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
-    tabOnly: tabOnly || undefined,
-    boundPane: thread.tabPaneKey ? thread.paneKey : undefined,
+    tabOnly,
+    boundPane,
     // A shell title can include the current command. The open tab supplies its label.
     title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
@@ -325,7 +322,11 @@ export function launchForPane(
   }
   let choice: SavedThread | undefined
   for (const saved of candidates) {
-    if (saved.workspace !== row.workspace || saved.agent !== row.agent || saved.deleted) {
+    if (
+      (saved.workspace !== row.workspace && saved.host !== row.host) ||
+      saved.agent !== row.agent ||
+      saved.deleted
+    ) {
       continue
     }
     if (saved.pendingClose) {
@@ -398,6 +399,7 @@ export function transferTabChoice(
 /** What a merge can change; the saved object is kept while they all match. */
 const MERGED_FIELDS = [
   'at',
+  'workspace',
   'tabOnly',
   'boundPane',
   'title',
@@ -476,10 +478,6 @@ export function mergeThread(
   )
 }
 
-export function providerThreadKey(row: SavedThread): string {
-  return JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.provider ?? row.pane])
-}
-
 // A pane can disappear while its provider ID and Done write are both settling.
 export function migrateThreadKeys(original: Map<string, SavedThread>, saving: ReadonlySet<string>) {
   let rows: Map<string, SavedThread> | undefined
@@ -505,10 +503,7 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
         tabChoices.set(pane, [row])
       }
     }
-    if (row.tabOnly || (!row.provider && !row.boundPane)) {
-      continue
-    }
-    const key = providerThreadKey(row)
+    const key = settledThreadKey(row)
     if (key === row.key) {
       continue
     }
@@ -518,7 +513,7 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
     }
     rows ??= new Map(original)
     const old = rows.get(key)
-    const reported = row.boundPane ? { ...row, boundPane: undefined } : row
+    const reported = !row.tabOnly && row.boundPane ? { ...row, boundPane: undefined } : row
     const next = old ? reconcileCompletion(old, reported) : { ...reported, key }
     rows.delete(row.key)
     removed.push(row.key)

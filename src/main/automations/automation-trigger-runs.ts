@@ -33,7 +33,11 @@ export type AutomationTriggerRunContext = {
   wakeGateDelayMs: number
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
-  describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
+  describeRefusal(
+    target: AutomationRunTargetResult,
+    automation: Automation,
+    trigger: AutomationRun['trigger']
+  ): Promise<AutomationRunFailure | null>
   resolveTarget(automation: Automation): AutomationRunTargetResult
   dispatch(
     automation: Automation,
@@ -84,7 +88,7 @@ export async function runScheduledOccurrence(
 
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
+  const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
   if (refusal?.errorCode === 'wslMoveOwnedByHost') {
     await ctx.runs.advanceNextRun(automation.id, now)
@@ -127,7 +131,7 @@ export async function retryScheduledStart(
   }
   const target = ctx.resolveTarget(automation)
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
-  if (await ctx.describeRefusal(target)) {
+  if (await ctx.describeRefusal(target, automation, 'scheduled')) {
     return
   }
   // Run now may have started during that check.
@@ -242,7 +246,7 @@ async function admitEvent(
     return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
   }
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
+  const refusal = await ctx.describeRefusal(target, automation, 'event')
   const repeated = refusal
     ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
     : null

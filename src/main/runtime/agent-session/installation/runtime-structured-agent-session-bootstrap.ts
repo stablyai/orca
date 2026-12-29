@@ -29,7 +29,6 @@ import {
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { keepOpenClaudeConversations } from '../../../claude/transcripts/claude-open-chat-retention'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -165,7 +164,6 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         () => context.requireStore(),
         botStructuredSessionWiring
       ),
-      claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),

@@ -76,6 +76,7 @@ export function structuredAgentSessionStatusSummary({
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
+  const ultracode = record?.options?.ultracode
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
   const interactionMode = record?.options?.interactionMode
@@ -134,6 +135,7 @@ export function structuredAgentSessionStatusSummary({
         }
       : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
@@ -221,6 +223,7 @@ export function renamedStructuredStatusSummary(
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,
+    ultracode: prevUltracode,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
@@ -231,6 +234,7 @@ export function renamedStructuredStatusSummary(
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevModel
   const effort = record ? record.options?.effort : prevEffort
+  const ultracode = record ? record.options?.ultracode : prevUltracode
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
@@ -245,6 +249,7 @@ export function renamedStructuredStatusSummary(
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(interactionMode ? { interactionMode } : {}),

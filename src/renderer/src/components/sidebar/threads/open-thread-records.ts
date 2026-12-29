@@ -1,3 +1,4 @@
+import { movedRecordLookup, sentRecords } from './thread-keys'
 import type { ClosedChoices } from './snooze/closed-choices'
 import { snoozeCandidate, type SnoozeCandidate } from './snooze/snooze-candidate'
 import { forgetAnsweredRequests } from './snooze/thread-snooze'
@@ -87,6 +88,7 @@ export function projectOpenThreads(
     recent,
     structuredTabs,
     settledStops,
+    sentTabs,
     expiryTick,
     stableRows,
     keepOpenThreads,
@@ -97,6 +99,7 @@ export function projectOpenThreads(
     recent: ReadonlyMap<string, SavedThread>
     structuredTabs: Parameters<typeof findChatTab>[1]
     settledStops: readonly string[]
+    sentTabs: ReadonlyMap<string, string>
     /** Null where open panes never expire. */
     expiryTick: number | null
     stableRows: WeakMap<SidebarThread, StableRow>
@@ -108,6 +111,7 @@ export function projectOpenThreads(
 ) {
   const lookup = (key: string) => recent.get(key) ?? choices.get(key) ?? migrated.rows.get(key)
   const hasHistory = recent.size > 0 || migrated.rows.size > 0
+  const movedRecord = movedRecordLookup(migrated.rows, recent)
   const liveKeys = directHosts && new Set(snapshots.map(({ row }) => row?.key))
   const updates = new Map(migrated.updates)
   const removed = [...migrated.removed]
@@ -157,8 +161,21 @@ export function projectOpenThreads(
       visible.add(match.superseded)
       removed.push(match.superseded)
     }
+    const movedFrom = hasHistory && !old && !otherRoute ? movedRecord(row) : undefined
+    const moved = movedFrom && lookup(movedFrom.key)
+    if (moved) {
+      visible.add(moved.key)
+    }
     if (row.tabOnly) {
-      const record = tabRecord(row, old ?? otherRoute)
+      const held = moved && pendingSaves.has(moved.key)
+      const own = moved && { ...moved, key: held ? moved.key : row.key, workspace: row.workspace }
+      if (moved && own && (!held || moved.workspace !== row.workspace)) {
+        updates.set(own.key, own)
+        if (!held) {
+          removed.push(moved.key)
+        }
+      }
+      const record = tabRecord(row, old ?? otherRoute ?? own)
       if (record) {
         addRecord(thread.paneKey, record, thread)
       } else {
@@ -191,6 +208,10 @@ export function projectOpenThreads(
     if (otherRoute && !otherRoute.pendingClose && (provisional === row.key || !prior)) {
       provisional = otherRoute.key
       prior = otherRoute
+    }
+    if (moved && !prior) {
+      provisional = moved.key
+      prior = moved
     }
     // Activity can retain a closed pane until its events expire.
     const deleted = old?.deleted ? old : prior?.deleted ? prior : null
@@ -267,9 +288,33 @@ export function projectOpenThreads(
       stableRows.set(thread, { row, record, provisional, shown })
     }
   }
+  const sent = sentRecords(migrated.rows, recent, sentTabs)
+  for (const [key, destination] of sent) {
+    if (visible.has(key)) {
+      sent.delete(key)
+      continue
+    }
+    // Keep tracking a departing tab until its pending save commits or rolls back.
+    visible.add(key)
+    const saved = lookup(key) ?? destination
+    const moved = {
+      ...saved,
+      key: pendingSaves.has(key) ? key : destination.key,
+      workspace: destination.workspace
+    }
+    sent.set(key, moved)
+    if (moved.key !== key) {
+      updates.delete(key)
+      removed.push(key)
+    }
+    if (moved.key !== key || saved.workspace !== moved.workspace) {
+      updates.set(moved.key, moved)
+    }
+  }
   migrated.heldKeys.forEach((key) => visible.add(key))
   return {
     records,
+    sent,
     snoozed,
     hasWoke,
     listed: (key: string) => records.has(key) || unrecorded.has(key),

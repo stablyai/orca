@@ -1,4 +1,5 @@
-import { providerThreadKey, type DirectHosts, type SavedThread } from './thread-record'
+import { settledThreadKey } from './thread-keys'
+import type { DirectHosts, SavedThread } from './thread-record'
 
 export function sameThreadTurn(row: SavedThread, saved: SavedThread): boolean {
   return row.turn ? saved.turn === row.turn : !!row.at && saved.at === row.at
@@ -40,7 +41,7 @@ export function providerForSameTurn(
           (liveKeys?.has(saved.key) ||
             (directHosts?.get(row.host) !== saved.host &&
               directHosts?.get(saved.host) !== row.host))) ||
-        saved.workspace !== row.workspace ||
+        (saved.workspace !== row.workspace && saved.host !== row.host) ||
         saved.agent !== row.agent ||
         !sameThreadTurn(row, saved)
       ) {
@@ -54,8 +55,7 @@ export function providerForSameTurn(
     if (!match) {
       return row
     }
-    const key =
-      match.host === row.host ? match.key : providerThreadKey({ ...row, provider: match.provider })
+    const key = settledThreadKey({ ...row, provider: match.provider })
     return match.host !== row.host && liveKeys?.has(key)
       ? row
       : { ...row, key, provider: match.provider }

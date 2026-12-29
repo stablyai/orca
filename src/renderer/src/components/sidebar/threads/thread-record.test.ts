@@ -1,3 +1,4 @@
+import { movedRecordLookup, sentRecords } from './thread-keys'
 import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
@@ -233,4 +234,17 @@ it('rolls back a failed close reservation after a title and provider update', ()
   })
   rows.set(session.key, { ...latest, pendingClose: { ...stop } })
   expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
+})
+
+it('moves the record of a tab dragged to another workspace, so none is left to resume twice', () => {
+  const saved = { ...session, pane: 'tab:leaf', done: true, title: 'Named' }
+  const live = { ...saved, workspace: 'b', key: '["local","b","terminal","codex","session"]' }
+  const rows = new Map([[saved.key, saved]])
+  const movedRecord = movedRecordLookup(rows, new Map())
+  expect(movedRecord(live)).toBe(saved)
+  expect(movedRecord({ ...live, pane: 'resumed:leaf' })).toBeUndefined()
+  expect(movedRecord({ ...saved, provider: 'next', key: 'next' })).toBeUndefined()
+  // Another window shows workspace b, so this one never sees the tab arrive.
+  expect([...sentRecords(rows, new Map(), new Map([['tab', 'b']]))]).toEqual([[saved.key, live]])
+  expect(sentRecords(rows, new Map(), new Map([['other', 'b']])).size).toBe(0)
 })

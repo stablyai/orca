@@ -9425,10 +9425,6 @@
           "linkedWorkspaceWarning_one": "此專案中的 {{count}} 個工作區也會從 Orca 中移除。",
           "openTerminalWarning_one": "此專案中開啟的 {{count}} 個終端機將會關閉。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "從側邊欄隱藏",
-          "88d402b71d": "入門清單"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "收合",
           "showMore_other": "再顯示 {{count}} 行",
@@ -10697,8 +10693,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "完成讓 Orca 適用於代理程式平行工作的核心工作流程。",
-            "48a9e5ef2d": "入門",
-            "f3b5ffb2a6": "隱藏清單"
+            "48a9e5ef2d": "入門"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "已完成 {{value0}} 個設定步驟，共 {{value1}} 個"
@@ -24430,13 +24425,11 @@
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
-        "deferredNote": "按需載入，不計入已用總量。",
+        "onDemand": "按需載入，不計入用量",
         "categories": {
           "systemPrompt": "系統提示詞",
           "systemTools": "系統工具",
-          "deferredSystemTools": "系統工具（按需載入）",
           "mcpTools": "MCP 工具",
-          "deferredMcpTools": "MCP 工具（按需載入）",
           "mcpInstructions": "MCP 指令",
           "customAgents": "自訂代理程式",
           "memoryFiles": "記憶檔案",
@@ -35998,7 +35991,6 @@
     "contactGroup": "bot 群組",
     "contactBot": "bot",
     "reasoning": "推理",
-    "openInTerminal": "在終端機中開啟",
     "commandNotRunnable": "無法執行命令",
     "otherAgents": "其他代理程式",
     "terminalIgnoresModel": "{{agent}} 在終端機中使用自己的模型。你的選擇僅適用於聊天。",
@@ -36877,8 +36869,7 @@
     "orcaFail": "Orca 更新失敗",
     "prep": "正在準備…",
     "ready": "Orca 已就緒",
-    "readyTitle": "Orca v{{v}} 已就緒",
-    "restart": "重新啟動"
+    "readyTitle": "Orca v{{v}} 已就緒"
   },
   "agentOptions": {
     "modelDescription": {
@@ -37268,12 +37259,15 @@
     "noProject": "沒有專案",
     "command": "要執行的指令",
     "commandPlaceholder": "要執行的指令（選填）",
+    "openBrowser": "開啟瀏覽器",
+    "newFile": "新增檔案",
     "disconnected": "{{name}} 已中斷連線。",
     "branchInUse": "已有工作區使用 {{branch}}。",
     "taskPlaceholder": "描述任務，/ 選擇技能，@ 引用檔案",
     "taskPlaceholderFiles": "描述任務，@ 引用檔案",
     "baseBranchLookupFailedHelp": "請再試一次，或在選項中選擇其他起始分支。",
     "missingBaseBranchHelp": "請先建立初始提交（例如在 main 上），或在選項中選擇其他起始分支後再試一次。",
+    "moreProjects": "另有 {{count}} 個",
     "projectOrFolder": "專案或資料夾",
     "clearProject": "不使用專案",
     "startFrom": "起始於",
@@ -37317,6 +37311,16 @@
     "noMatchesHelp": "請嘗試減少關鍵字，或貼上連結。",
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
-    "noTypedSources": "尚無議題或 PR"
+    "noTypedSources": "尚無議題或 PR",
+    "alwaysStartNew": "一律從新工作區開始？",
+    "alwaysStartLast": "一律從上次的工作區開始？"
+  },
+  "tabMove": {
+    "busy": "此分頁仍在啟動。請稍後再試。",
+    "stays": "此分頁屬於其所在的工作區，無法移動。",
+    "unsaved": "請先儲存此檔案，再將其移到其他視窗。",
+    "alreadyOpen": "此檔案已在該工作區中開啟。",
+    "failed": "無法將分頁移到該工作區。",
+    "otherHost": "分頁只能在同一主機上的工作區之間移動。"
   }
 }

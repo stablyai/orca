@@ -1,6 +1,8 @@
+import { settledThreadKey } from './thread-keys'
 import { ClosedChoices, noClosedChoices, memoizeOpenProjection } from './snooze/closed-choices'
 import { syncPhoneSnooze } from './snooze/thread-notification-sync'
 import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
+import { useTabsSentToOtherWindows } from '@/lib/workspace/tab-moves/tabs-sent-to-other-windows'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
@@ -16,7 +18,6 @@ import {
 import { useShallow } from '@/store/shallow'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
-  providerThreadKey,
   matchesDoneChoice,
   otherRouteKey,
   migrateThreadKeys,
@@ -92,7 +93,7 @@ export function useThreadHistory(
       const held = new Set<string>()
       for (const key of saving) {
         const row = base.get(key)
-        if (row?.boundPane || (row?.provider && key !== providerThreadKey(row))) {
+        if (row && (row.boundPane || key !== settledThreadKey(row))) {
           held.add(key)
         }
       }
@@ -107,6 +108,7 @@ export function useThreadHistory(
     directHosts
   )
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
+  const sentTabs = useTabsSentToOtherWindows()
   // Unified open panes never expire. A new turn carries its own timestamp.
   const expiryTick = keepOpenThreads ? null : now
   const [stableRows] = useState(() => new WeakMap<SidebarThread, StableRow>())
@@ -120,6 +122,7 @@ export function useThreadHistory(
             recent,
             structuredTabs: store.structuredTabs,
             settledStops,
+            sentTabs,
             expiryTick,
             stableRows,
             keepOpenThreads,
@@ -135,6 +138,7 @@ export function useThreadHistory(
       recent,
       store.structuredTabs,
       settledStops,
+      sentTabs,
       expiryTick,
       stableRows,
       keepOpenThreads,
@@ -196,7 +200,7 @@ export function useThreadHistory(
       removed.length ||
       closed.updates.length ||
       migrated.updates.size ||
-      updates.some((row) => row.boundPane || (row.provider && row.key !== providerThreadKey(row)))
+      updates.some((row) => row.boundPane || row.key !== settledThreadKey(row))
     setHistory((previous) => {
       if (!compact && previous.profile === profile) {
         const live = new Map(previous.live)
@@ -320,7 +324,7 @@ export function useThreadHistory(
     }
   }
   const savedRecord = (key: string) =>
-    recent.get(key) ?? closedChoices.get(key) ?? migrated.rows.get(key)
+    opened.sent.get(key) ?? recent.get(key) ?? closedChoices.get(key) ?? migrated.rows.get(key)
   const wake = (
     due: ReadonlyMap<string, number>,
     learned: ReadonlyMap<string, readonly WorkerRequests[]>

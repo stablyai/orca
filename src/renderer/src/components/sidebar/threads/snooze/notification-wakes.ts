@@ -1,5 +1,6 @@
+import { settledThreadKey } from '../thread-keys'
 import type { useThreadHistory } from '../thread-history'
-import { providerThreadKey, type SavedThread } from '../thread-record'
+import type { SavedThread } from '../thread-record'
 
 type Wake = { record: SavedThread; at: number; applied: boolean }
 type History = ReturnType<typeof useThreadHistory>
@@ -8,12 +9,11 @@ function sameSnooze(row: SavedThread, prior: SavedThread): boolean {
   return (
     row.snoozeChangedAt === prior.snoozeChangedAt &&
     row.snoozedUntil === prior.snoozedUntil &&
-    row.workspace === prior.workspace &&
     row.host === prior.host &&
     row.agent === prior.agent &&
+    row.chat === prior.chat &&
     (!prior.provider || !row.provider || row.provider === prior.provider) &&
-    (row.key === prior.key ||
-      (!prior.chat && !row.chat && (row.boundPane ?? row.pane) === (prior.boundPane ?? prior.pane)))
+    (row.key === prior.key || (row.boundPane ?? row.pane) === (prior.boundPane ?? prior.pane))
   )
 }
 
@@ -24,7 +24,7 @@ function wakeTarget(history: History, pane: string, prior: SavedThread) {
   }
   // Closing a pane can release a pending provider-key migration at the same time as its save.
   const original = history.savedRows.get(prior.key) ?? prior
-  const key = original.provider ? providerThreadKey(original) : original.key
+  const key = settledThreadKey(original)
   const closed = `history:${key}`
   const row = history.records.get(closed) ?? history.savedRecord(key)
   return row && sameSnooze(row, prior) ? { pane: closed, row } : undefined
