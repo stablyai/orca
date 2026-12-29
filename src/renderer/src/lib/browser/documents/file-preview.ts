@@ -126,6 +126,9 @@ export function canShowWorkspaceFileBrowserAction(
   filePath: string,
   hostId?: ExecutionHostId
 ): boolean {
+  if (isServerTemplateFilePath(filePath)) {
+    return false
+  }
   const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath, false, hostId)
   return plan.status !== 'unsupported'
 }
@@ -273,6 +276,11 @@ export function canPreviewLanguage(language: string): language is PreviewableLan
   return language === 'html'
 }
 
+/** Server templates need a server to render; opening the file directly shows raw markup. */
+export function isServerTemplateFilePath(filePath: string): boolean {
+  return /\.(?:jsp|jspf|asp|aspx|jshtm|hml|mdoc)$/i.test(filePath)
+}
+
 // Use/create the group to the right so side preview keeps the source editor visible.
 export function openFilePreviewToSide(params: {
   language: string
@@ -281,7 +289,7 @@ export function openFilePreviewToSide(params: {
   sourceGroupId: string | null
   placementWorkspaceId?: string
 }): void {
-  if (!canPreviewLanguage(params.language)) {
+  if (!canPreviewLanguage(params.language) || isServerTemplateFilePath(params.filePath)) {
     return
   }
 
