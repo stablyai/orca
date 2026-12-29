@@ -37,6 +37,7 @@ export function createTerminalPaneMenuQuickCommand({
       shellFamily: hostTarget.shellFamily,
       pane,
       tabId,
+      worktreeId,
       transport
     })
   }

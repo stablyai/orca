@@ -5,6 +5,7 @@ import {
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { prepareTerminalQuickCommandForRun } from '@/lib/terminal-quick-command-placeholder-run'
 import { recordTerminalUserInputForLeaf } from '../input/terminal-input-activity'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -23,6 +24,7 @@ export function sendTerminalQuickCommandToPane({
   shellFamily,
   pane,
   tabId,
+  worktreeId,
   transport
 }: {
   command: TerminalQuickCommand
@@ -30,6 +32,7 @@ export function sendTerminalQuickCommandToPane({
   shellFamily?: AgentStartupShell
   pane: QuickCommandPane
   tabId: string
+  worktreeId: string
   transport: QuickCommandTransport | null | undefined
 }): boolean {
   if (isTerminalAgentQuickCommand(command)) {
@@ -38,9 +41,15 @@ export function sendTerminalQuickCommandToPane({
   if (!transport) {
     return false
   }
+  const prepared = prepareTerminalQuickCommandForRun(command, worktreeId)
+  if (!prepared) {
+    return false
+  }
 
   const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command, hostPlatform, shellFamily)),
+    buildTerminalQuickCommandInput(
+      flattenTerminalQuickCommand(prepared, hostPlatform, shellFamily)
+    ),
     'driving'
   )
   if (sent) {
