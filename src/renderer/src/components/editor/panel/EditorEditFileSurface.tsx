@@ -242,7 +242,6 @@ export function EditorEditFileSurface({
     const changesView = diffContent?.loadError ? (
       <UnreadFileSurface unsavedText={editBuffer}>
         <EditorFileLoadErrorView
-          changesMode
           message={diffContent.loadError}
           worktreeId={activeFile.worktreeId}
           onRetry={() => reloadContent(activeFile, { ...USER_RETRY, retryChanges: true })}

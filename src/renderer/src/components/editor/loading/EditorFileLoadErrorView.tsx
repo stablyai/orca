@@ -1,7 +1,6 @@
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { sourceChangedLine } from '@/ssh/ssh-host-delta-move-status-copy'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
@@ -65,14 +64,12 @@ function useIsOnHostWithUnmovedProjects(worktreeId: string | undefined): boolean
 
 // Leave close to the tab strip: this view also serves synthetic conflict rows and cannot enforce pin, shared-reference or unsaved-change rules.
 export function EditorFileLoadErrorView({
-  changesMode,
   message,
   code,
   worktreeId,
   onRetry,
   onHostStarted
 }: {
-  changesMode?: boolean
   message: string
   code?: string
   /** The file's workspace; a stopped or still-connecting WSL host there gets its notice instead of this error. */
@@ -102,29 +99,17 @@ export function EditorFileLoadErrorView({
     )
   }
   return (
-    <div
-      className={cn(
-        'flex h-full items-center justify-center bg-editor-surface text-sm text-muted-foreground',
-        changesMode ? 'p-3' : 'p-6'
-      )}
-    >
+    <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm text-muted-foreground">
       <div className="flex max-w-xl items-start gap-3 rounded-md border border-border bg-background p-4">
         <AlertCircle className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
         <div className="min-w-0">
           <div className="font-medium text-foreground">
-            {changesMode
-              ? t('auto.components.editor.EditorViewToggle.4837f3f578', 'Changes')
-              : t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
+            {t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
           {isUntilMoved ? (
             <div className="mt-1 [overflow-wrap:anywhere]">{sourceChangedLine(t).text}</div>
           ) : shownMessage !== null ? (
-            <div
-              className={cn(
-                'mt-1 [overflow-wrap:anywhere]',
-                changesMode && 'max-h-20 overflow-y-auto scrollbar-editor select-text'
-              )}
-            >
+            <div className="mt-1 [overflow-wrap:anywhere]">
               {formatFileLoadErrorMessage(localizeFileLoadError(shownMessage, code, t))}
             </div>
           ) : null}
