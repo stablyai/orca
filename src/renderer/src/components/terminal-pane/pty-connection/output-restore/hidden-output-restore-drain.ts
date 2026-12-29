@@ -14,9 +14,7 @@ import type {
 } from '../pane-session-field-groups'
 
 export type HiddenOutputRestoreDrain = {
-  drainPendingLiveChunksAfterSnapshot: (
-    snapshotSeq: number | undefined
-  ) => 'drained' | 'overflow' | 'refetch'
+  drainPendingLiveChunksAfterSnapshot: (snapshotSeq: number | undefined) => 'drained' | 'refetch'
   armHiddenOutputRestoreForegroundDeadline: () => void
   rearmHiddenOutputRestoreInsteadOfWarning: (
     ptyId: string,
@@ -34,14 +32,15 @@ type HiddenOutputRestoreDrainSession = PaneSessionBase &
   >
 
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
-  // 'drained' = painted all queued bytes; 'overflow' = queue blew its cap (stream outran fetch+replay); 'refetch' = offsets unmappable, need a fresher snapshot.
+  // 'drained' = painted all queued bytes; 'refetch' = only a fresher snapshot can show what is missing.
   session.drainPendingLiveChunksAfterSnapshot = function (
     snapshotSeq: number | undefined
-  ): 'drained' | 'overflow' | 'refetch' {
-    if (session.hiddenRestoreQueue.takeOverflow()) {
-      discardPendingLiveChunksSalvagingQueries()
-      return 'overflow'
+  ): 'drained' | 'refetch' {
+    // What is still queued follows the lost output, so it stays for the fresher snapshot that shows the loss.
+    if (session.hiddenRestoreQueue.lostOutputAfter(snapshotSeq)) {
+      return 'refetch'
     }
+    session.hiddenRestoreQueue.forgetLostOutput()
     // A chunk skipped after a gap left output only a fresher snapshot can repaint.
     let skippedAfterGap = false
     while (session.hiddenRestoreQueue.chunks.length > 0) {
@@ -73,10 +72,6 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           }
           session.rendererSequence.record(chunk)
         }
-      }
-      if (session.hiddenRestoreQueue.takeOverflow()) {
-        discardPendingLiveChunksSalvagingQueries()
-        return 'overflow'
       }
     }
     return skippedAfterGap ? 'refetch' : 'drained'
@@ -121,7 +116,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
       if (replayed) {
         session.restoredSnapshot.set(ptyId, replayed, replayed.paintsContent)
         const needsRepaint =
-          session.hiddenRestoreQueue.overflowed ||
+          session.hiddenRestoreQueue.lostOutputAfter(replayed.seq) ||
           session.hiddenRestore.needsSnapshotAfter(replayed.seq) ||
           session.hiddenRestoreQueue.chunks.some(
             (chunk) => session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null

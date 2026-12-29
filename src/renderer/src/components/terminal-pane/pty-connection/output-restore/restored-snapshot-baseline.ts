@@ -19,6 +19,8 @@ type Baseline = {
  */
 export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
+  // The end of an image the host pushed, until the next output comes.
+  private pushedImage: { ptyId: string; seq: number } | null = null
 
   set(
     ptyId: string,
@@ -51,10 +53,11 @@ export class RestoredSnapshotBaseline {
 
   clear(): void {
     this.baseline = null
+    this.pushedImage = null
   }
 
   belongsTo(ptyId: string): boolean {
-    return this.baseline?.ptyId === ptyId
+    return this.baseline?.ptyId === ptyId || this.pushedImage?.ptyId === ptyId
   }
 
   covers(ptyId: string, seq: number): boolean {
@@ -66,6 +69,31 @@ export class RestoredSnapshotBaseline {
     if (this.baseline) {
       this.baseline.expectedStartSeq = Math.max(this.baseline.expectedStartSeq, seq)
     }
+  }
+
+  /** An image that the host pushed shows everything up to `seq`; output goes on from there. */
+  continueAtPushedImage(ptyId: string | null, seq: number): void {
+    this.pushedImage = ptyId === null ? null : { ptyId, seq }
+    if (this.baseline?.ptyId === ptyId) {
+      this.advanceTo(seq)
+    }
+  }
+
+  /** Older hosts can send a block across their own image: where that image ends inside the first output after it. */
+  takePushedImageEndInside(
+    ptyId: string | null,
+    data: string,
+    meta: PtyDataMeta | undefined
+  ): number | undefined {
+    const image = this.pushedImage
+    if (image === null || typeof meta?.seq !== 'number') {
+      return undefined
+    }
+    this.pushedImage = null
+    const startSeq = meta.seq - (meta.rawLength ?? data.length)
+    return image.ptyId === ptyId && startSeq < image.seq && image.seq < meta.seq
+      ? image.seq
+      : undefined
   }
 
   /** Same slicing as getChunkDataAfterSnapshot, for live chunks that arrive after the restore. */

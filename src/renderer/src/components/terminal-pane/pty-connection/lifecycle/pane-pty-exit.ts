@@ -124,6 +124,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       scheduleRuntimeGraphSync()
       return
     }
+    session.writeHeldOutputOfEndedPty(ptyId)
     session.rendererSequence.resetForPtyExit(ptyId)
     session.predictiveEcho?.reset()
     if (!isUnverifiedExit) {

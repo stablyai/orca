@@ -42,7 +42,8 @@ export function requestTerminalBacklogRecovery(terminal: ForegroundTerminalOutpu
 }
 
 export function waitForTerminalOutputParsed(
-  terminal: ForegroundTerminalOutputTarget
+  terminal: ForegroundTerminalOutputTarget,
+  timeoutMs = PARSE_SETTLE_TIMEOUT_MS
 ): Promise<void> {
   flushTerminalOutput(terminal)
   if (isTerminalWritePipelineCertifiedDead(terminal)) {
@@ -68,7 +69,7 @@ export function waitForTerminalOutputParsed(
       recordTerminalParseProgress(terminal)
       finish()
     }
-    timer = setTimeout(finish, PARSE_SETTLE_TIMEOUT_MS)
+    timer = setTimeout(finish, timeoutMs)
     try {
       writeXtermParseBarrier(terminal, finishParsed)
     } catch {

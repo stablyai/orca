@@ -4,6 +4,8 @@ export const HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX = 3
 export const HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS = 750
 // Restore replay can starve ACKs and generate its own drop markers; suppress repeat fetches, pass live bytes and heal once after flood quiets (rc.7.perf).
 export const HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS = 2000
+// How long a full queue waits for a host that is too busy to answer before live output resumes with a gap.
+export const HIDDEN_OUTPUT_RESTORE_BUSY_HOST_WAIT_MS = 2000
 // Bound each task’s refetch loop so live bytes can resume under sustained backpressure.
 export const HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS = 3
 // Remote resync/RTT and local post-wake main stalls do not prove loss; five quiet repaint cycles outlast the 10s resync/request window before disclosure.

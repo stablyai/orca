@@ -1,11 +1,13 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
+import { TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
 import {
   keptSuffixMeta,
   markedAfterEviction
 } from '../../pty-transport/delivery/terminal-stream-position'
 
-export const MAX_DEFERRED_REATTACH_LIVE_CHARS = 512 * 1024
+// Held output is not acknowledged, so a host that waits for that can never send more than this queue holds.
+export const MAX_DEFERRED_REATTACH_LIVE_CHARS = TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES
 export const MAX_DEFERRED_REATTACH_LIVE_CHUNKS = 1_024
 
 const COMPACTION_MIN_HEAD = 64
@@ -17,6 +19,8 @@ export type DeferredReattachLiveDataChunk = {
   /** How many host images had arrived when this chunk did. */
   imagesBefore: number
   meta?: PtyDataMeta
+  /** Its delivery had its other effects already; only the pane still lacks it. */
+  observed?: boolean
   ackCredit?: () => void
 }
 
@@ -25,6 +29,12 @@ export class DeferredReattachLiveDataQueue {
   private head = 0
   private retainedChars = 0
   private streamGeneration: number | null = null
+  private evicted = false
+
+  /** Output older than the first chunk was dropped to stay within the caps. */
+  get lostOldest(): boolean {
+    return this.evicted
+  }
 
   enqueue(chunk: DeferredReattachLiveDataChunk): void {
     if (this.streamGeneration !== null && this.streamGeneration !== chunk.streamGeneration) {
@@ -61,10 +71,17 @@ export class DeferredReattachLiveDataQueue {
 
     const oldest = this.chunks[this.head]
     if (dropped && oldest) {
+      this.evicted = true
       // App bytes after a gap start at an unknown parser boundary.
       oldest.meta = markedAfterEviction(oldest.meta)
     }
     this.compact()
+  }
+
+  putFirst(chunks: DeferredReattachLiveDataChunk[]): void {
+    this.chunks = [...chunks, ...this.chunks.slice(this.head)]
+    this.head = 0
+    this.retainedChars += chunks.reduce((sum, { data }) => sum + data.length, 0)
   }
 
   /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */
@@ -111,5 +128,6 @@ export class DeferredReattachLiveDataQueue {
     this.head = 0
     this.retainedChars = 0
     this.streamGeneration = null
+    this.evicted = false
   }
 }
