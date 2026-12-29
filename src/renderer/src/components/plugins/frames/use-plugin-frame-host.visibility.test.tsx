@@ -116,3 +116,22 @@ describe('usePluginFrameHost while its panel is hidden', () => {
     expect(panelAction).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('usePluginFrameHost pushes to a guest that is still loading', () => {
+  it('holds a chat link reveal until the guest is ready', () => {
+    let push: (raw: unknown) => void = () => {}
+    const subscribePanelPush = (_token: string, listener: (raw: unknown) => void): (() => void) => {
+      push = listener
+      return () => {}
+    }
+    vi.stubGlobal('api', { plugins: { panelAction, subscribePanelPush } })
+    const frame = mount(true)
+    const reveals = (): Sent[] =>
+      frame.sent.filter(({ message }) => message.event === 'plugin.push')
+
+    act(() => push({ kind: 'reveal', payload: { task: 12 } }))
+    expect(reveals()).toEqual([])
+    act(() => void frame.element().dispatchEvent(new Event('dom-ready')))
+    expect(reveals()).toHaveLength(1)
+  })
+})

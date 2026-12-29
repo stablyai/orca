@@ -159,4 +159,19 @@ describe('chat link reveals in the panel bridge', () => {
     expect(pushes.filter((push) => push.kind === 'reveal')).toEqual([])
     expect(logged.join('\n')).toMatch(/chat link reveal for panel tasks dropped: payload/)
   })
+
+  it('delivers a held reveal as soon as the panel channel opens', () => {
+    bridge.reveal(target('renderer:1'), { task: 12 })
+    expect(openPanel('p1', 'renderer:1')).toContainEqual({ kind: 'reveal', payload: { task: 12 } })
+  })
+
+  it('forgets a held reveal after 15 s, or when its window reloads', () => {
+    bridge.reveal(target('renderer:1'), { task: 12 })
+    vi.advanceTimersByTime(15_000)
+    expect(bridge['reveals']['pending'].size).toBe(0)
+
+    bridge.reveal(target('renderer:1'), { task: 12 })
+    bridge.dropReveals('renderer:1')
+    expect(openPanel('p1', 'renderer:1')).toEqual([])
+  })
 })
