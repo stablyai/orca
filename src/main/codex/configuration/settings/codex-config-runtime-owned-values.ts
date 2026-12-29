@@ -1,3 +1,4 @@
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   applyCodexDaemonOverride,
   codexDaemonSocketPathExceedsLimit,
@@ -37,10 +38,12 @@ export function applyMeasuredRuntimeOwnedConfig(
   previousConfig: string | null,
   daemonSocketPathExceedsLimit: boolean
 ): string {
+  // The shared home runs on the user's own login, so it keeps the store the user chose.
+  const ownAuthStore = isPerAccountManagedCodexHome(runtimeHomePath)
+    ? applyCodexManagedAuthStore
+    : stripCodexManagedAuthStore
   return applyCodexSharedSqliteHome(
-    applyCodexManagedAuthStore(
-      applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit)
-    ),
+    ownAuthStore(applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit)),
     readCodexSharedSqliteHome(previousConfig ?? '')
   )
 }

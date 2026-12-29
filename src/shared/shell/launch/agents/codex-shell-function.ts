@@ -29,11 +29,10 @@ export const CODEX_COMMAND_IDENTITY_ENV_KEYS = [
 const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
 // Managed homes own auth.json; force file store inside the isolate gate (-c opts out of shared daemon, which reads config.toml).
 const MANAGED_HOME_FILE_AUTH_STORE_ARG = 'cli_auth_credentials_store=file'
-// Same homes as isOrcaCodexHome: a resume also pins the user's own home, whose login may be in the system keychain.
-const MANAGED_HOME_POSIX_GLOB =
-  '*[/\\\\]codex-accounts[/\\\\]*[/\\\\]home|*[/\\\\]codex-runtime-home[/\\\\]home'
+// Same homes as isPerAccountManagedCodexHome: Orca also pins homes that use the user's own login, maybe from the system keychain.
+const MANAGED_HOME_POSIX_GLOB = '*[/\\\\]codex-accounts[/\\\\]*[/\\\\]home'
 // \W for either separator: fish and PowerShell read a doubled backslash differently.
-const MANAGED_HOME_PATTERN = '\\Wcodex-(accounts\\W.+|runtime-home)\\Whome$'
+const MANAGED_HOME_PATTERN = '\\Wcodex-accounts\\W.+\\Whome$'
 
 // Skip apostrophes: TOML literals cannot hold them and Codex parse fallback may truncate paths; missing identity is safer than wrong identity.
 const identitySetArg = (key: string, value: string): string =>
