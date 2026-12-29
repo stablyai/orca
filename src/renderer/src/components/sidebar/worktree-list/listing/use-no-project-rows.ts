@@ -17,15 +17,14 @@ import {
 } from '@/store/use-app-store-keys'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
 } from '#shared/workspace-view/workspace-creator-visibility'
-import type { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import {
   mergeNoProjectRows,
-  NO_PROJECT_GROUP_KEY,
   selectListedThreadHomes,
   type ListedThreadHomesOptions
 } from './no-project-rows'
@@ -104,10 +103,10 @@ export function useListedThreadHomes(
   )
 }
 
-/** Ends the card list with "No project" while such a thread exists. */
+/** Starts the card list with the threads that have no project. */
 export function useNoProjectRows({
   enabled,
-  marked: { markedSectionRows, projectCollapseKeys, canCollapseProjects },
+  rows,
   folderWorkspaces,
   collapsedGroups,
   hostOptions,
@@ -117,13 +116,12 @@ export function useNoProjectRows({
 }: {
   /** From `listsThreadHomes`; else everything stays as given. */
   enabled: boolean
-  marked: ReturnType<typeof useMarkedSidebarRows>
+  rows: HostSectionRow[]
   folderWorkspaces: readonly FolderWorkspace[]
   hidePoppedOut?: boolean
   hideWorkspacesFromOtherDevices?: boolean
   projectWindowScope?: ProjectWindowScope
 } & Pick<Parameters<typeof mergeNoProjectRows>[0], 'collapsedGroups' | 'hostOptions'>) {
-  const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const effectiveHidePoppedOut =
@@ -169,41 +167,21 @@ export function useNoProjectRows({
     ]
   )
   const homes = useListedThreadHomes(enabled, filterOptions)
-  const label = t('startPage.noProject', 'No project')
-  return useMemo(() => {
-    if (!enabled) {
-      return {
-        sectionRows: markedSectionRows,
-        projectCollapseKeys,
-        listedFolders: folderWorkspaces
-      }
-    }
-    return {
-      sectionRows: mergeNoProjectRows({
-        rows: markedSectionRows,
-        homes,
-        label,
-        collapsedGroups,
-        hostOptions
-      }),
-      projectCollapseKeys:
-        homes.length > 0 && canCollapseProjects
-          ? [...projectCollapseKeys, NO_PROJECT_GROUP_KEY]
-          : projectCollapseKeys,
-      listedFolders: [
-        ...folderWorkspaces.filter((folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)),
-        ...homes
-      ]
-    }
-  }, [
-    enabled,
-    homes,
-    canCollapseProjects,
-    markedSectionRows,
-    projectCollapseKeys,
-    folderWorkspaces,
-    label,
-    collapsedGroups,
-    hostOptions
-  ])
+  const listedFolders = useMemo(
+    () =>
+      enabled
+        ? [
+            ...folderWorkspaces.filter(
+              (folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)
+            ),
+            ...homes
+          ]
+        : folderWorkspaces,
+    [enabled, folderWorkspaces, homes]
+  )
+  const sectionRows = useMemo(
+    () => mergeNoProjectRows({ rows, homes, collapsedGroups, hostOptions }),
+    [rows, homes, collapsedGroups, hostOptions]
+  )
+  return { sectionRows, listedFolders }
 }

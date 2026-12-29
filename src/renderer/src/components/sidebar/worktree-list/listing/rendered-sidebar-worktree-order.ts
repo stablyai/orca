@@ -110,7 +110,6 @@ export function withUnmountedNoProjectRows(
   return mergeNoProjectRows({
     rows,
     homes,
-    label: '',
     collapsedGroups,
     hostOptions: rows.some((row) => row.type === 'host-header')
       ? orderedHostOptions(state, statuses)

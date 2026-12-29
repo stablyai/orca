@@ -34,6 +34,7 @@ import { revealElementInScrollContainer } from '../../worktree-list/navigation/w
 import {
   PROJECTS_OPEN,
   EVERY_HEADING_OPEN,
+  NO_PROJECT_MORE_KEY,
   type ThreadListRow,
   type ThreadListRowsBuilder
 } from './unified-thread-rows'
@@ -79,7 +80,7 @@ function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] 
   const { kind, depth } = rows[index]
   const keys: string[] = []
   let below = kind === 'header' ? depth : depth + 1
-  for (let i = index - 1; i >= 0; i -= 1) {
+  for (let i = index - 1; i >= 0 && below > 0; i -= 1) {
     const row = rows[i]
     if (row.kind === 'header' && row.depth < below) {
       keys.push(row.key)
@@ -125,6 +126,7 @@ function showRow(
 
 /** Answers "Reveal current" and the app's other reveals with the thread list's own rows. */
 export function useThreadListReveal({
+  visibleRows,
   build,
   groupBy,
   folded,
@@ -133,6 +135,7 @@ export function useThreadListReveal({
   doneScroller,
   list
 }: {
+  visibleRows: readonly ThreadListRow[]
   build: ThreadListRowsBuilder
   groupBy: UnifiedSidebarView['threadGroupBy']
   folded: ReadonlySet<string>
@@ -213,8 +216,13 @@ export function useThreadListReveal({
         openRenameDialog(worktreeRequest)
       }
     }
-    let rows = build(PROJECTS_OPEN, { uncapped: true })
+    let rows = visibleRows
     let index = findRow(rows, request, frontKey, repoOf)
+    // A hidden thread may precede a visible one in the same workspace.
+    if (index === -1 || (worktreeRequest && rows[index].key !== frontKey)) {
+      rows = build(PROJECTS_OPEN, { uncapped: true })
+      index = findRow(rows, request, frontKey, repoOf)
+    }
     if (
       worktreeRequest &&
       list.archived.length > 0 &&
@@ -244,12 +252,19 @@ export function useThreadListReveal({
       const closed = headings.filter((key) => folded.has(key) !== EVERY_HEADING_OPEN.has(key))
       closed.forEach((key) => toggleCollapsedGroup(key))
       const moreKey =
-        row.kind === 'thread' && !row.archived && headings[0] ? `${headings[0]}:more` : undefined
+        row.kind === 'thread' && !row.archived && groupBy !== 'none'
+          ? headings[0]
+            ? `${headings[0]}:more`
+            : NO_PROJECT_MORE_KEY
+          : undefined
       const hiddenByMore = Boolean(
+        rows !== visibleRows &&
         moreKey &&
         build.openMore &&
         !build.opened?.has(moreKey) &&
-        !build(PROJECTS_OPEN).some((candidate) => candidate.key === row.key)
+        !(closed.length ? build(PROJECTS_OPEN) : visibleRows).some(
+          (candidate) => candidate.key === row.key
+        )
       )
       if (hiddenByMore && moreKey) {
         build.openMore?.(moreKey)
@@ -273,6 +288,7 @@ export function useThreadListReveal({
     }
     finishWorkspace()
   }, [
+    visibleRows,
     worktreeRequest,
     list.archived,
     rowRequest,

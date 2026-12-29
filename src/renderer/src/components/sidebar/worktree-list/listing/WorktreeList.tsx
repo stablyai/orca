@@ -172,7 +172,7 @@ const WorktreeList = React.memo(function WorktreeList({
     [rowModel.occurrencePlan]
   )
   const effectiveCollapsedGroups = rowModel.effectiveCollapsedGroups
-  const marked = useMarkedSidebarRows(rowModel, {
+  const { markedSectionRows, projectCollapseKeys } = useMarkedSidebarRows(rowModel, {
     visibleWorktrees,
     groupBy,
     repoMap,
@@ -181,9 +181,9 @@ const WorktreeList = React.memo(function WorktreeList({
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     projectWindowScope
   })
-  const { sectionRows, projectCollapseKeys, listedFolders } = useNoProjectRows({
+  const { sectionRows, listedFolders } = useNoProjectRows({
     enabled: listsThreadHomes(settings, projectWindowScope),
-    marked,
+    rows: markedSectionRows,
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
     collapsedGroups: effectiveCollapsedGroups,
     hostOptions: rowModel.hostOptions,
