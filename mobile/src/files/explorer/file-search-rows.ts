@@ -15,11 +15,8 @@ import {
   type TreeNode
 } from './file-tree'
 
-const lowercase = (text: string): string => text.toLowerCase()
-
-// Only a query containing sigma needs to replace final sigma in each candidate.
-export function fileSearchCaseFold(query: string): (text: string) => string {
-  return /[Σσς]/.test(query) ? lowerFileNameFilterText : lowercase
+export function fileSearchCaseFold(_query: string): (text: string) => string {
+  return lowerFileNameFilterText
 }
 
 // Extending ΟΣ to ΟΣΚ changes the lowercased prefix from ος to οσ.
