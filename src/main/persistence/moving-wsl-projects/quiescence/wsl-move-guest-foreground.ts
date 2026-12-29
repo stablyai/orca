@@ -34,7 +34,7 @@ export type WslGuestProcessRow = {
   argc: number | null
   paneKey: string | null
   comm: string
-  /** Its whole command line is `opencode serve --service`. */
+  /** Its whole command line is `opencode serve --service`; npm names the program `opencode.exe` on Linux too. */
   isOpenCodeService?: true
   /** The process's working directory, from /proc/<pid>/cwd; read for pane processes only. */
   cwd?: string
@@ -60,7 +60,7 @@ export const WSL_GUEST_PANE_PROCESS_SCRIPT = [
   `  n=$(tr '\\0' '\\n' < "$d/cmdline" 2>/dev/null | wc -l)`,
   '  s=',
   `  [ "$n" -eq 3 ] && case "$(tr '\\0' ' ' < "$d/cmdline" 2>/dev/null)" in`,
-  "    'opencode serve --service '|*'/opencode serve --service ') s=opencode-service;;",
+  "    'opencode serve --service '|*'/opencode serve --service '|*'/opencode.exe serve --service ') s=opencode-service;;",
   '  esac',
   '  w=$(readlink "$d/cwd" 2>/dev/null)',
   `  printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "\${d#/proc/}" "$n" "$k" "$s" "$w"`,
