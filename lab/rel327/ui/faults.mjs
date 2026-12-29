@@ -234,6 +234,165 @@ const secondLoss = (want) =>
     if (want === 'node') await notAgain(n.end, s.slot).catch((e) => wrong.push(e.message))
     must(!wrong.length, wrong.join(' | '))
   })
+/** #93883: what the open host card says, read ten times a second (rule-card.txt). */
+const MESSAGE = 'files there are missing or can’t be read'
+const watchCard = async () => {
+  await ui.hostsPage()
+  await ui.card('h1').waitFor()
+  await app.page.evaluate(() => {
+    clearInterval(window.__cardTimer)
+    const w = (window.__card = { from: Date.now(), reads: 0, seen: [] })
+    window.__cardTimer = setInterval(() => {
+      const e = document.querySelector('[data-ssh-target-card][data-ssh-target-label="h1"]')
+      const text = e ? e.innerText.replace(/\s+/g, ' ') : 'NO CARD'
+      w.reads++
+      if (text !== w.seen.at(-1)?.[1]) w.seen.push([Date.now() - w.from, text])
+    }, 100)
+  })
+}
+const cardSeen = async () => {
+  const w = await app.page.evaluate(() => ({ ...window.__card, ms: Date.now() - window.__card.from }))
+  return { ms: w.ms, perSecond: Math.round((w.reads / w.ms) * 10000) / 10, seen: w.seen }
+}
+const broken = (t) => t.includes(MESSAGE) && /\bError\b/.test(t) && /\bConnect\b(?! to)/.test(t) && !/\bConnected\b/.test(t)
+const healthy = (t) => /\bConnected\b/.test(t) && !t.includes(MESSAGE)
+const readable = (w) => must(w.perSecond >= 5 && !w.seen.some(([, t]) => t === 'NO CARD'), `VOID: the card was read ${w.perSecond} times a second`)
+const net = (on, ...rule) => spawnSync('sudo', ['iptables', on ? '-I' : '-D', 'OUTPUT', '-d', '172.30.0.11', ...rule, '-j', 'DROP'])
+const LOSSY = ['-m', 'statistic', '--mode', 'random', '--probability', '0.33']
+const servedAgain = async (n, old) => {
+  const t = Date.now()
+  let good = 0
+  while (Date.now() - t < 300000 && good < 5) {
+    const s = r.facts()
+    good = s.server === 'node' && !old.includes(s.serverPid) && (await r.answers(3000)) ? good + 1 : 0
+    await sleep(2000)
+  }
+  n.servedMs = Date.now() - t
+  must(good >= 5, 'no server came back')
+}
+const brokenSoon = async (n) => {
+  const t = Date.now()
+  while (Date.now() - t < 60000 && !broken((await cardSeen()).seen.at(-1)?.[1] ?? '')) await sleep(500)
+  n.brokenMs = Date.now() - t
+  await app.page.screenshot({ path: `${OUT}/card-broken-${Date.now()}.png`, timeout: 8000 }).catch(() => {})
+  must(broken((await cardSeen()).seen.at(-1)[1]), `not shown as broken: ${JSON.stringify((await cardSeen()).seen.slice(-2))}`)
+}
+async function cardCases() {
+  const quiet = (name, f, { intact = true } = {}) =>
+    step(`card: ${name}`, async (n) => {
+      await watchCard()
+      await sleep(3000)
+      const { serverPid, daemonPid } = r.facts()
+      n.logins = [logins()]
+      await f(n, serverPid)
+      await sleep(15000)
+      n.logins.push(logins())
+      n.card = await cardSeen()
+      readable(n.card)
+      must(!n.card.seen.some(([, t]) => t.includes(MESSAGE)), 'the message was shown')
+      must(healthy(n.card.seen.at(-1)[1]), `the card ends with ${n.card.seen.at(-1)[1]}`)
+      if (!intact) {
+        await ui.clear()
+        await ended(n, ['node'], `card-${name.replace(/[^a-z]+/gi, '-').slice(0, 20)}`)
+        must(n.daemonPid === daemonPid, 'another daemon')
+      }
+    })
+  const gone = (pid) => must(!hx('h1', `ls -d /proc/${pid} 2>/dev/null`, { ok: false }), 'VOID: the server was not killed')
+  const cut = (kill) => async (n, pid) => {
+    must(net(true).status === 0, 'VOID: the link was not cut')
+    if (kill) r.root(`kill -9 ${pid}`)
+    await sleep(75000)
+    n.lossy = net(true, ...LOSSY).status
+    net(false)
+    await sleep(60000)
+    net(false, ...LOSSY)
+    must(n.lossy === 0, 'VOID: no lossy link')
+    await servedAgain(n, kill ? [pid] : [])
+    if (kill) gone(pid)
+    must(logins() > n.logins[0], 'VOID: the link was not lost')
+  }
+  await quiet('slow reconnect', cut(false))
+  await quiet('slow reconnect, server killed', cut(true))
+  await quiet('server killed, files intact', async (n, pid) => {
+    r.root(`kill -9 ${pid}`)
+    await servedAgain(n, [pid])
+    gone(pid)
+  })
+  await quiet('folder cannot be read for two minutes', async (n, pid) => {
+    r.root(`stat -c %a '${HOSTS}' > /tmp/mode; chown root:root '${HOSTS}'; chmod 700 '${HOSTS}'; kill -9 ${pid}`)
+    must(hx('h1', `ls '${HOSTS}' >/dev/null 2>&1; echo $?`) !== '0', 'VOID: the folder can still be read')
+    await sleep(120000)
+    r.root(`chown tester:tester '${HOSTS}'; chmod $(cat /tmp/mode) '${HOSTS}'`)
+    await servedAgain(n, [pid])
+    gone(pid)
+  })
+  let login
+  await step('card: fresh connection and a copy of the folder', async (n) => {
+    await fresh(n)
+    login = n.logins[1]
+    n.slot = `${HOSTS}/orcad-${r.active()}`
+    r.root(`mkdir -p /var/lab && rm -rf /var/lab/node && cp -a '${n.slot}' /var/lab/node`)
+  }, { fatal: true })
+  await quiet('first loss', async (n) => {
+    const l = (n.loss = lose())
+    await servedAgain(n, [l.pid])
+    measure(l)
+    must(l.reinstalls === 1, `${l.reinstalls} reinstalls`)
+  }, { intact: false })
+  let last
+  await step('card: second loss', async (n) => {
+    must(logins() === login, 'VOID: a new login before the second loss')
+    await watchCard()
+    await sleep(2000)
+    last = n.loss = lose()
+    await brokenSoon(n)
+    const at = (await cardSeen()).ms
+    await sleep(120000)
+    measure(n.loss)
+    n.card = await cardSeen()
+    readable(n.card)
+    must(!n.card.seen.some(([ms]) => ms > at), `the card changed: ${JSON.stringify(n.card.seen.slice(-4))}`)
+    must(n.loss.reinstalls === 0, `${n.loss.reinstalls} reinstalls`)
+    must(logins() === login, 'VOID: a new login')
+  })
+  await step('card: one click on Connect', async (n) => {
+    must(broken((await cardSeen()).seen.at(-1)[1]), 'VOID: the card is not shown as broken before the click')
+    const { daemonPid } = r.facts(), was = installs()
+    n.logins = [logins()]
+    await watchCard()
+    await ui.card('h1').getByRole('button', { name: 'Connect', exact: true }).click()
+    await servedAgain(n, [last.pid])
+    await sleep(15000)
+    n.logins.push(logins())
+    n.reinstalls = installs() - was
+    n.card = await cardSeen()
+    readable(n.card)
+    must(healthy(n.card.seen.at(-1)[1]), `the card ends with ${n.card.seen.at(-1)[1]}`)
+    must(n.logins[1] - n.logins[0] === 1, `${n.logins[1] - n.logins[0]} new logins`)
+    must(n.reinstalls === 1, `${n.reinstalls} reinstalls`)
+    await ui.clear()
+    await ended(n, ['node'], 'card-clicked')
+    must(n.daemonPid === daemonPid, 'another daemon')
+  })
+  await step('card: put back by someone else', async (n) => {
+    await watchCard()
+    await sleep(2000)
+    const { daemonPid } = r.facts()
+    n.loss = lose()
+    await brokenSoon(n)
+    measure(n.loss)
+    must(n.loss.reinstalls === 0, `${n.loss.reinstalls} reinstalls`)
+    r.root(`rm -rf '${n.loss.slot}'; cp -a /var/lab/node '${n.loss.slot}'`)
+    await servedAgain(n, [n.loss.pid])
+    await sleep(15000)
+    n.card = await cardSeen()
+    readable(n.card)
+    must(healthy(n.card.seen.at(-1)[1]), `the card ends with ${n.card.seen.at(-1)[1]}`)
+    await ui.clear()
+    await ended(n, ['node'], 'card-put-back')
+    must(n.daemonPid === daemonPid, 'another daemon')
+  })
+}
 const LOOK = `
 import hashlib, json, os, re, sys
 RUN = re.compile(r'^(orcad\\.log|\\.orcad-(pid|pid-machine|readiness|launch-ssh-session)|\\.install-lock[^/]*|\\.orcad-compile-cache)(/|$)')
@@ -331,6 +490,7 @@ const unreadable = () =>
     await unreadable()
     await secondLoss('node')
   }
+  if (!bunMode && part === '5') await cardCases()
   if (!bunMode) return
   if (part === '4') await secondLoss('bun')
   for (const how of part === '1' ? ['idle', 'busy'] : [])
