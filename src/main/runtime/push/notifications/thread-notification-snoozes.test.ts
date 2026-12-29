@@ -3,6 +3,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import {
   endThreadSnoozeOnNews,
+  isPhoneFinishSnoozed,
   setThreadNotificationSnooze,
   standingRequests,
   threadSnoozeState
@@ -69,7 +70,7 @@ describe('a snooze another computer set', () => {
   })
 
   it('knows what already waited by the names this host gives it', () => {
-    const snooze = { ...thread, sentAt: now, remainingMs: HOUR }
+    const snooze = { ...thread, sentAt: now, remainingMs: HOUR, requests: ['state:title'] }
     const waiting = row({ stateStartedAt: now - HOUR, interactivePrompt: 'Allow rm?' })
     const change = { paneKey: pane, revision: 2, snooze }
     setThreadNotificationSnooze(store, change, { standing: standingRequests(waiting) })
@@ -78,6 +79,16 @@ describe('a snooze another computer set', () => {
     expect(saved()).not.toHaveProperty('cleared')
     endThreadSnoozeOnNews(store, { ...waiting, interactivePrompt: 'Allow mv?' }, () => now)
     expect(saved()).toHaveProperty('cleared')
+  })
+
+  it('hears a question the sender had not seen when it snoozed', () => {
+    const asked = row({ stateStartedAt: now - 500, interactivePrompt: 'Allow rm?' })
+    const snooze = { ...thread, sentAt: now - HOUR, remainingMs: HOUR }
+    const change = { paneKey: pane, revision: 2, snooze }
+    setThreadNotificationSnooze(store, change, { standing: standingRequests(asked) })
+    expect(
+      isPhoneFinishSnoozed(store, pane, { state: 'waiting', requests: standingRequests(asked) })
+    ).toBe(false)
   })
 
   it('knows a question that already stood, however its sender named it', () => {

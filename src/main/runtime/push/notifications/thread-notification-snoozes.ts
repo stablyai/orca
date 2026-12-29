@@ -123,8 +123,12 @@ export function setThreadNotificationSnooze(
     // The same revision can learn prompt IDs, but cannot extend the mute.
     const same = prior?.revision === revision ? prior : undefined
     const until = same?.until ?? now + remainingMs
-    // This host's own names for what already waits, since a sender may name it another way or not at all.
-    const known = same && !('cleared' in same) ? same.requests : standing
+    // This host's own names for the questions the sender saw. Naming none, it saw none.
+    const seen = identity.requests?.length ? standing : undefined
+    const known =
+      same && !('cleared' in same)
+        ? same.requests?.filter((id) => !standing || standing.includes(id))
+        : seen
     const requests =
       known || identity.requests ? [...(identity.requests ?? []), ...(known ?? [])] : undefined
     next.set(paneKey, {
@@ -273,9 +277,9 @@ function sinceSnoozed(saved: ActiveSnooze, row: ThreadRow, news: ThreadNotificat
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
-    requests: saved.requests
+    requests: saved.requests?.length
       ? [...saved.requests, ...standing.filter((id) => id.startsWith('state:'))]
-      : standing,
+      : [],
     faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
   }
 }
