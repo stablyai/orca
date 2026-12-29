@@ -102,3 +102,14 @@ SLOWCTL   Added before any run, for the proposed fix (ask launchd after a launch
           published policy keeps off, so the one FAIL per Mac counted a Bun path that does not exist. Now a stand-in for launchctl hangs in the
           named way, a new check fails any row whose hang did not happen, and the switch answers only for the launchd daemon. Bars unchanged; all
           of SLOWCTL is rerun and both runs are reported.
+QUITTIME  Added before any run. All six quits of STARTFAIL (run 52409124521) under load outlasted the lab's 40 s, all at one step; no quit without load
+          did. One macOS 15 Intel, that same step: 1.4.320 with two live terminals, update, start, one more terminal, helper ready, quit once the app
+          is at least 120 s old. (a) v1.4.326 no load at all, (b) v1.4.326 load, (c) v1.4.324 load, (d) v1.4.326 load, opt-in off. Six rounds,
+          starting arm rotates. Recorded per quit: time from SIGTERM to process end (limit 10 min), app log lines with their time, unfinished
+          helper download or check (its staging folder) at and during the quit, child processes at the quit, shells kept. Every value is reported.
+          Two arms DIFFER if the medians are over 1.5x AND over 5 s apart AND at least 5 of 6 values of the slower one exceed the faster median.
+          Load is needed: b differs from a, and no quit of a is over 40 s. The opt-in matters: b differs from d. The DOWNLOAD is the cause only if
+          the opt-in matters and staging exists in at least 3 of 6 quits of b. New since v1.4.324: b differs from c. If b differs from neither c nor d,
+          it is load only and neither the opt-in nor anything after v1.4.324. v1.4.324 already has the opt-in, so c alone cannot show that it is
+          older than the Bun work; with d it can only show that the opt-in does not cause it. A median within 20 % of a limit = undecided.
+          One lost terminal is told to the coordinator at once. Nothing is fixed from this run.

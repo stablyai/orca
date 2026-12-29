@@ -1,6 +1,8 @@
 // SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads|freeze>. NEW is the signed adhoc build, OLD published 1.4.324.
-import { chmodSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { spawn as spawnLoad } from 'node:child_process'
+import { chmodSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
@@ -810,19 +812,6 @@ async function startfail() {
   const mark = () => ((logAt = size(log)), (seenAt = size(seen)))
   const since = (f, at) => { try { return readFileSync(f).subarray(at).toString() } catch { return '' } }
   const lines = () => since(log, logAt).split('\n').filter((l) => /\[daemon\]|STARTUP FAILED|launchctl/.test(l)).map((l) => l.slice(0, 260))
-  let load = []
-  const slow = (on) => {
-    load.forEach((c) => { try { process.kill(-c.pid, 'SIGKILL') } catch {} })
-    load = []
-    sh(`rm -f ${LAB}/fill-*`)
-    if (on) {
-      const run = (c) => load.push(spawn('/bin/bash', ['-c', c], { stdio: 'ignore', detached: true }))
-      for (const i of [1, 2, 3]) run(`while :; do dd if=/dev/zero of=${LAB}/fill-${i} bs=1m count=1500 2>/dev/null; sync; done`)
-      for (const _ of [1, 2]) run('while :; do find /Applications /System/Library /usr -type f -exec cat {} + >/dev/null 2>&1; done')
-      run('while :; do sudo purge; sleep 2; done')
-      for (const _ of [1, 2]) run('yes >/dev/null')
-    }
-  }
   /** One app start, then a new terminal; what the user gets and what the app logged. */
   const start = async (row, name) => {
     mark()
@@ -928,10 +917,96 @@ async function startfail() {
   }
   watcher?.kill('SIGKILL')
 }
+/** Disk and processor load as in STARTFAIL. */
+let load = []
+const slow = (on) => {
+  load.forEach((c) => { try { process.kill(-c.pid, 'SIGKILL') } catch {} })
+  load = []
+  sh(`rm -f ${LAB}/fill-*`)
+  if (on) {
+    const run = (c) => load.push(spawnLoad('/bin/bash', ['-c', c], { stdio: 'ignore', detached: true }))
+    for (const i of [1, 2, 3]) run(`while :; do dd if=/dev/zero of=${LAB}/fill-${i} bs=1m count=1500 2>/dev/null; sync; done`)
+    for (const _ of [1, 2]) run('while :; do find /Applications /System/Library /usr -type f -exec cat {} + >/dev/null 2>&1; done')
+    run('while :; do sudo purge; sleep 2; done')
+    for (const _ of [1, 2]) run('yes >/dev/null')
+  }
+}
+/** Quit times at the step where all six quits of STARTFAIL were slow; QUITTIME in RULE.txt. */
+async function quittime() {
+  const log = join(LAB, 'app-log.txt'), root = join(UD, 'daemon-host/macos')
+  const ARMS = {
+    'a 1.4.326 no load': { v: NEW, load: false, optIn: true },
+    'b 1.4.326 load': { v: NEW, load: true, optIn: true },
+    'c 1.4.324 load': { v: OLD, load: true, optIn: true },
+    'd 1.4.326 load, opt-in off': { v: NEW, load: true, optIn: false }
+  }
+  const names = Object.keys(ARMS), rows = []
+  const staging = () => { try { return readdirSync(root).filter((n) => n.includes('staging')) } catch { return [] } }
+  const tools = () => sh(`/bin/ps axww -o pid=,ppid=,args= | awk '$2==${m.appPid() || -1}' | grep -v -- --type= | cut -c1-160`).split('\n').filter(Boolean)
+  for (let round = 0; round < 6; round++) {
+    for (let k = 0; k < 4; k++) {
+      const arm = names[(round + k) % 4], { v, load, optIn } = ARMS[arm]
+      m.forget()
+      m.install('1.4.320')
+      await m.profile({ experimentalBunAotRuntime: optIn })
+      await m.open()
+      project()
+      await m.term('old1')
+      await m.term('old2')
+      await m.quit()
+      m.policy(1000, false, v === OLD)
+      m.install(v)
+      const openedAt = Date.now()
+      slow(load)
+      await m.open()
+      await m.same(arm)
+      await m.term('new')
+      slow(false)
+      if (optIn) await m.download()
+      while (Date.now() - openedAt < 120_000) await delay(1000)
+      slow(load)
+      const pid = exact(m.appPid())
+      const row = { arm, round, order: k, ageS: Math.round((Date.now() - openedAt) / 1000), helperReady: m.ready().length, stagingAtQuit: staging(), childrenAtQuit: tools(), load1: loadavg()[0] }
+      let at = statSync(log).size, sampled = false
+      row.log = []
+      row.stagingDuringQuit = false
+      const t = Date.now()
+      process.kill(pid, 'SIGTERM')
+      while (alive(pid) && Date.now() - t < 600_000) {
+        row.stagingDuringQuit ||= staging().length > 0
+        const n = statSync(log).size
+        if (n > at) {
+          const text = readFileSync(log).subarray(at).toString()
+          at = n
+          for (const l of text.split('\n').filter(Boolean)) row.log.push(`${Date.now() - t} ms ${l.slice(0, 200)}`)
+        }
+        if (!sampled && Date.now() - t > 40_000) {
+          sampled = true
+          spawnLoad('/usr/bin/sample', [String(pid), '3', '-file', join(LAB, `sample-${round}-${k}.txt`)], { stdio: 'ignore' })
+        }
+        await delay(50)
+      }
+      row.quitMs = Date.now() - t
+      row.finished = !alive(pid)
+      slow(false)
+      row.kept = Object.values(terms).map((x) => alive(x.pid))
+      row.log = row.log.slice(0, 40)
+      rows.push(row)
+      say(`QUIT ${JSON.stringify(row)}`)
+    }
+  }
+  for (const arm of names) {
+    const q = rows.filter((r) => r.arm === arm).map((r) => r.quitMs).sort((x, y) => x - y)
+    say(`QUITS ${arm}: median ${(q[2] + q[3]) / 2} ms, all ${q.join(' ')}`)
+  }
+  verdict(rows.length === 24 && rows.every((r) => r.finished), 'all 24 quits finished within 10 minutes')
+  verdict(rows.every((r) => r.kept.length === 3 && r.kept.every(Boolean)), 'no live terminal is lost over a quit')
+  await m.stopEverything()
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
