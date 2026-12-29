@@ -17,6 +17,7 @@ import type { AutomationActionNotice } from '../hosts/automation-row-action-disp
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import {
   getAutomationRunHistoryArrowTarget,
+  getFocusedAutomationRunId,
   isAutomationRunHistoryArrowKey,
   shouldHandleAutomationRunHistoryKey
 } from './automation-run-history-keyboard-navigation'
@@ -192,9 +193,14 @@ export function AutomationRunHistory({
       }
 
       if (isAutomationRunHistoryArrowKey(event.key)) {
+        // Tab moves focus without selecting, so start from the focused row when there is one.
+        const focusedRunId = getFocusedAutomationRunId(event.target, containerRef.current)
         const targetRun = getAutomationRunHistoryArrowTarget({
           runs: input.runs,
-          selectedRunId: input.selectedRun?.id ?? null,
+          selectedRunId:
+            focusedRunId && input.runs.some((run) => run.id === focusedRunId)
+              ? focusedRunId
+              : (input.selectedRun?.id ?? null),
           key: event.key
         })
         if (targetRun) {
