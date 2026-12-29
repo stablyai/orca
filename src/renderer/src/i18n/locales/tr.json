@@ -10899,7 +10899,7 @@
         "AgentsPane": {
           "d83834f5e6": "Yüklü ajanlar algılanıyor…",
           "024bd95089": "ajan",
-          "e8da2af684": "Yüklemeye uygun",
+          "e8da2af684": "Yüklenebilir",
           "ed3e110e61": "algılandı",
           "03e1a5081a": "{{value0}} üzerinde",
           "25a41a9aad": "Bu sunucuda yüklü ajanları yeniden algıla",
@@ -30855,7 +30855,7 @@
       "moveToDrive": "Windows sürücünüze taşı…",
       "workspaceMoveInSettings": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Bu çalışma alanını kullanmaya devam etmek için proje ayarlarında “Proje çalışma zamanı” altında Windows sürücünüze taşıyın. Klasörü bir WSL terminalinde de açabilir veya Orca'dan kaldırabilirsiniz (dosyaları WSL'de kalır).",
       "mainWindowWhy": "Orca, WSL projelerini artık Windows'tan açmıyor ve {{distro}} ana makinesine taşımalar ana pencerede başlıyor. Önce “{{action}}” seçeneğini seçin. Dosyalarınız yerinde kalır.",
-      "notInstalledWhy": "WSL, {{distro}} dağıtımını artık yüklü olarak listelemiyor, bu nedenle Orca içindeki projeleri açamıyor. Aynı adla yeniden yüklerseniz Yeniden denetle'yi seçin. Aksi takdirde bunu Orca'dan kaldırabilirsiniz.",
+      "notInstalledWhy": "WSL, {{distro}} dağıtımını artık yüklü olarak listelemiyor, bu nedenle Orca bu dağıtımdaki projeleri açamıyor. Aynı adla yeniden yüklerseniz Yeniden denetle'yi seçin. Aksi takdirde bunu Orca'dan kaldırabilirsiniz.",
       "driveProjectRefusalPaired": "Bu çalışma alanı başka bir bilgisayardaki {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. O bilgisayarda çalışma alanını Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
       "driveRefusalPaired": "Başka bir bilgisayarda {{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. O bilgisayarda bunları Windows sürücüsü yolundan açın veya Orca'dan kaldırın.",
       "refusalPaired": "Başka bir bilgisayarda Windows'tan açılan {{distro}} içindeki projeler çevrimdışı. O bilgisayarda bunları {{distro}} ana makinesine taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce orada dönüştürün: {{command}}",
