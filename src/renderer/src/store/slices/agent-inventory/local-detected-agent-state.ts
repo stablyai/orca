@@ -280,13 +280,16 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       return
     }
     searchQueued = true
-    lastSearch = lastSearch.then(async () => {
+    const search = async (): Promise<void> => {
       searchQueued = false
       const native = nativeInventoryRequested && actions.ensureNativeDetectedAgents()
       // A settings change is no reason to run anything in a WSL distro.
       const inDistro = isWslPreflightContext(getLocalAgentPreflightContext(get()))
       await Promise.all([native, !inDistro && actions.ensureDetectedAgents()])
-    })
+    }
+    lastSearch = lastSearch
+      .then(search)
+      .catch((error) => console.warn('[agents] search after a switch failed', error))
   }
   store.subscribe((state, previous) => {
     // Settings hydration is not an edit; detection already ran with the persisted overrides.
