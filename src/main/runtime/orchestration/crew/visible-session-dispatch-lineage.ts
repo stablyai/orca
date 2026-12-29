@@ -12,7 +12,6 @@ type Snapshot = {
   terminals: ReadonlyMap<string, SettledAssignment>
   terminalRevisions: readonly unknown[]
   presented: Contexts
-  takeoverPanes: ReadonlySet<string>
 }
 
 const snapshots = new WeakMap<OrchestrationProjectionFacts, Snapshot>()
@@ -25,9 +24,8 @@ export function restoredSessionContexts(
   terminalRevisions: readonly unknown[],
   records: AgentSessionRecordReader | null,
   resolve: (id: string) => string,
-  takeoverPanes: ReadonlySet<string>,
   parentPaneOf: ParentPaneOf
-): Pick<Snapshot, 'presented' | 'takeoverPanes'> | undefined {
+): Contexts | undefined {
   if (!records?.listVisibleSessionIds || !records.listClearedFrom) {
     return undefined
   }
@@ -47,7 +45,6 @@ export function restoredSessionContexts(
         terminalRevisions,
         ids.filter((id) => !presented.has(id)),
         resolve,
-        takeoverPanes,
         parentPaneOf
       )
     )
@@ -60,7 +57,7 @@ export function restoredSessionContexts(
     snapshot.presented = withTerminalParents(snapshot, parentPaneOf)
     snapshot.terminalRevisions = terminalRevisions
   }
-  return Object.keys(snapshot.presented).length ? snapshot : undefined
+  return Object.keys(snapshot.presented).length ? snapshot.presented : undefined
 }
 
 /** The open chats, and the chats a /clear continued into each. */
@@ -85,7 +82,6 @@ function readHistory(
   terminalRevisions: readonly unknown[],
   ids: readonly string[],
   resolve: (id: string) => string,
-  takeoverPanes: ReadonlySet<string>,
   parentPaneOf: ParentPaneOf
 ): Snapshot {
   const missing = ids.filter((id) => !facts.has(factKey(id)))
@@ -118,7 +114,7 @@ function readHistory(
     }
     nest(presented, pane, row, parent)
   }
-  return { inputs, terminals, terminalRevisions, presented, takeoverPanes }
+  return { inputs, terminals, terminalRevisions, presented }
 }
 
 function rowDependencies(row: SettledAssignment | undefined): string[] {

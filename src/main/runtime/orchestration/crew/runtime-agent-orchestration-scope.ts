@@ -18,7 +18,6 @@ export function createOrchestrationProjectionScope(
   const resolve = createCanonicalSessionPaneResolver(records)
   return {
     now,
-    takeoverPanes: new Set<string>(),
     records,
     resolve,
     sessionDispatches: (sessions?: readonly string[]) => {

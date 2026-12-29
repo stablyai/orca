@@ -169,10 +169,6 @@ export function resolveDispatchParties(
         coordinatorHandle,
         owningRun?.legacy === 0 ? owningRun.coordinator_pane_key : null
       )
-  // A finished helper can become its creator's coordinator. Compare visible rows across /clear.
-  if (coordinatorSession !== null && coordinator.paneKey === selfPane) {
-    return { coordinator, parent: {} }
-  }
   // run-use moves the Run's direct workers, finished ones too. Nested workers still belong under their creator.
   const followsNewCoordinator =
     coordinatorSession !== null &&
@@ -180,17 +176,16 @@ export function resolveDispatchParties(
     dispatch.depth === 1 &&
     task?.created_by_run_generation != null &&
     task.created_by_run_generation < owningRun.consumer_generation
-  if (followsNewCoordinator && coordinator.paneKey) {
-    scope.takeoverPanes.add(coordinator.paneKey)
-    return { coordinator, parent: coordinator }
-  }
   const creatorSession =
-    dispatch.creator_orca_session_id !== selfSession ? dispatch.creator_orca_session_id : null
+    !followsNewCoordinator && dispatch.creator_orca_session_id !== selfSession
+      ? dispatch.creator_orca_session_id
+      : null
   const creator: CrewParty | undefined = creatorSession
     ? { paneKey: scope.resolve(creatorSession) }
     : terminalCreator && scope.resolveTerminal(terminalCreator.handle, terminalCreator.paneKey)
   const coordinatorIsSelf =
     coordinator.handle === handle ||
+    (coordinatorSession !== null && coordinatorSession === selfSession) ||
     (paneKey !== undefined && coordinator.paneKey !== undefined && coordinator.paneKey === paneKey)
   // Why: a creator whose pane is gone still has a coordinator to nest under.
   const parent =
