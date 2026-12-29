@@ -7,6 +7,7 @@ import {
   sendTerminalSideEffects
 } from './backend-terminal-document-registry'
 import type {
+  BackendRuntimeCoreIpcHostParams,
   BackendRuntimeTerminalInvokeParams,
   BackendRuntimeTerminalNotifyParams
 } from '#shared/backend/backend-runtime-contract'
@@ -26,7 +27,6 @@ import {
   type RuntimeDesktopSurface
 } from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   ConversationReferencePageSchema,
   ConversationReferenceSchema

@@ -1,5 +1,6 @@
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '#shared/backend/backend-runtime-contract'
 import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
@@ -7,7 +8,6 @@ import {
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook
 } from '#shared/agent-status/title/synthetic-agent-title'
-import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   configureAiVaultSessionSources,
   folderWorkspacePathsFromList,
