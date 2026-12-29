@@ -6127,38 +6127,10 @@
             "unreachable": "이 터미널은 이전 버전의 Orca로 호스트에서 계속 실행 중입니다. 다시 연결하는 중…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 기본 앱에서 열기",
-            "fileMacActions": "클릭하여 작업 보기, ⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 기본 앱에서 열기",
-            "fileOther": "Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 기본 앱에서 열기",
-            "fileOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 기본 앱에서 열기",
-            "handleMac": "⌘+클릭으로 터미널 전환",
-            "handleMacActions": "클릭하여 작업 보기 또는 ⌘+클릭으로 터미널 전환",
-            "handleOther": "Ctrl+클릭으로 터미널 전환",
-            "handleOtherActions": "클릭하여 작업 보기 또는 Ctrl+클릭으로 터미널 전환",
-            "orcaFileMac": "⌘+클릭으로 Orca에서 열기",
-            "orcaFileMacActions": "클릭하여 작업 보기 또는 ⌘+클릭으로 Orca에서 열기",
-            "orcaFileOther": "Ctrl+클릭으로 Orca에서 열기",
-            "orcaFileOtherActions": "클릭하여 작업 보기 또는 Ctrl+클릭으로 Orca에서 열기",
-            "urlInvertOrcaMac": "⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 Orca에서 열기",
-            "urlInvertOrcaMacActions": "클릭하여 작업 보기, ⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 Orca에서 열기",
-            "urlInvertOrcaOther": "Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 Orca에서 열기",
-            "urlInvertOrcaOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 Orca에서 열기",
             "urlOrcaOnlyMac": "⇧⌘+클릭으로 Orca에서 열기",
             "urlOrcaOnlyOther": "Shift+Ctrl+클릭으로 Orca에서 열기",
-            "urlSystemMac": "⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemMacActions": "클릭하여 작업 보기, ⌘+클릭으로 열기, 또는 ⇧⌘+클릭으로 시스템 브라우저에서 열기",
             "urlSystemOnlyMac": "⇧⌘+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemOnlyOther": "Shift+Ctrl+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemOther": "Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 시스템 브라우저에서 열기",
-            "urlSystemOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 열기, 또는 Shift+Ctrl+클릭으로 시스템 브라우저에서 열기",
-            "worktreeFinderMac": "⌘+클릭으로 워크스페이스 전환, 또는 ⇧⌘+클릭으로 Finder에서 열기",
-            "worktreeFinderMacActions": "클릭하여 작업 보기, ⌘+클릭으로 워크스페이스 전환, 또는 ⇧⌘+클릭으로 Finder에서 열기",
-            "worktreeFolderOther": "Ctrl+클릭으로 워크스페이스 전환, 또는 Shift+Ctrl+클릭으로 폴더 열기",
-            "worktreeFolderOtherActions": "클릭하여 작업 보기, Ctrl+클릭으로 워크스페이스 전환, 또는 Shift+Ctrl+클릭으로 폴더 열기",
-            "worktreeMac": "⌘+클릭으로 워크스페이스 전환",
-            "worktreeMacActions": "클릭하여 작업 보기 또는 ⌘+클릭으로 워크스페이스 전환",
-            "worktreeOther": "Ctrl+클릭으로 워크스페이스 전환",
-            "worktreeOtherActions": "클릭하여 작업 보기 또는 Ctrl+클릭으로 워크스페이스 전환"
+            "urlSystemOnlyOther": "Shift+Ctrl+클릭으로 시스템 브라우저에서 열기"
           },
           "pasteErrors": {
             "imagePasteFailed": "이미지 붙여넣기 실패: {{detail}}",
@@ -23609,7 +23581,9 @@
         "toggleBaselineUnknown": "현재 값을 알 수 없습니다. 대신 전환 동작을 사용하세요.",
         "afterStartOnly": "이 옵션은 세션이 시작된 후에만 사용할 수 있습니다.",
         "valueRequired": "이 옵션에는 값이 필요합니다.",
-        "toggleValueKnown": "이 옵션의 값이 확인되어 있습니다. 대신 켜짐 또는 꺼짐을 선택하세요."
+        "toggleValueKnown": "이 옵션의 값이 확인되어 있습니다. 대신 켜짐 또는 꺼짐을 선택하세요.",
+        "unsentTerminalText": "터미널에 보내지 않은 텍스트가 있으며 이 작업으로 지워집니다. 텍스트를 보내거나 지운 후 추론 수준을 변경하세요.",
+        "unreadableTerminalInput": "여기에서 추론 수준을 변경하면 터미널의 보내지 않은 텍스트가 지워질 수 있습니다. 터미널에서 변경하세요."
       },
       "composerErrors": {
         "goalObjectiveMissing": "/goal 뒤에 목표를 설명하세요.",
@@ -30625,7 +30599,8 @@
       "title": "이 프로젝트를 이동하기 전에",
       "inProjects": "{{names}}에서",
       "skipOne": "{{name}} 건너뛰기",
-      "skipMany": "프로젝트 {{n}}개 건너뛰기"
+      "skipMany": "프로젝트 {{n}}개 건너뛰기",
+      "usableUntilRestart": "Orca를 다시 시작할 때까지 이 프로젝트를 사용할 수 있습니다. 이 작업이 끝나면 이동을 다시 선택하세요."
     },
     "repair": {
       "action": "복구",
