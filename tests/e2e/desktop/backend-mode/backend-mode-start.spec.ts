@@ -48,9 +48,14 @@ test(
     let activeApp: ElectronApplication | undefined
     try {
       const issues: string[] = []
+      const coreLoads = new Set<string>()
       let updaterReady = false
       let stderrBuffer = ''
       const inspectStderrLine = (line: string): void => {
+        const coreLoad = line.match(/\[startup\] core-load ([\w-]+)\.js/)?.[1]
+        if (coreLoad) {
+          coreLoads.add(coreLoad)
+        }
         if (line.includes('[startup] updater-setup-done')) {
           updaterReady = true
         }
@@ -59,7 +64,11 @@ test(
         }
       }
       const backendLaunch = await session.launch({
-        extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'backend', ORCA_STARTUP_DIAGNOSTICS: '1' },
+        extraEnv: {
+          ORCA_DESKTOP_CORE_OWNER: 'backend',
+          ORCA_STARTUP_DIAGNOSTICS: '1',
+          ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: ''
+        },
         beforeFirstWindow: async (app) => {
           watchStartupHealth(app, issues)
         },
@@ -88,6 +97,13 @@ test(
         )
       })
       expect(forbidden).toEqual([])
+      expect([...coreLoads]).toContainEqual(expect.stringMatching(/^packed-backend-core-startup-/))
+      // E2E registers Windows host handlers on all platforms, so wsl-ipc and remote are live.
+      expect(
+        [...coreLoads].filter((name) =>
+          /^packed-backend-lazy-(misc|workspace|integrations|vault-usage)-[\w-]{8}$/.test(name)
+        )
+      ).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
 
       const probe = await page.evaluate(async () => {

@@ -145,6 +145,46 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 }
 
 const BACKEND_MAIN_STARTUP_BUDGET = 8_500_000
+const BACKEND_CORE_STARTUP_BUDGET = 27_000_000
+
+// The host opens the chat journal and bot services before ready. Restoring tabs starts the rest.
+const CORE_STARTUP_CHUNKS = [
+  'electron-backend-entry',
+  'packed-backend-runtime',
+  'packed-backend-core-startup',
+  'packed-backend-lazy-chat-startup',
+  'packed-backend-lazy-bots',
+  'packed-backend-lazy-terminal-rpc',
+  'packed-backend-plugin-startup',
+  'packed-backend-lazy-plugin-catalog',
+  'packed-backend-lazy-agent-cli-update'
+]
+
+function collectCoreStartup(
+  chunks: OutputChunk[],
+  byFileName: Map<string, OutputChunk>
+): Set<OutputChunk> {
+  const startup = new Set<OutputChunk>()
+  for (const name of CORE_STARTUP_CHUNKS) {
+    const root = chunks.find((chunk) => chunk.name === name)
+    if (!root) {
+      throw new Error(`[main-chunk-budget-guard] missing core startup chunk "${name}"`)
+    }
+    for (const dep of collectChunkClosure(root, byFileName, false)) {
+      if (
+        /^packed-backend-lazy-(misc|workspace|integrations|remote|vault-usage|wsl-ipc)$/.test(
+          dep.name
+        )
+      ) {
+        throw new Error(
+          `[main-chunk-budget-guard] Core startup "${name}" loads "${dep.fileName}" before first use`
+        )
+      }
+      startup.add(dep)
+    }
+  }
+  return startup
+}
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
   'backend-entry': 3.5 * 1024 * 1024,
@@ -235,6 +275,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         (id) => this.getModuleInfo(id),
         guardedEntries
       )
+      const coreStartup = collectCoreStartup(chunks, byFileName)
       assertIsolatedLazyChunks(allMainChunks, byFileName)
       assertIntegrationsChunkIsolated(allMainChunks, byFileName)
       assertBrowserHubInLazyBrowserChunk(byFileName)
@@ -316,6 +357,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       }
 
       if (options.minify !== 'dce-only') {
+        const coreBytes = closureBytes(coreStartup)
+        if (coreBytes > BACKEND_CORE_STARTUP_BUDGET) {
+          throw new Error(
+            `[main-chunk-budget-guard] core startup is ${coreBytes} bytes (budget ${BACKEND_CORE_STARTUP_BUDGET})`
+          )
+        }
         const startupBytes = closureBytes(backendStartup)
         if (startupBytes > BACKEND_MAIN_STARTUP_BUDGET) {
           throw new Error(

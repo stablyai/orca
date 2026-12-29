@@ -45,6 +45,7 @@ export type MainChunkGraphSets = {
   unpackedWorkerIds: Set<string>
   packedWorkerIds: Set<string>
   backendIds: Set<string>
+  backendCoreStartupIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
 }
@@ -324,6 +325,9 @@ export function classifyMainBuildModule(
     }
     if (sets.workspaceCleanupRunnerIds.has(id)) {
       return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+    }
+    if (sharedCount !== 1 && sets.backendCoreStartupIds.has(id)) {
+      return 'packed-backend-core-startup'
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
