@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ProjectConfig } from '#shared/project/project-types'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { eraseRpcMethods, type RpcContext } from '../../runtime/rpc/core'
+import { PROJECT_RUNTIME_METHODS } from '../../runtime/rpc/methods/projects/project-runtime-rpc-methods'
 import { ProjectUpdate } from '#shared/rpc-contract/projects/project-runtime-params'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
@@ -74,7 +76,8 @@ const CONFIG: ProjectConfig = {
   envVars: {
     API_URL: 'http://localhost:9',
     WINDOWS_OUT: 'C:\\out',
-    CODEX_HOME: 'C:\\Users\\dev\\.codex'
+    CODEX_HOME: 'C:\\Users\\dev\\.codex',
+    SSL_CERT_FILE: '///etc/ssl/ca.crt'
   },
   disabledSkills: { deploy: true },
   instructionsPath: 'AGENTS.md',
@@ -198,8 +201,19 @@ function moveToHost(desktop: Store) {
   return { host, cutover }
 }
 
-/** The host's own `project.list` and `project.update`, with the released params schema. */
-function hostApi(host: Store) {
+/** The host's own `project.list` and `project.update` handler; `onUpdate` runs as an update arrives. */
+function hostApi(host: Store, onUpdate = () => {}) {
+  const update = eraseRpcMethods(PROJECT_RUNTIME_METHODS).find(
+    ({ name }) => name === 'project.update'
+  )!
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the config-only update reads just these members of the runtime.
+  const context = {
+    runtime: {
+      parts: { host: { requireStore: () => host } },
+      listProjects: () => host.getProjects(),
+      updateProject: (...args: Parameters<Store['updateProject']>) => host.updateProject(...args)
+    }
+  } as unknown as RpcContext
   const calls: string[] = []
   const call = async (method: string, params: unknown): Promise<RuntimeRpcResponse<unknown>> => {
     calls.push(method)
@@ -212,10 +226,10 @@ function hostApi(host: Store) {
     if (method === 'project.list') {
       return answer({ projects: host.getProjects() })
     }
-    const { projectId, updates } = ProjectUpdate.parse(params)
-    return answer({ project: host.updateProject(projectId, updates) })
+    onUpdate()
+    return answer(await update.handler(ProjectUpdate.parse(params), context))
   }
-  return { calls, call }
+  return { calls, call, hostSupports: async () => 'supported' as const }
 }
 
 function lossesBetween(before: unknown, after: unknown, at = ''): string[] {
@@ -243,7 +257,7 @@ it('a moved project keeps everything on its WSL host except the gaps listed here
   const before = await savedState('desktop', desktop)
   const sourceSession = desktop.getWorkspaceSession()
   const { host, cutover } = moveToHost(desktop)
-  await copyMovedProjectConfigToWslHost(root, HOST, desktop.getProjects(), hostApi(host).call)
+  await copyMovedProjectConfigToWslHost(root, HOST, () => desktop.getProjects(), hostApi(host))
   applyWslMoveHostSessionSeed(
     desktop,
     cutover,
@@ -281,7 +295,7 @@ it('gives a WSL host the settings of the projects moved to it, once, and no agen
   const { host } = moveToHost(desktop)
   const api = hostApi(host)
   const copy = (environmentId = HOST) =>
-    copyMovedProjectConfigToWslHost(root, environmentId, desktop.getProjects(), api.call)
+    copyMovedProjectConfigToWslHost(root, environmentId, () => desktop.getProjects(), api)
 
   await copy('some-paired-server')
   expect(api.calls).toEqual([])
@@ -296,7 +310,11 @@ it('gives a WSL host the settings of the projects moved to it, once, and no agen
       resolveSecrets: async () => ({ ready: true, entries: [], resolvedEnv: {} })
     })
   )
-  expect(context.env).toEqual({ API_URL: 'http://localhost:9', WINDOWS_OUT: 'C:\\out' })
+  expect(context.env).toEqual({
+    API_URL: 'http://localhost:9',
+    WINDOWS_OUT: 'C:\\out',
+    SSL_CERT_FILE: '///etc/ssl/ca.crt'
+  })
   const { secretDeclarations: _, ...given } = CONFIG
   expect(context.project?.config).toEqual(given)
 
@@ -306,4 +324,27 @@ it('gives a WSL host the settings of the projects moved to it, once, and no agen
   expect(host.getProjects().find((row) => row.id === context.project!.id)?.config).toEqual({
     envVars: {}
   })
+})
+
+it('never replaces settings saved on the host while the copy runs, and asks nothing of an older host', async () => {
+  const desktop = openDesktop()
+  const { host } = moveToHost(desktop)
+  const saved = { envVars: { FROM: 'host' } }
+  const { id } = host.getProjects().find((row) => row.sourceRepoIds.includes('repo-a'))!
+  const api = hostApi(host, () => host.updateProject(id, { config: saved }))
+  const copy = (
+    hostSupports: Parameters<typeof copyMovedProjectConfigToWslHost>[3]['hostSupports']
+  ) =>
+    copyMovedProjectConfigToWslHost(root, HOST, () => desktop.getProjects(), {
+      ...api,
+      hostSupports
+    })
+
+  await copy(async () => 'unsupported')
+  await copy(async () => 'unknown')
+  expect(api.calls).toEqual([])
+
+  await copy(api.hostSupports)
+  expect(api.calls).toEqual(['project.list', 'project.update'])
+  expect(host.getProjects().find((row) => row.id === id)?.config).toEqual(saved)
 })

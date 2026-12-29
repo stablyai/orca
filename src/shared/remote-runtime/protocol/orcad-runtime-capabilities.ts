@@ -65,7 +65,12 @@ export const IDLE_HOLDING_BROWSER_STREAMS: ReadonlySet<string> = new Set([
 export const WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY =
   'repo.add.windows-drive-folder.v1' as const
 
+// project.update honours onlyIfConfigUnset. Older hosts drop the field and would overwrite a saved config.
+export const PROJECT_UPDATE_IF_CONFIG_UNSET_RUNTIME_CAPABILITY =
+  'project.update.if-config-unset.v1' as const
+
 export const ORCAD_RUNTIME_CAPABILITIES = [
+  PROJECT_UPDATE_IF_CONFIG_UNSET_RUNTIME_CAPABILITY,
   WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY,
   ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,

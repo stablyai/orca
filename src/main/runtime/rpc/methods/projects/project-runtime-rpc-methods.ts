@@ -65,9 +65,13 @@ export const PROJECT_RUNTIME_METHODS = [
         params.updates.members,
         (repoId) => context.runtime.parts.host.requireStore().getRepo(repoId)?.path
       )
-      return {
-        project: context.runtime.updateProject(params.projectId, params.updates)
-      }
+      // Looked up right before the write, with no await between: a config saved meanwhile stays.
+      const kept = params.onlyIfConfigUnset
+        ? context.runtime
+            .listProjects()
+            .find(({ id, config }) => id === params.projectId && config !== undefined)
+        : undefined
+      return { project: kept ?? context.runtime.updateProject(params.projectId, params.updates) }
     }
   }),
   defineMethod({

@@ -131,12 +131,11 @@ export async function pushMovedProjectConfig(
 ): Promise<void> {
   const call = (method: string, params: unknown) =>
     callRuntimeEnvironment(userDataPath, environmentId, method, params, 15_000)
-  await copyMovedProjectConfigToWslHost(
-    userDataPath,
-    environmentId,
-    store.getProjects(),
-    call
-  ).catch((error) => {
+  await copyMovedProjectConfigToWslHost(userDataPath, environmentId, () => store.getProjects(), {
+    call,
+    hostSupports: (capability) =>
+      wslOrcadHostSupports(environmentId, capability, () => call('status.get', undefined))
+  }).catch((error) => {
     console.warn(`[wsl-move] Could not copy project settings to ${environmentId}:`, error)
   })
 }

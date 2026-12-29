@@ -152,6 +152,8 @@ const ProjectConfigRpc = lazyZodSchema(() =>
 export const ProjectUpdate = lazyZodSchema(() =>
   z.object({
     projectId: requiredString('Missing project ID'),
+    /** Changes nothing on a project that has a config. Older hosts strip this and overwrite: ask for the capability first. */
+    onlyIfConfigUnset: z.literal(true).optional(),
     updates: z.object({
       displayName: OptionalString,
       badgeColor: OptionalString,

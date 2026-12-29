@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { AGENT_ROOT_ENV_ALLOWLIST } from '../../ai-vault/scan-service/session-scanner-service-env'
-import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -65,10 +65,11 @@ const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
   'SSL_CERT_DIR'
 ])
 
+// `//name/x` and `///x` are ordinary folders on POSIX: only drives, `\\` shares and WSL's own share count.
 const isWindowsPathOnPosix = (name: string, value: string): boolean =>
   process.platform !== 'win32' &&
   UNUSABLE_WITH_WINDOWS_PATH.has(name) &&
-  isWindowsAbsolutePathLike(value)
+  (/^(?:[a-z]:[\\/]|\\\\)/i.test(value) || isWslUncPath(value))
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
