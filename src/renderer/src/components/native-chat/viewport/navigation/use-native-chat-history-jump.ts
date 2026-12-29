@@ -20,6 +20,8 @@ export type NativeChatHistoryJumpTarget =
       budget?: { pages: number }
       /** Open the closed turn that hides the message. */
       unfold?: true
+      /** Ring the row once it is in view. */
+      highlight?: true
       /** `landed` only finds the row; this tells once the row is in view. */
       onShown?: () => void
     }

@@ -51,7 +51,8 @@ export function useNativeChatBotLinkJump({
         return
       }
       const onShown = () => tellBotLinkItem(linkTarget, 'shown')
-      startHistoryJump({ kind: 'item', id: itemId, onShown }, (result) => {
+      const target = { kind: 'item', id: itemId, unfold: true, highlight: true, onShown } as const
+      startHistoryJump(target, (result) => {
         // Found is not shown yet: a folded row still has to mount, and the person may scroll away first.
         if (result !== 'landed') {
           tellBotLinkItem(linkTarget, result === 'missing' ? 'not_found' : 'unknown')
