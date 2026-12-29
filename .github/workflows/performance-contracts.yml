@@ -194,7 +194,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_OS" = Linux
           export CARGO_TARGET_DIR="$RUNDIR/cargo"
-          timeout 310s cargo build --locked --jobs 2 --manifest-path native/orca-terminal-host/Cargo.toml
+          (cd native/orca-terminal-host && timeout 175s rustup toolchain install && cargo --version && timeout 210s cargo build --locked --jobs 2)
           export ORCA_TERMINAL_HOST_BIN="$(realpath "$CARGO_TARGET_DIR/debug/orca-terminal-host")"
           test -x "$ORCA_TERMINAL_HOST_BIN"
           export TSX_TSCONFIG_PATH="$PWD/config/tsconfig.node.json"
