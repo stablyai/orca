@@ -45,6 +45,27 @@ import {
 
 const MAX_AGY_CURSOR_LENGTH = 4096
 const MAX_LAUNCH_MODEL_LENGTH = 256
+const ANTIGRAVITY_PLACEHOLDER_MODEL_RE = /^MODEL_PLACEHOLDER_M\d+$/i
+
+function normalizeLaunchModel(
+  model: string | null | undefined,
+  rejectPlaceholderAndDefault = false
+): string | undefined {
+  if (typeof model !== 'string') {
+    return undefined
+  }
+  const trimmed = model.trim()
+  if (!trimmed || trimmed.length > MAX_LAUNCH_MODEL_LENGTH) {
+    return undefined
+  }
+  if (
+    rejectPlaceholderAndDefault &&
+    (trimmed.toLowerCase() === 'default' || ANTIGRAVITY_PLACEHOLDER_MODEL_RE.test(trimmed))
+  ) {
+    return undefined
+  }
+  return trimmed
+}
 
 /** Pure parser for the Antigravity ACP cursor's `model` field (keeps the SQL journal worker dependency-free). */
 function readAntigravityCursorModel(cursor: string): string | undefined {
@@ -62,8 +83,7 @@ function readAntigravityCursorModel(cursor: string): string | undefined {
     ) {
       return undefined
     }
-    const model = typeof parsed.model === 'string' ? parsed.model.trim() : ''
-    return model.length > 0 && model.length <= MAX_LAUNCH_MODEL_LENGTH ? model : undefined
+    return typeof parsed.model === 'string' ? normalizeLaunchModel(parsed.model, true) : undefined
   } catch {
     return undefined
   }
@@ -110,17 +130,18 @@ function readRootTurnLaunchFacts(
   let launchModel: string | undefined
   if (launchAccountJson !== undefined || Number(row.runtime_fence) === turnFence) {
     const optionModel =
-      typeof row.option_model === 'string' && row.option_model.trim()
-        ? row.option_model.trim()
-        : undefined
+      typeof row.option_model === 'string' ? normalizeLaunchModel(row.option_model) : undefined
     if (row.provider === 'antigravity') {
+      const concreteOptionModel = normalizeLaunchModel(optionModel, true)
       const cursorModel =
         row.handle_agent === 'antigravity' &&
         row.handle_transport === 'acp' &&
         typeof row.resume_cursor === 'string'
           ? readAntigravityCursorModel(row.resume_cursor)
           : undefined
-      launchModel = cursorModel ?? optionModel
+      // Prefer the explicit option model over a potentially stale persisted cursor when cursor writes fail,
+      // while still falling back to the cursor model for default-model sessions without options.model.
+      launchModel = concreteOptionModel ?? cursorModel
     } else {
       launchModel = optionModel
     }
@@ -144,8 +165,12 @@ function rootTurnLaunchColumns(
   if (input.previous) {
     return []
   }
+  const explicitLaunchModel =
+    !input.recovered && isRootAgentJournalItem(item) && readAgentJournalTurn(item.body) !== null
+      ? normalizeLaunchModel(input.launchModel)
+      : undefined
   const facts =
-    input.launchAccountJson === undefined || input.launchModel === undefined
+    input.launchAccountJson === undefined || explicitLaunchModel === undefined
       ? readRootTurnLaunchFacts(
           db,
           sessionId,
@@ -155,7 +180,7 @@ function rootTurnLaunchColumns(
         )
       : undefined
   const launchAccountJson = input.launchAccountJson ?? facts?.launchAccountJson
-  const launchModel = input.launchModel ?? facts?.launchModel
+  const launchModel = explicitLaunchModel ?? facts?.launchModel
   return [
     ...(launchAccountJson != null ? ([['launch_account_json', launchAccountJson]] as const) : []),
     ...(launchModel != null ? ([['launch_model', launchModel]] as const) : [])

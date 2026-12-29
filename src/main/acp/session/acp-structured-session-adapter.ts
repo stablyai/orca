@@ -167,7 +167,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       }
       if (session.resumeCursorWrite) {
         // Ensure a mid-session model change reaches the persisted cursor before the new turn pins launch_model.
-        await drainAcpResumeCursorWrite(session)
+        await drainAcpResumeCursorWrite(session, signal)
       }
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
@@ -176,12 +176,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
+        const launchModel = session.options.concreteModelId() ?? prepared.confirmedModel
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
             liveTurnId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
+            ...(launchModel ? { launchModel } : {}),
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
           },

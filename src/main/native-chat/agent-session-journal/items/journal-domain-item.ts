@@ -222,6 +222,9 @@ export function applyJournalDomainItem(
           stopSettle,
           ownerFence: row.ownerFence!,
           executionOwner,
+          ...(input.options.launchModel === undefined
+            ? {}
+            : { launchModel: input.options.launchModel }),
           ...(input.options.recovered ? { recovered: true as const } : {})
         })
   if (!input.options.recovered) {

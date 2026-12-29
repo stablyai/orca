@@ -29,6 +29,8 @@ export type AcpTurnSend = {
   clientMessageId: string
   prompt: ContentBlock[]
   requestedAt: number
+  /** Confirmed concrete model running on the live session when this turn starts. */
+  launchModel?: string
   adopted?: true
   commandSelection?: (
     options: SessionConfigOption[]

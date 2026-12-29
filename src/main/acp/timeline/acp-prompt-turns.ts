@@ -28,6 +28,7 @@ export type AcpPromptTurn = {
   turn: string
   requestedAt: number
   opened: boolean
+  launchModel?: string
   durationMs?: number
   // A command can quote a session-loss notice. Its text informs the row, never session recovery.
   compaction?: AcpCompaction & {
@@ -40,7 +41,12 @@ export type AcpPromptTurn = {
  * kept agent still runs, its turn saved already. `renumber`: the replay lacks that turn's first
  * lines, so its unnumbered messages take rows of their own, keyed by this.
  */
-export type AcpPromptOpening = [compactionTurn?: string, adopted?: boolean, renumber?: string]
+export type AcpPromptOpening = [
+  compactionTurn?: string,
+  adopted?: boolean,
+  renumber?: string,
+  launchModel?: string
+]
 
 export const ACP_PROMPT_TURN_PREFIX = 'prompt:'
 export const acpPromptTurnId = (clientMessageId: string): string =>
@@ -92,7 +98,8 @@ export class AcpPromptTurns {
     clientMessageId: string,
     at: number,
     compactionTurn?: string,
-    adopted = false
+    adopted = false,
+    launchModel?: string
   ): { promptId: string; events: ProviderTimelineEvent[] } {
     if (this.current) {
       throw new Error('ACP prompt overlaps a prompt or load')
@@ -111,7 +118,13 @@ export class AcpPromptTurns {
       }
     }
     const turn = acpPromptTurnId(clientMessageId)
-    this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
+    this.current = {
+      clientMessageId,
+      turn,
+      requestedAt: at,
+      opened: adopted,
+      ...(launchModel ? { launchModel } : {})
+    }
     const injected = this.dialect.injectedPromptIdentity === true
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
   }
@@ -281,7 +294,12 @@ export class AcpPromptTurns {
     }
     prompt.opened = true
     return [
-      { type: 'turn.open', turn, at },
+      {
+        type: 'turn.open',
+        turn,
+        at,
+        ...(prompt.launchModel ? { launchModel: prompt.launchModel } : {})
+      },
       {
         type: 'input.accepted',
         clientMessageId: prompt.clientMessageId,

@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
-import { assertAcpOpenModelList, syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import {
+  assertAcpOpenModelList,
+  drainAcpResumeCursorWrite,
+  syncAcpResumeCursor
+} from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
+import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import { AcpPromptTurns } from '../timeline/acp-prompt-turns'
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
@@ -273,6 +279,241 @@ describe('mid-session ACP resumeCursor sync', () => {
         replayModelB: false
       })
     ).toBe('{"v":1,"auth":"agy-login","model":"model-b"}')
+  })
+
+  it('aborts dispatch wait immediately while resumeCursorWrite is pending without cancelling the background write', async () => {
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(
+      {
+        models: {
+          currentModelId: 'gemini-4-neon',
+          availableModels: [
+            { modelId: 'gemini-4-neon', name: 'Gemini' },
+            { modelId: 'claude-sonnet-4-6', name: 'Claude' }
+          ]
+        }
+      },
+      'new'
+    )
+    let resolvePersist!: () => void
+    const persisted: string[] = []
+    const deps = {
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      stopGraceMs: 10,
+      persistResumePoint: ({ handle }: { handle: { resumeCursor?: string } }) =>
+        new Promise<void>((resolve) => {
+          resolvePersist = () => {
+            if (handle.resumeCursor) {
+              persisted.push(handle.resumeCursor)
+            }
+            resolve()
+          }
+        })
+    }
+    const dispatched = vi.fn()
+    const beforeDispatch = vi.fn()
+    const session = {
+      sessionId: 'chat-abort-drain',
+      fence: 1,
+      acquisitionGeneration: 'gen-1',
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      cwd: '/tmp',
+      permissionModes: undefined,
+      permission: 'ask' as const,
+      launchArgsGrantFullAccess: false,
+      connection: {
+        exited: false,
+        initialize: async () => ({ protocolVersion: 1, authMethods: [] }),
+        close: async () => true,
+        stderrTail: () => ''
+      },
+      options,
+      lane: {
+        translator: { providerSessionId: 'native-abort' },
+        openTurnId: null
+      },
+      prompts: { clear: () => {} },
+      turns: {
+        steerCancel: { is: () => false },
+        running: false,
+        steersMail: false,
+        takesSteerNow: false,
+        startsPromptNow: true,
+        dispatch: dispatched
+      },
+      ended: false,
+      closeRequested: false,
+      failureClose: null,
+      journalClosed: null,
+      exitObservedAt: null,
+      resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
+      persistedResumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
+      resumeCursorWriteRevision: 0,
+      resumeCursorWrite: undefined as Promise<void> | undefined,
+      dispose: () => {}
+    }
+
+    // Start a pending cursor write that will not settle until resolvePersist() is called.
+    options.adoptModel('claude-sonnet-4-6')
+    syncAcpResumeCursor(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only cursor sync fields are read.
+      session as unknown as Parameters<typeof syncAcpResumeCursor>[0],
+      deps
+    )
+    expect(session.resumeCursorWrite).toBeDefined()
+
+    // Already-aborted signal unblocks drainAcpResumeCursorWrite immediately.
+    const alreadyAborted = new AbortController()
+    alreadyAborted.abort(new Error('already aborted'))
+    await expect(drainAcpResumeCursorWrite(session, alreadyAborted.signal)).rejects.toThrow(
+      'already aborted'
+    )
+
+    // Aborting dispatch while resumeCursorWrite is pending unblocks dispatch immediately.
+    const adapter = new AcpStructuredSessionAdapter(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch only reads these deps.
+      deps as unknown as ConstructorParameters<typeof AcpStructuredSessionAdapter>[0]
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects ready session into adapter.
+    ;(adapter as unknown as { children: AcpStructuredChildren }).children.sessions.set(
+      session.sessionId,
+      session as unknown as AcpStructuredSession
+    )
+
+    const controller = new AbortController()
+    const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
+    const dispatchPromise = adapter.dispatch({
+      sessionId: session.sessionId,
+      fence: 1,
+      clientMessageId: 'msg-1',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+      signal: controller.signal,
+      beforeDispatch
+    })
+
+    await flush()
+    controller.abort(new Error('user stopped'))
+    await expect(dispatchPromise).rejects.toThrow('user stopped')
+    expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
+    expect(beforeDispatch).not.toHaveBeenCalled()
+    expect(dispatched).not.toHaveBeenCalled()
+
+    // The underlying cursor write still runs to completion in the background.
+    expect(session.resumeCursorWrite).toBeDefined()
+    resolvePersist()
+    await drainAcpResumeCursorWrite(session)
+    expect(persisted).toEqual(['{"v":1,"auth":"agy-login","model":"claude-sonnet-4-6"}'])
+    expect(session.resumeCursorWrite).toBeUndefined()
+  })
+
+  it('carries the confirmed live execution model on dispatch even when resumeCursor persistence fails', async () => {
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(
+      {
+        models: {
+          currentModelId: 'gemini-4-neon',
+          availableModels: [
+            { modelId: 'gemini-4-neon', name: 'Gemini' },
+            { modelId: 'claude-sonnet-4-6', name: 'Claude' }
+          ]
+        }
+      },
+      'new'
+    )
+    const deps = {
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      stopGraceMs: 10,
+      persistResumePoint: async () => {
+        throw new Error('disk full')
+      }
+    }
+    const dispatched = vi.fn()
+    const session = {
+      sessionId: 'chat-failed-cursor',
+      fence: 1,
+      acquisitionGeneration: 'gen-1',
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      cwd: '/tmp',
+      permissionModes: undefined,
+      permission: 'ask' as const,
+      launchArgsGrantFullAccess: false,
+      connection: {
+        exited: false,
+        initialize: async () => ({ protocolVersion: 1, authMethods: [] }),
+        close: async () => true,
+        stderrTail: () => ''
+      },
+      options,
+      lane: {
+        translator: { providerSessionId: 'native-failed-cursor' },
+        agentTurn: { retireLostSession: () => {} },
+        openTurnId: null
+      },
+      prompts: { clear: () => {} },
+      turns: {
+        steerCancel: { is: () => false },
+        running: false,
+        steersMail: false,
+        takesSteerNow: false,
+        startsPromptNow: true,
+        dispatch: dispatched
+      },
+      ended: false,
+      closeRequested: false,
+      failureClose: null,
+      journalClosed: null,
+      exitObservedAt: null,
+      resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
+      persistedResumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
+      resumeCursorWriteRevision: 0,
+      resumeCursorWrite: undefined as Promise<void> | undefined,
+      dispose: () => {}
+    }
+
+    // Switch live model from Gemini to Claude; cursor persistence fails and rolls back resumeCursor to Gemini.
+    options.adoptModel('claude-sonnet-4-6')
+    syncAcpResumeCursor(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only cursor sync fields are read.
+      session as unknown as Parameters<typeof syncAcpResumeCursor>[0],
+      deps
+    )
+    await drainAcpResumeCursorWrite(session)
+    expect(session.resumeCursor).toBe('{"v":1,"auth":"agy-login","model":"gemini-4-neon"}')
+
+    const adapter = new AcpStructuredSessionAdapter(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch only reads these deps.
+      deps as unknown as ConstructorParameters<typeof AcpStructuredSessionAdapter>[0]
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects ready session into adapter.
+    ;(adapter as unknown as { children: AcpStructuredChildren }).children.sessions.set(
+      session.sessionId,
+      session as unknown as AcpStructuredSession
+    )
+
+    const outcome = await adapter.dispatch({
+      sessionId: session.sessionId,
+      fence: 1,
+      clientMessageId: 'msg-claude',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'run claude' }] }
+    })
+    expect(outcome).toEqual({ state: 'admitted' })
+    expect(dispatched).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientMessageId: 'msg-claude',
+        launchModel: 'claude-sonnet-4-6'
+      }),
+      expect.any(String)
+    )
+
+    // Opening the prompt turn forwards launchModel onto turn.open.
+    const prompts = new AcpPromptTurns('native-failed-cursor', ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    const opened = prompts.open('msg-claude', 123, undefined, false, 'claude-sonnet-4-6')
+    expect(opened.events[0]).toEqual({
+      type: 'turn.open',
+      turn: 'prompt:msg-claude',
+      at: 123,
+      launchModel: 'claude-sonnet-4-6'
+    })
   })
 })
 

@@ -39,7 +39,14 @@ export function openAcpPromptTurn(
   send: AcpTurnSend
 ): { promptId: string } {
   lane.agentTurn.end()
-  const opened = lane.translator.openPrompt(send.clientMessageId, send.requestedAt)
+  const opened = lane.translator.openPrompt(
+    send.clientMessageId,
+    send.requestedAt,
+    undefined,
+    undefined,
+    undefined,
+    send.launchModel
+  )
   lane.apply(opened.events)
   return opened
 }

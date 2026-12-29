@@ -145,6 +145,8 @@ export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   /** Fence of the reusable child process producing this write. */
   executionOwner?: number
   observedAt?: number
+  /** Confirmed concrete execution model pinned once on root turn creation. */
+  launchModel?: string
   recovered?: true
 }
 export type JournalTombstoneInput = { fence: number }

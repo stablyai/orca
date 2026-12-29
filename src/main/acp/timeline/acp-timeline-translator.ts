@@ -119,7 +119,7 @@ export class AcpTimelineTranslator {
     if (this.context.loading) {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
-    const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
+    const prompt = this.prompts.open(clientMessageId, at, open[0], open[1], open[3])
     this.backgroundTasks.touchWakePinned(at)
     this.ownership.messages.opened(prompt.promptId, this.options.numbersMessages === true, open[2])
     this.agentTurns.resume()

@@ -52,6 +52,7 @@ export type StructuredAgentSessionSinkBarrier = { ok: true } | { ok: false; erro
 export type StructuredAgentSessionAppendOptions = AgentJournalProducerLinkage & {
   lifecycle?: boolean
   observedAt?: number
+  launchModel?: string
 }
 
 /** Creation fixes turn scope; revisions keep it. */

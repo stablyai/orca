@@ -285,7 +285,10 @@ it('pins concrete launchModel on root turn start (including default model) and k
     accountId: 'acct-a'
   }
 
-  const runJournalCase = (initialRecord: ReturnType<typeof agentSessionRecordFixture>) => {
+  const runJournalCase = (
+    initialRecord: ReturnType<typeof agentSessionRecordFixture>,
+    explicitLaunchModel?: string
+  ) => {
     const db = new Database(':memory:')
     const target = { sessionId: SESSION, epoch: 'epoch-1' }
     try {
@@ -312,7 +315,8 @@ it('pins concrete launchModel on root turn start (including default model) and k
         writeJournalDomainCurrentItem(db, target, {
           item: runningTurn,
           hidden: false,
-          ownerFence: 1
+          ownerFence: 1,
+          ...(explicitLaunchModel ? { launchModel: explicitLaunchModel } : {})
         })
       })
 
@@ -449,5 +453,67 @@ it('pins concrete launchModel on root turn start (including default model) and k
     turnItemId: 'turn-1',
     launchAccount: launchedAccount,
     launchModel: 'gemini-2.5-pro'
+  })
+
+  // Case C: Model switched from Gemini to Claude, but cursor persistence failed (cursor still holds Gemini).
+  // Root-turn insert must prefer the newer option model rather than pinning the stale cursor model.
+  const failedCursorOptionModelCut = runJournalCase(
+    agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider: 'antigravity',
+      accountHome: hostHome,
+      launchedAccount,
+      options: { model: 'claude-sonnet-4-6' },
+      providerHandleChain: [
+        {
+          linkId: 'link-1',
+          handle: {
+            transport: 'acp',
+            agent: 'antigravity',
+            nativeId: 'conv-1',
+            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-4-neon' })
+          },
+          origin: 'created',
+          mintedAtFence: 1,
+          observedAt: at
+        }
+      ]
+    })
+  )
+  expect(failedCursorOptionModelCut).toMatchObject({
+    turnItemId: 'turn-1',
+    launchAccount: launchedAccount,
+    launchModel: 'claude-sonnet-4-6'
+  })
+
+  // Case D: Confirmed execution model carried into root-turn insert overrides a stale persisted cursor
+  // even when record.options.model is absent.
+  const failedCursorExplicitExecutionCut = runJournalCase(
+    agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider: 'antigravity',
+      accountHome: hostHome,
+      launchedAccount,
+      providerHandleChain: [
+        {
+          linkId: 'link-1',
+          handle: {
+            transport: 'acp',
+            agent: 'antigravity',
+            nativeId: 'conv-1',
+            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-4-neon' })
+          },
+          origin: 'created',
+          mintedAtFence: 1,
+          observedAt: at
+        }
+      ]
+    }),
+    'claude-sonnet-4-6'
+  )
+  expect(failedCursorExplicitExecutionCut).toMatchObject({
+    turnItemId: 'turn-1',
+    launchAccount: launchedAccount,
+    launchModel: 'claude-sonnet-4-6'
   })
 })

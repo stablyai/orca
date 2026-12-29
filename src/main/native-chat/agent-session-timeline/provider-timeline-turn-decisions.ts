@@ -70,7 +70,12 @@ export function decideTurnOpen(
         reservedBytes: TURN_ROW_RESERVED_BYTES,
         lifecycle: true,
         // Stamp turn start rather than append latency.
-        options: { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true, observedAt: event.at },
+        options: {
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+          lifecycle: true,
+          observedAt: event.at,
+          ...(event.launchModel ? { launchModel: event.launchModel } : {})
+        },
         resolution: {
           kind: 'turn-open',
           identity: turn.identity,
