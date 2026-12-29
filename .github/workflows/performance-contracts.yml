@@ -39,8 +39,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: a6a450e7f65e0877bb4b92c9c50dd874f78537ce
-          fetch-depth: 2
+          ref: 107acceb99ac413800362202c4973b749c95e722
+          fetch-depth: 3
 
       - uses: actions/setup-node@v6
         with:
@@ -54,9 +54,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a6a450e7f65e0877bb4b92c9c50dd874f78537ce
-          test "$(git rev-parse HEAD^)" = 198d3c3ed829304e6b1a33fea43854f5dc807c1c
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+          test "$(git rev-parse HEAD)" = 107acceb99ac413800362202c4973b749c95e722
+          test "$(git rev-parse HEAD~2)" = 198d3c3ed829304e6b1a33fea43854f5dc807c1c
+          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" -eq 2
           mkdir -p "$RUNDIR"
           cat > "$RUNNER_TEMP/search.py" <<'SEARCH'
           import json, os, shutil, statistics, subprocess as sp, sys, time
@@ -123,6 +123,35 @@ jobs:
            assert not rows and err
           assert cli('v9.1',location,'constant','alpha.beta',pnpm=True)[0]==[expect[2],expect[0]]
           print('PASS pnpm, release ordering across batches, overlapping literals, removal, non-ASCII, no final newline, scope, column and color settings, gaps, no tags and invalid requests',flush=True)
+          for scope in ['.', './', 'src', './src/', './src/../src', './'+file, './'+location,location+'/']:
+           assert cli('v9.1',scope,'alpha.beta')[0]==[expect[0]],scope
+          for scope in ['../src',str(sample/'src')]:
+           assert not cli('v9.1',scope,'alpha.beta',ok=False)[0]
+          (sample/'.gitattributes').write_text('*.ts -diff\n')
+          assert cli('v9.1',location,'alpha.beta')[0]==[expect[0]]
+          (sample/file).write_bytes(b'other \xff\n')
+          git('add','--',file);git('commit','-q','-m','invalid encoding')
+          git('tag','v9.3.0')
+          rows,notice=cli('v9.3',location,'other','\ufffd',ok=False)
+          assert not rows and ('utf' in notice.lower() or 'encod' in notice.lower()),notice
+          (sample/file).write_bytes('other \ufffd\n'.encode())
+          git('add','--',file);git('commit','-q','-m','literal replacement')
+          git('tag','v9.3.1')
+          assert cli('v9.3',location,'\ufffd')[0]==['\ufffd\tv9.3.1:'+file+':1']
+          # The missing object only exists as an ID. A local-only promisor remote should never be asked.
+          oid=git('hash-object','--stdin',data=b'never created in this repository\n')
+          missing=git('mktree','--missing',data=('100644 blob '+oid+'\twanted.ts\n').encode())
+          commit=git('commit-tree',missing,'-m','incomplete')
+          git('tag','v9.4.0',commit)
+          git('remote','add','origin',str(work/'unused-local-remote'))
+          git('config','remote.origin.promisor','true')
+          git('config','remote.origin.partialclonefilter','blob:none')
+          tracefile=work/'commands.jsonl'
+          rows,why=cli('v9.4','.','want',env={**base_env,'GIT_TRACE2_EVENT':str(tracefile)},ok=False)
+          assert not rows and why
+          calls=[e.get('argv') for e in map(json.loads,tracefile.read_text().splitlines())if e.get('event')=='child_start']
+          assert not any('fetch'in (v or []) for v in calls),calls
+          print('PASS relative and root scopes, literal -diff sources, strict UTF-8 and missing blobs without lazy fetch',flush=True)
           # Compare a small series over the same real RPC tree, without fetching any history.
           refwork=work/'lookup'
           refwork.mkdir()
@@ -163,7 +192,7 @@ jobs:
             answer={};calls=0
             for name in terms:
              for full in refs:
-              p=run(['git','grep','--no-color','-IFq','-e',name,full,'--',path],cwd=refwork,env=env,valid=(0,1));calls+=1
+              p=run(['git','grep','--no-color','-aFq','-e',name,full,'--',path],cwd=refwork,env=env,valid=(0,1));calls+=1
               if p.returncode==0:
                answer[name]=full[len('refs/tags/'):];break
              else:answer[name]='no local match'
