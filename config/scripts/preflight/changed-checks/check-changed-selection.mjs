@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { KEY_LITERAL_RE } from '../../localization/catalog-validation/verify-localization-catalog-sources.mjs'
 import { affectsLocalizationExtraction } from '../../localization/extraction-policy/localization-extraction-change-scope.mjs'
 import { classifyPrJobs } from '../../workflow/source-routing/pr-code-change-scope.mjs'
 import {
@@ -48,9 +49,9 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
+  'check-area-direction-ratchet.mjs': ['src/', 'mobile/'],
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
-  'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
@@ -71,6 +72,7 @@ const RATCHET_INPUTS = {
     'config/main-blocking-worker-entries.json',
     'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs'
   ],
+  'check-method-missing-ratchet.mjs': ['src/', 'mobile/src/'],
   'check-mobile-react-compiler-hazard-ratchet.mjs': [
     'mobile/app/',
     'mobile/src/',
@@ -89,7 +91,10 @@ const RATCHET_INPUTS = {
   'check-render-path-translate-ratchet.mjs': ['src/renderer/src/'],
   'check-repo-host-read-ratchet.mjs': ['src/cli/', 'src/main/', 'src/shared/'],
   'check-runtime-electron-ratchet.mjs': ['src/main/', 'src/cli/', 'src/shared/'],
-  'check-runtime-shortcut-name-ratchet.mjs': ['src/main/runtime/'],
+  'check-runtime-shortcut-name-ratchet.mjs': [
+    'src/main/runtime/',
+    'config/runtime-shortcut-name-baseline.txt'
+  ],
   'check-agent-status-map-ratchet.mjs': ['src/renderer/src/', 'tests/'],
   'check-tab-map-seam-ratchet.mjs': ['src/renderer/src/'],
   'check-terminal-parking-ownership-ratchet.mjs': ['src/renderer/src/'],
@@ -358,8 +363,6 @@ export const VERIFY_CHECKS = [
 ]
 
 const TRANSLATION_USE = /\b(?:t|translate\w*)\s*\(|useTranslation|i18n|searchKeywords/
-// Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
-const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
 // A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
 const STRING_CONSTANT = /^\s*(?:export\s+)?(?:const\s+[^=\n]+=|default\b)\s*['"`].*$/gm
 const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
@@ -389,7 +392,7 @@ function translationEvidence(readVersions) {
         catalogKeys = null
       }
     }
-    const literals = [...text.matchAll(KEY_LITERAL)].map((match) => match[1])
+    const literals = [...text.matchAll(KEY_LITERAL_RE)].map((match) => match[1])
     return catalogKeys === null ? literals : literals.filter((key) => catalogKeys.has(key))
   }
   return {
@@ -470,10 +473,10 @@ export function selectTypecheckProjects(files) {
 
 // These scans exclude main and shared unit tests from their inputs.
 const PRODUCT_RATCHETS = new Set([
+  'check-area-direction-ratchet.mjs',
   'check-render-write-ratchet.mjs',
   'check-bot-card-field-reader-ratchet.mjs',
   'check-compat-tag-ratchet.mjs',
-  'check-daemon-blocking-call-ratchet.mjs',
   'check-direct-link-open-ratchet.mjs',
   'check-focus-read-ratchet.mjs',
   'check-folder-cycle-ratchet.mjs',
@@ -481,6 +484,7 @@ const PRODUCT_RATCHETS = new Set([
   'check-layout-writer-ratchets.mjs',
   'check-main-sync-spawn-ratchet.mjs',
   'check-memo-translate-subscription-ratchet.mjs',
+  'check-method-missing-ratchet.mjs',
   'check-raw-tab-list-read-ratchet.mjs',
   'check-recurring-timer-ratchet.mjs',
   'check-repo-host-read-ratchet.mjs',
@@ -490,7 +494,6 @@ const PRODUCT_RATCHETS = new Set([
   'check-zod-prefer-lazy-ratchet.mjs'
 ])
 const FILE_COUNT_RATCHETS = [
-  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
@@ -509,7 +512,6 @@ const CLONE_CACHED_RATCHETS = [
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
     ...MAIN_BLOCKING_RATCHETS,
-    'check-daemon-blocking-call-ratchet.mjs',
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],

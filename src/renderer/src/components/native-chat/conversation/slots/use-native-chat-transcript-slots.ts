@@ -33,6 +33,7 @@ import {
 } from '../../messages/rows/native-chat-bot-answer-context'
 import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
 import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { useNativeChatMcpAppShown } from '../../mcp-apps/native-chat-mcp-app-visibility'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
 import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
@@ -56,7 +57,7 @@ const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 export function useNativeChatTranscriptSlots(
   input: Omit<
     NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
-    'liveThoughtIds' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp'
+    'liveThoughtIds' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp' | 'showsMcpApp'
   > & {
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
@@ -146,6 +147,7 @@ export function useNativeChatTranscriptSlots(
     ]
   )
   const workers = useNativeChatWorkers()
+  const showsMcpApp = useNativeChatMcpAppShown()
   const botChat = useNativeChatInBotChat()
   const chatBot = useBotForChat(botChat ? visualOwner : null)
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
@@ -281,9 +283,11 @@ export function useNativeChatTranscriptSlots(
       inSubagentSheet,
       foldedRequestMail,
       resolvedAskMessageIds,
-      timedRows: botChat ? timedRows : undefined
+      timedRows: botChat ? timedRows : undefined,
+      showsMcpApp
     }),
     [
+      showsMcpApp,
       botAnswers,
       botChat,
       unfoldedForFind,
@@ -329,18 +333,11 @@ export function useNativeChatTranscriptSlots(
     leaving: leavingTurns,
     setLeaving: setLeavingTurns
   })
-  // Until the first output the line stands in the live turn's bar, wherever its opener is drawn.
-  const barLine =
-    waitingFor != null &&
-    slots.some((slot) => slot.kind === 'message' && slot.status?.workedSeconds === null)
-      ? liveLine
-      : null
   return {
     slots,
     foldedTurnOf,
     forkPoint,
     liveLine,
-    barLine,
     liveStep,
     botChat,
     unfoldedForFind,

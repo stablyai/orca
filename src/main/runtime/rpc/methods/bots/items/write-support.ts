@@ -95,17 +95,17 @@ export async function writeResult(
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   const record = await store.get(outcome.uid)
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
-  runtime.botItems.numbers.saw(record.number)
-  runtime.botItems.changed([record])
+  runtime.parts.bots.botItems.numbers.saw(record.number)
+  runtime.parts.bots.botItems.changed([record])
   if (outcome.asked) {
     runtime.parts.bots.botChangeNotices.hurry()
   }
-  const [view] = await runtime.botItems.views([record])
+  const [view] = await runtime.parts.bots.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
     const write = await noteBotItemWrite(
@@ -129,7 +129,7 @@ export async function writeResult(
     }
   }
   // A write from another chat of the bot owes the item's chat a mail.
-  await runtime.botItems.sendOwedMail()
+  await runtime.parts.bots.botItems.sendOwedMail()
   const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
   return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }

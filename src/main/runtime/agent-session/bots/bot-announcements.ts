@@ -45,7 +45,7 @@ export class BotAnnouncements {
   }
 
   emit(scope: BotChangeScope): void {
-    this.deps.window.notifier?.botsChanged?.(scope)
+    this.deps.window.notifier?.botsChanged(scope)
     this.deps.events.emitClientEvent({ type: 'botsChanged', ...scope })
   }
 }

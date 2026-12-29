@@ -1,3 +1,4 @@
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { canReuseBuildOutput, openBuildOutput } from './build-output-cache.mjs'
 import { verifyPreloadOutput } from '../output-contracts/preload-output-contract.mjs'
 import { spawn } from 'node:child_process'

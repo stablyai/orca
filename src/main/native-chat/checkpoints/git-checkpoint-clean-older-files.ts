@@ -5,7 +5,12 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { checkOutCheckpointFiles } from './git-checkpoint-blobs'
 import { runCheckpointGit } from './git-checkpoint-env'
-import { hashDiskAsGitBlob } from './git-checkpoint-file-identity'
+import { readDistroLinks } from './git-checkpoint-distro-links'
+import {
+  hashDiskAsGitBlob,
+  hashLinkTargetAsGitBlob,
+  isUnreadableLinkError
+} from './git-checkpoint-file-identity'
 import { forEachFile } from './git-checkpoint-file-slices'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import type { SeededRestoreContext } from './git-checkpoint-restore-context'
@@ -23,10 +28,22 @@ const HASH_MAX_BYTES = 512 * 1024 * 1024
  */
 export type FindOlderFiles = (files: readonly string[]) => Promise<Set<string>>
 
-type StatedFile = { baseDir: string; relPath: string; hostPath: string; stats: Stats }
+type FileStats = Pick<Stats, 'mtimeMs' | 'ctimeMs' | 'birthtimeMs' | 'nlink' | 'size'> & {
+  isFile: () => boolean
+  isSymbolicLink: () => boolean
+}
+
+type StatedFile = {
+  baseDir: string
+  relPath: string
+  hostPath: string
+  stats: FileStats
+  /** Of a Linux link, which Windows can't read. */
+  linkTarget?: string
+}
 
 function mayHaveExistedBefore(
-  stats: Stats,
+  stats: FileStats,
   capturedAtMs: number | null,
   wslDistro: string | undefined
 ): boolean {
@@ -70,6 +87,37 @@ function newFolderOf(relPath: string, knownFolders: ReadonlySet<string>): string
   return undefined
 }
 
+/** Asks the distro about Linux links, which Windows can't look at. */
+async function statDistroLinks(
+  files: readonly Omit<StatedFile, 'stats'>[],
+  onUnreadableName: (relPath: string) => void
+): Promise<StatedFile[]> {
+  const links = await readDistroLinks(files.map(({ hostPath }) => hostPath))
+  const stated: StatedFile[] = []
+  await forEachFile(files, (file) => {
+    const link = links.get(file.hostPath)
+    if (!link) {
+      onUnreadableName(file.relPath)
+      return
+    }
+    const { target, mtimeMs, ctimeMs } = link
+    stated.push({
+      ...file,
+      linkTarget: target,
+      stats: {
+        mtimeMs,
+        ctimeMs,
+        birthtimeMs: 0,
+        nlink: 1,
+        size: 0,
+        isFile: () => false,
+        isSymbolicLink: () => true
+      }
+    })
+  })
+  return stated
+}
+
 /** Finds files the checkpoint does not hold and the agent did not make, e.g. in an ignored folder it renamed. */
 export function createOlderFilesFinder(input: {
   ctx: SeededRestoreContext
@@ -95,6 +143,7 @@ export function createOlderFilesFinder(input: {
     relPaths: readonly string[],
     onUnreadableName?: (relPath: string) => void
   ): Promise<StatedFile[]> => {
+    const distroLinks: Omit<StatedFile, 'stats'>[] = []
     const stated = await mapWithConcurrency(relPaths, STAT_CONCURRENCY, async (relPath) => {
       const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
       // Git output is decoded as UTF-8, so U+FFFD stands for a byte the path has lost.
@@ -108,13 +157,20 @@ export function createOlderFilesFinder(input: {
         const stats = await lstat(resolved.hostPath)
         return [{ baseDir, relPath, hostPath: resolved.hostPath, stats }]
       } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
+        if (isUnreadableLinkError(error, resolved.hostPath)) {
+          distroLinks.push({ baseDir, relPath, hostPath: resolved.hostPath })
+        } else if (!isDefinitiveAbsence(error)) {
           throw error
         }
         return []
       }
     })
-    return stated.flat()
+    const files: StatedFile[] = stated.flat()
+    // Of the checkpoint's own files, only regular ones are compared.
+    if (!onUnreadableName || distroLinks.length === 0) {
+      return files
+    }
+    return files.concat(await statDistroLinks(distroLinks, onUnreadableName))
   }
 
   /**
@@ -182,7 +238,10 @@ export function createOlderFilesFinder(input: {
     const oids = await hashFiles(regular)
     const links = older.filter(({ stats }) => stats.isSymbolicLink())
     await mapWithConcurrency(links, STAT_CONCURRENCY, async (link) => {
-      const oid = await hashDiskAsGitBlob({ ...link, wslDistro }, ctx.commitOid.length)
+      const oid =
+        link.linkTarget === undefined
+          ? await hashDiskAsGitBlob({ ...link, wslDistro }, ctx.commitOid.length)
+          : hashLinkTargetAsGitBlob(link.linkTarget, ctx.commitOid.length)
       if (oid) {
         oids.set(link, oid)
       }
