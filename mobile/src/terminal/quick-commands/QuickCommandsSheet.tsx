@@ -186,7 +186,7 @@ export function QuickCommandsSheet({
   const hasUnsavedText =
     draft &&
     (['label', 'command', 'prompt'] as const).some(
-      (field) => draft[field].trim() !== draft.initial[field].trim()
+      (field) => draft[field].trimEnd() !== draft.initial[field].trimEnd()
     )
 
   return (
