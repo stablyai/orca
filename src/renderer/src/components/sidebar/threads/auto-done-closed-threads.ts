@@ -10,6 +10,16 @@ function openPaneIds(records: ReadonlyMap<string, SavedThread>): Set<string> {
   return panes
 }
 
+/** A launch placeholder retires when the pane reports its session and never has a closed record. */
+function isLaunchPlaceholder(key: string): boolean {
+  try {
+    const parts: unknown = JSON.parse(key)
+    return Array.isArray(parts) && typeof parts[4] === 'string' && parts[4].startsWith('launch-')
+  } catch {
+    return false
+  }
+}
+
 type OpenThreads = {
   visible: ReadonlySet<string>
   records: ReadonlyMap<string, SavedThread>
@@ -55,6 +65,9 @@ export function useAutoDoneClosedThreads(
     for (const key of pending) {
       const record = closed.get(key)
       if (!record) {
+        if (isLaunchPlaceholder(key)) {
+          pending.delete(key)
+        }
         continue
       }
       pending.delete(key)
