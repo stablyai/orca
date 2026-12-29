@@ -81,7 +81,7 @@ export function findOrchestrationPointerSpans(rows: readonly ScreenRow[]): Scree
       if (open) {
         spans.push(open)
       }
-      const first = !open
+      const first: boolean = !open
       open = {
         row,
         start: first && promptOnlyBefore(rows[row], column) ? 0 : column,

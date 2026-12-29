@@ -18,17 +18,8 @@ export function getOrchestrationNoticesDescription(t: Translate = translate): st
 
 export function getOrchestrationNoticesSearchKeywords(): string[] {
   return searchKeywords([
-    {
-      key: 'auto.components.settings.OrchestrationPane.orchestrationNoticesKeywordMessages',
-      fallback: 'messages'
-    },
-    {
-      key: 'auto.components.settings.OrchestrationPane.orchestrationNoticesKeywordHide',
-      fallback: 'hide'
-    },
-    {
-      key: 'auto.components.settings.OrchestrationPane.orchestrationNoticesKeywordMail',
-      fallback: 'mail'
-    }
+    ['auto.components.settings.OrchestrationPane.orchestrationNoticesKeywordMessages', 'messages'],
+    ['auto.components.settings.OrchestrationPane.orchestrationNoticesKeywordHide', 'hide'],
+    ['auto.components.settings.OrchestrationPane.orchestrationNoticesKeywordMail', 'mail']
   ])
 }
