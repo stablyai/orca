@@ -76,6 +76,7 @@ export function MobileTasksLegacySurface({
   const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
     error,
+    errorItemReference,
     githubMode,
     githubSourceErrors,
     githubSourceFallbacks,
@@ -116,7 +117,10 @@ export function MobileTasksLegacySurface({
             <TasksGitHubUpdateNotice message={error} model={screen} />
           ) : error && !mobileTasksListShowsError(screen) ? (
             <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
+              <Text style={styles.errorText}>
+                {errorItemReference ? `${errorItemReference}: ` : ''}
+                {describeLoadError(error, t).message}
+              </Text>
             </View>
           ) : null}
 

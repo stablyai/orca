@@ -39,7 +39,7 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskItemReference, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskItemIdentity } from './github-task-identity'
 import { useTaskAge } from './use-task-age'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
@@ -52,19 +52,6 @@ import {
 
 // SheetPrimaryButton's height, for the toast to clear the Start workspace bar.
 const BAR_BUTTON_HEIGHT = 48
-
-function navTitle(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-      return `#${item.source.number}`
-    case 'gitlab':
-      return `${item.source.type === 'mr' ? '!' : '#'}${item.source.number}`
-    case 'linear':
-      return item.source.identifier
-    case 'jira':
-      return item.source.key
-  }
-}
 
 function navSubtitle(item: ActionableTaskItem): string {
   return item.provider === 'github' || item.provider === 'gitlab'
@@ -159,7 +146,7 @@ export function MobileTasksItemDetailPage({
               ? t('tasks.itemDetailContent.checks', 'Checks')
               : t('tasks.itemDetailContent.subIssues', 'Sub-issues')
           }
-          subtitle={navTitle(item)}
+          subtitle={taskItemReference(item)}
         />
         <PageError model={model} item={item} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
@@ -207,7 +194,7 @@ function DetailNavBar({
             accessibilityLabel={t('common.back', 'Back')}
           />
         }
-        title={navTitle(item)}
+        title={taskItemReference(item)}
         subtitle={navSubtitle(item)}
         trailing={
           <NavBarButton

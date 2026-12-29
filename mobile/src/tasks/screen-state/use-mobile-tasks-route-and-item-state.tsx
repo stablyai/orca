@@ -1,4 +1,5 @@
 import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemReference } from '../item-detail/mobile-tasks-item-mapping'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -194,7 +195,11 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [{ error, errorItemKey }, setFailure] = useState({ error: '', errorItemKey: '' })
+  const [{ error, errorItemKey, errorItemReference }, setFailure] = useState({
+    error: '',
+    errorItemKey: '',
+    errorItemReference: ''
+  })
   const setError = useCallback((update: SetStateAction<string>, item?: ActionableTaskItem) => {
     setFailure((current) => {
       const error = typeof update === 'function' ? update(current.error) : update
@@ -202,7 +207,7 @@ export function useMobileTasksRouteAndItemState() {
       return error === current.error &&
         (typeof update === 'function' || errorItemKey === current.errorItemKey)
         ? current
-        : { error, errorItemKey }
+        : { error, errorItemKey, errorItemReference: item ? taskItemReference(item) : '' }
     })
   }, [])
   const itemState = useMobileTasksItemState()
@@ -350,6 +355,7 @@ export function useMobileTasksRouteAndItemState() {
     setTasksSupportState,
     error,
     errorItemKey,
+    errorItemReference,
     setError,
     ...itemSelection,
     mergeMethodTaskItem,

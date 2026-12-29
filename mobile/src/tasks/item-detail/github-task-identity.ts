@@ -1,4 +1,5 @@
 import { useMobileTasksItemSelection } from './use-mobile-tasks-item-selection'
+import { withHostedItemState, type HostedItemState } from './mobile-tasks-item-mapping'
 import { useCallback, useLayoutEffect, useRef, type SetStateAction } from 'react'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
@@ -107,6 +108,29 @@ export function useMobileTasksSelection(
     },
     [publishHydration]
   )
+  // For a state change's result. Unlike claimPublication it outlives a dropped line: the change happened, or failed, either way.
+  const claimItemResult = useCallback(
+    (item: ActionableTaskItem) => {
+      const current = owner.current
+      const { visit, client: selected } = current
+      const isSameHost = () => current.live && current.client === selected
+      return {
+        isSameHost,
+        /** Closes the page the change was started from; the item opened again stays, in its new state. */
+        publishSuccess: (state: HostedItemState | null) => {
+          if (!isSameHost() || !current.item) {
+            return
+          }
+          if (current.visit === visit) {
+            setActionItem(null)
+          } else if (state && taskItemIdentity(current.item) === taskItemIdentity(item)) {
+            hydrateActionItem(withHostedItemState(current.item, state))
+          }
+        }
+      }
+    },
+    [hydrateActionItem, setActionItem]
+  )
   // An item action's late result belongs to the list or its own item, never to another open item.
   // Unlike claimPublication, a failed state change must not be swallowed after going back to the list.
   const isOtherItemOpen = useCallback((item: ActionableTaskItem) => {
@@ -144,6 +168,7 @@ export function useMobileTasksSelection(
     setActionItem,
     hydrateActionItem,
     claimPublication,
+    claimItemResult,
     isOtherItemOpen
   }
 }

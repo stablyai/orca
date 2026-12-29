@@ -21,7 +21,8 @@ export function ignoreKeptRowPress(): void {}
 
 /** True when the list body itself shows the load failure, so the banner above must not repeat it. */
 export function mobileTasksListShowsError(model: ConnectionPresentationModel): boolean {
-  if (!model.error) {
+  // An item's failed action is not the list's: the banner names it, also over an empty list.
+  if (!model.error || model.errorItemKey) {
     return false
   }
   if (!model.tasksSupported) {
@@ -64,7 +65,7 @@ export function renderMobileTasksListState(
     !model.listsGitHub &&
     Boolean(model.streamLoadMoreNotice) &&
     model.error === model.streamLoadMoreNotice
-  if (model.error && !searchLoadMoreNotice) {
+  if (model.error && !model.errorItemKey && !searchLoadMoreNotice) {
     return (
       <MobileLoadErrorState
         error={model.error}
