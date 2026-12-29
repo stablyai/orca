@@ -11,11 +11,7 @@ import {
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import {
-  useConfirmationDialog,
-  type ConfirmationDialogContextValue,
-  type ConfirmationDialogOptions
-} from '@/lib/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   bundledSkillInstallAction,
   summarizeBundledSkillOutcomes,
@@ -97,32 +93,6 @@ export function bundledSkillInstallNeedsAttention(state: BundledSkillInstallStat
   return state.kind === 'failed' || (state.kind === 'done' && !state.summary.ok)
 }
 
-/** Asks before copies move, then runs the setup; false when the user's answer or choices stop it. */
-async function approveReplace(options: {
-  question: ConfirmationDialogOptions | null
-  confirm: ConfirmationDialogContextValue
-  setup: BundledSkillReplaceSetup | undefined
-  isCurrent: () => boolean
-  hostChanged: () => boolean
-}): Promise<boolean> {
-  const { question, confirm, setup, isCurrent, hostChanged } = options
-  // Why only with setup: a retry whose copies already moved still has work to finish.
-  if (setup && (!question || !isCurrent())) {
-    return false
-  }
-  if (question && !(await confirm(question))) {
-    return false
-  }
-  // The caller reports a changed host.
-  if (setup && !hostChanged()) {
-    if (!isCurrent()) {
-      return false
-    }
-    await setup.run()
-  }
-  return true
-}
-
 /** Install for every detected agent on the planned owner host; remote installs must never fall back to this client. */
 export function useBundledSkillInstall(options: {
   onFinished?: () => void
@@ -195,17 +165,23 @@ export function useBundledSkillInstall(options: {
           }
         } else {
           if (request.force) {
-            const approved = await approveReplace({
-              question: bundledSkillReplaceConfirmation(planned.plan, backupHost),
-              confirm,
-              setup,
-              isCurrent: () => mountedRef.current && setup?.isCurrent?.() !== false,
-              hostChanged
-            })
-            if (!approved) {
+            const question = bundledSkillReplaceConfirmation(planned.plan, backupHost)
+            const setupIsCurrent = (): boolean =>
+              mountedRef.current && setup?.isCurrent?.() !== false
+            // Why only with setup: a retry whose copies already moved still has work to finish.
+            if (setup && (!question || !setupIsCurrent())) {
               return stop()
             }
-            setupPending = false
+            if (question && !(await confirm(question))) {
+              return stop()
+            }
+            if (setup && !hostChanged()) {
+              if (!setupIsCurrent()) {
+                return stop()
+              }
+              await setup.run()
+              setupPending = false
+            }
             if (hostChanged()) {
               toast.error(
                 translate(
