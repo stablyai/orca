@@ -156,10 +156,14 @@ export function WorktreeCardDisplayMenuItem({
   )
   const notGroupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy !== 'repo')
   const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
+  // Pinned folders show their group badge beside the title, independent of the details row.
+  const hasPinnedFolder = useAppStoreKey('folderWorkspaces', (folders) =>
+    folders.some((folder) => folder.isPinned && !folder.isArchived)
+  )
   const hideIdleIcon = useAppStoreKey('settings', (s) => s?.worktreeCardHideIdleIcon === true)
   const detailsRow = useAppStoreKey('settings', (s) => s?.worktreeCardDetailsRow !== false)
   const projectName = useAppStoreKey('settings', projectNamePlacement)
-  const canShowBadge = multipleProjects && (!isV1Card || detailsRow)
+  const canShowBadge = hasPinnedFolder || (multipleProjects && (!isV1Card || detailsRow))
   const identityScope = useAppStoreFields(
     ['projectGroups', 'repos', 'folderWorkspaces'],
     selectWorktreeCardIdentityScope
@@ -220,7 +224,9 @@ export function WorktreeCardDisplayMenuItem({
             >
               {canShowBadge ? (
                 <DropdownMenuRadioItem value="badge" onSelect={keepOpen}>
-                  {t('sidebar.cardDisplay.belowTitle', 'Below title')}
+                  {hasPinnedFolder
+                    ? t('threads.projectBadge', 'Project badge')
+                    : t('sidebar.cardDisplay.belowTitle', 'Below title')}
                 </DropdownMenuRadioItem>
               ) : null}
               <DropdownMenuRadioItem value="title" onSelect={keepOpen}>
@@ -230,7 +236,7 @@ export function WorktreeCardDisplayMenuItem({
                 {t('sidebar.cardDisplay.hidden', 'Hidden')}
               </DropdownMenuRadioItem>
             </CardChoice>
-          ) : multipleProjects ? (
+          ) : multipleProjects || hasPinnedFolder ? (
             <SettingRow setting="worktreeCardProjectName">
               {t('sidebar.cardProperties.projectName', 'Project name')}
             </SettingRow>
