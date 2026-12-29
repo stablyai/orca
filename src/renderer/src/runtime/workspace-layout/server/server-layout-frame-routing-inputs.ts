@@ -10,6 +10,8 @@ import {
 /** The store slices a workspace's owning server derives from. */
 export function routingInputs(state: AppState, statuses: RuntimeStatuses): unknown[] {
   return [
+    state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId,
     state.repos,
     selectWorktreesByRepo(state),
     selectDetectedWorktreesByRepo(state),

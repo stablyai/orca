@@ -62,10 +62,11 @@ function desktopOnlyHandovers(
   state: AppState,
   key: string,
   layout: PublishedWorkspaceLayout | undefined,
+  environmentId: string,
   ownPairedDeviceId: string | null
 ): DesktopTabHandover[] {
   return [
-    ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
+    ...desktopOnlyEditorOpens(state, key, layout, environmentId).map((open) => ({
       tabId: open.tabId,
       entityId: open.fileId,
       commands: [serverEditorOpen(key, open)],
@@ -96,7 +97,8 @@ export type ServerEditorHandover = {
 function desktopOnlyEditorOpens(
   state: AppState,
   key: string,
-  layout: PublishedWorkspaceLayout | undefined
+  layout: PublishedWorkspaceLayout | undefined,
+  environmentId: string
 ): EditorOpen[] {
   const listed = new Set(layout?.tabs.map((tab) => tab.id))
   const tabs = new Map((state.unifiedTabsByWorktree[key] ?? []).map((tab) => [tab.id, tab]))
@@ -108,6 +110,10 @@ function desktopOnlyEditorOpens(
     }
     const file = state.openFiles.find((open) => open.id === tab.entityId && open.worktreeId === key)
     if (!file || file.mirroredFromRuntimeSession === true) {
+      return []
+    }
+    // A tab from another host's copy of this folder is already owned there.
+    if (file.runtimeEnvironmentId && file.runtimeEnvironmentId !== environmentId) {
       return []
     }
     return [
@@ -277,6 +283,7 @@ export function createServerEditorHandover(options: {
         state,
         key,
         options.serverLayout(key),
+        options.environmentId,
         options.pairedDeviceId?.() ?? null
       ).filter((open) => !tabs?.has(open.tabId))
       const opens: DesktopTabHandover[] = []
