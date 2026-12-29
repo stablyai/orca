@@ -240,7 +240,7 @@ describe("a teammate's bots and the agent shared with them", () => {
         clientId: principal.clientId,
         pairedDeviceId: shareDevice.deviceId,
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
       }
     )) as RuntimeRpcResponse<unknown>
   }

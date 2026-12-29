@@ -94,6 +94,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
       ),
     botsRoot: () => home,
     slackIconsRoot: () => join(dir, 'bot-slack-icons'),
+    shareRolesFile: () => join(dir, 'bot-share-roles.json'),
     filesystem
   })
   Object.assign(runtime.parts.bots, { records: bots })
