@@ -155,36 +155,41 @@ function findStaticChunkPath(
   return [start.fileName, targetFileName]
 }
 
+function describeImport(
+  root: OutputChunk,
+  target: OutputChunk,
+  byFileName: Map<string, OutputChunk>,
+  getModuleInfo: (id: string) => Rollup.ModuleInfo | null
+): string {
+  const path = findStaticChunkPath(root, target.fileName, byFileName)
+  const caller = byFileName.get(path.at(-2) ?? '')
+  const targetModules = new Set(Object.keys(target.modules))
+  const edges: string[] = []
+  if (caller) {
+    for (const id of Object.keys(caller.modules)) {
+      for (const depId of getModuleInfo(id)?.importedIds ?? []) {
+        if (targetModules.has(depId)) {
+          edges.push(`${id.split('/src/')[1] ?? id} -> ${depId.split('/src/')[1] ?? depId}`)
+        }
+      }
+    }
+  }
+  const imports = edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''
+  return `"${target.fileName}" via ${path.join(' -> ')}${imports}`
+}
+
 export function assertDeferredPluginAndBackendReadyIsolation(
   allMainChunks: readonly OutputChunk[],
   byFileName: Map<string, OutputChunk>,
   getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
   guardedEntryChunks: readonly OutputChunk[] = []
 ): ReadonlySet<OutputChunk> {
-  const describeImport = (root: OutputChunk, target: OutputChunk): string => {
-    const path = findStaticChunkPath(root, target.fileName, byFileName)
-    const caller = byFileName.get(path.at(-2) ?? '')
-    const targetModules = new Set(Object.keys(target.modules))
-    const edges: string[] = []
-    if (caller) {
-      for (const id of Object.keys(caller.modules)) {
-        for (const depId of getModuleInfo(id)?.importedIds ?? []) {
-          if (targetModules.has(depId)) {
-            edges.push(`${id.split('/src/')[1] ?? id} -> ${depId.split('/src/')[1] ?? depId}`)
-          }
-        }
-      }
-    }
-    const imports = edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''
-    return `"${target.fileName}" via ${path.join(' -> ')}${imports}`
-  }
-
   const backendStartup = new Set<OutputChunk>()
   const includeBackendStartup = (closure: readonly OutputChunk[]): void => {
     for (const dep of closure) {
       if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
         throw new Error(
-          `[main-chunk-budget-guard] Backend startup loads ${describeImport(closure[0], dep)} before first use. ` +
+          `[main-chunk-budget-guard] Backend startup loads ${describeImport(closure[0], dep, byFileName, getModuleInfo)} before first use. ` +
             'Defer the import or add the required startup helper to BACKEND_READY_BOOT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
         )
       }
@@ -196,7 +201,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     const leakedPlugin = staticClosure.find((dep) => PLUGIN_CHUNK_NAMES.has(dep.name))
     if (leakedPlugin) {
       throw new Error(
-        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ${describeImport(root, leakedPlugin)}. ` +
+        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ${describeImport(root, leakedPlugin, byFileName, getModuleInfo)}. ` +
           `Keep startup and misc chunks independent of plugins.`
       )
     }
