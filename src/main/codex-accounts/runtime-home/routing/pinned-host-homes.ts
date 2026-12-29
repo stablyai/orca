@@ -24,14 +24,17 @@ import type { CodexAccountHistoryPasses } from '../../../codex/history/shared-st
 import type { HostAccountHistory } from './host-account-history'
 import type { HostAccountSelection } from './host-account-selection'
 import { assertStableHostLaunchHome } from './runtime-home-launch-fencing'
-import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import type {
+  CodexHomeLaunchOptions,
+  CodexSelfContainedManagedHomeResolution
+} from '../runtime-home-service-types'
 
 /** Homes a workspace or project pin decides for a launch, ahead of the host selection. */
 export class PinnedHostHomes {
   constructor(
     private readonly deps: {
       store: Pick<Store, 'getSettings'>
-      selection: Pick<HostAccountSelection, 'resolveHome'>
+      selection: Pick<HostAccountSelection, 'resolveHome' | 'resolveHomeAsync'>
       history: Pick<HostAccountHistory, 'prepare'>
       historyPasses: Pick<CodexAccountHistoryPasses, 'isPreparedForLaunch'>
     }
@@ -68,14 +71,7 @@ export class PinnedHostHomes {
   /** A pinned home. Unlike a selected account it never moves or clears the selection, and it
    *  refuses rather than run the launch under another account. */
   resolvePinnedManagedHome(account: CodexManagedAccount): string {
-    const resolved = this.deps.selection.resolveHome(account)
-    if (resolved.kind === 'indeterminate') {
-      throw new ManagedCodexHomeTemporarilyUnavailableError()
-    }
-    if (resolved.kind === 'untrusted') {
-      throw pinnedAccountUnavailable('codex')
-    }
-    return resolved.homePath
+    return pinnedHomePath(this.deps.selection.resolveHome(account))
   }
 
   /** A pinned launch that first finishes linking that account's history. */
@@ -162,6 +158,17 @@ export class PinnedHostHomes {
     return this.pinsHostSystemDefault(target) ? null : undefined
   }
 
+  /** resolvePinnedHostHomeReadOnly with a saved pin's ownership check off the main thread. */
+  resolvePinnedHostHomeReadOnlyNonBlocking(
+    target?: CodexAccountSelectionTarget
+  ): Promise<string> | null | undefined {
+    const pinned = this.getPinnedHostAccount(target)
+    if (pinned) {
+      return this.deps.selection.resolveHomeAsync(pinned).then(pinnedHomePath)
+    }
+    return this.pinsHostSystemDefault(target) ? null : undefined
+  }
+
   /** A launch a pin decides; a System default pin leaves CODEX_HOME uninjected. */
   async preparePinnedHostLaunch(
     target: CodexAccountSelectionTarget | undefined,
@@ -184,4 +191,14 @@ export class PinnedHostHomes {
     }
     return null
   }
+}
+
+function pinnedHomePath(resolved: CodexSelfContainedManagedHomeResolution): string {
+  if (resolved.kind === 'indeterminate') {
+    throw new ManagedCodexHomeTemporarilyUnavailableError()
+  }
+  if (resolved.kind === 'untrusted') {
+    throw pinnedAccountUnavailable('codex')
+  }
+  return resolved.homePath
 }

@@ -87,7 +87,7 @@ export class CodexRuntimeHomeService {
     launchEnv?: NodeJS.ProcessEnv,
     pinTarget?: CodexAccountSelectionTarget
   ): string | null | Promise<string | null> {
-    const pinnedHome = this.parts.pins.resolvePinnedHostHomeReadOnly(pinTarget)
+    const pinnedHome = this.parts.pins.resolvePinnedHostHomeReadOnlyNonBlocking(pinTarget)
     return pinnedHome !== undefined
       ? pinnedHome
       : this.parts.launchHomes.resolveLaunchHomeNonBlocking(launchEnv)
