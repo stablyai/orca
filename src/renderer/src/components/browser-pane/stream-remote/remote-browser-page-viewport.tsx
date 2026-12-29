@@ -133,7 +133,9 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const teammateDevice = useAnswersAsTeammateDevice(activeRuntimeEnvironmentId)
+  const teammateDevice = useAnswersAsTeammateDevice(
+    remotePageHandle?.environmentId ?? activeRuntimeEnvironmentId
+  )
   // Why: runtimes predating browser.certificate-trust.v1 can't honor a proceed request, so hide "Proceed Anyway" until support is advertised.
   const remoteCertificateTrustSupported = useRuntimeEnvironmentCapability(
     certificateFailure?.challengeId ? remotePageHandle?.environmentId : null,

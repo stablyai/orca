@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import {
@@ -70,8 +71,14 @@ export function ClientHostedBrowserUnavailableNotice({
     }
   }, [mayHostHere, restored, runtimeEnvironmentId, statusListed])
   const teammateName = useViewedTeammateName(worktreeId)
-  // The page lives on another computer (a viewed teammate's, or ours behind a server that can't take it); say so.
-  if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
+  // A restart replaces every desktop ID. Only this desktop remembers which pages it placed.
+  const restoredHandle = useAppStoreEntry(
+    'remoteBrowserPageHandlesByPageId',
+    restored || placementHostClientId === null ? browserPageId : null,
+    (handle) => (handle?.environmentId === runtimeEnvironmentId ? handle : undefined)
+  )
+  const elsewhere = onOtherDesktop || (teammateDevice && restoredHandle?.restoredFromSession)
+  if (elsewhere && !restoredHandle?.placedHere && (teammateName !== null || !runtimeCanHostPage)) {
     return (
       <ClientHostedBrowserHostRowPane
         row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
@@ -81,10 +88,13 @@ export function ClientHostedBrowserUnavailableNotice({
   }
   // The page belongs on this desktop, so only its connection is gone.
   const connectionLost =
-    (serverUnreachable || (!runtimeHasBrowser && desktopCanHostPage)) &&
     mayHostHere &&
     ownHostClientId !== null &&
-    teammateName === null
+    (serverUnreachable ||
+      (!runtimeCanHostPage && desktopCanHostPage) ||
+      (teammateDevice &&
+        !statusListed &&
+        (placementHostClientId !== null || restoredHandle?.placedHere)))
   const retry = (): void => {
     setRetrying(true)
     void onRetry().finally(() => setRetrying(false))
