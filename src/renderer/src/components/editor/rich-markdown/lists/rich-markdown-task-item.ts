@@ -1,23 +1,9 @@
-import { InputRule, renderNestedMarkdownContent } from '@tiptap/core'
+import { InputRule, renderNestedMarkdownContent, type MarkdownToken } from '@tiptap/core'
 import { TaskItem } from '@tiptap/extension-list'
 import { NodeRange } from '@tiptap/pm/model'
 import { separateFromText } from './rich-markdown-list-item'
 
-/** Stands for a line break inside the text of a task in a mixed list. Text files hold no NUL. */
-export const WRAPPED_TASK_LINE = '\0'
-
-export const RichMarkdownTaskItem = TaskItem.extend({
-  parseMarkdown(token, helpers) {
-    if (!token.text?.includes(WRAPPED_TASK_LINE)) {
-      return TaskItem.config.parseMarkdown?.call(this, token, helpers) ?? []
-    }
-    const text = token.text
-      .split(WRAPPED_TASK_LINE)
-      .map((line, index) => (index === 0 ? line : line.replace(/^[ \t]+/, '')))
-      .join('\n')
-    const tokens = helpers.tokenizeInline?.(text)
-    return TaskItem.config.parseMarkdown?.call(this, { ...token, text, tokens }, helpers) ?? []
-  },
+const RichMarkdownTaskItem = TaskItem.extend({
   addInputRules() {
     return [
       ...(this.parent?.() ?? []),
@@ -89,3 +75,28 @@ export const RichMarkdownTaskItem = TaskItem.extend({
     )
   }
 })
+
+/** Joins the wrapped lines of a task in a mixed list, whose first line ends with the key. */
+export function createRichMarkdownTaskItem(transportKey: string) {
+  return RichMarkdownTaskItem.extend({
+    parseMarkdown(token, helpers) {
+      const parse = (item: MarkdownToken) =>
+        TaskItem.config.parseMarkdown?.call(this, item, helpers) ?? []
+      if (!token.text?.endsWith(transportKey)) {
+        return parse(token)
+      }
+      const firstLine = token.text.slice(0, -transportKey.length)
+      const [wrapped, ...blocks] = token.nestedTokens ?? []
+      const isWrapped = wrapped?.type === 'paragraph'
+      const text = isWrapped
+        ? `${firstLine}\n${(wrapped.text ?? '').replace(/^[ \t]+/gm, '')}`
+        : firstLine
+      return parse({
+        ...token,
+        text,
+        tokens: helpers.tokenizeInline?.(text),
+        nestedTokens: isWrapped ? blocks : token.nestedTokens
+      })
+    }
+  })
+}

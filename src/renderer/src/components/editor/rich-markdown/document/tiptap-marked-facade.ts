@@ -22,7 +22,6 @@ import {
   getItemContentIndent,
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
-import { WRAPPED_TASK_LINE } from '../lists/rich-markdown-task-item'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
@@ -62,6 +61,9 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
 
+// Tiptap forgets whether a blank line followed a task's first line, so RichMarkdownTaskItem reads the key added here.
+const WRAPPED_TASK_LINE = /^\s*[-+*]\s+\[[ xX]\][^\S\n]+.*(?=\n.*\S)/
+
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
 
@@ -80,21 +82,13 @@ const RICH_MARKDOWN_BLOCK_RULES = {
   blockquote: requireListText(gfmBlockRules.blockquote)
 }
 
-const TASK_MARKER = /^\s*[-+*]\s+\[[ xX]\]\s+/
-
-// Tiptap would strip the indent that makes this code once the wrapped lines above it are gone.
-const INDENTED_CODE_AFTER_BLANK = /^(?:[ \t]*\n)+(?: {4}| {0,3}\t)[ \t]*\S/
-
-const countVisible = (source: string): number => source.replace(/\s/g, '').length
-
 class RichMarkdownTokenizer extends Tokenizer {
   private paragraphEnd: ParagraphEnd | undefined
-  private taskTextSearch: string | undefined
   private readonly envelopePrefix: string
   private readonly targetEnvelope: RegExp
   private readonly urlBeforeEnvelope: RegExp
 
-  constructor(transportKey: string) {
+  constructor(private readonly transportKey: string) {
     super()
     this.envelopePrefix = `[[ORCA_RICH_MD:${transportKey}:`
     this.targetEnvelope = new RegExp(
@@ -133,88 +127,13 @@ class RichMarkdownTokenizer extends Tokenizer {
       : super.lheading(source.slice(0, source.length - headingFromTail))
   }
 
-  // In a mixed list Tiptap reads only the first line of `raw` as a task's text, so join its wrapped lines onto that line.
-  private joinWrappedTaskText(raw: string): string {
-    const [taskLine, ...nextLines] = raw.split('\n')
-    // The end is searched per task, so searching again inside nested lists would double the work at each level.
-    if (this.taskTextSearch !== undefined || !TASK_MARKER.test(taskLine) || !nextLines[0]?.trim()) {
-      return raw
-    }
-    // Tiptap opens a numbered list here whatever its first number, as it does in a list of only tasks.
-    if (TIPTAP_LIST_ITEM.test(nextLines[0])) {
-      return raw
-    }
-    const taskText = taskLine.replace(TASK_MARKER, '')
-    const wrap = RICH_MARKDOWN_BLOCK_RULES.paragraph.exec(
-      `${taskText}\n${nextLines[0].trimStart()}`
-    )
-    if (!wrap?.[0].trimEnd().includes('\n')) {
-      return raw
-    }
-    // Tiptap dedents these lines together, and the first one fully, before it opens blocks in them.
-    const sharedIndent = nextLines.reduce(
-      (indent, line) => (line.trim() ? Math.min(indent, line.search(/\S/)) : indent),
-      Infinity
-    )
-    const lines = [
-      taskText,
-      nextLines[0].trimStart(),
-      ...nextLines.slice(1).map((line) => line.slice(sharedIndent))
-    ]
-    const paragraph = this.readFirstBlock(`${lines.join('\n')}\n`)
-    if (paragraph?.type !== 'paragraph') {
-      return raw
-    }
-    // An extension start can clip the paragraph inside a line, which must then stay with the block it opens.
-    let unread = countVisible(paragraph.raw) - countVisible(lines[0])
-    let breaks = 0
-    while (unread > 0) {
-      unread -= countVisible(lines[breaks + 1])
-      breaks += unread >= 0 ? 1 : 0
-    }
-    // Untrimmed, as trimming also drops a U+2028 at the start of a line.
-    const joined = [taskLine, ...nextLines].slice(0, breaks + 1).join('')
-    const rest = lines.slice(breaks + 1)
-    const [firstIndent, ...laterIndents] = rest
-      .filter((line) => line.trim())
-      .map((line) => line.search(/\S/))
-    // Tiptap reads the task's line up to a U+2028 or U+2029, and strips the first line left below it on its own.
-    if (
-      /[\u2028\u2029]/.test(joined) ||
-      laterIndents.some((indent) => indent < firstIndent) ||
-      INDENTED_CODE_AFTER_BLANK.test(rest.join('\n'))
-    ) {
-      return raw
-    }
-    return raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
-  }
-
-  /** The search reads only the first top-level block, so lexing nested ones would add a pass per level. */
-  isNestedInTaskTextSearch(source: string): boolean {
-    return this.taskTextSearch !== undefined && this.taskTextSearch !== source
-  }
-
-  // Lexes with the registered extensions, such as math, and drops what that queues or defines.
-  private readFirstBlock(source: string): Token | undefined {
-    const { inlineQueue, tokens } = this.lexer
-    const { links } = tokens
-    this.taskTextSearch = source
-    this.lexer.inlineQueue = []
-    tokens.links = {}
-    try {
-      return this.lexer.blockTokens(source, [])[0]
-    } finally {
-      this.taskTextSearch = undefined
-      this.lexer.inlineQueue = inlineQueue
-      tokens.links = links
-    }
-  }
-
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
     for (const item of token?.items ?? []) {
-      item.raw = this.joinWrappedTaskText(item.raw).replace(BARE_CHECKBOX_BULLET, '')
+      item.raw = item.raw
+        .replace(BARE_CHECKBOX_BULLET, '')
+        .replace(WRAPPED_TASK_LINE, `$&${this.transportKey}`)
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token
@@ -337,12 +256,9 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {
       const { tokenizer } = this.options
       const run = () => this.blockTokensWithCursors(source, tokens, lastParagraphClipped)
-      if (!(tokenizer instanceof RichMarkdownTokenizer)) {
-        return run()
-      }
-      return tokenizer.isNestedInTaskTextSearch(source)
-        ? (tokens ?? [])
-        : tokenizer.withFreshParagraphEnd(run)
+      return tokenizer instanceof RichMarkdownTokenizer
+        ? tokenizer.withFreshParagraphEnd(run)
+        : run()
     }
 
     private blockTokensWithCursors(

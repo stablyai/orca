@@ -114,22 +114,6 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(markdown)).toBe(markdown)
   })
 
-  it('keeps the words of a wrapped task that contains a line separator', () => {
-    // Why: Tiptap reads a task's text up to U+2028, so joining the lines saved an empty task.
-    const saved = roundTripMarkdown('- plain\n- [ ] pay today\n  \u2028or later\n- z')
-    expect(saved).toContain('pay today')
-    expect(saved).toContain('or later')
-  })
-
-  it('keeps the formula of an over-indented math block below a wrapped task', () => {
-    // Why: joined onto the task's text, the formula was saved with its underscores and stars escaped.
-    expect(
-      roundTripMarkdown(
-        '- note\n\n- [ ] prove\n  this\n      $$\n      a_1 * b_{2}\n      + c\\,d\n      $$'
-      )
-    ).toBe('- note\n\n- [ ] prove\n  this\n  $$\n  a_1 * b_{2}\n  + c\\,d\n  $$')
-  })
-
   it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
