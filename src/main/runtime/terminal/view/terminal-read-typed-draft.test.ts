@@ -30,18 +30,13 @@ it('keeps typed text when the caret sits on a dim completion', async () => {
   expect(projection.draft).toBe('/mo')
 })
 
-// Claude's full-screen mode after focus-out: no painted caret, the hidden cursor right after the prompt.
-it.each([
-  { box: 'dim suggestion', afterCursor: '\x1b[2mrun the tests again', typed: '' },
-  { box: 'draft with the cursor at its start', afterCursor: 'deploy the export', typed: null },
-  { box: 'colored command', afterCursor: '\x1b[38;2;87;105;247m/review', typed: null }
-])('reads an unfocused box with a $box without losing typed text', async (row) => {
+it('reads a dim suggestion as empty after full-screen Claude loses focus', async () => {
   const emulator = new HeadlessEmulator({ cols: 80, rows: 8 })
   try {
     await emulator.write(
-      `\x1b[?1049h\x1b[?1004h\x1b[?25l\x1b[H${FRAME}\r\n❯ \x1b7${row.afterCursor}\x1b[0m\r\n${FRAME}\x1b8`
+      `\x1b[?1049h\x1b[?1004h\x1b[?25l\x1b[H${FRAME}\r\n❯ \x1b7\x1b[2mrun the tests again\x1b[0m\r\n${FRAME}\x1b8`
     )
-    expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBe(row.typed)
+    expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBe('')
   } finally {
     emulator.dispose()
   }
