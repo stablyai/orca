@@ -13,6 +13,11 @@ export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
   return hasReadState(entry) && !entry.todo && !entry.gone
 }
 
+/** Rows a bulk action can take: news rows and agent messages. */
+export function isActivityInboxEntryPickable(entry: ActivityInboxEntry): boolean {
+  return entry.kind === 'message' || isActivityInboxEntryNews(entry)
+}
+
 export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return hasReadState(entry) && !entry.read
 }

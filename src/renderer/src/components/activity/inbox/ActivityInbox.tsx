@@ -54,7 +54,7 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { hasReadState, isActivityInboxEntryNews } from './activity-inbox-entry-state'
+import { hasReadState, isActivityInboxEntryPickable } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
@@ -249,7 +249,7 @@ export default function ActivityInbox({
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(
-    () => shownEntries.filter(isActivityInboxEntryNews),
+    () => shownEntries.filter(isActivityInboxEntryPickable),
     [shownEntries]
   )
   useLayoutEffect(() => {

@@ -31,7 +31,7 @@ import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
 import { orderActivityInboxEntries } from '../inbox/activity-inbox-order'
 import {
   hasReadState,
-  isActivityInboxEntryNews,
+  isActivityInboxEntryPickable,
   needsActivityInboxAttention
 } from '../inbox/activity-inbox-entry-state'
 
@@ -135,7 +135,7 @@ function InboxPreview({
     matchesActivityInboxView(entry, view)
   )
   const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
-  const pickable = shown.filter(isActivityInboxEntryNews)
+  const pickable = shown.filter(isActivityInboxEntryPickable)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
     <>
@@ -298,14 +298,21 @@ export const inboxMessagesReadFailed = defineFixture({
   )
 })
 
-/** Two rows picked: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
+/** Three rows picked, one an agent message: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
 export const inboxPicking = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),
   render: () => (
     <RailFrame height={860}>
       <ActivityHeader />
-      <InboxPreview picked={['item-2', INBOX_ENTRIES.find((e) => e.kind === 'agent')?.key ?? '']} />
+      <InboxPreview
+        picked={[
+          'item-2',
+          ...['agent', 'message'].map(
+            (kind) => INBOX_ENTRIES.find((e) => e.kind === kind)?.key ?? ''
+          )
+        ]}
+      />
     </RailFrame>
   )
 })

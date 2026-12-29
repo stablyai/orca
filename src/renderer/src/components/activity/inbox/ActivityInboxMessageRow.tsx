@@ -2,6 +2,7 @@ import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
 import { isOwnerMessageWebClient } from '@/lib/owner-messages/owner-message-hosts'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -13,7 +14,7 @@ import {
   selectMessageSourceLabel
 } from './activity-inbox-message-source'
 import { activityInboxModelLabel } from './activity-inbox-model-label'
-import { RowTime } from './ActivityInboxRow'
+import { ActivityInboxRowPickBox, RowTime } from './ActivityInboxRow'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { AgentTypeMark } from './ActivityInboxThreadMarks'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
@@ -89,7 +90,13 @@ export function ActivityInboxMessageRow({
           }}
         >
           <span className="flex h-5 w-full min-w-0 items-center gap-1.5 pr-6 text-2xs leading-4 text-muted-foreground">
-            <span className="flex size-4 shrink-0 items-center justify-center">
+            <span
+              className={cn(
+                'flex size-4 shrink-0 items-center justify-center',
+                controls.pick && 'group-data-[picking=true]/inbox:invisible',
+                controls.pick?.picked && 'invisible'
+              )}
+            >
               {bot ? (
                 <BotAvatar bot={bot} className="size-4 rounded-full" />
               ) : agent ? (
@@ -134,8 +141,13 @@ export function ActivityInboxMessageRow({
           </div>
         ) : null}
       </div>
+      {controls.pick ? (
+        <ActivityInboxRowPickBox pick={controls.pick} className="top-3 left-3" />
+      ) : null}
       {controls.actions ? (
-        <span className="absolute top-2.5 right-2 inline-flex">{controls.actions}</span>
+        <span className="absolute top-2.5 right-2 inline-flex group-data-[picking=true]/inbox:hidden">
+          {controls.actions}
+        </span>
       ) : null}
     </div>
   )
