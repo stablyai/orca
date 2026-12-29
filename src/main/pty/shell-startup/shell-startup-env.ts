@@ -52,11 +52,11 @@ export function parseAssignedValue(
     const selfMatch = syntax === 'fish-set' ? undefined : selfDefault.exec(value)
     const expanded =
       selfMatch === undefined || selfMatch === null
-        ? expandShellWord(value, home)
+        ? expandShellWord(value, home, syntax)
         : (lastMatch ??
           (selfMatch[1] === '"'
-            ? expandDoubleQuoted(selfMatch[2] ?? '', home)
-            : expandShellWord(selfMatch[2] ?? '', home)))
+            ? expandDoubleQuoted(selfMatch[2] ?? '', home, syntax)
+            : expandShellWord(selfMatch[2] ?? '', home, syntax)))
     if (expanded.length > 0) {
       lastMatch = expanded
     }
@@ -149,28 +149,11 @@ const SHELL_WORD_SEGMENT = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]|[^'"\s\\]+/g
 // Expand in one pass so an escaped `\$HOME` or `\~` never turns back into an expandable one.
 // Only the whole-value forms keep expanding a leading `~` inside double quotes.
 const DOUBLE_QUOTED_SEGMENT_TOKEN = /\\([$`"\\])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g
-const DOUBLE_QUOTED_TOKEN = /\\([$`"\\])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
+const DOUBLE_QUOTED_TOKEN = /\\([$`"\\])|"|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
 const UNQUOTED_TOKEN = /\\([\s\S])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
 
 function isSingleShellWord(value: string): boolean {
-  return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value && !hasUnmatchedBacktick(value)
-}
-
-// An odd unquoted backtick is a shell syntax error, so the assignment never runs.
-function hasUnmatchedBacktick(value: string): boolean {
-  let inSingle = false
-  let ticks = 0
-  for (let i = 0; i < value.length; i++) {
-    const ch = value[i]
-    if (ch === '\\' && !inSingle) {
-      i += 1
-    } else if (ch === "'") {
-      inSingle = !inSingle
-    } else if (ch === '`' && !inSingle) {
-      ticks += 1
-    }
-  }
-  return ticks % 2 === 1
+  return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
 }
 
 function countChar(text: string, char: string): number {
@@ -203,7 +186,7 @@ function leadingShellWord(value: string): { word: string; rest: string } | undef
   return { word, rest }
 }
 
-function expandShellWord(value: string, home: string): string {
+function expandShellWord(value: string, home: string, syntax: StartupFileSyntax): string {
   const trimmed = value.trim()
   const segments = trimmed.match(SHELL_WORD_SEGMENT) ?? []
   if (segments.length < 2 || segments.join('') !== trimmed) {
@@ -212,7 +195,7 @@ function expandShellWord(value: string, home: string): string {
     if (quoted === "'") {
       return text
     }
-    return quoted === '"' ? expandDoubleQuoted(text, home) : expandUnquoted(text, home)
+    return quoted === '"' ? expandDoubleQuoted(text, home, syntax) : expandUnquoted(text, home)
   }
   // Adjacent quoted and bare parts form one word, e.g. "$HOME"/.config.
   return segments
@@ -221,9 +204,7 @@ function expandShellWord(value: string, home: string): string {
         return segment.slice(1, -1)
       }
       if (segment.startsWith('"')) {
-        return segment
-          .slice(1, -1)
-          .replace(DOUBLE_QUOTED_SEGMENT_TOKEN, (_match, escaped?: string) => escaped ?? home)
+        return expandDoubleQuoted(segment.slice(1, -1), home, syntax, DOUBLE_QUOTED_SEGMENT_TOKEN)
       }
       if (segment.startsWith('\\')) {
         return segment.slice(1)
@@ -234,8 +215,19 @@ function expandShellWord(value: string, home: string): string {
     .join('')
 }
 
-function expandDoubleQuoted(text: string, home: string): string {
-  return text.replace(DOUBLE_QUOTED_TOKEN, (_match, escaped?: string) => escaped ?? home)
+function expandDoubleQuoted(
+  text: string,
+  home: string,
+  syntax: StartupFileSyntax,
+  token = DOUBLE_QUOTED_TOKEN
+): string {
+  return text.replace(token, (match, escaped?: string) => {
+    // Quotes nested in "${NAME:-"word"}" are removed; fish keeps the backslash of "\`".
+    if (match === '"') {
+      return ''
+    }
+    return escaped === '`' && syntax === 'fish-set' ? match : (escaped ?? home)
+  })
 }
 
 function expandUnquoted(text: string, home: string): string {
