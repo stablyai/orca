@@ -25,7 +25,8 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
-import { agentCopyForAgent, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 
 export async function prepareStructuredAgentSessionFork(

@@ -1,4 +1,5 @@
-import { agentCopyForAgent, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'

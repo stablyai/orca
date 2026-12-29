@@ -1,4 +1,4 @@
-import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'

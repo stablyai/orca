@@ -1,4 +1,4 @@
-import { agentCopyBase } from '../agent-launch/catalog/agent-copies'
+import { agentCopyBase } from '../agent-launch/catalog/agent-copy-id'
 import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'

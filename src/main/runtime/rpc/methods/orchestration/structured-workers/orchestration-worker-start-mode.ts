@@ -14,7 +14,8 @@ import type { AgentLaunchModeReceipt } from '../../../../../../shared/agent-laun
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
-import { AGENT_COPY_OPTION_ID, agentCopyBase } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
+import { AGENT_COPY_OPTION_ID } from '#shared/agent-launch/catalog/agent-copies'
 
 type WorkerStartModeReceipt = AgentLaunchModeReceipt
 

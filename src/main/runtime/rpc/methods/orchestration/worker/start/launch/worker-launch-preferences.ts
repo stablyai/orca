@@ -1,4 +1,4 @@
-import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {

@@ -1,4 +1,4 @@
-import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 /** The fixed start of a copy's id: its agent and a dot, such as `claude.`. */

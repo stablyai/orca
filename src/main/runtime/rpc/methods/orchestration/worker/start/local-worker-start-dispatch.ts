@@ -1,5 +1,5 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'

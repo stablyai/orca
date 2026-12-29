@@ -6,10 +6,10 @@ import {
 import { listedAgentIds } from '../../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import {
   AGENT_COPY_DISABLED_MESSAGE,
   findAgentCopy,
-  isAgentCopyId,
   type AgentCopy
 } from '#shared/agent-launch/catalog/agent-copies'
 import {

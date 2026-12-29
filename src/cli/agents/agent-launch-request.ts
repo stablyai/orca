@@ -28,10 +28,9 @@ import { createStructuredAgentSessionOperationId } from '#shared/agent-session/l
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentCopyBase, isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import {
-  agentCopyBase,
   agentCopyIdFromOptions,
-  isAgentCopyId,
   withAgentCopyOption
 } from '#shared/agent-launch/catalog/agent-copies'
 import {

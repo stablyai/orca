@@ -13,7 +13,7 @@ import {
 } from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { enqueueSessionOptionSettingsWrite } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { getStructuredLaunchStateBySessionId } from '../launch/structured-agent-session-launch-state-store'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'

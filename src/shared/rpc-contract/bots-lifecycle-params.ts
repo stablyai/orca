@@ -1,7 +1,7 @@
 import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
-import { isAgentCopyId } from '../agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '../agent-launch/catalog/agent-copy-id'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { agentCopyBase, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { antigravityListedEfforts } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-auth-method'

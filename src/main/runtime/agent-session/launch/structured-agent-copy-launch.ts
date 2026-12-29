@@ -1,4 +1,4 @@
-import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
 

@@ -1,11 +1,8 @@
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
-import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import {
-  agentCopyForAgent,
-  applyAgentCopyById,
-  findAgentCopy
-} from '#shared/agent-launch/catalog/agent-copies'
+import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'

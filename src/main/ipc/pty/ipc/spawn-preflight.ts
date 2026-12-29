@@ -1,4 +1,4 @@
-import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {

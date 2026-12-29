@@ -1,4 +1,4 @@
-import { agentCopyBase } from '../../agent-launch/catalog/agent-copies'
+import { agentCopyBase } from '../../agent-launch/catalog/agent-copy-id'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import type { LayoutTerminalCreation } from '../workspace-layout-model'
 import { omitStoredFields, withoutKey } from '../persistence/stored-record-fields'

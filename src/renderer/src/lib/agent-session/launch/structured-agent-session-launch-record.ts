@@ -1,4 +1,4 @@
-import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isAgentSessionOptions } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { SendBodyStructure } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'

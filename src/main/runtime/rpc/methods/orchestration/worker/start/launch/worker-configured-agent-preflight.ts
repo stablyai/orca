@@ -1,5 +1,5 @@
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { prepareFederationAttachmentWorkerStart } from './worker-start-validation'

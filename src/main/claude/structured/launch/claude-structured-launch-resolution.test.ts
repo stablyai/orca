@@ -19,9 +19,9 @@ import {
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { prepareClaudeTerminalAccount } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
 import {
   claudeProfileHistoryDirs,
-  prepareClaudeTerminalAccount,
   installClaudeProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'

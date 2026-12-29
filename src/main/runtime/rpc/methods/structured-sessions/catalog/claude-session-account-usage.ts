@@ -1,10 +1,7 @@
 import { stat } from 'node:fs/promises'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import {
-  agentCopyForAgent,
-  applyAgentCopyById,
-  findAgentCopy
-} from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   acquiredAgentSessionAccount,
@@ -18,10 +15,8 @@ import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/ra
 import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
 import type { ClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-router'
-import {
-  claudeCopyAccountEnv,
-  getClaudeProfileRouter
-} from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeCopyAccountEnv } from '../../../../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { withoutEndlessClaudeWait } from '../../../../../claude-accounts/runtime-auth/claude-saved-login-use'
 import {
   claudeStateFileAsync,

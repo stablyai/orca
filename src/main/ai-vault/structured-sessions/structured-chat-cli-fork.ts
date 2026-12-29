@@ -1,5 +1,5 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'

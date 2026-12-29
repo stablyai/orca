@@ -1,10 +1,8 @@
 import { basename, dirname, join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
-import {
-  claudeCopyAccountEnv,
-  getClaudeProfileRouter
-} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeCopyAccountEnv } from '../../claude-accounts/profiles/routing/claude-copy-account-env'
+import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'

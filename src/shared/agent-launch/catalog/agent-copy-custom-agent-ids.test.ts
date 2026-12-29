@@ -11,13 +11,8 @@ import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-hand
 import { isAiVaultAgent } from '../../ai-vault/contracts/ai-vault-types'
 import { BotAgentSchema } from '../../bots/core/bot-agents'
 import { normalizeCustomCliAgents } from '../custom-cli-agents'
-import {
-  agentCopyBase,
-  agentCopyForAgent,
-  isAgentCopyId,
-  normalizeAgentCopies,
-  resolveAgentSelection
-} from './agent-copies'
+import { agentCopyBase, agentCopyForAgent, isAgentCopyId } from './agent-copy-id'
+import { normalizeAgentCopies, resolveAgentSelection } from './agent-copies'
 
 const acp = (id: string) => ({ id, name: 'Custom', command: 'custom-acp', args: [] })
 const cli = (id: string) => ({ id, name: 'Custom', command: 'custom-cli', args: [] })

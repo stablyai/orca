@@ -12,7 +12,7 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
-import { agentCopyBase, selectsAgent } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyBase, selectsAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'

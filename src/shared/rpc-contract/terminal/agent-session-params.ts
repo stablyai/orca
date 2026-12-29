@@ -20,7 +20,7 @@ import {
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { RESTORE_SPAWN_INTENTS } from '../../terminal/pty/admission/spawn-admission-contract'
 import { AgentLaunchAccountEnv } from '../../agent-launch/startup/agent-launch-account-env'
-import { isAgentCopyId } from '../../agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '../../agent-launch/catalog/agent-copy-id'
 
 export const MAX_WORKTREE_SELECTOR_LENGTH = 32_768
 

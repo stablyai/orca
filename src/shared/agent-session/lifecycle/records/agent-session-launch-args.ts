@@ -1,5 +1,5 @@
 import type { AgentSessionLaunchArgs } from '../agent-session-record'
-import { isAgentCopyId } from '../../../agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '../../../agent-launch/catalog/agent-copy-id'
 
 const MAX_LAUNCH_ARGS = 256
 const MAX_LAUNCH_ARGS_BYTES = 16 * 1024

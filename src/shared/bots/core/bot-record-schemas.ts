@@ -4,7 +4,7 @@ import {
   BotWorkChoicesSchema
 } from '../settings/bot-work-choices'
 import * as z from 'zod'
-import { isAgentCopyId } from '../../agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '../../agent-launch/catalog/agent-copy-id'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
