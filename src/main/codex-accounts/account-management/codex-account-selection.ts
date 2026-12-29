@@ -210,7 +210,7 @@ export class CodexAccountSelection {
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
     const login = beforeCommit && accountId ? this.requireAccount(accountId) : null
-    const incoming = login && this.dependencies.rateLimits.inactiveReading('codex', login)
+    let incoming = login && this.dependencies.rateLimits.inactiveReading('codex', login)
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
@@ -222,16 +222,31 @@ export class CodexAccountSelection {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
     } finally {
-      // A folder signed in to another login during the sync has a relabeled row.
-      const sameLogin = this.dependencies.store
-        .getSettings()
-        .codexManagedAccounts.some((a) => a.id === accountId && a.updatedAt === login?.updatedAt)
+      // The row may have been relabeled since the reading, or the folder changed during sync.
+      if (incoming && login) {
+        try {
+          const row = this.requireAccount(login.id)
+          const identity = this.dependencies.readIdentityFromHostHome(
+            login.managedHomePath,
+            login.id
+          )
+          if (
+            row.updatedAt >= incoming.updatedAt ||
+            row.updatedAt !== login.updatedAt ||
+            codexAuthIdentityContradictsAccount(identity, login)
+          ) {
+            incoming = null
+          }
+        } catch {
+          incoming = null
+        }
+      }
       // The saved selection stands even if sync throws; its usage must not stay the old account's.
       // Keep System default's last reading on its row, as an outgoing saved account's is kept.
       this.startQuotaRefresh(
         outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
         effectiveTarget,
-        beforeCommit ? { skipFetch: true, incoming: sameLogin ? incoming : null } : undefined
+        beforeCommit ? { skipFetch: true, incoming } : undefined
       )
     }
     return this.snapshot()

@@ -498,14 +498,19 @@ it.each(['claude', 'codex'] as const)(
   }
 )
 
-it.each(['before', 'during'])(
+it.each(['before', 'during', 'unlisted during', 'while selected, before'])(
   "drops a Codex account's usage once its folder holds another login (%s the switch)",
   async (when) => {
     const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
     try {
       vi.spyOn(Date, 'now').mockReturnValue(NOW)
       t.readInactive('b', 40, NOW + HOUR, NOW)
-      let replaced = when === 'before'
+      const selected = when.startsWith('while selected')
+      if (selected) {
+        await t.select('b', () => {})
+        expect(t.rateLimits.usageReading('codex')?.weekly?.usedPercent).toBe(40)
+      }
+      let replaced = when.endsWith('before')
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only host listing and selection run.
       const selection: CodexAccountSelection = new CodexAccountSelection({
         store: { getSettings: t.settings, updateSettings: t.updateSettings },
@@ -515,7 +520,9 @@ it.each(['before', 'during'])(
           safeSyncToManagedHomes: async () => {
             if (!replaced) {
               replaced = true
-              await selection.list()
+              if (when === 'during') {
+                await selection.list()
+              }
             }
           }
         },
@@ -527,7 +534,10 @@ it.each(['before', 'during'])(
         resolveSystemDefault: async () => null
       } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
       await selection.list()
-      await selection.select('b', undefined, () => {})
+      await selection.select(selected ? 'a' : 'b', undefined, () => {})
+      if (selected) {
+        await selection.select('b', undefined, () => {})
+      }
       expect(t.rateLimits.usageReading('codex')).toBeNull()
     } finally {
       await t.dispose()
@@ -535,19 +545,40 @@ it.each(['before', 'during'])(
   }
 )
 
-it("drops a Codex reading still running when its folder's login changes", async () => {
-  const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
-  try {
-    vi.spyOn(Date, 'now').mockReturnValue(NOW)
-    const answer = Promise.withResolvers<ReturnType<typeof makeReading>>()
-    vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(answer.promise)
-    const read = t.rateLimits.fetchInactiveCodexAccountsOnOpen()
-    await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
-    t.rateLimits.evictInactiveCodexCache('b')
-    answer.resolve(makeReading('codex', 'b', { weekly: [40, NOW + HOUR], updatedAt: NOW }))
-    await read
-    expect(t.rateLimits.cachedAccountUsage('codex', true).size).toBe(0)
-  } finally {
-    await t.dispose()
+it.each(['menu', 'switch'])(
+  'keeps the %s result across a Codex relabel without retrying',
+  async (kind) => {
+    const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
+    try {
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      const answer = Promise.withResolvers<ReturnType<typeof makeReading>>()
+      const limited = makeReading('codex', 'b', { updatedAt: NOW })
+      limited.status = 'error'
+      limited.usageMetadata = { failureKind: 'rate-limited', retryAtMs: NOW + HOUR }
+      vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(answer.promise).mockResolvedValue(limited)
+      const s = t.rateLimits
+      const read =
+        kind === 'menu'
+          ? s.fetchInactiveCodexAccountsOnOpen()
+          : s.readOtherAccounts('codex', new Set(['b']))
+      await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
+      s.evictInactiveCodexCache('b')
+      answer.resolve(
+        kind === 'menu'
+          ? makeReading('codex', 'b', { weekly: [7, NOW + HOUR], updatedAt: NOW })
+          : limited
+      )
+      await read
+      const result = s['parts'].inactiveCodex.cache.get('b')
+      if (kind === 'menu') {
+        expect(result?.weekly?.usedPercent).toBe(7)
+      } else {
+        expect(result?.usageMetadata?.retryAtMs).toBe(NOW + HOUR)
+        await s.fetchInactiveCodexAccountsOnOpen(true)
+      }
+      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+    } finally {
+      await t.dispose()
+    }
   }
-})
+)
