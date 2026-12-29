@@ -96,6 +96,8 @@ export async function closeWebRuntimeSessionTab(args: {
   expectedPairingRevision?: number
   /** The user confirmed closing a pinned tab; sent only to hosts that honour it. */
   force?: boolean
+  /** The user confirmed only the pin; the host still refuses to drop unsaved text. */
+  pinConfirmed?: boolean
   /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
   replay?: true
 }): Promise<WebRuntimeSessionTabCloseOutcome> {
@@ -122,7 +124,8 @@ export async function replayWebSessionTabCloses(
       ...(replay.owner.pairingRevision !== undefined
         ? { expectedPairingRevision: replay.owner.pairingRevision }
         : {}),
-      ...(replay.force ? { force: true } : {})
+      ...(replay.force ? { force: true } : {}),
+      ...(replay.pinConfirmed ? { pinConfirmed: true } : {})
     })
     const settled = settleWebSessionCloseReplay(
       appPairedTerminalTabCloseIntentStore,
@@ -166,6 +169,7 @@ async function callWebRuntimeSessionTabMethod(
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
     force?: boolean
+    pinConfirmed?: boolean
     replay?: true
   }
 ): Promise<TabOutcome> {
@@ -176,7 +180,7 @@ async function callWebRuntimeSessionTabMethod(
         captureWebSessionIntentOwner(environmentId),
         args.worktreeId,
         [toHostSessionTabId(args.tabId)],
-        args.force
+        args
       )
     }
     return 'failed'
@@ -313,7 +317,7 @@ async function callWebRuntimeSessionTabMethod(
         intentOwner,
         args.worktreeId,
         frameDrawn ? [closeHostTabId] : [...closeIntentTabIds].toReversed(),
-        args.force
+        args
       )
     } else {
       for (const hostTabId of closeIntentTabIds) {
