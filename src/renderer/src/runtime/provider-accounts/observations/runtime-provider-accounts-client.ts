@@ -18,6 +18,7 @@ import {
   type ProviderAccountsSubscriptionMessage
 } from './provider-accounts-stream-payload'
 import { translate } from '@/i18n/i18n'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type { ProviderAccountsSnapshot } from './provider-accounts-stream-payload'
 
@@ -281,14 +282,14 @@ export async function removeCodexProviderAccount(
 
 type ProviderAccountRename = { accountId: string; displayName: string | null }
 
-async function renameOnHost<T>(
+async function renameOnHost<Method extends 'accounts.renameClaude' | 'accounts.renameCodex'>(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
-  method: 'accounts.renameClaude' | 'accounts.renameCodex',
+  method: Method,
   rename: ProviderAccountRename,
   hostLabel: string | null
-): Promise<T> {
+): Promise<RpcResultByMethod[Method]> {
   try {
-    return await callRuntimeRpc<T>(target, method, rename, {
+    return await callRuntimeRpc<RpcResultByMethod[Method]>(target, method, rename, {
       timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
     })
   } catch (error) {

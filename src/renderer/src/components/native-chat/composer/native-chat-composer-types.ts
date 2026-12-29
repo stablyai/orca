@@ -42,7 +42,8 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 export type NativeChatComposerRoom = {
   replies?: {
     label: (draft: string) => string
-    render: (label: string) => React.ReactNode
+    /** `focusComposer` is where focus lands after a pick. */
+    render: (label: string, focusComposer?: () => void) => React.ReactNode
   }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string

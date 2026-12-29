@@ -37,6 +37,8 @@ type AutomationsDetailPaneProps = {
   nav: React.ReactNode
   selected: Automation | null
   selectedExternal: ExternalAutomationListEntry | null
+  /** The paused bot stopping the selected automation. */
+  pausedBot?: string
   selectedRuns: AutomationRun[]
   /** Set when the selected automation's history read failed; its runs are unknown. */
   selectedRunsNotice: AutomationActionNotice | null
@@ -74,6 +76,7 @@ export function AutomationsDetailPane({
   back,
   nav,
   selected,
+  pausedBot,
   selectedExternal,
   selectedRuns,
   selectedRunsNotice,
@@ -182,6 +185,7 @@ export function AutomationsDetailPane({
       <AutomationDetail
         back={back}
         automation={selected}
+        pausedBot={pausedBot}
         runs={selectedRuns}
         runsNotice={selectedRunsNotice}
         onRecoverHistory={recoverSelectedRuns}

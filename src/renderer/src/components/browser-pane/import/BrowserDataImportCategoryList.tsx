@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ChevronRight, Loader2 } from 'lucide-react'
-import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -151,9 +150,9 @@ export function BrowserDataImportCategoryList({
           <div key={category}>
             {row}
             {category === 'cookies' && hasCookiesDetail ? (
-              <Collapse id={cookiesDetailId} open={cookiesDetailOpen} keepMounted>
+              <div id={cookiesDetailId} hidden={!cookiesDetailOpen}>
                 {cookiesDetail}
-              </Collapse>
+              </div>
             ) : null}
           </div>
         )

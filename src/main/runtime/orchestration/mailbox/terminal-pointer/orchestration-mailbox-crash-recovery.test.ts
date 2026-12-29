@@ -178,7 +178,7 @@ describe('orchestration mailbox crash recovery', () => {
       leafId: SECOND_LEAF_ID,
       incarnationId: 'second-pane-incarnation'
     })
-    runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    runtime.parts.records.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
     const capture = join(__dirname, '../../../__fixtures__/codex-0-150-1-turn.txt')
     const screen = readFileSync(capture, 'utf8')
     runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)

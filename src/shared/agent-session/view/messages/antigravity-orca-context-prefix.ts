@@ -188,7 +188,7 @@ export function stripAntigravityOrcaContextPrefix(text: string): string {
       pos = advanced
     }
   }
-  return pos === 0 ? text : text.slice(pos).trim()
+  return pos === 0 ? text : text.slice(pos).trimEnd()
 }
 
 function rootPlainAntigravityText(

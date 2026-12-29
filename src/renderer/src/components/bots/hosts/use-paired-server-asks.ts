@@ -23,7 +23,7 @@ const isMethodNotFound = (error: unknown): boolean =>
 // A card comes and goes with a `chats` notice for its bot.
 const botCardsRead = createBotHostRead<readonly PairedServerAskCard[]>(
   'pairedServerAsks.list',
-  (result: never) => result,
+  (result) => result,
   'Failed to read messages waiting from paired servers:',
   ['chats'],
   0,

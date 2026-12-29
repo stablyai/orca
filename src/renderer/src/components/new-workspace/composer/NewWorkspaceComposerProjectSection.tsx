@@ -5,7 +5,6 @@ import type { AddRemoteHostMode } from '@/components/sidebar/host-admission/ssh/
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import { ProjectOptionMark } from '../project-selection/ProjectComboboxRow'
@@ -259,17 +258,11 @@ export function NewWorkspaceComposerProjectSection({
                 describedBy={projectDescriptionId}
               />
             )}
-            <Collapse open={!startPage && Boolean(projectError)} className="!mt-0">
-              {projectError && !startPage ? (
-                <p
-                  id={projectDescriptionId}
-                  className="wrap-anywhere pt-1 text-[11px] text-destructive"
-                >
-                  {projectError}
-                </p>
-              ) : null}
-            </Collapse>
-            {!startPage && !projectError && projectOptions.length === 0 ? (
+            {!startPage && projectError ? (
+              <p id={projectDescriptionId} className="wrap-anywhere text-[11px] text-destructive">
+                {projectError}
+              </p>
+            ) : !startPage && projectOptions.length === 0 ? (
               <p id={projectDescriptionId} className="text-[11px] text-muted-foreground">
                 {emptyProjectMessage ??
                   t(
@@ -307,64 +300,50 @@ export function NewWorkspaceComposerProjectSection({
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />
-            <Collapse open={!startPage && Boolean(ephemeralVmRecipeError)} className="!mt-0">
-              {ephemeralVmRecipeError && !startPage ? (
-                <p className="pt-1 whitespace-pre-line text-[11px] text-destructive">
-                  {ephemeralVmRecipeError}
-                </p>
-              ) : null}
-            </Collapse>
+            {!startPage && ephemeralVmRecipeError ? (
+              <p className="whitespace-pre-line text-[11px] text-destructive">
+                {ephemeralVmRecipeError}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
-      <Collapse
-        open={!startPage && !shouldShowRunTargetPicker && Boolean(ephemeralVmRecipeError)}
-        className="!mt-0"
-      >
-        {!startPage && !shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
-          <p className="pt-1 whitespace-pre-line text-2xs text-destructive">
-            {ephemeralVmRecipeError}
-          </p>
-        ) : null}
-      </Collapse>
-      <Collapse
-        open={Boolean(!startPage && selectedRepoRequiresConnection && selectedRepoConnectionId)}
-        className="!mt-0"
-      >
-        <div className="pt-1">
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/35 px-3 py-2"
-          >
-            <div className="min-w-0">
-              <div className="truncate text-xs font-medium text-foreground">
-                {t('auto.components.NewWorkspaceComposerCard.connectProject', 'Connect {{name}}', {
-                  name: selectedProjectName
-                })}
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">{sshStatusLabel}</div>
+      {!startPage && !shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
+        <p className="whitespace-pre-line text-2xs text-destructive">{ephemeralVmRecipeError}</p>
+      ) : null}
+      {!startPage && selectedRepoRequiresConnection && selectedRepoConnectionId ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/35 px-3 py-2"
+        >
+          <div className="min-w-0">
+            <div className="truncate text-xs font-medium text-foreground">
+              {t('auto.components.NewWorkspaceComposerCard.connectProject', 'Connect {{name}}', {
+                name: selectedProjectName
+              })}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => void onConnectSelectedRepo()}
-              disabled={selectedRepoConnectInProgress}
-              className="shrink-0"
-            >
-              {selectedRepoConnectInProgress ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <PlugZap className="size-3.5" />
-              )}
-              {selectedRepoConnectInProgress
-                ? t('auto.components.NewWorkspaceComposerCard.f660aa1454', 'Connecting')
-                : connectButtonLabel}
-            </Button>
+            <div className="mt-0.5 text-[11px] text-muted-foreground">{sshStatusLabel}</div>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void onConnectSelectedRepo()}
+            disabled={selectedRepoConnectInProgress}
+            className="shrink-0"
+          >
+            {selectedRepoConnectInProgress ? (
+              <LoaderCircle className="size-3.5 animate-spin" />
+            ) : (
+              <PlugZap className="size-3.5" />
+            )}
+            {selectedRepoConnectInProgress
+              ? t('auto.components.NewWorkspaceComposerCard.f660aa1454', 'Connecting')
+              : connectButtonLabel}
+          </Button>
         </div>
-      </Collapse>
+      ) : null}
     </fieldset>
   )
 }

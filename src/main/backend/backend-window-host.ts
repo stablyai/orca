@@ -44,7 +44,7 @@ const noop = () => {}
 /** Owns backend window/persistence ownership ports over the control channel. */
 export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWindowHost {
   const { runtime, store, registrar, callHost, onWindowRowOpened, onRestoreFinished } = deps
-  const own = runtime.windowOwnership
+  const own = runtime.parts.window.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   let fifo: Promise<void> = Promise.resolve()
   let disposed = false
