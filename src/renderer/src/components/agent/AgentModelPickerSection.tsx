@@ -29,24 +29,37 @@ export type AgentModelPickerSectionContent = {
   rows: AgentModelPickerRow[]
   /** Its models are still loading: rows of the real height hold their place. */
   loading?: boolean
+  /** Keeps the 4-row pending slot height after settling so lower groups do not shift. */
+  reservedHeight?: boolean
 }
 
 const SKELETON_WIDTHS = ['46%', '58%', '40%', '52%']
+export const PENDING_GROUP_ROWS = SKELETON_WIDTHS.length
 
-/** Holds a group's place at its real row height while its models load; no animation. */
-export function AgentModelPickerSkeleton(): React.JSX.Element {
+function SkeletonRows({
+  count = SKELETON_WIDTHS.length,
+  rowClassName = 'px-3'
+}: {
+  count?: number
+  rowClassName?: string
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div role="status">
       <span className="sr-only">{t('agentPicker.catalogLoading', 'Loading models…')}</span>
-      {SKELETON_WIDTHS.map((width) => (
-        <div key={width} aria-hidden className="flex h-8 items-center gap-2 px-3">
+      {SKELETON_WIDTHS.slice(0, count).map((width) => (
+        <div key={width} aria-hidden className={cn('flex h-8 items-center gap-2', rowClassName)}>
           <div className="palette-skeleton-static size-4 rounded-[4px]" />
           <div className="palette-skeleton-static h-2.5 rounded-[4px]" style={{ width }} />
         </div>
       ))}
     </div>
   )
+}
+
+/** Holds a group's place at its real row height while its models load; no animation. */
+export function AgentModelPickerSkeleton(): React.JSX.Element {
+  return <SkeletonRows />
 }
 
 /** One group of the list, headed by what its rows have in common. */
@@ -65,6 +78,7 @@ export function AgentModelPickerSection({
   onSelect: (row: AgentModelPickerRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const skeletonCount = section.loading ? Math.max(0, PENDING_GROUP_ROWS - section.rows.length) : 0
   return (
     <div role="group" aria-label={section.title}>
       {section.title ? (
@@ -72,7 +86,7 @@ export function AgentModelPickerSection({
           {section.title}
         </div>
       ) : null}
-      <CommandGroup>
+      <CommandGroup className={section.reservedHeight ? 'min-h-[8.5rem]' : undefined}>
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}
@@ -131,8 +145,8 @@ export function AgentModelPickerSection({
             </span>
           </CommandItem>
         ))}
+        {skeletonCount > 0 ? <SkeletonRows count={skeletonCount} rowClassName="px-2" /> : null}
       </CommandGroup>
-      {section.loading ? <AgentModelPickerSkeleton /> : null}
     </div>
   )
 }
