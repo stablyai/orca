@@ -45,6 +45,7 @@ export function UpdateCardStateContent({
   linuxPackageRecovery,
   isLocalBuild,
   hasStartedDownload,
+  localCliBusy,
   prefersReducedMotion,
   mediaFailed,
   mediaLoaded,
@@ -52,6 +53,7 @@ export function UpdateCardStateContent({
   onMediaLoad,
   onUpdate,
   onInstallRetry,
+  onReadyRestart,
   onDismiss,
   onCollapse
 }: {
@@ -64,6 +66,7 @@ export function UpdateCardStateContent({
   } | null
   isLocalBuild: boolean
   hasStartedDownload: boolean
+  localCliBusy: boolean
   prefersReducedMotion: boolean
   mediaFailed: boolean
   mediaLoaded: boolean
@@ -71,6 +74,7 @@ export function UpdateCardStateContent({
   onMediaLoad: () => void
   onUpdate: () => void
   onInstallRetry: () => void
+  onReadyRestart: () => void
   onDismiss: () => void
   onCollapse: () => void
 }): React.JSX.Element | null {
@@ -151,7 +155,10 @@ export function UpdateCardStateContent({
         />
       )
     }
-    return hasStartedDownload && !status.automaticDownload && !status.requiredByTeam ? (
+    return hasStartedDownload &&
+      !status.automaticDownload &&
+      !status.requiredByTeam &&
+      !localCliBusy ? (
       <div className="p-4">
         <p className="text-sm">{t('auto.components.UpdateCard.09a55c39b5', 'Installing...')}</p>
       </div>
@@ -161,7 +168,8 @@ export function UpdateCardStateContent({
         requiredByTeam={status.requiredByTeam}
         requiredByOrca={status.requiredByOrca}
         automaticInstallHeld={status.automaticInstallHeld}
-        onRestart={onInstallRetry}
+        localCliBusy={localCliBusy}
+        onRestart={onReadyRestart}
         onClose={onCollapse}
       />
     )

@@ -29497,6 +29497,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Waiting for local agent CLI update to finish"
+    },
     "releaseNotReady": {
       "title": "No update yet"
     },
@@ -36894,8 +36897,7 @@
     "orcaFail": "Orca failed",
     "prep": "Preparing…",
     "ready": "Orca ready",
-    "readyTitle": "Orca v{{v}} ready",
-    "restart": "Restart"
+    "readyTitle": "Orca v{{v}} ready"
   },
   "agentOptions": {
     "modelDescription": {

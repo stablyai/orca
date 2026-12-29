@@ -37476,8 +37476,7 @@
     "orcaFail": "Falha ao atualizar o Orca",
     "prep": "Preparando…",
     "ready": "Orca pronto",
-    "readyTitle": "Orca v{{v}} pronto",
-    "restart": "Reiniciar"
+    "readyTitle": "Orca v{{v}} pronto"
   },
   "window": {
     "workspaceHeader": {
