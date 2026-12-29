@@ -1,5 +1,5 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
-import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { isNamedAgentForeground } from '#shared/agent-status/process/agent-process-recognition'
 import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ThreadIdentity } from '#shared/threads/thread-record'
@@ -22,7 +22,7 @@ async function runsOtherWork(deps: CloseDeps, handle: string, agent: string): Pr
   }
   return (
     probe.verdict === 'live' &&
-    !(isAiVaultAgent(agent) && isAgentForegroundProcess(probe.foregroundProcess, agent))
+    !(isAiVaultAgent(agent) && isNamedAgentForeground(probe.foregroundProcess, agent))
   )
 }
 
