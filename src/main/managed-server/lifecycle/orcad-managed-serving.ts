@@ -44,7 +44,15 @@ const LIVE_ANSWER_PROOF_MS = 20_000
 
 type ServingTransport = { connection: OrcadHostTransport; generation: number; remotePort: number }
 // Reconnected transports need fresh checks instead of inheriting dropped-connection failures.
-type ServingCheck = ServingTransport & { check: Promise<OrcadManagedServing>; settledAt?: number }
+type ServingCheck = ServingTransport & {
+  check: Promise<OrcadManagedServing>
+  settledAt?: number
+  missing: MissingProgram
+}
+/** Failed starts in a row, on one transport, of a server whose files will not be installed again. */
+type MissingProgram = { failures: number; detail: string }
+// More than one, because a Bun host may still move to its Node server on the next try.
+const MISSING_PROGRAM_STARTS = 3
 const checks = new Map<string, ServingCheck>()
 
 function sameTransport(a: ServingTransport, b: ServingTransport): boolean {
@@ -84,7 +92,9 @@ export function ensureManagedOrcadServing(
     getManagedOrcadStartListener()?.answered(input.target, id)
     return Promise.resolve({ state: 'serving' })
   }
-  const next: ServingCheck = { ...transport, check: checkAndStart(input) }
+  const missing =
+    entry && sameTransport(entry, transport) ? entry.missing : { failures: 0, detail: '' }
+  const next: ServingCheck = { ...transport, missing, check: checkAndStart(input, missing) }
   checks.set(id, next)
   void next.check.then(
     () => {
@@ -106,17 +116,31 @@ onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
   forgetManagedOrcadServingVerdict(environmentId)
 )
 
-async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadManagedServing> {
+async function checkAndStart(
+  input: OrcadManagedServingInput,
+  missing: MissingProgram
+): Promise<OrcadManagedServing> {
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
     getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
     endOrcadLaunchBlockStreaksOn(input.connection)
     getManagedOrcadStartListener()?.answered(input.target, input.environment.id)
+    missing.failures = 0
     return { state: 'serving' }
+  }
+  if (missing.failures >= MISSING_PROGRAM_STARTS) {
+    // Only a new connection installs the files again, so no more starts are sent to this host.
+    const stopped = {
+      state: 'unverifiable',
+      detail: missing.detail,
+      programMissing: true
+    } as const
+    getManagedOrcadStartListener()?.settled(input.target, input.environment.id, stopped)
+    return stopped
   }
   let starting = false
   // Braked hosts publish why they were not started.
   const braked = getManagedOrcadCrashLoopBrake().engaged(input.environment.id)
-  const serving = await wakeIfStopped(input, () => {
+  const serving = await wakeIfStopped(input, missing, () => {
     starting = true
     getManagedOrcadStartListener()?.starting(input.target)
   })
@@ -130,6 +154,7 @@ async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadMana
 
 async function wakeIfStopped(
   input: OrcadManagedServingInput,
+  missing: MissingProgram,
   onStarting: () => void
 ): Promise<OrcadManagedServing> {
   const label = input.target.label
@@ -161,7 +186,7 @@ async function wakeIfStopped(
         return { state: 'serving' }
       }
       if (await leaveSilentBunServer(managedOrcadSlot(context, input.remotePort), label)) {
-        return await wakeIfStopped(input, onStarting)
+        return await wakeIfStopped(input, missing, onStarting)
       }
       const detail = 'This host’s Orca server process is live but is not answering.'
       console.warn(`[ssh] The managed Orca server on ${label} is not answering: ${detail}`)
@@ -172,10 +197,14 @@ async function wakeIfStopped(
     return { state: 'unverifiable', detail }
   } catch (error) {
     console.warn(`[ssh] Could not start the managed Orca server on ${label}:`, error)
+    const detail = errorMessage(error)
+    const gone = error instanceof OrcadProgramMissingError && error.repairSpent
+    missing.failures = gone ? missing.failures + 1 : 0
+    missing.detail = detail
     return {
       state: 'unverifiable',
-      detail: errorMessage(error),
-      ...(error instanceof OrcadProgramMissingError ? { programMissing: true as const } : {})
+      detail,
+      ...(missing.failures >= MISSING_PROGRAM_STARTS ? { programMissing: true as const } : {})
     }
   }
 }

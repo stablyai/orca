@@ -20,6 +20,8 @@ const PROGRAM_MISSING_MARKER = '__ORCAD_PROGRAM_MISSING__'
 export class OrcadProgramMissingError extends Error {
   /** Set once installing it again is ruled out on this SSH connection. */
   repairRuledOut: string | null = null
+  /** Set once this SSH connection will not install it again, whatever the reason. */
+  repairSpent = false
 
   constructor() {
     super('The Orca server program on this host is missing or cannot be read.')

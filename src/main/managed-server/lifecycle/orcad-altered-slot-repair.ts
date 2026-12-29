@@ -108,6 +108,7 @@ export async function repairAlteredOrcadSlot(
 function ruleOutRepair(missing: OrcadProgramMissingError | null, reason: string | null): void {
   if (missing) {
     missing.repairRuledOut = reason
+    missing.repairSpent = true
   }
 }
 
