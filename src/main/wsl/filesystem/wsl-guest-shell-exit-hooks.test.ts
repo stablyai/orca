@@ -131,6 +131,7 @@ describe.skipIf(!has('zsh'))('a bridge pane whose login shell is zsh', () => {
     OPENCODE_CONFIG_DIR: '/orca/opencode',
     ORCA_OPENCODE_CONFIG_DIR: '/orca/opencode'
   }
+  const defaultHome = { CODEX_HOME: '~/.codex', ORCA_CODEX_HOME: '~/.codex' }
   const ready = { ORCA_SHELL_FEATURES: 'ready' }
 
   it.each([
@@ -140,8 +141,24 @@ describe.skipIf(!has('zsh'))('a bridge pane whose login shell is zsh', () => {
       homes: '/orca/codex /orca/opencode',
       osc: true
     },
-    { pane: 'nothing chosen', env: {}, homes: '/user/codex /user/opencode', osc: false },
-    { pane: 'a startup command', env: ready, homes: '/user/codex /user/opencode', osc: true }
+    {
+      pane: "no account chosen, so the distro's own folder is passed",
+      env: { ...chosen, ...defaultHome },
+      homes: '/user/codex /orca/opencode',
+      osc: true
+    },
+    {
+      pane: 'no account chosen and no OpenCode folder',
+      env: defaultHome,
+      homes: '/user/codex /user/opencode',
+      osc: false
+    },
+    {
+      pane: 'a startup command and no account chosen',
+      env: { ...defaultHome, ...ready },
+      homes: '/user/codex /user/opencode',
+      osc: true
+    }
   ])('keeps the right config after .zshrc with $pane', ({ env, homes, osc }) => {
     const path = process.env.PATH ?? '/usr/bin:/bin'
     const { stdout } = spawnSync('sh', ['-c', buildWslInteractiveLoginShellCommand()], {
@@ -155,7 +172,7 @@ describe.skipIf(!has('zsh'))('a bridge pane whose login shell is zsh', () => {
         TERM: 'xterm',
         WSL_DISTRO_NAME: 'Ubuntu',
         ORCA_SHELL_READY_ROOT: root,
-        ...env
+        ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, v.replace('~', home)]))
       }
     })
     expect(stdout).toContain(`homes: ${homes}\n`)
