@@ -30,9 +30,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     }
   })
 
-  async function createHostRuntime(
-    closeSessionTab: NonNullable<RuntimeNotifier['closeSessionTab']>
-  ) {
+  async function createHostRuntime(closeSessionTab: RuntimeNotifier['closeSessionTab']) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-host-editor-close-'))
     tempDirs.push(dir)
     const store = await openTopologyStore(dir)

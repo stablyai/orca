@@ -87,6 +87,21 @@ function expandSearchGlob(glob: string): string[] {
   return trimmed === glob ? [pattern, `${pattern}/**`] : [`${pattern}/**`]
 }
 
+function isSearchRootGlob(glob: string): boolean {
+  return /^(?:\.\/+)*\.(?:\/+)?$/.test(glob)
+}
+
+export function normalizeRootSearchInclude(includePattern?: string): string | undefined {
+  if (!includePattern) {
+    return includePattern
+  }
+  const [first, ...rest] = splitSearchGlobPatterns(includePattern)
+  // A positive root glob would override ignore rules.
+  return first && isSearchRootGlob(first) && rest.every((glob) => glob.startsWith('!'))
+    ? rest.join(',') || undefined
+    : includePattern
+}
+
 // Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
 function rootDotSlashGlob(glob: string): string {
   const negation = glob.startsWith('!') ? '!' : ''
