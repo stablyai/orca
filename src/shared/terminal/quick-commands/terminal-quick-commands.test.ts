@@ -407,6 +407,25 @@ it('keeps the lines of a script with a here-document, and the text in it', () =>
   expect(run(false)).not.toContain('\n')
 })
 
+it.each([
+  ['a second one on a continued line', 'cat <<A \\\n  <<B\na\nA\n# text\nB'],
+  ['an escaped line break above its end word', 'cat <<A\na\\\nA\n# text\nA'],
+  ['an end word with quotes inside', "cat <<A'B'\nA\n# text\nAB"],
+  ['an empty end word', "cat <<''\n# text\n\nls"],
+  ['a subshell in a substitution', 'echo $( (cat <<A\n# text\nA\n) )']
+])('keeps `#` text in a here-document with %s', (_name, command) => {
+  const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin').command).toBe(command)
+})
+
+it('joins a script that has `<<` only in a comment or in arithmetic', () => {
+  const command = '# <<true\nread -r n\ntrue\necho $((1 << n))\nn'
+  const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin').command).toBe(
+    'read -r n; true; echo $((1 << n)); n'
+  )
+})
+
 it('strips a trailing `#` comment only when the shell supports `#` comments', () => {
   const run = (hostPlatform: NodeJS.Platform | undefined, shellFamily?: AgentStartupShell) =>
     flattenTerminalQuickCommand(

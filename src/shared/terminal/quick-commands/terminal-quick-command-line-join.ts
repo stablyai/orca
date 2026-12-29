@@ -48,8 +48,10 @@ const BEFORE_ARRAY_RE =
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
-// `<<EOF`, `<<-'EOF'` or `<<\EOF`, but not `<<<`.
-const HERE_DOCUMENT_START_RE = /<<(?<!<<<)(?!<)(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\?([\w.-]+))/y
+// `<<EOF`, `<<-'EOF'`, `<<\EOF` or `<<E'OF'`, but not `<<<`.
+const HERE_DOCUMENT_START_RE =
+  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|<>()'"`\\])+)/y
+const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
@@ -69,6 +71,7 @@ function findOpenSyntax(
   const open: string[] = []
   let recordedStarts = commentStarts
   let hereDocumentEnd = -1
+  let hereDocuments: HereDocument[] = []
   return lines.map((line, lineIndex) => {
     if (lineIndex <= hereDocumentEnd) {
       return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
@@ -88,6 +91,7 @@ function findOpenSyntax(
         (match) => match.index + match[0].length - 2
       )
     )
+    let isContinued = false
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
@@ -103,6 +107,7 @@ function findOpenSyntax(
         }
       } else if (char === '\\') {
         index += 1
+        isContinued = index === line.length
       } else if (char === '"' || char === '`') {
         if (inside === char) {
           open.pop()
@@ -139,37 +144,63 @@ function findOpenSyntax(
         index += 1
       } else if (
         doubleBracketStarts.has(index) &&
-        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
+        (inside === undefined ||
+          inside === '(' ||
+          inside === '((' ||
+          inside === '`' ||
+          inside === 'case')
       ) {
         open.push('[[')
         index += 1
-      } else if (char === '<' && !(inside === '(' && open.at(-2) === '(')) {
-        // Inside `((`, `<<` shifts a number. A second here-document starts below the first.
-        const after = Math.max(lineIndex, hereDocumentEnd)
-        hereDocumentEnd = findHereDocumentEnd(lines, after, line, index) ?? hereDocumentEnd
+      } else if (char === '<' && !open.includes('((')) {
+        // Inside `((`, `<<` shifts a number.
+        hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
+        const opensArithmetic = inside === '(' && line[index - 1] === '('
         // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
-        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
+        open.push(
+          inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : opensArithmetic ? '((' : '('
+        )
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
+    }
+    // The text starts below the whole command line; that of a second here-document below the first.
+    if (!isContinued && !HOLDS_TEXT.has(open.at(-1))) {
+      for (const hereDocument of hereDocuments) {
+        const after = Math.max(lineIndex, hereDocumentEnd)
+        hereDocumentEnd = findHereDocumentEnd(lines, after, hereDocument) ?? hereDocumentEnd
+      }
+      hereDocuments = []
     }
     return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
 }
 
-/** The line below `after` that ends the here-document which starts at `index`; undefined when none does. */
+type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
+
+function readHereDocumentStart(line: string, index: number): HereDocument[] {
+  HERE_DOCUMENT_START_RE.lastIndex = index
+  const start = HERE_DOCUMENT_START_RE.exec(line)
+  if (!start) {
+    return []
+  }
+  const endWord = start[2].replace(HERE_DOCUMENT_WORD_QUOTE_RE, '$1$2$3')
+  return [{ endWord, isQuoted: endWord !== start[2], stripsTabs: start[1] === '-' }]
+}
+
+/** The line below `after` that ends the here-document; undefined when none does. */
 function findHereDocumentEnd(
   lines: string[],
   after: number,
-  line: string,
-  index: number
+  { endWord, isQuoted, stripsTabs }: HereDocument
 ): number | undefined {
-  HERE_DOCUMENT_START_RE.lastIndex = index
-  const start = HERE_DOCUMENT_START_RE.exec(line)
-  const word = start?.[2] ?? start?.[3] ?? start?.[4]
   const end = lines.findIndex(
-    (text, at) => at > after && (start?.[1] ? text.replace(/^\t+/, '') : text) === word
+    (text, at) =>
+      at > after &&
+      (stripsTabs ? text.replace(/^\t+/, '') : text) === endWord &&
+      // Unquoted text goes on after a `\` at the end of a line.
+      (isQuoted || at === after + 1 || !ENDS_WITH_ESCAPE_RE.test(lines[at - 1]))
   )
   return end === -1 ? undefined : end
 }
@@ -183,9 +214,10 @@ export function readHereDocumentScript(
   hostPlatform: NodeJS.Platform | undefined,
   shellFamily?: AgentStartupShell
 ): string | null {
-  const isPosixHost = isPosixShell(hostPlatform, shellFamily)
-  return isPosixHost && findOpenSyntax(lines, undefined, true).includes('<<')
-    ? stripHashComments(lines, false, true).join('\n')
+  const commentStarts: number[] = []
+  return isPosixShell(hostPlatform, shellFamily) &&
+    findOpenSyntax(lines, commentStarts, true).includes('<<')
+    ? lines.map((line, index) => line.slice(0, commentStarts[index])).join('\n')
     : null
 }
 
