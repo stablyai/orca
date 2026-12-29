@@ -2242,7 +2242,12 @@
       "signInFailedDetail": "Tarayıcınız konsolu yine de açtı. Devam etmek için orada oturum açın."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay ekibiniz tarafından kapatıldı. LAN kullanın."
+      "teamDisabledRelay": "Orca Relay ekibiniz tarafından kapatıldı. LAN kullanın.",
+      "viewsBanner": {
+        "title": "İleti dizileri yakında mobilde",
+        "body": "Çalışma alanları ve botlar bugün mobilde çalışıyor. İleti dizileri bir sonraki uygulama güncellemesiyle geliyor.",
+        "eta": "Tahmini: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use ekibiniz tarafından kapatıldı."

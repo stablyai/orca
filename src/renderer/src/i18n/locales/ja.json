@@ -1701,7 +1701,12 @@
       "signInFailedDetail": "コンソールはブラウザで開きました。続行するには、そこでサインインしてください。"
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay はチームによってオフにされています。LAN を使用してください。"
+      "teamDisabledRelay": "Orca Relay はチームによってオフにされています。LAN を使用してください。",
+      "viewsBanner": {
+        "title": "スレッドがまもなくモバイルに登場",
+        "body": "ワークスペースとボットは現在モバイルで利用できます。スレッドは次回のアプリ更新で追加されます。",
+        "eta": "提供予定：{{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "コンピュータ操作はチームによってオフにされています。"

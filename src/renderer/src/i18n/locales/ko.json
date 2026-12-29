@@ -1488,7 +1488,12 @@
       "signInFailedDetail": "그래도 브라우저에서 콘솔을 열었습니다. 계속하려면 브라우저에서 로그인하세요."
     },
     "mobile": {
-      "teamDisabledRelay": "팀에서 Orca Relay를 꺼 두었습니다. LAN을 사용하세요."
+      "teamDisabledRelay": "팀에서 Orca Relay를 꺼 두었습니다. LAN을 사용하세요.",
+      "viewsBanner": {
+        "title": "스레드가 곧 모바일에 추가됩니다",
+        "body": "워크스페이스와 봇은 지금 모바일에서 사용할 수 있습니다. 스레드는 다음 앱 업데이트에서 제공됩니다.",
+        "eta": "{{date}} 예정"
+      }
     },
     "computerUse": {
       "teamDisabled": "팀에서 컴퓨터 사용을 꺼 두었습니다."
@@ -37068,6 +37073,27 @@
     "status": "상태 표시기",
     "limited": "제한됨",
     "unconfirmed": "미확인",
+    "snooze": {
+      "until": "다시 알림 시점",
+      "time": "시간",
+      "pickLater": "더 늦은 시간을 선택하세요",
+      "untilTime": "{{time}}에 다시 알림",
+      "action": "스레드 다시 알림",
+      "menu": "다시 알림",
+      "pick": "시간 선택…",
+      "forHours_other": "{{count}}시간",
+      "tomorrow": "내일",
+      "nextWeek": "다음 주",
+      "now": "지금",
+      "inMinutes": "{{minutes}}분 후",
+      "inHours": "{{hours}}시간 후",
+      "inDays": "{{days}}일 후",
+      "wake": "다시 알림 해제",
+      "woke": "다시 표시됨",
+      "section": "다시 알림 예정",
+      "wokeFrom": "다시 알림 후 표시됨",
+      "quarterHour": "15분"
+    },
     "newChat": "새 채팅",
     "options": "스레드 옵션",
     "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
