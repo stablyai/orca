@@ -117,11 +117,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     id: ProviderRateLimits['provider'],
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null => getVisibleUsageProvider(id, limits, usageSettings)
+  const disabledTuiAgents = settings?.disabledTuiAgents
   const cliUsage = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
-    isStatusBarItemAvailable(id, detectedAgentIds, limits) ? visibleUsage(id, limits) : null
+    isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
+      ? visibleUsage(id, limits)
+      : null
   const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
   const antigravityAvailable = isAntigravityStatusBarItemAvailable(
     detectedAgentIds,
@@ -263,6 +266,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    disabledTuiAgents,
     expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,

@@ -4,6 +4,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { isProviderConfigured } from './status-bar-provider-visibility'
 
@@ -33,10 +34,22 @@ function hasWslUsageReading(limits: ProviderRateLimits | null | undefined): bool
   )
 }
 
+/** Detection leaves out agents switched off in Settings, so a distro reading must too. */
+function isUsageAgentEnabled(
+  id: StatusBarItem,
+  disabledTuiAgents: readonly TuiAgent[] | undefined
+): boolean {
+  return (
+    isTuiAgentEnabled(id as TuiAgent, disabledTuiAgents) ||
+    (id === 'claude' && isTuiAgentEnabled('claude-agent-teams', disabledTuiAgents))
+  )
+}
+
 export function isStatusBarItemAvailable(
   id: StatusBarItem,
   detectedAgentIds: TuiAgent[] | null,
-  limits?: ProviderRateLimits | null
+  limits?: ProviderRateLimits | null,
+  disabledTuiAgents?: readonly TuiAgent[]
 ): boolean {
   if (!CLI_GATED_ITEMS.has(id)) {
     return true
@@ -44,7 +57,10 @@ export function isStatusBarItemAvailable(
   if (detectedAgentIds === null) {
     return true
   }
-  return detectedAgentIds.includes(id as TuiAgent) || hasWslUsageReading(limits)
+  return (
+    detectedAgentIds.includes(id as TuiAgent) ||
+    (hasWslUsageReading(limits) && isUsageAgentEnabled(id, disabledTuiAgents))
+  )
 }
 
 /** Keep Antigravity's toggle available when configured, targeting WSL, or backed by a live reading. */
