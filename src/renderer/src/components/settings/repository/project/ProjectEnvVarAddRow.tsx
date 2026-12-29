@@ -41,7 +41,7 @@ export function ProjectEnvVarAddRow({
         <Input
           ref={keyInputRef}
           value={newKey}
-          disabled={isSaving}
+          readOnly={isSaving}
           autoFocus
           {...keyField.props}
           onChange={(e) => onKeyChange(e.target.value.toUpperCase())}
@@ -70,7 +70,7 @@ export function ProjectEnvVarAddRow({
         <Input
           ref={valueInputRef}
           value={newValue}
-          disabled={isSaving}
+          readOnly={isSaving}
           onChange={(e) => onValueChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
