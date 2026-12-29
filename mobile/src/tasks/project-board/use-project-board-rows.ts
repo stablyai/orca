@@ -129,3 +129,5 @@ export function useProjectBoardRows(
     githubProjectSummaryFields
   }
 }
+
+export type ProjectBoardRows = ReturnType<typeof useProjectBoardRows>

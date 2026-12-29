@@ -1,5 +1,6 @@
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
+import { GET_SNAPSHOT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
 import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
@@ -59,7 +60,7 @@ export class DaemonPtyCheckpointScheduler {
     if (
       this.checkpointTimer ||
       !this.parts.historyManager ||
-      this.parts.client.protocolVersion < 4 ||
+      this.parts.client.protocolVersion < GET_SNAPSHOT_PROTOCOL_VERSION ||
       this.parts.needs.dirty.size === 0
     ) {
       return

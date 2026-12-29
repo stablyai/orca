@@ -238,7 +238,11 @@ function LinearTeamsPage({ model }: { model: ConnectionPresentationModel }) {
   )
 }
 
-function ProjectPage({ model }: { model: ProjectBoardSheetModel }) {
+function ProjectPage({
+  model
+}: {
+  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'setShowFilterSheet'>
+}) {
   const styles = useThemedStyles(stylesSheet)
   const { loadGitHubProjects, setGithubProjectError, setShowFilterSheet } = model
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
