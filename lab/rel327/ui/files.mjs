@@ -69,7 +69,14 @@ export default async function files(ctx) {
     await onNode(n, 'copy', /keeps its Node server|not prepared|failed/)
   })
   await step('then the published file, from the release: Bun', async (n) => {
-    await r.restartApp(() => { use(null); r.clearRecord() })
+    await r.restartApp(() => {
+      use(null)
+      r.clearRecord()
+      const d = copyDir()
+      if (d) fs.rmSync(d, { recursive: true })
+      if (r.bunSlot()) hx('h1', `rm -rf '${r.bunSlot()}'`)
+      downloads.splice(0)
+    })
     await r.hostBack()
     await r.slotReady(n)
     n.asked = downloads.splice(0)

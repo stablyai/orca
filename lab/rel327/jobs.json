@@ -1,5 +1,6 @@
-{ "atOnce": 3, "note": "smoke 3", "jobs": [
+{ "atOnce": 4, "note": "smoke 4", "jobs": [
   { "arch": "x64", "mode": "bun-moves", "from": "326", "part": "1" },
   { "arch": "arm64", "mode": "bun-faults", "from": "fresh", "part": "1" },
-  { "arch": "arm64", "mode": "bun-files", "from": "fresh", "part": "1" }
+  { "arch": "x64", "mode": "bun-faults", "from": "fresh", "part": "2" },
+  { "arch": "x64", "mode": "bun-hosts", "from": "fresh", "part": "1" }
 ] }

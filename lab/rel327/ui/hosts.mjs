@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { api, app, hx, hostState, hostUp, sshWorks, slots, policy, OUT, sleep, must, until, step } from './lib.mjs'
 import * as ui from './ui.mjs'
 import * as r from './rel.mjs'
-const small = (mb) => ['--tmpfs', `/home/tester/.orca-remote:size=${mb}m,mode=700,uid=1000,gid=1000`]
+const small = (mb) => ['--tmpfs', `/home/tester/.orca-remote:exec,size=${mb}m,mode=700,uid=1000,gid=1000`]
 const LIST = {
   hmusl: ['hmusl', []],
   hglibc: ['hglibc', []],

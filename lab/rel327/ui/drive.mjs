@@ -96,6 +96,7 @@ fs.writeFileSync(
         'automations',
         'workspace-creation'
       ],
+      featureTipsSeenIds: ['chat-ui-here-rollout-v1', 'chat-ui-here-v2', 'chat-ui-here', 'bots-teammate', 'agent-session-search', 'orca-cli', 'cmd-j-palette', 'voice-dictation'],
       browserImportHintHidden: true,
       worktreeCardsIntroNoticeSeen: true
     },

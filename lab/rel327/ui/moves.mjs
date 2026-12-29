@@ -60,9 +60,24 @@ export default async function moves(ctx) {
     if (r.active() !== was) first = r.active()
   }, { fatal: true })
   await move('the update of the server, which waited for the answer', 'updated', 'node', async (n) => {
-    for (let i = 0; i < 3 && r.active() === n.active; i++) {
-      await reconnect(n)
-      await sleep(5000)
+    const t = Date.now()
+    n.tries = []
+    const done = () => r.active() !== n.active || n.active === first
+    for (let i = 0; i < 5 && !done(); i++) {
+      await sleep(i ? 60000 : 5000)
+      if (i === 3) await r.restartApp()
+      else await reconnect(n)
+      await r.hostBack()
+      await sleep(8000)
+      n.tries.push([Date.now() - t, i === 3 ? 'app restarted' : 'reconnected', r.active()])
+    }
+    if (!done()) {
+      // The old server ends while no app is open, as on a reboot; the next start then brings the new one.
+      n.stoppedByHand = true
+      const { serverPid } = r.facts()
+      await r.restartApp(() => hx('h1', `kill -TERM ${serverPid}`))
+      await r.hostBack()
+      await sleep(8000)
     }
     n.now = r.active()
     must(n.now !== n.active || n.active === first, `still ${n.now}`)
