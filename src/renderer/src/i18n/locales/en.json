@@ -9440,10 +9440,6 @@
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "openTerminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Hide from sidebar",
-          "88d402b71d": "Onboarding checklist"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Show less",
           "showMore_one": "Show {{count}} more line",
@@ -10712,8 +10708,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Finish the core workflows that make Orca useful for parallel agent work.",
-            "48a9e5ef2d": "Getting started",
-            "f3b5ffb2a6": "Hide checklist"
+            "48a9e5ef2d": "Getting started"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} of {{value1}} setup steps complete"
@@ -25520,7 +25515,12 @@
       },
       "workerDock": {
         "commandOutputPending": "No output yet.",
+        "commandUnavailable": "Command unavailable",
         "copyCommand": "Copy command",
+        "copyFailed": "Couldn't copy",
+        "loadingCommand": "Loading command",
+        "output": "Output",
+        "preview": "Preview",
         "notNow": "Not now",
         "retry": "Retry",
         "dismiss": "Dismiss",
@@ -37305,6 +37305,8 @@
     "noProject": "No project",
     "command": "Command to run",
     "commandPlaceholder": "Command to run (optional)",
+    "openBrowser": "Open browser",
+    "newFile": "New file",
     "disconnected": "{{name}} is disconnected.",
     "branchInUse": "A workspace already has {{branch}}.",
     "taskPlaceholder": "Describe a task, / for skills, @ for files",
@@ -37354,6 +37356,44 @@
     "noMatchesHelp": "Try fewer words, or paste a link.",
     "showClosedIssues": "Show closed issues",
     "showClosedPullRequests": "Show merged and closed",
-    "noTypedSources": "No issues or pull requests yet"
+    "noTypedSources": "No issues or pull requests yet",
+    "hostUpdate": {
+      "updateAndSend": "Update & send",
+      "updateAndStart": "Update & start",
+      "retry": "Retry update",
+      "gettingReady": "Getting ready",
+      "restarting": "Restarting",
+      "updating": "Updating",
+      "updatingProgress": "Updating {{percent}}%",
+      "stepDownload": "On {{host}}, open {{url}}",
+      "stepInstall": "Install Orca over the old version",
+      "stepOpen": "Open Orca again",
+      "hostRestarting": "Restarting Orca on {{host}}",
+      "hostUpdating": "Updating Orca on {{host}}",
+      "checking": "Checking {{host}} for an update…",
+      "checkFailed": "Couldn't check {{host}} for an update",
+      "failed": "Couldn't update Orca on {{host}}",
+      "chat": "Opens in a terminal on {{host}}",
+      "tooOld": "Orca on {{host}} is too old",
+      "dontSend": "Don't send",
+      "sendsAfter": "Stay here to send once {{host}} is back",
+      "review": "Update…",
+      "firstDisconnects_one": "May disconnect {{count}} terminal on {{host}}",
+      "firstDisconnects_other": "May disconnect {{count}} terminals on {{host}}",
+      "first": "Updates Orca on {{host}} first",
+      "updateForChat": "Update for chat",
+      "update": "Update",
+      "byHand": "Update by hand",
+      "details": "Details",
+      "showSteps": "Show steps",
+      "title": "Update Orca on {{host}}",
+      "disconnects_one": "Orca restarts there, which may disconnect {{count}} open terminal for a moment.",
+      "disconnects_other": "Orca restarts there, which may disconnect {{count}} open terminals for a moment.",
+      "updateAnyway": "Update anyway",
+      "copyFailed": "Couldn't copy the steps.",
+      "copied": "Copied",
+      "copySteps": "Copy steps",
+      "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
+    }
   }
 }

@@ -8426,10 +8426,6 @@
           "openTerminalWarning_other": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
           "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Ocultar de la barra lateral",
-          "88d402b71d": "Lista de configuración inicial"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
           "showMore_one": "Mostrar {{count}} línea más",
@@ -9741,8 +9737,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Completa los flujos de trabajo principales que hacen útil a Orca para trabajar con agentes en paralelo.",
-            "48a9e5ef2d": "Primeros pasos",
-            "f3b5ffb2a6": "Ocultar lista"
+            "48a9e5ef2d": "Primeros pasos"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} de {{value1}} pasos de configuración completos"
@@ -37966,6 +37961,8 @@
     "noProject": "Sin proyecto",
     "command": "Comando a ejecutar",
     "commandPlaceholder": "Comando a ejecutar (opcional)",
+    "openBrowser": "Abrir navegador",
+    "newFile": "Nuevo archivo",
     "disconnected": "{{name}} está desconectado.",
     "branchInUse": "Un espacio de trabajo ya tiene {{branch}}.",
     "taskPlaceholder": "Describe una tarea, / para habilidades, @ para archivos",
