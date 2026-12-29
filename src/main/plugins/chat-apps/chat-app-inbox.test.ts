@@ -865,7 +865,7 @@ it('takes nothing in, sends nothing and writes nothing while the switch is off',
   await world.quitOrca()
   const before = readFileSync(state, 'utf8')
   vi.resetModules()
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
   await expect(startOrca()).rejects.toThrow('off')
   const { localReplyAccount } = await import('../../external-conversations/local-connector-replies')
   expect(localReplyAccount({ source: 'plugin', externalId: `${ACCOUNT}:dm:direct` })).toBeNull()

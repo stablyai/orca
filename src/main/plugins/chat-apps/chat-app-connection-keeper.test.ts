@@ -481,7 +481,7 @@ describe('ChatAppConnectionKeeper', () => {
   it('does nothing while the switch is off', async () => {
     await world.connected()
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
     const { installChatAppHost } = await import('./chat-app-host-install')
     const host = installChatAppHost({
       userDataPath: world.folder,

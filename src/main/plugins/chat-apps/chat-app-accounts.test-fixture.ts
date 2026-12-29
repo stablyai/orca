@@ -45,7 +45,7 @@ export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
 const INSTALLED = {
   pluginKey: APP.pluginKey,
   manifest: {
-    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-1', fields: [] }] }
   }
 }
 
@@ -178,7 +178,7 @@ class ChatAppTestWorld {
   begin(): void {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     this.folder = mkdtempSync(join(tmpdir(), 'orca-chat-apps-'))
     this.plugin = new FakePlugin()
     this.cleared.length = 0
@@ -189,7 +189,7 @@ class ChatAppTestWorld {
     await this.quitOrca()
     this.quitOrca = async () => undefined
     vi.useRealTimers()
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
       rmSync(folder, { recursive: true, force: true })
     }

@@ -1,6 +1,7 @@
 // Author typings for a plugin that connects a chat app (`contributes.chatApps`).
 // Type-only: `import type { ChatApp } from 'orca/chat'`; there is no runtime module.
-// Switched off: no chat app can be connected yet, and all of this can still change.
+// A trial, not version 1: only Orca's own test builds read it. All of this can still change, and a
+// plugin written for the trial is refused once the trial is over.
 
 /* oxlint-disable typescript/consistent-type-definitions -- each optional part adds to these interfaces */
 
@@ -101,7 +102,7 @@ declare module 'orca/chat' {
     // in orca-plugin.json, contributes.chatApps
     id: string
     name: string
-    chatApi: 1 // Orca refuses a version it does not know
+    chatApi: 'trial-1' // Orca refuses every other one: a plugin for a trial never runs in a later Orca
     fields?: Field[] // what the person types in, e.g. server and token
   }
   export interface Field {

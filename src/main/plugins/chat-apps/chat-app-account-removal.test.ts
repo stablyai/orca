@@ -399,7 +399,7 @@ describe('Removing the accounts of a chat app', () => {
   })
 
   it('writes nothing while the switch is off', async () => {
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
     const { bots, call, disconnect } = await startApp()
     const listed = { id: 'a', pluginKey: 'samples.my-app', appName: 'My App' }
     bots[0] = { ...bots[0]!, pluginAccounts: [listed] }
