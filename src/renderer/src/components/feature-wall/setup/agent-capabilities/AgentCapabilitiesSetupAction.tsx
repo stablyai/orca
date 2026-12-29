@@ -312,7 +312,7 @@ function AgentCapabilitySetupControls(props: {
       />
       {showSetupAction && showComputerUseAccess && installState.kind !== 'installing' ? (
         <ComputerUseAccessButton />
-      ) : showSetupAction && noInstallWork && props.allReady ? (
+      ) : showSetupAction && noInstallWork && (props.allReady || installedWithoutTarget) ? (
         <p className="mt-6 flex items-center gap-1.5 text-sm text-muted-foreground">
           <Check className="size-4" />
           {t('auto.components.skills.skillPlanOpCopy.installed', 'Installed')}
