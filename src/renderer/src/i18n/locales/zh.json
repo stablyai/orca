@@ -25360,7 +25360,8 @@
         "localOnlyNotice": "兼容性设置仅适用于此电脑。{{host}} 保留自己的设置。"
       },
       "repositoryHooks": {
-        "availableEnvVars": "可用的环境变量"
+        "availableEnvVars": "可用的环境变量",
+        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "批准",
@@ -37302,6 +37303,7 @@
     "taskPlaceholderFiles": "描述任务，@ 引用文件",
     "baseBranchLookupFailedHelp": "请重试，或在选项中选择其他起始分支。",
     "missingBaseBranchHelp": "请先创建初始提交（例如在 main 上），或在选项中选择其他起始分支，然后重试。",
+    "moreProjects": "另有 {{count}} 个",
     "projectOrFolder": "项目或文件夹",
     "clearProject": "不关联项目",
     "startFrom": "基于",

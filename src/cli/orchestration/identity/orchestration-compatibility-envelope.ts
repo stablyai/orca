@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { readOrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
+import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '#shared/bots/items/bot-items'
-import { CONNECTOR_POST_METHOD_NAMES } from '#shared/connectors/connector-action-metadata'
-import type { RuntimeOrchestrationEnvelope } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '../../../shared/bots/items/bot-items'
+import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
+import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
+import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
   env: NodeJS.ProcessEnv
@@ -134,8 +135,13 @@ export class OrchestrationRequestEvidence {
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
-    return namesChatCaller(method) && !request.remote && this.chatCaller
+    if (request.remote || !this.chatCaller) {
+      return {}
+    }
+    return namesChatCaller(method)
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
-      : {}
+      : memberMayNotRun(method)
+        ? { memberCheckChat: this.chatCaller.agentSessionId }
+        : {}
   }
 }
