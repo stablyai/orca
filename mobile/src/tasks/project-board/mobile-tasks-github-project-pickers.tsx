@@ -9,6 +9,7 @@ import {
   toGitHubProjectIdentity,
   type GitHubProjectIdentity as GitHubProjectRef
 } from '../../../../src/shared/github/projects/project-identity'
+import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { ListGroup, SectionHeader, ListRow } from '../../components/list/ListGroup'
@@ -291,12 +292,17 @@ export function renderMobileTasksGitHubProjectPickerBody(
   )
 }
 
-export function renderMobileTasksGitHubProjectViewPicker(model: ProjectBoardSheetModel) {
+export function renderMobileTasksGitHubProjectViewPicker(
+  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'isGithubProjectSearch'>
+) {
   const { t } = model
   const pending = model.pendingGitHubProjectViewSelection
   return (
     <PickerModal
-      visible={model.taskUiReady && model.showGitHubProjectViewPicker}
+      // Views can arrive after the board was left; the choice then waits for the board.
+      visible={
+        model.taskUiReady && model.isGithubProjectSearch && model.showGitHubProjectViewPicker
+      }
       title={
         pending
           ? t('tasks.githubProjectPickers.chooseView', 'Choose Project View')
