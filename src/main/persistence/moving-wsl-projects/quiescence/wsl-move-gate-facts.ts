@@ -92,6 +92,7 @@ export async function collectWslMoveGateInputs(
     { timeoutMs: PROBE_TIMEOUT_MS },
     sources.inspect
   )
+  // An ended session never reads `exited`: its owner refuses the inspection, and the census drops it.
   const distroByPty = new Map(terminals.map(({ ptyId, wslDistro }) => [ptyId, wslDistro]))
   const verdicts = new Map(
     probes.map((probe) => [
@@ -167,7 +168,9 @@ function mayHideGuestWork(
   wslDistro: string | null
 ): boolean {
   // A Windows shell opened in a distro's folder carries the distro too, but has no guest.
-  return wslDistro ? !isShellProcess(foregroundProcess ?? '') : isWslShellName(foregroundProcess)
+  return wslDistro
+    ? !isShellProcess(foregroundProcess ?? '')
+    : !foregroundProcess || isWslShellName(foregroundProcess)
 }
 
 /** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */

@@ -61,6 +61,7 @@ it.each<[string, string | null, string | null, WslGuestPaneForeground | null, st
   ['no answer from the distro', 'wsl.exe', 'Ubuntu', null, ['unverifiable']],
   ['an unnamed process', null, 'Ubuntu', 'process-running', ['process-running']],
   ['an unknown distro', 'wsl.exe', null, null, ['unverifiable']],
+  ['no name and no distro', null, null, null, ['unverifiable']],
   ['an idle PowerShell in a distro folder', 'powershell.exe', 'Ubuntu', null, []],
   ['an idle PowerShell', 'powershell.exe', null, null, []]
 ])('a childless terminal with %s', async (_name, foregroundProcess, wslDistro, guest, expected) => {
