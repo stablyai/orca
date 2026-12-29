@@ -31686,7 +31686,7 @@
       "telegram": "Chatte mit dem Bot in Telegram-Gruppen, Foren-Themen und Direktnachrichten.",
       "lark": "Chatte mit dem Bot in Feishu- oder Lark-Gruppen und Direktnachrichten.",
       "title": "Konnektoren",
-      "teams": "Chatte mit dem Assistenten in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
+      "teams": "Chatte mit dem Bot in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
     },
     "files": {
       "tab": "Dateien"
@@ -35858,11 +35858,11 @@
         "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
         "signedOut": "Melde dich bei Orca Cloud an, um Microsoft Teams zu verbinden.",
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
-        "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
-        "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort.",
-        "ownerSetsUp": "Vorerst kann nur der Eigentümer diesen Assistenten in Teams einrichten.",
-        "signInBusy": "Jemand anderes meldet sich gerade für einen Assistenten dieses Eigentümers bei Microsoft an. Versuche es in ein paar Minuten noch einmal.",
-        "ownerUpdates": "Der Eigentümer dieses Assistenten muss Orca zuerst aktualisieren."
+        "unknownBot": "Orca Cloud kennt diesen Bot nicht. Versuche es in einer Minute noch einmal.",
+        "otherHost": "Dieser Bot gehört zu einem anderen Computer. Verbinde ihn dort.",
+        "ownerSetsUp": "Vorerst kann nur der Eigentümer diesen Bot in Teams einrichten.",
+        "signInBusy": "Jemand anderes meldet sich gerade für einen Bot dieses Eigentümers bei Microsoft an. Versuche es in ein paar Minuten noch einmal.",
+        "ownerUpdates": "Der Eigentümer dieses Bots muss Orca zuerst aktualisieren."
       },
       "status": {
         "attention": "Braucht Aufmerksamkeit",
@@ -35903,7 +35903,7 @@
       },
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
-        "why": "damit deine Assistenten dich in Teams erkennen",
+        "why": "damit deine Bots dich in Teams erkennen",
         "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
         "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
@@ -35925,7 +35925,7 @@
         "signIn": "Melde dich einmal bei Microsoft an, damit {{name}} antworten kann.",
         "hasTo": "{{owner}} muss sich einmal bei Microsoft anmelden.",
         "ask": "Bitte {{owner}}, sich einmal bei Microsoft anzumelden. Bis dahin kann {{name}} in Teams nicht antworten.",
-        "unnamed": "Der Eigentümer dieses Assistenten muss sich einmal bei Microsoft anmelden. Bis dahin kann {{name}} in Teams nicht antworten."
+        "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Microsoft anmelden. Bis dahin kann {{name}} in Teams nicht antworten."
       }
     }
   },

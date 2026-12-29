@@ -32418,7 +32418,7 @@
       "telegram": "Chatea con el bot desde grupos de Telegram, temas de foros y mensajes directos.",
       "lark": "Chatea con el bot desde grupos y mensajes directos de Feishu o Lark.",
       "title": "Conectores",
-      "teams": "Chatea con el asistente desde canales, hilos y mensajes directos de Microsoft Teams."
+      "teams": "Chatea con el bot desde canales, hilos y mensajes directos de Microsoft Teams."
     },
     "files": {
       "tab": "Archivos"
@@ -36618,11 +36618,11 @@
         "rateLimited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Microsoft Teams.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
-        "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
-        "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí.",
-        "ownerSetsUp": "Por ahora, solo el propietario de este asistente puede configurarlo en Teams.",
-        "signInBusy": "Otra persona está iniciando sesión en Microsoft para un asistente de este propietario. Inténtalo de nuevo en unos minutos.",
-        "ownerUpdates": "El propietario de este asistente tiene que actualizar Orca primero."
+        "unknownBot": "Orca Cloud no conoce este bot. Inténtalo de nuevo en un minuto.",
+        "otherHost": "Este bot pertenece a otro ordenador. Conéctalo allí.",
+        "ownerSetsUp": "Por ahora, solo el propietario de este bot puede configurarlo en Teams.",
+        "signInBusy": "Otra persona está iniciando sesión en Microsoft para un bot de este propietario. Inténtalo de nuevo en unos minutos.",
+        "ownerUpdates": "El propietario de este bot tiene que actualizar Orca primero."
       },
       "status": {
         "attention": "Requiere atención",
@@ -36663,7 +36663,7 @@
       },
       "itsMe": {
         "title": "Conecta tu cuenta de Microsoft",
-        "why": "para que tus asistentes te reconozcan en Teams",
+        "why": "para que tus bots te reconozcan en Teams",
         "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «It’s me». Se vinculará a tu cuenta de Orca.",
         "again": "Cada «It’s me» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
         "goBack": "Vuelve a Teams y pregunta de nuevo.",
@@ -36685,7 +36685,7 @@
         "signIn": "Inicia sesión en Microsoft una vez para que {{name}} pueda responder.",
         "hasTo": "{{owner}} tiene que iniciar sesión en Microsoft una vez.",
         "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams.",
-        "unnamed": "El propietario de este asistente tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
+        "unnamed": "El propietario de este bot tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
       }
     }
   },

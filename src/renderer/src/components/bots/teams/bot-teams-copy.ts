@@ -32,7 +32,7 @@ export function teamsNeedsOwnerNote({ name, shareViewer }: Pick<Bot, 'name' | 's
   if (!owner) {
     const text = translate(
       'bots.teams.owner.unnamed',
-      'The owner of this assistant has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.',
+      'The owner of this bot has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.',
       { name }
     )
     return { short: text, full: text }
@@ -76,17 +76,17 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
     case 'owner_sets_up':
       return translate(
         'bots.teams.errors.ownerSetsUp',
-        'Only the owner of this assistant can set it up in Teams for now.'
+        'Only the owner of this bot can set it up in Teams for now.'
       )
     case 'owner_updates':
       return translate(
         'bots.teams.errors.ownerUpdates',
-        'The owner of this assistant has to update Orca first.'
+        'The owner of this bot has to update Orca first.'
       )
     case 'sign_in_busy':
       return translate(
         'bots.teams.errors.signInBusy',
-        'Somebody else is signing in to Microsoft for an assistant of this owner. Try again in a few minutes.'
+        'Somebody else is signing in to Microsoft for a bot of this owner. Try again in a few minutes.'
       )
     case 'rate_limited':
       return translate(
@@ -108,12 +108,12 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
     case 'unknown_bot':
       return translate(
         'bots.teams.errors.unknownBot',
-        'Orca Cloud doesn’t know this assistant. Try again in a minute.'
+        'Orca Cloud doesn’t know this bot. Try again in a minute.'
       )
     case 'other_host':
       return translate(
         'bots.teams.errors.otherHost',
-        'This assistant belongs to another computer. Connect it there.'
+        'This bot belongs to another computer. Connect it there.'
       )
     default:
       return null

@@ -31749,7 +31749,7 @@
       "telegram": "在 Telegram 群組、論壇主題與私訊中與 bot 聊天。",
       "lark": "在 Feishu 或 Lark 群組與私訊中與 bot 聊天。",
       "title": "連接器",
-      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與助理聊天。"
+      "teams": "在 Microsoft Teams 頻道、討論串和私訊中與 bot 聊天。"
     },
     "files": {
       "tab": "檔案"
@@ -35857,11 +35857,11 @@
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "signedOut": "請登入 Orca Cloud 以連線 Microsoft Teams。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
-        "unknownBot": "Orca Cloud 不認識這個助理。請一分鐘後再試。",
-        "otherHost": "這個助理屬於另一台電腦。請在那台電腦上連線。",
-        "ownerSetsUp": "目前只有這個助理的擁有者可以在 Teams 中設定它。",
-        "signInBusy": "其他人正在為這位擁有者的助理登入 Microsoft。請幾分鐘後再試。",
-        "ownerUpdates": "這個助理的擁有者需要先更新 Orca。"
+        "unknownBot": "Orca Cloud 不認識這個 bot。請一分鐘後再試。",
+        "otherHost": "這個 bot 屬於另一台電腦。請在那台電腦上連線。",
+        "ownerSetsUp": "目前只有這個 bot 的擁有者可以在 Teams 中設定它。",
+        "signInBusy": "其他人正在為這位擁有者的 bot 登入 Microsoft。請幾分鐘後再試。",
+        "ownerUpdates": "這個 bot 的擁有者需要先更新 Orca。"
       },
       "status": {
         "attention": "需要處理",
@@ -35902,7 +35902,7 @@
       },
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
-        "why": "讓你的助理在 Teams 中認得你",
+        "why": "讓你的 bot 在 Teams 中認得你",
         "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
         "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
@@ -35924,7 +35924,7 @@
         "signIn": "請登入一次 Microsoft，讓 {{name}} 可以回答。",
         "hasTo": "{{owner}} 需要登入一次 Microsoft。",
         "ask": "請讓 {{owner}} 登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。",
-        "unnamed": "這個助理的擁有者需要登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
+        "unnamed": "這個 bot 的擁有者需要登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
       }
     }
   },
