@@ -1,15 +1,20 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
-import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
+import { githubTaskKey, requireGitHubTaskTarget, sameGitHubTask } from './github-task-identity'
 import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError
 } from '../../../../src/shared/github/work-items/work-item-target'
 import type { ProviderCheckSummary } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
+import type { GitHubWorkItem, GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
-import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
+import {
+  createGitHubTask,
+  createGitLabTask,
+  createJiraTask,
+  createLinearTask
+} from './mobile-tasks-item-mapping'
 import type { HostedReviewDecision } from '../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { buildGitLabCheckSummary } from '../hosted-review/gitlab-check-summary'
 import { useEffect, useRef } from 'react'
@@ -22,7 +27,7 @@ import {
   linearIssueRead
 } from './mobile-task-item-detail-operations'
 
-type GitLabHydratedStatus = Pick<GitLabWorkItem, 'mergeable' | 'reviewDecision' | 'reviewerCount'>
+type GitLabHydratedStatus = Pick<GitLabWorkItem, 'reviewDecision' | 'reviewerCount'>
 
 function gitLabHydrationUnchanged(
   source: GitLabWorkItem,
@@ -39,10 +44,38 @@ function gitLabHydrationUnchanged(
     current.pending === summary.pending &&
     current.neutral === summary.neutral &&
     current.scope === summary.scope &&
-    (status.mergeable === undefined || source.mergeable === status.mergeable) &&
     (status.reviewDecision === undefined || source.reviewDecision === status.reviewDecision) &&
     (status.reviewerCount === undefined || source.reviewerCount === status.reviewerCount)
   )
+}
+
+/** What the details read replaces what the row said; a field the host left out keeps the row's. */
+function withFieldsRead<
+  Source extends Pick<
+    GitHubWorkItem | GitLabWorkItem,
+    'title' | 'state' | 'updatedAt' | 'mergeable'
+  >
+>(
+  source: Source,
+  read: Partial<Pick<Source, 'title' | 'state' | 'updatedAt' | 'mergeable'>>
+): Source {
+  const {
+    title = source.title,
+    state = source.state,
+    updatedAt = source.updatedAt,
+    mergeable = source.mergeable
+  } = read
+  return title === source.title &&
+    state === source.state &&
+    updatedAt === source.updatedAt &&
+    mergeable === source.mergeable
+    ? source
+    : { ...source, title, state, updatedAt, mergeable }
+}
+
+function updateRows(rows: TaskItem[], update: (row: TaskItem) => TaskItem): TaskItem[] {
+  const next = rows.map(update)
+  return next.every((row, index) => row === rows[index]) ? rows : next
 }
 
 export type ItemDetailLoadingInput = Pick<
@@ -136,6 +169,19 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             checks: details.checks ?? [],
             files: details.files ?? []
           })
+          const read = details.item
+          const refreshed = (task: Extract<TaskItem, { provider: 'github' }>) => {
+            const source = withFieldsRead(task.source, read)
+            return source === task.source
+              ? task
+              : createGitHubTask({ id: source.repoId, displayName: source.repoName }, source)
+          }
+          hydrateActionItem((current) =>
+            sameGitHubTask(current, actionItem) ? refreshed(current) : current
+          )
+          setItems((rows) =>
+            updateRows(rows, (row) => (sameGitHubTask(row, actionItem) ? refreshed(row) : row))
+          )
         }
         return
       }
@@ -179,42 +225,31 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
                 ? 'review_required'
                 : undefined
           const hydratedStatus = {
-            ...(details.item?.mergeable !== undefined ? { mergeable: details.item.mergeable } : {}),
             ...(reviewDecision !== undefined ? { reviewDecision } : {}),
             ...(details.reviewers !== undefined ? { reviewerCount: details.reviewers.length } : {})
           }
+          const refreshed = (task: Extract<TaskItem, { provider: 'gitlab' }>) => {
+            const source = withFieldsRead(task.source, details.item ?? {})
+            return source === task.source &&
+              gitLabHydrationUnchanged(source, checksSummary, hydratedStatus)
+              ? task
+              : createGitLabTask(
+                  { id: source.repoId, displayName: source.repoName },
+                  { ...source, checksSummary, ...hydratedStatus }
+                )
+          }
           hydrateActionItem((current) =>
-            current?.provider === 'gitlab' &&
-            current.source.id === actionItem.source.id &&
-            !gitLabHydrationUnchanged(current.source, checksSummary, hydratedStatus)
-              ? {
-                  ...current,
-                  source: {
-                    ...current.source,
-                    checksSummary,
-                    ...hydratedStatus
-                  }
-                }
+            current?.provider === 'gitlab' && current.source.id === actionItem.source.id
+              ? refreshed(current)
               : current
           )
-          setItems((current) => {
-            let changed = false
-            const next = current.map((candidate) => {
-              if (
-                candidate.provider !== 'gitlab' ||
-                candidate.source.id !== actionItem.source.id ||
-                gitLabHydrationUnchanged(candidate.source, checksSummary, hydratedStatus)
-              ) {
-                return candidate
-              }
-              changed = true
-              return {
-                ...candidate,
-                source: { ...candidate.source, checksSummary, ...hydratedStatus }
-              }
-            })
-            return changed ? next : current
-          })
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              row.provider === 'gitlab' && row.source.id === actionItem.source.id
+                ? refreshed(row)
+                : row
+            )
+          )
         }
         return
       }
@@ -252,6 +287,16 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
               current.source.assignee?.accountId === issue.assignee?.accountId
             return alreadyHydrated ? current : createJiraTask(issue)
           })
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              row.provider === 'jira' &&
+              row.source.key === issue.key &&
+              row.source.siteId === issue.siteId &&
+              row.updatedAt !== issue.updatedAt
+                ? createJiraTask(issue)
+                : row
+            )
+          )
         }
         return
       }
@@ -299,13 +344,23 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           const currentChildren = current.source.subIssues ?? []
           const nextChildren = issue.subIssues ?? []
           const alreadyHydrated =
+            current.title === issue.title &&
+            current.status === issue.state.name &&
+            current.updatedAt === issue.updatedAt &&
             current.source.project?.id === issue.project?.id &&
             currentChildren.length === nextChildren.length &&
             currentChildren.every((child, index) => child.id === nextChildren[index]?.id)
-          return alreadyHydrated
-            ? current
-            : (createLinearTask(issue) as Extract<TaskItem, { provider: 'linear' }>)
+          return alreadyHydrated ? current : createLinearTask(issue)
         })
+        setItems((rows) =>
+          updateRows(rows, (row) =>
+            row.provider === 'linear' &&
+            row.source.id === issue.id &&
+            row.updatedAt !== issue.updatedAt
+              ? createLinearTask(issue)
+              : row
+          )
+        )
       }
     }
 

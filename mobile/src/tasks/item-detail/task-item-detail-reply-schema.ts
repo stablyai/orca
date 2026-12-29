@@ -3,6 +3,7 @@ import { salvagedOptional, salvagingArray } from '../../../../src/shared/validat
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
+  PR_STATE,
   prCount,
   prFlag,
   prNullableText,
@@ -10,6 +11,7 @@ import {
   prText,
   prRepoIdentity
 } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
+import { MR_STATES } from '../../source-control/review/pull-request/mobile-gitlab-mr-schemas'
 import {
   assignableUserListSchema,
   detailCheckListSchema,
@@ -31,6 +33,10 @@ export const githubWorkItemDetailSchema = z
         number: z.number(),
         type: z.enum(['issue', 'pr']),
         prRepo: prRepoIdentity('prRepo'),
+        title: prText('title'),
+        state: salvagedOptional('state', z.enum(PR_STATE)),
+        updatedAt: prText('updatedAt'),
+        mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
         labels: prStringList('labels'),
         reviewDecision: prNullableText('reviewDecision'),
         reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
@@ -54,6 +60,9 @@ export const gitlabWorkItemDetailSchema = z
     item: salvagedOptional(
       'item',
       z.looseObject({
+        title: prText('title'),
+        state: salvagedOptional('state', z.enum(MR_STATES)),
+        updatedAt: prText('updatedAt'),
         labels: prStringList('labels'),
         mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE))
       })
