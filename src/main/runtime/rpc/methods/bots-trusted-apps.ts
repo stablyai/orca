@@ -107,6 +107,12 @@ export const BOT_TRUSTED_APP_METHODS = [
     params: BotTrustedAppEnsureBotParams,
     handler: async (params, { runtime }): Promise<BotTrustedEnsureResult> => {
       runtime.parts.bots.records.assertEnabled()
+      // Authenticate app token and namespace scope before reading any caller-supplied preset path.
+      await runtime.parts.bots.trustedApps.authenticate({
+        appId: params.appId,
+        appToken: params.appToken,
+        externalKey: params.externalKey
+      })
       // Validate preset bundle before creating or touching any bot so damaged presets fail cleanly.
       const preset = params.presetPath
         ? await loadAndValidateBotPresetBundle(params.presetPath, {

@@ -304,7 +304,7 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
       expect(createRes.error.message).toContain('--offer')
     }
 
-    // Unregistered app cannot ensure a bot.
+    // Unregistered app cannot ensure a bot and fails auth before touching caller-supplied presetPath.
     const ensureUnreg = await dispatcher.dispatch(
       {
         id: '2',
@@ -313,7 +313,8 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
         params: {
           appId: 'acme.studio',
           appToken: `orca_app_${'a'.repeat(64)}`,
-          externalKey: 'acme:proj-1'
+          externalKey: 'acme:proj-1',
+          presetPath: '/nonexistent/should-not-be-read-before-auth'
         }
       },
       { caller: LOCAL_CLI_RPC_CALLER }

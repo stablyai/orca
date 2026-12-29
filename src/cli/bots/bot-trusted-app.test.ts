@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_AGENT_SESSION_ID_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOTS_TRUSTED_APP_ENSURE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { TRUSTED_APP_TOKEN_ENV } from '#shared/bots/bot-trusted-app'
 import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -42,16 +43,24 @@ afterEach(async () => {
 })
 
 describe('CLI bot trusted-app & bot ensure handlers', () => {
-  it('keeps `orca bot create` without --offer refused', async () => {
+  it('keeps `orca bot create` without --offer refused by the --offer guard specifically', async () => {
+    // Provide valid caller session and --purpose so offer() would succeed if the --offer guard were removed.
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, '11111111-1111-4111-8111-111111111111')
     await expect(
       BOT_CREATE_HANDLERS['bot create']({
-        flags: new Map<string, string | boolean>([['name', 'Direct']]),
+        flags: new Map<string, string | boolean>([
+          ['name', 'Direct'],
+          ['purpose', 'Coordinate project work']
+        ]),
         client: makeStubClient(),
         cwd: '/',
         json: true,
         rawArgs: []
       })
-    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(/Propose one with --offer/)
+    })
   })
 
   it('refuses `orca bot ensure` when token is missing or runtime lacks capability', async () => {

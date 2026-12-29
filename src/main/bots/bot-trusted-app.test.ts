@@ -17,6 +17,7 @@ import {
   launchedBotTurnGiven,
   readBotTurnHomeFiles
 } from './turns/bot-turn-given'
+import { carriedBotTurn, unrunBotTurn, withBotTurnCarried } from './turns/bot-turn-carried'
 import { BotPresetError, loadAndValidateBotPresetBundle } from './bot-preset-bundle'
 import {
   TrustedAppStoreError,
@@ -671,6 +672,63 @@ describe('BotController.trustedApp.ensure', () => {
     const editedTurnFiles = await readBotTurnHomeFiles(localBotHomeFilesystem, home)
     const turnUpdate = botTurnHomeUpdate(launched, editedTurnFiles, new Map(), 0, true)
     expect(turnUpdate.updates.filter(Boolean).join('\n')).toContain('Updated System Rules v2')
+    expect(turnUpdate.carried.system).toBe(true)
+    expect(turnUpdate.contextKeys?.system).toBeTruthy()
+
+    // Withdrawing a send carrying SYSTEM.md rolls back its receipt so the next attempt resends it.
+    const afterCommit = {
+      ...launched,
+      ...turnUpdate.given(),
+      carried: withBotTurnCarried(launched.carried, {
+        id: 'send-1',
+        ...carriedBotTurn(turnUpdate, null, null, null)
+      })
+    }
+    const withdrawn = unrunBotTurn(afterCommit, 'send-1')
+    expect(withdrawn).not.toBeNull()
+    expect(withdrawn!.context.keys.system).toBe('?')
+    const afterRollback = { ...afterCommit, ...withdrawn!.fields }
+    const retriedUpdate = botTurnHomeUpdate(afterRollback, editedTurnFiles, new Map(), 0, true)
+    expect(retriedUpdate.updates.filter(Boolean).join('\n')).toContain('Updated System Rules v2')
+
+    // Host restart after SYSTEM.md & preset-manifest.json deletion must emit explicit empty replacements.
+    const persistedKeys = {
+      ...launched.launchedHomeKeys,
+      ...turnUpdate.contextKeys
+    }
+    await rm(join(home, BOT_HOME_SYSTEM_FILE))
+    await rm(join(home, BOT_HOME_PRESET_RECEIPT_FILE))
+    const resumedAfterRestart = launchedBotTurnGiven({
+      botId: first.bot.id,
+      folder: home,
+      files: { soul: initialTurnFiles.soul ?? null, memory: initialTurnFiles.memory ?? null },
+      delivered: false,
+      memoryRecord: 0,
+      skillProjects: null,
+      orcaRules: {
+        block: 'rules',
+        name: first.bot.name,
+        delivered: false,
+        recorded: 'rules-key',
+        rebuilt: false
+      },
+      prior: undefined,
+      resumed: true,
+      recordedKeys: persistedKeys
+    })
+    const deletedTurnFiles = await readBotTurnHomeFiles(localBotHomeFilesystem, home)
+    const removalUpdate = botTurnHomeUpdate(
+      resumedAfterRestart,
+      deletedTurnFiles,
+      new Map(),
+      0,
+      true
+    )
+    const removalText = removalUpdate.updates.filter(Boolean).join('\n')
+    expect(removalText).toContain('Your SYSTEM.md was updated')
+    expect(removalText).toContain('(empty)')
+    expect(removalText).toContain('Your preset worker templates were updated')
+    expect(removalText).toContain('(none)')
   })
 
   it('normalizes derived names with control chars and completes persistence after a failed flush', async () => {

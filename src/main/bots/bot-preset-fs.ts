@@ -68,7 +68,20 @@ export async function readContainedRegularFile(
   const segments = relPosixPath.split('/')
   await assertContainedAncestors(rootRealPath, segments, relPosixPath)
   const fullPath = join(rootRealPath, ...segments)
-  const openFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
+  let preStat
+  try {
+    preStat = await lstat(fullPath)
+  } catch {
+    throw new BotPresetError('bot_preset_invalid', `Missing preset file: "${relPosixPath}".`)
+  }
+  if (preStat.isSymbolicLink() || !preStat.isFile()) {
+    throw new BotPresetError(
+      'bot_preset_invalid',
+      `Preset entry "${relPosixPath}" must be a regular file (symlinks and special files are not allowed).`
+    )
+  }
+  // O_NONBLOCK prevents a race-swapped FIFO from blocking a libuv threadpool worker on open().
+  const openFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
   let handle
   try {
     handle = await open(fullPath, openFlags)

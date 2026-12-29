@@ -239,6 +239,35 @@ export class TrustedBotAppStore {
     })
   }
 
+  /** Read-only verification of app registration, capability token, and namespace before reading external paths. */
+  async authenticate(input: {
+    appId: string
+    appToken: string
+    externalKey: string
+  }): Promise<TrustedBotAppSummary> {
+    const state = await this.readState()
+    const entry = getOwnApp(state.apps, input.appId)
+    if (!entry) {
+      throw new TrustedAppStoreError(
+        'trusted_app_not_registered',
+        `Trusted app "${input.appId}" is not registered. Ordinary callers must use \`orca bot create --offer\`, or enroll this app in Orca desktop.`
+      )
+    }
+    if (!input.appToken || !hashesEqual(entry.tokenHash, hashAppToken(input.appToken))) {
+      throw new TrustedAppStoreError(
+        'trusted_app_unauthorized',
+        `Invalid capability token for trusted app "${input.appId}".`
+      )
+    }
+    if (!isExternalKeyInNamespaces(input.externalKey, entry.allowedNamespaces)) {
+      throw new TrustedAppStoreError(
+        'trusted_app_scope_denied',
+        `External key "${input.externalKey}" is outside the allowed namespaces for "${input.appId}" (${entry.allowedNamespaces.join(', ')}).`
+      )
+    }
+    return toSummary(entry)
+  }
+
   /** Verifies app enrollment, capability token (constant-time), namespace scope, and preset scope. */
   verify(input: {
     appId: string

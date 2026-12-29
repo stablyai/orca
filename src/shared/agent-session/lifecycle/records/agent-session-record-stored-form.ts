@@ -60,6 +60,8 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
     if (
       (k === 'soul' ||
         k === 'memory' ||
+        k === 'system' ||
+        k === 'workerTemplates' ||
         k === 'recentChats' ||
         k === 'idleItems' ||
         k === 'personTurns' ||
