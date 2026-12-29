@@ -121,7 +121,10 @@ export function RepoSettingsDraftInput({
         persist(nextText)
       }}
       onBlur={(e) => {
-        flushRef.current()
+        // Leaving the app also blurs the field; a blank name may still be retyped on return.
+        if (document.hasFocus() || replaceBlank(text) === text) {
+          flushRef.current()
+        }
         onBlur?.(e)
       }}
       onCompositionStart={(e) => {
