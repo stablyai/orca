@@ -201,7 +201,13 @@ export class StructuredAgentSessionHostRuntimeState {
           if (!current()) {
             continue
           }
-          this.setActive(sessionId, this.executing(sessionId))
+          const active = this.executing(sessionId)
+          // An unread prompt may be open, so open child work still counts as direct.
+          this.setActive(
+            sessionId,
+            active,
+            active || this.childWork?.childWorkOpen(sessionId) === true
+          )
           if (!database.isClosed && !session.journal.isClosed) {
             this.deps.logger.warn('reading live chat activity failed', {
               scope: 'journal-database-activity',
