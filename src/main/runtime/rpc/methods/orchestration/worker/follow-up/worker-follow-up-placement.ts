@@ -97,6 +97,12 @@ export async function reopenWorkerTerminal(
         'worker_unreachable',
         "The worker's conversation is open somewhere Orca cannot reach; nothing was sent."
       )
+    case 'checkout_identity_changed':
+      throw new OrchestrationError(
+        'checkout_identity_changed',
+        'The worker checkout changed before reopening; nothing was started.',
+        { effectsApplied: false }
+      )
     case 'no_resume_command':
       // Refused before anything spawned, so a fresh agent cannot duplicate it.
       return null

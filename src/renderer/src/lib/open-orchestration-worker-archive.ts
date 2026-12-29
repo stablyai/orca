@@ -457,6 +457,7 @@ export async function openOrchestrationWorkerWithArchivePreview(args: {
         ...structuredSessionOpenFeedback,
         terminalGone,
         workspaceMissing: triggerPreview,
+        checkoutChanged: triggerPreview,
         gone: triggerPreview,
         notLocated: triggerPreview
       },

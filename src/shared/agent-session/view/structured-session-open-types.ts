@@ -21,7 +21,13 @@ export type StructuredSessionOpenSource =
       displayName?: string
     }
 export type StructuredSessionOpenFailure = {
-  reason: 'gone' | 'workspace-missing' | 'unknown' | 'unsupported' | 'unreachable'
+  reason:
+    | 'gone'
+    | 'workspace-missing'
+    | 'checkout-changed'
+    | 'unknown'
+    | 'unsupported'
+    | 'unreachable'
   beforeEffects: boolean
   code?: string
   surface?: 'terminal'

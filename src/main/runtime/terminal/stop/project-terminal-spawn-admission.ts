@@ -1,4 +1,5 @@
 import {
+  CheckoutIdentityChangedError,
   verifyCheckoutIdentity,
   type ExpectedCheckoutIdentity
 } from '../../orchestration/workers/checkout-identity'
@@ -105,7 +106,7 @@ export function assertExpectedCheckoutMeta(
   fallbackWorkspace?: { instanceId?: string | null; createdAt?: number } | null
 ): void {
   if (!target) {
-    throw new Error('checkout_identity_changed')
+    throw new CheckoutIdentityChangedError()
   }
   const meta = store?.peekWorktreeMetaForHost?.(target.id, target.hostId)
   const workspace = expectedCheckout.recordedInstanceId
@@ -125,7 +126,7 @@ export function assertExpectedCheckoutMeta(
       workspace
     }) !== 'exact'
   ) {
-    throw new Error('checkout_identity_changed')
+    throw new CheckoutIdentityChangedError()
   }
 }
 
@@ -149,7 +150,7 @@ async function assertExpectedCheckoutUnderLease(
     : undefined
   // Reject fallback/stale snapshots lacking instanceId or disagreeing with current host metadata.
   if (!workspaceInstanceId || !metaInstanceId || metaInstanceId !== workspaceInstanceId) {
-    throw new Error('checkout_identity_changed')
+    throw new CheckoutIdentityChangedError()
   }
   assertExpectedCheckoutMeta(store, target, expected, workspace ?? null)
   opts.onExpectedCheckoutConfirmed?.(workspaceInstanceId)

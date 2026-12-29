@@ -30,7 +30,10 @@ import {
   resolveTerminalCreateScope,
   type TerminalWorkspaceCreationEvidence
 } from './terminal-workspace-launch-target'
-import { verifyCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
+import {
+  CheckoutIdentityChangedError,
+  verifyCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
@@ -341,7 +344,7 @@ function assertExpectedScope(
       workspace
     }) !== 'exact'
   ) {
-    throw new Error('checkout_identity_changed')
+    throw new CheckoutIdentityChangedError()
   }
 }
 
@@ -356,7 +359,7 @@ async function reverifyExpectedScope(
   const refreshed = await resolveTerminalCreateScope(resolve, selector, opts, evidence)
   if (refreshed.id !== initial.id || refreshed.connectionId !== initial.connectionId) {
     releaseClaim()
-    throw new Error('checkout_identity_changed')
+    throw new CheckoutIdentityChangedError()
   }
   try {
     assertExpectedScope(refreshed, opts.expectedCheckout)

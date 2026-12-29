@@ -5,6 +5,7 @@ import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/l
 import type { OrchestrationPartyLocation } from '../../../../../../../shared/orchestration/orchestration-caller-status'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { readWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { verifyCheckoutIdentity } from '../../../../../orchestration/workers/checkout-identity'
 import { userTabHoldingSession } from './worker-follow-up-choice'
@@ -67,17 +68,32 @@ export async function openClosedWorkerTerminal(
     uncertain.delete(resource.id)
     return null
   }
-  const reopened = await reopenWorkerTerminal(
-    runtime.parts.mobileTerminals,
-    resource.worktree_id,
-    session,
-    mutationId,
-    undefined,
-    {
-      recordedInstanceId: resource.worktree_instance_id,
-      recordedCreatedAt: resource.created_at
+  let reopened
+  try {
+    reopened = await reopenWorkerTerminal(
+      runtime.parts.mobileTerminals,
+      resource.worktree_id,
+      session,
+      mutationId,
+      undefined,
+      {
+        recordedInstanceId: resource.worktree_instance_id,
+        recordedCreatedAt: resource.created_at
+      }
+    )
+  } catch (error) {
+    if (
+      error instanceof OrchestrationError &&
+      error.code === 'checkout_identity_changed' &&
+      error.data !== null &&
+      typeof error.data === 'object' &&
+      'effectsApplied' in error.data &&
+      error.data.effectsApplied === false
+    ) {
+      uncertain.delete(resource.id)
     }
-  )
+    throw error
+  }
   uncertain.delete(resource.id)
   return reopened ? { kind: 'terminal', handle: reopened.handle } : null
 }

@@ -2,6 +2,15 @@ import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/work
 
 export type CheckoutIdentityVerdict = 'exact' | 'replaced' | 'gone' | 'ambiguous'
 
+export class CheckoutIdentityChangedError extends Error {
+  readonly code = 'checkout_identity_changed' as const
+
+  constructor() {
+    super('checkout_identity_changed')
+    this.name = 'CheckoutIdentityChangedError'
+  }
+}
+
 export type ExpectedCheckoutIdentity = {
   recordedInstanceId?: string | null
   recordedCreatedAt?: string | null

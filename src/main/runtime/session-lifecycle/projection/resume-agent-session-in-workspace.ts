@@ -21,6 +21,7 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import type { RuntimeMobileTerminalCommands } from '../../terminal/launch/mobile-terminal-startup'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
+  CheckoutIdentityChangedError,
   verifyCheckoutIdentity,
   type ExpectedCheckoutIdentity
 } from '../../orchestration/workers/checkout-identity'
@@ -30,6 +31,7 @@ export type AgentSessionResumeRefusal =
   | 'window_owns_wake'
   | 'held_elsewhere'
   | 'no_resume_command'
+  | 'checkout_identity_changed'
   | 'aborted'
   | 'create_failed'
   | 'windows_only_cli'
@@ -108,13 +110,17 @@ export class WorkspaceAgentSessionResume {
       onPtyCreated: claim.bind
     }).catch((error: unknown): AgentSessionResumeResult => {
       failure = error
+      if (error instanceof CheckoutIdentityChangedError) {
+        return { ok: false, reason: 'checkout_identity_changed' }
+      }
       return {
         ok: false,
         reason: !dispatched && request.signal?.aborted ? 'aborted' : 'create_failed'
       }
     })
     if (!result.ok) {
-      claim.settleFailure(dispatched, failure)
+      // CheckoutIdentityChangedError is thrown only before provider spawn, so release the hold.
+      claim.settleFailure(dispatched && !(failure instanceof CheckoutIdentityChangedError), failure)
     }
     return result
   }
@@ -163,7 +169,7 @@ export class WorkspaceAgentSessionResume {
         workspace
       }) !== 'exact'
     ) {
-      return refuse('no_resume_command')
+      return refuse('checkout_identity_changed')
     }
     // Retries reconcile this request's pane instead of spawning another.
     const ownPaneKey = makePaneKey(create.identity.tabId, create.identity.leafId)

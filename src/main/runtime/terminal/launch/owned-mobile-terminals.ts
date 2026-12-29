@@ -17,7 +17,10 @@ import {
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/session-tab-placement'
-import { verifyCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
+import {
+  CheckoutIdentityChangedError,
+  verifyCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create-options'
 import type {
   OwnedMobileTerminalsHost,
@@ -69,7 +72,7 @@ export class OwnedMobileTerminals {
         workspace
       }) !== 'exact'
     ) {
-      throw new Error('checkout_identity_changed')
+      throw new CheckoutIdentityChangedError()
     }
     const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals

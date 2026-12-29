@@ -52,6 +52,7 @@ export type StructuredSessionOpenFeedback = {
   hostCannotOpen: (agent?: string) => void
   terminalGone?: () => void
   workspaceMissing?: () => void
+  checkoutChanged?: () => void
   notLocated?: (agent?: string) => void
   ended?: (agent?: string) => void
 }
@@ -282,6 +283,12 @@ function presentDesktopStructuredSession(
                 'The worktree was deleted.'
               )
       )
+    } else if (result.failure.reason === 'checkout-changed') {
+      if (deps.checkoutChanged) {
+        deps.checkoutChanged()
+        return
+      }
+      toast.error(structuredSessionOpenFeedbackText.gone())
     } else if (
       deps.ended &&
       (result.failure.reason === 'gone' ||

@@ -128,6 +128,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'recipient_run_mismatch',
   'recipient_unreachable',
   'recipient_busy',
+  'checkout_identity_changed',
   'dispatch_inactive',
   // Names the send that reaches the sender instead.
   'bot_reply_not_yours',

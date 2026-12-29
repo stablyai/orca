@@ -24,6 +24,27 @@ export type {
 
 type Located = Awaited<ReturnType<StructuredSessionOpenDeps['locate']>>
 
+function readOpenErrorData(error: unknown): unknown {
+  if (error === null || typeof error !== 'object') {
+    return undefined
+  }
+  if ('data' in error && error.data !== undefined) {
+    return error.data
+  }
+  if (
+    'response' in error &&
+    error.response !== null &&
+    typeof error.response === 'object' &&
+    'error' in error.response &&
+    error.response.error !== null &&
+    typeof error.response.error === 'object' &&
+    'data' in error.response.error
+  ) {
+    return error.response.error.data
+  }
+  return undefined
+}
+
 /** Only explicit unsupported responses prove that a fallback cannot duplicate an applied operation. */
 export function structuredSessionOpenFailure(error: unknown): StructuredSessionOpenFailure {
   const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : null
@@ -35,6 +56,17 @@ export function structuredSessionOpenFailure(error: unknown): StructuredSessionO
     code === 'runtime_compat_block'
   ) {
     return { reason: 'unsupported', beforeEffects: true, code }
+  }
+  if (code === 'checkout_identity_changed') {
+    const data = readOpenErrorData(error)
+    if (
+      data !== null &&
+      typeof data === 'object' &&
+      'effectsApplied' in data &&
+      data.effectsApplied === false
+    ) {
+      return { reason: 'checkout-changed', beforeEffects: true, code }
+    }
   }
   if (code === 'agent_session_workspace_removed') {
     const details = openFailure.readStructuredSessionWorkspaceRemovedDetails(

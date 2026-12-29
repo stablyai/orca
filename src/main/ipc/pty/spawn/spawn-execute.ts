@@ -37,6 +37,7 @@ import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { CheckoutIdentityChangedError } from '../../../runtime/orchestration/workers/checkout-identity'
 import { assertExpectedCheckoutMeta } from '../../../runtime/terminal/stop/project-terminal-spawn-admission'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
@@ -131,7 +132,7 @@ export async function executePtySpawn(
         const pinnedInstanceId =
           args.expectedCheckout.recordedInstanceId ?? ctx.confirmedCheckoutInstanceId
         if (!pinnedInstanceId) {
-          throw new Error('checkout_identity_changed')
+          throw new CheckoutIdentityChangedError()
         }
         assertExpectedCheckoutMeta(ctx.deps.store, checkoutTarget, {
           ...args.expectedCheckout,

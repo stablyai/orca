@@ -12,6 +12,7 @@ import { createWorkerReleaseFixture } from '../../orchestration/worker/release/w
 import { WorkspaceAgentSessionResume } from '../../../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import { AgentSessionResumeClaims } from '../../../../session-lifecycle/projection/agent-session-resume-claims'
 import { openClosedWorkerTerminal } from '../../orchestration/worker/follow-up/closed-worker-terminal'
+import { mapRuntimeError } from '../../../responses/rpc-response'
 import { OwnedMobileTerminals } from '../../../../terminal/launch/owned-mobile-terminals'
 
 const tempDirs: string[] = []
@@ -462,8 +463,23 @@ describe('worker archive execution boundaries (#88729)', () => {
       .mockImplementation((worktreeId, request) => resume.resume(worktreeId, request))
 
     // Swap occurs inside resolveLaunchScope after both pre-reopen checks pass.
-    const refused = await openClosedWorkerTerminal(f.runtime, db, 'term-swap')
-    expect(refused).toBeNull()
+    let thrown: unknown
+    try {
+      await openClosedWorkerTerminal(f.runtime, db, 'term-swap')
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+    expect(mapRuntimeError('req-swap', { runtimeId: 'rt-test' }, thrown)).toMatchObject({
+      ok: false,
+      error: {
+        code: 'checkout_identity_changed',
+        data: { effectsApplied: false }
+      }
+    })
     expect(resumeSpy).toHaveBeenCalledTimes(1)
     expect(createTerminal).not.toHaveBeenCalled()
 
