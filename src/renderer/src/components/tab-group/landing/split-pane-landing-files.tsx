@@ -11,6 +11,7 @@ import {
   parseQuickOpenQueryTarget,
   preferListedQuickOpenTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openQuickOpenFile } from '../../file-actions/quick-open/quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from '../../file-actions/quick-open/quick-open-history-ranking'
 import { useLandingResultsChange } from './split-pane-landing-item'
@@ -33,11 +34,12 @@ export function LandingFileResults({
   const deferredQuery = useDeferredValue(query.trim())
   const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
   const history = useQuickOpenHistory(worktreeId, worktreePath)
-  const { files } = useRuntimeFileListForWorktree({
+  const { files, hostSearch } = useRuntimeFileListForWorktree({
     enabled: deferredQuery !== '',
     worktreeId,
     query: parsedTarget.pathQuery,
-    recentPaths: history
+    recentPaths: history,
+    whenCapped: 'search-local-host'
   })
   const target = useMemo(
     () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
@@ -47,10 +49,14 @@ export function LandingFileResults({
     () =>
       deferredQuery === ''
         ? []
-        : rankQuickOpenFilesWithHistory(target.pathQuery, files, history, () =>
-            worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+        : rankQuickOpenFilesWithHistory(
+            target.pathQuery,
+            files,
+            history,
+            () => worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath),
+            hostSearch?.matches
           ).slice(0, MAX_FILE_RESULTS),
-    [deferredQuery, target.pathQuery, files, history, worktreeId, worktreePath]
+    [deferredQuery, target.pathQuery, files, hostSearch?.matches, history, worktreeId, worktreePath]
   )
   useLandingResultsChange(
     matches.map(({ path }) => path),
@@ -70,8 +76,7 @@ export function LandingFileResults({
             selection="palette"
             onSelect={() => {
               void openQuickOpenFile(path, worktreeId, worktreePath, target, deferredQuery).catch(
-                (error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
+                (error: unknown) => toast.error(errorMessage(error))
               )
             }}
           >

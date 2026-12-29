@@ -11,7 +11,9 @@ import {
   type BotToolSignInAttemptView
 } from '../../shared/bot-tool-sign-in'
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import {
   getPresentNonBlankStringFlag,
   getPresentStringFlag,
@@ -21,8 +23,11 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-in-driver'
+
+/** Without `authorizationUrl` when the host opened the browser itself. */
+type ConnectOutput = { authorizationUrl?: string | null; attemptId?: string }
 
 const INHERITED_CONFIG_AGENTS: ReadonlySet<string> = new Set([
   'claude',
@@ -110,7 +115,7 @@ function hostSignIn(view: BotToolSignInAttemptView, host: string): HostSignIn {
     flowId: view.flowId,
     revision: view.revision,
     phase,
-    ...(view.state === 'failed' ? { error: botToolSignInFailureWords(view.code, host) } : {}),
+    ...(view.state === 'failed' ? { error: botToolSignInFailureWords(view, host) } : {}),
     view
   }
 }
@@ -143,7 +148,7 @@ function relayPastedAddresses(
       .call('bots.tools.signIn.finish', { flowId: waiting.flowId, query })
       .catch((error: unknown) => {
         sent = false
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.stderr.write(`${errorMessage(error)}\n`)
       })
   })
   return () => lines.close()
@@ -160,14 +165,14 @@ export async function runRemoteBotToolSignIn(
   interrupts: AuthInterruptSource = processInterrupts,
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
-  const status = await ctx.client.call<{ machineName?: string }>('status.get')
+  const status = await ctx.client.call('status.get')
   const host = status.result.machineName ?? 'the server'
   await assertHostCapability(
     ctx,
     BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY,
     `Update Orca on ${host} to sign in to apps.`
   )
-  const started = await ctx.client.call<BotToolSignInAttemptView>('bots.tools.signIn.start', {
+  const started = await ctx.client.call('bots.tools.signIn.start', {
     ...target,
     name,
     mode: 'paste'
@@ -214,19 +219,27 @@ async function signsInItself(
   target: { botId?: string },
   name: string
 ): Promise<boolean> {
-  const { result } = await callBots<BotTools>(ctx.client, 'bots.tools.list', target)
+  const { result } = await callBots(ctx.client, 'bots.tools.list', target)
   return 'own' in result && result.own.some((tool) => tool.name === name && tool.signIn)
+}
+
+/** Names the same bot and server again, so the printed command works from any shell. */
+function connectCommand(flags: HandlerContext['flags'], name: string): string {
+  const bot = getPresentStringFlag(flags, 'bot')
+  return [
+    `${resolveInvokedCliCommand()} bot tools connect ${quoteCliCommandArgument(name)}`,
+    followUpServerFlag(flags),
+    bot && `--bot ${quoteCliCommandArgument(bot)}`
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools': async ({ flags, client, json }) => {
     const params = await target({ flags, client })
-    const listed = await callBots<BotTools>(client, 'bots.tools.list', params)
-    const { result: checked } = await callBots<{ problems: Record<string, BotToolProblem> }>(
-      client,
-      'bots.tools.problems',
-      params
-    )
+    const listed = await callBots(client, 'bots.tools.list', params)
+    const { result: checked } = await callBots(client, 'bots.tools.problems', params)
     printResult(
       { ...listed, result: { ...listed.result, problems: checked.problems } },
       json,
@@ -235,14 +248,14 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot tools add': async ({ flags, client, json }) => {
     const name = getPresentNonBlankStringFlag(flags, 'name')
-    const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
+    const result = await callBots(client, 'bots.tools.add', {
       ...(await target({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
       ...(name ? { name } : {})
     })
     printResult(result, json, ({ tool }) =>
       tool.remote
-        ? `Added ${tool.name}. If it needs a sign-in: \`orca bot tools connect ${tool.name}\`.`
+        ? `Added ${tool.name}. If it needs a sign-in: \`${connectCommand(flags, tool.name)}\`.`
         : `Added ${tool.name}.`
     )
   },
@@ -250,7 +263,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     const params = await target({ flags, client })
     const name = getRequiredStringFlag(flags, 'name')
     // The host's remove reports any name as removed, so a typo or inherited tool would "succeed".
-    const { result: tools } = await callBots<BotTools>(client, 'bots.tools.list', params)
+    const { result: tools } = await callBots(client, 'bots.tools.list', params)
     if (!tools.own.some((tool) => tool.name === name)) {
       const inherited = tools.inherited.some((tool) => tool.name === name)
       throw new RuntimeClientError(
@@ -260,7 +273,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
           : `This bot has no tool named ${name}. Run \`orca bot tools\` to see its tools.`
       )
     }
-    const result = await callBots<{ removed: string }>(client, 'bots.tools.remove', {
+    const result = await callBots(client, 'bots.tools.remove', {
       ...params,
       name
     })
@@ -275,17 +288,9 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       const bot = await target({ flags, client })
       if (await signsInItself(ctx, bot, name)) {
         if (finish) {
-          const selector = getPresentStringFlag(flags, 'bot')
-          const again = [
-            `orca bot tools connect ${quoteCliCommandArgument(name)}`,
-            followUpServerFlag(flags),
-            selector && `--bot ${quoteCliCommandArgument(selector)}`
-          ]
-            .filter(Boolean)
-            .join(' ')
           throw new RuntimeClientError(
             'invalid_argument',
-            `Run \`${again}\` and paste the address when it asks.`
+            `Run \`${connectCommand(flags, name)}\` and paste the address when it asks.`
           )
         }
         await runRemoteBotToolSignIn(ctx, bot, name)
@@ -293,7 +298,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       }
     }
     if (finish) {
-      const finished = await callBots<{ finished: string }>(client, 'bots.tools.finishSignIn', {
+      const finished = await callBots(client, 'bots.tools.finishSignIn', {
         ...(await target({ flags, client })),
         name,
         address: finish
@@ -301,17 +306,13 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       printResult(finished, json, () => `Signed in to ${name}.`)
       return
     }
-    const result = await callBots<{ authorizationUrl: string | null }>(
-      client,
-      'bots.tools.connect',
-      {
-        ...(await target({ flags, client })),
-        name
-      }
-    )
-    printResult(result, json, ({ authorizationUrl }) =>
+    const result = await callBots(client, 'bots.tools.connect', {
+      ...(await target({ flags, client })),
+      name
+    })
+    printResult(result, json, ({ authorizationUrl }: ConnectOutput) =>
       authorizationUrl
-        ? `Ask your owner to open this page and sign in to ${name}:\n${authorizationUrl}\nIf their browser then shows a page that can't load, finish with \`orca bot tools connect ${name} --finish <that address>\`.`
+        ? `Ask your owner to open this page and sign in to ${name}:\n${authorizationUrl}\nIf their browser then shows a page that can't load, finish with \`${connectCommand(flags, name)} --finish <that address>\`.`
         : `The sign-in page for ${name} opened in the browser.`
     )
   }

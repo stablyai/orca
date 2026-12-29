@@ -11,7 +11,10 @@ import type { SkillCloudPackageDetails } from '../../../../../shared/skills/shar
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { skillInstallManagementCopy } from './skill-install-management-copy'
 import { useSkillInstallProgress } from './skill-install-progress-state'
-import { summarizeManagedSkillRemoval } from './skill-managed-removal-summary'
+import {
+  managedRemovalKeptForHost,
+  summarizeManagedSkillRemoval
+} from './skill-managed-removal-summary'
 import {
   groupManagedSkillInstalls,
   type SkillManagedInstallGroup
@@ -42,6 +45,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [installingSkills, setInstallingSkills] = useState<string[]>([])
   const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
@@ -52,6 +56,10 @@ export function SkillInstallManagementDialog({
     [groups, selectedKey]
   )
   const selectedInstall = selected?.installs[0] ?? null
+  // Not the row's key: an upgrade changes the version in it and can split the row while it runs.
+  const selectedSkills = (selected?.installs ?? []).map((install) =>
+    JSON.stringify([environmentId, install.destinationIdentity, install.packageId, install.name])
+  )
 
   const load = useCallback(async (): Promise<void> => {
     const generation = ++loadGeneration.current
@@ -161,6 +169,7 @@ export function SkillInstallManagementDialog({
     setError(null)
     setNotice(null)
     const operationId = createBrowserUuid()
+    setInstallingSkills(selectedSkills)
     installProgress.begin(operationId)
     try {
       const version = details?.versions.find((candidate) => candidate.versionId === versionId)
@@ -310,8 +319,12 @@ export function SkillInstallManagementDialog({
       if (summary.removed > 0) {
         notifyInstalledAgentSkillsChanged()
       }
-      if (summary.complete) {
+      const kept = operations.find((operation) => operation.status === 'kept-for-host')
+      if (summary.complete || kept) {
         await load()
+      }
+      if (kept?.status === 'kept-for-host') {
+        setError(managedRemovalKeptForHost(kept, t))
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
@@ -323,14 +336,30 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const close = (): void => {
-    loadGeneration.current += 1
+  const resetSelection = (): void => {
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
+    setVersionId('')
+    setConfirmRemove(false)
     setError(null)
     setNotice(null)
     setResult(null)
+    setBundleResult(null)
+  }
+
+  const changeEnvironment = (nextEnvironmentId: string): void => {
+    if (nextEnvironmentId === environmentId) {
+      return
+    }
+    resetSelection()
+    setInstalls([])
+    setEnvironmentId(nextEnvironmentId)
+  }
+
+  const close = (): void => {
+    loadGeneration.current += 1
+    resetSelection()
     onOpenChange(false)
   }
 
@@ -346,7 +375,10 @@ export function SkillInstallManagementDialog({
         error={error}
         groups={groups}
         installs={installs}
-        installActive={Boolean(installProgress.activeOperationId)}
+        installActive={
+          Boolean(installProgress.activeOperationId) &&
+          selectedSkills.some((skill) => installingSkills.includes(skill))
+        }
         notice={notice}
         progressLabel={installProgress.phaseLabel}
         result={result}
@@ -355,7 +387,7 @@ export function SkillInstallManagementDialog({
         versionId={versionId}
         onCancelInstall={() => void cancelInstall()}
         onClose={close}
-        onEnvironmentChange={setEnvironmentId}
+        onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
         onOpenChange={(group, next) => (next ? void selectInstall(group) : collapse())}
         onRemove={(discardLocal) => void remove(discardLocal)}

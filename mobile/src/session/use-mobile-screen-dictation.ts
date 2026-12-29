@@ -32,6 +32,7 @@ import type {
   MobileDictationScreenRoute,
   MobileScreenDictationScope
 } from './mobile-screen-dictation-scope'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 // A screen's side of the page's one dictation: start it here, show it in place while this screen is in front, and insert where it started.
 export function useMobileScreenDictation(
@@ -87,7 +88,7 @@ export function useMobileScreenDictation(
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (isDictationSetupRequiredError(message)) {
         setShowDictationSetup(true)
         return
@@ -225,7 +226,9 @@ export function useMobileScreenDictation(
     if (!dictationCanStart) {
       return
     }
-    if (dictationNeedsSetupRef.current && !phoneDictation.readyRef.current) {
+    const needsSetup = dictationNeedsSetupRef.current
+    const usesHost = phoneDictation.usesHostRef.current
+    if (needsSetup && usesHost) {
       // Explain setup before the OS microphone prompt: mic access cannot help until the host can transcribe.
       setShowDictationSetup(true)
       return
@@ -233,17 +236,21 @@ export function useMobileScreenDictation(
     const routeContext = activeHandle ? { handle: activeHandle } : null
     dictationRouteContextRef.current = routeContext
     const target = destination.captureDestination(showNativeChat, activeHandle)
+    route.onStart?.()
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.
     void startHost({
       instance,
       sessionKey,
       client,
+      setupIfHost: needsSetup && usesHost === null,
       hostId,
       target:
         target?.field === 'chat'
-          ? target.scope === null
-            ? null
-            : { field: 'chat', scope: target.scope, question: target.question }
+          ? route.awayDraft
+            ? { field: 'draft', draft: route.awayDraft }
+            : target.scope === null
+              ? null
+              : { field: 'chat', scope: target.scope, question: target.question }
           : target,
       title: route.title,
       paneKey: route.paneKey,
@@ -264,12 +271,14 @@ export function useMobileScreenDictation(
     destination.captureDestination,
     dictationCanStart,
     dictationRouteContextRef,
+    route.onStart,
+    route.awayDraft,
     route.title,
     route.paneKey,
     route.href,
     startHost,
     instance,
-    phoneDictation.readyRef,
+    phoneDictation.usesHostRef,
     removeFillerWords,
     dictationTerms,
     silenceSeconds,

@@ -1,5 +1,6 @@
 import type {
   PaneManagerOptions,
+  PaneCloseOptions,
   PaneStyleOptions,
   ManagedPane,
   ManagedPaneInternal,
@@ -144,8 +145,8 @@ export class PaneManager {
     )
   }
 
-  closePane(paneId: number): void {
-    closePaneOnManager(this.host, paneId)
+  closePane(paneId: number, options?: PaneCloseOptions): void {
+    closePaneOnManager(this.host, paneId, options)
   }
 
   detachPaneForExternalMove(paneId: number): boolean {

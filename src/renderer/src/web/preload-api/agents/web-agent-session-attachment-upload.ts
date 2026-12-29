@@ -1,3 +1,6 @@
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
@@ -27,6 +30,7 @@ import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-f
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 
 const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
@@ -49,13 +53,18 @@ export async function abortWebAgentSessionAttachmentUpload(args: {
   activeWebUploads.get(args.requestId)?.abort(new Error('Upload cancelled.'))
 }
 
+type AgentSessionAttachmentUploadMethod = Extract<
+  TypedReplyMethod,
+  `agentSessionAttachment.upload${string}`
+>
+
 /** Pin every chunk to the paste’s server/process; re-pair or process replacement ends the upload, matching desktop. */
-async function callPinned<TResult>(
+async function callPinned<Method extends AgentSessionAttachmentUploadMethod>(
   target: AgentSessionAttachmentUploadTarget,
-  method: string,
-  params: unknown,
+  method: Method,
+  params: RpcSendParams<Method>,
   options?: { timeoutMs?: number; signal?: AbortSignal; onDispatched?: () => void }
-): Promise<TResult> {
+): Promise<RpcResultByMethod[Method]> {
   const environment = resolveEnvironment(target.environmentId)
   if (
     target.expectedEnvironmentPairingRevision !== undefined &&
@@ -64,7 +73,7 @@ async function callPinned<TResult>(
   ) {
     throw new Error(SERVER_CHANGED)
   }
-  const response = await callEnvironmentEnvelope<TResult>(
+  const response = await callEnvironmentEnvelope<RpcResultByMethod[Method]>(
     environment.id,
     method,
     params,
@@ -108,11 +117,11 @@ async function uploadWebAgentSessionAttachment(
     concurrentBatch
   })
   const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
-  const startUpload = (): Promise<{ uploadId: string }> => {
+  const startUpload = () => {
     if (signal?.aborted) {
       return Promise.reject(cancelled())
     }
-    return callPinned<{ uploadId: string }>(
+    return callPinned(
       target,
       'agentSessionAttachment.uploadStart',
       {
@@ -155,7 +164,7 @@ async function uploadWebAgentSessionAttachment(
       await pipeline.push(chunk.contentBase64, chunk.offset)
     }
     await pipeline.flush()
-    return await callPinned<AgentSessionAttachmentUploadCommitResult>(
+    return await callPinned(
       target,
       'agentSessionAttachment.uploadCommit',
       { uploadId },
@@ -293,7 +302,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
           }
           return () => result.uploaded.push({ sourcePath, path: stored.path, sourceIndex })
         } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error)
+          const reason = errorMessage(error)
           return () => result.failed.push({ sourcePath, reason, sourceIndex })
         }
       }

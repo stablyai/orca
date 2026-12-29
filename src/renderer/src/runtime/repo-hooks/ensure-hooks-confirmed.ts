@@ -17,7 +17,6 @@ import {
   readRuntimeIssueCommandForTrust,
   type ConfirmedRuntimeIssueCommand
 } from './issue-command-confirmation'
-export type { ConfirmedRuntimeIssueCommand } from './issue-command-confirmation'
 import {
   checkRuntimeHooks,
   checkRuntimeGroupHooks
@@ -35,7 +34,7 @@ import {
   type HookTrustContext,
   type SkippedSetupReview
 } from './hook-script-confirmation'
-export type { HookTrustApproval, SkippedSetupReview } from './hook-script-confirmation'
+export type { HookTrustApproval } from './hook-script-confirmation'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -44,31 +43,28 @@ import {
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
 export async function readAndConfirmRuntimeIssueCommand(
-  state: AppState,
+  getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  allowedOnce?: string
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId)
+  const result = await readRuntimeIssueCommandForTrust(getState(), repoId, hostId)
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      state,
+    // Trust may change while the file is read or another prompt is open.
+    ...(await confirmIssueCommandReadResult(
+      getState(),
       repoId,
       hostId,
       result,
       isCancelled,
-      context
-    )
+      context,
+      allowedOnce
+    ))
   }))
-}
-
-export async function ensureHooksConfirmed(
-  ...args: Parameters<typeof ensureHooksApproved>
-): Promise<'run' | 'skip'> {
-  return (await ensureHooksApproved(...args)).decision
 }
 
 /**

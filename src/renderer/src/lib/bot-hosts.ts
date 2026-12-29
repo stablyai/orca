@@ -5,9 +5,12 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { botHostKey } from '../../../shared/bots/bot-host-key'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
+import { botHostKey } from '../../../shared/bots/hosts/bot-host-key'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedCallRest, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { readLiveBotHostIds } from './bot-catalog-snapshot'
 
 /** A bot as listed, stamped with the host that listed it. Ids are random per host, so never a bare id. */
@@ -66,13 +69,29 @@ export function botTarget(bot: BotOnHost): RuntimeClientTarget {
   return botHostTarget(bot.hostId)
 }
 
+/** Never `never`, which any reader would accept. */
+type ReplyShaped<Reply, Shape> = [Extract<Reply, Shape>] extends [never]
+  ? 'no reply of this method has that Shape'
+  : Extract<Reply, Shape>
+
 /** A runtime call about one bot, on the host that runs it. */
-export function callBotRpc<TResult>(
+export function callBotRpc<Method extends TypedReplyMethod>(
   bot: BotOnHost,
-  method: string,
-  ...rest: [params?: unknown, options?: Parameters<typeof callRuntimeRpc>[3]]
-): Promise<TResult> {
-  return callRuntimeRpc<TResult>(botTarget(bot), method, ...rest)
+  method: Method,
+  ...rest: TypedCallRest<Method, RuntimeRpcCallOptions>
+): Promise<RpcResultByMethod[Method]>
+/** `Shape` picks the members of the reply that `params` can get. */
+export function callBotRpc<Method extends TypedReplyMethod, Shape>(
+  bot: BotOnHost,
+  method: Method,
+  ...rest: TypedCallRest<Method, RuntimeRpcCallOptions>
+): Promise<ReplyShaped<RpcResultByMethod[Method], Shape>>
+export function callBotRpc(
+  bot: BotOnHost,
+  method: RpcMethodName,
+  ...rest: [params?: unknown, options?: RuntimeRpcCallOptions]
+): Promise<unknown> {
+  return callRuntimeRpc<unknown>(botTarget(bot), method, ...rest)
 }
 
 /**

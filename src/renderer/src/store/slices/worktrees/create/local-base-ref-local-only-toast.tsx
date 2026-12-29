@@ -42,9 +42,6 @@ const pinnedTargets = new Set<string>()
 const undosInFlight = new Set<string>()
 const checksInFlight = new Set<string>()
 
-// Why: sonner's public options omit this, but an in-place variant switch must clear it.
-const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
-
 /** True while this target's card runs Sync or Undo, or reports a new branch the user has not closed. */
 export function isLocalOnlyCardPinned(target: string): boolean {
   return pinnedTargets.has(target)
@@ -156,8 +153,7 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
         closeButton: false,
         dismissible: true,
         onDismiss: onClosed,
-        onAutoClose: onClosed,
-        ...CLEAR_INFO_TOAST_FIELDS
+        onAutoClose: onClosed
       }
     )
   }
@@ -194,7 +190,7 @@ function runSync(ctx: LocalOnlyToastContext): void {
   // Names this one write on the host: its status and Undo can only ever follow it.
   const operationId = createNonSecureContextUuid()
   const started = showPhase(ctx, { kind: 'syncing' })
-  void callRuntimeRpc<LocalBaseBranchSyncResult>(
+  void callRuntimeRpc(
     ctx.runtimeTarget,
     'git.syncLocalBaseBranch',
     {
@@ -248,7 +244,7 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
   undosInFlight.add(operationId)
   const started = showPhase(ctx, { kind: 'undoing', operationId, backupBranch })
   // The host restores only what this operation moved, and only once.
-  void callRuntimeRpc<LocalBaseBranchUndoResult>(
+  void callRuntimeRpc(
     ctx.runtimeTarget,
     'git.undoLocalBaseBranchSync',
     operationParams(ctx, operationId),

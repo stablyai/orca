@@ -214,7 +214,8 @@ export function useSourceControlFileListing({
 
   const {
     isExecutingBulk,
-    setIsExecutingBulk,
+    isStaging,
+    bulkOperation,
     bulkStagePaths,
     bulkUnstagePaths,
     selectedKeySet,
@@ -282,6 +283,7 @@ export function useSourceControlFileListing({
     handleStageWorktreeChanges,
     handleUnstagePaths,
     isExecutingBulk,
+    isStaging,
     isGitHistoryVisible,
     normalizedFilter,
     openCommittedDiff,
@@ -291,7 +293,7 @@ export function useSourceControlFileListing({
     resolveSplitTargetGroupId,
     selectedKeySet,
     selectedKeys,
-    setIsExecutingBulk,
+    bulkOperation,
     submoduleStatusByKey,
     toggleSubmodule,
     unfilteredDisplaySectionsById,

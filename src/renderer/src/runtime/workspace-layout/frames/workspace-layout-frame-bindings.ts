@@ -4,7 +4,7 @@
 import {
   isPendingPaneStartStatus,
   resolvePtyBoundActiveLeafId
-} from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
@@ -142,7 +142,10 @@ function projectTabTerminalLayout(
       if (pane?.ptyId !== undefined) {
         expectedBoundCount += 1
       }
-      if (bound[leafId] !== pane?.ptyId) {
+      if (
+        bound[leafId] !== pane?.ptyId ||
+        current.movedPtyIdsByLeafId?.[leafId] !== pane?.movedPtyId
+      ) {
         matches = false
         break
       }
@@ -166,7 +169,7 @@ function projectTabTerminalLayout(
 
   const leaves: Record<string, LayoutLeaf> = {}
   for (const pane of terminal.panes) {
-    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'title'])
+    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'movedPtyId', 'title'])
   }
   const scrollback: Record<string, PaneScrollback> = {}
   for (const leafId of leafIds) {

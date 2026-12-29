@@ -18,7 +18,7 @@ import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
 import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
 import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
 import { pluginCategoryLabel } from './plugin-category-label'
 import { pluginFilterKinds } from './plugin-list-filter'
@@ -55,7 +55,7 @@ export type PluginListEntry = {
   /** `name` ends with " (publisher)" because another listed plugin shares the name. */
   nameShowsPublisher?: boolean
   /** Listed by (and if installed, installed from) the official or community catalog, so a public
-   *  install count may show. Never for dev, local or Git installs. */
+   *  install count and orca.dev page may show. Never for dev, local or Git installs. */
   installCountEligible?: boolean
 }
 

@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
-import type { HostMachine } from '../../../../shared/execution-host/host-machine-line'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../shared/shell/launch/powershell-command-encoding'
+import type { HostMachine } from '#shared/execution-host/host-machine-line'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '#shared/shell/launch/powershell-command-encoding'
 import {
   MAC_FALLBACK_MACHINE,
   WINDOWS_FALLBACK_MACHINE,

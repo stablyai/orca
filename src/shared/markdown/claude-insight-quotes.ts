@@ -70,7 +70,8 @@ function withoutPartialOpeningRule(markdown: string): string {
 /** Whether `node` is a quote `quoteClaudeInsights` wrote; takes off its heading, which the callout's title replaces. */
 export function takeClaudeInsightHeading(node: RootContent): node is Blockquote {
   const heading = node.type === 'blockquote' ? node.children[0] : undefined
-  const text = heading?.type === 'heading' ? heading.children[0] : undefined
+  const text =
+    heading?.type === 'heading' && heading.children.length === 1 ? heading.children[0] : undefined
   if (node.type !== 'blockquote' || text?.type !== 'text' || text.value !== INSIGHT_HEADING) {
     return false
   }

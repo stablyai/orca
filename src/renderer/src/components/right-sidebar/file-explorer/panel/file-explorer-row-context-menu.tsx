@@ -1,4 +1,5 @@
-import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
@@ -24,11 +25,15 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { useShallow } from '@/store/shallow'
+import {
+  canShowWorkspaceFileBrowserAction,
+  filePreviewKeys,
+  openFileInBrowserTab
+} from '@/lib/browser/documents/file-preview'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
@@ -61,7 +66,6 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'deleteShortcutLabel'
   | 'connectionId'
   | 'runtimeDownloadContext'
-  | 'canOpenInOrcaBrowser'
   | 'canCollapseFolderSubtree'
   | 'targetDir'
   | 'targetDepth'
@@ -79,13 +83,27 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onFindInFolder'
 >
 
-export function FileExplorerRowContextMenu({
+export function FileExplorerRowContextMenu(
+  props: FileExplorerRowContextMenuProps
+): React.JSX.Element {
+  return (
+    <ContextMenuContent
+      className="min-w-64"
+      onPointerUpCapture={preventSecondaryMenuSelection}
+      onCloseAutoFocus={(e) => e.preventDefault()}
+    >
+      <FileExplorerRowActions {...props} />
+    </ContextMenuContent>
+  )
+}
+
+// Search rows keep the menu shell mounted. Only a mounted portal needs actions and shortcuts.
+function FileExplorerRowActions({
   node,
   isExpanded,
   deleteShortcutLabel,
   connectionId,
   runtimeDownloadContext,
-  canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
   targetDir,
   targetDepth,
@@ -104,7 +122,6 @@ export function FileExplorerRowContextMenu({
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -114,16 +131,27 @@ export function FileExplorerRowContextMenu({
     runtimeDownloadContext
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
-  const revealOwner = useAppStore((s) =>
-    getWorkspaceFileRevealOwner(s, s.activeWorktreeId, {
-      connectionId,
-      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, s.activeWorktreeId)
+  const { activeWorktreeId, canOpenInOrcaBrowser, revealOwner } = useAppStoreFields(
+    filePreviewKeys,
+    useShallow((state) => {
+      const { activeWorktreeId } = state
+      return {
+        activeWorktreeId,
+        canOpenInOrcaBrowser:
+          !node.isDirectory &&
+          !!activeWorktreeId &&
+          canShowWorkspaceFileBrowserAction(state, activeWorktreeId, node.path),
+        revealOwner: getWorkspaceFileRevealOwner(state, activeWorktreeId, {
+          connectionId,
+          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, activeWorktreeId)
+        })
+      }
     })
   )
+  const memberReason = useWorkspaceMemberReason(activeWorktreeId)
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
-  const writesBlocked =
-    node.outsideProject === true || fileExplorerOwnerReadOnly(node.operationOwner)
+  const writes = { disabled: !canWriteFileExplorerNode(node), blockedReason: memberReason }
   const handleOpenInOrcaBrowser = useCallback(() => {
     if (!activeWorktreeId) {
       return
@@ -146,22 +174,12 @@ export function FileExplorerRowContextMenu({
   }, [connectionId, node])
 
   return (
-    <ContextMenuContent
-      className="min-w-64"
-      onPointerUpCapture={preventSecondaryMenuSelection}
-      onCloseAutoFocus={(e) => e.preventDefault()}
-    >
-      <ContextMenuItem
-        disabled={writesBlocked}
-        onSelect={() => onStartNew('file', targetDir, targetDepth)}
-      >
+    <>
+      <ContextMenuItem {...writes} onSelect={() => onStartNew('file', targetDir, targetDepth)}>
         <FilePlus />
         {t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')}
       </ContextMenuItem>
-      <ContextMenuItem
-        disabled={writesBlocked}
-        onSelect={() => onStartNew('folder', targetDir, targetDepth)}
-      >
+      <ContextMenuItem {...writes} onSelect={() => onStartNew('folder', targetDir, targetDepth)}>
         <FolderPlus />
         {t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')}
       </ContextMenuItem>
@@ -191,7 +209,7 @@ export function FileExplorerRowContextMenu({
         ) : null}
       </ContextMenuItem>
       {!node.isDirectory && (
-        <ContextMenuItem disabled={writesBlocked} onSelect={() => onDuplicate(node)}>
+        <ContextMenuItem {...writes} onSelect={() => onDuplicate(node)}>
           <Files />
           {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
         </ContextMenuItem>
@@ -202,7 +220,7 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.1bb9be455c', 'Add as Project...')}
         </ContextMenuItem>
       )}
-      {shouldShowOpenInTerminalAction(node) && (
+      {shouldShowOpenInTerminalAction(node) && !memberReason && (
         <ContextMenuItem onSelect={onOpenInTerminal}>
           <SquareTerminal />
           {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
@@ -214,7 +232,7 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.1d8e182c32', 'View File')}
         </ContextMenuItem>
       )}
-      {!node.isDirectory && activeWorktreeId && canOpenInOrcaBrowser && (
+      {canOpenInOrcaBrowser && (
         <ContextMenuItem onSelect={handleOpenInOrcaBrowser}>
           <Globe />
           {t('auto.components.right.sidebar.FileExplorerRow.dd112c81d2', 'Open in Orca Browser')}
@@ -258,7 +276,13 @@ export function FileExplorerRowContextMenu({
           ) : null}
         </ContextMenuItem>
       )}
-      <OpenInContextSubmenu path={node.path} workspaceId={activeWorktreeId} owner={revealOwner} />
+      <OpenInContextSubmenu
+        path={node.path}
+        // Unfollowed folder links list as isDirectory: false, isSymlink: true, so leave their kind unset.
+        isDirectory={node.isDirectory ? true : node.isSymlink ? undefined : false}
+        workspaceId={activeWorktreeId}
+        owner={revealOwner}
+      />
       <ContextMenuItem
         disabled={revealBlocked}
         onSelect={() => void revealInFileManager(node.path, revealOwner)}
@@ -268,18 +292,18 @@ export function FileExplorerRowContextMenu({
         {revealBlocked ? <LocalOnlyMenuHint /> : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem disabled={writesBlocked} onSelect={() => onStartRename(node)}>
+      <ContextMenuItem {...writes} onSelect={() => onStartRename(node)}>
         <Pencil />
         {t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
         <ContextMenuShortcut>
           {isMac ? '↩' : t('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
         </ContextMenuShortcut>
       </ContextMenuItem>
-      <ContextMenuItem variant="destructive" disabled={writesBlocked} onSelect={onRequestDelete}>
+      <ContextMenuItem variant="destructive" {...writes} onSelect={onRequestDelete}>
         <Trash2 />
         {t('auto.components.right.sidebar.FileExplorerRow.addc01145f', 'Delete')}
         <ContextMenuShortcut>{deleteShortcutLabel}</ContextMenuShortcut>
       </ContextMenuItem>
-    </ContextMenuContent>
+    </>
   )
 }

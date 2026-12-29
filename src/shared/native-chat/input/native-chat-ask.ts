@@ -8,6 +8,7 @@ import type {
   InteractiveQuestionParser
 } from './questions/native-chat-ask-types'
 import { isInterruptedStatusMessage, type NativeChatMessage } from '../native-chat-types'
+import { isCodexScriptItemId } from '../tools/native-chat-codex-script-rows'
 import {
   CODEX_ASYNC_QUESTION_TOOL,
   parseCodexAsyncQuestionsInput
@@ -129,14 +130,6 @@ export function parseAskFromToolInput(
 export function extractPendingAsk(messages: readonly NativeChatMessage[]): AskPrompt | null {
   const scan = scanPendingAsks(messages)
   return scan.blocking ?? aggregateAsyncQuestions(scan.contributors)
-}
-
-/** A structured chat's pending question from its messages: blocking ones arrive as journal
- *  prompts, so only those answered by an ordinary message are left to read here. */
-export function extractPendingMessageReplyAsk(
-  messages: readonly NativeChatMessage[]
-): AskPrompt | null {
-  return aggregateAsyncQuestions(scanPendingAsks(messages).contributors)
 }
 
 export type AsyncQuestionContributor = {
@@ -261,6 +254,10 @@ export function createPendingAskScanner(): {
   }
   const append = (message: NativeChatMessage): readonly AsyncQuestionContributor[] => {
     const accepted: AsyncQuestionContributor[] = []
+    // Recorded only once finished, so it never waits for an answer.
+    if (isCodexScriptItemId(message.id)) {
+      return accepted
+    }
     // Delivered human turns/interrupts abandon the uncorrelated FIFO, or orphan calls strand later asks (#11761).
     if (isDeliveredNativeChatUserMessage(message) || isInterruptedStatusMessage(message)) {
       interrupt()
