@@ -147,7 +147,7 @@ export function MobileFileExplorerPanel(props: {
 
   const directoryCache = useMemo(
     () =>
-      recomputeOn([listingsVersion], (): DirectoryCache => {
+      recomputeOn([listingsVersion, rootRead], (): DirectoryCache => {
         // Closed folders and earlier visits stay in the cache, so reopening one shows its rows at once.
         const cached = queryClient.getQueriesData<DirectoryRead>({ queryKey: listingsKey })
         const withOpenedLinks = (relativePath: string, state: DirectoryState): DirectoryState => {
@@ -172,7 +172,7 @@ export function MobileFileExplorerPanel(props: {
           ])
         ])
       }),
-    // listingsVersion marks cache writes that getQueriesData reads but nothing here observes.
+    // listingsVersion and rootRead mark cache writes that getQueriesData reads but nothing here observes.
     [
       connState,
       folderReads,
@@ -181,6 +181,7 @@ export function MobileFileExplorerPanel(props: {
       listingsVersion,
       openedSymlinkDirs,
       queryClient,
+      rootRead,
       t
     ]
   )
