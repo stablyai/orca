@@ -121,7 +121,7 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
   return `if (Get-Command codex -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript) {
     function Global:codex {
         $exe = Get-Command codex -CommandType Application,ExternalScript -ea 0 | Select-Object -First 1 -ExpandProperty Source
-        if (-not $exe) {
+        if (!$exe) {
             Write-Error "codex executable not found"
             $global:LASTEXITCODE = 127
             return
@@ -141,8 +141,8 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             } catch {
             }
         }
-        $isolate = $env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
-        if ($isolate -and @($args) -cnotcontains '--no-daemon') {
+        $isolate = $env:ORCA_CODEX_ISOLATE -ne '0' -and !($args -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
+        if ($isolate -and $args -cnotcontains '--no-daemon') {
             try {
                 if ((& $exe @flags --help 2>$null) -match '--no-daemon') {
                     $flags += '--no-daemon'
@@ -150,16 +150,17 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             } catch {
             }
         }
-        $remoteClip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
+        $clip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and !(Test-Path Env:SSH_CONNECTION) -and !(Test-Path Env:SSH_TTY)
         $cfg = @()
         if ($isolate) {
             foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and !$v.Contains("'")) { $cfg += '-c', "${identitySetArg('$k', '$v')}" } }
-            if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $cfg += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            if (gci -LiteralPath "$env:ORCA_CODEX_HOME/" -Filter ${ACCOUNT_HOME_MARKER}* -Force -ea 0) { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+            if ($clip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $cfg += '-c', "${CLEAR_SSH_MARKER_ARG}" }
+            $m = "$env:ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"
+            if ($env:ORCA_CODEX_HOME -and (Test-Path -LiteralPath $m, "$m-linked") -eq $true) { $cfg += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
         $argv = @(__OrcaEscapeNativeArgs $exe ($cfg + $args))
-        if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
-        $kitty = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:KITTY_WINDOW_ID)
+        if ($clip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
+        $kitty = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and !(Test-Path Env:KITTY_WINDOW_ID)
         if ($kitty) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
         # Why: a native command inside a function never sees the function's pipeline input on its own.
         try {
@@ -169,7 +170,7 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
                 & $exe @flags @argv
             }
         } finally {
-            if ($remoteClip) { Remove-Item Env:SSH_CONNECTION }
+            if ($clip) { Remove-Item Env:SSH_CONNECTION }
             if ($kitty) { Remove-Item Env:KITTY_WINDOW_ID }
         }
         $global:LASTEXITCODE = $LASTEXITCODE

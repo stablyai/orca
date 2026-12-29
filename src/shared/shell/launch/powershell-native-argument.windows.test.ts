@@ -53,6 +53,9 @@ it.skipIf(!isWindows)(
     try {
       const bin = join(root, 'node_modules', '@openai', 'codex', 'bin')
       await mkdir(bin, { recursive: true })
+      const own = join(root, 'own')
+      await mkdir(own)
+      await writeFile(join(own, '.orca-managed-home.bak'), 'a1')
       const account = join(root, 'my [logins]', 'a1', 'home')
       await mkdir(account, { recursive: true })
       await writeFile(join(account, '.orca-managed-home-linked'), 'a1')
@@ -75,7 +78,7 @@ it.skipIf(!isWindows)(
             getPowerShellEscapeNativeArgsFunction(),
             getPowerShellCodexShellLaunchPreflight(),
             // A pinned home of the user keeps its own login store; an Orca account home reads auth.json.
-            "$env:ORCA_CODEX_HOME = 'C:\\Users\\dev\\.codex'; '' | codex own",
+            `$env:ORCA_CODEX_HOME = ${quotePowerShellLiteral(own)}; '' | codex own`,
             `$env:ORCA_CODEX_HOME = ${quotePowerShellLiteral(account)}; '' | codex managed`,
             '$env:ORCA_CODEX_HOME = $null',
             "'from stdin' | codex 'arg & value'",
