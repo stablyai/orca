@@ -1,4 +1,5 @@
 import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportRequest,
@@ -11,10 +12,8 @@ import {
   isTeamBrowserPasswordImportBlocked
 } from '../browser-team-policy'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import {
-  detectInstalledBrowserByFamily,
-  selectBrowserProfile
-} from '../cookies/sources/browser-cookie-detection'
+import { selectBrowserProfile } from '../cookies/sources/browser-cookie-detection'
+import { detectInstalledBrowserByFamily } from '../cookies/sources/installed-browser-detection'
 import { isSafeBrowserProfileDirectory } from '../cookies/sources/browser-cookie-source-profiles'
 import {
   blockedCookiesCategoryResult,
@@ -99,6 +98,9 @@ export async function importBrowserDataFromBrowser(
     })
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
+    }
+    if (browser.privacyDenied) {
+      return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
     }
     if (request.browserProfile && request.browserProfile !== browser.selectedProfile) {
       const reselected = await selectBrowserProfile(browser, request.browserProfile, {

@@ -59,7 +59,7 @@ export async function startShareHostBehindCappedCell(
   const runtime = new OrcaRuntimeService()
   const granted = new Set<string>()
   const grantOf = (botId: string, accountId: string) => `${botId}/${accountId}`
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => {
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => {
     const bots = options.bots.map((id) => ({
       id,
       shares: options.accounts

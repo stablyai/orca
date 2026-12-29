@@ -164,6 +164,11 @@ export function useCombinedDiffSectionLoader({
         loadedIndicesRef.current.add(index)
         return
       }
+      // Only a save or a retry replaces the loaded body meanwhile, so this read may predate it.
+      if (sectionsRef.current[index]?.diffResult !== section?.diffResult) {
+        reloadAgain()
+        return
+      }
       if (invalidatedMidFlight) {
         queueMicrotask(reloadAgain)
       }

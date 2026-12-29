@@ -3,8 +3,19 @@
 // Builder owns declarations and manifest checks MobileWebBundleRouteSchema. Haptics census derives required token from every reachable seam.
 // Every route offers the device store; without it (an older shell) the page keeps its data in memory only.
 const DEVICE_STORE_GRANT = 'native.store.rows'
+// Home and folder creation can open the launcher inside their current page.
+const LAUNCHER_DICTATION_GRANTS = [
+  'native.audio.start',
+  'native.audio.read',
+  'native.audio.stop',
+  'native.speech.act',
+  'native.a11y.announce'
+]
 // Every route lists relayed servers; with this a page hides those the phone pairs with directly.
 const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
+
+/** The app's own screens, over every paired computer. Only a signed page draws them. */
+export const MOBILE_WEB_APP_PAGE_ROUTES = []
 
 const DECLARED_PAGE_ROUTES = [
   // Home needs navigate/storage for session hops and app pins; shared protocol-wall Update action needs externalLink. Wide ownsHostArea permits sidebar.
@@ -12,7 +23,12 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write', 'native.clipboard.read'],
+    optionalGrants: [
+      DEVICE_STORE_GRANT,
+      'native.clipboard.write',
+      'native.clipboard.read',
+      ...LAUNCHER_DICTATION_GRANTS
+    ],
     canOwnHostArea: true,
     canOwnHostAreaAcrossLayouts: true
   },
@@ -48,11 +64,19 @@ const DECLARED_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
     optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write']
   },
-  // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants.
+  // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants. Its mic dictates as a chat's.
   {
     pathname: '/h/[hostId]/new-workspace',
-    grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: [DEVICE_STORE_GRANT]
+    grants: [
+      'navigate',
+      'storage',
+      'externalLink',
+      'haptics',
+      'native.audio.start',
+      'native.audio.read',
+      'native.audio.stop'
+    ],
+    optionalGrants: ['native.speech.act', 'native.a11y.announce', DEVICE_STORE_GRANT]
   },
   // Explorer grants cover preview too so push stays in document under opening session’s grants; uncovered target hands off and reopens under its own.
   // externalLink serves layout wall/in-document Markdown preview; clipboard.write serves preview Source Copy. Census checks relation.
@@ -90,7 +114,7 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/source-control/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
-    optionalGrants: [DEVICE_STORE_GRANT]
+    optionalGrants: [DEVICE_STORE_GRANT, ...LAUNCHER_DICTATION_GRANTS]
   },
   // Review grants cover Back/native-session navigation, shared layout, PR links and copy-notes.
   // Match hub grants so both directions stay in-document under opening session’s capabilities; census detects future mismatch.

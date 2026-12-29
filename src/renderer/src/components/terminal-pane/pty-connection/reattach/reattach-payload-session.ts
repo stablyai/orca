@@ -10,6 +10,7 @@ export type ReattachPayloadSession = PaneSnapshotReplay &
   FreshSpawnFollowReset &
   Pick<
     ConnectPanePtySession,
+    | 'mainStartAttach'
     | 'rememberReattachPayloadAgentSignal'
     | 'shouldPreserveAgentReattachModes'
     | 'sendFocusedReattachFocusInAfterReplay'
@@ -18,4 +19,5 @@ export type ReattachPayloadSession = PaneSnapshotReplay &
     | 'applyColdRestoreAgentResumeStartup'
     | 'keepResumeRecordAfterColdRestoreSpawn'
     | 'schedulePendingStartupCommandDelivery'
+    | 'earlyOutput'
   >
