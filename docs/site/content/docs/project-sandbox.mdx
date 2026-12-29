@@ -33,6 +33,20 @@ Open the project settings, then **Repositories & folders**, and click **Add**. N
 
 If the project is one plain folder, you can also clone a repo into that folder. Existing workspaces that use the folder see it immediately.
 
+## Linux and tools
+
+Every container uses Debian 12. You cannot choose another distro. The image contains Claude, Codex, git, the GitHub CLI, Node.js 24 and Python 3.11.
+
+To add tools, use `apt-get install` or `npm install -g` in a terminal of the workspace. To install them in each new workspace, put the commands in `scripts.setup` of [`orca.yaml`](/docs/model/orca-yaml). The setup script also runs for workspaces on your Mac, so check for Linux first:
+
+```yaml
+scripts:
+  setup: |
+    if [ "$(uname)" = Linux ]; then
+      apt-get update && apt-get install -y postgresql-client
+    fi
+```
+
 ## Sign in
 
 The first time, sign in to Claude in a terminal of the workspace. All containers share this sign-in, so you do it once. Chats and all other data stay separate.
