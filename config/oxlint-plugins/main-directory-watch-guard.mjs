@@ -27,14 +27,25 @@ export default {
         if (allowed.test(relative(context.cwd, context.filename).replaceAll('\\', '/'))) {
           return {}
         }
+        const bindings = new Set()
         return {
-          ImportSpecifier(node) {
-            if (node.imported.name === 'watch' && /^(?:node:)?fs$/.test(node.parent.source.value)) {
-              context.report({ node, message })
+          ImportDeclaration(node) {
+            if (!/^(?:node:)?fs$/.test(node.source.value)) {
+              return
+            }
+            for (const specifier of node.specifiers) {
+              const name = specifier.imported?.name ?? 'default'
+              if (name === 'watch') {
+                context.report({ node: specifier, message })
+              } else if (name === 'default') {
+                bindings.add(specifier.local.name)
+              }
             }
           },
-          'CallExpression[callee.object.name="fs"][callee.property.name="watch"]'(node) {
-            context.report({ node, message })
+          'CallExpression[callee.property.name="watch"]'(node) {
+            if (bindings.has(node.callee.object.name)) {
+              context.report({ node, message })
+            }
           }
         }
       }

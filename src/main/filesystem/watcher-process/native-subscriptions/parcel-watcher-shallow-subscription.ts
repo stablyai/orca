@@ -1,7 +1,8 @@
 import { statSync, watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { startShallowFileWatcher } from './parcel-watcher-shallow-file-subscription'
 import { closeFileSystemWatcher } from './rebinding-file-watch'
 import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
@@ -118,6 +119,10 @@ export function startShallowDirectoryWatcher(
             emitUpdates(name, nestedNames)
           }
         }
+        if (!relativePaths && name === basename(rootPath)) {
+          // Linux names the removed root itself this way.
+          void refreshBinding(parent, fileNames)
+        }
         if (!relativePaths || fileNames.has(name)) {
           emitUpdates(parent, [name])
         }
@@ -161,6 +166,13 @@ export function startShallowDirectoryWatcher(
 
   const refreshBinding = async (parent: string, fileNames: Set<string>): Promise<void> => {
     const identity = await directoryIdentity(parent)
+    if (identity === null && !relativePaths) {
+      await stat(rootPath).catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          reportError(new Error(WATCHER_ROOT_DELETED))
+        }
+      })
+    }
     if (disposed || identity === null) {
       return
     }

@@ -165,14 +165,19 @@ fn entries_mode_reports_any_direct_child_and_the_removed_folder() {
         has_event(m, 1, "/a.json", None)
     });
     thread::sleep(Duration::from_millis(80));
-    sidecar.drain();
+    while let Ok(m) = sidecar.rx.try_recv() {
+        saw_nested |= has_event(&m, 1, "/deep.json", None);
+    }
     fs::write(dir.join("a.json"), "v2 longer").unwrap();
     sidecar.wait_for("update", t, |m| {
         saw_nested |= has_event(m, 1, "/deep.json", None);
         has_event(m, 1, "/a.json", None)
     });
     fs::remove_file(dir.join("a.json")).unwrap();
-    sidecar.wait_for("delete", t, |m| has_event(m, 1, "/a.json", Some("delete")));
+    sidecar.wait_for("delete", t, |m| {
+        saw_nested |= has_event(m, 1, "/deep.json", None);
+        has_event(m, 1, "/a.json", Some("delete"))
+    });
     assert!(!saw_nested);
 
     fs::remove_dir_all(&dir).unwrap();

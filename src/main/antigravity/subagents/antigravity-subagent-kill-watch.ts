@@ -13,6 +13,8 @@ import type { AntigravityChildRoster } from './antigravity-child-roster'
 export class SubagentKillWatch {
   private watcher: DirectoryEntryWatch | null = null
   private attachDisabled = false
+  /** The subagents folder existed but its watch failed: only an event for it tries again. */
+  private subagentsTried = false
   private readonly dirtyIds = new Set<string>()
   private sweepAll = false
   private pendingAdmissionId: string | null = null
@@ -89,6 +91,7 @@ export class SubagentKillWatch {
   close(): void {
     this.watcher?.close()
     this.watcher = null
+    this.subagentsTried = false
     this.pendingAdmissionId = null
   }
 
@@ -136,9 +139,17 @@ export class SubagentKillWatch {
 
   private handleEvent(kind: 'subagents' | 'parent', filename: string | null): void {
     if (kind === 'parent') {
+      if (filename === null && this.subagentsTried) {
+        return
+      }
       const parentWatch = this.watcher
       void access(this.subagentsDir).then(
-        () => this.watcher === parentWatch && this.attach('subagents'),
+        () => {
+          if (this.watcher === parentWatch) {
+            this.subagentsTried = true
+            this.attach('subagents')
+          }
+        },
         () => {}
       )
       return
