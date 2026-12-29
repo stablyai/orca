@@ -18,7 +18,7 @@ import {
 } from '../hosts/host-labels'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
-import type { ProjectGroupingIndex } from './project-section-grouping'
+import { singleOrphanRepoIdFromRows, type ProjectGroupingIndex } from './project-section-grouping'
 import {
   appendWorktreeRows,
   buildImportedWorktreesCardRow,
@@ -141,8 +141,7 @@ export function appendOrderedGroups(
       } else if (isCollapsed) {
         header.worktreeIds = group.items.map((worktree) => worktree.id)
       }
-      const orphanRepoId =
-        repo === undefined && group.repoIds.size === 1 ? [...group.repoIds][0] : undefined
+      const orphanRepoId = singleOrphanRepoIdFromRows(group.items, repo !== undefined)
       // A retained catalog project/setup still backs the section, so it is not an orphan to prune.
       const orphanHasCatalogSetup =
         orphanRepoId !== undefined && projectIndex?.setupByRepoId.has(orphanRepoId)

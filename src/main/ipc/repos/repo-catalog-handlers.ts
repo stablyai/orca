@@ -43,6 +43,7 @@ import type { WorkspaceLayouts } from '../../runtime/workspace-layout/workspace-
 import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
 import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
+import { flushRepoRemovalAndNotify } from './repo-removal-persistence'
 
 let stopRefreshingOnFocus: (() => void) | null = null
 
@@ -187,26 +188,44 @@ export function registerRepoCatalogHandlers(
         await runtime.removeProject(row, 'window', undefined, {
           hostScoped: args.hostScoped === true
         })
-        await store.flushPendingOrThrowAsync()
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
         scheduleCurrentWorktreeBaseDirectoryWatcherSync()
         return
       }
-      store.removeProjectForHost({ id: args.repoId, executionHostId: hostId }, 'window', {
-        hostScoped: args.hostScoped === true
-      })
-      if (host?.kind === 'runtime') {
-        forgetHostRepoCatalogRepo(
-          store.parts.hostRepoCatalogSnapshots,
-          host.environmentId,
-          args.repoId
-        )
-        const { remoteServerLayouts } = runtime.parts.layout
-        await remoteServerLayouts.partitions.ready()
-        forgetRemovedProjectWorkspaces(remoteServerLayouts, host.environmentId, args.repoId)
+      let mutationApplied = false
+      let notificationSent = false
+      let flushOverlay = () => {}
+      const notifyAfterMutation = (): void => {
+        if (mutationApplied && !notificationSent) {
+          notificationSent = true
+          invalidateAuthorizedRootsCache()
+          notifyReposChanged(mainWindow)
+        }
       }
-      await store.flushPendingOrThrowAsync()
-      invalidateAuthorizedRootsCache()
-      notifyReposChanged(mainWindow)
+      try {
+        store.removeProjectForHost({ id: args.repoId, executionHostId: hostId }, 'window', {
+          hostScoped: args.hostScoped === true
+        })
+        mutationApplied = true
+        if (host?.kind === 'runtime') {
+          forgetHostRepoCatalogRepo(
+            store.parts.hostRepoCatalogSnapshots,
+            host.environmentId,
+            args.repoId
+          )
+          const { remoteServerLayouts } = runtime.parts.layout
+          await remoteServerLayouts.partitions.ready()
+          forgetRemovedProjectWorkspaces(remoteServerLayouts, host.environmentId, args.repoId)
+          flushOverlay = () => remoteServerLayouts.partitions.overlay.flushOrThrow()
+        }
+        await flushRepoRemovalAndNotify(
+          (options) => store.flushPendingOrThrowAsync(options),
+          flushOverlay,
+          notifyAfterMutation
+        )
+      } finally {
+        notifyAfterMutation()
+      }
     }
   )
 }

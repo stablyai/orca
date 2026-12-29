@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { buildProjectSections } from '#shared/sidebar-list/sections/project-section-grouping'
 import { removeOrphanProjectState } from './orphan-project-removal'
 
-type Row = { id: string }
+type Row = { id: string; repoId: string; lastActivityAt?: number }
 type FakeState = {
   worktreesByRepo: Record<string, Row[]>
   detectedWorktreesByRepo: Record<string, never>
@@ -14,11 +15,13 @@ type Args = Parameters<typeof removeOrphanProjectState>
 
 function makeStore(initial: string[], publishDuringForget: Record<string, string>) {
   const publish = (id: string): void => {
-    state.worktreesByRepo = { orphan: [...(state.worktreesByRepo.orphan ?? []), { id }] }
+    state.worktreesByRepo = {
+      orphan: [...(state.worktreesByRepo.orphan ?? []), { id, repoId: 'orphan' }]
+    }
   }
   const forgotten: string[] = []
   const state: FakeState = {
-    worktreesByRepo: { orphan: initial.map((id) => ({ id })) },
+    worktreesByRepo: { orphan: initial.map((id) => ({ id, repoId: 'orphan' })) },
     detectedWorktreesByRepo: {},
     filterRepoIds: ['orphan'],
     sortEpoch: 0,
@@ -77,7 +80,18 @@ describe('removeOrphanProjectState', () => {
       removeOrphanProjectState(store.set, store.get, 'orphan', LOCAL_EXECUTION_HOST_ID)
     ).rejects.toThrow('write failed')
 
-    expect(store.state.worktreesByRepo).toEqual({ orphan: [] })
+    expect(store.state.worktreesByRepo.orphan).toEqual([{ id: 'a', repoId: 'orphan' }])
     expect(store.state.filterRepoIds).toEqual(['orphan'])
+    const sections = buildProjectSections({
+      items: store.state.worktreesByRepo.orphan,
+      repoIdOf: (item) => item.repoId,
+      repoMap: new Map(),
+      projectIndex: null,
+      placeholderRepoIds: store.state.filterRepoIds,
+      repoOrder: undefined,
+      projectOrderBy: 'manual'
+    })
+    expect(sections).toHaveLength(1)
+    expect(sections[0][1].repoIds).toEqual(new Set(['orphan']))
   })
 })

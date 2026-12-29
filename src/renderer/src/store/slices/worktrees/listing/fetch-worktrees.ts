@@ -26,6 +26,10 @@ import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
+import {
+  captureOrphanRemovalListingToken,
+  isCurrentOrphanRemovalListing
+} from './orphan-project-removal-fence'
 import { refreshRemoteWorktreeLineageBestEffort } from '../metadata/worktree-lineage-refresh'
 import {
   selectDetectedWorktreesByRepo,
@@ -84,6 +88,7 @@ export function createFetchWorktrees(
       const hostId = useLocalOwner
         ? LOCAL_EXECUTION_HOST_ID
         : repoHostId(ownerState, repoId, options?.executionHostId)
+      const orphanRemovalToken = captureOrphanRemovalListingToken(repoId, hostId)
       const setup = getProjectHostSetupForRepoHost(ownerState, repoId, hostId)
       const repoOwner = findRepoForHost(ownerState.repos, repoId, {
         hostId,
@@ -112,6 +117,7 @@ export function createFetchWorktrees(
         connectionId: repoOwner?.connectionId,
         knownWorktreeIds: getKnownWorktreeIdsForPurge(ownerState, repoId, hostId),
         isStaleCatalogPublication: (result) =>
+          !isCurrentOrphanRemovalListing(orphanRemovalToken) ||
           isStaleWorktreeCatalogPublication(
             get(),
             repoId,
@@ -124,6 +130,9 @@ export function createFetchWorktrees(
       })
       if (refresh.status !== 'admitted') {
         return directCallerAuthority ? refresh.providerResult : false
+      }
+      if (!isCurrentOrphanRemovalListing(orphanRemovalToken)) {
+        return false
       }
       if (options?.requireAuthoritative && !refresh.result.authoritative) {
         return directCallerAuthority ? (refresh.providerResult ?? false) : false

@@ -54,6 +54,7 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
+import { joinCompatibleWorktreeForget, worktreeForgetOptionsKey } from './worktree-forget-in-flight'
 
 export function registerWorktreeForgetHandlers(
   context: WorktreeIpcContext,
@@ -91,13 +92,14 @@ export function registerWorktreeForgetHandlers(
           ? getRepoExecutionHostId(repo)
           : (args.hostId ?? store.getWorktreeMeta(args.worktreeId)?.hostId)
       )
-      const optionsKey = 'forget-local'
-      const inFlight = worktreeRemovalsInFlight.get(inFlightKey)
-      if (inFlight) {
-        if (inFlight.optionsKey === optionsKey) {
-          return inFlight.promise
-        }
-        throw new Error(`Worktree deletion already in progress: ${args.worktreeId}`)
+      const optionsKey = worktreeForgetOptionsKey(args.requirePhysicalStop === true)
+      const joined = joinCompatibleWorktreeForget(
+        worktreeRemovalsInFlight.get(inFlightKey),
+        optionsKey,
+        args.worktreeId
+      )
+      if (joined) {
+        return joined
       }
 
       const forget = (async (): Promise<RemoveWorktreeResult> => {

@@ -9,7 +9,7 @@ import {
   getProjectGroupingForRepo,
   type ProjectSectionSetup
 } from './project-grouping-index'
-import { buildProjectSections } from './project-section-grouping'
+import { buildProjectSections, singleOrphanRepoIdFromRows } from './project-section-grouping'
 import { getWorktreePathBasenameFromId } from '../../worktree/id'
 
 const PROJECT = 'github:acme/orca'
@@ -186,6 +186,26 @@ describe('project grouping resolver', () => {
     expect(sections[0][0]).toBe(`project:${PROJECT}`)
     expect(sections[0][1].repo).toBeUndefined()
     expect(sections[0][1].label).toBe('Orca Project')
+  })
+
+  it('does not enable orphan removal for mixed actual repo ownership rehomed under one display id', () => {
+    const sections = buildProjectSections({
+      items: [
+        { id: 'orphan::/gone', repoId: 'orphan', displayRepoId: 'orphan', lastActivityAt: 1 },
+        { id: 'live::/child', repoId: 'live', displayRepoId: 'orphan', lastActivityAt: 2 }
+      ],
+      repoIdOf: (item) => item.repoId,
+      displayRepoIdOf: (item) => item.displayRepoId,
+      repoMap: new Map(),
+      projectIndex: null,
+      placeholderRepoIds: [],
+      repoOrder: undefined,
+      projectOrderBy: 'manual'
+    })
+    const group = sections[0][1]
+
+    expect(group.repoIds).toEqual(new Set(['orphan']))
+    expect(singleOrphanRepoIdFromRows(group.items, group.repo !== undefined)).toBeUndefined()
   })
 
   it('keys checkouts by host and path, keeping Windows and WSL apart', () => {

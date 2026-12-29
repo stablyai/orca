@@ -1,5 +1,7 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { beginOrphanProjectRemoval } from '../slices/worktrees/listing/orphan-project-removal-fence'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { worktreeBelongsToHost } from './repo-host-identity'
 import {
@@ -15,8 +17,9 @@ export function removeOrphanProjectState(
   hostId: ExecutionHostId
 ): Promise<void> {
   // Why: suppresses auto-selecting a sibling as each workspace is forgotten in turn.
+  const finishFence = beginOrphanProjectRemoval(repoId, hostId)
   return runEnclosingWorktreeRemoval({ hostId, repoId }, () =>
-    forgetOrphanProject(set, get, repoId, hostId)
+    forgetOrphanProject(set, get, repoId, hostId).finally(finishFence)
   )
 }
 
@@ -27,16 +30,18 @@ async function forgetOrphanProject(
   hostId: ExecutionHostId
 ): Promise<void> {
   const handledIds = new Set<string>()
+  const worktreesToRestore = new Map<string, Worktree>()
+  const detectedToRestore = new Map<string, DetectedWorktree>()
+  let detectedSnapshot: DetectedWorktreeListResult | undefined
   // Why: a refresh can publish a host row mid-removal; loop until none is left so each gets teardown.
   const forgetHostWorktrees = async (): Promise<void> => {
     for (;;) {
       const state = get()
+      const detected = selectDetectedWorktreesByRepo(state)[repoId]
+      detectedSnapshot ??= detected
       const pendingIds = [
         ...new Set(
-          [
-            ...(selectWorktreesByRepo(state)[repoId] ?? []),
-            ...(selectDetectedWorktreesByRepo(state)[repoId]?.worktrees ?? [])
-          ]
+          [...(selectWorktreesByRepo(state)[repoId] ?? []), ...(detected?.worktrees ?? [])]
             .filter((worktree) => worktreeBelongsToHost(worktree, hostId))
             .map((worktree) => worktree.id)
             .filter((id) => !handledIds.has(id))
@@ -47,6 +52,16 @@ async function forgetOrphanProject(
       }
       for (const worktreeId of pendingIds) {
         handledIds.add(worktreeId)
+        for (const worktree of selectWorktreesByRepo(state)[repoId] ?? []) {
+          if (worktree.id === worktreeId) {
+            worktreesToRestore.set(worktree.id, worktree)
+          }
+        }
+        for (const worktree of detected?.worktrees ?? []) {
+          if (worktree.id === worktreeId) {
+            detectedToRestore.set(worktree.id, worktree)
+          }
+        }
         // Why: a local PTY that cannot be proven stopped must keep the row so the user can retry.
         const result = await get().removeWorktree(
           { id: worktreeId, executionHostId: hostId },
@@ -60,7 +75,48 @@ async function forgetOrphanProject(
     }
   }
   await forgetHostWorktrees()
-  await window.api.repos.removeForHost({ repoId, hostId, hostScoped: true })
+  try {
+    await window.api.repos.removeForHost({ repoId, hostId, hostScoped: true })
+  } catch (error) {
+    set((s) => {
+      const currentWorktrees = selectWorktreesByRepo(s)[repoId] ?? []
+      const currentDetected = selectDetectedWorktreesByRepo(s)[repoId] ?? detectedSnapshot
+      const restoredWorktrees = [...currentWorktrees]
+      const restoredDetected = [...(currentDetected?.worktrees ?? [])]
+      for (const worktree of worktreesToRestore.values()) {
+        if (
+          worktreeBelongsToHost(worktree, hostId) &&
+          !restoredWorktrees.some((row) => row.id === worktree.id)
+        ) {
+          restoredWorktrees.push(worktree)
+        }
+      }
+      for (const worktree of detectedToRestore.values()) {
+        if (
+          worktreeBelongsToHost(worktree, hostId) &&
+          !restoredDetected.some((row) => row.id === worktree.id)
+        ) {
+          restoredDetected.push(worktree)
+        }
+      }
+      return {
+        worktreesByRepo: {
+          ...selectWorktreesByRepo(s),
+          ...(restoredWorktrees.length ? { [repoId]: restoredWorktrees } : {})
+        },
+        detectedWorktreesByRepo: {
+          ...selectDetectedWorktreesByRepo(s),
+          ...(restoredDetected.length && currentDetected
+            ? { [repoId]: { ...currentDetected, worktrees: restoredDetected } }
+            : {})
+        },
+        filterRepoIds: s.filterRepoIds.includes(repoId)
+          ? s.filterRepoIds
+          : [...s.filterRepoIds, repoId]
+      }
+    })
+    throw error
+  }
   await forgetHostWorktrees()
   set((s) => {
     const nextWorktrees = { ...selectWorktreesByRepo(s) }

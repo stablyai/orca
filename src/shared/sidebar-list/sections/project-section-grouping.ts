@@ -29,6 +29,17 @@ export {
   type ProjectSectionSetup
 }
 
+export function singleOrphanRepoIdFromRows<Item extends { repoId: string }>(
+  items: readonly Item[],
+  hasCatalogRepo: boolean
+): string | undefined {
+  if (hasCatalogRepo) {
+    return undefined
+  }
+  const repoIds = new Set(items.map((item) => item.repoId))
+  return repoIds.size === 1 ? [...repoIds][0] : undefined
+}
+
 /** Actual membership, independent of where a lineage occurrence is displayed. */
 function buildProjectOwnershipIndex<Item, R extends ProjectSectionRepo>(args: {
   items: readonly Item[]

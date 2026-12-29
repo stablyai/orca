@@ -20,6 +20,10 @@ import {
 import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
+import {
+  captureOrphanRemovalListingToken,
+  isCurrentOrphanRemovalListing
+} from './orphan-project-removal-fence'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchDetectedWorktrees(
@@ -32,6 +36,7 @@ export function createFetchDetectedWorktrees(
       const requestStartedDetectedWorktrees =
         selectDetectedWorktreesByRepo(ownerState)[repoId]?.worktrees
       const hostId = repoHostId(ownerState, repoId)
+      const orphanRemovalToken = captureOrphanRemovalListingToken(repoId, hostId)
       const ownerWasMissingAtStart = !ownerState.repos.some((repo) => repo.id === repoId)
       const setup = getProjectHostSetupForRepoHost(ownerState, repoId, hostId)
       const repoOwner = findRepoForHost(ownerState.repos, repoId, {
@@ -56,6 +61,7 @@ export function createFetchDetectedWorktrees(
         connectionId: repoOwner?.connectionId,
         knownWorktreeIds: getKnownWorktreeIdsForPurge(ownerState, repoId, hostId),
         isStaleCatalogPublication: (result) =>
+          !isCurrentOrphanRemovalListing(orphanRemovalToken) ||
           isStaleWorktreeCatalogPublication(
             get(),
             repoId,
@@ -66,6 +72,9 @@ export function createFetchDetectedWorktrees(
           )
       })
       if (refresh.status !== 'admitted') {
+        return null
+      }
+      if (!isCurrentOrphanRemovalListing(orphanRemovalToken)) {
         return null
       }
       let admitted = false
