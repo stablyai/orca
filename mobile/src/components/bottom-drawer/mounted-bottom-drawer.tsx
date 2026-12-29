@@ -23,8 +23,6 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import {
-  BOTTOM_DRAWER_MODAL_ORIENTATIONS,
-  resolveIosModalStyles,
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
@@ -105,8 +103,7 @@ export function MountedBottomDrawer({
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions()
-  const iosModal = resolveIosModalStyles(Platform.OS, screenWidth, screenHeight)
+  const { height: screenHeight } = useWindowDimensions()
   const sheetHeight = useSharedValue(screenHeight)
   const insets = useWindowSafeAreaInsets()
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
@@ -316,7 +313,7 @@ export function MountedBottomDrawer({
   const overlay = (
     <Animated.View
       pointerEvents={visible && interactive ? 'auto' : 'none'}
-      style={[styles.overlay, iosModal.overlay, { zIndex, elevation: zIndex }]}
+      style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
       onAccessibilityEscape={interactive ? dismiss : undefined}
@@ -399,15 +396,7 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      supportedOrientations={BOTTOM_DRAWER_MODAL_ORIENTATIONS}
-      style={iosModal.modal}
-      onRequestClose={dismiss}
-    >
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
       {overlay}
     </Modal>
   )

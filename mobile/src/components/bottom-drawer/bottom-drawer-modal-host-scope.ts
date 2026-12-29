@@ -33,28 +33,3 @@ export function useBottomDrawerModalHostBackClaim(dismiss: (() => void) | null):
 
 /** True inside a drawer's content, which sits in a native Modal above any route a row would push. */
 export const InsideBottomDrawerContext = createContext(false)
-
-// RN's iOS Modal defaults to portrait on iPhone unless told otherwise.
-export const BOTTOM_DRAWER_MODAL_ORIENTATIONS = [
-  'portrait',
-  'portrait-upside-down',
-  'landscape'
-] as const
-
-// RN Fabric seeds iOS Modal Frame 0 from cached portrait RCTScreenSize(); pin Frame 0 to live window bounds.
-export function resolveIosModalStyles(
-  platform: string,
-  width: number,
-  height: number
-): {
-  modal: { flex: 0; width: number; height: number } | undefined
-  overlay: { right: undefined; bottom: undefined; width: number; height: number } | null
-} {
-  if (platform !== 'ios' || width <= 0 || height <= 0) {
-    return { modal: undefined, overlay: null }
-  }
-  return {
-    modal: { flex: 0, width, height },
-    overlay: { right: undefined, bottom: undefined, width, height }
-  }
-}

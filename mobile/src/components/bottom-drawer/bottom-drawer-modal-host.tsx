@@ -1,10 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Modal, Platform, useWindowDimensions } from 'react-native'
-import {
-  BOTTOM_DRAWER_MODAL_ORIENTATIONS,
-  BottomDrawerModalHostContext,
-  resolveIosModalStyles
-} from './bottom-drawer-modal-host-scope'
+import { Modal } from 'react-native'
+import { BottomDrawerModalHostContext } from './bottom-drawer-modal-host-scope'
 
 type Props = {
   /** Omit to show the host while any drawer inside is requested, shown or closing. */
@@ -41,8 +37,6 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
     () => ({ shown, hold: selfShowing ? hold : null, claimBack }),
     [shown, selfShowing, hold, claimBack]
   )
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions()
-  const iosModalStyle = resolveIosModalStyles(Platform.OS, screenWidth, screenHeight).modal
   const content = (
     <BottomDrawerModalHostContext.Provider value={scope}>
       {children}
@@ -59,8 +53,6 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
       transparent
       animationType="none"
       statusBarTranslucent
-      supportedOrientations={BOTTOM_DRAWER_MODAL_ORIENTATIONS}
-      style={iosModalStyle}
       onRequestClose={onRequestClose ?? (() => backClaims.current.at(-1)?.())}
     >
       {content}
