@@ -37469,8 +37469,7 @@
     "orcaFail": "Error al actualizar Orca",
     "prep": "Preparando…",
     "ready": "Orca listo",
-    "readyTitle": "Orca v{{v}} listo",
-    "restart": "Reiniciar"
+    "readyTitle": "Orca v{{v}} listo"
   },
   "window": {
     "workspaceHeader": {
@@ -37939,6 +37938,8 @@
     "noProject": "Sin proyecto",
     "command": "Comando a ejecutar",
     "commandPlaceholder": "Comando a ejecutar (opcional)",
+    "openBrowser": "Abrir navegador",
+    "newFile": "Nuevo archivo",
     "disconnected": "{{name}} está desconectado.",
     "branchInUse": "Un espacio de trabajo ya tiene {{branch}}.",
     "taskPlaceholder": "Describe una tarea, / para habilidades, @ para archivos",

@@ -36805,8 +36805,7 @@
     "orcaFail": "Orca 更新失败",
     "prep": "正在准备…",
     "ready": "Orca 已就绪",
-    "readyTitle": "Orca v{{v}} 已就绪",
-    "restart": "重启"
+    "readyTitle": "Orca v{{v}} 已就绪"
   },
   "window": {
     "workspaceHeader": {
@@ -37267,6 +37266,8 @@
     "noProject": "没有项目",
     "command": "要运行的命令",
     "commandPlaceholder": "要运行的命令（可选）",
+    "openBrowser": "打开浏览器",
+    "newFile": "新建文件",
     "disconnected": "{{name}} 已断开连接。",
     "branchInUse": "已有工作区使用 {{branch}}。",
     "taskPlaceholder": "描述任务，/ 选择技能，@ 引用文件",
