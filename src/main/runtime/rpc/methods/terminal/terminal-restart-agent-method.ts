@@ -44,7 +44,10 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       const ptyId = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
       await runtime.parts.restarts.cancelChatAgentAutoRestart({ terminal: params.terminal })
-      if (!paneKey) {
+      // A pane with no terminal before the await carries no identity to check, so a terminal started meanwhile refuses here.
+      const startedMeanwhile =
+        !ptyId && runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
+      if (!paneKey || startedMeanwhile) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
       // After an Orca restart the chat may know no session: the watchdog's saved one and its recipe stand in.
