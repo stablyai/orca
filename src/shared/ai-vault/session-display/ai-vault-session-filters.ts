@@ -190,11 +190,13 @@ export function parseVaultQuery(query: string): ParsedQuery {
   }
 }
 
-/** Windows paths in both spellings: they are recorded with `\`, but folder headings show `/`. */
-function searchablePath(path: string | null): string {
-  return path && isWindowsAbsolutePathLike(path)
-    ? `${path} ${normalizeRuntimePathSeparators(path)}`
-    : (path ?? '')
+/** Windows paths are recorded with `\`, but folder headings show `/`, so both spellings must match. */
+function forwardSlashSpellings(...paths: (string | null)[]): string {
+  return paths
+    .flatMap((path) =>
+      path && isWindowsAbsolutePathLike(path) ? [normalizeRuntimePathSeparators(path)] : []
+    )
+    .join(' ')
 }
 
 /** What `repo:` and `path:` are compared against for one session. */
@@ -220,8 +222,9 @@ export function matchesAiVaultQueryOperators(
     }
   }
   if (operators.pathTerms.length > 0) {
+    const { cwd, filePath } = target
     const pathSearch =
-      `${searchablePath(target.cwd)} ${searchablePath(target.filePath)}`.toLowerCase()
+      `${cwd ?? ''} ${filePath} ${forwardSlashSpellings(cwd, filePath)}`.toLowerCase()
     if (operators.pathTerms.some((term) => !includesComposedSearchText(pathSearch, term))) {
       return false
     }
@@ -269,9 +272,10 @@ function sessionSearchableText(session: AiVaultSession): SearchableSessionText {
       session.agent,
       session.branch,
       session.model,
-      searchablePath(session.cwd),
-      searchablePath(session.filePath),
-      sessionPreviewSearchText(session)
+      session.cwd,
+      session.filePath,
+      sessionPreviewSearchText(session),
+      forwardSlashSpellings(session.cwd, session.filePath)
     ]
       .filter(Boolean)
       .join(' ')
