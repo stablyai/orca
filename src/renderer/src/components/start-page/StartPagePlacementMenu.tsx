@@ -461,7 +461,7 @@ function OptionsButton({
 
 /** Steps back the owner that branch names share, so the part that differs stands out. */
 function PlaceTitle({ title }: { title: string }): React.JSX.Element {
-  const leafAt = /^\S+\/\S+$/.test(title) ? title.lastIndexOf('/') + 1 : 0
+  const leafAt = /^\S+\/[^\s/]+$/.test(title) ? title.lastIndexOf('/') + 1 : 0
   return (
     <>
       {leafAt > 0 ? <span className="text-muted-foreground">{title.slice(0, leafAt)}</span> : null}
