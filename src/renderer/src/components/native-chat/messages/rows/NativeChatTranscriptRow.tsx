@@ -172,6 +172,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
+      turnUsage={status.turnUsage}
       joinsBelow={joinsBelow}
       expanded={expanded === true}
       onToggleExpanded={

@@ -202,6 +202,7 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       dialect: spec.dialect,
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
+      launchEnv: spawnedLaunch.env,
       workingContextWindow: spec.dialect.workingContextWindow?.(
         spawnedLaunch,
         options.currentModel

@@ -26,7 +26,7 @@ import {
   type AgentJournalRenderItem
 } from './agent-session-journal-types'
 import { AgentJournalResolutionSchema } from './agent-session-journal-resolution-schema'
-import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
 import { EditPatch, toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
@@ -137,6 +137,19 @@ const MessageBody = z.object({
 })
 const MessageMetadata = MessageBody.omit({ blocks: true })
 
+const TurnLifecycleUsage = lazyZodSchema(() =>
+  z
+    .object({
+      credit: z.number().finite(),
+      originalCredit: z.number().finite().optional(),
+      promptTokens: z.number().finite().nonnegative(),
+      completionTokens: z.number().finite().nonnegative(),
+      totalTokens: z.number().finite().nonnegative(),
+      quotaPercent: z.number().finite().optional()
+    })
+    .optional()
+)
+
 /** A turn's lifecycle, as the turn item and the legacy status row both carry it. */
 const TurnLifecycleFields = {
   turnId: z.string(),
@@ -147,7 +160,8 @@ const TurnLifecycleFields = {
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional()
+  durationMs: z.number().finite().nonnegative().optional(),
+  turnUsage: TurnLifecycleUsage
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [

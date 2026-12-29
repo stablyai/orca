@@ -9,6 +9,7 @@ import {
   type AgentJournalTurnLifecycle
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnUsage } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
@@ -34,6 +35,7 @@ export type ProviderTimelineTurnEnd =
       steered?: true
       endInferred?: true
       durationMs?: number
+      turnUsage?: AgentJournalTurnUsage
     }
   | { state: 'unverifiable' }
 
@@ -59,7 +61,8 @@ export function endedProviderTimelineTurn(
     ...(end.endInferred ? { endInferred: true as const } : {}),
     ...opened,
     ...(end.completedAt !== undefined ? { completedAt: end.completedAt } : {}),
-    ...(end.durationMs !== undefined ? { durationMs: end.durationMs } : {})
+    ...(end.durationMs !== undefined ? { durationMs: end.durationMs } : {}),
+    ...(end.turnUsage !== undefined ? { turnUsage: end.turnUsage } : {})
   }
 }
 

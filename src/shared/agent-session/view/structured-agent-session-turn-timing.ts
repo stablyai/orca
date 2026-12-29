@@ -17,6 +17,7 @@ import {
   agentTurnVerdict,
   type AgentTurnOutcome
 } from '../../agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalTurnUsage } from '../journal/agent-journal-turn-lifecycle'
 import { structuredAgentTurnAnchors } from '../../native-chat/transcript/turns/native-chat-turn-membership'
 import type {
   NativeChatSettledTurn,
@@ -34,6 +35,7 @@ export type StructuredAgentTurnTiming = {
   completedAt?: number
   /** The provider's own measurement; used when exact host endpoints are unavailable. */
   durationMs?: number
+  turnUsage?: AgentJournalTurnUsage
   /** Row append’s host clock; subtract start-to-append lag from the live anchor. */
   observedAt: number
   /** The turn's verdict, the provider's or the host-observed end's; absent when unknown. */
@@ -44,7 +46,7 @@ function readTiming(
   { observedAt }: Pick<AgentJournalRenderItem, 'observedAt'>,
   turn: AgentJournalTurnLifecycle
 ): StructuredAgentTurnTiming | null {
-  const { state, startedAt, requestedAt, completedAt, durationMs } = turn
+  const { state, startedAt, requestedAt, completedAt, durationMs, turnUsage } = turn
   if (startedAt === undefined || !Number.isFinite(startedAt) || startedAt <= 0) {
     return null
   }
@@ -67,6 +69,7 @@ function readTiming(
     ...(requested !== undefined ? { requestedAt: requested } : {}),
     ...(end !== undefined ? { completedAt: end } : {}),
     ...(measured !== undefined ? { durationMs: measured } : {}),
+    ...(turnUsage !== undefined ? { turnUsage } : {}),
     observedAt,
     ...(verdict ? { verdict } : {})
   }
@@ -194,7 +197,8 @@ function settledTurnsOf(
         : {
             startedAt: timing.startedAt,
             workedSeconds,
-            ...(timing.verdict ? { verdict: timing.verdict } : {})
+            ...(timing.verdict ? { verdict: timing.verdict } : {}),
+            ...(timing.turnUsage ? { turnUsage: timing.turnUsage } : {})
           }
     )
   }

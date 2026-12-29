@@ -6,6 +6,7 @@ import { boundJournalPromptText } from '../../native-chat/agent-session-journal/
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpDialect } from './acp-dialect'
+import { readCodebuddyTurnUsage } from './codebuddy-turn-usage'
 
 const effortOptionsSchema = lazyZodSchema(() =>
   z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
@@ -150,6 +151,8 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
     skillMetaSchema.safeParse(command).success ? command.description : null,
   // A finished background command starts a turn of its own to report it.
   reactiveWakeups: true,
+  // ACP stdout carries no per-turn billing; read the last assistant rawUsage from the session file.
+  turnUsage: readCodebuddyTurnUsage,
   // Each switches CodeBuddy to a new session under the chat's transcript.
   withheldCommands: ['clear', 'new', 'fork', 'branch']
 }

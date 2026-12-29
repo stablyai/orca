@@ -15,6 +15,7 @@ import {
   type AcpRequestPresentation,
   type AcpRequestSettlement
 } from './acp-dialect'
+import type { AcpListedChatModel } from './acp-listed-chat-model'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import {
   CURSOR_CHAT_EFFORT_IDS,
