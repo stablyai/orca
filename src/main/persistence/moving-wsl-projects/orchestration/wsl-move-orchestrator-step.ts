@@ -107,6 +107,7 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
  * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
  * `hostFailed`: the host could not be set up or connected; reported, not re-checked.
+ * `keptDisconnected`: the user keeps the host disconnected; likewise.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
@@ -114,6 +115,7 @@ export type WslMoveOrchestratorStepEnd =
   | { unverified: true }
   | { notRunning: true }
   | { hostFailed: WslHostFailureReason }
+  | { keptDisconnected: true }
   | { held: true }
   | undefined
 
