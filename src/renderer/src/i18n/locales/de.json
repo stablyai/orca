@@ -33748,7 +33748,8 @@
       "yourComputer": "deinem Computer",
       "reachDiscord": "Als {{name}} in Discord posten",
       "reachTelegram": "Als {{name}} in Telegram posten",
-      "reachLark": "Als {{name}} in Feishu / Lark posten"
+      "reachLark": "Als {{name}} in Feishu / Lark posten",
+      "reachTeams": "Als {{name}} in Microsoft Teams posten"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -35765,6 +35766,7 @@
         "retry": "Erneut versuchen",
         "details": "Details",
         "waiting": "Schließe die Anmeldung bei Microsoft in deinem Browser ab…",
+        "stoppedHelp": "Nutze dein Arbeitskonto. Falls Microsoft dich trotzdem aufhält, schick deinem Admin diese Nachricht.",
         "nothingNew": "Noch nichts Neues von Teams."
       },
       "problem": {
@@ -35840,6 +35842,43 @@
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
         "unknownBot": "Orca Cloud kennt diesen Assistenten nicht. Versuche es in einer Minute noch einmal.",
         "otherHost": "Dieser Assistent gehört zu einem anderen Computer. Verbinde ihn dort."
+      },
+      "status": {
+        "attention": "Braucht Aufmerksamkeit",
+        "waitingAdmin": "Wartet auf Admin",
+        "making": "Wird eingerichtet"
+      },
+      "connection": {
+        "stopped": "{{name}} kann gerade nicht in Teams antworten.",
+        "connected": "verbunden",
+        "connectedByYou": "von dir verbunden",
+        "waitingAdmin": "Ein Admin der Firma muss handeln, bevor {{name}} in Teams antworten kann.",
+        "openSetup": "Einrichtung öffnen",
+        "addCompany": "Zu einer weiteren Firma hinzufügen",
+        "addCompanyShort": "Firma hinzufügen"
+      },
+      "whoCanAsk": {
+        "place": "den Teams von {{name}}",
+        "noMatchDetail": "Nur Personen aus einem Team, in dem du mit {{name}} bist, können hinzugefügt werden. Alle anderen erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+        "outsiders": "Alle anderen bei {{company}} erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+        "outsidersUnnamed": "Alle anderen in deiner Firma erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
+        "notYet": "Schließe zuerst die Einrichtung ab, um auszuwählen, wer {{name}} in Teams fragen kann."
+      },
+      "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal, in dem er ist, oder schick ihm eine Direktnachricht.",
+      "disconnect": {
+        "title": "{{name}} von {{company}} trennen?",
+        "unfinished": "Damit endet die Einrichtung von {{name}} in Teams.",
+        "note": "{{name}} antwortet sofort nicht mehr in Teams. Er bleibt in der Liste der Teams-Apps deiner Firma, bis ein Admin ihn dort entfernt.",
+        "confirm": "Trennen",
+        "from": "Von {{company}} trennen…",
+        "menu": "Trennen…"
+      },
+      "left": {
+        "title": "{{name}} ist getrennt",
+        "from": "von {{company}}",
+        "entries": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin von {{company}} löschen kann.",
+        "entriesUnnamed": "Er antwortet nicht mehr. Zwei Einträge sind übrig, die nur ein Admin deiner Firma löschen kann.",
+        "message": "Der Assistent {{name}} wird in Microsoft Teams nicht mehr verwendet.\nBitte lösche ihn im Teams Admin Center unter „Apps verwalten“ und seine Identität in Microsoft Entra: {{link}}"
       }
     }
   },
