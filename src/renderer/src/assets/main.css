@@ -2064,9 +2064,11 @@ body[data-modal-overlay-open]
 
 .dark [data-unified-sidebar] .native-chat-appearance {
   --chat-faint-mix: 87%;
-  --chat-hint-mix: 74%;
-  --chat-composer-mix: 11%;
   --chat-composer-border-mix: 14%;
+}
+
+:root.dark:not([data-plugin-app-theme]) [data-unified-sidebar] .native-chat-appearance {
+  --chat-hint-mix: 74%;
 }
 
 /* Corner radii a pane's focus flash follows (.unified-pane-focus-rim-flash); a bordered card clips at its inner radius. */
