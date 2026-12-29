@@ -178,9 +178,11 @@ function desktopPane(
 ): PublishedPane {
   const { ptyId, ptyGeneration, terminalHandle, ...rest } = pane
   if (terminalHandle) {
+    const remotePtyId = toRemoteRuntimePtyId(terminalHandle, environmentId)
     return {
       ...rest,
-      ptyId: toRemoteRuntimePtyId(terminalHandle, environmentId),
+      ptyId: remotePtyId,
+      ...(ptyId && rest.movedPtyId === ptyId ? { movedPtyId: remotePtyId } : {}),
       ...(ptyGeneration !== undefined ? { ptyGeneration } : {})
     }
   }

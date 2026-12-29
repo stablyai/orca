@@ -52,6 +52,21 @@ describe('CSV text mutations', () => {
       expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows[1]).toEqual(untouched)
     }
   )
+  it('keeps tab-separated prices together after adding a comma to a heading', () => {
+    const source = 'Item\tPrice\r\nTea\t1,50\r\nCoffee\t2,75\r\n'
+    const edit = (path: string): string =>
+      mutateCsvTextDocument(parseCsvTextDocument(source, detectCsvDelimiter(path, source), path), {
+        kind: 'cells',
+        edits: [{ row: 0, column: 1, value: 'Price, EUR' }]
+      })
+    expect(edit('prices.tsv')).toBe(source.replace('Price', 'Price, EUR'))
+    const result = edit('prices.csv')
+    expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('keeps an untouched route together when an edit makes semicolons consistent', () => {
     const source = 'Route,Start;Via;End\r\nA,London\r\nB,Paris;Lyon;Nice\r\n'
     const document = parseCsvTextDocument(source, detectCsvDelimiter('routes.csv', source))

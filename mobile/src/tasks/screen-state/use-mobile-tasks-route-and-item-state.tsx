@@ -1,4 +1,4 @@
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -7,7 +7,7 @@ import type {
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
@@ -24,7 +24,6 @@ import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-opt
 import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
-  GitHubProjectRow,
   GitHubTaskKind,
   LinearDisplayProperty,
   LinearFilter,
@@ -41,9 +40,12 @@ import type {
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
 import type {
+  ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
   PendingProjectGitHubMerge,
+  HostedMergeStart,
+  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
@@ -51,6 +53,50 @@ import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-dra
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
+
+const MAX_TASK_ERRORS = 8
+type TaskFailure = {
+  error: string
+  errorItemKey?: string
+  itemErrors?: ReadonlyMap<string, { message: string; action?: 'copy' }>
+}
+
+// The list shows the latest failure. Late replies must not erase another task's banner.
+function taskFailure(
+  current: TaskFailure,
+  update: SetStateAction<string>,
+  item?: ActionableTaskItem,
+  action?: 'copy'
+): TaskFailure {
+  const error = typeof update === 'function' ? update(current.error) : update
+  if (typeof update === 'function' && error === current.error) {
+    return current
+  }
+  if (!item) {
+    return error === current.error && !current.itemErrors ? current : { error }
+  }
+  const key = taskItemIdentity(item)
+  const prior = current.itemErrors?.get(key)
+  if (error === current.error && key === current.errorItemKey && prior?.action === action) {
+    return current
+  }
+  if (!error && (!prior || prior.action !== action)) {
+    return current
+  }
+  const itemErrors = new Map(current.itemErrors)
+  itemErrors.delete(key)
+  if (!error) {
+    const latest = [...itemErrors].at(-1)
+    return latest
+      ? { error: latest[1].message, errorItemKey: latest[0], itemErrors }
+      : { error: '' }
+  }
+  itemErrors.set(key, { message: error, action })
+  if (itemErrors.size > MAX_TASK_ERRORS) {
+    itemErrors.delete(itemErrors.keys().next().value ?? '')
+  }
+  return { error, errorItemKey: key, itemErrors }
+}
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
@@ -192,7 +238,13 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [error, setError] = useState('')
+  const [{ error, itemErrors }, setFailure] = useState<TaskFailure>({ error: '' })
+  const setError = useCallback(
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: 'copy') => {
+      setFailure((current) => taskFailure(current, update, item, action))
+    },
+    []
+  )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
     client,
@@ -200,10 +252,8 @@ export function useMobileTasksRouteAndItemState() {
     itemState.reconcilePrFileConnection
   )
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
-  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<
-    Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }> | null
-  >(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<GitHubProjectRow | null>(null)
+  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
+  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
   const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
     useState<PendingProjectGitHubMerge | null>(null)
@@ -339,6 +389,7 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
+    itemErrors,
     setError,
     ...itemSelection,
     mergeMethodTaskItem,

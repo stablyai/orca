@@ -17,16 +17,35 @@ type EphemeralVmRecipeOptionsArgs = {
   repoExecutionHostId: ExecutionHostId | null
   projectGroupTarget: boolean
   initialRecipeId?: string
+  /** Only for the first project, and never over the user's pick; otherwise any project listing it gets it. */
+  restoresInitialRecipeOnce: boolean
 }
 
 export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs): {
   recipes: OrcaVmRecipe[]
   selectedRecipeId: string | null
   setSelectedRecipeId: (recipeId: string | null) => void
+  /** Asked for, but the list to pick it from has not been read. */
+  unlistedRecipeId: string | null
+  /** A draft's recipe is still being looked up; creating now would run without it. */
+  restoringRecipe: boolean
   error: string | null
 } {
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
+  const [listed, setListed] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const [initialRepoId, setInitialRepoId] = useState<string | null>(() => args.repoId)
+  if (initialRepoId === null && args.repoId !== null) {
+    setInitialRepoId(args.repoId)
+  }
+  const [userChangedSelection, setUserChangedSelection] = useState(false)
+  const userChangedSelectionRef = useRef(false)
+  const handleSelectRecipeId = useCallback((recipeId: string | null): void => {
+    userChangedSelectionRef.current = true
+    setUserChangedSelection(true)
+    setSelectedRecipeId(recipeId)
+  }, [])
   // Failures stay coded until render so a language switch relocalizes them.
   const [errors, setErrors] = useState<EphemeralVmFailure[]>([])
   const requestGeneration = useRef(0)
@@ -44,6 +63,8 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
       if (resetSelection) {
         setRecipes([])
         setSelectedRecipeId(null)
+        setListed(false)
+        setSettled(false)
         setErrors([])
       }
       if (!canLoad || !args.repoId) {
@@ -57,9 +78,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           const nextRecipes = result.recipes ?? []
           setRecipes(nextRecipes)
+          setListed(result.status !== 'error')
+          setSettled(true)
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
+                (!args.restoresInitialRecipeOnce ||
+                  (args.repoId === initialRepoId && !userChangedSelectionRef.current)) &&
                 nextRecipes.some((recipe) => recipe.id === args.initialRecipeId)
                 ? args.initialRecipeId
                 : null
@@ -91,9 +116,10 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setRecipes([])
           setSelectedRecipeId(null)
           setErrors([{ error: errorMessage(cause) }])
+          setSettled(true)
         })
     },
-    [args.initialRecipeId, args.repoId, canLoad]
+    [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
   )
 
   useEffect(() => {
@@ -104,7 +130,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [load])
 
   useEffect(() => {
-    if (!window.api.plugins?.onChanged) {
+    if (!canLoad || !window.api.plugins?.onChanged) {
       return
     }
     return window.api.plugins.onChanged((event) => {
@@ -112,9 +138,20 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         load(false)
       }
     })
-  }, [load])
+  }, [canLoad, load])
 
-  useUiLanguageRevision()
+  useUiLanguageRevision(canLoad && errors.length > 0)
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
-  return { recipes, selectedRecipeId, setSelectedRecipeId, error }
+  const unlistedRecipeId =
+    !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
+      ? (args.initialRecipeId ?? null)
+      : null
+  return {
+    recipes,
+    selectedRecipeId,
+    setSelectedRecipeId: handleSelectRecipeId,
+    unlistedRecipeId,
+    restoringRecipe: args.restoresInitialRecipeOnce && unlistedRecipeId !== null && !settled,
+    error
+  }
 }

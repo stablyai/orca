@@ -197,10 +197,6 @@ export function renderClaudeAccountRow(
           }
           menu={{
             accountLabel: copy.menuLabel,
-            reapply:
-              isActive && selectAccount
-                ? { disabled: isBusy || isEditing, onSelect: selectAccount }
-                : undefined,
             rename: {
               disabled: isRemoving,
               pending: isRenaming,
