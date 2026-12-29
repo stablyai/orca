@@ -29,7 +29,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
   isWslMoveSourceHost
