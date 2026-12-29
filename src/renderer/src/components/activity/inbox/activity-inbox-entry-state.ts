@@ -8,7 +8,7 @@ export function hasReadState(entry: ActivityInboxEntry): entry is ReadableEntry 
   return entry.kind !== 'access' && entry.kind !== 'message'
 }
 
-/** Read/unread, clear and select apply: news, not a to-do. */
+/** Read/unread apply, and clear and select for rows other than messages: news, not a to-do. */
 export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
   return hasReadState(entry) && !entry.todo && !entry.gone
 }
