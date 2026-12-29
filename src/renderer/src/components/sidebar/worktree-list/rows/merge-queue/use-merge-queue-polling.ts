@@ -62,15 +62,21 @@ export async function refreshMergeQueue(repo: MergeQueueRepo): Promise<void> {
 type Cadence = keyof typeof MERGE_QUEUE_POLL_MS | 'off'
 
 function cadenceFor(result: HostedMergeQueueReadResult | undefined, open: boolean): Cadence {
-  // A repo without a queue is read once per mount, not polled (spec anti-goal).
+  // A repo without a queue is read once per mount, not polled.
   if (result?.status === 'unsupported' || result?.status === 'no-queue') {
     return 'off'
   }
   if (result?.status !== 'ok') {
     return 'noQueue'
   }
-  const { entries, departures } = result.snapshot
-  return open || departures.length > 0 || entries.some((entry) => entry.mine) ? 'active' : 'idle'
+  // Departures are already in memory; only a queued PR of yours can still change soon.
+  return open || result.snapshot.entries.some((entry) => entry.mine) ? 'active' : 'idle'
+}
+
+/** Whether the last read is recent enough that a scheduled read would only repeat it. */
+function readRecently(id: string, intervalMs: number): boolean {
+  const result = useMergeQueueStore.getState().byRepo[id]
+  return result?.status === 'ok' && Date.now() - result.snapshot.readAt < intervalMs / 2
 }
 
 /** Reads this repo's queue on mount, then at a cadence set by what the last read found. */
@@ -88,9 +94,15 @@ export function useMergeQueuePolling(repo: Repo): void {
     if (cadence === 'off' || !canReadMergeQueue({ id, path, kind, executionHostId })) {
       return
     }
+    const intervalMs = MERGE_QUEUE_POLL_MS[cadence]
     return installWindowVisibilityInterval({
-      run: () => void refreshMergeQueue({ id, path, kind, executionHostId }),
-      intervalMs: MERGE_QUEUE_POLL_MS[cadence],
+      // Why: reinstalling on a cadence change runs at once, which would repeat the read that changed it.
+      run: () => {
+        if (!readRecently(id, intervalMs)) {
+          void refreshMergeQueue({ id, path, kind, executionHostId })
+        }
+      },
+      intervalMs,
       slowWhileUnfocused: true
     })
   }, [cadence, id, path, kind, executionHostId])
