@@ -141,14 +141,18 @@ describe('bot item close guard', () => {
             botItems,
             records: { list: () => [{ id: BOT.botId, name: 'Builder' }] }
           },
-          orchestration: { getOrchestrationDb: () => db }
-        },
-        showAutomation: (id: string) => {
-          const found = automations.find((a) => a.id === id)
-          if (!found) {
-            throw new Error('not found')
+          orchestration: { getOrchestrationDb: () => db },
+          commands: {
+            automations: {
+              show: (id: string) => {
+                const found = automations.find((a) => a.id === id)
+                if (!found) {
+                  throw new Error('not found')
+                }
+                return found
+              }
+            }
           }
-          return found
         }
       }
     } as unknown as Parameters<typeof doneMethod.handler>[1]
