@@ -274,20 +274,23 @@ describe('decideMacUpdateReopenGuard', () => {
     }
   })
 
-  it('matches symlinked and percent-encoded targetBundleURL paths', () => {
-    const spaced = createFixture('Orca Beta.app')
-    try {
-      const linkPath = join(spaced.root, 'Orca Link.app')
-      symlinkSync(spaced.bundlePath, linkPath)
-      spaced.writeShipIt({
-        targetBundleURL: `${pathToFileURL(linkPath).href}/`,
-        launchAfterInstallation: true
-      })
-      expect(decideMacUpdateReopenGuard(spaced.input())).toBe('exit-for-update')
-    } finally {
-      rmSync(spaced.root, { recursive: true, force: true })
+  it.skipIf(process.platform === 'win32')(
+    'matches symlinked and percent-encoded targetBundleURL paths',
+    () => {
+      const spaced = createFixture('Orca Beta.app')
+      try {
+        const linkPath = join(spaced.root, 'Orca Link.app')
+        symlinkSync(spaced.bundlePath, linkPath)
+        spaced.writeShipIt({
+          targetBundleURL: `${pathToFileURL(linkPath).href}/`,
+          launchAfterInstallation: true
+        })
+        expect(decideMacUpdateReopenGuard(spaced.input())).toBe('exit-for-update')
+      } finally {
+        rmSync(spaced.root, { recursive: true, force: true })
+      }
     }
-  })
+  )
 
   it('admits once the bundle changes, including downgrades', () => {
     // Version changed to a lower build (downgrade 1.1.0 -> 1.0.0)
@@ -530,6 +533,7 @@ describe('decideMacUpdateReopenGuard', () => {
     const origExecPath = process.execPath
     const origArgv = process.argv
     const origHome = process.env.HOME
+    const origUserProfile = process.env.USERPROFILE
     try {
       Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
       expect(exitIfMacUpdateRestartInProgress()).toBe(false)
@@ -539,6 +543,7 @@ describe('decideMacUpdateReopenGuard', () => {
       Object.defineProperty(process, 'execPath', { value: fixture.execPath, configurable: true })
       process.argv = [fixture.execPath]
       process.env.HOME = fixture.homeDir
+      process.env.USERPROFILE = fixture.homeDir
       vi.useFakeTimers()
       vi.setSystemTime(fixture.baseNow)
 
@@ -554,6 +559,11 @@ describe('decideMacUpdateReopenGuard', () => {
         delete process.env.HOME
       } else {
         process.env.HOME = origHome
+      }
+      if (origUserProfile === undefined) {
+        delete process.env.USERPROFILE
+      } else {
+        process.env.USERPROFILE = origUserProfile
       }
     }
   })
