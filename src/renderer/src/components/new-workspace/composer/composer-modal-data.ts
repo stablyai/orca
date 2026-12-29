@@ -34,11 +34,8 @@ export type ComposerAgentPick = {
 }
 
 export type ComposerModalData = {
-  recovery?: ComposerAgentPick & { note: string }
+  restoreBrowserFocus?: boolean
   directSetup?: DirectWorkItemSetupRequest
-  initialNote?: string
-  /** The opening note was generated from the linked review, not typed. */
-  initialNoteIsAuto?: boolean
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
@@ -48,9 +45,9 @@ export type ComposerModalData = {
   startInChat?: boolean
   /** Unified sidebar only: generic New / Cmd+N may reopen any unsent draft while defaulting fresh pages to a workspace. */
   reopenAnyDraft?: boolean
-  /** Unified sidebar only: a create failed after its form had closed, so this one brings it back. */
+  /** A create failed after its form had closed, so this one brings it back. */
   reopened?: boolean
-  /** Unified sidebar only: a draft's own choices, for when it is opened again. */
+  /** A draft's own choices, for when it is opened again. */
   resumed?: {
     places: Readonly<Record<string, string | null>>
     command: string
@@ -63,6 +60,8 @@ export type ComposerModalData = {
     choices?: ComposerChoices
     /** Absent while the default agent was good enough. */
     agent?: ComposerAgentPick
+    /** Reopen only, never in a draft: the form was using this agent moments ago. */
+    agentWasInUse?: boolean
     members?: SavedMemberBranches
     /** The name the page opened with, which nobody typed. */
     openedName?: string
@@ -92,7 +91,7 @@ export type ComposerModalData = {
 
 /** The user already filled this form once: a create failed and Reopen brought it back. */
 export function isReopenedCreate(modalData: ComposerModalData): boolean {
-  return Boolean(modalData.reopened || (modalData.recovery && !modalData.resumed))
+  return modalData.reopened === true
 }
 
 /** The opener asked for a new workspace: an issue, a lane, a parent. */
@@ -130,7 +129,7 @@ export function hasComposerModalUnsavedDraft(
 ): boolean {
   return (
     cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
-    cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
+    cardProps.note.trim() !== '' ||
     // A Linear issue brings its own branch name.
     ![undefined, '', getLinearLinkedWorkItemBranchName(modalData.linkedWorkItem)].includes(
       cardProps.branchNameOverride?.trim()
