@@ -54,7 +54,7 @@ export async function completePaneAdoption(
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const adoptTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
   if (adoptTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       owner.ptyId,
       workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
       owner.tabId
@@ -207,9 +207,9 @@ export async function completePaneAdoption(
         }
       }
     }
-    runtime?.noteTerminalSpawnCommit?.(result)
+    runtime?.parts.records.noteTerminalSpawnCommit(result)
     if (!owner.handle && terminalHandle) {
-      runtime?.registerPreAllocatedHandleForPty?.(result.id, terminalHandle)
+      runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, terminalHandle)
     }
     const committedSize = resolveCommittedPtySize({
       result,
@@ -225,7 +225,7 @@ export async function completePaneAdoption(
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
-      runtime?.windowOwnership?.bindPty(
+      runtime?.parts.window.windowOwnership?.bindPty(
         result.id,
         workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
         owner.tabId

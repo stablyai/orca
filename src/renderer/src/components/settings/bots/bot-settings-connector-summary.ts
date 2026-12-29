@@ -11,7 +11,7 @@ export function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'telegram' || id === 'lark') {
+  if (id === 'teams' || id === 'telegram' || id === 'lark') {
     return botsLinkSummary(bots, id)
   }
   const connected =

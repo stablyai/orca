@@ -45,6 +45,8 @@ export type WorkspaceTabCommand =
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
+      /** A terminal tab's last check, after every question; false keeps the tab. */
+      beforeClose?: () => boolean
     }
   | {
       type: 'switch'
@@ -237,7 +239,11 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
     const close = () =>
-      commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
+      commands.closeItem(tab.id, {
+        whenEmptied,
+        skipRunningProcessConfirm: command.bulk,
+        beforeClose: command.beforeClose
+      })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
     } else {

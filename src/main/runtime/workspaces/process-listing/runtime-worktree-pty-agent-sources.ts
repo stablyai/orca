@@ -118,7 +118,8 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       interrupted: false,
       ...agentVerdictFields(entry),
       stateStartedAt: entry.stateStartedAt,
-      ...(entry.state === 'done' && entry.sessionBoundary === true
+      ...(entry.state === 'done' &&
+      (entry.sessionBoundary === true || entry.attentionTurnAt !== undefined)
         ? { attentionTurnAt: agentAttentionTurnAt(entry) }
         : {}),
       ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),

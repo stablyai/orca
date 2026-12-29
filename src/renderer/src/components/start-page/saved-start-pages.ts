@@ -28,10 +28,10 @@ const openPages = (): StartPages => useAppStore.getState().startPages
 const entryNames = (prefix: string): string[] =>
   Object.keys(localStorage).filter((name) => name.startsWith(prefix))
 
-function readEntry(name: string, key: string): SavedStartPage | null {
+function readEntry(raw: string, key: string): SavedStartPage | null {
   let value: unknown
   try {
-    value = JSON.parse(localStorage.getItem(name) ?? '')
+    value = JSON.parse(raw)
   } catch {
     return null
   }
@@ -54,19 +54,30 @@ function readEntry(name: string, key: string): SavedStartPage | null {
   }
 }
 
-function writeEntry(name: string, page: StartPageState): void {
-  try {
-    localStorage.setItem(name, JSON.stringify({ ...page.draft, openedAt: page.openedAt }))
-  } catch (error) {
-    console.warn('[start-page] a draft could not be saved; it lasts until Orca quits', error)
-  }
-}
-
 const isWorthSaving = (page: StartPageState | undefined): page is StartPageState =>
   page !== undefined && page.draft.text !== ''
 
 /** Saves this window's pages as they change. Returns what ends that and writes the last changes. */
-function savePages(prefix: string): () => void {
+function savePages(prefix: string, versions: Map<string, string | null>): () => void {
+  // A suspended window may miss a broadcast claim. Only replace the version this page read or wrote.
+  const persist = (key: string, page?: StartPageState): void => {
+    const name = prefix + key
+    try {
+      if (localStorage.getItem(name) !== versions.get(key)) {
+        return
+      }
+      if (page) {
+        const value = JSON.stringify({ ...page.draft, openedAt: page.openedAt })
+        localStorage.setItem(name, value)
+        versions.set(key, value)
+      } else {
+        localStorage.removeItem(name)
+        versions.set(key, null)
+      }
+    } catch (error) {
+      console.warn('[start-page] draft storage failed', error)
+    }
+  }
   let known = new Map<string, StartPageState>()
   const unsaved = new Set<string>()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -79,7 +90,7 @@ function savePages(prefix: string): () => void {
     for (const key of unsaved) {
       const page = known.get(key)
       if (page) {
-        writeEntry(prefix + page.key, page)
+        persist(key, page)
       }
     }
     unsaved.clear()
@@ -87,11 +98,18 @@ function savePages(prefix: string): () => void {
   const update = (page: StartPageState, old?: StartPageState): void => {
     if (!old) {
       ownStartPage(page.key)
+      if (!versions.has(page.key)) {
+        try {
+          versions.set(page.key, localStorage.getItem(prefix + page.key))
+        } catch {
+          versions.set(page.key, null)
+        }
+      }
     }
     if (!isWorthSaving(page)) {
       if (isWorthSaving(old)) {
         unsaved.delete(old.key)
-        localStorage.removeItem(prefix + old.key)
+        persist(old.key)
       }
     } else if (old ? old.draft !== page.draft || old.openedAt !== page.openedAt : !page.resting) {
       unsaved.add(page.key)
@@ -121,8 +139,9 @@ function savePages(prefix: string): () => void {
       if (!known.has(key)) {
         unsaved.delete(key)
         if (isWorthSaving(old)) {
-          localStorage.removeItem(prefix + key)
+          persist(key)
         }
+        versions.delete(key)
         releaseStartPage(key)
       }
     }
@@ -161,7 +180,11 @@ function savePages(prefix: string): () => void {
 }
 
 /** Brings back the pages no other window has open. */
-async function restorePages(prefix: string, isStopped: () => boolean): Promise<void> {
+async function restorePages(
+  prefix: string,
+  versions: Map<string, string | null>,
+  isStopped: () => boolean
+): Promise<void> {
   const claimed = new Set<string>()
   try {
     const saved = await Promise.all(
@@ -171,7 +194,15 @@ async function restorePages(prefix: string, isStopped: () => boolean): Promise<v
           return []
         }
         claimed.add(key)
-        return readEntry(name, key) ?? []
+        const raw = localStorage.getItem(name)
+        const entry = raw && readEntry(raw, key)
+        if (!entry) {
+          return []
+        }
+        if (!versions.has(key)) {
+          versions.set(key, raw)
+        }
+        return entry
       })
     )
     if (!isStopped()) {
@@ -259,12 +290,13 @@ export function keepStartPages(profileId: string): () => void {
   keptProfileId = profileId
   const prefix = `${START_PAGE_ENTRIES}${profileId}:`
   let stopped = false
-  const stopSaving = savePages(prefix)
+  const versions = new Map<string, string | null>()
+  const stopSaving = savePages(prefix, versions)
   const restore = async (): Promise<void> => {
     if (stopped) {
       return
     }
-    await restorePages(prefix, () => stopped)
+    await restorePages(prefix, versions, () => stopped)
     if (!stopped) {
       // Hydration can outlive this profile. Only serialize work that holds page locks.
       void hydrateNativeChatComposerDrafts().then(() => {
