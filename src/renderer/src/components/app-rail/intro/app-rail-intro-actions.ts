@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { isActivityInboxEnabled } from '#shared/settings/activity-inbox-enabled'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
@@ -96,8 +97,7 @@ export function previewAppRail(): void {
 }
 
 function railAndInboxEnabled(): boolean {
-  const { settings } = useAppStore.getState()
-  return settings?.experimentalAppRail === true && settings.experimentalActivityCenter === true
+  return isActivityInboxEnabled(useAppStore.getState().settings)
 }
 
 /** Saves both settings; the preview stays up (and retryable) if the save fails. */

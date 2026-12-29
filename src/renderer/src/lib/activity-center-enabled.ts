@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { isActivityInboxEnabled } from '#shared/settings/activity-inbox-enabled'
 
 /**
  * The Activity Center inbox (a rail button with its dot, the inbox list, and jumps to a workspace leaving it):
@@ -11,10 +12,7 @@ export function selectActivityInboxEnabled(
   if (state.appRailIntroStage === 'preview') {
     return true
   }
-  return (
-    state.settings?.experimentalActivityCenter === true &&
-    state.settings?.experimentalAppRail === true
-  )
+  return isActivityInboxEnabled(state.settings)
 }
 
 /** Whether the sidebar is showing the Activity/Agents body (false when Unified sidebar hides the legacy view). */
