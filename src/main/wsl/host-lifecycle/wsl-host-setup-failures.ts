@@ -201,11 +201,20 @@ class WslHostSetupFailures {
   }
 
   /** Orca no longer tries this distro, so nothing would end the hold later. */
-  async endWithRun(key: string): Promise<void> {
+  async endWithRun(distro: string): Promise<void> {
     await this.loaded
-    const entry = this.failed.get(key)
-    if (entry !== undefined && !isThisRun(entry)) {
+    const moveHold = reasonsOf(this.failed.get(moveKey(distro)))
+    // Any other reason there says the move itself fails, so a click couldn't bring the projects back.
+    const passes =
+      moveHold.length > 0 && moveHold.every((reason) => reason === 'window_unavailable')
+    const saved = [openWorkKey(distro), ...(passes ? [moveKey(distro)] : [])].flatMap((key) => {
+      const entry = this.failed.get(key)
+      return entry === undefined || isThisRun(entry) ? [] : [[key, entry] as const]
+    })
+    for (const [key, entry] of saved) {
       this.failed.set(key, { ...entry, thisRun: true })
+    }
+    if (saved.length > 0) {
       await this.save()
     }
   }
@@ -381,9 +390,9 @@ export async function noteWslMoveOpenWorkGone(distro: string): Promise<void> {
   await failures?.drop([openWorkKey(distro)])
 }
 
-/** The user keeps this distro from Orca's own moves: open work found before holds no longer than this run. */
+/** Orca waits for the user with this distro: what only kept its own move waiting ends with the run. */
 export async function noteWslMoveLeftToUser(distro: string): Promise<void> {
-  await failures?.endWithRun(openWorkKey(distro))
+  await failures?.endWithRun(distro)
 }
 
 /** The bridge is back only until Orca restarts. */

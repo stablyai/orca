@@ -557,9 +557,11 @@ it('holds for open work until the move finishes, and for unreadable Git until a 
 it.each<Partial<WslMoveOrchestratorRecord>>([
   { answer: { choice: 'not-asked' } },
   { answer: { choice: 'not-now', until: NOW + DAY } },
-  { state: { kind: 'parked', reason: 'declined', cause: 'removed' } }
+  { state: { kind: 'parked', reason: 'declined', cause: 'removed' } },
+  { state: { kind: 'parked', reason: 'removal-pending' } },
+  { state: { kind: 'distro-replaced' } }
 ])(
-  'holds for open work only for this run once Orca leaves the move to the user: %j',
+  'holds for open work or a silent window only for this run once the move is left to the user: %j',
   async (left) => {
     projects = [REPO]
     await launch()
@@ -584,6 +586,20 @@ it.each<Partial<WslMoveOrchestratorRecord>>([
     expect(wslBridgeOfflineState()).toBe('setup_hold')
     await launch()
     expect(wslBridgeOfflineState()).toBe('on')
+
+    const reason = 'wsl_move_window_unavailable'
+    moves.save(moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason, waits: 30 }))
+    await vi.waitFor(() => expect(savedFailures()).toContain('window_unavailable'))
+    moves.save(new Map([[key, record]]))
+    await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+    await launch()
+    expect(wslBridgeOfflineState()).toBe('on')
+
+    // A move that fails for good leaves the user no way to bring the projects back.
+    moves.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
+    moves.save(new Map([[key, record]]))
+    await launch()
+    expect(wslBridgeOfflineState()).toBe('setup_hold')
   }
 )
 

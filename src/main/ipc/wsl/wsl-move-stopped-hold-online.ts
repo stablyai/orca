@@ -63,11 +63,16 @@ export function wslMoveOpenWorkReasons(
   return [...new Set(lasting.flatMap(blockedReasons))]
 }
 
-/** Orca never tries this distro by itself: the user answered its prompt, or removed its host. */
+/**
+ * Orca doesn't try this distro until the user acts: they answered its prompt or removed its host, a
+ * Remove is unfinished, or another distro took its name.
+ */
 export function wslMoveIsLeftToUser(record: WslMoveOrchestratorRecord): boolean {
   const { state } = record
   return (
-    (state.kind === 'parked' && state.reason === 'declined') ||
+    state.kind === 'distro-replaced' ||
+    (state.kind === 'parked' &&
+      (state.reason === 'declined' || state.reason === 'removal-pending')) ||
     (!record.userAsked && wslMoveOrchestratorAnswerOf(record) !== undefined)
   )
 }
@@ -117,12 +122,13 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
 
 function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord>): void {
   for (const record of records.values()) {
+    const isLeftToUser = wslMoveIsLeftToUser(record)
     const reason = wslMoveStoppedReason(record)
-    if (reason) {
+    if (reason && !(isLeftToUser && reason === 'window_unavailable')) {
       void noteWslMoveStopped(record.distro, reason)
     }
     const { distro, state } = record
-    if (wslMoveIsLeftToUser(record)) {
+    if (isLeftToUser) {
       void noteWslMoveLeftToUser(distro)
     } else if (state.kind === 'deferred') {
       const reasons = wslMoveOpenWorkReasons(state.blockers)
