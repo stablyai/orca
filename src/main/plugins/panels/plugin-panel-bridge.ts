@@ -31,23 +31,21 @@ import { errorMessage } from '../../../shared/errors/error-message'
 
 const PLUGIN_JSON_VALUE = lazyZodSchema(() => z.json())
 
-/** Formats the first JsonValue schema issue with the nested input path for plugin authors. */
+/** Formats a JsonValue schema issue with its nested input path for plugin authors. */
 export function formatPluginJsonValidationError(
   requestName: string,
-  issue: { path: readonly (string | number)[]; message: string } | undefined
+  issue: Parameters<typeof firstPluginValidationIssue>[0]
 ): string {
-  const path =
-    issue?.path.reduce(
-      (result, segment) =>
-        typeof segment === 'number' ? `${result}[${segment}]` : `${result}.${segment}`,
-      'input'
-    ) ?? 'input'
-  return `${requestName} answered with a non-JSON value at ${path}: ${issue?.message ?? 'invalid value'}`
+  const nested = firstPluginValidationIssue(issue)
+  return `${requestName} answered with a non-JSON value at ${formatPluginValidationPath(nested?.path)}: ${nested?.message ?? 'invalid value'}`
 }
-
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  firstPluginValidationIssue,
+  formatPluginValidationPath
+} from '../workers/host-api/plugin-host-method-bind'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
