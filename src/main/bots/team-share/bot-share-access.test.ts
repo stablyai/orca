@@ -214,7 +214,12 @@ describe('teammate access from the share list', () => {
           configureNotificationDismissalStore: () => {},
           onBotsWritten: () => () => {},
           parts: {
-            bots: { records: { list: () => [shared] } },
+            bots: {
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
+            },
             host: { setHasPairedRemoteClients: () => {} },
             browser: { republishClientHostedBrowserRows: () => {} },
             sidebar: {},
