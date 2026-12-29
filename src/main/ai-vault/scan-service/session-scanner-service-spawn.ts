@@ -15,6 +15,7 @@ import {
   registerBunAotStartupChild,
   startBunAotHelperHealthProbe
 } from '../../bun-runtime/bun-aot-runtime-health'
+import { isScannerHeldOnNode } from '../../bun-runtime/bun-aot-scanner-slow-start'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
 import type {
@@ -102,7 +103,7 @@ export function canWakeAiVaultServiceInBackground(): boolean {
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  const internalRuntimeExec = resolveAiVaultServiceBunRuntimePath()
+  const internalRuntimeExec = isScannerHeldOnNode() ? null : resolveAiVaultServiceBunRuntimePath()
   const usesDesktopBunAot = !isBunAotExecutable() && internalRuntimeExec !== null
   const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec

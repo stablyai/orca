@@ -7,6 +7,7 @@ import {
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook
 } from '#shared/agent-status/title/synthetic-agent-title'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   configureAiVaultSessionSources,
   folderWorkspacePathsFromList,
@@ -48,6 +49,7 @@ export type RegisterBackendCoreIpcOptions = {
     args: unknown[]
   ) => Promise<void> | void
   hostTrash: (path: string) => Promise<void>
+  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
@@ -226,8 +228,13 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
       import('../ipc/ai-vault/conversation-reference'),
       import('../bots/groups/bot-group-session-access')
     ])
-    references.registerConversationReferenceHandlers(ipc, ensureStructuredSessionOwnership, (id) =>
-      groups.assertBotGroupSessionAccess(runtime, id)
+    references.registerConversationReferenceHandlers(
+      ipc,
+      ensureStructuredSessionOwnership,
+      (id) => groups.assertBotGroupSessionAccess(runtime, id),
+      opts.callHost
+        ? (method, request) => opts.callHost!({ op: 'conversationReference', method, request })
+        : undefined
     )
     search.registerAiVaultSearchHandlers(
       {

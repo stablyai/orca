@@ -7,6 +7,7 @@ import {
 import { conversationReferenceOperations } from '../../../../ai-vault/conversation-reference-operations'
 import { assertBotGroupSessionAccess } from '../../../../bots/groups/bot-group-session-access'
 import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 function hostOperations({ runtime, signal }: RpcContext) {
   return conversationReferenceOperations({
@@ -24,7 +25,13 @@ export const CONVERSATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConversationReferenceCreateParams,
-    handler: (params, context) => hostOperations(context).create(params)
+    handler: (params, context) => {
+      const host = parseExecutionHostId(params.executionHostId)
+      const forward = getRuntimeDesktopSurface().forwardConversationReferenceCreate
+      return host?.kind === 'runtime' && forward
+        ? forward(params)
+        : hostOperations(context).create(params)
+    }
   }),
   defineMethod({
     name: 'conversation.read',

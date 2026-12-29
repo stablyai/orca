@@ -269,12 +269,11 @@ export function NativeChatComposerField({
   const dictationToggle = useLatestHandler(onDictationToggle)
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
-  const send = useLatestHandler(onSend)
+  const send = useLatestHandler(() => (conversationDrop.pending ? undefined : onSend()))
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)
   const exitGoalMode = useLatestHandler(goalMode?.exit ?? noop)
 
-  // Browser owns the provisional value; React synchronizes drafts only between IME sessions.
   useLayoutEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) {
@@ -468,7 +467,6 @@ export function NativeChatComposerField({
                         : // Unified sidebar only: taller at rest, yet a short pane still takes it back down to 3rem.
                           'min-h-12 pointer-coarse:min-h-14 [[data-unified-sidebar]_&]:min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
                   'overflow-y-auto scrollbar-sleek',
-                  // Why: the editor is a contenteditable, which `:disabled` never matches.
                   '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
                 )}
               />

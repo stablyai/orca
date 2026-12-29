@@ -26,6 +26,11 @@ import {
   type RuntimeDesktopSurface
 } from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
+import {
+  ConversationReferencePageSchema,
+  ConversationReferenceSchema
+} from '#shared/conversation-reference'
 
 export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface>
 
@@ -57,7 +62,9 @@ export type BackendTerminalIpcHost = {
  * Captures the backend utility process's PTY IPC registrations behind `setPtyHostBindings`
  * and dispatches Row 5 terminal identity, spawn/attach, inspection and restoration calls.
  */
-export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
+export function createBackendTerminalIpcHost(
+  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
   const syntheticSenders = createBackendSyntheticSenderRegistry()
@@ -106,7 +113,21 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       Promise.reject(new Error('No renderer window available')),
     windowIdOfKey: (key) => windowSurface?.windowIdOfKey?.(key) ?? null,
     rendererIdOfWindow: (id) => windowSurface?.rendererIdOfWindow?.(id) ?? null,
-    isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
+    isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0,
+    ...(callHost
+      ? {
+          forwardConversationReference: (method, request) =>
+            callHost({ op: 'conversationReference', method, request }).then((result) =>
+              ConversationReferencePageSchema.parse(result)
+            ),
+          forwardConversationReferenceCreate: (request) =>
+            callHost({
+              op: 'conversationReference',
+              method: 'conversation.createReference',
+              request
+            }).then((result) => ConversationReferenceSchema.parse(result))
+        }
+      : {})
   })
 
   const createSyntheticEvent = (

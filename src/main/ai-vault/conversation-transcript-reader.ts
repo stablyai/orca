@@ -13,7 +13,8 @@ import { isAntigravityChunkTranscriptPath } from './scanners/antigravity/session
 import { parseAgentSessionFile } from './parsing/session-scanner-agent-parser'
 import {
   splitOpenCodeSqliteCandidate,
-  buildOpenCodeSqliteCandidatePath
+  buildOpenCodeSqliteCandidatePath,
+  type SqliteSessionAgent
 } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { conversationProject } from './conversation-reference-page'
 import {
@@ -35,6 +36,20 @@ export type ConversationTranscriptRead = {
   source: Extract<ConversationSource, { kind: 'transcript' }>
   request: ConversationReferenceRead
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
+}
+
+export function sqliteConversationCandidate(
+  source: ConversationTranscriptRead['source']
+): ReturnType<typeof splitOpenCodeSqliteCandidate> {
+  const agent: SqliteSessionAgent | 'opencode' =
+    source.agent === 'opencode' ||
+    source.agent === 'opencode2' ||
+    source.agent === 'zcode' ||
+    source.agent === 'hermes' ||
+    source.agent === 'devin'
+      ? source.agent
+      : 'opencode'
+  return splitOpenCodeSqliteCandidate(source.filePath ?? '', agent)
 }
 
 function fileRevision(stat: Stats): string {
@@ -90,10 +105,7 @@ export async function readConversationTranscript(
   if (!source.filePath) {
     throw new Error('The reference has no saved source location. Attach it again.')
   }
-  const sqlite = splitOpenCodeSqliteCandidate(
-    source.filePath,
-    source.agent === 'zcode' ? 'zcode' : 'opencode'
-  )
+  const sqlite = sqliteConversationCandidate(source)
   const path = await toHostReadableTranscriptPath(sqlite?.dbPath ?? source.filePath, { signal })
   if (!path) {
     throw new Error('The source conversation file is unavailable.')

@@ -102,7 +102,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(hostSend, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
-  const terminalIpcHost = createBackendTerminalIpcHost()
+  const terminalIpcHost = createBackendTerminalIpcHost(callHost)
   registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()

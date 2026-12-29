@@ -2,7 +2,10 @@ import { appendFile, mkdir, mkdtemp, writeFile, rm, utimes } from 'node:fs/promi
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readConversationTranscript } from './conversation-transcript-reader'
+import {
+  readConversationTranscript,
+  sqliteConversationCandidate
+} from './conversation-transcript-reader'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -111,6 +114,20 @@ async function splitTranscript(provider: 'kiro' | 'kiro-v3' | 'antigravity' | 'm
 }
 
 describe('cross-agent source conversation reads', () => {
+  it.each(['hermes', 'devin'] as const)('keeps %s SQLite session selectors intact', (agent) => {
+    expect(
+      sqliteConversationCandidate({
+        kind: 'transcript',
+        agent,
+        sessionId: 'session-123',
+        filePath: `/tmp/${agent === 'hermes' ? 'state.db' : 'sessions.db'}#session-123`
+      })
+    ).toEqual({
+      dbPath: `/tmp/${agent === 'hermes' ? 'state.db' : 'sessions.db'}`,
+      sessionId: 'session-123'
+    })
+  })
+
   it.each(['kiro', 'kiro-v3', 'antigravity'] as const)(
     'rejects stale %s cursors even when the log change adds no readable text',
     async (provider) => {

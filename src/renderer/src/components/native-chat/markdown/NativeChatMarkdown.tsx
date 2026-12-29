@@ -167,6 +167,19 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
+function markdownText(children: ReactNode): string {
+  return Children.toArray(children)
+    .map((child) => {
+      if (typeof child === 'string' || typeof child === 'number') {
+        return String(child)
+      }
+      return isValidElement<{ children?: ReactNode }>(child)
+        ? markdownText(child.props.children)
+        : ''
+    })
+    .join('')
+}
+
 // A heading gets twice the 10px block gap above it and just the block gap under it, so it reads as
 // the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
 // block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
@@ -296,10 +309,13 @@ function createNativeChatImageExtension(
         ),
       a: (props) => {
         if (props.href && parseConversationReferenceUri(props.href)) {
+          const citation = new URL(props.href).searchParams.get('cite') ?? undefined
+          const uri = props.href.replace(/&cite=[0-9a-f-]+$/i, '')
           return (
             <NativeChatConversationReference
-              uri={props.href}
-              title={Children.toArray(props.children).join('')}
+              uri={uri}
+              {...(citation ? { citation } : {})}
+              title={markdownText(props.children)}
             />
           )
         }

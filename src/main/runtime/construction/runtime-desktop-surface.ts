@@ -1,5 +1,7 @@
 import type { NotificationSettings } from '#shared/notifications/notification-settings-types'
 import type {
+  ConversationReference,
+  ConversationReferenceCreate,
   ConversationReferenceRead,
   ConversationReferencePage
 } from '#shared/conversation-reference'
@@ -93,6 +95,10 @@ export type RuntimeDesktopSurface = {
     request: ConversationReferenceRead,
     options?: ConversationReferenceForwardOptions
   ): Promise<ConversationReferencePage>
+  forwardConversationReferenceCreate?(
+    request: ConversationReferenceCreate,
+    options?: ConversationReferenceForwardOptions
+  ): Promise<ConversationReference>
 }
 
 const inertDesktopSurface: RuntimeDesktopSurface = {

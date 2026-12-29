@@ -63,12 +63,35 @@ describe('conversation reference RPC', () => {
       nextCursor: null,
       warnings: []
     }))
+    const forwardCreate = vi.fn(async () => ({
+      uri: request.params.reference,
+      title: 'Source',
+      agent: 'codex'
+    }))
     try {
       setRuntimeDesktopSurface(null)
       expect(await dispatcher.dispatch(request)).toMatchObject({ ok: false })
-      setRuntimeDesktopSurface({ ...original, forwardConversationReference: forward })
+      setRuntimeDesktopSurface({
+        ...original,
+        forwardConversationReference: forward,
+        forwardConversationReferenceCreate: forwardCreate
+      })
       expect(await dispatcher.dispatch(request)).toMatchObject({ ok: true })
       expect(forward).toHaveBeenCalledWith('conversation.read', request.params)
+      const createParams = {
+        source: { kind: 'transcript' as const, agent: 'codex' as const, sessionId: 'source' },
+        executionHostId: 'runtime:source',
+        title: 'Source'
+      }
+      expect(
+        await dispatcher.dispatch({
+          id: 'foreign-create',
+          authToken: 'test',
+          method: 'conversation.createReference',
+          params: createParams
+        })
+      ).toMatchObject({ ok: true })
+      expect(forwardCreate).toHaveBeenCalledWith(createParams)
       expect(
         await dispatcher.dispatch({
           ...request,

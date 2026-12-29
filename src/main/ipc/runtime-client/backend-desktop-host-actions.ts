@@ -15,6 +15,10 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
 import {
+  ConversationReferenceCreateParams,
+  ConversationReferenceReadParams
+} from '#shared/conversation-reference'
+import {
   BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS,
   lookupWindowRelayChannel
 } from '#shared/backend/backend-window-relay-channels'
@@ -219,6 +223,20 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
+  }
+  if (parsed.op === 'conversationReference') {
+    const { forwardConversationReference } =
+      await import('../../ai-vault/conversation-reference-routing')
+    if (parsed.method === 'conversation.read') {
+      return forwardConversationReference(
+        parsed.method,
+        ConversationReferenceReadParams.parse(parsed.request)
+      )
+    }
+    return forwardConversationReference(
+      parsed.method,
+      ConversationReferenceCreateParams.parse(parsed.request)
+    )
   }
   await applySavedProxySettings(parsed)
   return null

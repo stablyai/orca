@@ -316,7 +316,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
-    z.object({ op: z.literal('shownVisibleWindow') })
+    z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('conversationReference'),
+      method: z.enum(['conversation.createReference', 'conversation.read']),
+      request: z.unknown()
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

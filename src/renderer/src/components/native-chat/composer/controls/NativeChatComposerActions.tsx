@@ -211,7 +211,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             : t('components.native-chat.stop', 'Stop the agent')
           : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
       }
-      disabled={sendDisabled || (stops && isStopping)}
+      disabled={stops ? isStopping : sendDisabled}
       onClick={handleCriticalAction}
       variant={stops ? 'composer-secondary' : 'composer-primary'}
     >
