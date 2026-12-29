@@ -1,3 +1,4 @@
+import { match as matchPinyin } from 'pinyin-pro'
 import {
   buildContextualLocaleLowercaseIndex,
   type LocaleLowercaseIndex
@@ -7,8 +8,8 @@ import {
 export type NativeChatMentionHit = { start: number; length: number }
 
 /** 0 is bare `@`; 1 the name equals the query; 2 the name starts with it; 3 a later name word does;
- *  4 only what the member is for matches. */
-export type NativeChatMentionTier = 0 | 1 | 2 | 3 | 4
+ *  4 the pinyin of a name matches; 5 only what the member is for matches. */
+export type NativeChatMentionTier = 0 | 1 | 2 | 3 | 4 | 5
 
 export type NativeChatRoomMemberMatch = {
   value: string
@@ -105,6 +106,28 @@ function matchUnspaced(
   const normalized = typeof text === 'string' ? fold(text) : text
   const index = normalized.text.indexOf(raw)
   return index === -1 ? null : originalHit(normalized, index, raw.length)
+}
+
+function matchPinyinName(
+  name: string,
+  query: string
+): { tier: 4; hits: NativeChatMentionHit[] } | null {
+  if (!/\p{Script=Han}/u.test(name)) {
+    return null
+  }
+  // Only Han runs: matching the whole name would also find "cat" inside "Bobcat".
+  for (const run of name.matchAll(/\p{Script=Han}+/gu)) {
+    const hit = matchPinyin(run[0], query, {
+      continuous: true,
+      precision: 'every',
+      lastPrecision: 'start',
+      v: true
+    })
+    if (hit) {
+      return { tier: 4, hits: [{ start: run.index + hit[0], length: hit.length }] }
+    }
+  }
+  return null
 }
 
 /** Each query word starts a name word, in order. */
@@ -260,8 +283,8 @@ export function nativeChatRoomNameMatches(
 /** Members an `@` query lists, best first, and how many lead as "Recent".
  *
  *  Names match by word starts: `@eng n`, `@eng-n` and `@engn` all find "Eng - Neil". Tiers: the name
- *  equals the query, then starts with it, then a later word does; only when no pickable name
- *  matches, what each member is for. Within a tier the most recently mentioned (`recent`, member keys
+ *  equals the query, then starts with it, then a later word does. Pinyin follows direct name hits
+ *  and leaves the purpose fallback available. Within a tier the most recent (`recent`, member keys
  *  newest first) lead, then A–Z. Paused members always come last. Bare `@` lists up to three recent
  *  pickable members first, then everyone A–Z. */
 export function rankNativeChatRoomMembers(
@@ -324,25 +347,28 @@ export function rankNativeChatRoomMembers(
     return { matches: [], recentCount: 0 }
   }
 
+  const pinyin = query.length <= MAX_JOINED && /^[a-zü]+$/i.test(query)
   const named: NativeChatRoomMemberMatch[] = []
   const namedValues = new Set<string>()
   for (const member of members) {
     const value = member.key ?? member.name
-    const match = matchName(byValue.get(value)!.p, words, compact, raw)
+    const match =
+      matchName(byValue.get(value)!.p, words, compact, raw) ??
+      (pinyin ? matchPinyinName(member.name, query) : null)
     if (match) {
       named.push(entry(member, match.tier, match.hits))
       namedValues.add(value)
     }
   }
-  // A paused name match can't be picked, so it doesn't hide what pickable members are for.
-  if (named.some((match) => !match.unavailable)) {
+  // Only a pickable direct name match hides what other members are for.
+  if (named.some((match) => !match.unavailable && match.tier < 4)) {
     return { matches: named.sort(order), recentCount: 0 }
   }
   const described = members.flatMap((member) =>
     member.detail &&
     !namedValues.has(member.key ?? member.name) &&
     matchDetail(member.detail, words, wholeDetailWords, raw)
-      ? [entry(member, 4)]
+      ? [entry(member, 5)]
       : []
   )
   return { matches: [...named, ...described].sort(order), recentCount: 0 }
