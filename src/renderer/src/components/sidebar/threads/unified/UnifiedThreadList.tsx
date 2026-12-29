@@ -17,6 +17,7 @@ import {
   type AppStateView
 } from '@/store/retained-views/app-state-view'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
   handleOpenRepoSettings,
@@ -47,6 +48,7 @@ import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
 import { useThreadFocus, useThreadListShortcuts } from './use-thread-list-shortcuts'
+import { useThreadsViewTelemetry } from './use-threads-view-telemetry'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
 const HEADING_HEIGHT_PX = 30
@@ -140,6 +142,7 @@ function Threads({
   const t = useTranslate()
   const byProject = view.threadGroupBy === 'repo'
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
@@ -266,6 +269,13 @@ function Threads({
       <div
         key={row.key}
         data-thread-list-row={row.key}
+        data-thread-workspace-identity={
+          row.kind === 'thread'
+            ? getWorktreeHostIdentity(row.thread.worktree)
+            : row.kind === 'workspace'
+              ? getWorktreeHostIdentity(row.worktree)
+              : undefined
+        }
         data-review-worktree={
           byReview && row.kind === 'thread' ? row.thread.worktree.id : undefined
         }
@@ -320,6 +330,7 @@ function Threads({
         <div
           ref={setScroller}
           data-unified-thread-list=""
+          data-thread-workspaces=""
           // A row focused by key stops under the pinned heading.
           className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
         >
@@ -346,6 +357,7 @@ function Threads({
             <div className="shrink-0 pl-1">{renderRow(doneHeading)}</div>
             <div
               ref={setDoneScroller}
+              data-thread-workspaces=""
               className={cn(SCROLLER_CLASS_NAME, doneThreads.length > 0 && 'pb-2')}
             >
               <ThreadListMotion

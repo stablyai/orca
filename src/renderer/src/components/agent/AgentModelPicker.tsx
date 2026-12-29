@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -8,6 +9,8 @@ import {
   type Ref
 } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
+import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -86,6 +89,25 @@ export function AgentModelPicker({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const menu = useContext(OverlayFocusScope)
+  useEffect(() => {
+    // A control can stop pointerdown before Radix sees it. The portaled setup belongs to this menu.
+    const dismissOutside = ({ target }: PointerEvent): void => {
+      const content = menu?.current
+      if (
+        content?.dataset.state === 'open' &&
+        content.style.pointerEvents !== 'none' &&
+        target instanceof Element &&
+        target.closest('[data-agent-launch-picker-trigger]')?.getAttribute('aria-controls') !==
+          content.id &&
+        !overlayFocusContains(content, target)
+      ) {
+        onClose()
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside, true)
+    return () => document.removeEventListener('pointerdown', dismissOutside, true)
+  }, [menu, onClose])
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const browsed = useRef(false)

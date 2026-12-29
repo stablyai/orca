@@ -37246,10 +37246,12 @@
     "taskPlaceholderFiles": "タスクを入力（@ でファイル）",
     "baseBranchLookupFailedHelp": "もう一度試すか、オプションで別の開始ブランチを選択してください。",
     "missingBaseBranchHelp": "最初のコミットを作成するか（例: main）、オプションで別の開始ブランチを選択してからもう一度お試しください。",
+    "moreProjects": "他 {{count}} 件",
     "projectOrFolder": "プロジェクトまたはフォルダー",
     "clearProject": "プロジェクトなしで作業",
     "startFrom": "開始元",
     "whereSearch": "ワークスペースを検索",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}「{{name}}」",
     "findSource": "Issue、PR、ブランチを検索",
     "findGroupSource": "Issue と PR を検索",
@@ -37289,6 +37291,16 @@
     "noMatchesHelp": "キーワードを減らすか、リンクを貼り付けてください。",
     "showClosedIssues": "クローズ済みの Issue を表示",
     "showClosedPullRequests": "マージ済みとクローズ済みを表示",
-    "noTypedSources": "Issue や PR はまだありません"
+    "noTypedSources": "Issue や PR はまだありません",
+    "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
+    "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
+  },
+  "tabMove": {
+    "busy": "このタブはまだ起動中です。しばらくしてからもう一度お試しください。",
+    "stays": "このタブは元のワークスペースから移動できません。",
+    "unsaved": "別のウィンドウに移動する前に、このファイルを保存してください。",
+    "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
+    "failed": "タブをそのワークスペースに移動できませんでした。",
+    "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。"
   }
 }
