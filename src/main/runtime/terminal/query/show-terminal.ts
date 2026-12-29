@@ -1,5 +1,6 @@
 import type { RuntimeTerminalShow } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isTerminalTabPinnedInSession } from '../../session-tabs/terminal-retirement/paired-host-terminal-close'
 import type { TerminalQueriesDeps } from './terminal-queries-contract'
 import type { TerminalSummaries } from './terminal-summaries'
 
@@ -9,7 +10,13 @@ export async function showTerminal(
   summaries: TerminalSummaries,
   handle: string
 ): Promise<RuntimeTerminalShow> {
-  const { window, records, catalog, screens, input, resume } = deps
+  const { window, records, catalog, screens, input, resume, host, sessions } = deps
+  const isTabPinned = (worktreeId: string, tabId: string) =>
+    sessions
+      .sessionHostIdsOfTab(worktreeId, tabId)
+      .some((hostId) =>
+        isTerminalTabPinnedInSession(host.store?.getWorkspaceSession(hostId), { worktreeId, tabId })
+      )
   // A slept agent shows as the idle agent in its pane, not as its stopped process.
   const live = resume().sleptAgents.find(handle) ? null : records.getLivePtyForHandle(handle)
   if (live) {
@@ -23,6 +30,7 @@ export async function showTerminal(
       ...summary,
       preview,
       tabId: recorded.tabId ?? record.tabId,
+      pinned: isTabPinned(summary.worktreeId, recorded.tabId ?? record.tabId),
       leafId: parsePaneKey(recorded.paneKey ?? '')?.leafId ?? record.leafId,
       paneRuntimeId: -1,
       ptyId: pty.ptyId,
@@ -47,6 +55,7 @@ export async function showTerminal(
   return {
     ...summary,
     preview,
+    pinned: isTabPinned(summary.worktreeId, summary.tabId),
     paneRuntimeId: leaf.paneRuntimeId,
     ptyId: leaf.ptyId,
     rendererGraphEpoch: window.rendererGraphEpoch,

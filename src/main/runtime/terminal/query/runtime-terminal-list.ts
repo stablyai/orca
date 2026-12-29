@@ -45,6 +45,7 @@ type RuntimeTerminalListDependencies = {
   alternateScreenGridPreview(ptyId: string | null, preview: string): string
   getSnapshots(): ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
   getTabTitle(tabId: string): string | null
+  isTabPinned(worktreeId: string, tabId: string): boolean
   getTopologyRevision(worktreeId: string): number
   buildHostScope(
     targetWorktreeId: string | null,
@@ -184,12 +185,13 @@ export class RuntimeTerminalList {
       : terminals
     // Grid reads cost per pane, so only the returned rows of a preview-wanting list pay them.
     const returned = matching.slice(0, limit)
-    const listed = opts.alternateScreenGridPreviews
-      ? returned.map((terminal) => ({
-          ...terminal,
-          preview: this.deps.alternateScreenGridPreview(terminal.ptyId, terminal.preview)
-        }))
-      : returned
+    const listed = returned.map((terminal) => ({
+      ...terminal,
+      ...(opts.alternateScreenGridPreviews
+        ? { preview: this.deps.alternateScreenGridPreview(terminal.ptyId, terminal.preview) }
+        : {}),
+      pinned: this.deps.isTabPinned(terminal.worktreeId, terminal.tabId)
+    }))
     const snapshots = this.deps.getSnapshots()
     const visualLayouts =
       opts.includeVisualLayouts === false

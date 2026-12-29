@@ -22,6 +22,8 @@ export type RuntimeTerminalSummary = {
   worktreePath: string
   branch: string
   tabId: string
+  /** Whether the tab is pinned; absent when the host predates this readback. */
+  pinned?: boolean
   leafId: string
   title: string | null
   /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */

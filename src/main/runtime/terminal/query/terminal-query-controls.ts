@@ -1,4 +1,5 @@
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isTerminalTabPinnedInSession } from '../../session-tabs/terminal-retirement/paired-host-terminal-close'
 import { LazyRuntimeTerminalList } from '../../construction/lazy-runtime-terminal-io'
 import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import { LocalTerminalCensus } from '../../session-tabs/inventory/local-terminal-census'
@@ -48,6 +49,13 @@ export function createTerminalQueryControls(
       screens.terminalScreens.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => tabs.mobileSessionTabsByWorktree,
     getTabTitle: (tabId) => records.windowTabs.get(tabId)?.title ?? null,
+    isTabPinned: (worktreeId, tabId) =>
+      sessions.sessionHostIdsOfTab(worktreeId, tabId).some((hostId) =>
+        isTerminalTabPinnedInSession(host.store?.getWorkspaceSession(hostId), {
+          worktreeId,
+          tabId
+        })
+      ),
     getTopologyRevision: (worktreeId) => records.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (...args) => records.terminalHostScope.build(...args),
     isSleptAgentLeaf: (leaf) => resume().sleptAgents.isSlept(leaf),

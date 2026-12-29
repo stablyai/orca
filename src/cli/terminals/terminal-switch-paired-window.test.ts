@@ -106,4 +106,72 @@ it('moves the window in front of the caller, and the paired computer only as a f
   expect(await switchPairedTerminal({ knownHere: true, terminal: { orphaned: true } })).toEqual([
     'paired computer'
   ])
+  const pinned = {
+    handle: 'term_1',
+    tabId: 'tab-shared',
+    leafId: 'leaf-1',
+    ptyId: 'pty-1',
+    worktreeId: 'repo-1::/srv/app',
+    worktreePath: '/srv/app',
+    branch: 'main',
+    title: 'bash',
+    connected: true,
+    writable: true,
+    lastOutputAt: null,
+    preview: '',
+    pinned: true
+  }
+  const secondPane = { ...pinned, handle: 'term_2', leafId: 'leaf-2', ptyId: 'pty-2' }
+  const unpinned = { ...pinned, pinned: false }
+  let listedTerminals: Record<string, unknown>[] = [pinned, secondPane]
+  let showTerminal: Record<string, unknown> = pinned
+  let showWasRemote = false
+  vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async function (
+    this: RuntimeClient,
+    method
+  ) {
+    if (method === 'terminal.show') {
+      showWasRemote ||= this.isRemote
+    }
+    const result =
+      method === 'terminal.list'
+        ? { terminals: listedTerminals, totalCount: listedTerminals.length, truncated: false }
+        : { terminal: showTerminal }
+    return { id: 'call', ok: true, result, _meta: { runtimeId: 'host' } }
+  })
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+  await runCliMain(['terminal', 'list', '--json'], userDataPath)
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toMatchObject({
+    result: { terminals: [{ pinned: true }, { pinned: true }] }
+  })
+  listedTerminals = [unpinned, { ...secondPane, pinned: false }]
+  await runCliMain(['terminal', 'list', '--json'], userDataPath)
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toMatchObject({
+    result: { terminals: [{ pinned: false }, { pinned: false }] }
+  })
+  await runCliMain(['terminal', 'show', '--terminal', 'term_1', '--json'], userDataPath)
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toMatchObject({
+    result: { terminal: { pinned: true } }
+  })
+  await runCliMain(
+    ['terminal', 'show', '--environment', 'other-mac', '--terminal', 'term_1', '--json'],
+    userDataPath
+  )
+  expect(showWasRemote).toBe(true)
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toMatchObject({
+    result: { terminal: { pinned: true } }
+  })
+
+  showTerminal = { ...pinned, pinned: false }
+  await runCliMain(['terminal', 'show', '--terminal', 'term_1', '--json'], userDataPath)
+  expect(JSON.parse(String(log.mock.lastCall?.[0]))).toMatchObject({
+    result: { terminal: { pinned: false } }
+  })
+  const legacyTerminal: Record<string, unknown> = { ...pinned }
+  delete legacyTerminal['pinned']
+  showTerminal = legacyTerminal
+  await runCliMain(['terminal', 'show', '--terminal', 'term_1', '--json'], userDataPath)
+  const legacyOutput = JSON.parse(String(log.mock.lastCall?.[0]))
+  expect(legacyOutput.result.terminal).not.toHaveProperty('pinned')
 })
