@@ -38,6 +38,11 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'init',
     ' uses src\\__tests__\\x.ts'
   ])
+  expect(drawn('[x](./src\\__tests__\\x.ts) uses ../../lib\\models\\__init__.py')).toEqual([
+    './src\\__tests__\\x.ts',
+    'x',
+    ' uses ../../lib\\models\\__init__.py'
+  ])
   expect(drawn('Use C:\\tmp with snake\\_case')).toEqual(['Use C:\\tmp with snake_case'])
   expect(drawn('See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.')).toEqual([
     'See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.'
