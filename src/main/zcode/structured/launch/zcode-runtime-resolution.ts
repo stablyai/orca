@@ -23,7 +23,7 @@ export type ResolvedZcodeRuntime = {
 const MIN_NODE_MAJOR = 22
 const WINDOWS_UNINSTALL_VALUE_PATTERN =
   /^\s*(InstallLocation|DisplayIcon|UninstallString)\s+REG_\w+\s+(.+?)\s*$/iu
-const WINDOWS_ICON_INDEX_PATTERN = /\s*,\s*-?\d+$/u
+const WINDOWS_ICON_INDEX_PATTERN = /\s*,\s*[+-]?\d+$/u
 const node22Cache = new Map<string, Promise<boolean>>()
 let windowsInstallDirCache: Promise<string[]> | null = null
 
@@ -72,7 +72,7 @@ function parseWindowsDisplayIconDir(rawValue: string): string | null {
 
 function parseWindowsUninstallStringDir(rawValue: string): string | null {
   const trimmed = rawValue.trim()
-  const match = /^"([^"]+)"/u.exec(trimmed) ?? /^(.+?\.exe)(?:\s|$)/iu.exec(trimmed)
+  const match = /^"([^"]+)"/u.exec(trimmed) ?? /^(.+?\.exe)(?:\s+[/-]|$)/iu.exec(trimmed)
   const exePath = match?.[1]?.trim()
   if (!exePath || !/\.exe$/iu.test(exePath)) {
     return null

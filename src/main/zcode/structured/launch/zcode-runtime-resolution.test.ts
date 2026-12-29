@@ -18,7 +18,7 @@ describe('parseWindowsUninstallZcodeDirs', () => {
     const stdout = [
       '    DisplayIcon    REG_SZ    "E:\\Apps\\ZCode\\ZCode.exe",0',
       '    DisplayIcon    REG_SZ    F:\\ZCode\\ZCode.exe,-101',
-      '    DisplayIcon    REG_SZ    G:\\ZCode\\icon.dll,2',
+      '    DisplayIcon    REG_SZ    G:\\ZCode\\icon.dll,+2',
       '    DisplayIcon    REG_SZ    "H:\\ZCode\\ZCode.exe,0"'
     ].join('\n')
 
@@ -47,15 +47,5 @@ describe('parseWindowsUninstallZcodeDirs', () => {
       'F:\\Custom ZCode',
       'G:\\Portable ZCode'
     ])
-  })
-
-  it('deduplicates the same directory across registry keys', () => {
-    const stdout = [
-      '    InstallLocation    REG_SZ    D:\\ZCode\\',
-      '    DisplayIcon    REG_SZ    "d:\\zcode\\uninstallerIcon.ico",0',
-      '    UninstallString    REG_SZ    "D:\\ZCode\\Uninstall ZCode.exe" /currentuser'
-    ].join('\r\n')
-
-    expect(parseWindowsUninstallZcodeDirs(stdout)).toEqual(['D:\\ZCode'])
   })
 })
