@@ -156,8 +156,15 @@ export function StartPagePlacementMenu({
   const [list, setList] = useState<HTMLDivElement | null>(null)
   const [highlighted, setHighlighted] = useState(value?.id ?? NEW_WORKSPACE)
   // Taken once, so background work can't move rows under the pointer.
-  const [recent] = useState(() => recentPlaces(workspaces, value))
-  const [lastUsed] = useState(readLastUsed)
+  const [recentIds] = useState(() => recentPlaces(workspaces, value).map(placeKey))
+  const [lastId] = useState(() => readLastUsed()?.id)
+  const { recent, lastUsed } = useMemo(() => {
+    const available = new Map(workspaces.map((row) => [row.id, row]))
+    return {
+      recent: recentIds.flatMap((id) => available.get(id) ?? []),
+      lastUsed: lastId ? available.get(lastId) : undefined
+    }
+  }, [recentIds, lastId, workspaces])
   const query = search.trim()
   const main = workspaces.find((row) => row.isMainWorktree) ?? null
 
@@ -182,7 +189,7 @@ export function StartPagePlacementMenu({
         // Something to make rather than a place to be in; the chip says when it is the choice.
         selected={row !== null && value === row}
         reserveSettings={row === null}
-        onSelect={() => choose(row, row || !lastUsed ? undefined : 'new')}
+        onSelect={() => choose(row, row || !workspaces.length ? undefined : 'new')}
       />
     )
   }
@@ -233,7 +240,7 @@ export function StartPagePlacementMenu({
   }, [matches, lastUsed, main, query, sourceFirst])
   // cmdk also picks its first mounted item then; as the active row, the top match is that item.
   const [highlightedFor, setHighlightedFor] = useState(search)
-  if (highlightedFor !== search) {
+  if (highlightedFor !== search || (navigation && !navigation.includes(highlighted))) {
     setHighlightedFor(search)
     setHighlighted(
       !query ? NEW_WORKSPACE : sourceFirst ? 'find' : matches.length ? placeKey(matches[0]) : 'name'
@@ -330,7 +337,13 @@ export function StartPagePlacementMenu({
                   : Math.max(0, Math.min(last, index + (down ? 1 : -1)))
             const id = navigation[next]
             setHighlighted(id)
-            if (!matches.some((row) => row.id === id)) {
+            if (
+              id === NEW_WORKSPACE ||
+              id === LAST_WORKSPACE ||
+              (!query && id === main?.id) ||
+              id === 'name' ||
+              id === 'find'
+            ) {
               list
                 ?.querySelector<HTMLElement>(`[cmdk-item][data-value="${CSS.escape(id)}"]`)
                 ?.scrollIntoView({ block: 'nearest' })

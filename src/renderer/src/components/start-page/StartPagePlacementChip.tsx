@@ -19,7 +19,7 @@ import {
   type PlacementLeave
 } from './StartPagePlacementMenu'
 import {
-  asksForDefaultPlace,
+  useAsksForDefaultPlace,
   StartPageDefaultPlaceQuestion,
   type ChatStart
 } from './StartPageDefaultPlaceQuestion'
@@ -50,6 +50,10 @@ export function StartPagePlacementChip({
   const [search, setSearch] = useState('')
   const open = menuOpen || options.open
   const [asked, setAsked] = useState<{ startIn: ChatStart; placeId?: string } | null>(null)
+  const canAsk = useAsksForDefaultPlace() && workspaces.length > 0
+  if (asked && (!canAsk || asked.placeId !== value?.id)) {
+    setAsked(null)
+  }
   // Kept while the popover fades out, so it doesn't change on its way.
   const [page, setPage] = useState<Page>('menu')
   const nextPage = options.open ? 'options' : 'menu'
@@ -114,6 +118,7 @@ export function StartPagePlacementChip({
         open={open}
         onOpenChange={(next) => {
           if (next) {
+            setAsked(null)
             setSearch('')
             setTurns(false)
             setMenuOpen(true)
@@ -216,7 +221,7 @@ export function StartPagePlacementChip({
               <StartPagePlacementMenu
                 {...actions}
                 onChange={(row, startIn) => {
-                  setAsked(startIn && asksForDefaultPlace() ? { startIn, placeId: row?.id } : null)
+                  setAsked(startIn && canAsk ? { startIn, placeId: row?.id } : null)
                   actions.onChange(row)
                 }}
                 value={value}
@@ -241,8 +246,7 @@ export function StartPagePlacementChip({
           </div>
         </PopoverContent>
       </Popover>
-      {/* Gone once the place changes some other way, such as with the project. */}
-      {asked && asked.placeId === value?.id ? (
+      {asked ? (
         <StartPageDefaultPlaceQuestion
           startIn={asked.startIn}
           onDone={() => {

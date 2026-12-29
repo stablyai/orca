@@ -1,10 +1,11 @@
+import { create } from 'zustand'
 import { useId } from 'react'
 import { FolderPlus, History } from 'lucide-react'
-import { saveUnifiedSidebarView } from '@/components/sidebar/threads/unified/save-unified-sidebar-view'
+import { saveChatStartChoice } from '@/components/sidebar/threads/unified/save-unified-sidebar-view'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   hasNoChatStartChoice,
   type UnifiedSidebarView
@@ -13,10 +14,13 @@ import {
 export type ChatStart = UnifiedSidebarView['newChatsStartIn']
 
 // Until the next launch; only an answer is saved.
-let putOff = false
+const useSuppressed = create(() => false)
 
-export const asksForDefaultPlace = (): boolean =>
-  !putOff && hasNoChatStartChoice(useAppStore.getState().settings)
+export function useAsksForDefaultPlace(): boolean {
+  const unset = useAppStoreKey('settings', hasNoChatStartChoice)
+  const suppressed = useSuppressed()
+  return unset && !suppressed
+}
 
 /** Offers to keep the place just picked for every new chat. */
 export function StartPageDefaultPlaceQuestion({
@@ -59,7 +63,7 @@ export function StartPageDefaultPlaceQuestion({
           variant="ghost-muted"
           size="sm-notice"
           onClick={() => {
-            putOff = true
+            useSuppressed.setState(true)
             onDone()
           }}
         >
@@ -69,7 +73,8 @@ export function StartPageDefaultPlaceQuestion({
           type="button"
           size="sm-notice"
           onClick={() => {
-            saveUnifiedSidebarView({ newChatsStartIn: startIn })
+            useSuppressed.setState(true)
+            void saveChatStartChoice(startIn).finally(() => useSuppressed.setState(false))
             onDone()
           }}
         >
