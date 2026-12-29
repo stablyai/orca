@@ -164,7 +164,7 @@ export function useChecksPanelCreateReview(
         const panelShowsReview = panel.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
           const foregroundWorktreeId = useAppStore.getState().activeWorktreeId
-          const foreground = panelShowsReview || foregroundWorktreeId === activeWorktreeId
+          const foreground = createdReviewIsForeground(activeWorktreeId, panelShowsReview)
           await handlePullRequestCreated(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
