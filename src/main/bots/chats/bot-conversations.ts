@@ -86,7 +86,7 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
       startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
-    botWork: runtime.botWork,
+    botWork: runtime.parts.bots.botWork,
     launchOptions: (bot) =>
       botEffectiveLaunchOptions(runtime.parts.host.requireStore().getSettings(), bot),
     pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)

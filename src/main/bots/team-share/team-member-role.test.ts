@@ -35,11 +35,12 @@ afterEach(async () => {
   await settleTeammateRig()
 })
 
-const TIMEOUT = 30_000
 const HOUR = 60 * 60 * 1000
+// ast-grep-ignore: test-no-wall-clock -- the host under test reads the real clock, and a list read now counts for an hour either way.
+const NOW = Date.now()
 
 /** The bot's team, with Mate on it in this role; null: Mate isn't on it. */
-const team = (role: TeamRole | null, readAt = Date.now()): BotTeam => ({
+const team = (role: TeamRole | null, readAt = NOW): BotTeam => ({
   key: 'key-1',
   orgId: 'org-1',
   teamName: 'Acme',
@@ -139,70 +140,54 @@ const refusedAsMember = {
 }
 
 describe('a team Member', () => {
-  it(
-    'loses a terminal and a file watch that are open the moment they are made one',
-    async () => {
-      const r = await rig()
-      startTerminalsOnTheHost(r)
-      await saveTeam(r, team('admin'))
-      const mate = await matesComputer(r)
-      const { terminal } = await openTerminal(r, 'mate-desk')
-      const terminalStream = await mate.open('terminal.subscribe', { terminal })
-      const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
-      expect([terminalStream.closed, watch.closed]).toEqual([false, false])
+  it('loses a terminal and a file watch that are open the moment they are made one', async () => {
+    const r = await rig()
+    startTerminalsOnTheHost(r)
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r)
+    const { terminal } = await openTerminal(r, 'mate-desk')
+    const terminalStream = await mate.open('terminal.subscribe', { terminal })
+    const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
+    expect([terminalStream.closed, watch.closed]).toEqual([false, false])
 
-      await saveTeam(r, team('member'))
+    await saveTeam(r, team('member'))
 
-      await vi.waitFor(() => expect([terminalStream.closed, watch.closed]).toEqual([true, true]))
-      expect(await mate.call('terminal.subscribe', { terminal })).toMatchObject(refusedAsMember)
-      expect(await mate.call('terminal.send', { terminal, text: 'x' })).toMatchObject(
-        refusedAsMember
-      )
-      expect(await mate.call('bots.list')).toMatchObject({
-        ok: true,
-        result: { bots: [{ shareViewer: { role: 'member', admins: expect.any(Array) } }] }
+    await vi.waitFor(() => expect([terminalStream.closed, watch.closed]).toEqual([true, true]))
+    expect(await mate.call('terminal.subscribe', { terminal })).toMatchObject(refusedAsMember)
+    expect(await mate.call('terminal.send', { terminal, text: 'x' })).toMatchObject(refusedAsMember)
+    expect(await mate.call('bots.list')).toMatchObject({
+      ok: true,
+      result: { bots: [{ shareViewer: { role: 'member', admins: expect.any(Array) } }] }
+    })
+  })
+
+  it('calls only what is marked for Members, whatever name it sends', async () => {
+    const r = await rig()
+    await saveTeam(r, team('member'))
+    const mate = await matesComputer(r)
+    const unmarked = ['bots.update', 'files.write', 'git.status', 'webhooks.reveal', 'browser.eval']
+    for (const method of unmarked) {
+      expect(await mate.call(method), method).toMatchObject(refusedAsMember)
+    }
+    const refusal = await mate.call('bots.update')
+    expect(readBotMemberRefusal(!refusal.ok && refusal.error.data)).not.toBeNull()
+    for (const method of ['constructor', '__proto__', 'bots.notAMethod', 'bots.teamShares.add']) {
+      expect(await mate.call(method), method).toMatchObject({
+        ok: false,
+        error: { code: 'forbidden' }
       })
-    },
-    TIMEOUT
-  )
-
-  it(
-    'calls only what is marked for Members, whatever name it sends',
-    async () => {
-      const r = await rig()
-      await saveTeam(r, team('member'))
-      const mate = await matesComputer(r)
-      const unmarked = [
-        'bots.update',
-        'files.write',
-        'git.status',
-        'webhooks.reveal',
-        'browser.eval'
-      ]
-      for (const method of unmarked) {
-        expect(await mate.call(method), method).toMatchObject(refusedAsMember)
-      }
-      const refusal = await mate.call('bots.update')
-      expect(readBotMemberRefusal(!refusal.ok && refusal.error.data)).not.toBeNull()
-      for (const method of ['constructor', '__proto__', 'bots.notAMethod', 'bots.teamShares.add']) {
-        expect(await mate.call(method), method).toMatchObject({
-          ok: false,
-          error: { code: 'forbidden' }
-        })
-      }
-      // Marked, and still only the agent's own chats and Home.
-      expect(
-        await mate.call('agentSession.history', { sessionId: B, direction: 'tail' })
-      ).toMatchObject({ ok: true })
-      expect(
-        await mate.call('agentSession.commands', { sessionId: 'not-the-agents' })
-      ).toMatchObject({ ok: false, error: { code: 'not_found' } })
-      expect(
-        await mate.call('session.tabs.list', { worktree: 'id:folder:somewhere-else' })
-      ).toMatchObject({ ok: false, error: { code: 'not_found' } })
-    },
-    TIMEOUT
-  )
+    }
+    // Marked, and still only the agent's own chats and Home.
+    expect(
+      await mate.call('agentSession.history', { sessionId: B, direction: 'tail' })
+    ).toMatchObject({ ok: true })
+    expect(await mate.call('agentSession.commands', { sessionId: 'not-the-agents' })).toMatchObject(
+      { ok: false, error: { code: 'not_found' } }
+    )
+    expect(
+      await mate.call('session.tabs.list', { worktree: 'id:folder:somewhere-else' })
+    ).toMatchObject({ ok: false, error: { code: 'not_found' } })
+  })
 
   it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {
     const r = await rig()
@@ -322,13 +307,13 @@ describe('a team Member', () => {
     const mate = await matesComputer(r)
     const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
 
-    await saveTeam(r, team('admin', Date.now() - HOUR - 1))
+    await saveTeam(r, team('admin', NOW - HOUR - 1))
     await vi.waitFor(() => expect(watch.closed).toBe(true))
     const paused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_team_paused' } } }
     const refusal = await mate.call('bots.list')
     expect(refusal).toMatchObject(paused)
     expect(isBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).toBe(true)
-    await saveTeam(r, { ...team('admin'), notOnItSince: Date.now() })
+    await saveTeam(r, { ...team('admin'), notOnItSince: NOW })
     expect(await mate.call('bots.list')).toMatchObject(paused)
     await saveTeam(r, team('admin'))
     expect(await mate.call('bots.list')).toMatchObject({ ok: true })
@@ -346,7 +331,7 @@ describe('a team Member', () => {
 
 describe('where a share’s role is kept', () => {
   const file = () => join(getProfileUserDataPath(), 'bot-share-roles.json')
-  const again = (r: Rig, now = Date.now()) =>
+  const again = (r: Rig, now = NOW) =>
     new BotShareRoles({
       file,
       bots: () => r.runtime.parts.bots.records.list(),
@@ -362,7 +347,7 @@ describe('where a share’s role is kept', () => {
     await saveTeam(r, team('member'))
     expect(again(r).accessOf(TEAMMATE)).toBe('member')
     // A list that can't be read never gives them more than they had, or takes away what is theirs.
-    expect(again(r, Date.now() + 2 * HOUR).accessOf(TEAMMATE)).toBe('member')
+    expect(again(r, NOW + 2 * HOUR).accessOf(TEAMMATE)).toBe('member')
     await saveTeam(r, team(null))
     expect(again(r).accessOf(TEAMMATE)).toBe('full')
     await saveTeam(r, null)
@@ -373,7 +358,7 @@ describe('where a share’s role is kept', () => {
     const r = await rig()
     await throughTheTeam(r)
     await saveTeam(r, team('admin'))
-    const [now, later] = [again(r), again(r, Date.now() + HOUR + 1)]
+    const [now, later] = [again(r), again(r, NOW + HOUR + 1)]
     const [told, toldLater] = [vi.fn(), vi.fn()]
     now.onAccessChanged(told)
     later.onAccessChanged(toldLater)

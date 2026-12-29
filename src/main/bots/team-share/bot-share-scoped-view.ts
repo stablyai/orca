@@ -162,7 +162,8 @@ export function botShareScopedView(
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
-    'bots.teams.state': (state) => botShareTeamsState(state, runtime.getConnectorCloud()?.origin()),
+    'bots.teams.state': (state) =>
+      botShareTeamsState(state, runtime.parts.bots.getConnectorCloud()?.origin()),
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
     'bots.tools.problems': botShareToolProblems,
