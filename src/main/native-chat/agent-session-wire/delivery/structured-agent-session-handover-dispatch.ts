@@ -1,12 +1,21 @@
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  readAgentSessionExecutionOptions,
+  type AgentSessionExecutionOptions
+} from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import {
+  isExternalStagedTarget,
+  isStructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-checkpoint-workspace-scope'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import type {
-  AgentSessionPrependedContext,
-  StructuredAgentSessionDispatchInput
+import {
+  refuseLiveInput,
+  type AgentSessionPrependedContext,
+  type StructuredAgentSessionDispatchInput
 } from '../providers/structured-agent-session-dispatch-input'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -17,11 +26,15 @@ import {
   agentSessionFailureFact,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
 export async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
-  clientMessageId: string,
+  {
+    clientMessageId,
+    liveTurnId
+  }: Pick<StructuredAgentSessionDispatchInput, 'clientMessageId' | 'liveTurnId'>,
   body: AgentJournalMessageItem,
   own: AgentJournalMessageItem,
   requestedAt: number,
@@ -36,13 +49,21 @@ export async function dispatchSafely(
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
+      ...(liveTurnId !== undefined ? { liveTurnId } : {}),
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
         ? {
-            admitFreshInput: (enqueue, _signal, kind) =>
-              admitFreshInput(enqueue, signal, prepare, kind)
+            admitFreshInput: (enqueue, _signal, kind) => {
+              const pending = admitFreshInput(enqueue, signal, prepare, kind)
+              if (liveTurnId === undefined) {
+                return pending
+              }
+              return pending.then((result) =>
+                result.kind === 'acquire' ? refuseLiveInput() : result
+              )
+            }
           }
         : {}),
       isCurrent,
@@ -70,7 +91,7 @@ export async function dispatchSafely(
         )
       }
     }
-    return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
+    return { state: 'unknown', reason: errorMessage(error) }
   }
 }
 
@@ -143,14 +164,19 @@ export function cancelledDispatch(
   }
 }
 
+/** A message from before a switch leaves the old agent's options for those saved with the new one. */
 export function effectiveHandoverExecutionOptions(
-  record: { providerSwitchedAtFence?: number } | null | undefined,
+  record: Pick<AgentSessionRecord, 'providerSwitchedAtFence' | 'options'> | null | undefined,
   submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
 ): AgentSessionExecutionOptions | undefined {
-  return record?.providerSwitchedAtFence !== undefined &&
-    submission.fence < record.providerSwitchedAtFence &&
-    !submission.targetSelection
-    ? undefined
+  const switched =
+    record?.providerSwitchedAtFence !== undefined &&
+    submission.fence < record.providerSwitchedAtFence
+  const ext =
+    isStructuredAgentSessionTargetSelection(submission.targetSelection) &&
+    isExternalStagedTarget(submission.targetSelection)
+  return switched && (!submission.targetSelection || ext)
+    ? (readAgentSessionExecutionOptions(record.options) ?? undefined)
     : submission.options
 }
 

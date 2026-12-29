@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
 import { CircleHelp, Info, Lock } from 'lucide-react'
@@ -29,6 +30,7 @@ import {
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { AgentAwakeSetting } from './behavior/AgentAwakeSetting'
+import { KeepScreenOnSetting } from './behavior/KeepScreenOnSetting'
 import { AgentCacheTimerSection } from './behavior/AgentCacheTimerSection'
 import { AgentRuntimeSetting } from './runtime/AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './runtime/CodexTerminalServerIsolationSetting'
@@ -38,10 +40,7 @@ import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
-import {
-  getAgentStatusHooksDescription,
-  getAgentStatusHooksTitle
-} from './behavior/agent-status-hooks-copy'
+import { AgentStatusHooksSetting } from './behavior/AgentStatusHooksSetting'
 import {
   getAgentCliUpdateCheckDescription,
   getAgentCliUpdateCheckSearchKeywords,
@@ -58,7 +57,7 @@ import {
   AgentPermissionsSetting,
   type AgentPermissionsSettingProps
 } from './permissions/AgentPermissionsSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
@@ -118,6 +117,13 @@ export function AgentsPane({
           updateSettings={updateSettings}
           hostScope={hostScope}
         />
+        {!isPairedWebClientWindow() ? (
+          <CodexTerminalServerIsolationSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
+        ) : null}
         {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
@@ -143,17 +149,14 @@ export function AgentsPane({
           hostScope={hostScope}
         />
         {!isPairedWebClientWindow() ? (
-          <>
-            <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
-            <CodexTerminalServerIsolationSetting
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          </>
+          <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
         <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
         {!isPairedWebClientWindow() ? (
-          <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
+          <>
+            <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
+            <KeepScreenOnSetting settings={settings} updateSettings={updateSettings} />
+          </>
         ) : null}
       </SettingsGroup>
       <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
@@ -163,20 +166,6 @@ export function AgentsPane({
 
 function renderAgentPermissions(props: AgentPermissionsSettingProps): React.ReactNode {
   return <AgentPermissionsSetting {...props} />
-}
-
-function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps) {
-  const t = useTranslate()
-  const enabled = settings.agentStatusHooksEnabled !== false
-  return (
-    <SettingsSwitchRow
-      label={getAgentStatusHooksTitle(t)}
-      description={getAgentStatusHooksDescription(t)}
-      checked={enabled}
-      onChange={() => updateSettings({ agentStatusHooksEnabled: !enabled })}
-      ariaLabel={getAgentStatusHooksTitle(t)}
-    />
-  )
 }
 
 export function ClaudeSubagentNavigationSetting({
@@ -202,7 +191,11 @@ export function ClaudeSubagentNavigationSetting({
         ? ({ kind: 'environment', environmentId: targetEnvironmentId } as const)
         : ({ kind: 'local' } as const)
     let active = true
-    void callRuntimeRpc<{ blocked: boolean }>(target, 'agentHooks.getClaudeSideloadPolicy', null)
+    void callRuntimeRpc<RpcResultByMethod['agentHooks.getClaudeSideloadPolicy']>(
+      target,
+      'agentHooks.getClaudeSideloadPolicy',
+      null
+    )
       .then((result) => {
         if (active) {
           setPolicyBlocked(result.blocked === true)

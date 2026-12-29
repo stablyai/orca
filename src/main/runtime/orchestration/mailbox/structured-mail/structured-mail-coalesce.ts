@@ -1,3 +1,4 @@
+import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -63,7 +64,7 @@ export class StructuredMailBurstWait {
    *  unread sequence already known to need no action. */
   private readonly waiting = new Map<
     string,
-    { fired: boolean; through: number; timer: ReturnType<typeof setTimeout> }
+    { fired: boolean; through: number; cancel: () => void }
   >()
 
   constructor(
@@ -71,6 +72,7 @@ export class StructuredMailBurstWait {
       /** A send would start a turn now; false when unreadable. */
       idle: (sessionId: string) => Promise<boolean>
       redrive: (mailboxHandle: string) => void
+      getDb?: MailDatabaseOwner
     }
   ) {}
 
@@ -114,15 +116,19 @@ export class StructuredMailBurstWait {
     if (scan.action) {
       return false
     }
-    const entry = {
-      fired: false,
-      through: scan.through,
-      timer: setTimeout(() => {
+    const cancel = scheduleMailRecheck(
+      STRUCTURED_MAIL_COALESCE_MS,
+      () => {
         entry.fired = true
         this.deps.redrive(mailboxHandle)
-      }, STRUCTURED_MAIL_COALESCE_MS)
+      },
+      () => this.end(mailboxHandle),
+      this.deps.getDb ?? (() => db)
+    )
+    if (!cancel) {
+      return false
     }
-    entry.timer.unref?.()
+    const entry = { fired: false, through: scan.through, cancel }
     this.waiting.set(mailboxHandle, entry)
     return true
   }
@@ -130,7 +136,7 @@ export class StructuredMailBurstWait {
   end(mailboxHandle: string): void {
     const waiting = this.waiting.get(mailboxHandle)
     if (waiting) {
-      clearTimeout(waiting.timer)
+      waiting.cancel()
       this.waiting.delete(mailboxHandle)
     }
   }

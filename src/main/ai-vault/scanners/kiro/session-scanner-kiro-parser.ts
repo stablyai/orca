@@ -2,9 +2,8 @@ import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellat
 import { basename } from 'node:path'
 import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { kiroTranscriptPathForMetadata } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { kiroTranscriptPathForMetadata } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import {
   createAccumulator,
   finalizeSession,
@@ -16,18 +15,13 @@ import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-ty
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { SkippedTranscriptRecord } from '../../transcripts/session-transcript-record-budget'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-
-type ParserSessionOptions = {
-  executionHostId?: ExecutionHostId
-  executionHostPlatform?: NodeJS.Platform | null
-  messages?: TranscriptMessageSink
-}
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Kiro CLI chat uses flat metadata/transcript pairs; ACP V3 and task subdirectories have separate stores.
 const KIRO_SESSION_FILE_PATTERN =
@@ -165,37 +159,9 @@ export async function parseKiroSessionFile(
     }
   } catch (error) {
     // Metadata precedes the first turn, so a missing transcript is a valid empty session; other errors propagate.
-    if (error instanceof WslTranscriptFsError || !isMissingPathError(error)) {
+    if (error instanceof WslTranscriptFsError || !isDefinitiveAbsence(error)) {
       throw error
     }
   }
   return finalizeSession(accumulator, platform)
-}
-
-/** Remote/whole-content form: `transcriptLines` is null when the transcript is absent. */
-export async function parseKiroSessionContent(
-  file: FileWithMtime,
-  metadataContent: string,
-  transcriptLines: Iterable<string> | AsyncIterable<string> | null,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {}
-): Promise<AiVaultSession | null> {
-  const accumulator = createKiroAccumulator(file, metadataContent, options.messages)
-  if (!accumulator) {
-    return null
-  }
-  if (transcriptLines) {
-    for await (const line of transcriptLines) {
-      consumeKiroTranscriptLine(accumulator, line)
-    }
-  }
-  return finalizeSession(accumulator, platform, options)
-}
-
-function isMissingPathError(error: unknown): boolean {
-  const code =
-    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }

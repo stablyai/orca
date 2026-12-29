@@ -28,6 +28,7 @@ export const ISSUE_FIELDS = [
   'project',
   'issuetype',
   'status',
+  'resolution',
   'assignee',
   'reporter',
   'priority',
@@ -50,6 +51,7 @@ export const ISSUE_SUMMARY_FIELDS = [
   'project',
   'issuetype',
   'status',
+  'resolution',
   'created',
   'updated'
 ]
@@ -167,14 +169,17 @@ export function mapPriority(value: unknown): JiraPriority | undefined {
   }
 }
 
-export function mapStatus(value: unknown): JiraStatus {
+export function mapStatus(value: unknown, resolved = false): JiraStatus {
   const status = asRecord(value)
   const category = asRecord(status.statusCategory)
+  const categoryKey = asString(category.key)
+  // Older Jira Server omits statusCategory; a non-empty resolution marks those issues done.
+  const inferredDone = !categoryKey && resolved
   return {
     id: asString(status.id),
     name: asString(status.name, 'Unknown'),
-    categoryKey: asString(category.key, 'undefined'),
-    categoryName: asString(category.name, 'No Category'),
+    categoryKey: categoryKey || (inferredDone ? 'done' : 'undefined'),
+    categoryName: asString(category.name, inferredDone ? 'Done' : 'No Category'),
     colorName: asString(category.colorName) || undefined
   }
 }
@@ -183,10 +188,11 @@ export function issueUrl(site: JiraSite, key: string): string {
   return `${site.siteUrl}/browse/${encodeURIComponent(key)}`
 }
 
-// REST v2 (Server/DC) bodies are plain text; v3 (Cloud) requires ADF documents.
+// REST v2 (Server/DC) bodies are wiki markup; v3 (Cloud) requires ADF documents.
 export async function toBodyText(site: JiraSite, text: string): Promise<unknown> {
   if (site.authType === 'server') {
-    return text
+    const { markdownToWikiMarkup } = await import('./adf-wiki-markup')
+    return markdownToWikiMarkup(text)
   }
   const { markdownToAdf } = await import('./markdown-adf')
   return markdownToAdf(text)
@@ -271,6 +277,7 @@ export function mapJiraIssue(
 ): JiraIssue {
   const fields = asRecord(raw.fields)
   const key = asString(raw.key)
+  const resolution = asRecord(fields.resolution)
   return {
     id: asString(raw.id, key),
     key,
@@ -281,7 +288,7 @@ export function mapJiraIssue(
     url: issueUrl(site, key),
     project: mapProject(fields.project, site),
     issueType: mapIssueType(fields.issuetype),
-    status: mapStatus(fields.status),
+    status: mapStatus(fields.status, Boolean(asString(resolution.id) || asString(resolution.name))),
     labels: asStringArray(fields.labels),
     assignee: mapUser(fields.assignee),
     reporter: mapUser(fields.reporter),

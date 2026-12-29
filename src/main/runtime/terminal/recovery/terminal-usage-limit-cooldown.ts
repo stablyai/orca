@@ -1,46 +1,64 @@
-import {
-  nextAutomaticAccountSwitchState,
-  type AccountCooldowns
+import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
+import type {
+  AccountCooldowns,
+  AutomaticAccountSwitchSettings
 } from '../../../../shared/settings/host-owned-settings'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
+import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
+import {
+  applyManagedCooldownUpdates,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../../shared/settings/account-fallback-cooldowns'
+import { cutMarks } from '../../../providers/accounts/automatic-switch-adapter'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
+type CooldownPatch = {
+  accountCooldowns?: AccountCooldowns
+  accountFallbackCooldowns?: AccountCooldowns
+}
 export type CooldownStore<T = unknown> = {
-  getSettings(): T & { accountCooldowns?: AccountCooldowns }
-  updateSettings?(patch: { accountCooldowns?: AccountCooldowns }): void
+  getSettings(): T &
+    CooldownPatch &
+    Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
+  updateSettings?(patch: CooldownPatch): void
 }
 
 export function offHostLimitRecorder(
   storeForHost: () => CooldownStore | undefined,
-  provider: 'claude' | 'codex' | 'antigravity'
+  provider: 'claude' | 'codex' | 'antigravity',
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
-  return (accountId, resetAt, now, group) => {
+  return (accountId, resetAt, now, group, limit, turnEndedAt) => {
     const store = storeForHost()
-    if (!store?.updateSettings) {
+    const payer = store?.updateSettings ? codec.hostCooldownPayer(provider, accountId) : undefined
+    if (!store?.updateSettings || !payer) {
       return
     }
-    const settings = store.getSettings()
-    const key =
-      provider === 'antigravity'
-        ? accountId &&
-          agyCooldownKey(accountId, group === 'gemini' || group === '3p' ? group : 'all')
-        : hostCooldownAccountKey(provider, accountId)
-    if (!key || (settings.accountCooldowns?.[provider]?.[key] ?? 0) >= resetAt) {
-      return
+    const cut = { ...(limit ?? { resetsAt: resetAt }), turnEndedAt: turnEndedAt ?? now }
+    const agy = provider === 'antigravity'
+    const fb = `a.${group === 'gemini' || group === '3p' ? group : 'all'}`
+    // A stop seen again after a refill must not restore the cooldown the refill cleared.
+    const receipts = store.getSettings().automaticAccountSwitchHandledCuts
+    const raw = agy
+      ? codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
+      : cutMarks(provider, payer, cut, now, receipts?.[provider] ?? [])
+    if (agy) {
+      raw.explicit = { ...raw.guessed, ...raw.explicit }
+      raw.guessed = {}
     }
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      settings,
-      provider,
-      key,
-      resetAt,
-      [],
-      now
-    )
-    store.updateSettings({ accountCooldowns })
+    if (!agy && hasRecoveredAfter) {
+      for (const [k, u] of Object.entries(raw.guessed)) {
+        if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
+          delete raw.guessed[k]
+        }
+      }
+    }
+    const patch = applyManagedCooldownUpdates(store.getSettings(), provider, raw, now)
+    if (patch) {
+      store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
+    }
   }
 }
 
@@ -68,6 +86,31 @@ export function noteFreshOffHostLimit(
   if (limit.cause === 'prediction-denied' || !isFreshTerminalLimit(adapter, ended, reset, now)) {
     return false
   }
-  adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group)
+  adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group, limit, ended)
   return true
+}
+
+export const canActOnTerminalLimit = (
+  adapter: AutomaticSwitchAdapter,
+  account: string | null,
+  limit: AutomaticSwitchTerminalLimit,
+  ended: number,
+  reset: number,
+  now: number,
+  deps: Pick<TerminalUsageLimitDeps, 'readCooldowns'>
+): boolean => {
+  const fresh = isFreshTerminalLimit(adapter, ended, reset, now, true)
+  if (!fresh || limit.cause === 'prediction-denied' || reset > now) {
+    return fresh
+  }
+  return (
+    adapter.provider !== 'antigravity' &&
+    isTerminalAccountSpent(
+      adapter,
+      account,
+      deps.readCooldowns(adapter.provider, now),
+      now,
+      limit.group
+    )
+  )
 }

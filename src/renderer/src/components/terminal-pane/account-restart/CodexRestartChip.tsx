@@ -5,7 +5,10 @@ import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
-import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
+import {
+  isInsideHiddenTree,
+  shouldFocusMobileDriverAction
+} from '../mobile-driver/mobile-driver-overlay-focus'
 import {
   codexDestinationAccountKey,
   collectCodexBulkHostAttention,
@@ -22,10 +25,6 @@ import {
 } from './codex-bulk-restart-execution'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 import { CodexRestartingOverlay, forgetDismissedCodexPane } from './CodexRestartingOverlay'
-
-function isInsideHiddenTree(element: HTMLElement): boolean {
-  return element.closest('[aria-hidden="true"], [hidden], [inert]') !== null
-}
 
 export default function CodexRestartChip({
   isVisible = true,

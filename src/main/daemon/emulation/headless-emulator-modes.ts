@@ -80,7 +80,12 @@ export function restoreModifyOtherKeysState(terminal: Terminal, level: number): 
   }
 }
 
-export function trackModifyOtherKeys(terminal: Terminal): void {
+export function installParserHooks(terminal: Terminal): void {
+  trackModifyOtherKeys(terminal)
+  trackProtectedContent(terminal)
+}
+
+function trackModifyOtherKeys(terminal: Terminal): void {
   const state = { level: 0, armed: false }
   modifyOtherKeysByTerminal.set(terminal, state)
   // Return false to preserve xterm handlers, including RIS.
@@ -99,7 +104,7 @@ export function trackModifyOtherKeys(terminal: Terminal): void {
 }
 
 /** Track DECSCA (`CSI Pn " q`) in O(1) so panes with protected cells defer suspension. */
-export function trackProtectedContent(terminal: Terminal): void {
+function trackProtectedContent(terminal: Terminal): void {
   protectedContentByTerminal.set(terminal, false)
   terminal.parser.registerCsiHandler({ intermediates: '"', final: 'q' }, (params) => {
     if (params[0] === 1) {

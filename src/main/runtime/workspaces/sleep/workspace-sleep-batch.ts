@@ -4,7 +4,43 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
-import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
+import type { LifecycleCommand } from '../lifecycle/workspace-lifecycle-command'
+import type {
+  WorkspaceSleepAttempt,
+  WorkspaceSleepDeps,
+  WorkspaceSleepQueue
+} from './workspace-sleep-execution'
+
+// Several tries at a silent terminal service (OBSERVE_RETRY_MS), which pauses a workspace's queue.
+const MOVE_TURN_WAIT_MS = 20_000
+
+/** A project move waits a bounded time for its turn; a turn that comes later stops nothing. */
+async function submitWithinTurnWait(
+  submit: (command: LifecycleCommand<WorkspaceSleepAttempt>) => Promise<WorkspaceSleepAttempt>,
+  command: LifecycleCommand<WorkspaceSleepAttempt>
+): Promise<WorkspaceSleepAttempt> {
+  const missed = new Error('workspace_sleep_turn_timeout')
+  let expired = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expiry = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      expired = true
+      reject(missed)
+    }, MOVE_TURN_WAIT_MS)
+  })
+  const run = async (): Promise<WorkspaceSleepAttempt> => {
+    clearTimeout(timer)
+    if (expired) {
+      throw missed
+    }
+    return command.run()
+  }
+  try {
+    return await Promise.race([submit({ ...command, run }), expiry])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
  *  With a lifecycle queue, each target takes its place before this returns, so a later wake or
@@ -32,7 +68,7 @@ export async function sleepWorkspaces(
         chatsSettled()
       }
       try {
-        const { unverifiable: _unverifiable, ...outcome } = await queue.submit(target, {
+        const command: LifecycleCommand<WorkspaceSleepAttempt> = {
           kind: 'sleep',
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
@@ -56,7 +92,12 @@ export async function sleepWorkspaces(
             )
           },
           outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
-        })
+        }
+        const submit = (queued: typeof command): Promise<WorkspaceSleepAttempt> =>
+          queue.submit(target, queued)
+        const { unverifiable: _unverifiable, ...outcome } = await (request.projectMovePauseId
+          ? submitWithinTurnWait(submit, command)
+          : submit(command))
         return outcome
       } catch (error) {
         chatsSettled()

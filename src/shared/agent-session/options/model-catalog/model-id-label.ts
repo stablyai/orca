@@ -1,4 +1,6 @@
+import { optionCatalogAgent } from '../option-catalog-agent'
 import { parseDshModelTuple } from './dsh-model-id'
+import { claudeVersionedFamily } from './legacy-agent-models'
 
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
@@ -40,15 +42,30 @@ export function unlistedModelLabel(agent: string, modelId: string): string {
   return agent === 'claude' ? withoutClaudeVendor(label) : label
 }
 
+/** Names a saved Claude model the agent did not list; other agents' and custom ids stay literal. */
+export function savedModelLabel(agent: string, modelId: string): string {
+  return optionCatalogAgent(agent) === 'claude' && claudeVersionedFamily(modelId)
+    ? unlistedModelLabel('claude', modelId)
+    : modelId
+}
+
 /** Drops a leading `Claude ` vendor only before a model name: version-first legacy names keep it (`Claude 3.5 Sonnet`, not `3.5 Sonnet`). */
 export function withoutClaudeVendor(label: string): string {
   return label.replace(/^Claude (?=[a-z])/i, '')
 }
 
+const MODEL_WINDOW_SUFFIX = /\[[^\]]*\]$/u
+
+export function hasWindowSuffix(model: string): boolean {
+  return MODEL_WINDOW_SUFFIX.test(model)
+}
+
+/** A model id without its window suffix (`claude-opus-5-5[1m]` -> `claude-opus-5-5`). */
+export function withoutWindowSuffix(model: string): string {
+  return model.replace(MODEL_WINDOW_SUFFIX, '')
+}
+
 /** Window suffixes (`[1m]`) and casing do not change model identity. */
 export function baseModelId(model: string): string {
-  return model
-    .replace(/\[[^\]]*\]$/u, '')
-    .trim()
-    .toLowerCase()
+  return withoutWindowSuffix(model).trim().toLowerCase()
 }

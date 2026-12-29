@@ -13,15 +13,17 @@ const WITHHELD_COMMAND_LINE_IMAGE = 'lsass.exe'
 // #25582: never select lsass's CommandLine; its row comes from a query without it.
 const POWERSHELL_PROCESS_QUERY =
   '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & { ' +
-  'Get-CimInstance -ClassName Win32_Process -Property CommandLine,Name,ParentProcessId,ProcessId ' +
+  'Get-CimInstance -ClassName Win32_Process -Property CommandLine,CreationDate,Name,ParentProcessId,ProcessId ' +
   `-Filter "Name <> '${WITHHELD_COMMAND_LINE_IMAGE}'"; ` +
-  'Get-CimInstance -ClassName Win32_Process -Property Name,ParentProcessId,ProcessId ' +
+  'Get-CimInstance -ClassName Win32_Process -Property CreationDate,Name,ParentProcessId,ProcessId ' +
   `-Filter "Name = '${WITHHELD_COMMAND_LINE_IMAGE}'" } | ` +
-  'Select-Object CommandLine,Name,ParentProcessId,ProcessId | ' +
+  'Select-Object CommandLine,Name,ParentProcessId,ProcessId,' +
+  "@{Name='CreationTimeMs';Expression={([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}} | " +
   'ConvertTo-Json -Compress'
 
 type CimProcessRow = {
   CommandLine?: unknown
+  CreationTimeMs?: unknown
   Name?: unknown
   ParentProcessId?: unknown
   ProcessId?: unknown
@@ -64,8 +66,19 @@ export function parseWindowsCimProcessRows(stdout: string): WindowsProcessRow[] 
       return []
     }
     const name = fieldAsString(row.Name)
+    const commandLine = fieldAsString(row.CommandLine)
+    const creationTimeMs = fieldAsNumber(row.CreationTimeMs)
     // Omit unused working sets to limit an already expensive scan.
-    return [{ pid, ppid, name, command: fieldAsString(row.CommandLine) || name }]
+    return [
+      {
+        pid,
+        ppid,
+        name,
+        command: commandLine || name,
+        ...(creationTimeMs > 0 ? { creationTimeMs } : {}),
+        ...(commandLine.trim().length === 0 ? { commandLineUnavailable: true as const } : {})
+      }
+    ]
   })
 }
 

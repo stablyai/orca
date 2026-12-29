@@ -18,10 +18,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { resolveSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import {
-  saveSourceControlActionRecipe,
-  type SourceControlAiWriteTarget
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { saveSourceControlAiActionRecipeForTarget } from '@/components/right-sidebar/source-control/ai/recipe-persistence'
+import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
@@ -122,7 +120,7 @@ export function useCheckRunDetailsFixWithAI(args: {
   const t = useTranslate()
   const [isFixing, setIsFixing] = useState(false)
   const settings = useAppStoreKey('settings')
-  const updateSettings = appStoreActions.updateSettings
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const updateRepo = appStoreActions.updateRepo
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
@@ -173,29 +171,16 @@ export function useCheckRunDetailsFixWithAI(args: {
       actionId: SourceControlLaunchActionId,
       recipe: SourceControlActionRecipe
     ): Promise<void> => {
-      const state = useAppStore.getState()
-      const latestSettings = state.settings
-      if (!latestSettings) {
-        throw new Error('Settings are not loaded.')
-      }
-      const latestRepo =
-        target.type === 'repo'
-          ? (state.repos.find((candidate) => candidate.id === target.repoId) ?? null)
-          : null
-      const result = saveSourceControlActionRecipe({
+      await saveSourceControlAiActionRecipeForTarget({
+        getStoreState: () => useAppStore.getState(),
+        updateSettings: updateSettingsOrThrow,
+        updateRepo,
         target,
-        settings: latestSettings,
-        repo: latestRepo,
         actionId,
         recipe
       })
-      if ('sourceControlAi' in result) {
-        await updateSettings({ sourceControlAi: result.sourceControlAi })
-        return
-      }
-      await updateRepo(result.target.repoId, result.update)
     },
-    [updateRepo, updateSettings]
+    [updateRepo, updateSettingsOrThrow]
   )
   const openSourceControlAiSettings = useCallback((): void => {
     openSourceControlAiSettingsTarget({

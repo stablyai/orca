@@ -1,15 +1,16 @@
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS as flags,
   type RequiredPluginRule
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   isOfficialMarketplaceGitSource,
   isSameGitRepository,
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { repeatedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import {
   marketplaceSourceId,
   type PluginMarketplaceRegisteredSource,
@@ -101,6 +102,18 @@ export class PluginMarketplaceTeamPolicy {
       capabilities?.teamPolicy?.internalCatalogs?.some(
         (source) => marketplaceSourceId(source) === sourceId
       ) ?? false
+    )
+  }
+
+  /** The saved catalog that adding `added` would repeat; one the team hides never counts. */
+  async findRepeated(
+    store: PluginMarketplaceStore,
+    added: CatalogSource
+  ): Promise<PluginMarketplaceRegisteredSource | undefined> {
+    const saved = await store.listSources()
+    return repeatedCatalogSource(
+      added,
+      saved.filter(({ source }) => this.allows(source))
     )
   }
 

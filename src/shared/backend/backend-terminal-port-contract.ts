@@ -21,10 +21,12 @@ const channels = {
     'pty:rendererDispatcherReady',
     'pty:setActiveRendererPty',
     'pty:setRendererPtyVisible',
+    'pty:prioritizeRestore',
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',
-    'terminalPreview:ack'
+    'terminalPreview:ack',
+    'terminalPreview:unsubscribe'
   ]),
   toRenderer: new Set([
     'pty:data',
@@ -53,8 +55,7 @@ const directMethods = new Set([
   'pty:sleepAdmitted',
   'terminalPreview:connect',
   'terminalPreview:input',
-  'terminalPreview:fit',
-  'terminalPreview:unsubscribe'
+  'terminalPreview:fit'
 ])
 
 export function allowsTerminalChannel(binding: BackendDocumentBinding, channel: string): boolean {

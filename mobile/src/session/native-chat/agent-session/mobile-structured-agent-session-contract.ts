@@ -4,6 +4,7 @@ import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-s
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionChangeSurface } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   MobileHarnessSwitchUnavailableReason,
   StructuredAgentSessionHostSupport
@@ -41,6 +42,7 @@ import type { MobileNativeChatRewindUnavailable } from '../transcript/message-ac
 import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
+import type { MobileChatAttentionRead } from '../status/use-mobile-chat-attention-read'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
 
 type HarnessSwitchOptions = Readonly<Record<string, string>>
@@ -53,6 +55,8 @@ export type MobileStructuredHarnessSwitch = {
     fastMode?: string
     serviceTier?: string
     modelLabel?: string
+    /** Set when the bot's agent was changed outside this chat, e.g. 'cli'. */
+    changedVia?: AgentSessionChangeSurface
   } | null
   queuedSwitchAgent: string | null
   selectedAgent: string | null
@@ -60,6 +64,8 @@ export type MobileStructuredHarnessSwitch = {
   targetSelection?: StructuredAgentSessionTargetSelection
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** Label the pick or host stage carried; unset when targetModelLabel is a fallback. */
+  pickedModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
   switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>
@@ -75,6 +81,7 @@ export type StructuredMobileSession = Omit<
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]
     session: MobileNativeChatSession
+    attentionRead: MobileChatAttentionRead | null
     asyncQuestionSourceScope: string
     asyncQuestionSkip: MobileStructuredAsyncQuestionSkip | null
     isWorking: boolean
