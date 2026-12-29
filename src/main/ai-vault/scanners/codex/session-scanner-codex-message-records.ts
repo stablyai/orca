@@ -61,14 +61,18 @@ export function consumeCodexCompletedMessage(
   if (!item) {
     return false
   }
-  const isUser = item.type === 'UserMessage' || item.type === 'user_message'
-  const isAssistant = item.type === 'AgentMessage' || item.type === 'agent_message'
+  const isUser =
+    item.type === 'UserMessage' || item.type === 'user_message' || item.type === 'userMessage'
+  const isAssistant =
+    item.type === 'AgentMessage' || item.type === 'agent_message' || item.type === 'agentMessage'
   if (!isUser && !isAssistant) {
     return false
   }
   accumulator.messageCount++
   const setTitle = isUser && !accumulator.title
-  const request = isUser ? codexUserRequestContent(item.content) : item.content
+  const content =
+    item.type === 'agentMessage' && typeof item.text === 'string' ? item.text : item.content
+  const request = isUser ? codexUserRequestContent(content) : content
   if (isUser) {
     const prompt = normalizePromptField(extractPreviewContentText(request))
     if (prompt) {
@@ -78,7 +82,7 @@ export function consumeCodexCompletedMessage(
       accumulator.title = extractContentText(request)
     }
   }
-  addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp, {
+  addSessionContent(accumulator, isUser ? 'user' : 'assistant', content, timestamp, {
     displayContent: request,
     titleFromPrompt: setTitle
   })

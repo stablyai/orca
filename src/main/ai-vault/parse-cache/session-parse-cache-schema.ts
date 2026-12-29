@@ -62,6 +62,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ],
   ['dsh_salvaged_prefix_rows_version', "rows.session = 'null' AND rows.path GLOB '*.jsonl.zstd'"],
   [
+    // Mixed rollouts can have nonzero counts even when camelCase turns were skipped.
+    'codex_camel_case_messages_rows_version',
+    `instr(rows.session, '"agent":"codex"') > 0`
+  ],
+  [
     // Codex rows cached with request context; their resume points drop as orphans on open.
     'codex_request_context_rows_version',
     `instr(rows.session, '"agent":"codex"') > 0 AND (instr(rows.session, '"title":"#') > 0 OR instr(rows.session, '"title":"<') > 0 OR instr(rows.session, '"lastUserPrompt":"#') > 0 OR instr(rows.session, '"lastUserPrompt":"<') > 0 OR instr(rows.session, '"role":"user","text":"#') > 0 OR instr(rows.session, '"role":"user","text":"<') > 0)`

@@ -143,6 +143,8 @@ const FILES_REPAIR_SQL =
   ) +
   // Orca journal rows indexed before /clear filtering kept pre-clear turns and empty cleared shells.
   sessionFilesRepairSql('orca_journal_context_clear_files_version', '1 = 1', '*#orca-journal:*') +
+  // Mixed rollouts may have indexed only some of the completed messages.
+  filesRepairSql('codex_camel_case_messages_files_version', 'codex') +
   // Codex titles that kept the context Codex puts before the typed request.
   sessionFilesRepairSql(
     'codex_request_context_files_version',
