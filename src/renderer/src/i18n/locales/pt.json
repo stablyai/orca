@@ -664,7 +664,7 @@
     },
     "revealCurrent": {
       "label": "Mostrar atual",
-      "projectsHidden": "Mostrar Projetos para exibir este espaço de trabalho",
+      "projectsHidden": "Mostrar {{section}} para exibir este espaço de trabalho",
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
@@ -2674,8 +2674,8 @@
       "open": "Configurações da barra lateral",
       "intro": {
         "title": "Deixe a barra lateral do seu jeito",
-        "body": "Mostre apenas as seções que você usa: Projetos, Bots ou a nova visualização de Threads.",
-        "bodyWithoutThreads": "Mostre apenas as seções que você usa: Projetos ou Bots.",
+        "body": "Mostre apenas as seções que você usa. Experimente a nova visualização de Threads.",
+        "bodyWithoutThreads": "Mostre apenas as seções que você usa.",
         "notNow": "Agora não",
         "preview": "Experimentar",
         "previewTitle": "Escolha suas seções",
@@ -28530,6 +28530,15 @@
           "title": "Precisa de espaço? Esconda-a",
           "body": "Use a aba na borda da barra para ativar ou desativar a ocultação automática. Depois do tour, aponte para a borda esquerda da janela para mostrar a barra oculta.",
           "action": "Concluído"
+        }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Escolha a visualização da barra lateral",
+          "threads": "Lista simples de agentes",
+          "workspaces": "Agentes agrupados por worktree do git",
+          "example": "Exemplo",
+          "done": "Concluir"
         }
       }
     },
