@@ -48,6 +48,7 @@ export type GitHubRpcResults = {
   'github.addIssueComment': GitHubCommentResult
   'github.addPRReviewComment': GitHubCommentResult
   'github.addPRReviewCommentReply': GitHubCommentResult
+  'github.changeIssueComment': { ok: true } | CodeHostFailure
   'github.countWorkItems': number
   'github.createIssue': GitHubCreateIssueResult
   'github.issue': IssueInfo | null

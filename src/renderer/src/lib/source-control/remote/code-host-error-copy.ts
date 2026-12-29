@@ -25,6 +25,17 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     detail === null
       ? null
       : translate('codeHost.errors.issueUpdateFailed', EN.issueUpdateFailed, { detail }),
+  'github.commentChanged': () =>
+    translate('codeHost.errors.github.commentChanged', EN['github.commentChanged']),
+  'github.commentLoginUnavailable': () =>
+    translate(
+      'codeHost.errors.github.commentLoginUnavailable',
+      EN['github.commentLoginUnavailable']
+    ),
+  'github.commentUnavailable': () =>
+    translate('codeHost.errors.github.commentUnavailable', EN['github.commentUnavailable']),
+  'github.commentOwnerChanged': () =>
+    translate('codeHost.errors.github.commentOwnerChanged', EN['github.commentOwnerChanged']),
   'github.repoUnresolved': () =>
     translate('codeHost.errors.github.repoUnresolved', EN['github.repoUnresolved']),
   'github.unexpectedResponse': () =>

@@ -3,6 +3,7 @@ import { UploadGitHubAttachment } from '../../../../../../shared/rpc-contract/gi
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { claimClipboardImageUpload } from '../../clipboard/clipboard'
 import {
+  ChangeIssueComment,
   CreateIssue,
   Issue,
   IssueComment,
@@ -63,6 +64,17 @@ export const GITHUB_ISSUE_METHODS = [
         params.number,
         params.updates,
         ...(params.ownerRepo ? ([params.ownerRepo] as const) : ([] as const))
+      )
+  }),
+  defineMethod({
+    name: 'github.changeIssueComment',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChangeIssueComment,
+    handler: (params, context) =>
+      rememberClientWrite('github.changeIssueComment', params.clientWriteId, context, () =>
+        context.runtime.parts.commands.reviews.gitHubIssueComments.changeRepoIssueComment(params)
       )
   }),
   defineMethod({

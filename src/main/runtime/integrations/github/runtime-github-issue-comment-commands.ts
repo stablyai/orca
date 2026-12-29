@@ -7,7 +7,8 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../sh
 import type { GitHubPRReviewCommentInput } from '../../../../shared/github/comments/comment-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { addIssueComment } from '../../../github/issues/issue-comment'
+import type { ChangeIssueComment } from '#shared/rpc-contract/github/github-issue-params'
+import { addIssueComment, changeIssueComment } from '../../../github/issues/issue-comment'
 import {
   addPRReviewComment,
   addPRReviewCommentReply
@@ -120,6 +121,18 @@ export class RuntimeGitHubIssueCommentCommands {
       repo.issueSourcePreference,
       ...(ownerRepo ? ([ownerRepo] as const) : ([] as const))
     )
+  }
+
+  async changeRepoIssueComment(args: ChangeIssueComment) {
+    const repo = await this.deps.resolveRepo(args.repo)
+    const execution = await resolveGitHubRepoExecution(
+      repo.path,
+      args.ownerRepo,
+      getRepoRoutingConnectionId(repo),
+      this.deps.getLocalGitArgs(repo)[0],
+      args.expectedGhAccount
+    )
+    return changeIssueComment(execution, args)
   }
 
   async addRepoIssueComment(

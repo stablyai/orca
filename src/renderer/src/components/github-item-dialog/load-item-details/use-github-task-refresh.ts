@@ -211,7 +211,7 @@ export function useGitHubTaskRefresh({
         ) {
           continue
         }
-        // Each failed click reports once here; the entry keeps whatever it already showed.
+        // Each failed click reports once here and preserves any displayed details.
         if (outcome.status === 'failed' && isWslDistroNotRunningRefusal(outcome.error)) {
           toast.error(outcome.error)
         } else if (outcome.status !== 'accepted') {

@@ -136,6 +136,9 @@ export class LazyRuntimeGitHubIssueCommentCommands implements IssueCommentSurfac
   updateRepoIssue: IssueCommentSurface['updateRepoIssue'] = async (...args) =>
     (await this.load()).updateRepoIssue(...args)
 
+  changeRepoIssueComment: IssueCommentSurface['changeRepoIssueComment'] = async (...args) =>
+    (await this.load()).changeRepoIssueComment(...args)
+
   addRepoIssueComment: IssueCommentSurface['addRepoIssueComment'] = async (...args) =>
     (await this.load()).addRepoIssueComment(...args)
 
