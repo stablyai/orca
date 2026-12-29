@@ -60,6 +60,14 @@ export async function bindEndpointProfileSession(
   return made
 }
 
+/** The chat's binding if it has launched; never binds it. */
+export async function readEndpointProfileSessionBinding(
+  sessionId: string
+): Promise<EndpointProfileSessionBinding | undefined> {
+  loaded ??= load()
+  return (await loaded)[sessionId]
+}
+
 /** Test seam: forget the loaded bindings so the next call reads the file again. */
 export function resetEndpointProfileSessionBindingsForTests(): void {
   loaded = undefined

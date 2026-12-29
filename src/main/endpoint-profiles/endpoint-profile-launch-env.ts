@@ -7,6 +7,7 @@ import type {
   EndpointProfileActiveIds
 } from '../../shared/endpoint-profiles/endpoint-profile-types'
 import { bindEndpointProfileSession } from './endpoint-profile-session-binding'
+import { endpointProfilePicker, type EndpointProfilePicker } from './endpoint-profile-model-picker'
 import {
   prepareQwenEndpointProfileHome,
   qwenEndpointProfileHomeGeneration
@@ -22,22 +23,17 @@ export type EndpointProfileLaunchEnv = {
   /** Why the agent starts on its own configuration; safe to show, never names the key. */
   notice?: string
   /** The profile the env belongs to, for a model picker. Never holds the key. */
-  profile?: { id: string; models: string[]; defaultModel?: string }
+  profile?: EndpointProfilePicker
 }
 
 const NONE: EndpointProfileLaunchEnv = { env: {} }
-
-function pickerProfile(profile: EndpointProfile): NonNullable<EndpointProfileLaunchEnv['profile']> {
-  const model = profile.defaultModel?.trim()
-  return { id: profile.id, models: profile.models ?? [], defaultModel: model || undefined }
-}
 
 /** Pi gets the profile through Orca's extension (`pi-endpoint-profile.ts`), which takes the key out of the environment its commands inherit. */
 function piEnv(profile: EndpointProfile): EndpointProfileLaunchEnv {
   if (profile.protocol !== 'openai') {
     return { env: {}, notice: `"${profile.label}" is not OpenAI-compatible, so Pi cannot use it.` }
   }
-  const picker = pickerProfile(profile)
+  const picker = endpointProfilePicker(profile)
   const model = picker.defaultModel ?? picker.models[0]
   if (!model) {
     return { env: {}, notice: `Test "${profile.label}" first so Orca knows its models.` }
@@ -71,7 +67,7 @@ async function qwenCodeEnv(
     const home = await prepareQwenEndpointProfileHome(profile, launchEnv ?? process.env, generation)
     // Qwen Code 0.29.x reads only QWEN_HOME; 1.0 reads QWEN_CONFIG_DIR first and ignores it then.
     return typeof home === 'string'
-      ? { env: { QWEN_CONFIG_DIR: home, QWEN_HOME: home }, profile: pickerProfile(profile) }
+      ? { env: { QWEN_CONFIG_DIR: home, QWEN_HOME: home }, profile: endpointProfilePicker(profile) }
       : { env: {}, notice: home.notice }
   } catch {
     return {
@@ -89,7 +85,7 @@ function claudeCodeEnv(profile: EndpointProfile): EndpointProfileLaunchEnv {
       notice: `"${profile.label}" is not Anthropic-compatible, so Claude Code cannot use it.`
     }
   }
-  const profileInfo = pickerProfile(profile)
+  const profileInfo = endpointProfilePicker(profile)
   const model = profileInfo.defaultModel
   return {
     profile: profileInfo,

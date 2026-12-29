@@ -27,6 +27,10 @@ import { structuredAgentSessionImmediatePermission } from './structured-agent-se
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import {
+  isEndpointProfileAgent,
+  type EndpointProfileAgent
+} from '../../../../shared/endpoint-profiles/endpoint-profile-types'
 import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
@@ -155,7 +159,7 @@ export async function readStructuredAgentSessionOptions(
       current.serviceTier = projected.options.serviceTier
     }
   }
-  return {
+  const result: AgentSessionOptionsResult = {
     ...options,
     ...recovery,
     ...structuredAgentSessionCapabilityReport({
@@ -201,4 +205,17 @@ export async function readStructuredAgentSessionOptions(
     }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
+  return isEndpointProfileAgent(agent) ? onChatEndpointProfile(result, agent, sessionId) : result
+}
+
+/** A chat bound to an endpoint profile lists that profile's models, whatever is selected now. */
+async function onChatEndpointProfile(
+  result: AgentSessionOptionsResult,
+  agent: EndpointProfileAgent,
+  sessionId: string
+): Promise<AgentSessionOptionsResult> {
+  const { chatEndpointProfilePicker, chatOptionsOnEndpointProfile } =
+    await import('../../../endpoint-profiles/endpoint-profile-model-picker')
+  const picker = await chatEndpointProfilePicker(agent, sessionId)
+  return picker ? chatOptionsOnEndpointProfile(result, agent, picker) : result
 }

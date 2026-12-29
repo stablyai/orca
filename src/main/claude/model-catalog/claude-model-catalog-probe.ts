@@ -29,10 +29,8 @@ import {
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { withPublishedClaudeModels } from './claude-published-models'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
-import {
-  endpointCatalogReader,
-  type ClaudeCatalogEndpointProfile
-} from './claude-model-catalog-endpoint-profile'
+import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
+import type { ClaudeCatalogEndpointProfile } from './claude-model-catalog-endpoint-profile'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
@@ -75,7 +73,7 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     /** Existing captured environment only: saved preference reads never recover a missing CLI. */
     resolveSavedEnvironment?: () => Promise<Record<string, string>>
     resolveLaunchArgs?: () => Promise<string[]> | string[]
-    /** The endpoint profile Claude's new sessions run on, if any: its env goes on the listing and its models replace the listing. */
+    /** The endpoint profile Claude's new sessions run on, if any: its env goes on the listing. */
     resolveEndpointProfile?: () => Promise<ClaudeCatalogEndpointProfile | undefined>
     /** Test seam; production runs the shared supervised listing. */
     runListing?: typeof runAgentModelCatalogListing
@@ -222,7 +220,6 @@ export function createClaudeModelCatalogProbe(
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
-    const observe = endpointCatalogReader(env, account, endpoint)
     const settings: (Record<string, unknown> | null)[] = []
     let file: string | null = null
     const inputStamp = await claudeModelCatalogInputStamp({
@@ -233,8 +230,7 @@ export function createClaudeModelCatalogProbe(
       configDir,
       settings: configuredArgs.extraArgs.settings,
       onSettings: (text) => settings.push(parseJsonObject(withoutByteOrderMark(text))),
-      onExecutable: (identity) => (file = identity && JSON.stringify(identity)),
-      endpoint
+      onExecutable: (identity) => (file = identity && JSON.stringify(identity))
     })
     // Settings Orca can't read, or a --settings file (no stamp), may limit the models or the route.
     const ownModels =
@@ -341,7 +337,12 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = observe(replies, ultracodeAtAnyLevel)
+                    const observation = readClaudeCatalogObservation(
+                      replies,
+                      env,
+                      account,
+                      ultracodeAtAnyLevel
+                    )
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -368,7 +369,7 @@ export function createClaudeModelCatalogProbe(
           throw deferred.error
         }
         await (versionRead && waitForPromiseWithSignal(versionRead, signal))
-        return observe(replies, ultracodeAtAnyLevel)
+        return readClaudeCatalogObservation(replies, env, account, ultracodeAtAnyLevel)
       }
     }
   }

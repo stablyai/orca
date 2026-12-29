@@ -106,7 +106,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
       resolveWorkingDirectory: () => cwd
     })
     assertStructuredAgentResolutionCurrent(operation)
-    // The listing runs on the endpoint profile new chats use, so its models are the profile's.
+    // The listing runs on the endpoint profile new chats use; its models are keyed by the catalog wrapper.
     const endpoint = deps.dataDirectory
       ? await endpointProfileLaunchEnv('pi', deps.resolveCommandSettings?.())
       : { env: {} }
@@ -115,7 +115,6 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
       identity: { command, prefixArgs, cwd },
       inputStamp: JSON.stringify(
         await Promise.all([
-          endpoint.profile ?? null,
           agentModelCatalogInputStamp({
             command,
             prefixArgs,

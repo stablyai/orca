@@ -1,9 +1,5 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  endpointCatalogInputStamp,
-  type ClaudeCatalogEndpointProfile
-} from './claude-model-catalog-endpoint-profile'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 export async function claudeModelCatalogInputStamp(
@@ -13,8 +9,6 @@ export async function claudeModelCatalogInputStamp(
   > & {
     configDir: string
     settings: string | null | undefined
-    /** The endpoint profile the listing runs on: another profile or model list is another listing. */
-    endpoint?: ClaudeCatalogEndpointProfile
     /** Each settings text, the account's file before the launch's own; empty for a file it can't read. */
     onSettings?: (text: string) => void
   }
@@ -37,15 +31,14 @@ export async function claudeModelCatalogInputStamp(
   ) {
     return undefined
   }
-  const { endpoint, onSettings, ...stampInput } = input
   const userSettings = join(input.configDir, 'settings.json')
   let read = false
   const stamp = await agentModelCatalogInputStamp({
-    ...stampInput,
+    ...input,
     onConfigFileRead: (file, bytes) => {
       if (file === userSettings) {
         read = true
-        onSettings?.(bytes.toString('utf8'))
+        input.onSettings?.(bytes.toString('utf8'))
       }
     },
     configFiles: [
@@ -56,8 +49,8 @@ export async function claudeModelCatalogInputStamp(
     credentialFiles: [join(input.configDir, '.credentials.json')]
   })
   if (!read && (await stat(userSettings).catch((error) => error.code !== 'ENOENT'))) {
-    onSettings?.('')
+    input.onSettings?.('')
   }
-  settings.forEach((text) => onSettings?.(text ?? ''))
-  return endpointCatalogInputStamp(stamp, endpoint)
+  settings.forEach((text) => input.onSettings?.(text ?? ''))
+  return stamp
 }
