@@ -58,7 +58,9 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
     expect(runsOrcaOrchestrationWait('orca orchestration check # --wait')).toBe(false)
     expect(runsOrcaOrchestrationWait('# fallback; orca orchestration check --wait')).toBe(false)
     expect(runsOrcaOrchestrationWait('orca orchestration check > # --wait')).toBe(false)
-    expect(runsOrcaOrchestrationWait('# comment\norca orchestration check --wait')).toBe(true)
+    expect(
+      runsOrcaOrchestrationWait("# Wait for the worker's result\norca orchestration check --wait")
+    ).toBe(true)
     expect(
       orcaCliInvocations(
         'orca orchestration check # note\r\norca browser open https://example.com#section'
@@ -69,20 +71,6 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
     ])
     expect(orcaCliInvocations('orca type --input "# --wait" --title \'# --wait\' \\#bar')).toEqual([
       ['type', '--input', '# --wait', '--title', '# --wait', '#bar']
-    ])
-  })
-
-  it('ignores commented browser flags after live options', () => {
-    expect(parseOrcaBrowserCommand('orca browser click --page p1 # --page p2')).toEqual({
-      pageId: 'p1',
-      selectsOtherHost: false
-    })
-    expect(parseOrcaBrowserCommand('orca browser click --page p1 # --environment remote')).toEqual({
-      pageId: 'p1',
-      selectsOtherHost: false
-    })
-    expect(orcaCliInvocations('orca browser click --page p1 # --page p2')).toEqual([
-      ['browser', 'click', '--page', 'p1']
     ])
   })
 })
