@@ -217,14 +217,14 @@ it('stops a workspace the lookup misses only for a move, and not while it is bei
   expect(running).toBe(false)
 })
 
-it('reopens on a click what a move slept in a workspace the lookup misses', async () => {
+it('reopens a pane of a workspace the lookup misses on a click, unless an SSH host has its project too', async () => {
   const path = mkdtempSync(join(tmpdir(), 'orca-unlisted-'))
   const worktreeId = `repo-1::${path}`
   const { runtime, store, terminals, ownLaunchScope } = await setupTerminals(1, undefined, [
     worktreeId
   ])
-  const { catalog, ptyHost, workspaces } = runtime.parts
-  const { ptyId, tabId } = terminals[0]!
+  const { catalog, ptyHost, queries, workspaces } = runtime.parts
+  const { ptyId, tabId, paneKey, handle } = terminals[0]!
   const leafId = Object.keys(
     store.getWorkspaceSession().terminalLayoutsByTabId[tabId!]!.ptyIdsByLeafId!
   )[0]!
@@ -264,7 +264,15 @@ it('reopens on a click what a move slept in a workspace the lookup misses', asyn
     workspaces.workspaceSleep.resumePane({ worktreeId, tabId: tabId!, leafId }, automatic)
 
   await expect(open(true)).rejects.toThrow('worktree_terminals_sleeping')
+  const repos = store.getRepos()
+  Object.assign(store, { getRepos: () => [...repos, { ...repos[0]!, connectionId: 'ssh-1' }] })
+  await expect(open(false)).rejects.toThrow(WORKSPACE_SELECTOR_NOT_FOUND)
+  Object.assign(ptyHost.expiredSshPaneLeases, { find: () => ({}) })
+  await expect(queries.terminalPaneRecovery.recover(paneKey!, worktreeId, handle)).rejects.toThrow(
+    WORKSPACE_SELECTOR_NOT_FOUND
+  )
   expect(startedIn).toEqual([])
+  Object.assign(store, { getRepos: () => repos })
   await expect(open(false)).resolves.toBe(true)
   expect(startedIn).toEqual([path])
   rmdirSync(path)
