@@ -24,8 +24,9 @@ import SyncDatabase from '../sqlite/sync-database'
 import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 
 vi.mock('../ai-vault/scanners/hermes/session-scanner-hermes-worker', () => ({
-  readHermesChatTranscriptWithAliasesViaWorker: (args: { dbPath: string; sessionId: string }) =>
-    Promise.resolve(readHermesChatTranscriptWithAliases(args))
+  readHermesChatTranscriptWithAliasesViaWorker: async (
+    args: Parameters<typeof readHermesChatTranscriptWithAliases>[0]
+  ) => readHermesChatTranscriptWithAliases(args)
 }))
 
 const NOW = 1_800_000_000_000
@@ -326,6 +327,40 @@ describe('Hermes at-rest history refresh', () => {
       ])
     }
   )
+
+  // The newest page holds 256 messages, and row 4 is two of them: it opens that page when the chat
+  // ends at 258, and the page before it when the chat ends at 260.
+  it.each([
+    { last: 258, saved: [['2', 'message 2']] as const, texts: ['message 2', 'message 3'] },
+    {
+      last: 260,
+      saved: [
+        ['5', 'message 3'],
+        ['6:reasoning', 'reasoning 4'],
+        ['6:text', 'message 4']
+      ] as const,
+      texts: ['message 3']
+    }
+  ])('adds each row once when the overlap is on an older page, up to $last', async (scenario) => {
+    const chat = await adoptedChat(`paged-${scenario.last}`, scenario.saved)
+    for (let n = 1; n <= 4; n++) {
+      insertRow(chat.db, chat.providerSessionId, n)
+    }
+    compactInPlace(chat.db, chat.providerSessionId)
+    for (let n = 5; n <= scenario.last; n++) {
+      insertRow(chat.db, chat.providerSessionId, n)
+    }
+    await chat.refresh()
+    insertRow(chat.db, chat.providerSessionId, scenario.last + 1)
+    await chat.refresh()
+
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      ...scenario.texts,
+      'reasoning 4',
+      'message 4',
+      ...Array.from({ length: scenario.last - 3 }, (_, index) => `message ${index + 5}`)
+    ])
+  })
 
   it('adds no older rows after a message sent between two commits of a split import', async () => {
     const chat = await adoptedChat('split', [['1', 'message 1']])

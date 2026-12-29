@@ -1,7 +1,7 @@
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileCandidate } from '../../session-scanner-types'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import type { HermesChatTranscript } from '../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
+import type { HermesChatTranscriptPage } from '../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import {
   listForHost,
   parseForHost,
@@ -32,25 +32,19 @@ export async function readHermesChatTranscriptViaWorker(
   return value
 }
 
-/** A Hermes conversation plus folded row-ID aliases for at-rest overlap matching. */
+/** A page of a Hermes conversation, newest page first, plus folded row-ID aliases for at-rest overlap matching. */
 export async function readHermesChatTranscriptWithAliasesViaWorker(
-  args: { dbPath: string; sessionId: string },
+  args: { dbPath: string; sessionId: string; limit: number; olderThan?: string },
   signal?: AbortSignal
-): Promise<HermesChatTranscript | null> {
+): Promise<HermesChatTranscriptPage | null> {
   const value = await readNativeChatForHost(
     { ...args, kind: 'hermes-history', includeAliases: true },
     signal
   )
-  if (value === null) {
-    return null
+  if (value !== null && !('aliasIdsByMessageId' in value)) {
+    throw new Error('Invalid Hermes transcript page')
   }
-  if (Array.isArray(value)) {
-    return { messages: value, aliasIdsByMessageId: {} }
-  }
-  if ('messages' in value && Array.isArray(value.messages)) {
-    return value
-  }
-  throw new Error('Invalid Hermes transcript')
+  return value
 }
 
 /** Whether a Hermes store holds the session, without reading its messages. */

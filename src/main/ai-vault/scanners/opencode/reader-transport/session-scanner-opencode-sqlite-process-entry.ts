@@ -52,7 +52,10 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           value.beforeMessageRowId >= 0)) &&
       (!('includeAliases' in value) ||
         value.includeAliases === undefined ||
-        typeof value.includeAliases === 'boolean')
+        typeof value.includeAliases === 'boolean') &&
+      (!('olderThan' in value) ||
+        value.olderThan === undefined ||
+        typeof value.olderThan === 'string')
     )
   }
   if (value.kind === 'fork-coverage') {

@@ -7,6 +7,7 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -27,7 +28,10 @@ import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcr
 
 const RECONCILE_TIMEOUT_MS = 10_000
 const CACHE_MAX_ENTRIES = 256
-const OVERLAP_PAGE = 256
+// A refresh usually overlaps in the newest page; each older page rescans the store, so those are larger.
+const NEWEST_PAGE_MESSAGES = 256
+const OLDER_PAGE_MESSAGES = 2_400
+const MAX_READ_BYTES = 24 * 1024 * 1024
 const MISSING_COOLDOWN_MS = 30_000
 
 type CacheEntry = {
@@ -210,27 +214,35 @@ export async function reconcileHermesAtRestHistory(
         cacheClean = true
         return null
       }
-      const transcript = await readHermesChatTranscriptWithAliasesViaWorker(
-        { dbPath, sessionId: providerSessionId },
-        catchUpSignal
-      )
-      check()
-      if (!transcript || transcript.messages.length === 0) {
-        cacheClean = true
-        return null
-      }
-      const { messages, aliasIdsByMessageId } = transcript
-      // Newest first: a refresh usually overlaps within the first page.
-      let lastSavedIndex = -1
-      for (let end = messages.length; end > 0 && lastSavedIndex === -1; end -= OVERLAP_PAGE) {
-        const start = Math.max(0, end - OVERLAP_PAGE)
-        const candidateKeys = messages
-          .slice(start, end)
-          .map(({ id }) =>
-            [id, ...(aliasIdsByMessageId[id] ?? [])].map((rowId) =>
-              agentJournalItemKey(hermesLegacyIdentity(providerSessionId, rowId))
-            )
+      const newestPagesFirst: NativeChatMessage[][] = []
+      let bytes = 0
+      let overlapped = false
+      let olderThan: string | undefined
+      do {
+        const page = await readHermesChatTranscriptWithAliasesViaWorker(
+          {
+            dbPath,
+            sessionId: providerSessionId,
+            limit: olderThan === undefined ? NEWEST_PAGE_MESSAGES : OLDER_PAGE_MESSAGES,
+            olderThan
+          },
+          catchUpSignal
+        )
+        check()
+        if (!page) {
+          cacheClean = true
+          return null
+        }
+        const { messages, aliasIdsByMessageId } = page
+        bytes += page.bytes
+        if (bytes > MAX_READ_BYTES && olderThan !== undefined) {
+          break
+        }
+        const candidateKeys = messages.map(({ id }) =>
+          [id, ...(aliasIdsByMessageId[id] ?? [])].map((rowId) =>
+            agentJournalItemKey(hermesLegacyIdentity(providerSessionId, rowId))
           )
+        )
         const saved = new Set<string>()
         for (const keyBatch of journalKeyBatches(candidateKeys.flat())) {
           for (const key of await history.reads.savedItemIds(keyBatch)) {
@@ -238,18 +250,16 @@ export async function reconcileHermesAtRestHistory(
           }
           check()
         }
-        const found = candidateKeys.findLastIndex((keys) => keys.some((key) => saved.has(key)))
-        if (found !== -1) {
-          lastSavedIndex = start + found
-        }
-      }
+        const lastSavedIndex = candidateKeys.findLastIndex((keys) =>
+          keys.some((key) => saved.has(key))
+        )
+        newestPagesFirst.push(messages.slice(lastSavedIndex + 1))
+        overlapped = lastSavedIndex !== -1
+        olderThan = page.nextCursor ?? undefined
+      } while (!overlapped && olderThan !== undefined)
+      const pendingMessages = newestPagesFirst.toReversed().flat()
       // Fail closed if the journal holds rows with no proven overlap in state.db.
-      if (baseline.hasRows && lastSavedIndex === -1) {
-        cacheClean = true
-        return null
-      }
-      const pendingMessages = messages.slice(lastSavedIndex + 1)
-      if (pendingMessages.length === 0) {
+      if ((baseline.hasRows && !overlapped) || pendingMessages.length === 0) {
         cacheClean = true
         return null
       }

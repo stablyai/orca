@@ -18,6 +18,8 @@ import { readOpenCodeDatabase } from '../../../ai-vault/scanners/opencode/sqlite
 const BLOCK_TEXT_LIMIT = 64 * 1024
 // Under the WSL guest's response frame; the import keeps its own newest 16 MiB of what this returns.
 const TRANSCRIPT_BYTES = 24 * 1024 * 1024
+// Main deserializes a page in one step, so a page stays small enough not to stall it.
+const PAGE_BYTES = 2 * 1024 * 1024
 
 const bounded = (text: string) => sliceAtCodeUnitLimit(text, BLOCK_TEXT_LIMIT)
 
@@ -66,8 +68,11 @@ function toolCallBlocks(toolCalls: string | null): NativeChatBlock[] {
   })
 }
 
-export type HermesChatTranscript = {
+export type HermesChatTranscriptPage = {
   messages: NativeChatMessage[]
+  bytes: number
+  /** Continues with the rows older than this page; null at the start of history. */
+  nextCursor: string | null
   /** Folded row-ID aliases per message ID, populated only for rows folded across compaction carries. */
   aliasIdsByMessageId: Record<string, string[]>
 }
@@ -158,11 +163,15 @@ function hermesChatMessages(
   return { messages, aliases }
 }
 
-/** A Hermes conversation's newest history plus folded row-ID aliases for overlap matching. */
-export function readHermesChatTranscriptWithAliases(args: {
+/** The newest rows older than `olderThan` that fit the budgets, always at least one. */
+function readHermesRows(args: {
   dbPath: string
   sessionId: string
-}): HermesChatTranscript | null {
+  maxBytes: number
+  maxMessages?: number
+  olderThan?: string
+  includeAliases?: boolean
+}): HermesChatTranscriptPage | null {
   return readOpenCodeDatabase({
     dbPath: args.dbPath,
     read: (db) => {
@@ -174,42 +183,74 @@ export function readHermesChatTranscriptWithAliases(args: {
       const newestFirst = displayedMessages(
         readMessageIdentities(db, schema, conversation)
       ).toReversed()
-      const identityByRowId = new Map(
-        newestFirst.flatMap((row) =>
-          row.stableId || row.aliasIds
-            ? [[row.id, { stableId: row.stableId, aliasIds: row.aliasIds }] as const]
-            : []
-        )
-      )
+      const stableIdOf = (row: (typeof newestFirst)[number]) =>
+        row.stableId ?? `${row.session_id}:${row.id}`
+      let start = 0
+      if (args.olderThan !== undefined) {
+        start = newestFirst.findIndex((row) => stableIdOf(row) === args.olderThan) + 1
+        if (start === 0) {
+          throw new Error('Hermes history changed between pages')
+        }
+      }
+      const remaining = newestFirst.slice(start)
+      const identityByRowId = new Map(remaining.map((row) => [row.id, row] as const))
       const rows: ExpandedRow[] = []
-      let size = 0
-      for (const row of readMessageBodies(db, schema, newestFirst, {
+      let bytes = 0
+      let messageCount = 0
+      let oldestRead: string | null = null
+      let nextCursor: string | null = null
+      for (const row of readMessageBodies(db, schema, remaining, {
         full: true,
         tools: true,
         textChars: BLOCK_TEXT_LIMIT
       })) {
-        const expanded = hermesChatMessages(row, identityByRowId.get(row.id))
-        size += expanded.messages.reduce(
-          (total, message) => total + Buffer.byteLength(JSON.stringify(message)),
+        const identity = identityByRowId.get(row.id)
+        const expanded = hermesChatMessages(row, {
+          stableId: identity?.stableId,
+          aliasIds: args.includeAliases ? identity?.aliasIds : undefined
+        })
+        const rowBytes = [...expanded.messages, ...expanded.aliases].reduce(
+          (total, entry) => total + Buffer.byteLength(JSON.stringify(entry)),
           0
         )
-        if (size > TRANSCRIPT_BYTES && rows.length > 0) {
+        messageCount += expanded.messages.length
+        if (
+          rows.length > 0 &&
+          (bytes + rowBytes > args.maxBytes || messageCount > (args.maxMessages ?? Infinity))
+        ) {
+          nextCursor = oldestRead
           break
         }
+        bytes += rowBytes
         rows.push(expanded)
+        oldestRead = identity ? stableIdOf(identity) : null
       }
       const ordered = rows.toReversed()
-      const aliasIdsByMessageId: Record<string, string[]> = {}
-      for (const entry of ordered) {
-        for (const [messageId, aliasIds] of entry.aliases) {
-          aliasIdsByMessageId[messageId] = aliasIds
-        }
-      }
       return {
         messages: ordered.flatMap((entry) => entry.messages),
-        aliasIdsByMessageId
+        aliasIdsByMessageId: Object.fromEntries(ordered.flatMap((entry) => entry.aliases)),
+        bytes,
+        nextCursor
       }
     }
+  })
+}
+
+/** One page of a Hermes conversation, oldest first within it, plus folded row-ID aliases for
+ *  overlap matching. Throws when the `olderThan` row is no longer displayed. */
+export function readHermesChatTranscriptWithAliases(args: {
+  dbPath: string
+  sessionId: string
+  limit?: number
+  olderThan?: string
+}): HermesChatTranscriptPage | null {
+  return readHermesRows({
+    dbPath: args.dbPath,
+    sessionId: args.sessionId,
+    olderThan: args.olderThan,
+    maxMessages: args.limit,
+    maxBytes: PAGE_BYTES,
+    includeAliases: true
   })
 }
 
@@ -219,7 +260,8 @@ export function readHermesChatTranscript(args: {
   dbPath: string
   sessionId: string
 }): NativeChatMessage[] | null {
-  return readHermesChatTranscriptWithAliases(args)?.messages ?? null
+  const { dbPath, sessionId } = args
+  return readHermesRows({ dbPath, sessionId, maxBytes: TRANSCRIPT_BYTES })?.messages ?? null
 }
 
 /** Whether the store holds this Hermes session, without reading its messages. */
