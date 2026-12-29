@@ -136,9 +136,11 @@ describe('bot item close guard', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
     const context = {
       runtime: {
-        botItems,
         parts: {
-          bots: { records: { list: () => [{ id: BOT.botId, name: 'Builder' }] } },
+          bots: {
+            botItems,
+            records: { list: () => [{ id: BOT.botId, name: 'Builder' }] }
+          },
           orchestration: { getOrchestrationDb: () => db }
         },
         showAutomation: (id: string) => {
