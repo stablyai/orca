@@ -36808,8 +36808,7 @@
     "orcaFail": "Orca-Update fehlgeschlagen",
     "prep": "Vorbereitung…",
     "ready": "Orca bereit",
-    "readyTitle": "Orca v{{v}} bereit",
-    "restart": "Neu starten"
+    "readyTitle": "Orca v{{v}} bereit"
   },
   "window": {
     "workspaceHeader": {
@@ -37271,6 +37270,8 @@
     "noProject": "Kein Projekt",
     "command": "Auszuführender Befehl",
     "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "openBrowser": "Browser öffnen",
+    "newFile": "Neue Datei",
     "disconnected": "{{name}} ist getrennt.",
     "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
     "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
