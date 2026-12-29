@@ -26,6 +26,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
   turnScope?: AgentJournalTurnScope
+  refusedPrompt?: true
   /** Failures/warnings/hook refusals bypass timeline row caps. */
   classification: 'timeline-substantive' | 'error-surface'
 }
@@ -119,6 +120,7 @@ export function unhandledProviderFrameJournalItem(
   if (hook) {
     return {
       body: hook,
+      refusedPrompt: true,
       classification: 'error-surface',
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE

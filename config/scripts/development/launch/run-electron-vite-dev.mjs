@@ -42,8 +42,7 @@ import {
   seedDevProfile
 } from '../profile-seeding/dev-profile-seed.mjs'
 import {
-  captureDevWebClientInputs,
-  isDevWebClientFresh,
+  getDevWebClientBuildInputs,
   recordDevWebClientInputs
 } from '../web-client/dev-web-client-freshness.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
@@ -521,10 +520,10 @@ function prepareDevWebClient() {
     )
     return
   }
-  if (isDevWebClientFresh(repoRoot)) {
+  const inputs = getDevWebClientBuildInputs(repoRoot)
+  if (!inputs) {
     return
   }
-  const inputs = captureDevWebClientInputs(repoRoot)
   console.error('[orca-dev] Building web client for pairing in the background...')
   // Pairing reads out/web per request, so a stale bundle must not delay Electron startup.
   // Stage then swap, so an interrupted build never leaves out/web empty.

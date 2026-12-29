@@ -8,6 +8,7 @@ import {
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
@@ -223,10 +224,12 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
+    const cloudHasTeams = listsTeams(runtime.parts.bots.getConnectorCloud()?.cloudFeatures())
     return {
       bot: bot.name,
       services: botConnectorServices(
-        bot,
+        // A company stays saved when Teams is switched off again.
+        cloudHasTeams ? bot : { ...bot, teamsCompanies: undefined },
         {
           gh,
           server: orcaSignInServer(runtime.parts.host),
