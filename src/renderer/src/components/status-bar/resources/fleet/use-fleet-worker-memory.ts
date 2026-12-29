@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -18,12 +19,14 @@ export type FleetWorkerMemoryState =
 type Asked = { coordinator: RuntimeClientTarget; host: string }
 
 // An older coordinator has no such method; it may refuse it before dispatch, as forbidden.
-function isMethodMissing(failure: unknown): boolean {
+function isTooOldToAsk(failure: unknown): boolean {
   if (!failure || typeof failure !== 'object' || !('code' in failure)) {
     return false
   }
   return (
-    failure.code === -32601 || failure.code === 'method_not_found' || failure.code === 'forbidden'
+    failure.code === -32601 ||
+    failure.code === 'forbidden' ||
+    isMethodMissing(failure, HOSTS_BEFORE.v1_4_327)
   )
 }
 
@@ -55,7 +58,7 @@ export function useFleetWorkerMemory(
         const worktrees = parseMemorySnapshotWorktrees(reply)
         state = worktrees ? { kind: 'sampled', worktrees } : { kind: 'old' }
       } catch (failure) {
-        state = isMethodMissing(failure)
+        state = isTooOldToAsk(failure)
           ? { kind: 'old' }
           : { kind: 'error', message: errorMessage(failure) }
       }

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../../rpc/core'
@@ -17,7 +18,6 @@ import {
 import { probeSpaceReclaimGit } from '../../../workspaces/space-reclaim/space-reclaim-git-probe'
 import { takeSpaceReclaimPlan } from '../../../workspaces/space-reclaim/space-reclaim-plan'
 import { queueWorkspaceDelete } from '../../workspaces/lifecycle/workspace-lifecycle-commands'
-import { OrchestrationError } from '../orchestration-error'
 import { fleetHostId } from './fleet-owner-gate'
 
 // A first scan sizes every idle checkout with du; a large disk can take minutes.
@@ -30,10 +30,6 @@ function failed(error: unknown): SpaceReclaimApplyResult {
     reason: 'failed',
     message: errorMessage(error)
   }
-}
-
-function isMethodMissing(error: unknown): boolean {
-  return error instanceof OrchestrationError && error.code === 'method_not_found'
 }
 
 /** One host's reclaim list, scanned on that host when a person opens it; an unreachable host throws. */
@@ -62,7 +58,7 @@ export async function scanFleetHostReclaim(
     }
     return { kind: 'ok', result: reply }
   } catch (error) {
-    if (isMethodMissing(error)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_327)) {
       return { kind: 'needs-update' }
     }
     throw error
