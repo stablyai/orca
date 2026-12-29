@@ -20,6 +20,19 @@ export type RpcCallRecord = {
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
 const activeCall = new AsyncLocalStorage<RpcCallRecord & { browserLifetime?: AbortSignal }>()
 
+// Main already resolved the registered page. Keep its exact id with the command across dispatch.
+type PageAutomationCommand = { commandId: string; page: unknown }
+let pageAutomationCommand: AsyncLocalStorage<PageAutomationCommand> | undefined
+
+export function runPageAutomationCommand<T>(commandId: string, page: unknown, run: () => T): T {
+  pageAutomationCommand ??= new AsyncLocalStorage<PageAutomationCommand>()
+  return pageAutomationCommand.run({ commandId, page }, run)
+}
+
+export function currentPageAutomationCommand(): PageAutomationCommand | undefined {
+  return pageAutomationCommand?.getStore()
+}
+
 export function currentRpcCallRecord(): RpcCallRecord | undefined {
   const current = activeCall.getStore()
   if (!current?.browserLifetime) {

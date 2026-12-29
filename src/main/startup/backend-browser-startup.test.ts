@@ -42,7 +42,6 @@ import {
 import { startBackendBrowserStartup } from './backend-browser-startup'
 
 type Hub = {
-  configureBrowserClientPageAutomationRuntime: () => void
   initializeBrowserSessionsForApp: (o: {
     listLocalSshTargetIds: () => Promise<string[]>
   }) => Promise<void>
@@ -61,6 +60,7 @@ vi.mock('../browser/hub/browser-hub-loader', () => ({
   browserHubNeededFromLocalFiles: async () => false,
   configureBrowserHubStartup: (c: HubConfig) => mocks.configureHub(c),
   getLoadedBrowserHub: () => null,
+  whenBrowserHubLoaded: () => () => {},
   isBrowserHubLoading: () => false,
   loadBrowserHub: () => mocks.loadHub()
 }))
@@ -142,7 +142,6 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
     backend: { callRuntimeControl, readRuntimeControl: callRuntimeControl }
   })
   const hub: Hub = {
-    configureBrowserClientPageAutomationRuntime: vi.fn(),
     initializeBrowserSessionsForApp: vi.fn(async () => {}),
     browserSiteDisplayController: { followZoomSettings: vi.fn() },
     browserManager: { setSiteDisplayController: vi.fn() },

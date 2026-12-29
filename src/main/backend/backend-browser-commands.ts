@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { remoteCliBrowserCommandId } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
@@ -28,7 +27,11 @@ import {
   type BrowserCommandName
 } from '../runtime/browser/commands/browser-command-arguments'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
-import { currentRpcCallRecord, type RpcCallRecord } from '../runtime/rpc/callers/active-call'
+import {
+  currentPageAutomationCommand,
+  currentRpcCallRecord,
+  type RpcCallRecord
+} from '../runtime/rpc/callers/active-call'
 
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
@@ -163,13 +166,6 @@ export function backendBrowserServices(
   }
 }
 
-let pageAutomationCommand: AsyncLocalStorage<string> | undefined
-
-export function runPageAutomationCommand<T>(id: string, run: () => T): T {
-  pageAutomationCommand ??= new AsyncLocalStorage<string>()
-  return pageAutomationCommand.run(id, run)
-}
-
 export function backendBrowserCommands(
   control: Pick<BackendPortRpc, 'call'>,
   shutdown: AbortSignal,
@@ -177,7 +173,7 @@ export function backendBrowserCommands(
   livePages?: ReadonlyMap<string, unknown>
 ): RuntimeBrowserCommands {
   async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
-    const bridgeCommandId = pageAutomationCommand?.getStore() ?? remoteCliBrowserCommandId()
+    const bridgeCommandId = currentPageAutomationCommand()?.commandId ?? remoteCliBrowserCommandId()
     const kind = browserCommandArguments[command]
     let signal: AbortSignal | undefined
     switch (kind) {

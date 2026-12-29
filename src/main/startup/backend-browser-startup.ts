@@ -163,7 +163,7 @@ export function startBackendBrowserStartup(
         listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
       })
       const [
-        { configureBrowserAutomation },
+        { configureBrowserAutomationWhenHubLoads },
         { dispatchHostedPageAutomation },
         { createBrowserAutomationRpc }
       ] = await Promise.all([
@@ -171,7 +171,9 @@ export function startBackendBrowserStartup(
         import('../backend-desktop/backend-bridge-commands'),
         import('../core-desktop/browser-automation-rpc')
       ])
-      configureBrowserAutomation(hub, createBrowserAutomationRpc(dispatchHostedPageAutomation))
+      configureBrowserAutomationWhenHubLoads(
+        createBrowserAutomationRpc(dispatchHostedPageAutomation)
+      )
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
     }

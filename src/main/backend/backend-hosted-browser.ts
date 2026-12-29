@@ -1,5 +1,5 @@
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { runPageAutomationCommand } from './backend-browser-commands'
+import { runPageAutomationCommand } from '../runtime/rpc/callers/active-call'
 import { createHostedBridge } from './backend-hosted-bridge'
 import { openHostedSshRoute } from './backend-hosted-ssh-route'
 import {
@@ -119,7 +119,7 @@ export function createHostedBrowserSockets(
       }
       const { dispatchBrowserAutomation } = await import('../core-desktop/browser-automation-rpc')
       signal.throwIfAborted()
-      return runPageAutomationCommand(call.commandId, () =>
+      return runPageAutomationCommand(call.commandId, call.params.page, () =>
         dispatchBrowserAutomation(dispatcher, call, signal)
       )
     }
