@@ -3,6 +3,7 @@
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {
@@ -85,49 +86,62 @@ export function startPaneThroughMain(
     showPaneStartFailure(session, code)
     retry(code)
   }
-  const sent = sendLayoutApply(
-    useAppStore.getState(),
-    session.deps.worktreeId,
-    { type: 'startPane', tabId, paneKey: session.cacheKey, ...(automatic ? { automatic } : {}) },
-    {
-      // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
-      apply: (result) => {
-        if (session.disposed) {
-          requested?.release()
-          return
-        }
-        const failed = (reason?: string): void => {
-          armHeldPaneStartRetry(session, reason)
-          retry(reason)
-        }
-        if (waitsForMainPaneStart(session, attach, failed)) {
-          return
-        }
-        if (result?.exited && handlers.exited) {
-          if (held) {
-            releaseDeferredCwdFence(session)
-          }
-          requested?.release()
-          handlers.exited()
-          return
-        }
-        adoptMainBinding(session, useAppStore.getState())
-        attach()
-      },
-      asToday: () => {
-        if (!fallback()) {
-          if (handlers.today) {
-            handlers.today()
-          } else {
-            refused('host_not_owned')
-          }
-        }
-      },
-      refused,
-      awaitVm: paneVmWait(session, handlers.vmWait)
+  let resent = false
+  const startEnded = (): void => {
+    const start = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]
+    // The host put off an automatic start this one had joined, so this one never ran.
+    if (!resent && start?.status === 'sleeping' && parseTerminalSpawnDeferral(start.reason ?? '')) {
+      resent = true
+      if (send()) {
+        return
+      }
     }
-  )
-  return sent || fallback()
+    attach()
+  }
+  const send = (): boolean =>
+    sendLayoutApply(
+      useAppStore.getState(),
+      session.deps.worktreeId,
+      { type: 'startPane', tabId, paneKey: session.cacheKey, ...(automatic ? { automatic } : {}) },
+      {
+        // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
+        apply: (result) => {
+          if (session.disposed) {
+            requested?.release()
+            return
+          }
+          const failed = (reason?: string): void => {
+            armHeldPaneStartRetry(session, reason)
+            retry(reason)
+          }
+          if (waitsForMainPaneStart(session, startEnded, failed)) {
+            return
+          }
+          if (result?.exited && handlers.exited) {
+            if (held) {
+              releaseDeferredCwdFence(session)
+            }
+            requested?.release()
+            handlers.exited()
+            return
+          }
+          adoptMainBinding(session, useAppStore.getState())
+          startEnded()
+        },
+        asToday: () => {
+          if (!fallback()) {
+            if (handlers.today) {
+              handlers.today()
+            } else {
+              refused('host_not_owned')
+            }
+          }
+        },
+        refused,
+        awaitVm: paneVmWait(session, handlers.vmWait)
+      }
+    )
+  return send() || fallback()
 }
 
 /**
