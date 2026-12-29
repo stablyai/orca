@@ -9,7 +9,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
@@ -141,7 +140,7 @@ export function SourceControlNotesShelf({
           </DropdownMenu>
         </div>
       </div>
-      <Collapse open={diffCommentsExpanded}>
+      {diffCommentsExpanded && (
         <DiffCommentsInlineList
           comments={diffCommentsForActive}
           worktreeId={activeWorktreeId}
@@ -158,7 +157,7 @@ export function SourceControlNotesShelf({
             })
           }
         />
-      </Collapse>
+      )}
     </div>
   )
 }

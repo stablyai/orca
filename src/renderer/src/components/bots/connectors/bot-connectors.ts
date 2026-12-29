@@ -19,12 +19,14 @@ import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { imessageState } from '@/lib/bot-imessage-state'
+import { useTeamsOffer } from '@/lib/bot-teams-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import {
   botDiscordServers,
   botLarkApps,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   botTelegramBots,
   type Bot
 } from '../../../../../shared/bot-types'
@@ -35,6 +37,7 @@ import { GoogleIcon } from '../../icons/GoogleIcon'
 import { LarkIcon } from '../../icons/LarkIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
+import { TeamsIcon } from '../../icons/TeamsIcon'
 import { TelegramIcon } from '../../icons/TelegramIcon'
 import { useWebhooksConnector } from '../webhooks/use-webhooks-connector'
 
@@ -42,6 +45,7 @@ export type BotConnector = {
   id:
     | 'imessage'
     | 'slack'
+    | 'teams'
     | 'discord'
     | 'telegram'
     | 'lark'
@@ -60,6 +64,7 @@ export type BotConnector = {
 /** Where people can reach a bot, in the order every connector list shows them. */
 export const BOT_CONNECTORS: readonly BotConnector[] = [
   { id: 'slack', label: 'Slack', Icon: SlackIcon, available: true, add: 'link' },
+  { id: 'teams', label: 'Microsoft Teams', Icon: TeamsIcon, available: true, add: 'link' },
   { id: 'discord', label: 'Discord', Icon: DiscordIcon, available: true, add: 'link' },
   {
     id: 'telegram',
@@ -107,6 +112,7 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
+  const teams = useTeamsOffer(hostId, !teammate)
   const cloudOn = {
     // These sign in as the owner.
     linear: !teammate && cloudHasIt(linear.status),
@@ -116,6 +122,8 @@ export function useBotConnectorAvailable(
       !teammate &&
       cloudHasIt(discord.status) &&
       (discord.status !== 'ready' || discord.discord.allowed),
+    // Only once the cloud lists it for this account: no guess while it can't be read.
+    teams: !teammate && teams.status === 'on',
     telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
     lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
   }
@@ -125,6 +133,7 @@ export function useBotConnectorAvailable(
     (connector.id === 'linear' ||
     connector.id === 'github' ||
     connector.id === 'discord' ||
+    connector.id === 'teams' ||
     connector.id === 'telegram' ||
     connector.id === 'lark'
       ? cloudOn[connector.id]
@@ -140,6 +149,7 @@ export function connectorAdded(
   return (
     (id === 'imessage' && linkedId === bot.id) ||
     (id === 'slack' && botSlackApps(bot).length > 0) ||
+    (id === 'teams' && botTeamsCompanies(bot).length > 0) ||
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
     (id === 'lark' && botLarkApps(bot).length > 0) ||
@@ -150,14 +160,19 @@ export function connectorAdded(
 }
 
 /** A computer's line for a connector whose links live on its bots. */
-export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | 'telegram' | 'lark'): string {
+export function botsLinkSummary(
+  bots: readonly Bot[],
+  id: 'discord' | 'teams' | 'telegram' | 'lark'
+): string {
   return bots.some((bot) => connectorAdded(bot, id))
     ? translate('settings.bots.slackConnected', 'Connected')
     : id === 'discord'
       ? translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
-      : id === 'telegram'
-        ? translate('settings.bots.noTelegramBots', 'No bots on Telegram yet')
-        : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
+      : id === 'teams'
+        ? translate('settings.bots.googleNotConnected', 'Not connected yet')
+        : id === 'telegram'
+          ? translate('settings.bots.noTelegramBots', 'No bots on Telegram yet')
+          : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
 }
 
 /**
@@ -193,6 +208,9 @@ export function useBotConnectorState(bot: Bot): {
     catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
+        (connector.id !== 'teams' ||
+          accountAvailable(connector) ||
+          connectorAdded(bot, connector.id)) &&
         ((connector.id !== 'telegram' && connector.id !== 'lark') ||
           accountAvailable(connector) ||
           // A teammate keeps the row of one whose state can't be read.
@@ -219,12 +237,17 @@ export function localConnectorAvailable(view: { status: string; error?: string }
 
 /** The action that adds access to a connected account connector, on its chat card and its row: GitHub's
  *  install page adds repositories or organizations, Slack and Linear another workspace. */
-export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github' | 'discord'): string {
+export function connectorAddAccessLabel(
+  id: 'slack' | 'linear' | 'github' | 'discord' | 'teams'
+): string {
   if (id === 'github') {
     return translate('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
   }
   if (id === 'discord') {
     return translate('bots.connectors.addAnotherServer', 'Add another server')
+  }
+  if (id === 'teams') {
+    return translate('bots.teams.connection.addCompany', 'Add to another company')
   }
   return translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
 }

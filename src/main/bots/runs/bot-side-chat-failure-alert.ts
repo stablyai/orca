@@ -213,7 +213,7 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id)
+  const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
   const store = readAgentSessionRecordStore()
   const rootOf = createChatOrcaSessionIdResolver(store)
   const root = createCanonicalOrcaSessionResolver(store)(failure.sessionId)
@@ -243,7 +243,7 @@ export async function alertBotSideChatFailure(
     if (!(await isEligibleLatestFailure(runtime, host, failure))) {
       return
     }
-    const latestBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+    const latestBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
     if (!latestBot) {
       return
     }
@@ -257,7 +257,7 @@ export async function alertBotSideChatFailure(
       ) {
         return null
       }
-      const liveBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+      const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
       if (!liveBot) {
         return null
       }

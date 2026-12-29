@@ -1,7 +1,4 @@
-import {
-  AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionHistoryResult
-} from '../../../../../shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   oldestStructuredAgentSessionCursor,
   type StructuredAgentSessionAction,
@@ -36,17 +33,13 @@ export async function readStructuredAgentSessionOlderPage(args: {
       if (fromSequence !== undefined && cursor.sequence <= fromSequence) {
         return 'unchanged'
       }
-      const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
-        target,
-        'agentSession.history',
-        {
-          sessionId,
-          direction: 'before',
-          cursor,
-          limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
-          ...(fromSequence !== undefined ? { fromSequence } : {})
-        }
-      )
+      const result = await callStructuredAgentSession(target, 'agentSession.history', {
+        sessionId,
+        direction: 'before',
+        cursor,
+        limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
+        ...(fromSequence !== undefined ? { fromSequence } : {})
+      })
       if (shouldStop()) {
         return 'superseded'
       }
