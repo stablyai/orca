@@ -28,6 +28,7 @@ import { useBotGroupComposerTransport } from './use-bot-group-composer-transport
 import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../../shared/bots/groups/bot-group-room-order'
+import { BotGroupSpeechTimeline } from './BotGroupSpeechTimeline'
 import { unaskedOwnerPostIds } from './BotGroupUnaskedLine'
 import { NativeChatTranscriptColumn } from '../../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../../native-chat/appearance/native-chat-appearance-style'
@@ -261,6 +262,7 @@ export function BotGroupChat({
     jumpToLatest()
     setLatestAsked(null)
   }, [jumpToLatest])
+  const headerActions: React.ReactNode[] = []
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -268,6 +270,16 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
+  if (group && messages.length > 0) {
+    headerActions.push(
+      <BotGroupSpeechTimeline
+        key="timeline"
+        hostId={group.hostId}
+        messages={messages}
+        sessions={sessions}
+      />
+    )
+  }
   const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
@@ -296,7 +308,9 @@ export function BotGroupChat({
             ))
           : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader group={group} title={roomName} />
+          <BotGroupChatHeader group={group} title={roomName}>
+            {headerActions.length ? headerActions : null}
+          </BotGroupChatHeader>
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>
