@@ -68,7 +68,7 @@ function sessionText(value: string): string {
     }
     prefix += point
   }
-  return prefix + '…'
+  return `${prefix}…`
 }
 
 // Keep the workspace and pane routable even when a host returns a long diagnostic.
@@ -104,7 +104,7 @@ function sessionRoute(path: SessionPath, params: URLSearchParams): `${SessionPat
       if (!length) {
         params.delete(key)
       } else {
-        params.set(key, points.length <= length ? value : points.slice(0, length).join('') + '…')
+        params.set(key, points.length <= length ? value : `${points.slice(0, length).join('')}…`)
       }
     }
   }

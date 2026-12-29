@@ -77,9 +77,6 @@ export function closeLauncherTop(args: {
     dictation.stop()
   } else if (args.closeMenu) {
     args.closeMenu()
-  } else if (view === 'transition') {
-    // Back must not replace a queued trust review for a workspace already created.
-    return
   } else if (view === 'form') {
     args.closeForm?.()
   } else if (view === 'source') {
@@ -90,7 +87,8 @@ export function closeLauncherTop(args: {
     args.closeSetupTrust()
   } else if (isAddProjectView(view) && addFlow.page) {
     addFlow.back(addFlow.page)
-  } else {
+  } else if (view !== 'transition') {
+    // Back must not replace a queued trust review for a workspace already created.
     navigation.transitionDrawer('form')
   }
 }
