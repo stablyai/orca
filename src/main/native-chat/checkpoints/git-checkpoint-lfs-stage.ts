@@ -3,6 +3,7 @@ import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   CHECKPOINT_INDEX_CONFIG,
+  NO_UNTRACKED_CACHE,
   checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
@@ -64,6 +65,7 @@ async function streamDirtyStatusEntries(input: {
   const { stderr } = await gitStreamStdout(
     [
       ...gitArgs,
+      ...NO_UNTRACKED_CACHE,
       'status',
       '--porcelain=v1',
       '-z',

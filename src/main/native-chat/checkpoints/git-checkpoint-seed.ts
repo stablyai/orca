@@ -5,6 +5,7 @@ import {
   CHECKPOINT_IDENTITY_ENV,
   CHECKPOINT_INDEX_CONFIG,
   checkpointWslDistro,
+  NO_UNTRACKED_CACHE,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -52,8 +53,7 @@ export async function resolveCleanHead(
       [
         '-c',
         'core.fsmonitor=false',
-        '-c',
-        'core.untrackedCache=false',
+        ...NO_UNTRACKED_CACHE,
         ...disableLfsFilterConfigArgs(lfsFilters),
         'status',
         '--porcelain=v2',
