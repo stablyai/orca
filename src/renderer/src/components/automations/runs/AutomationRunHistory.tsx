@@ -208,13 +208,15 @@ export function AutomationRunHistory({
           setSelectedRunState({ automationId: input.automationId, runId: targetRun.id })
           // Enter follows focused controls; defer focus until scrolling mounts the selected row.
           pendingFocusRunIdRef.current = targetRun.id
+          // An already selected target changes no index, so the selection effect would not scroll to it.
+          virtualizer.scrollToIndex(input.runs.indexOf(targetRun), { align: 'auto' })
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [virtualizer])
 
   React.useEffect(() => {
     if (selectedIndex >= 0) {
