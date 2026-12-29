@@ -59,7 +59,7 @@ export function redactPostText(text: string): string {
   return replaceSecretKeys(
     out,
     markerOf,
-    (key, kind) => kind !== 'aws-access-key-id' && worded(key)
+    (key, kind) => kind !== 'aws-access-key-id' && kind !== 'webhook-url' && worded(key)
   ).replace(BEARER, '$1$2[login token removed]')
 }
 

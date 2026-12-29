@@ -41,7 +41,7 @@ const SHAPES = {
   'hugging-face-token': `hf_${mixed(WORD, 34)}`,
   'replicate-token': `r8_${mixed(WORD, 37)}`,
   'github-token': `(?:gh[pousr]_${either(WORD, 36)}|github_pat_${either('\\w', 36)}|ghs_\\d{1,12}_eyJ[\\w-]{10,}\\.[\\w-]{10,}\\.[\\w-]{10,})`,
-  'gitlab-token': `(?:gl(?:pat|dt|rt|cbt|ft|agent|soat)-${mixed(URL_SAFE, 20)}(?:\\.[0-9a-z]{2}\\.[0-9a-z]{7,})?|glptt-${alnum(HEX, 40)}|gl(?:oas|ft)-${alnum(HEX, 64)}|glimt-${alnum('a-z0-9', 25)})`,
+  'gitlab-token': `(?:gl(?:pat|dt|rt|cbt|ft|agent|soat)-${mixed(URL_SAFE, 20)}(?:\\.[0-9A-Za-z]{2}\\.[0-9A-Za-z]{7,})?|glptt-${alnum(HEX, 40)}|gl(?:oas|ft)-${alnum(HEX, 64)}|glimt-${alnum('a-z0-9', 25)})`,
   'aws-access-key-id': '(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])',
   'google-api-key': `AIza[\\w-]{35}${END}`,
   'google-oauth-token': `(?:GOCSPX-${mixed(URL_SAFE, 28)}|ya29\\.${mixed(URL_SAFE, 40)}|(?<![+/])1//${mixed(URL_SAFE, 40)})`,

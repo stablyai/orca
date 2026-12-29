@@ -9,8 +9,11 @@ const BEARER = new RegExp(
 )
 const SK_KEY =
   /(?<![A-Za-z0-9-])sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}/g
-// Shorter than the shared key list takes.
-const GITHUB_PAT = new RegExp(`${BOUNDARY}github_pat_[A-Za-z0-9_]{22,}${END_BOUNDARY}`, 'gu')
+// Looser than the shared key list, which runs first.
+const GITHUB_TOKEN = new RegExp(
+  `${BOUNDARY}(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})${END_BOUNDARY}`,
+  'gu'
+)
 const ASSIGNMENT = new RegExp(
   `${BOUNDARY}(api[_-]?key|token|secret|password)${END_BOUNDARY}(\\p{White_Space}*[:=]\\p{White_Space}*)(["']?)[^\\p{White_Space}"']{8,}`,
   'giu'
@@ -20,7 +23,7 @@ export function redactCodexCommand(text: string): string {
   return replaceSecretKeys(text, () => '[REDACTED_SECRET]')
     .replace(BEARER, 'Bearer [REDACTED_SECRET]')
     .replace(SK_KEY, '[REDACTED_SECRET]')
-    .replace(GITHUB_PAT, '[REDACTED_SECRET]')
+    .replace(GITHUB_TOKEN, '[REDACTED_SECRET]')
     .replace(ASSIGNMENT, '$1$2$3[REDACTED_SECRET]')
 }
 
