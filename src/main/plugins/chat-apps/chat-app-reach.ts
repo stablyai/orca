@@ -97,7 +97,8 @@ export class ChatAppReach {
     for (const { id, kind, name } of found) {
       const now = state.chatNow(account.id, id)
       if (kind === 'group') {
-        byId.set(now, { id: now, kind, name: name ?? byId.get(now)?.name })
+        state.called(account.id, { id: now, kind, name })
+        byId.set(now, state.group(account.id, now))
       }
     }
     const isListed = ({ chat }: ChatAppGroupDest) =>
@@ -109,9 +110,8 @@ export class ChatAppReach {
 
   groupAt(live: ChatAppLive, chat: string): ChatAppGroupDest {
     const { state } = this.deps
-    const now = state.chatNow(live.account.id, chat)
-    const known = state.groupsOf(live.account.id).find(({ id }) => id === now)
-    return this.group(live, known ?? { id: now, kind: 'group' })
+    const { id } = live.account
+    return this.group(live, state.group(id, state.chatNow(id, chat)))
   }
 
   /** What of these the turn reaches, and why not the others. */

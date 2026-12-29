@@ -141,6 +141,10 @@ it('posts only to groups that the owner is in or chose, whatever the app finds',
   const chat = (id: string) => ({ id, kind: 'group' as const, name: `Launch ${id}` })
   app.find = async () => ({ kind: 'done', chats: [chat('new'), chat('strangers')] })
   expect(await refs('launch')).toEqual(['new:group'])
+  const target = { label: 'Launch new (group, My App)' }
+  expect(await act('post', `plugin:${ID}:new:group`)).toMatchObject({ target })
+  expect(await act('post', 'Launch new')).toMatchObject({ target })
+  expect(await act('post', 'Launch strangers')).toBe('no_permission')
   expect(await act('post', 'Garden')).toMatchObject({ target: { label: 'Garden (group, My App)' } })
   expect(await act('post', 'Strangers')).toBe('no_permission')
   expect(await act('post', `plugin:${ID}:strangers:thread/t1`)).toBe('no_permission')
@@ -153,7 +157,7 @@ it('posts only to groups that the owner is in or chose, whatever the app finds',
   expect(await act('post', 'Garden')).toBe('no_permission')
   bot.members = [listed('strangers', 'group')]
   expect(await act('post', 'Strangers')).toMatchObject({ target: {} })
-  expect(chats()).toEqual(['garden', 'strangers'])
+  expect(chats()).toEqual(['new', 'new', 'garden', 'strangers'])
 })
 
 // Else whoever may ask learns the names of the owner's groups, and writes into them.
