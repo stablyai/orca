@@ -51,6 +51,24 @@ export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: s
   })
 }
 
+/** The same field can offer other choices for another issue type; everything else that was typed still fits. */
+export function withoutUnofferedJiraChoices(
+  fields: readonly JiraCreateField[],
+  values: Record<string, string>
+): Record<string, string> {
+  const unoffered = new Set(
+    fields
+      .filter(
+        (field) =>
+          field.allowedValues?.length &&
+          field.schema?.type !== 'array' &&
+          !findJiraCreateAllowedValue(field, values[field.key] ?? '')
+      )
+      .map((field) => field.key)
+  )
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !unoffered.has(key)))
+}
+
 export function getJiraCreateOptionPayload(
   value: NonNullable<JiraCreateField['allowedValues']>[number] | undefined,
   fallback: string

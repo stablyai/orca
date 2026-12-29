@@ -272,8 +272,7 @@ export function TaskPageJiraIssueDialog({
                         <TaskPageJiraIssueUserField
                           key={JSON.stringify([
                             providerRuntimeContextKey,
-                            newJiraIssueTargetProjectSelectionKey,
-                            newJiraIssueTargetType?.id
+                            newJiraIssueTargetProjectSelectionKey
                           ])}
                           providerSettings={jiraTaskSourceContext}
                           siteId={newJiraIssueTargetProject?.siteId}
