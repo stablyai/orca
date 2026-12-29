@@ -10,7 +10,7 @@ export type EditorShotCleanup = {
   /** The shot opened the tab and nothing was meant to stay, so closing it leaves the window as it
    *  found it. False for `--act --in-place`, whose unsaved edits live in the tab. */
   openedByShot: boolean
-  /** The file is a temporary copy, so its project goes whatever else is open there. */
+  /** This shot added the project for its temporary copy, so it goes whatever else is open there. */
   scratch: boolean
   worktreeId: string
   /** The project this shot added for the file's folder, removed once nothing else is open there. */
@@ -81,7 +81,7 @@ export async function runEditorShotCleanup(captureId: string | undefined): Promi
   }
   pending.delete(captureId)
   const { fileId, openedByShot, scratch, worktreeId, temporaryRepoId } = cleanup
-  const closes = openedByShot || (scratch && temporaryRepoId !== null)
+  const closes = openedByShot || scratch
   const closedFileId = closes ? fileId : null
   if (closedFileId) {
     // Why the store's close: a copy's acted buffer is thrown away with the copy, never prompted.

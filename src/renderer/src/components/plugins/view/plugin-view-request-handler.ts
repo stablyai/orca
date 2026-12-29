@@ -213,7 +213,7 @@ async function openEditor(
   const cleanup: EditorShotCleanup = {
     fileId: null,
     openedByShot: false,
-    scratch: capture?.scratch === true,
+    scratch: capture?.scratch === true && workspace.addedRepoId !== undefined,
     worktreeId: workspace.worktreeId,
     temporaryRepoId: workspace.addedRepoId ?? null,
     previousWorktreeId

@@ -184,6 +184,16 @@ it('leaves the project to the last of two overlapping shots', async () => {
   expect(projects()).toEqual(['home'])
 })
 
+it('keeps a file open in a project that a copy shot took over', async () => {
+  await openEditor('a.draw', { captureId: 'first' })
+  await openEditor('orca-editor-shot-1/a.draw', { captureId: 'copy', scratch: true })
+  await openEditor('mine.draw')
+  await endCapture('first')
+  await endCapture('copy')
+  expect(projects()).toEqual(['home', 'drawings'])
+  expect(openFiles()).toEqual(['/drawings/mine.draw'])
+})
+
 it('opens a second shot only after the first has removed its project', async () => {
   await openEditor('a.draw', { captureId: 'first' })
   const { removeForHost } = window.api.repos
