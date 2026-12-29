@@ -91,7 +91,7 @@ export function findIpynbCellAtOffset(notebook: ParsedIpynb, offset: number): nu
   while (text[pos] !== '}') {
     const keyEnd = afterString(text, pos)
     const valueStart = skipSpace(text, skipSpace(text, keyEnd) + 1)
-    if (JSON.parse(text.slice(pos, keyEnd)) === 'cells') {
+    if (text[valueStart] === '[' && JSON.parse(text.slice(pos, keyEnd)) === 'cells') {
       // JSON.parse uses the last occurrence of a duplicate key.
       found = -1
       let index = 0
