@@ -1,7 +1,7 @@
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { RuntimeWorktreeMetaUpdates } from '../listing/worktree-slice-types'
-import type { HostedReviewLinkKey } from '../../../../../../shared/worktree/hosted-review-links'
+import type { HostedReviewLinkKey } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
 
 export function getHostedReviewLinkForMetaRefresh(
   updates: Partial<WorktreeMeta>,
@@ -15,12 +15,13 @@ export function hasExplicitPushTargetClear(updates: Partial<WorktreeMeta>): bool
   return Object.hasOwn(updates, 'pushTarget') && updates.pushTarget === undefined
 }
 
-export function encodePushTargetClearForRuntimeRpc(
+/** JSON drops undefined, so a cleared push target or base branch crosses the wire as null. */
+export function encodeMetaClearsForRuntimeRpc(
   updates: Partial<WorktreeMeta>
 ): RuntimeWorktreeMetaUpdates {
-  if (!hasExplicitPushTargetClear(updates)) {
-    return updates
+  return {
+    ...updates,
+    ...(hasExplicitPushTargetClear(updates) ? { pushTarget: null } : {}),
+    ...(Object.hasOwn(updates, 'baseRef') && updates.baseRef === undefined ? { baseRef: null } : {})
   }
-  // Why: remote runtime RPC is JSON-shaped and drops undefined, so null is the wire signal for clearing persisted pushTarget metadata.
-  return { ...updates, pushTarget: null }
 }

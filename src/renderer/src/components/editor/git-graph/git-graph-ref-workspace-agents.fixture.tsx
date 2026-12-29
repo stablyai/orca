@@ -1,11 +1,10 @@
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { GitGraphRefs } from './git-graph-ref-menu'
 import { gitGraphHistoryForTab } from './git-graph-tab-controllers'
-import { GitHistoryRow } from '@/components/right-sidebar/source-control/sync/git-history-row'
-import { buildGitHistoryViewModels } from '../../../../../shared/git/history/git-history-graph'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 
 const now = Date.now()
 const MINUTE = 60_000
@@ -85,7 +84,7 @@ const store = {
     [worktreeId]: sessions.slice(0, 2).map(({ tab }) => tab),
     [current.id]: sessions.slice(2).map(({ tab }) => tab)
   },
-  agentStatusByPaneKey: Object.fromEntries(sessions.map(({ entry }) => [entry.paneKey, entry]))
+  agentStatusByPaneKey: acceptedAgentStatuses(sessions.map(({ entry }) => [entry.paneKey, entry]))
 }
 const agentWorkspaces = new Map([
   [workspace.branch, workspace],
@@ -128,22 +127,4 @@ export const sessionsOpen = defineFixture({
       ?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-})
-
-// The Source Control commits list shows the same sessions on its ref badges.
-export const historyRow = defineFixture({
-  width: 420,
-  store,
-  render: () => (
-    <div className="w-full bg-sidebar text-foreground">
-      <GitHistoryRow
-        viewModel={
-          buildGitHistoryViewModels([
-            { id: 'a', parentIds: [], subject: 'Add login form', message: '', references }
-          ])[0]!
-        }
-        agentWorkspaces={agentWorkspaces}
-      />
-    </div>
-  )
 })

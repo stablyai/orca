@@ -7,8 +7,11 @@ import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
-import type { NestedRepoScanResult } from '../../../../../../shared/project-group-types'
-import type { SshConnectionState, SshTarget } from '../../../../../../shared/ssh-types'
+import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
+import type {
+  SshConnectionState,
+  SshTarget
+} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { GitAvailability } from '../create/create-project-defaults'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 
@@ -39,10 +42,12 @@ type AddRepoDialogStepContentProps = {
   remoteError: string | null
   isAddingRemote: boolean
   nestedScan: NestedRepoScanResult | null
+  nestedIsSsh?: boolean
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
   createName: string
   createParent: string
+  createKind: 'git' | 'folder'
   createError: string | null
   isCreating: boolean
   hostSelector?: ReactNode
@@ -73,10 +78,11 @@ type AddRepoDialogStepContentProps = {
   onClone: () => void
   onNestedGroupNameChange: (name: string) => void
   onNestedSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
-  onImportNestedRepos: (mode: 'group' | 'separate') => void
+  onImportNestedRepos: (mode: 'project' | 'group' | 'separate') => void
   onOpenNestedRootFolder: () => void
   onCreateNameChange: (name: string) => void
   onCreateParentChange: (parent: string) => void
+  onCreateKindChange: (kind: 'git' | 'folder') => void
   onPickCreateParent: () => void
   onCreate: () => void
 }
@@ -107,10 +113,12 @@ export function AddRepoDialogStepContent({
   remoteError,
   isAddingRemote,
   nestedScan,
+  nestedIsSsh,
   nestedSelectedPaths,
   nestedGroupName,
   createName,
   createParent,
+  createKind,
   createError,
   isCreating,
   hostSelector,
@@ -144,6 +152,7 @@ export function AddRepoDialogStepContent({
   onOpenNestedRootFolder,
   onCreateNameChange,
   onCreateParentChange,
+  onCreateKindChange,
   onPickCreateParent,
   onCreate
 }: AddRepoDialogStepContentProps): React.JSX.Element | null {
@@ -242,6 +251,7 @@ export function AddRepoDialogStepContent({
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}
+        isSsh={nestedIsSsh}
         onGroupNameChange={onNestedGroupNameChange}
         onSelectedPathsChange={onNestedSelectedPathsChange}
         onImport={onImportNestedRepos}
@@ -256,6 +266,7 @@ export function AddRepoDialogStepContent({
       <CreateStep
         createName={createName}
         createParent={createParent}
+        createKind={createKind}
         createError={createError}
         isCreating={isCreating}
         defaultParent={createDefaultParent}
@@ -266,6 +277,7 @@ export function AddRepoDialogStepContent({
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
         onNameChange={onCreateNameChange}
         onParentChange={onCreateParentChange}
+        onKindChange={onCreateKindChange}
         onPickParent={onPickCreateParent}
         onCreate={onCreate}
         submitDisabled={actionsDisabled}

@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
-import type { Tab } from '../../../../../shared/tab-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
@@ -70,6 +70,8 @@ export type InitialTerminalOptions = {
    *  default agent chat instead of a bare shell. */
   seedUserDefaultSurface?: boolean
   initialCwd?: string
+  /** Names the Setup tab this seeding opens. */
+  onSetupTabCreated?: (tabId: string) => void
   /** The host a create targeted: a same-path twin on another host cannot make the owner ambiguous. */
   executionHostId?: ExecutionHostId
 }

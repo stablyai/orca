@@ -1,90 +1,69 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { gitExecFileAsyncMock } = vi.hoisted(() => ({
-  gitExecFileAsyncMock: vi.fn()
-}))
-
-vi.mock('../git/command-runner/git-exec-file', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  gitExecFileAsync: gitExecFileAsyncMock
-}))
-
+import { expect, it, vi } from 'vitest'
+import { findOwnedBranchPullRequest } from './branch-pull-request-source'
 import {
-  _getBitbucketRepoRefCacheSize,
-  _resetBitbucketRepoRefCache,
   getBitbucketRepoRef,
-  parseBitbucketRepoRef
+  parseBitbucketRepoRef,
+  resolveBitbucketRepoRef
 } from './repository-ref'
 
-describe('Bitbucket repository refs', () => {
-  beforeEach(() => {
-    gitExecFileAsyncMock.mockReset()
-    _resetBitbucketRepoRefCache()
+vi.mock('../git/remotes/remote-url-probe', () => ({
+  readRemoteUrl: async () => 'git@BB-Work:team/widget.git'
+}))
+vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({
+  getReviewBranchSource: async () => ({ urls: ['ssh://git@BB-Work:443/Fork/widget.git'] })
+}))
+vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
+  resolveSshConfigHostname: async (host: string, context: { wslDistro?: string }) => ({
+    hostname:
+      context.wslDistro === 'Ubuntu' && ['BB-Work', 'C', 'bb-web', 'github.com'].includes(host)
+        ? 'altssh.bitbucket.org'
+        : host
   })
+}))
 
-  afterEach(() => {})
-
-  it('parses HTTPS, SSH, and ssh:// Bitbucket remotes', () => {
-    expect(parseBitbucketRepoRef('https://bitbucket.org/team/project.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('git@bitbucket.org:team/project.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('ssh://git@bitbucket.org/team/project.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('git@ssh.bitbucket.org:team/project.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('ssh://git@ssh.bitbucket.org/team/project.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('https://github.com/team/project.git')).toBeNull()
+it('reads the workspace and repository from a cloned Bitbucket web page URL', () => {
+  expect(parseBitbucketRepoRef('https://bitbucket.org/atlassian/aui/src/master/')).toEqual({
+    workspace: 'atlassian',
+    repoSlug: 'aui'
   })
+})
 
-  it('recognizes the SSH host case-insensitively without accepting lookalike hosts', () => {
-    expect(parseBitbucketRepoRef('git@SSH.BITBUCKET.ORG:team/project.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('git@ssh.bitbucket.org.example.com:team/project.git')).toBeNull()
-    expect(
-      parseBitbucketRepoRef('ssh://git@ssh.bitbucket.org.example.com/team/project.git')
-    ).toBeNull()
-    expect(parseBitbucketRepoRef('git@notssh.bitbucket.org:team/project.git')).toBeNull()
+it.each([
+  'https://www.bitbucket.org/atlassian/aui.git',
+  'git@www.bitbucket.org:atlassian/aui.git',
+  'git@[altssh.bitbucket.org:443]:atlassian/aui.git',
+  '[git@ssh.bitbucket.org:22]:atlassian/aui.git'
+])('resolves the public www.bitbucket.org remote alias %s', (wwwRemote) => {
+  expect(parseBitbucketRepoRef(wwwRemote)).toEqual({ workspace: 'atlassian', repoSlug: 'aui' })
+})
+
+it('resolves case-sensitive SSH aliases only for eligible Bitbucket remotes', async () => {
+  const context = { repoPath: '/repo', wslDistro: 'Ubuntu' }
+  expect(await getBitbucketRepoRef('/repo', null, { wslDistro: 'Ubuntu' })).toEqual({
+    workspace: 'team',
+    repoSlug: 'widget'
   })
-
-  it('strips trailing slashes after .git suffixes', () => {
-    expect(parseBitbucketRepoRef('https://bitbucket.org/team/project.git/')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
-    expect(parseBitbucketRepoRef('git@bitbucket.org:team/project.git/')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project'
-    })
+  expect(await resolveBitbucketRepoRef('git@[BB-Work:443]:team/widget.git', context)).toEqual({
+    workspace: 'team',
+    repoSlug: 'widget'
   })
+  expect(await resolveBitbucketRepoRef('https://bb-web/team/widget.git', context)).toBeNull()
+  expect(await resolveBitbucketRepoRef('C:/team/widget.git', context)).toBeNull()
+  expect(await resolveBitbucketRepoRef('git@github.com:team/widget.git', context)).toBeNull()
+  expect(await resolveBitbucketRepoRef('file://bitbucket.org/team/widget.git', context)).toBeNull()
+})
 
-  it('keeps malformed percent sequences as literal repo path text', async () => {
-    expect(parseBitbucketRepoRef('git@bitbucket.org:team/project%zz.git')).toEqual({
-      workspace: 'team',
-      repoSlug: 'project%zz'
-    })
-
-    gitExecFileAsyncMock.mockResolvedValue({
-      stdout: 'git@bitbucket.org:team/project%zz.git\n',
-      stderr: ''
-    })
-
-    await expect(getBitbucketRepoRef('/repo')).resolves.toEqual({
-      workspace: 'team',
-      repoSlug: 'project%zz'
-    })
+it('matches a fork through its push alias', async () => {
+  const readNewest = async () =>
+    ['other/widget', 'fork/widget'].map((full_name) => ({
+      state: 'OPEN',
+      source: { repository: { full_name } },
+      destination: { repository: { full_name: 'team/widget' } }
+    }))
+  const pull = await findOwnedBranchPullRequest(readNewest, {
+    repoPath: '/repo',
+    branchName: 'fix',
+    localGitOptions: { wslDistro: 'Ubuntu' }
   })
+  expect(pull?.source?.repository?.full_name).toBe('fork/widget')
 })

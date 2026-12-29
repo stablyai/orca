@@ -49,21 +49,39 @@ export async function mergedReviewHeadIsEquivalent(args: {
       timeout: 10_000
     }
     // Missing review objects may arrive on the next fetch; do not retain that inconclusive result.
-    await gitExecFileAsync(['cat-file', '-e', `${reviewHead}^{commit}`], gitOptions)
-    const baseTips: string[] = []
-    for (const remote of BASE_REMOTES) {
-      try {
-        const { stdout } = await gitExecFileAsync(
-          ['rev-parse', '--verify', `refs/remotes/${remote}/${baseBranch}^{commit}`],
-          gitOptions
-        )
-        const tip = stdout.trim()
-        if (GIT_OBJECT_ID.test(tip)) {
-          baseTips.push(tip)
-        }
-      } catch {
-        // Missing remote bases cannot establish equivalence.
+    const batchQueries = [
+      `${reviewHead}^{commit}`,
+      ...BASE_REMOTES.map((remote) => `refs/remotes/${remote}/${baseBranch}^{commit}`),
+      `${head}^{tree}`
+    ]
+    const { stdout: batchStdout } = await gitExecFileAsync(
+      ['cat-file', '--batch-check=%(objecttype) %(objectname)'],
+      { ...gitOptions, stdin: `${batchQueries.join('\n')}\n` }
+    )
+    const batchLines = batchStdout.split(/\r?\n/)
+    const parseBatchEntry = (
+      line: string | undefined,
+      expectedType: 'commit' | 'tree'
+    ): string | null => {
+      if (!line) {
+        return null
       }
+      const [type, oid] = line.trim().split(' ')
+      return type === expectedType && oid && GIT_OBJECT_ID.test(oid) ? oid : null
+    }
+    if (!parseBatchEntry(batchLines[0], 'commit')) {
+      return false
+    }
+    const baseTips: string[] = []
+    for (let i = 0; i < BASE_REMOTES.length; i += 1) {
+      const tip = parseBatchEntry(batchLines[i + 1], 'commit')
+      if (tip) {
+        baseTips.push(tip)
+      }
+    }
+    const headTree = parseBatchEntry(batchLines[BASE_REMOTES.length + 1], 'tree')
+    if (!headTree) {
+      return false
     }
     const key = JSON.stringify([
       args.localGitOptions.wslDistro ?? null,
@@ -79,7 +97,8 @@ export async function mergedReviewHeadIsEquivalent(args: {
           args.localGitOptions,
           reviewHead,
           baseTips,
-          head
+          head,
+          headTree
         )
       } catch {
         return 'unproven'
@@ -96,11 +115,11 @@ async function proveEquivalence(
   localGitOptions: HostedReviewLocalGitOptions,
   reviewHead: string,
   baseTips: string[],
-  head: string
+  head: string,
+  headTree: string
 ): Promise<Proof> {
   const gitOptions = { ...gitOptionsForWorktree(repoPath, localGitOptions), timeout: 10_000 }
   const read = async (argv: string[]) => (await gitExecFileAsync(argv, gitOptions)).stdout.trim()
-  const headTree = await read(['rev-parse', '--verify', `${head}^{tree}`])
   for (const baseTip of baseTips) {
     let base: string
     try {

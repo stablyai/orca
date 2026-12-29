@@ -1,6 +1,6 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentForksThroughChat } from '../../../shared/agent-launch/startup/agent-resume-argv'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -27,6 +27,9 @@ export async function copyStructuredChatConversation(
   const copy = host?.deps.adapter.copyConversation
   if (!host || !ownership || !record || !copy) {
     throw new Error('This chat is no longer in Orca, so it cannot be copied to a new CLI.')
+  }
+  if (ownership.role === 'past') {
+    throw new Error('This chat cannot be copied to a new CLI.')
   }
   return copyStructuredChatRecordConversation(record, ownership.providerSessionId)
 }

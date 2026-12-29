@@ -1,50 +1,61 @@
 import { describe, expect, it } from 'vitest'
 import { extractTerminalHttpLinks, TERMINAL_HTTP_URL_REGEX } from './terminal-http-url-extraction'
 
-const urlsIn = (line: string): string[] => extractTerminalHttpLinks(line).map((link) => link.url)
+const CASES: [line: string, url: string][] = [
+  [
+    'https://en.wikipedia.org/wiki/Rust_(programming_language) is',
+    'https://en.wikipedia.org/wiki/Rust_(programming_language)'
+  ],
+  ['see https://example.com/Foo_(bar).', 'https://example.com/Foo_(bar)'],
+  ['https://example.com/a_(b)_c?q=(d)#e', 'https://example.com/a_(b)_c?q=(d)#e'],
+  ['http://[::1]:3000/a_(b)', 'http://[::1]:3000/a_(b)'],
+  ['[a](https://example.com/Foo_(bar))', 'https://example.com/Foo_(bar)'],
+  ['https://example.com(note)', 'https://example.com'],
+  ['https://example.com/a(b c)', 'https://example.com/a'],
+  ['https://x.com/a]b', 'https://x.com/a]b'],
+  ['https://x.com/a_(b)]', 'https://x.com/a_(b)'],
+  ['see http://x.com/a!', 'http://x.com/a'],
+  ['http://localhost:4200/#!/projects/42', 'http://localhost:4200/#!/projects/42'],
+  ['https://example.com/a!b', 'https://example.com/a!b'],
+  ['See http://localhost:4200/#!/projects/42!', 'http://localhost:4200/#!/projects/42'],
+  ['http://[::1]:4200#!/projects/42.', 'http://[::1]:4200#!/projects/42'],
+  ['https://example.com/a_(b!)', 'https://example.com/a_(b!)'],
+  ['**Done: https://x.com/pr/1!**', 'https://x.com/pr/1'],
+  ['see https://x.com!Next', 'https://x.com'],
+  ['see https://example.com; next', 'https://example.com'],
+  ['curl https://example.com/a; echo done', 'https://example.com/a'],
+  ['export URL=https://example.com/a; curl $URL', 'https://example.com/a'],
+  ['https://example.com/a;b', 'https://example.com/a;b'],
+  ['راجع https://example.com/a، ثم', 'https://example.com/a'],
+  ['هل جربت https://example.com/a؟', 'https://example.com/a'],
+  ['https://ar.wikipedia.org/wiki/الرياض،_نجد', 'https://ar.wikipedia.org/wiki/الرياض،_نجد']
+]
 
-describe('extractTerminalHttpLinks', () => {
-  it('stops at a full-width parenthesis instead of swallowing the annotation', () => {
-    expect(
-      urlsIn('- PR: https://github.com/stablyai/orca/pull/12345（作成済み・マージ待ち）')
-    ).toEqual(['https://github.com/stablyai/orca/pull/12345'])
-  })
-
-  it('stops at a full-width closing quote', () => {
-    expect(urlsIn('詳細は「https://example.com/docs」を参照')).toEqual(['https://example.com/docs'])
-  })
-
-  it('stops at an ideographic space', () => {
-    expect(urlsIn('PR: https://example.com/a　（全角スペース区切り）')).toEqual([
-      'https://example.com/a'
-    ])
-  })
-
-  it('keeps unencoded CJK letters that are genuinely part of the path', () => {
-    // Why: wrapped URLs with Chinese path segments are supported; only punctuation ends a url.
-    expect(urlsIn('https://example.com/文档/路径')).toEqual([
-      new URL('https://example.com/文档/路径').toString()
-    ])
-  })
-
-  it('stops at a full-width comma and full stop between a url and prose', () => {
-    expect(urlsIn('https://example.com/a、次へ')).toEqual(['https://example.com/a'])
-    expect(urlsIn('https://example.com/b。')).toEqual(['https://example.com/b'])
-    expect(urlsIn('詳細はhttps://example.com/docs……')).toEqual(['https://example.com/docs'])
+describe('terminal http url parentheses', () => {
+  it.each(CASES)('finds the url in %s', (line, url) => {
+    const links = extractTerminalHttpLinks(line)
+    expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual([url])
+    expect(TERMINAL_HTTP_URL_REGEX.exec(line)?.[0]).toBe(url)
   })
 
   it.each([
-    ['http://[::1]', 'http://[::1]'],
-    ['see http://[::1]. now', 'http://[::1]'],
-    ['Server at http://[::1]: ready', 'http://[::1]'],
-    ['(http://user@[::1])', 'http://user@[::1]'],
-    ['http://[::1]:5173/app]', 'http://[::1]:5173/app'],
-    ['[see http://example.com/a[b]]', 'http://example.com/a[b']
-  ])('keeps only an IPv6 host closing bracket in %j', (line, expected) => {
-    // Why: xterm's WebLinksAddon matches with the regex; clicks and hard wraps use the extractor.
-    expect(line.match(TERMINAL_HTTP_URL_REGEX)?.[0]).toBe(expected)
-    expect(
-      extractTerminalHttpLinks(line).map((link) => line.slice(link.startIndex, link.endIndex))
-    ).toEqual([expected])
+    ['_https://example.com/a_', ['https://example.com/a']],
+    ['(__https://example.com/a_b__).', ['https://example.com/a_b']],
+    ['_https://example.com/a_b', ['https://example.com/a_b']],
+    ['snake_https://example.com/a', []],
+    ['snake__https://example.com/a__', []]
+  ])('reads underscores around a url as emphasis, not as a word, in %s', (line, urls) => {
+    expect(extractTerminalHttpLinks(line).map((link) => link.url)).toEqual(urls)
+  })
+
+  it('drops a URL that continues past the limit', () => {
+    const prefix = 'https://example.com/'
+    const url = prefix + 'a'.repeat(2048 - prefix.length)
+    const nextUrl = 'https://example.com/next'
+    for (const suffix of ['a.', '.more', '..more', '!!more', `${'.'.repeat(4096)}a`]) {
+      expect(
+        extractTerminalHttpLinks(`${url}${suffix} ${nextUrl}`).map((link) => link.url)
+      ).toEqual([nextUrl])
+    }
   })
 })

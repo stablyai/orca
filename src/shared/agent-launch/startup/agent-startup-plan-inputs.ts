@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../global-settings-types'
+import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
 import {
@@ -7,7 +7,7 @@ import {
 } from '../choices/tui-agent-launch-defaults'
 import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
 import { terminalSessionOptionInputs } from './tui-agent-launch-command'
-import { resolveLocalWindowsAgentStartupShell } from '../../windows-terminal-shell'
+import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 
 /** The settings slice a launch reads; hosts pass their whole `GlobalSettings` row. */
 export type AgentStartupSettings = Partial<
@@ -33,8 +33,11 @@ export type AgentStartupPlanInputs = {
   shell: AgentStartupShell | undefined
   isRemote: boolean
   sessionOptions?: Record<string, SessionOptionValue>
+  listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs: boolean
   suppressStartupUpdatePrompt?: boolean
+  /** The host's agy settings open Agent View on Start for this launch on a local, non-Windows host. */
+  antigravityAgentViewOnStart?: true
 }
 
 /** Share settings-to-launch mapping so hosts cannot omit precedence flags and let configured args override explicit model picks. Keep host, actual PTY shell and launch overrides as parameters. */
@@ -50,6 +53,8 @@ export function resolveAgentStartupPlanInputs(args: {
   /** Pass the actual PTY shell; omission is valid only when the Settings shell is what the PTY receives. */
   shell: AgentStartupShell | undefined
   sessionOptions?: Readonly<Record<string, SessionOptionValue>> | undefined
+  /** `AgentLaunchPreferences.listedEfforts`, which admitted the requested effort. */
+  listedEfforts?: readonly string[]
   sessionOptionsYieldToAgentArgs?: boolean
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
@@ -83,6 +88,7 @@ export function resolveAgentStartupPlanInputs(args: {
     isRemote,
     sessionOptionsOverrideAgentArgs: false,
     ...options,
+    ...(args.listedEfforts ? { listedEfforts: args.listedEfforts } : {}),
     ...(args.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
   }
 }

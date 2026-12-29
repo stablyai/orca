@@ -1,12 +1,11 @@
-import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
-import { AppState } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useState, useCallback, useRef, type ReactNode } from 'react'
+import { useAppReturn } from '../navigation/use-app-return'
+import { useAppScreenFocus } from '../navigation/use-app-screen-focus'
 import type { NotificationSettingsOperations } from './notification-settings-operations'
 import { ListRow } from '../components/list/ListGroup'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { NotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileSwitch } from '../components/MobileSwitch'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 
 const DEFAULT_PERMISSION_STATE: NotificationPermissionState = {
@@ -27,7 +26,6 @@ export default function NotificationsScreen({
   description?: string
   children?: (enabled: boolean) => ReactNode
 }) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
@@ -63,7 +61,7 @@ export default function NotificationsScreen({
     }
   }, [operations, t])
 
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
       void refreshSettings()
       return () => {
@@ -72,14 +70,7 @@ export default function NotificationsScreen({
     }, [refreshSettings])
   )
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void refreshSettings()
-      }
-    })
-    return () => subscription.remove()
-  }, [refreshSettings])
+  useAppReturn(refreshSettings)
 
   const togglePush = async (value: boolean) => {
     if (savingRef.current) {

@@ -3,7 +3,7 @@ import {
   agentPermissionHostPlatform,
   permissionEnvNameMatches
 } from '../permissions/agent-permission-env'
-import type { GlobalSettings } from '../../global-settings-types'
+import type { GlobalSettings } from '../../settings/global-settings-types'
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from '../permissions/tui-agent-permissions'
 import {
@@ -22,7 +22,7 @@ import {
   type AgentStartupShell
 } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
-import { resolveLocalWindowsAgentStartupShell } from '../../windows-terminal-shell'
+import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 
 const UNSUPPORTED_TUI_AGENT_ARGS: Partial<Record<TuiAgent, readonly string[]>> = {
   opencode: ['--dangerously-skip-permissions'],
@@ -228,7 +228,11 @@ export function resolvedTuiAgentArgsBypassPermissions(
       terminalWindowsShell: settings?.terminalWindowsShell
     })
   )
-  return tuiAgentArgsBypassPermissions(agent, resolveTuiAgentLaunchArgs(agent, settings), shell)
+  return tuiAgentArgsBypassPermissions(
+    agent,
+    resolveTuiAgentLaunchArgs(agent, settings, undefined, shell),
+    shell
+  )
 }
 
 /** The env a terminal launch of this agent gets; the user's own entries win over Orca's. */

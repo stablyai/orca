@@ -8,6 +8,7 @@ import {
 export type GitHubPRMergeStateInput = GitHubPRAutoMergeAvailabilityInput & {
   checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
+  viewerCanMerge?: boolean | null
 }
 
 export type GitHubPRMergeStateKind =
@@ -38,6 +39,8 @@ export type GitHubPRMergeStateDecision = {
   kind: GitHubPRMergeStateKind
   directMergeAvailable: boolean
   autoMergeAction: GitHubPRAutoMergeActionIntent | null
+  /** The PR state allows a merge or auto-merge, but the viewer lacks write access. */
+  viewerMergeDenied: boolean
 }
 
 function checksState(item: GitHubPRMergeStateInput): CheckStatus | 'none' | undefined {
@@ -132,9 +135,54 @@ export function resolveGitHubPRMergeState(
   item: GitHubPRMergeStateInput
 ): GitHubPRMergeStateDecision {
   const kind = resolveMergeStateKind(item)
+  const stateAllowsDirectMerge = DIRECT_MERGE_KINDS.has(kind)
+  const autoMergeAction = resolveAutoMergeAction(item)
+  // Only a known lack of write access blocks; unknown permission leaves GitHub's answer to the merge itself.
+  const viewerCannotMerge = item.viewerCanMerge === false
+  const autoMergeDenied =
+    viewerCannotMerge && autoMergeAction !== null && autoMergeAction !== 'disable_auto_merge'
   return {
     kind,
-    directMergeAvailable: DIRECT_MERGE_KINDS.has(kind),
-    autoMergeAction: resolveAutoMergeAction(item)
+    directMergeAvailable: stateAllowsDirectMerge && !viewerCannotMerge,
+    autoMergeAction: autoMergeDenied ? null : autoMergeAction,
+    viewerMergeDenied: viewerCannotMerge && (stateAllowsDirectMerge || autoMergeDenied)
   }
+}
+
+export type HostedReviewMergeTone = 'neutral' | 'success' | 'warning' | 'danger'
+
+/** A merge state as a chip shows it: failed checks that were only cancelled read as Cancelled. */
+export type GitHubPRMergeChipKind = GitHubPRMergeStateKind | 'checks_cancelled'
+
+const GITHUB_PR_MERGE_CHIP_TONES: Record<GitHubPRMergeChipKind, HostedReviewMergeTone> = {
+  merged: 'neutral',
+  closed: 'danger',
+  draft: 'neutral',
+  review_required: 'warning',
+  changes_requested: 'danger',
+  conflicts: 'danger',
+  merge_queue: 'warning',
+  merge_queue_auto_merge_on: 'warning',
+  merge_status_unavailable: 'neutral',
+  behind: 'warning',
+  blocked: 'danger',
+  mergeable_checks_failed: 'danger',
+  checks_cancelled: 'neutral',
+  mergeable_checks_pending: 'warning',
+  mergeable_checks_passed: 'success',
+  mergeable: 'success',
+  checks_passed: 'success',
+  checking: 'neutral'
+}
+
+export function getGitHubPRMergeChip(
+  kind: GitHubPRMergeStateKind,
+  item: GitHubPRMergeStateInput
+): { kind: GitHubPRMergeChipKind; tone: HostedReviewMergeTone } {
+  const chipKind =
+    kind === 'mergeable_checks_failed' &&
+    getProviderChecksOutcome(item.checksSummary, item.checksStatus) === 'cancelled'
+      ? 'checks_cancelled'
+      : kind
+  return { kind: chipKind, tone: GITHUB_PR_MERGE_CHIP_TONES[chipKind] }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 export type PairedMobileDevice = {
   deviceId: string
@@ -9,6 +10,10 @@ export type PairedMobileDevice = {
   usesLegacyEncryption?: boolean
   // Paired by an app from before single-use pairing codes.
   olderPairingMethod?: true
+  // Opened this computer by signing in to its Orca account, not with a code.
+  signedIn?: true
+  // Short 4x4 uppercase hex SHA-256 fingerprint of the device's Ed25519 public key.
+  keyFingerprint?: string
 }
 
 type PairedMobileDevicesSnapshot = {
@@ -38,20 +43,11 @@ let activeRequest: {
 } | null = null
 let latestRequestId = 0
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(nextSnapshot: PairedMobileDevicesSnapshot): void {
   snapshot = nextSnapshot
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  listeners.notify()
 }
 
 function getSnapshot(): PairedMobileDevicesSnapshot {
@@ -129,6 +125,22 @@ export function refreshPairedMobileDevices({
   return promise
 }
 
+// A revoke removes descendants one save at a time; one trailing refresh reads the settled list.
+const DEVICES_CHANGED_REFRESH_DELAY_MS = 150
+let devicesChangedTimer: number | null = null
+let unsubscribeDevicesChanged: (() => void) | null = null
+
+function refreshAfterDevicesChanged(): void {
+  if (devicesChangedTimer !== null) {
+    window.clearTimeout(devicesChangedTimer)
+  }
+  devicesChangedTimer = window.setTimeout(() => {
+    devicesChangedTimer = null
+    // Force: an in-flight read may predate the change and would be reused otherwise.
+    void refreshPairedMobileDevices({ force: true }).catch(() => {})
+  }, DEVICES_CHANGED_REFRESH_DELAY_MS)
+}
+
 // Share one focus/online recovery listener so failed loads retry without polling or per-consumer IPC fan-out.
 let enabledConsumerCount = 0
 
@@ -142,14 +154,26 @@ function addRecoveryConsumer(): () => void {
   if (enabledConsumerCount === 0) {
     window.addEventListener('focus', recoverPairedMobileDevicesOnReconnect)
     window.addEventListener('online', recoverPairedMobileDevicesOnReconnect)
+    // Pairings finish in main while the window may be hidden or unfocused, so focus-gated polling misses them.
+    unsubscribeDevicesChanged = window.api.mobile.onDevicesChanged(refreshAfterDevicesChanged)
   }
   enabledConsumerCount += 1
   return () => {
     enabledConsumerCount -= 1
     if (enabledConsumerCount === 0) {
-      window.removeEventListener('focus', recoverPairedMobileDevicesOnReconnect)
-      window.removeEventListener('online', recoverPairedMobileDevicesOnReconnect)
+      removeRecoveryListeners()
     }
+  }
+}
+
+function removeRecoveryListeners(): void {
+  window.removeEventListener('focus', recoverPairedMobileDevicesOnReconnect)
+  window.removeEventListener('online', recoverPairedMobileDevicesOnReconnect)
+  unsubscribeDevicesChanged?.()
+  unsubscribeDevicesChanged = null
+  if (devicesChangedTimer !== null) {
+    window.clearTimeout(devicesChangedTimer)
+    devicesChangedTimer = null
   }
 }
 
@@ -167,7 +191,7 @@ export function usePairedMobileDevices({
   hasPairedDevice: boolean
   refresh: typeof refreshPairedMobileDevices
 } {
-  const currentSnapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const currentSnapshot = useSyncExternalStore(listeners.subscribe, getSnapshot, getSnapshot)
   const refresh = useCallback(
     (options?: RefreshPairedMobileDevicesOptions) => refreshPairedMobileDevices(options),
     []
@@ -195,15 +219,4 @@ export function usePairedMobileDevices({
     hasPairedDevice: currentSnapshot.devices.length > 0,
     refresh
   }
-}
-
-export function _resetPairedMobileDevicesCacheForTests(): void {
-  latestRequestId += 1
-  activeRequest = null
-  if (enabledConsumerCount > 0) {
-    window.removeEventListener('focus', recoverPairedMobileDevicesOnReconnect)
-    window.removeEventListener('online', recoverPairedMobileDevicesOnReconnect)
-  }
-  enabledConsumerCount = 0
-  publish(EMPTY_SNAPSHOT)
 }

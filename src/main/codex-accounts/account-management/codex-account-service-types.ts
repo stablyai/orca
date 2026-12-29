@@ -1,12 +1,21 @@
+import {
+  getManagedAccountDisplayName,
+  type ManagedAccountDisplayNames
+} from '../../../shared/agent-accounts/managed-account-display-names'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState,
   CodexManagedAccountSummary
-} from '../../../shared/managed-account-types'
-import type { CodexResetCreditExpectedScope } from '../../../shared/codex-reset-credit-scope'
-import type { CodexRateLimitResetOutcome, RateLimitState } from '../../../shared/rate-limit-types'
+} from '../../../shared/agent-accounts/managed-account-types'
+import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import type {
+  CodexRateLimitResetOutcome,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 export type CodexAccountAddTarget = {
+  copyLink?: boolean
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null
 }
@@ -18,6 +27,10 @@ export type CodexAccountReauthenticateOptions = {
 
 export type CodexAccountServiceLifecycle = {
   onHostSystemDefaultSelected?: () => void
+  onAccountReauthenticated?: (account: {
+    accountId: string
+    codexHome: string
+  }) => Promise<void> | void
 }
 
 export type ManagedCodexHomeLocation = {
@@ -56,11 +69,16 @@ export type CodexResetCreditConsumeResult =
   | CodexResetCreditRejectedBeforeProviderResult
 
 export function toCodexManagedAccountSummary(
-  account: CodexManagedAccount
+  account: CodexManagedAccount,
+  names?: ManagedAccountDisplayNames
 ): CodexManagedAccountSummary {
+  const displayName = getManagedAccountDisplayName(names, 'codex', account.id)
   return {
     id: account.id,
     email: account.email,
+    ...(displayName
+      ? ({ displayName } satisfies AddedReplyField<CodexManagedAccountSummary, 'displayName'>)
+      : {}),
     managedHomeRuntime: account.managedHomeRuntime ?? 'host',
     wslDistro: account.wslDistro ?? null,
     providerAccountId: account.providerAccountId ?? null,

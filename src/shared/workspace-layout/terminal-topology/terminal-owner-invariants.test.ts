@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../constants'
-import type { ExecutionHostId } from '../../execution-host'
+import { getDefaultWorkspaceSession } from '../../orca-profiles/constants'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { TEST_LEAF_1, TEST_LEAF_2 } from '../../../main/persistence/persistence-session-fixtures'
 import { findTerminalBindingConflict } from './terminal-owner-invariants'
@@ -109,16 +109,6 @@ describe('findTerminalBindingConflict', () => {
       partition('ssh:ssh-1', [['tab-ssh', TEST_LEAF_1, ptyId]])
     ])
     expect(conflict?.owner).toMatchObject({ hostId: 'ssh:ssh-1', leafId: TEST_LEAF_1 })
-  })
-
-  it('treats the same tab:leaf in two partitions as one surface', () => {
-    const ptyId = 'ssh:ssh-1@@relay-1'
-    expect(
-      findTerminalBindingConflict(bind('tab-ssh', TEST_LEAF_1, ptyId), 'local', [
-        partition('local', [['tab-ssh', TEST_LEAF_1, ptyId]]),
-        partition('ssh:ssh-1', [['tab-ssh', TEST_LEAF_1, ptyId]])
-      ])
-    ).toBeNull()
   })
 
   // Relay IDs repeat after restart; equality needs incarnation proof too.

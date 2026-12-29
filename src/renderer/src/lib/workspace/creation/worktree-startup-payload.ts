@@ -1,6 +1,6 @@
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { EventProps } from '../../../../../shared/telemetry-event-classification'
+import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
 import type { StartupCommandDelivery } from '../../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type {
   AgentProviderSessionMetadata,
@@ -9,7 +9,7 @@ import type {
 import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 
 /** Telemetry threaded from the launch site to `pty:spawn`; main fires `agent_started`
- *  only after the spawn succeeds. See telemetry-plan.md§Agent launch semantics. */
+ *  only after the spawn succeeds. */
 export type AgentStartedTelemetry = EventProps<'agent_started'>
 
 export type FreshWorkspaceAgentLaunch = {

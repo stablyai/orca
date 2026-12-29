@@ -14,12 +14,26 @@ export function isOrcadSidecarLaunch(env: PolicyEnv = process.env): boolean {
   return env.ORCA_ORCAD_SIDECAR === '1'
 }
 
+let userForegroundAccepted = false
+
+/** The user asked this background process for its window; the environment stays set for child processes. */
+export function acceptUserForegroundRequest(): void {
+  if (userForegroundAccepted || !isWindowlessLaunch()) {
+    return
+  }
+  userForegroundAccepted = true
+  applyServeDesktopWindowActivationPolicy({ warn: console.warn })
+}
+
 function isExplicitBackgroundLaunch(env: PolicyEnv): boolean {
   return env.ORCA_BACKGROUND_LAUNCH === '1' || isOrcadSidecarLaunch(env)
 }
 
 /** True when this process must not steal focus, raise windows, or activate the app. */
 export function isBackgroundLaunch(env: PolicyEnv = process.env): boolean {
+  if (userForegroundAccepted) {
+    return false
+  }
   if (isExplicitBackgroundLaunch(env)) {
     return true
   }
@@ -32,8 +46,9 @@ export function isBackgroundLaunch(env: PolicyEnv = process.env): boolean {
 /** Suppresses automatic presentation on launch; this is not a query of current window visibility. */
 export function isWindowlessLaunch(env: PolicyEnv = process.env): boolean {
   return (
-    isExplicitBackgroundLaunch(env) ||
-    (isBackgroundLaunch(env) && env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1')
+    isBackgroundLaunch(env) &&
+    (isExplicitBackgroundLaunch(env) ||
+      (env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1'))
   )
 }
 
@@ -68,7 +83,10 @@ export function applyBackgroundActivationPolicy(options: ActivationPolicyOptions
 
 /** Gives a serve process its Dock tile and menu bar back while it hosts a desktop window. */
 export function applyServeDesktopWindowActivationPolicy(
-  options: Omit<ActivationPolicyOptions, 'serveWithoutDesktopWindow'> = {}
+  options: Omit<ActivationPolicyOptions, 'serveWithoutDesktopWindow'> & {
+    /** The window opens behind the user's app: take the Dock tile without dock.show()'s activation. */
+    background?: boolean
+  } = {}
 ): boolean {
   const platform = options.platform ?? process.platform
   // dock.show() activates the app, so automated launches keep the accessory policy.
@@ -78,9 +96,11 @@ export function applyServeDesktopWindowActivationPolicy(
   try {
     const app = options.app ?? electronApp
     app.setActivationPolicy('regular')
-    void app.dock?.show?.().catch((error: unknown) => {
-      options.warn?.('[window] Failed to show the Dock icon', error)
-    })
+    if (options.background !== true) {
+      void app.dock?.show?.().catch((error: unknown) => {
+        options.warn?.('[window] Failed to show the Dock icon', error)
+      })
+    }
     return true
   } catch (error) {
     options.warn?.('[window] Failed to apply foreground activation policy', error)

@@ -2,11 +2,12 @@
 export function provenSpawnResponse<
   Result extends {
     startupCwdSource?: unknown
+    historySeeded?: unknown
     snapshotSeq?: number
     snapshotKittyKeyboardFlags?: number
   }
 >(result: Result, provedSnapshotSeq?: number) {
-  const { startupCwdSource: _source, ...response } = result
+  const { startupCwdSource: _source, historySeeded: _historySeeded, ...response } = result
   const snapshotSeq = provedSnapshotSeq ?? result.snapshotSeq
   return {
     ...response,

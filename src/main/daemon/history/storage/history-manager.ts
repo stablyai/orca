@@ -19,7 +19,7 @@ import {
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
-  stampTerminalHistoryResizeModel,
+  stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
   writeTerminalHistoryMeta,
@@ -164,14 +164,15 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
     this.registerWriter(sessionId, recoveryFreeze)
     const writer = this.writers.get(sessionId)
-    if (!writer) {
-      return
+    if (writer) {
+      this.updateMeta(sessionId, { endedAt: null, exitCode: null })
     }
-    try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: null, exitCode: null })
-    } catch (err) {
-      this.handleWriteError(sessionId, err)
-    }
+  }
+
+  /** A restored shell can start elsewhere than the one it replaces; its writer may be suspended. */
+  recordRestoredStart(sessionId: string, cwd: string): void {
+    // The probed folder too: it outranks the checkpoint the old shell left.
+    this.updateMeta(sessionId, { cwd, lastProbedCwd: cwd })
   }
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
@@ -183,33 +184,36 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
   }
 
-  /** At log capacity, return needs-checkpoint so the caller can checkpoint and reset the log. */
+  /** checkpoint-due appended but wants compaction; needs-checkpoint (log full) appended nothing. */
   appendIncrements(
     sessionId: string,
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
-    return this.mutations.track(sessionId, this.appendIncrementsUntracked(sessionId, seq, records))
+  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
+    const writer =
+      !this.disabledSessions.has(sessionId) && records.length > 0
+        ? this.writers.get(sessionId)
+        : null
+    if (!writer) {
+      return Promise.resolve('ok')
+    }
+    return this.mutations.track(
+      sessionId,
+      writer.appendIncrements(seq, records).catch((err) => {
+        this.handleWriteError(sessionId, err)
+        return 'ok'
+      })
+    )
   }
 
-  private async appendIncrementsUntracked(
-    sessionId: string,
-    seq: number,
-    records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
-    if (this.disabledSessions.has(sessionId) || records.length === 0) {
-      return 'ok'
-    }
-    const writer = this.writers.get(sessionId)
-    if (!writer) {
-      return 'ok'
-    }
-    try {
-      return await writer.appendIncrements(seq, records)
-    } catch (err) {
-      this.handleWriteError(sessionId, err)
-      return 'ok'
-    }
+  recordProbedCwd(sessionId: string, cwd: string): Promise<void> {
+    const writer = !this.disabledSessions.has(sessionId) && cwd ? this.writers.get(sessionId) : null
+    return writer
+      ? this.mutations.track(
+          sessionId,
+          writer.recordProbedCwd(cwd).catch((err) => this.handleWriteError(sessionId, err))
+        )
+      : Promise.resolve()
   }
 
   checkpoint(
@@ -239,7 +243,7 @@ export class HistoryManager {
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        stampTerminalHistoryResizeModel(writer.dir, resizeModel)
+        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)
@@ -252,20 +256,14 @@ export class HistoryManager {
   }
 
   async closeSession(sessionId: string, exitCode: number): Promise<void> {
-    const writer = this.writers.get(sessionId)
-    if (!writer) {
+    if (!this.writers.delete(sessionId)) {
       return
     }
-
-    this.writers.delete(sessionId)
     // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
-    try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode })
-    } catch (err) {
-      // Missing endedAt would falsely authorize cold restore on the next launch.
-      this.handleWriteError(sessionId, err)
-    }
+    await this.mutations.wait(sessionId)
+    // Missing endedAt would falsely authorize cold restore on the next launch.
+    this.updateMeta(sessionId, { endedAt: new Date().toISOString(), exitCode })
   }
 
   async removeSession(sessionId: string): Promise<void> {
@@ -298,19 +296,26 @@ export class HistoryManager {
   }
 
   async dispose(): Promise<void> {
+    const openWriters = [...this.writers.entries()]
+    this.writers.clear()
+    this.recoveryFreezes.releaseAll()
+    await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
     // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
-    for (const [sessionId, writer] of this.writers) {
+    for (const [sessionId, writer] of openWriters) {
       try {
-        updateTerminalHistoryMeta(writer.dir, {
-          endedAt: new Date().toISOString(),
-          exitCode: null
-        })
+        updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode: null })
       } catch {
         this.disabledSessions.add(sessionId)
       }
     }
-    this.writers.clear()
-    this.recoveryFreezes.releaseAll()
+  }
+
+  private updateMeta(sessionId: string, updates: Partial<SessionMeta>): void {
+    try {
+      updateTerminalHistoryMeta(this.sessionDir(sessionId), updates)
+    } catch (err) {
+      this.handleWriteError(sessionId, err)
+    }
   }
 
   // Disable best-effort history on error instead of rejecting fire-and-forget callers.

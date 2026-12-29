@@ -18,9 +18,11 @@ import {
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { OrcadCrashLoopError, wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import type { PortForwardEntry } from '../../../shared/ssh-types'
+import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 
 export type OrcadManagedTunnelTargeting = {
   resolveRemotePort: (input: OrcadTunnelPortInput) => Promise<number>
@@ -70,6 +72,18 @@ async function wakeStoppedManagedOrcadForTunnel(input: OrcadTunnelPortInput): Pr
   }
 }
 
+const REDIAL_PORT_READ_TIMEOUT_MS = 5_000
+
+/** Bounded, so a half-dead SSH link can't hold the redial; null dials the tunnel as it is. */
+export function readPublishedPortBeforeRedial(
+  targeting: OrcadManagedTunnelTargeting,
+  input: OrcadTunnelPortInput
+): Promise<number | null> {
+  const signal = AbortSignal.timeout(REDIAL_PORT_READ_TIMEOUT_MS)
+  const read = targeting.readPublishedPort?.({ ...input, signal }) ?? Promise.resolve(null)
+  return withTimeout(read, REDIAL_PORT_READ_TIMEOUT_MS, null)
+}
+
 /** Tests may trust persisted ports without an identity round trip. */
 export const PERSISTED_PORT_TARGETING: OrcadManagedTunnelTargeting = {
   resolveRemotePort: async ({ environment }) => getRuntimeSshAccess(environment)?.remotePort ?? 0,
@@ -87,7 +101,7 @@ type VerifiedOrcadForwardArgs = {
   rereadRemotePort?: () => Promise<number>
   /** Omit when the caller validates identity itself. */
   verify?: (localPort: number) => Promise<OrcadForwardIdentity>
-  stillCurrent: () => boolean
+  stillCurrent: () => boolean | Promise<() => boolean>
 }
 
 export type OrcadTunnelStartChecks = Pick<
@@ -136,7 +150,7 @@ export async function forwardToVerifiedOrcad(
     const identity = args.verify
       ? await args.verify(forward.localPort)
       : ({ verdict: 'verified' } as const)
-    if (!args.stillCurrent()) {
+    if (!(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
       await args.forwards.removeForwardAndWait(forward.id)
       return null
     }
@@ -160,7 +174,7 @@ export async function forwardToVerifiedOrcad(
     }
     const reread =
       attempt === 0 && args.rereadRemotePort ? await args.rereadRemotePort() : remotePort
-    if (reread === remotePort || !args.stillCurrent()) {
+    if (reread === remotePort || !(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
       throw orcadIdentityRefusal(remotePort, identity)
     }
     remotePort = reread
@@ -171,6 +185,10 @@ async function addCurrentForward(
   args: VerifiedOrcadForwardArgs,
   remotePort: number
 ): Promise<PortForwardEntry | null> {
+  // Quit's tunnel shutdown may run before a late lazy-stack import reaches here; no ssh -L may outlive it.
+  if (isHostShuttingDown()) {
+    return null
+  }
   const forward = await args.forwards.addForward(
     args.targetId,
     args.connection,
@@ -183,9 +201,16 @@ async function addCurrentForward(
     await args.forwards.removeForwardAndWait(forward.id)
     throw new Error('Managed Orca tunnel bound an unexpected local port.')
   }
-  if (!args.stillCurrent()) {
+  if (isHostShuttingDown() || !(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
     await args.forwards.removeForwardAndWait(forward.id)
     return null
   }
   return forward
+}
+
+async function prepareCurrentTunnelCheck(
+  check: VerifiedOrcadForwardArgs['stillCurrent']
+): Promise<() => boolean> {
+  const current = await check()
+  return typeof current === 'function' ? current : () => current
 }

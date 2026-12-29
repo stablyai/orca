@@ -1,80 +1,62 @@
 import type {
   RuntimeGitLocalBranches,
   RuntimeRepoSearchRefs
-} from '../../../../../../shared/runtime-worktree-contracts'
+} from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BranchSwitchTarget } from '../../../../../../shared/git/branch-switch-target'
 import { isBranchNameValid } from '../../../../../../shared/git/branch-switch-target'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/cross-platform-path'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import { branchRefLabel } from '../../../../../../shared/git/refs/branch-ref-label'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 
 export const LOCAL_BRANCH_WINDOW = 50
 export const BRANCH_PICKER_ROW_LIMIT = 100
 
-export type BranchWorkspace = { id: string; path: string; repoId: string; hostId?: ExecutionHostId }
 export type BranchPickerRow = {
   target: BranchSwitchTarget
   label: string
   current?: boolean
   committedAt?: number
-  occupiedPath?: string
-  workspace?: BranchWorkspace
-}
-export function indexBranchWorkspaces(
-  open: boolean,
-  workspaces: Iterable<BranchWorkspace>,
-  repoId: string,
-  hostId: ExecutionHostId
-): Map<string, BranchWorkspace> | null {
-  if (!open) {
-    return null
-  }
-  const map = new Map<string, BranchWorkspace>()
-  for (const workspace of workspaces) {
-    if (workspace.repoId === repoId && (workspace.hostId ?? 'local') === hostId) {
-      map.set(normalizeRuntimePathForComparison(workspace.path), workspace)
-    }
-  }
-  return map
+  /** Names exactly what was typed. */
+  exact?: boolean
+  /** The name may still turn out to be an existing branch. */
+  searching?: boolean
 }
 export function indexLocalBranchRows(
   local: RuntimeGitLocalBranches,
-  currentPath: string,
-  workspaces: Map<string, BranchWorkspace> | null
+  currentPath: string
 ): BranchPickerRow[] {
   const normalizedCurrent = normalizeRuntimePathForComparison(currentPath)
-  return local.branches
-    .map<BranchPickerRow>((name) => {
-      const path =
-        local.worktreePaths && Object.hasOwn(local.worktreePaths, name)
-          ? local.worktreePaths[name]
+  const rows: BranchPickerRow[] = []
+  for (const name of local.branches) {
+    const path =
+      local.worktreePaths && Object.hasOwn(local.worktreePaths, name)
+        ? local.worktreePaths[name]
+        : undefined
+    const isCurrent = name === local.current
+    if (!isCurrent && path && normalizeRuntimePathForComparison(path) !== normalizedCurrent) {
+      continue
+    }
+    rows.push({
+      target: { kind: 'local', name },
+      label: name,
+      current: isCurrent,
+      committedAt:
+        local.committedAt && Object.hasOwn(local.committedAt, name)
+          ? local.committedAt[name]
           : undefined
-      const occupiedPath =
-        path && normalizeRuntimePathForComparison(path) !== normalizedCurrent ? path : undefined
-      return {
-        target: { kind: 'local', name },
-        label: name,
-        current: name === local.current,
-        committedAt:
-          local.committedAt && Object.hasOwn(local.committedAt, name)
-            ? local.committedAt[name]
-            : undefined,
-        occupiedPath,
-        workspace: occupiedPath
-          ? workspaces?.get(normalizeRuntimePathForComparison(occupiedPath))
-          : undefined
-      }
     })
-    .sort(
-      (a, b) =>
-        Number(Boolean(b.current)) - Number(Boolean(a.current)) ||
-        (b.committedAt ?? 0) - (a.committedAt ?? 0)
-    )
+  }
+  return rows.sort(
+    (a, b) =>
+      Number(Boolean(b.current)) - Number(Boolean(a.current)) ||
+      (b.committedAt ?? 0) - (a.committedAt ?? 0)
+  )
 }
 export function branchPickerRows(
   localRows: BranchPickerRow[],
   localNames: Set<string>,
   remote: RuntimeRepoSearchRefs | null,
-  query: string
+  query: string,
+  settled: boolean
 ): BranchPickerRow[] {
   const name = query.trim()
   const normalized = name.toLowerCase()
@@ -87,7 +69,7 @@ export function branchPickerRows(
     if (row.current) {
       current.push(row)
     } else if (row.label === name) {
-      exact.push(row)
+      exact.push({ ...row, exact: true })
     } else if (label.startsWith(normalized)) {
       prefix.push(row)
     } else if (label.includes(normalized)) {
@@ -96,10 +78,10 @@ export function branchPickerRows(
   }
   const rows = [...current, ...exact, ...prefix, ...rest].slice(0, LOCAL_BRANCH_WINDOW)
   const remoteRows = remote?.refDetails ?? []
+  const isExactRemote = (ref: (typeof remoteRows)[number]): boolean =>
+    ref.localBranchName === name || branchRefLabel(ref.refName) === name
   const canCreate =
-    isBranchNameValid(name) &&
-    !localNames.has(name) &&
-    !remoteRows.some((ref) => ref.localBranchName === name || ref.refName === name)
+    isBranchNameValid(name) && !localNames.has(name) && !remoteRows.some(isExactRemote)
   for (const ref of remoteRows) {
     if (ref.refName.startsWith('refs/heads/') || localNames.has(ref.localBranchName)) {
       continue
@@ -109,11 +91,12 @@ export function branchPickerRows(
     }
     rows.push({
       target: { kind: 'remote', name: ref.refName.replace(/^refs\/remotes\//, '') },
-      label: ref.refName.replace(/^refs\/remotes\//, '')
+      label: ref.refName.replace(/^refs\/remotes\//, ''),
+      exact: isExactRemote(ref)
     })
   }
   if (canCreate) {
-    rows.push({ target: { kind: 'new', name }, label: name })
+    rows.push({ target: { kind: 'new', name }, label: name, exact: true, searching: !settled })
   }
   return rows
 }

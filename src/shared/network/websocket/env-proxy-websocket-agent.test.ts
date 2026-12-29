@@ -1,0 +1,535 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { createServer as createHttpServer, type IncomingMessage, type Server } from 'node:http'
+import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
+import { isIP } from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { WebSocketServer, type WebSocket } from 'ws'
+import type { PairedRuntimeConnection } from '../../remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnSocket } from '../../remote-runtime/requests/remote-runtime-request-socket'
+import { openRemoteRuntimeWebSocket } from '../../remote-runtime/requests/remote-runtime-request-websocket'
+import { subscribeRemoteRuntimeTransport } from '../../remote-runtime/requests/remote-runtime-subscription-transport'
+import { listeningPort, startConnectProxy } from './connect-proxy.test-fixture'
+import {
+  createEnvProxiedWebSocket,
+  resolveEnvProxyUrlForWebSocket
+} from './env-proxy-websocket-agent'
+import { RoutedWebSocketAgent, type WebSocketRoute } from './routed-websocket-agent'
+
+function tlv(tag: number, ...parts: Buffer[]): Buffer {
+  const body = Buffer.concat(parts)
+  const len: number[] = []
+  if (body.length < 0x80) {
+    len.push(body.length)
+  } else {
+    for (let rem = body.length; rem > 0; rem >>= 8) {
+      len.unshift(rem & 0xff)
+    }
+    len.unshift(0x80 | len.length)
+  }
+  return Buffer.concat([Buffer.from([tag, ...len]), body])
+}
+
+function derOid(oid: string): Buffer {
+  const parts = oid.split('.').map(Number)
+  const out = [parts[0]! * 40 + parts[1]!]
+  for (const value of parts.slice(2)) {
+    const enc = [value & 0x7f]
+    for (let rem = value >> 7; rem > 0; rem >>= 7) {
+      enc.unshift((rem & 0x7f) | 0x80)
+    }
+    out.push(...enc)
+  }
+  return tlv(0x06, Buffer.from(out))
+}
+
+function createSelfSignedCertForHost(host: string): { key: string; cert: string } {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  const ecdsaSha256 = tlv(0x30, derOid('1.2.840.10045.4.3.2'))
+  const cn = tlv(0x30, tlv(0x31, tlv(0x30, derOid('2.5.4.3'), tlv(0x0c, Buffer.from(host)))))
+  const sanEntry =
+    isIP(host) === 4
+      ? tlv(0x87, Buffer.from(host.split('.').map(Number)))
+      : tlv(0x82, Buffer.from(host, 'ascii'))
+  const extensions = tlv(
+    0x30,
+    tlv(
+      0x30,
+      derOid('2.5.29.19'),
+      Buffer.from([0x01, 0x01, 0xff]),
+      tlv(0x04, tlv(0x30, Buffer.from([0x01, 0x01, 0xff])))
+    ),
+    tlv(0x30, derOid('2.5.29.17'), tlv(0x04, tlv(0x30, sanEntry)))
+  )
+  const tbs = tlv(
+    0x30,
+    tlv(0xa0, tlv(0x02, Buffer.from([2]))),
+    tlv(0x02, Buffer.from([1])),
+    ecdsaSha256,
+    cn,
+    tlv(
+      0x30,
+      tlv(0x17, Buffer.from('200101000000Z', 'ascii')),
+      tlv(0x17, Buffer.from('491231235959Z', 'ascii'))
+    ),
+    cn,
+    publicKey.export({ type: 'spki', format: 'der' }),
+    tlv(0xa3, extensions)
+  )
+  const certDer = tlv(
+    0x30,
+    tbs,
+    ecdsaSha256,
+    tlv(0x03, Buffer.from([0]), sign('sha256', tbs, privateKey))
+  )
+  const pemBody = certDer
+    .toString('base64')
+    .match(/.{1,64}/g)!
+    .join('\n')
+  return {
+    key: String(privateKey.export({ type: 'pkcs8', format: 'pem' })),
+    cert: `-----BEGIN CERTIFICATE-----\n${pemBody}\n-----END CERTIFICATE-----\n`
+  }
+}
+
+async function startWsEchoServer(tlsHost?: string): Promise<{
+  port: number
+  cert: string | undefined
+  seenServerNames: string[]
+  requests: IncomingMessage[]
+  close: () => Promise<void>
+}> {
+  const seenServerNames: string[] = []
+  const requests: IncomingMessage[] = []
+  const tls = tlsHost ? createSelfSignedCertForHost(tlsHost) : null
+  const server: Server | HttpsServer = tls ? createHttpsServer(tls) : createHttpServer()
+  if (tls) {
+    server.on('secureConnection', (tlsSocket: { servername?: string | false }) => {
+      if (typeof tlsSocket.servername === 'string') {
+        seenServerNames.push(tlsSocket.servername)
+      }
+    })
+  }
+  const wss = new WebSocketServer({ server })
+  wss.on('connection', (ws, req) => {
+    requests.push(req)
+    ws.on('message', (data, isBinary) => ws.send(data, { binary: isBinary }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: listeningPort(server),
+    cert: tls?.cert,
+    seenServerNames,
+    requests,
+    close: async () => {
+      for (const client of wss.clients) {
+        client.terminate()
+      }
+      await new Promise<void>((resolve) => wss.close(() => resolve()))
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
+
+function waitForOpenAndEcho(ws: WebSocket, payload: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    ws.once('error', reject)
+    ws.once('open', () => ws.send(payload))
+    ws.once('message', (raw) => resolve(raw.toString()))
+  })
+}
+
+function waitForError(ws: WebSocket): Promise<Error> {
+  return new Promise((resolve, reject) => {
+    ws.once('error', resolve)
+    ws.once('open', () => reject(new Error('Expected socket error, but socket opened')))
+  })
+}
+
+describe('env-proxy-websocket-agent', () => {
+  const cleanups: (() => Promise<void>)[] = []
+  const savedEnv: Record<string, string | undefined> = {}
+  const PROXY_KEYS = [
+    'HTTPS_PROXY',
+    'https_proxy',
+    'HTTP_PROXY',
+    'http_proxy',
+    'ALL_PROXY',
+    'all_proxy',
+    'NO_PROXY',
+    'no_proxy'
+  ] as const
+
+  const withProcessProxyEnv = (overrides: Record<string, string | undefined>): void => {
+    for (const key of PROXY_KEYS) {
+      if (!(key in savedEnv)) {
+        savedEnv[key] = process.env[key]
+      }
+      delete process.env[key]
+    }
+    // Set after every delete: Windows env names ignore case, so deleting http_proxy after
+    // setting HTTP_PROXY would remove the override.
+    for (const key of PROXY_KEYS) {
+      const next = overrides[key]
+      if (next !== undefined) {
+        process.env[key] = next
+      }
+    }
+  }
+
+  afterEach(async () => {
+    for (const key of Object.keys(savedEnv)) {
+      const prev = savedEnv[key]
+      if (prev === undefined) {
+        delete process.env[key]
+      } else {
+        process.env[key] = prev
+      }
+      delete savedEnv[key]
+    }
+    while (cleanups.length > 0) {
+      await cleanups.pop()!()
+    }
+  })
+
+  it('resolves env proxy precedence, protocol matching, port validation, and NO_PROXY/loopback bypass', () => {
+    const cases: [string, Record<string, string | undefined>, string | null][] = [
+      ['wss://relay.orca.dev/v1/host/control', {}, null],
+      ['wss://relay.orca.dev/v1/host/control', { HTTP_PROXY: 'http://proxy.corp:8080' }, null],
+      ['ws://relay.orca.dev/v1/host/control', { HTTPS_PROXY: 'http://proxy.corp:8080' }, null],
+      [
+        'wss://relay.orca.dev/v1/host/control',
+        { HTTPS_PROXY: 'socks5://127.0.0.1:1080', ALL_PROXY: 'http://proxy.corp:8080' },
+        null
+      ],
+      ['wss://relay.orca.dev/v1/host/control', { HTTPS_PROXY: 'http://proxy.corp:0' }, null],
+      [
+        'wss://relay.orca.dev/v1/host/control',
+        { HTTPS_PROXY: 'http://upper:8080', https_proxy: 'http://lower:8080' },
+        'http://lower:8080/'
+      ],
+      [
+        'wss://relay.orca.dev/v1/host/control',
+        { HTTPS_PROXY: 'proxy.corp:8080' },
+        'http://proxy.corp:8080/'
+      ],
+      ['ws://relay.orca.dev/ws', { ALL_PROXY: 'http://all-proxy:3128' }, 'http://all-proxy:3128/'],
+      // Implicit loopback bypass even when NO_PROXY is unset.
+      ['wss://127.0.0.1:443/ws', { HTTPS_PROXY: 'http://proxy.corp:8080' }, null],
+      ['wss://localhost:443/ws', { HTTPS_PROXY: 'http://proxy.corp:8080' }, null],
+      ['wss://[::1]:443/ws', { HTTPS_PROXY: 'http://proxy.corp:8080' }, null],
+      // Explicit NO_PROXY rules: leading dot, suffix, host:port, CIDR, wildcard.
+      [
+        'wss://a.corp.local/ws',
+        { HTTPS_PROXY: 'http://proxy.corp:8080', NO_PROXY: '.corp.local' },
+        null
+      ],
+      [
+        'wss://corp.local/ws',
+        { HTTPS_PROXY: 'http://proxy.corp:8080', NO_PROXY: '.corp.local' },
+        null
+      ],
+      [
+        'wss://relay.orca.dev:8443/ws',
+        { HTTPS_PROXY: 'http://proxy.corp:8080', NO_PROXY: 'relay.orca.dev:8443' },
+        null
+      ],
+      [
+        'wss://relay.orca.dev:443/ws',
+        { HTTPS_PROXY: 'http://proxy.corp:8080', NO_PROXY: 'relay.orca.dev:8443' },
+        'http://proxy.corp:8080/'
+      ],
+      [
+        'wss://10.20.30.40/ws',
+        { HTTPS_PROXY: 'http://proxy.corp:8080', NO_PROXY: '10.0.0.0/8' },
+        null
+      ],
+      ['wss://relay.orca.dev/ws', { HTTPS_PROXY: 'http://proxy.corp:8080', NO_PROXY: '*' }, null]
+    ]
+    for (const [target, env, expected] of cases) {
+      expect(resolveEnvProxyUrlForWebSocket(target, env)?.href ?? null, target).toBe(expected)
+    }
+  })
+
+  it('tunnels wss:// over HTTP CONNECT with Proxy-Authorization, TLS SNI, and strict cert verification', async () => {
+    const tlsServer = await startWsEchoServer('relay.test')
+    cleanups.push(tlsServer.close)
+    const proxy = await startConnectProxy({ forwardPort: tlsServer.port })
+    cleanups.push(proxy.close)
+
+    const env = {
+      HTTPS_PROXY: `http://alice%40corp:s3cr%3At@127.0.0.1:${proxy.port}`,
+      NO_PROXY: 'localhost,127.0.0.1'
+    }
+    const ws = createEnvProxiedWebSocket(
+      'wss://relay.test:443/v1/host/control',
+      { ca: tlsServer.cert, rejectUnauthorized: true },
+      env
+    )
+    cleanups.push(async () => ws.terminate())
+
+    expect(await waitForOpenAndEcho(ws, 'hello-relay-tls')).toBe('hello-relay-tls')
+    expect(proxy.connects).toEqual([
+      {
+        url: 'relay.test:443',
+        host: 'relay.test:443',
+        proxyAuthorization: `Basic ${Buffer.from('alice@corp:s3cr:t').toString('base64')}`
+      }
+    ])
+    expect(tlsServer.seenServerNames).toEqual(['relay.test'])
+
+    const badHostWs = createEnvProxiedWebSocket(
+      'wss://wrong.test:443/v1/host/control',
+      { ca: tlsServer.cert, rejectUnauthorized: true },
+      env
+    )
+    expect((await waitForError(badHostWs)).message).toMatch(/hostname|altnames|cert/i)
+  })
+
+  it('verifies IP-literal wss:// targets against IP SAN rather than falling back to localhost', async () => {
+    const ipServer = await startWsEchoServer('198.51.100.10')
+    cleanups.push(ipServer.close)
+    const localhostServer = await startWsEchoServer('localhost')
+    cleanups.push(localhostServer.close)
+    const ipProxy = await startConnectProxy({ forwardPort: ipServer.port })
+    cleanups.push(ipProxy.close)
+    const localhostProxy = await startConnectProxy({ forwardPort: localhostServer.port })
+    cleanups.push(localhostProxy.close)
+
+    const okWs = createEnvProxiedWebSocket(
+      'wss://198.51.100.10:443/ws',
+      { ca: ipServer.cert, rejectUnauthorized: true },
+      { HTTPS_PROXY: `http://127.0.0.1:${ipProxy.port}` }
+    )
+    cleanups.push(async () => okWs.terminate())
+    expect(await waitForOpenAndEcho(okWs, 'ip-ok')).toBe('ip-ok')
+
+    const spoofedWs = createEnvProxiedWebSocket(
+      'wss://198.51.100.10:443/ws',
+      { ca: localhostServer.cert, rejectUnauthorized: true },
+      { HTTPS_PROXY: `http://127.0.0.1:${localhostProxy.port}` }
+    )
+    expect((await waitForError(spoofedWs)).message).toMatch(/IP:|altnames|cert/i)
+  })
+
+  it('fails fast on 407 proxy rejection without leaking credentials and closes the proxy socket', async () => {
+    const proxy = await startConnectProxy({ rejectStatus: 407 })
+    cleanups.push(proxy.close)
+
+    const ws = createEnvProxiedWebSocket('wss://relay.test:443/v1/host/control', undefined, {
+      HTTPS_PROXY: `http://secret-user:super-secret-pass@127.0.0.1:${proxy.port}`
+    })
+
+    const error = await waitForError(ws)
+    expect(error.message).toContain('407')
+    expect(error.message).not.toContain('secret-user')
+    expect(error.message).not.toContain('super-secret-pass')
+    await expect(proxy.clientSocketCloses[0]).resolves.toBeUndefined()
+  })
+
+  it('aborts and closes the proxy TCP socket when a hanging CONNECT is terminated or times out', async () => {
+    const proxy = await startConnectProxy({ hang: true })
+    cleanups.push(proxy.close)
+
+    const abortedWs = createEnvProxiedWebSocket(
+      'wss://relay.test:443/v1/host/control',
+      { handshakeTimeout: 5_000 },
+      { HTTPS_PROXY: `http://127.0.0.1:${proxy.port}` }
+    )
+    abortedWs.on('error', () => {})
+    await proxy.firstConnect
+    abortedWs.terminate()
+    await expect(proxy.clientSocketCloses[0]).resolves.toBeUndefined()
+
+    const timedOutWs = createEnvProxiedWebSocket(
+      'wss://relay.test:443/v1/host/control',
+      { handshakeTimeout: 100 },
+      { HTTPS_PROXY: `http://127.0.0.1:${proxy.port}` }
+    )
+    expect((await waitForError(timedOutWs)).message).toMatch(/timed out/i)
+    await expect(proxy.clientSocketCloses[1]).resolves.toBeUndefined()
+  })
+
+  it('keeps paired remote-runtime WebSockets direct even when ambient proxy env vars match the target', async () => {
+    const wsServer = await startWsEchoServer()
+    cleanups.push(wsServer.close)
+    const proxy = await startConnectProxy({ rejectStatus: 403 })
+    cleanups.push(proxy.close)
+
+    // <-loopback> ensures createEnvProxiedWebSocket would route 127.0.0.1 through the rejecting proxy.
+    withProcessProxyEnv({
+      HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
+      NO_PROXY: '<-loopback>'
+    })
+
+    const connection: PairedRuntimeConnection = {
+      endpoint: `ws://127.0.0.1:${wsServer.port}/rpc`,
+      hostPublicKeyB64: Buffer.alloc(32, 1).toString('base64'),
+      credential: { kind: 'token', deviceToken: 'tok-1' }
+    }
+    expect(resolveEnvProxyUrlForWebSocket(connection.endpoint)?.href).toBe(
+      `http://127.0.0.1:${proxy.port}/`
+    )
+
+    await new Promise<void>((resolve, reject) => {
+      const opened = openRemoteRuntimeWebSocket(connection, {
+        onOpen: (ws) => {
+          if (opened.ok) {
+            opened.socket.cleanup()
+          }
+          ws.terminate()
+          resolve()
+        },
+        onClose: () => {},
+        onError: (_ws, error) => reject(error),
+        onFrame: () => {}
+      })
+      if (!opened.ok) {
+        reject(opened.error)
+      }
+    })
+    expect(wsServer.requests).toHaveLength(1)
+
+    await expect(
+      sendRemoteRuntimeRequestOnSocket(connection, 'runtime.status', {}, 1_000)
+    ).rejects.not.toThrow(/403|proxy/i)
+    expect(wsServer.requests).toHaveLength(2)
+
+    await expect(
+      subscribeRemoteRuntimeTransport(connection, 'runtime.status', {}, 1_000, {
+        onResponse: () => {},
+        onError: () => {}
+      })
+    ).rejects.not.toThrow(/403|proxy/i)
+    expect(wsServer.requests).toHaveLength(3)
+    expect(proxy.connects).toEqual([])
+  })
+
+  it('routes each dial as it opens: tunnels when the resolver names a proxy, else dials directly', async () => {
+    const tlsServer = await startWsEchoServer('127.0.0.1')
+    cleanups.push(tlsServer.close)
+    const proxy = await startConnectProxy({ forwardPort: tlsServer.port })
+    cleanups.push(proxy.close)
+    withProcessProxyEnv({})
+
+    let route: WebSocketRoute | null = {
+      proxy: new URL(`http://127.0.0.1:${proxy.port}`),
+      directFallback: false
+    }
+    const targets: string[] = []
+    const agent = new RoutedWebSocketAgent({
+      secure: true,
+      resolveProxy: async (target) => {
+        targets.push(target.href)
+        return route
+      }
+    })
+    const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+    const tunneled = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+    cleanups.push(async () => tunneled.terminate())
+    expect(await waitForOpenAndEcho(tunneled, 'via-proxy')).toBe('via-proxy')
+    expect(proxy.connects.map((connect) => connect.url)).toEqual([`127.0.0.1:${tlsServer.port}`])
+
+    // The same agent follows a route change on its next dial, with no new agent.
+    route = null
+    const direct = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+    cleanups.push(async () => direct.terminate())
+    expect(await waitForOpenAndEcho(direct, 'direct')).toBe('direct')
+    expect(proxy.connects).toHaveLength(1)
+    expect(targets).toEqual([
+      `wss://127.0.0.1:${tlsServer.port}/`,
+      `wss://127.0.0.1:${tlsServer.port}/`
+    ])
+
+    // Direct dials still verify the certificate.
+    const untrusted = createEnvProxiedWebSocket(url, { agent })
+    expect((await waitForError(untrusted)).message).toMatch(/self.signed|certificate|verify/i)
+  })
+
+  it('falls back to a direct dial when a tunnel on an OS-sourced route fails, and stays strict otherwise', async () => {
+    const tlsServer = await startWsEchoServer('127.0.0.1')
+    cleanups.push(tlsServer.close)
+    // An intercepting proxy: it tunnels to a server whose certificate this client does not trust.
+    const interceptor = await startWsEchoServer('127.0.0.1')
+    cleanups.push(interceptor.close)
+    const loginProxy = await startConnectProxy({ rejectStatus: 407 })
+    cleanups.push(loginProxy.close)
+    const interceptingProxy = await startConnectProxy({ forwardPort: interceptor.port })
+    cleanups.push(interceptingProxy.close)
+    withProcessProxyEnv({})
+    const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+    const dial = (proxy: string, directFallback: boolean): WebSocket => {
+      const agent = new RoutedWebSocketAgent({
+        secure: true,
+        resolveProxy: async () => ({ proxy: new URL(proxy), directFallback })
+      })
+      const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+      cleanups.push(async () => ws.terminate())
+      return ws
+    }
+
+    const cases = [
+      ['407', `http://127.0.0.1:${loginProxy.port}`],
+      ['refused', 'http://127.0.0.1:1'],
+      ['tls', `http://127.0.0.1:${interceptingProxy.port}`]
+    ] as const
+    for (const [label, proxy] of cases) {
+      expect(await waitForOpenAndEcho(dial(proxy, true), label)).toBe(label)
+      expect((await waitForError(dial(proxy, false))).message).toMatch(
+        /407|ECONNREFUSED|certificate|self.signed|verify/i
+      )
+    }
+    expect(loginProxy.connects).toHaveLength(2)
+    expect(interceptingProxy.connects).toHaveLength(2)
+    expect(tlsServer.requests).toHaveLength(3)
+  })
+
+  // Fallback (OS-sourced) routes race the tunnel against a direct dial after the budget.
+  const raceAgent = (proxyPort: number) =>
+    new RoutedWebSocketAgent({
+      secure: true,
+      resolveProxy: async () => ({
+        proxy: new URL(`http://127.0.0.1:${proxyPort}`),
+        directFallback: true
+      })
+    })
+
+  it(
+    'direct wins over a hanging tunnel: the loser is closed and the proxy is dialled around, until a direct dial fails',
+    async () => {
+      const tlsServer = await startWsEchoServer('127.0.0.1')
+      cleanups.push(tlsServer.close)
+      const hanging = await startConnectProxy({ hang: true })
+      cleanups.push(hanging.close)
+      withProcessProxyEnv({})
+      const agent = raceAgent(hanging.port)
+      const dial = (url: string): WebSocket => {
+        const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+        cleanups.push(async () => ws.terminate())
+        return ws
+      }
+      const reachable = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+
+      expect(await waitForOpenAndEcho(dial(reachable), 'direct')).toBe('direct')
+      expect(hanging.connects).toHaveLength(1)
+      // The losing tunnel is torn down, not left hanging on the proxy.
+      await hanging.clientSocketCloses[0]
+
+      // Skipped now: straight to direct, the proxy is not asked.
+      expect(await waitForOpenAndEcho(dial(reachable), 'skipped')).toBe('skipped')
+      expect(hanging.connects).toHaveLength(1)
+
+      // A direct dial that fails clears the skip and tries the proxy in the same dial.
+      // A closed loopback port fails without a DNS lookup, which can take seconds on CI.
+      const unreachable = dial('wss://127.0.0.1:1/v1/host/control')
+      unreachable.on('error', () => {})
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2), { timeout: 5_000 })
+      unreachable.terminate()
+      // And the next dial to the reachable host asks the proxy first again.
+      const again = dial(reachable)
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(3))
+      expect(await waitForOpenAndEcho(again, 'retried')).toBe('retried')
+    },
+    // Two dials each wait out the real 3 s tunnel budget before the direct dial starts.
+    20_000
+  )
+})

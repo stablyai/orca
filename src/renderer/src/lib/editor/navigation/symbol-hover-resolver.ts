@@ -1,0 +1,297 @@
+import { areSameFilePaths } from './definition-candidate-ranking'
+import { extractPrecedingDocComment } from './hover-doc-comment'
+import { extractPythonDocstring } from './hover-python-docstring'
+import { countOpenParens, findSignatureHeaderBounds } from './hover-signature-parens'
+import { extractImportSpecifierAtColumn } from './import-path-resolver'
+import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
+import {
+  resolveSymbolDefinitions,
+  type DefinitionSearchHost,
+  type ResolveDefinitionRequest,
+  type SymbolDefinitionTarget
+} from './symbol-definition-resolver'
+import { isIdentifierAtPosition } from './navigation-worker-client'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+
+export type SymbolHoverPreview = {
+  /** Declaration signature snippet (without body). */
+  signature: string
+  /** Optional preceding doc comment / JSDoc / docstring lines. */
+  docComment: string | null
+  /** Target file's worktree-relative path + 1-based line. */
+  locationLabel: string
+  /** Target Monaco language id for syntax-colored code fence. */
+  fenceLanguage: string
+}
+
+const MAX_SIGNATURE_LINES = 6
+const MAX_SIGNATURE_CHARS = 600
+const MAX_PARAMETER_LIST_LINES = 40
+const MAX_PARAMETER_LIST_CHARS = 2000
+const HEADER_CLAUSE = /^[ \t]*(?:extends|implements|where)\s/
+// Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
+const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'python',
+  'ruby',
+  'bash',
+  'php'
+])
+
+/** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
+export function extractDeclarationSnippet(
+  sourceText: string,
+  line: number,
+  family: LanguageFamilyId = 'ecmascript'
+): { signature: string; docComment: string | null } | null {
+  if (line < 1) {
+    return null
+  }
+  let declarationStart = 0
+  for (let i = 1; i < line; i++) {
+    const lf = sourceText.indexOf('\n', declarationStart)
+    if (lf === -1) {
+      return null
+    }
+    declarationStart = lf + 1
+  }
+
+  // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
+  const sigLines: string[] = []
+  let totalChars = 0
+  const { genericListEnd: genericListLength, parameterListEnd: parameterListLength } =
+    findSignatureHeaderBounds(
+      sourceText.slice(declarationStart, declarationStart + MAX_PARAMETER_LIST_CHARS),
+      family
+    )
+  const genericListEnd = genericListLength > 0 ? declarationStart + genericListLength : 0
+  const parameterListEnd = parameterListLength > 0 ? declarationStart + parameterListLength : 0
+
+  let pos = declarationStart
+  for (let i = 0; i < MAX_PARAMETER_LIST_LINES && pos <= sourceText.length; i += 1) {
+    const isInParameterList = pos < parameterListEnd
+    if (i >= MAX_SIGNATURE_LINES && !isInParameterList) {
+      break
+    }
+    const lineStart = pos
+    const lf = sourceText.indexOf('\n', pos)
+    const end = lf === -1 ? sourceText.length : lf
+    let trimmed = sourceText.slice(pos, end).trimEnd()
+    if (
+      family === 'ecmascript' &&
+      pos < genericListEnd &&
+      genericListEnd < end &&
+      genericListEnd === parameterListEnd
+    ) {
+      const offset = genericListEnd - pos
+      const arrow = trimmed.slice(offset).match(/^\s*=>/)
+      if (arrow) {
+        trimmed = trimmed.slice(0, offset + arrow[0].length)
+      }
+    }
+    pos = end + 1
+    if (i > 0 && lineStart >= genericListEnd && trimmed.trim() === '') {
+      break
+    }
+    const maxChars = isInParameterList ? MAX_PARAMETER_LIST_CHARS : MAX_SIGNATURE_CHARS
+    const remaining = maxChars - totalChars
+    if (remaining <= 0) {
+      break
+    }
+    const bounded = ellipsizeCodeUnits(trimmed, remaining)
+    sigLines.push(bounded)
+    totalChars += bounded.length
+
+    const hasOpenGeneric = end < genericListEnd
+    const closedGenericOnLine = genericListEnd > 0 && lineStart < genericListEnd && !hasOpenGeneric
+    const continuesNextLine =
+      bounded.endsWith('(') ||
+      bounded.endsWith(',') ||
+      bounded.endsWith('=') ||
+      bounded.endsWith('|') ||
+      (closedGenericOnLine && bounded.endsWith('&')) ||
+      ((closedGenericOnLine || (family === 'rust' && i === 0 && /\bfn\s/.test(bounded))) &&
+        HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64)))
+    const closesHeader =
+      !hasOpenGeneric &&
+      countOpenParens(sigLines.join('\n'), family) === 0 &&
+      (bounded.endsWith('{') ||
+        bounded.endsWith(';') ||
+        bounded.endsWith(':') ||
+        bounded.endsWith('=>') ||
+        ((i === 0 || closedGenericOnLine) && !continuesNextLine))
+
+    if (closesHeader || totalChars >= maxChars) {
+      break
+    }
+  }
+
+  const dedentedSig = dedentLines(sigLines)
+    .join('\n')
+    .replace(/\s*\{\s*$/, '')
+    .trim()
+  if (!dedentedSig) {
+    return null
+  }
+
+  const docComment =
+    (family === 'python' ? extractPythonDocstring(sourceText, declarationStart) : null) ??
+    extractPrecedingDocComment(
+      sourceText,
+      declarationStart,
+      HASH_COMMENT_FAMILIES.has(family),
+      family
+    )
+  return { signature: dedentedSig, docComment }
+}
+
+function dedentLines(lines: readonly string[]): string[] {
+  let minIndent = Infinity
+  for (const line of lines) {
+    if (line.trim().length === 0) {
+      continue
+    }
+    const indent = line.length - line.trimStart().length
+    if (indent < minIndent) {
+      minIndent = indent
+    }
+  }
+  if (!Number.isFinite(minIndent) || minIndent === 0) {
+    return [...lines]
+  }
+  return lines.map((line) => line.slice(minIndent))
+}
+
+/** Resolves an honest hover preview from same-file or explicitly imported definitions (no workspace ripgrep spam). */
+export async function resolveSymbolHoverPreview(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  detectFenceLanguage: (relativePath: string) => string,
+  cachedContents?: ReadonlyMap<string, string>
+): Promise<SymbolHoverPreview | null> {
+  if (!request.symbolName || request.symbolName.length < 2 || /^\d/.test(request.symbolName)) {
+    return null
+  }
+  if (request.signal?.aborted) {
+    return null
+  }
+
+  const grammar = resolveGrammarForFile(
+    request.relativePath || request.filePath,
+    request.languageId
+  )
+  if (!grammar) {
+    return null
+  }
+
+  // Skip hover on quoted import paths so hovering `'./foo'` does not show line 1 as a signature.
+  if (
+    extractImportSpecifierAtColumn(request.lineText, request.column, grammar.family, {
+      allowNonRelative: grammar.family === 'ecmascript'
+    })
+  ) {
+    return null
+  }
+
+  // Bail immediately on keywords, comments, strings, and literals before resolving imports.
+  const isIdent = await isIdentifierAtPosition(
+    grammar.id,
+    request.sourceText,
+    request.lineNumber,
+    request.column
+  )
+  if (!isIdent || request.signal?.aborted) {
+    return null
+  }
+
+  const targets = await resolveSymbolDefinitions(
+    {
+      ...request,
+      passive: true,
+      disableWorkspaceSearch: true,
+      stopIfCursorOnOwnDefinition: true
+    },
+    host
+  )
+  if (request.signal?.aborted || targets.length === 0) {
+    return null
+  }
+
+  const primary: SymbolDefinitionTarget = targets[0]
+  // A module has no declaration line, so line 1 would render as a fake signature.
+  if (primary.isModule) {
+    return null
+  }
+  const isSameFile =
+    areSameFilePaths(primary.filePath, request.filePath, request.worktreePath) ||
+    areSameFilePaths(primary.relativePath, request.relativePath, request.worktreePath)
+  if (isSameFile && primary.line === request.lineNumber) {
+    return null
+  }
+
+  let targetText: string | null = null
+  if (isSameFile) {
+    targetText = request.sourceText
+  } else {
+    const cached = cachedContents?.get(primary.filePath)
+    if (cached !== undefined) {
+      targetText = cached
+    } else {
+      const read = await host.readFile(primary.filePath).catch(() => null)
+      if (read && !read.isBinary) {
+        targetText = read.content
+      }
+    }
+  }
+
+  if (!targetText || request.signal?.aborted) {
+    return null
+  }
+
+  const targetFamily = (resolveGrammarForFile(primary.relativePath) ?? grammar).family
+  const snippet = extractDeclarationSnippet(targetText, primary.line, targetFamily)
+  if (!snippet) {
+    return null
+  }
+
+  return {
+    signature: snippet.signature,
+    docComment: snippet.docComment,
+    locationLabel: `${primary.relativePath}:${primary.line}`,
+    fenceLanguage: detectFenceLanguage(primary.relativePath)
+  }
+}
+
+const SAFE_FENCE_LANGUAGE = /^[a-z0-9_+-]+$/i
+const MARKDOWN_ESCAPE_PATTERN = /([\\`*_{}[\]()#+\-.!<>|])/g
+
+function escapeMarkdownPlainText(text: string): string {
+  return text.replace(MARKDOWN_ESCAPE_PATTERN, '\\$1')
+}
+
+function longestBacktickRun(text: string): number {
+  let max = 0
+  let current = 0
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '`') {
+      current += 1
+      if (current > max) {
+        max = current
+      }
+    } else {
+      current = 0
+    }
+  }
+  return max
+}
+
+/** Formats hover preview into Markdown blocks safe against fence breakouts, remote image beacons, and link injection. */
+export function formatHoverMarkdownBlocks(preview: SymbolHoverPreview): string[] {
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun(preview.signature) + 1))
+  const safeLang = SAFE_FENCE_LANGUAGE.test(preview.fenceLanguage) ? preview.fenceLanguage : ''
+  const blocks = [`${fence}${safeLang}\n${preview.signature}\n${fence}`]
+  if (preview.docComment) {
+    blocks.push(escapeMarkdownPlainText(preview.docComment))
+  }
+  blocks.push(`*${escapeMarkdownPlainText(preview.locationLabel)}*`)
+  return blocks
+}

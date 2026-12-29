@@ -1,7 +1,11 @@
-import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
-import { GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS } from '../../../shared/git/fetch/git-fetch-auto-maintenance'
+import {
+  classifyRemoteFetchFailure,
+  runRemoteTrackingBaseFetch,
+  type RemoteFetchFailure
+} from './runtime-remote-tracking-base-fetch'
 import { getCanonicalRepoKey } from '../../git/repositories/canonical-repo-key'
 import type { CanonicalRepoKeyOptions } from '../../git/repositories/canonical-repo-key'
 import {
@@ -9,9 +13,17 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
+import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import { probeExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
+import { resolveRemoteTrackingBase } from './remote-tracking-base-resolution'
 
-export type RemoteFetchResult = { ok: true } | { ok: false; errorKind: 'git_error' }
+export type RemoteFetchResult =
+  | { ok: true; cached?: boolean }
+  | { ok: false; errorKind: 'git_error' | 'missing_remote_ref'; failure?: RemoteFetchFailure }
 
 export type RemoteTrackingBase = {
   remote: string
@@ -23,9 +35,17 @@ export type RemoteTrackingBase = {
 // Why: reuse recent fetches across create and drift probes without hiding remote changes for long.
 const FETCH_FRESHNESS_MS = 30_000
 // Why: a credential-manager prompt must not wedge worktree creation indefinitely.
-const REMOTE_FETCH_TIMEOUT_MS = 60_000
+export const REMOTE_FETCH_TIMEOUT_MS = 60_000
 const PREVIEW_FETCH_BUDGET_MS = 10_000
 const REMOTE_FETCH_CACHE_MAX = 512
+
+function failedFetchResult(error: unknown): RemoteFetchResult {
+  return {
+    ok: false,
+    errorKind: isMissingRemoteRefGitError(error) ? 'missing_remote_ref' : 'git_error',
+    failure: classifyRemoteFetchFailure(error)
+  }
+}
 
 export class RuntimeRemoteFetchController {
   private readonly fetchInflight = new Map<string, Promise<RemoteFetchResult>>()
@@ -33,7 +53,6 @@ export class RuntimeRemoteFetchController {
   private readonly fetchLastCompletedAt = new Map<string, number>()
   private readonly canonicalFetchKeyCache = new Map<string, string>()
 
-  /** `${runtimeKey}::${gitCommonDir}` -- one repo on one execution host. */
   async getCanonicalRepoKey(
     repoPath: string,
     gitOptions: CanonicalRepoKeyOptions = {}
@@ -54,7 +73,6 @@ export class RuntimeRemoteFetchController {
     return resolved
   }
 
-  /** Exact-base fetch skips auto-maintenance and leaves loose refs; retain one idle repo-maintenance opportunity. */
   private armRefMaintenance(repoPath: string, gitOptions: LocalGitExecOptions): void {
     void this.getCanonicalRepoKey(repoPath, gitOptions)
       .then((key) => {
@@ -65,9 +83,7 @@ export class RuntimeRemoteFetchController {
           ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {})
         })
       })
-      .catch(() => {
-        // Maintenance is best effort; a repo we cannot name is a repo we skip.
-      })
+      .catch(() => {})
   }
 
   private hasInflightFetchForRepo(repoKey: string): boolean {
@@ -120,18 +136,27 @@ export class RuntimeRemoteFetchController {
       return existing
     }
     const promise = this.enqueueRemoteFetch(key, () =>
-      gitExecFileAsync(['fetch', remote], {
-        cwd: repoPath,
-        ...gitOptions,
-        timeout: REMOTE_FETCH_TIMEOUT_MS
-      })
+      withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
+        () =>
+          fetchDespiteSubmoduleFailure(['fetch', remote], (args) =>
+            gitExecFileAsync(args, {
+              cwd: repoPath,
+              ...gitOptions,
+              timeout: REMOTE_FETCH_TIMEOUT_MS,
+              admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
+            })
+          )
+      )
         .then((): RemoteFetchResult => {
           this.rememberFreshFetchCompletedAt(key)
           return { ok: true }
         })
         .catch((err): RemoteFetchResult => {
           console.warn(`[fetchRemoteWithCache] ${remote} fetch failed for ${repoPath}:`, err)
-          return { ok: false, errorKind: 'git_error' }
+          return failedFetchResult(err)
         })
     ).finally(() => {
       this.fetchInflight.delete(key)
@@ -153,7 +178,7 @@ export class RuntimeRemoteFetchController {
       gitOptions
     )
     if (this.getFreshFetchCompletedAt(key) !== null) {
-      return { ok: true }
+      return { ok: true, cached: true }
     }
     const existing = this.fetchInflight.get(key)
     if (existing) {
@@ -161,7 +186,7 @@ export class RuntimeRemoteFetchController {
     }
     const promise = this.enqueueRemoteFetch(remoteKey, async () => {
       if (this.getFreshFetchCompletedAt(key) !== null) {
-        return { ok: true }
+        return { ok: true, cached: true }
       }
       return this.runExactBaseRefresh(repoPath, base, key, gitOptions)
     }).finally(() => {
@@ -199,7 +224,6 @@ export class RuntimeRemoteFetchController {
       if (normal) {
         return normal
       }
-      // Preview lifetime/failure is private; normal callers reuse only its successful freshness.
       return this.enqueueRemoteFetch(remoteKey, () => {
         const remainingMs = expiresAt - Date.now()
         if (!canStart() || remainingMs <= 0) {
@@ -208,7 +232,12 @@ export class RuntimeRemoteFetchController {
         if (this.getFreshFetchCompletedAt(key) !== null) {
           return Promise.resolve<RemoteFetchResult>({ ok: true })
         }
-        return this.runExactBaseRefresh(repoPath, base, key, previewOptions, remainingMs)
+        return withRepositoryGitCause(
+          repoPath,
+          gitOptions,
+          { family: 'fetch', reason: 'conflict-preview', cache: 'refresh' },
+          () => this.runExactBaseRefresh(repoPath, base, key, previewOptions, remainingMs)
+        )
       }).finally(() => this.armRefMaintenance(repoPath, gitOptions))
     })()
     try {
@@ -227,21 +256,9 @@ export class RuntimeRemoteFetchController {
     gitOptions: LocalGitExecOptions & Pick<GitExecOptions, 'signal' | 'canStart'>,
     timeout = REMOTE_FETCH_TIMEOUT_MS
   ): Promise<RemoteFetchResult> {
-    return gitExecFileAsync(
-      [
-        ...GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS,
-        'fetch',
-        '--no-tags',
-        base.remote,
-        `+refs/heads/${base.branch}:${base.ref}`
-      ],
-      {
-        cwd: repoPath,
-        ...gitOptions,
-        useConfiguredSshCommandForNetwork: true,
-        timeout
-      }
-    )
+    // `timeout` starts at spawn; a stalled lock holder must not block the remote's queue forever.
+    const admissionSignal = abortSignalWithTimeout(gitOptions.signal, timeout)
+    return runRemoteTrackingBaseFetch(repoPath, base, { ...gitOptions, admissionSignal }, timeout)
       .then((): RemoteFetchResult => {
         this.rememberFreshFetchCompletedAt(key)
         return { ok: true }
@@ -251,7 +268,7 @@ export class RuntimeRemoteFetchController {
           `[refreshRemoteTrackingBase] ${base.base} refresh failed for ${repoPath}:`,
           err
         )
-        return { ok: false, errorKind: 'git_error' }
+        return failedFetchResult(err)
       })
   }
 
@@ -268,43 +285,7 @@ export class RuntimeRemoteFetchController {
     baseBranch: string,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<RemoteTrackingBase | null> {
-    const remoteRefPrefix = 'refs/remotes/'
-    if (baseBranch.startsWith('refs/') && !baseBranch.startsWith(remoteRefPrefix)) {
-      return null
-    }
-    const shortBaseBranch = baseBranch.startsWith(remoteRefPrefix)
-      ? baseBranch.slice(remoteRefPrefix.length)
-      : baseBranch
-    // A remote-tracking base needs both a configured remote and a branch component.
-    if (shortBaseBranch.indexOf('/') <= 0 || shortBaseBranch.endsWith('/')) {
-      return null
-    }
-    let remotes: string[]
-    try {
-      const { stdout } = await gitExecFileAsync(['remote'], { cwd: repoPath, ...gitOptions })
-      remotes = stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-    } catch {
-      return null
-    }
-    const remote = remotes
-      .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))
-      .sort((a, b) => b.length - a.length)[0]
-    if (!remote) {
-      return null
-    }
-    const branch = shortBaseBranch.slice(remote.length + 1)
-    if (!branch) {
-      return null
-    }
-    return {
-      remote,
-      branch,
-      ref: `refs/remotes/${remote}/${branch}`,
-      base: `${remote}/${branch}`
-    }
+    return resolveRemoteTrackingBase(repoPath, baseBranch, gitOptions)
   }
 
   async hasRemoteTrackingRef(
@@ -312,14 +293,16 @@ export class RuntimeRemoteFetchController {
     base: RemoteTrackingBase,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<boolean> {
-    try {
-      await gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
-        cwd: repoPath,
-        ...gitOptions
-      })
-      return true
-    } catch {
-      return false
-    }
+    const probe = await withRepositoryGitCause(
+      repoPath,
+      gitOptions,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        probeExactCommitRef(
+          (gitArgs) => gitExecFileAsync(gitArgs, { cwd: repoPath, ...gitOptions }),
+          base.ref
+        )
+    )
+    return probe.status === 'present'
   }
 }

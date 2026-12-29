@@ -1,7 +1,4 @@
-import {
-  MAX_PARTIAL_ESCAPE_TAIL_LENGTH,
-  extractPartialEscapeTail
-} from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PtyDataMeta } from './pty-dispatcher'
 
 const CAN = '\x18'
@@ -77,6 +74,19 @@ export class TerminalStreamPosition {
   invalidate(options: { grounded: boolean } = { grounded: false }): void {
     this.exact = false
     this.grounded = options.grounded
+  }
+
+  /** xterm has parsed this PTY's stream up to exactly `seq`, so bytes starting there continue it with no gap. */
+  continuesExactlyAt(ptyId: string, seq: number): boolean {
+    return this.ptyId === ptyId && this.exact && this.seq === seq
+  }
+
+  /** `admit` takes bytes starting at `seq` with none lost before them: an exact continuation, or the stream's first byte before anything located xterm in it. */
+  followsWithoutGap(ptyId: string, seq: number): boolean {
+    return (
+      this.continuesExactlyAt(ptyId, seq) ||
+      (seq === 0 && (this.ptyId !== ptyId || this.seq === null))
+    )
   }
 
   /**
@@ -193,8 +203,21 @@ function escapeTailBeforeCut(
   if (from === -1 || /[\u0080-\u009f]/.test(cutOff)) {
     return ''
   }
-  const tail = extractPartialEscapeTail(cutOff.slice(from))
-  return tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ? '' : tail
+  return advancePartialEscapeTail('', cutOff.slice(from))
+}
+
+/** True when `data`, the uncut rest of a chunk, begins at ground and between whole characters. */
+export function cutsAtGround(
+  data: string,
+  delivered: { data: string; midEscape?: true | 'unknown' }
+): boolean {
+  if (delivered.midEscape || !delivered.data.endsWith(data)) {
+    return false
+  }
+  const cutOff = delivered.data.slice(0, delivered.data.length - data.length)
+  return (
+    !/[\u0080-\u009f]|[\ud800-\udbff]$/.test(cutOff) && advancePartialEscapeTail('', cutOff) === ''
+  )
 }
 
 /**

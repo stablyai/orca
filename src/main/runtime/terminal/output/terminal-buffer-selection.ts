@@ -1,18 +1,29 @@
-import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
-import type { ProviderTerminalBufferWait } from '../records/runtime-terminal-state-records'
-import { withTimeout } from '../../../../shared/promise-timeout-fallback'
-import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
+import type { HeadlessTerminalBuffer } from './headless-terminal-snapshots'
+import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState extends OrcaRuntimeWithCreatePtyHeadlessTerminalState {
-  protected abstract captureProviderTerminalBuffer(
+export type TerminalBufferSelectionHost = {
+  getController(): RuntimePtyController | null
+  prefersProvider(ptyId: string): boolean
+  providerOwnsScrollback(ptyId: string): boolean
+  serializeHeadless(
     ptyId: string,
-    opts: { scrollbackRows?: number },
-    generation: number
-  ): Promise<PtyProviderBufferSnapshot | null>
+    opts: { scrollbackRows?: number; includeEmpty?: boolean }
+  ): Promise<HeadlessTerminalBuffer | null>
+  getCwd(ptyId: string): string | undefined
+  preferTrackedLastTitle<T extends { lastTitle?: string }>(ptyId: string, snapshot: T): T
+}
 
-  protected async serializeTerminalBufferFromAvailableState(
+/** Serializes a terminal from whichever of main's model, the renderer and the provider holds it. */
+export class TerminalBufferSelection {
+  constructor(
+    private readonly host: TerminalBufferSelectionHost,
+    private readonly providerBuffers: ProviderTerminalBuffers
+  ) {}
+
+  async serialize(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<{
@@ -30,18 +41,18 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
   } | null> {
-    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
+    const restoredSnapshot = await this.serializePreferredRestored(ptyId, opts)
     if (restoredSnapshot) {
       return restoredSnapshot
     }
-    const headlessSnapshot = await this.serializeHeadlessTerminalBuffer(ptyId, opts)
+    const headlessSnapshot = await this.host.serializeHeadless(ptyId, opts)
     if (headlessSnapshot) {
       return headlessSnapshot
     }
 
-    const rendererSnapshot = await this.serializeRendererTerminalBuffer(ptyId, opts)
+    const rendererSnapshot = await this.serializeRenderer(ptyId, opts)
     if (!rendererSnapshot) {
-      return this.serializeProviderTerminalBuffer(ptyId, opts)
+      return this.providerBuffers.serialize(ptyId, opts)
     }
     if (rendererSnapshot.data.length > 0) {
       return rendererSnapshot
@@ -49,28 +60,49 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     // Why: parked desktop panes register serializers before their xterm has
     // hydrated. Treat that empty shell as provisional so retained provider
     // history can restore mobile without forcing the desktop pane to mount.
-    const providerSnapshot = await this.serializeProviderTerminalBuffer(ptyId, opts)
+    const providerSnapshot = await this.providerBuffers.serialize(ptyId, opts)
     return providerSnapshot &&
       (providerSnapshot.data.length > 0 || Boolean(providerSnapshot.scrollbackAnsi))
       ? providerSnapshot
       : rendererSnapshot
   }
 
-  protected async serializePreferredRestoredTerminalBuffer(
+  async serializeHiddenOutputRecovery(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ) {
-    if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
+  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null> {
+    const restoredSnapshot = await this.serializePreferredRestored(ptyId, opts)
+    if (restoredSnapshot) {
+      return restoredSnapshot
+    }
+    const headlessSnapshot = await this.host.serializeHeadless(ptyId, {
+      ...opts,
+      includeEmpty: true
+    })
+    if (headlessSnapshot) {
+      return headlessSnapshot
+    }
+    // Before headless state exists, use the mounted xterm for desktop recovery instead of falsely reporting no snapshot.
+    const rendererSnapshot = await this.serializeRenderer(ptyId, opts)
+    return rendererSnapshot ?? this.providerBuffers.serialize(ptyId, opts)
+  }
+
+  /** The provider's buffer where main's model holds only part of the terminal; null where it does not. */
+  async serializePreferredRestored(ptyId: string, opts: { scrollbackRows?: number } = {}) {
+    if (!this.host.prefersProvider(ptyId)) {
+      if ((opts.scrollbackRows ?? 0) > 0 && this.host.providerOwnsScrollback(ptyId)) {
+        return this.providerBuffers.serialize(ptyId, opts)
+      }
       return null
     }
     // Pre-attach bytes are only a suffix; older providers can fall back to the renderer.
     return (
-      (await this.serializeProviderTerminalBuffer(ptyId, opts)) ??
-      (await this.serializeRendererTerminalBuffer(ptyId, opts))
+      (await this.providerBuffers.serialize(ptyId, opts)) ??
+      (await this.serializeRenderer(ptyId, opts))
     )
   }
 
-  async serializeRendererTerminalBuffer(
+  async serializeRenderer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<{
@@ -86,7 +118,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
   } | null> {
-    if (this.ptyController?.hasRendererSerializer?.(ptyId) === false) {
+    if (this.host.getController()?.hasRendererSerializer?.(ptyId) === false) {
       return null
     }
     let rendererSnapshot: {
@@ -101,7 +133,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
       kittyKeyboardFlags?: number
     } | null = null
     try {
-      rendererSnapshot = await (this.ptyController?.serializeBuffer?.(ptyId, {
+      rendererSnapshot = await (this.host.getController()?.serializeBuffer?.(ptyId, {
         scrollbackRows: opts.scrollbackRows
       }) ?? Promise.resolve(null))
     } catch {
@@ -110,68 +142,14 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
       // their existing null fallback paths.
     }
     return rendererSnapshot
-      ? this.preferTrackedLastTitle(ptyId, {
+      ? this.host.preferTrackedLastTitle(ptyId, {
           ...rendererSnapshot,
-          cwd: rendererSnapshot.cwd ?? this.terminalCwdByPtyId.get(ptyId),
+          cwd: rendererSnapshot.cwd ?? this.host.getCwd(ptyId),
           source: 'renderer' as const,
           ...(rendererSnapshot.pendingEscapeTailAnsi
             ? { pendingEscapeTailAnsi: rendererSnapshot.pendingEscapeTailAnsi }
             : {})
         })
       : null
-  }
-
-  protected async serializeProviderTerminalBuffer(
-    ptyId: string,
-    opts: { scrollbackRows?: number } = {},
-    wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
-  ): Promise<PtyProviderBufferSnapshot | null> {
-    return (await this.awaitProviderTerminalBuffer(ptyId, opts, wait)).snapshot
-  }
-
-  /** `late` is the capture still running when the bounded wait gave up, so a caller can act once it lands. */
-  protected async awaitProviderTerminalBuffer(
-    ptyId: string,
-    opts: { scrollbackRows?: number } = {},
-    wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
-  ): Promise<ProviderTerminalBufferWait> {
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    const scrollbackRows = Math.max(0, Math.floor(opts.scrollbackRows ?? 0))
-    let acquisition = this.providerBufferAcquisitionsByPtyId.get(ptyId)
-    if (acquisition?.generation === generation && acquisition.timedOut) {
-      return { snapshot: null, late: acquisition.promise }
-    }
-    if (
-      !acquisition ||
-      acquisition.generation !== generation ||
-      acquisition.scrollbackRows < scrollbackRows
-    ) {
-      const promise = this.captureProviderTerminalBuffer(ptyId, opts, generation)
-      acquisition = { generation, scrollbackRows, promise, timedOut: false }
-      this.providerBufferAcquisitionsByPtyId.set(ptyId, acquisition)
-      void promise.finally(() => {
-        if (this.providerBufferAcquisitionsByPtyId.get(ptyId) === acquisition) {
-          this.providerBufferAcquisitionsByPtyId.delete(ptyId)
-        }
-      })
-    }
-    if (acquisition.timedOut) {
-      return { snapshot: null, late: acquisition.promise }
-    }
-    // Every reader shares this bound: a provider that never answers must not hold its caller.
-    const result = await withTimeout<
-      { settled: true; value: PtyProviderBufferSnapshot | null } | { settled: false }
-    >(
-      acquisition.promise.then((value) => ({ settled: true as const, value })),
-      wait.timeoutMs ?? AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
-      { settled: false as const }
-    )
-    if (!result.settled) {
-      if (wait.retireOnTimeout) {
-        acquisition.timedOut = true
-      }
-      return { snapshot: null, late: acquisition.promise }
-    }
-    return { snapshot: result.value, late: null }
   }
 }

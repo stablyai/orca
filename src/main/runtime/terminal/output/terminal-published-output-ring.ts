@@ -1,3 +1,5 @@
+import type { TerminalDataListener, PublishedEscapeTail } from './runtime-terminal-stream-consumers'
+
 type TerminalSize = { cols: number; rows: number } | null
 
 export type PublishedTerminalOutput = {
@@ -14,6 +16,7 @@ export type PublishedTerminalOutput = {
 export type PublishedOutputPoint = { seq: number; epoch: number; size: TerminalSize }
 
 const RING_MAX_UNITS = 64 * 1024
+const RING_MAX_CHUNKS = 2048
 
 // Global so a ring recreated for the same PTY never repeats an epoch a stale ledger recorded.
 let nextCoverageEpoch = 1
@@ -22,7 +25,12 @@ let nextCoverageEpoch = 1
 export class TerminalPublishedOutputRing {
   /** Changes whenever coverage restarts; output recorded under an older epoch can't be resumed from. */
   epoch = 0
-  private chunks: (PublishedTerminalOutput & { size: TerminalSize })[] = []
+  private lastTail: PublishedEscapeTail | undefined
+  private lastStart = 0
+  private escFreeStart = 0
+  private escFreeEnd = 0
+
+  private chunks: ((PublishedTerminalOutput & { size: TerminalSize }) | undefined)[] = []
   // Chunks before `head` are dropped; compacting only once they are half the array keeps append O(1).
   private head = 0
   private units = 0
@@ -37,23 +45,46 @@ export class TerminalPublishedOutputRing {
     this.resetCoverage(seq)
   }
 
-  append(chunk: PublishedTerminalOutput): void {
+  append(chunk: PublishedTerminalOutput, escapeTail?: PublishedEscapeTail): void {
     // Output after output that never reached subscribers can't be stitched onto what a client shows.
     if (chunk.seq - chunk.rawLength !== this.endSeq) {
       this.resetCoverage(chunk.seq - chunk.rawLength)
     }
-    this.chunks.push({ ...chunk, size: this.currentSize() })
+    const entry: PublishedTerminalOutput & { size: TerminalSize } = {
+      data: chunk.data,
+      seq: chunk.seq,
+      rawLength: chunk.rawLength,
+      transformed: chunk.transformed,
+      size: this.currentSize()
+    }
+    if (chunk.cwd !== undefined) {
+      entry.cwd = chunk.cwd
+    }
+    this.chunks.push(entry)
     this.units += chunk.data.length
     this.endSeq = chunk.seq
+    this.lastTail = escapeTail
+    this.lastStart = chunk.seq - chunk.rawLength
+    if (escapeTail?.beforeEsc && !chunk.transformed && chunk.data.length === chunk.rawLength) {
+      if (this.escFreeEnd !== this.lastStart) {
+        this.escFreeStart = this.lastStart
+      }
+      this.escFreeEnd = this.lastStart + escapeTail.beforeEsc
+    }
     let head = this.head
-    while (this.units > RING_MAX_UNITS && head < this.chunks.length) {
-      this.units -= this.chunks[head]!.data.length
+    while (
+      (this.units > RING_MAX_UNITS || this.chunks.length - head > RING_MAX_CHUNKS) &&
+      head < this.chunks.length
+    ) {
+      const evicted = this.chunks[head]!
+      this.units -= evicted.data.length
+      this.startSeq = evicted.seq
+      this.chunks[head] = undefined
       head += 1
     }
     if (head === this.head) {
       return
     }
-    this.startSeq = this.chunks[head - 1]!.seq
     this.head = head
     if (head * 2 >= this.chunks.length) {
       this.chunks = this.chunks.slice(head)
@@ -63,6 +94,9 @@ export class TerminalPublishedOutputRing {
 
   resetCoverage(seq = this.endSeq): void {
     this.epoch = nextCoverageEpoch++
+    this.lastTail = undefined
+    this.escFreeStart = seq
+    this.escFreeEnd = seq
     this.chunks = []
     this.head = 0
     this.units = 0
@@ -70,18 +104,40 @@ export class TerminalPublishedOutputRing {
     this.endSeq = seq
   }
 
+  hasNoEsc(start: number, end: number): boolean {
+    return this.escFreeStart <= start && end <= this.escFreeEnd
+  }
+
+  scannedTail(seq: number, length: number): PublishedEscapeTail | undefined {
+    if (seq !== this.endSeq || !this.lastTail) {
+      return undefined
+    }
+    // A ground suffix also covers a batch. An ESC restarts the parser regardless of its earlier state.
+    return seq - length === this.lastStart ||
+      (!this.lastTail.after && seq - length < this.lastStart)
+      ? this.lastTail
+      : undefined
+  }
+
   covers(point: PublishedOutputPoint): boolean {
     return point.epoch === this.epoch && point.seq >= this.startSeq
   }
 
   /** The point a client reaches by receiving output through `seq`: the grid that output was written for. */
-  pointAt(seq: number): PublishedOutputPoint {
-    const index = this.chunks.findLastIndex(
-      (candidate) => candidate.seq - candidate.rawLength < seq
-    )
-    const chunk = index >= this.head ? this.chunks[index] : undefined
-    const size = chunk && seq <= chunk.seq ? chunk.size : this.currentSize()
-    return { seq, epoch: this.epoch, size }
+  pointAt(seq: number): PublishedOutputPoint | null {
+    if (seq < this.startSeq) {
+      return null
+    }
+    for (let index = this.chunks.length - 1; index >= this.head; index -= 1) {
+      const chunk = this.chunks[index]!
+      if (chunk.seq - chunk.rawLength < seq) {
+        if (seq <= chunk.seq) {
+          return { seq, epoch: this.epoch, size: chunk.size }
+        }
+        break
+      }
+    }
+    return { seq, epoch: this.epoch, size: this.currentSize() }
   }
 
   /** Output published after `point`, or null unless the ring holds all of it, written for the grid the client shows. */
@@ -97,10 +153,11 @@ export class TerminalPublishedOutputRing {
     }
     const gap: PublishedTerminalOutput[] = []
     for (let index = this.head; index < this.chunks.length; index += 1) {
-      const { size: chunkSize, ...chunk } = this.chunks[index]!
-      if (chunk.seq <= point.seq) {
+      const entry = this.chunks[index]!
+      if (entry.seq <= point.seq) {
         continue
       }
+      const { size: chunkSize, ...chunk } = entry
       // Output written for another grid replays wrong on this one.
       if (!sameSize(chunkSize, size)) {
         return null
@@ -129,12 +186,7 @@ type PublishedOutputSource = {
   seq: number
   size: () => TerminalSize
   /** Delivers each chunk as stream subscribers see it. */
-  subscribe: (
-    listener: (
-      data: string,
-      meta?: { seq?: number; rawLength?: number; transformed?: boolean; cwd?: string }
-    ) => void
-  ) => () => void
+  subscribe: (listener: TerminalDataListener) => () => void
 }
 
 /** Rings exist only while a phone stream, or a stream it may resume, holds one, so desktop-only PTYs pay nothing. */
@@ -155,18 +207,21 @@ export class TerminalPublishedOutputRings {
     let entry = this.rings.get(ptyId)
     if (!entry) {
       const ring = new TerminalPublishedOutputRing(source.seq, source.size)
-      const unsubscribe = source.subscribe((data, meta) => {
+      const unsubscribe = source.subscribe((data, meta, escapeTail) => {
         if (typeof meta?.seq !== 'number') {
           ring.resetCoverage()
           return
         }
-        ring.append({
+        const chunk: PublishedTerminalOutput = {
           data,
           seq: meta.seq,
           rawLength: meta.rawLength ?? data.length,
-          transformed: meta.transformed === true,
-          ...(meta.cwd !== undefined ? { cwd: meta.cwd } : {})
-        })
+          transformed: meta.transformed === true
+        }
+        if (meta.cwd !== undefined) {
+          chunk.cwd = meta.cwd
+        }
+        ring.append(chunk, escapeTail)
       })
       entry = { ring, holders: 0, unsubscribe }
       this.rings.set(ptyId, entry)

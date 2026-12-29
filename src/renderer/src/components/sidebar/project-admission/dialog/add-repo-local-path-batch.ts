@@ -1,27 +1,42 @@
 import { useEffect, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { isGitRepoKind } from '../../../../../../shared/repo-kind'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry-events'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { Repo } from '../../../../../../shared/repo-types'
-import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import {
+  showSkippedBatchFoldersToast,
+  showWslFoldersNotAddedToast
+} from '../completion/add-repo-skipped-folders-toast'
+import { foldersAddableHere } from '../host-selection/offline-wsl-folders'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
+
+/** What a paused add added; `imported` lists every repo a nested import added, `repo` included. */
+export type PausedLocalPathAdd = { repo: Repo; imported?: readonly WslMoveRowRef[] }
 
 export type LocalPathAddResult =
   | { status: 'completed'; repo: Repo }
-  | { status: 'cancelled' | 'paused' | 'skipped' | 'failed' }
+  | {
+      status: 'paused'
+      /** Set when the add waits on "Open as Folder" or nested review: the project it added, or null. */
+      projectAdded?: Promise<PausedLocalPathAdd | null>
+    }
+  | { status: 'cancelled' | 'skipped' | 'failed' }
 
 export type LocalPathAddMode = 'single' | 'batch'
 
 export type LocalPathBatchOutcome = 'completed' | 'paused' | 'cancelled' | 'unsettled'
 
 export async function addLocalPathsForGeneration({
-  paths,
+  paths: pickedPaths,
   source,
   gen,
   isCurrentGen,
   activeRuntimeEnvironmentId,
   addLocalPathForGeneration,
+  onFolderReady,
   onGitRepoReady
 }: {
   paths: readonly string[]
@@ -35,13 +50,24 @@ export async function addLocalPathsForGeneration({
     gen: number,
     mode: LocalPathAddMode
   ) => Promise<LocalPathAddResult>
+  onFolderReady?: (repo: Repo) => void
   onGitRepoReady: (
     repoId: string,
     source: AddRepoExistingWorkspaceSource,
     executionHostId?: ExecutionHostId
   ) => Promise<void>
 }): Promise<LocalPathBatchOutcome> {
-  const gitRepoIds: string[] = []
+  const paths = pickedPaths.length > 1 ? await foldersAddableHere(pickedPaths) : pickedPaths
+  if (!isCurrentGen()) {
+    return 'cancelled'
+  }
+  if (paths.length < pickedPaths.length) {
+    showWslFoldersNotAddedToast(pickedPaths.length - paths.length)
+  }
+  if (paths.length === 0) {
+    return 'unsettled'
+  }
+  let firstProject: Repo | undefined
   const shouldDeferGitRepoReady = paths.length > 1
   let skippedCount = 0
   let sawFailure = false
@@ -66,8 +92,8 @@ export async function addLocalPathsForGeneration({
     if (result.status !== 'completed') {
       return 'paused'
     }
-    if (isGitRepoKind(result.repo)) {
-      gitRepoIds.push(result.repo.id)
+    if (isGitRepoKind(result.repo) || onFolderReady) {
+      firstProject ??= result.repo
     }
   }
   if (!isCurrentGen()) {
@@ -76,17 +102,19 @@ export async function addLocalPathsForGeneration({
   if (skippedCount > 0) {
     showSkippedBatchFoldersToast()
   }
-  if (shouldDeferGitRepoReady && gitRepoIds.length > 0) {
+  if (shouldDeferGitRepoReady && firstProject) {
+    if (!isGitRepoKind(firstProject)) {
+      onFolderReady?.(firstProject)
+      return 'completed'
+    }
     await onGitRepoReady(
-      gitRepoIds[0],
+      firstProject.id,
       source,
       worktreeRefreshOptions(activeRuntimeEnvironmentId ?? null).executionHostId
     )
     return 'completed'
   }
-  return sawFailure || (shouldDeferGitRepoReady && gitRepoIds.length === 0)
-    ? 'unsettled'
-    : 'completed'
+  return sawFailure || (shouldDeferGitRepoReady && !firstProject) ? 'unsettled' : 'completed'
 }
 
 async function runPickedLocalPathsBatch({
@@ -114,7 +142,7 @@ async function runPickedLocalPathsBatch({
       onUnsettled?.()
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : String(err))
+    toast.error(errorMessage(err))
     if (isCurrentGen()) {
       onUnsettled?.()
     }
@@ -123,6 +151,57 @@ async function runPickedLocalPathsBatch({
       onFinally()
     }
   }
+}
+
+/** Holds one local path to offer its WSL distro as a host; `isCurrent` turns false on close. */
+export type OfferWslHost = (
+  path: string,
+  source: AddRepoExistingWorkspaceSource,
+  isCurrent: () => boolean
+) => Promise<boolean>
+
+/** True when the offer held `path`, or the add it answered for was closed meanwhile. */
+export async function heldByWslHostOffer(
+  offerWslHost: OfferWslHost | undefined,
+  path: string,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  return (await offerWslHost?.(path, 'local_folder_picker', isCurrent)) === true || !isCurrent()
+}
+
+/** Adds a folder dropped onto the dialog once, unless the WSL host offer holds it. */
+export function useDroppedLocalPathAutoAdd({
+  isOpen,
+  droppedLocalPath,
+  droppedLocalPathHandledRef,
+  localAddGenRef,
+  offerWslHost,
+  addPath
+}: {
+  isOpen: boolean
+  droppedLocalPath: string
+  droppedLocalPathHandledRef: RefObject<string | null>
+  localAddGenRef: RefObject<number>
+  offerWslHost?: OfferWslHost
+  addPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
+}): void {
+  useEffect(() => {
+    if (!isOpen) {
+      droppedLocalPathHandledRef.current = null
+      return
+    }
+    if (!droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
+      return
+    }
+    droppedLocalPathHandledRef.current = droppedLocalPath
+    const gen = localAddGenRef.current
+    void (async () => {
+      const isCurrent = (): boolean => gen === localAddGenRef.current
+      if (!(await heldByWslHostOffer(offerWslHost, droppedLocalPath, isCurrent))) {
+        await addPath(droppedLocalPath, 'local_folder_picker')
+      }
+    })()
+  }, [addPath, droppedLocalPath, droppedLocalPathHandledRef, isOpen, localAddGenRef, offerWslHost])
 }
 
 export function usePickedLocalPathsAutoAdd({
@@ -140,7 +219,7 @@ export function usePickedLocalPathsAutoAdd({
   pickedLocalPaths: readonly string[] | null
   pickedLocalPathsHandledRef: RefObject<readonly string[] | null>
   localAddGenRef: RefObject<number>
-  offerWslHost?: (path: string, source: AddRepoExistingWorkspaceSource) => boolean
+  offerWslHost?: OfferWslHost
   addPaths: (
     paths: readonly string[],
     source: AddRepoExistingWorkspaceSource,
@@ -151,29 +230,38 @@ export function usePickedLocalPathsAutoAdd({
   onFinishAttempt: () => void
 }): void {
   useEffect(() => {
-    if (!isOpen || !pickedLocalPaths || pickedLocalPaths.length === 0) {
+    if (!isOpen) {
+      pickedLocalPathsHandledRef.current = null
+      return
+    }
+    if (!pickedLocalPaths || pickedLocalPaths.length === 0) {
       return
     }
     if (pickedLocalPathsHandledRef.current === pickedLocalPaths) {
       return
     }
     pickedLocalPathsHandledRef.current = pickedLocalPaths
-    if (
-      pickedLocalPaths.length === 1 &&
-      offerWslHost?.(pickedLocalPaths[0], 'local_folder_picker')
-    ) {
-      return
-    }
-    const gen = ++localAddGenRef.current
-    setIsAdding(true)
-    void runPickedLocalPathsBatch({
-      paths: pickedLocalPaths,
-      gen,
-      isCurrentGen: () => gen === localAddGenRef.current,
-      addPaths,
-      onUnsettled,
-      onFinally: onFinishAttempt
-    })
+    const offerGen = localAddGenRef.current
+    void (async () => {
+      const isCurrent = (): boolean => offerGen === localAddGenRef.current
+      if (
+        pickedLocalPaths.length === 1
+          ? await heldByWslHostOffer(offerWslHost, pickedLocalPaths[0], isCurrent)
+          : !isCurrent()
+      ) {
+        return
+      }
+      const gen = ++localAddGenRef.current
+      setIsAdding(true)
+      await runPickedLocalPathsBatch({
+        paths: pickedLocalPaths,
+        gen,
+        isCurrentGen: () => gen === localAddGenRef.current,
+        addPaths,
+        onUnsettled,
+        onFinally: onFinishAttempt
+      })
+    })()
   }, [
     addPaths,
     isOpen,

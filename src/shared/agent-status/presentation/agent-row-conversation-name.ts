@@ -6,7 +6,7 @@ import { formatAgentTypeLabel } from './agent-type-label'
 import { isJcodeIdentityTerminalTitle } from '../title/providers/jcode-terminal-title'
 import { SYNTHETIC_AGENT_TITLE_PROFILES } from '../title/synthetic-agent-title'
 import type { TerminalTab } from '../../workspace-layout/terminal-tab-types'
-import { resolveTabNameSource } from '../../tab-title-resolution'
+import { resolveTabNameSource } from '../../workspace-layout/tab-groups/tab-title-resolution'
 import { aiVaultTitleOfSession } from '../../ai-vault/contracts/ai-vault-session-title'
 
 export type ConversationNameTab = Pick<
@@ -62,6 +62,16 @@ function isAgentIdentityStatusTitle(
   )
 }
 
+/** A title that only says which agent runs, or its status: "Claude Code", "Codex ready". */
+export function isAgentOnlyTitle(title: string, agentType: AgentType | null | undefined): boolean {
+  const lower = stripLeadingAgentTitleDecorationOrEmpty(title.trim()).trim().toLowerCase()
+  return (
+    lower === FALLBACK_TAB_TITLE_LOWER ||
+    SYNTHETIC_STATUS_TITLES_LOWER.has(lower) ||
+    isAgentIdentityStatusTitle(lower, agentType, formatAgentTypeLabel(agentType).toLowerCase())
+  )
+}
+
 function isCwdLikeTitle(title: string): boolean {
   // Hookless SSH titles may contain only spinner+cwd, never a conversation name (#8711).
   if (/^(?:~|[\\/]|[A-Za-z]:[\\/])/.test(title)) {
@@ -71,7 +81,7 @@ function isCwdLikeTitle(title: string): boolean {
   return !/\s/.test(title) && /[\\/]/.test(title)
 }
 
-function conversationNameFromLiveTitle(
+export function conversationNameFromLiveTitle(
   liveTitle: string,
   agentType: AgentType | null | undefined,
   agentTypeLabelLower: string,

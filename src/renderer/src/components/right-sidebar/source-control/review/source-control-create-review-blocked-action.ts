@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { hostedReviewCreateFailureMessage } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import type { Translate } from '../../../../i18n/use-translate'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 
 type ClickableBlockedCreateReviewReason = Extract<
   HostedReviewCreationBlockedReason,
@@ -26,7 +27,8 @@ export function canClickBlockedCreateReviewReason(
 
 export function resolveBlockedCreateReviewNoticeMessage(
   eligibility: HostedReviewCreationEligibility | null | undefined,
-  t?: Translate
+  t?: Translate,
+  upstreamStatus?: GitUpstreamStatus
 ): string | null {
   if (!eligibility || eligibility.canCreate) {
     return null
@@ -44,5 +46,12 @@ export function resolveBlockedCreateReviewNoticeMessage(
   if (!canClickBlockedCreateReviewReason(reason)) {
     return null
   }
-  return hostedReviewCreateFailureMessage(reason, eligibility.provider, undefined, undefined, t)
+  return hostedReviewCreateFailureMessage(
+    reason,
+    eligibility.provider,
+    undefined,
+    undefined,
+    t,
+    upstreamStatus
+  )
 }

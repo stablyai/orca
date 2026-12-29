@@ -1,4 +1,4 @@
-import { NativeChatCliForkMenuItems } from '../../../tab-bar/NativeChatCliForkMenuItems'
+import { NativeChatCliForkMenuItems } from '../../../tab-bar/session-actions/NativeChatCliForkMenuItems'
 import { AgentSessionContextCopyMenuItem } from '../../../terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import { useNativeChatQuickCommandsMenu } from './use-native-chat-quick-commands-menu'
 import {
@@ -30,6 +30,7 @@ export function useNativeChatStandaloneMenu({
             nativeChat={{ sessionId: source.sessionId, agent: source.agent }}
             leadingSeparator={false}
             menuKind="dropdown"
+            iconClassName="size-[15px]"
             onComplete={close}
           />
         </>

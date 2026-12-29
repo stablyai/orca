@@ -1,5 +1,5 @@
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { HANDLER_GROUPS, type HandlerGroup } from './handler-group-manifest'
 
 export type HandlerContext = {
@@ -30,8 +30,6 @@ function buildRoutes(groups: readonly HandlerGroup[]): Map<string, HandlerGroup>
 }
 
 const ROUTES = buildRoutes(HANDLER_GROUPS)
-
-export const HANDLER_COMMAND_KEYS: ReadonlySet<string> = new Set(ROUTES.keys())
 
 export async function dispatch(commandPath: string[], ctx: HandlerContext): Promise<void> {
   const key = commandPath.join(' ')

@@ -1,111 +1,28 @@
-import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { spawnMock } = vi.hoisted(() => ({
-  spawnMock: vi.fn()
-}))
-
-vi.mock('child_process', () => ({
-  spawn: spawnMock
-}))
-
+import { describe, expect, it } from 'vitest'
 import { spawnProxyCommand } from './ssh-proxy-command'
 
-type MockProxyProcess = EventEmitter & {
-  stdin: EventEmitter & { write: ReturnType<typeof vi.fn> }
-  stdout: EventEmitter & { pause: ReturnType<typeof vi.fn>; resume: ReturnType<typeof vi.fn> }
-  stderr: EventEmitter
-}
-
-function createMockProxyProcess(): MockProxyProcess {
-  const proc = new EventEmitter() as MockProxyProcess
-  proc.stdin = Object.assign(new EventEmitter(), {
-    write: vi.fn((_chunk, cb?: (error?: Error | null) => void) => cb?.())
+async function proxyOutput(command: string, user: string): Promise<string> {
+  const { process: child, sock } = spawnProxyCommand(
+    { kind: 'proxy-command', command },
+    'example.test',
+    22,
+    user
+  )
+  let output = ''
+  sock.on('data', (data: Buffer) => {
+    output += data.toString()
   })
-  proc.stdout = Object.assign(new EventEmitter(), { pause: vi.fn(), resume: vi.fn() })
-  proc.stderr = new EventEmitter()
-  return proc
+  await new Promise<void>((resolve) => child.on('close', () => resolve()))
+  return output
 }
 
 describe('spawnProxyCommand', () => {
-  beforeEach(() => {
-    spawnMock.mockReset()
-  })
-
-  it('removes proxy process listeners when the socket is destroyed', () => {
-    const proc = createMockProxyProcess()
-    spawnMock.mockReturnValue(proc)
-
-    const { sock } = spawnProxyCommand(
-      { kind: 'jump-host', jumpHost: 'bastion.example.com' },
-      'target.example.com',
-      22,
-      'deploy'
-    )
-
-    expect(proc.stdout.listenerCount('data')).toBe(1)
-    expect(proc.stdout.listenerCount('end')).toBe(1)
-    expect(proc.stderr.listenerCount('data')).toBe(1)
-    expect(proc.stdin.listenerCount('error')).toBe(1)
-    expect(proc.listenerCount('error')).toBe(1)
-
-    sock.destroy()
-
-    expect(proc.stdout.listenerCount('data')).toBe(0)
-    expect(proc.stdout.listenerCount('end')).toBe(0)
-    expect(proc.stderr.listenerCount('data')).toBe(0)
-    expect(proc.stdin.listenerCount('error')).toBe(0)
-    expect(proc.listenerCount('error')).toBe(0)
-  })
-
-  it('pauses the proxy stdout when the transport stream applies backpressure', () => {
-    const proc = createMockProxyProcess()
-    spawnMock.mockReturnValue(proc)
-
-    const { sock } = spawnProxyCommand(
-      { kind: 'jump-host', jumpHost: 'bastion.example.com' },
-      'target.example.com',
-      22,
-      'deploy'
-    )
-    // Nothing reads the Duplex, so pushing past the high-water mark backs up.
-    for (let i = 0; i < 64; i += 1) {
-      proc.stdout.emit('data', Buffer.alloc(4096))
-    }
-
-    expect(proc.stdout.pause).toHaveBeenCalled()
-
-    while (sock.read() !== null) {
-      // Drain below the high-water mark so the Duplex asks for more.
-    }
-
-    expect(proc.stdout.resume).toHaveBeenCalled()
-  })
-
-  describe('on Windows', () => {
-    const realPlatform = process.platform
-
-    const setPlatform = (platform: string): void => {
-      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
-    }
-
-    afterEach(() => {
-      setPlatform(realPlatform)
-    })
-
-    it('refuses values that cmd.exe cannot quote safely', () => {
-      setPlatform('win32')
-      spawnMock.mockReturnValue(createMockProxyProcess())
-
-      expect(() =>
-        spawnProxyCommand(
-          { kind: 'proxy-command', command: 'cloudflared access ssh --hostname %h' },
-          'host&echo injected',
-          22,
-          'deploy'
-        )
-      ).toThrow(/cannot be safely expanded on Windows/)
-      expect(spawnMock).not.toHaveBeenCalled()
-    })
+  it('expands only the tokens a ProxyCommand uses, with values taken literally', async () => {
+    // An unsafe user that the command never names must not refuse the connection.
+    expect(await proxyOutput('echo host=%h port=%p', 'a&b')).toMatch(/host=.?example\.test/)
+    // `$$` and `` $` `` are replacement patterns, not text, when a value is a replacement string.
+    const output = await proxyOutput('echo user=%r end', 'a$$b$`c')
+    expect(output).toContain('a$$b$`c')
+    expect(output).not.toContain('echo user=')
   })
 })

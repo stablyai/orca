@@ -3,9 +3,9 @@ import {
   emptyCrew,
   type OrchestrationCrewSnapshot,
   type OrchestrationCrewRow
-} from '../../../../shared/orchestration/orchestration-crew'
-import { parseOrcaSessionAddress } from '../../../../shared/orca-session-address'
-import { isPublicOrchestrationAddress } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/orchestration/orchestration-crew'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isPublicOrchestrationAddress } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { createLineageRunningSessionResolver } from '../addressing/session-lineage/structured-session-lineage'
 import { crewDisplayName, crewTaskDisplay } from './crew-rules'
 import type { CrewAssignmentRow } from './crew-query'
@@ -13,17 +13,18 @@ import type { CrewAssignmentRow } from './crew-query'
 import type { Party } from './crew-parties'
 import { crewParentRelations } from './crew-parent-relations'
 import { createCrewHostDerivation } from './crew-host-derivation'
-import { statusForFleetWorker } from '../../../../shared/orchestration/fleet/orchestration-fleet-status-index'
+import { statusForFleetWorker } from '#shared/orchestration/fleet/orchestration-fleet-status-index'
 import {
   projectLiveness,
   sessionActivityEvidence
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { createSessionWorkerLivenessReader } from '../workers/lifecycle/session-worker-liveness'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { federatedMessageNamesOnlyHome } from '../workers/reports/dispatch-report-mailbox'
 import { workerReportRefusal } from '../workers/reports/worker-report-admission'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
 import type { CrewReadDependencies } from './crew-read-dependencies'
+import type { CrewRelevance } from './crew-changes'
 
 function preview(body: string): string {
   // One extra UTF-16 unit distinguishes a full ASCII preview from a longer body.
@@ -39,7 +40,9 @@ function preview(body: string): string {
 export function buildCrewSnapshot(
   address: string,
   deps: CrewReadDependencies,
-  host = createCrewHostDerivation(deps)
+  host = createCrewHostDerivation(deps),
+  /** Collects the panes, chats and dispatches the rows read, so unrelated wakes can be skipped. */
+  relevance?: CrewRelevance
 ): OrchestrationCrewSnapshot {
   deps = { ...host.deps, now: deps.now }
   const db = deps.db
@@ -107,6 +110,7 @@ export function buildCrewSnapshot(
     }
   }
   const selfAliases = () => aliasesFor(self.address)
+  relevance?.addSelf(self, selfAliases(), remoteAttachment?.id)
   const traffic = host.sourceInputs.traffic(selfAliases(), now)
   const questions = host.sourceInputs.questions(selfAliases())
   hydrate([
@@ -159,6 +163,21 @@ export function buildCrewSnapshot(
     const session = isStructuredWorkerHandle(worker?.agentTerminalHandle)
       ? observeSession(worker!)
       : undefined
+    if (relevance) {
+      relevance.addParty(target)
+      relevance.addPane(worker?.paneKey)
+      relevance.addPane(target.terminalHandle ? deps.paneForHandle(target.terminalHandle) : null)
+      for (const id of [
+        target.orcaSessionId,
+        live?.kind === 'here' ? live.sessionId : null,
+        worker?.agentTerminalHandle
+      ]) {
+        if (id) {
+          relevance.sessions.add(id)
+        }
+      }
+      relevance.addAssignment(assignment)
+    }
     const fresh = session
       ? sessionActivityEvidence(session)
       : bound && projectLiveness({ resource: null }, evidence, now).verdict === 'live'
@@ -168,7 +187,7 @@ export function buildCrewSnapshot(
       partyKey: JSON.stringify([deps.hostKey, target.address]),
       role,
       label: crewDisplayName(
-        deps.name(target, display.displayName || display.taskTitle || null, records),
+        deps.name(target, assignment && { dispatchId: assignment.id, taskTitle: title }, records),
         title,
         'Agent'
       )!,
@@ -249,13 +268,16 @@ export function buildCrewSnapshot(
       row = decorate(target, 'peer', undefined, sendAddress)
       snapshot.sections.talkingWith.push(row)
     }
+    const line = {
+      preview: preview(message.body),
+      at: message.created_at,
+      sequence: message.sequence
+    }
     if (!row.latest || message.sequence > row.latest.sequence) {
-      row.latest = {
-        direction: message.direction,
-        preview: preview(message.body),
-        at: message.created_at,
-        sequence: message.sequence
-      }
+      row.latest = { direction: message.direction, ...line }
+    }
+    if (message.direction === 'from' && (!row.reply || message.sequence > row.reply.sequence)) {
+      row.reply = line
     }
   }
   for (const [address, { target, question }] of attention) {

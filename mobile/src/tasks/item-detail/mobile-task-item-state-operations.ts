@@ -3,12 +3,13 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import {
   githubPullRequestChecksSchema,
   githubPullRequestFileContentsSchema,
+  githubPullRequestMergeSchema,
   hostedIssueCreatedSchema,
   linearIssueCreatedSchema,
   linearIssueUpdatedSchema,
   taskItemMutationSchema
 } from './task-item-state-reply-schema'
-import { githubPrMutationConfirmationSchema as taskMutationConfirmationSchema } from '../../source-control/review/github-pr-mutation-reply-schema'
+import { githubPrMutationConfirmationSchema as taskMutationConfirmationSchema } from '../../source-control/review/github-operations/github-pr-mutation-reply-schema'
 
 // Preserve lost mutation replies as transport rejections; a missing answer does not prove host failure.
 
@@ -171,7 +172,7 @@ export const githubPullRequestMerge = bindDeferredRpcOperation(
     method: 'github.mergePR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
+    read: rpcResultVariant('github-pull-request-merge', githubPullRequestMergeSchema)
   })
 )
 

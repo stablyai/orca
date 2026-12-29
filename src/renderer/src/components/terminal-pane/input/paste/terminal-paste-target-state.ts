@@ -1,4 +1,4 @@
-import { isEditableKeyboardTarget } from '@/components/browser-pane/host-guest/browser-keyboard'
+import { isEditableKeyboardTarget } from '@/components/browser-pane/host-guest/input/browser-keyboard'
 
 type TerminalPastePaneIdentity = {
   id: number
@@ -13,6 +13,7 @@ type TerminalPasteTransport = {
   getPtyId: () => string | null
   isConnected: () => boolean
   isHoldingInput?: () => boolean
+  takesInput?: () => boolean
 }
 
 export type TerminalPasteTargetState = {
@@ -43,7 +44,9 @@ export function isTerminalPanePasteTargetCurrent({
   const livePtyId = transport.getPtyId()
   return (
     (livePtyId === ptyId || ptyId === null) &&
-    (transport.isConnected() || transport.isHoldingInput?.() === true)
+    (transport.isConnected() ||
+      transport.isHoldingInput?.() === true ||
+      transport.takesInput?.() === true)
   )
 }
 

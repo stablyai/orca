@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   isNodeRuntimeTarget,
   type NodeRuntimeTarget,
   type ServerTarget
-} from '../../../shared/node-runtime-pin'
-import { ORCAD_SERVER_TARGET_FILENAME } from '../../../shared/orcad-artifacts'
+} from '../../../shared/node-runtime/node-runtime-pin'
+import { ORCAD_SERVER_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { probeLinuxLibc, type GlibcVersion } from '../../node-runtime/linux-libc-probe'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
@@ -38,8 +38,10 @@ export async function resolveOrcadDeploymentTargetFacts(options: {
 }
 
 /** Read the assembled bundle's recorded runtime target, including compatibility builds. */
-export function readOrcadBundleTarget(localOrcadDir: string): NodeRuntimeTarget {
-  const recorded = readFileSync(join(localOrcadDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8').trim()
+export async function readOrcadBundleTarget(localOrcadDir: string): Promise<NodeRuntimeTarget> {
+  const recorded = (
+    await readFile(join(localOrcadDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')
+  ).trim()
   if (!isNodeRuntimeTarget(recorded)) {
     throw new Error(`The orcad bundle names no known server target: ${recorded}`)
   }

@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertTriangle, GitBranch, X } from 'lucide-react'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Match real tab chrome for same-frame creation handoff; name/cancel live here, status in the body. */
@@ -16,20 +17,19 @@ export default function WorktreeCreationTabStrip({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex h-[36px] shrink-0 items-stretch border-b border-border bg-card">
+    // data-creation-tab-strip: the app-rail shell restyles this as its pill strip on the frame (main.css).
+    <div
+      data-creation-tab-strip=""
+      className="flex h-[36px] shrink-0 items-stretch border-b border-border bg-card"
+    >
       {reserveCollapsedSidebarHeaderSpace ? (
-        // Reserve the real tab strip’s measured collapsed-sidebar width so title/cancel remain unobstructed.
-        <div
-          className="shrink-0"
-          style={
-            {
-              width: 'var(--collapsed-sidebar-header-width)',
-              WebkitAppRegion: 'no-drag'
-            } as React.CSSProperties
-          }
-        />
+        // Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives.
+        <CollapsedSidebarHeaderSpacer />
       ) : null}
-      <div className="flex h-full max-w-[240px] items-center gap-1.5 border-r border-border px-2.5 text-xs">
+      <div
+        data-creation-tab=""
+        className="flex h-full max-w-[240px] items-center gap-1.5 border-r border-border px-2.5 text-xs"
+      >
         {isError ? (
           <AlertTriangle className="size-3.5 shrink-0 text-destructive" />
         ) : (

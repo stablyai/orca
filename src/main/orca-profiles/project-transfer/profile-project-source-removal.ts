@@ -1,11 +1,15 @@
-import { type WorkspaceKey, parseWorkspaceKey } from '../../../shared/workspace-scope'
+import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { rebuildRepoBackedProjectState } from './profile-project-state-file'
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   removeRepoFromHostWorkspaceSessions,
   removeRepoFromWorkspaceSession
 } from './profile-project-session-state'
-import { isRepoWorktreeId, removeRepoWorktreeRecord } from './profile-project-worktree-identity'
+import {
+  isRepoWorktreeId,
+  ownerKeyBelongsToRepo,
+  removeRepoWorktreeRecord
+} from './profile-project-worktree-identity'
 
 export function removeSourceRepo(state: PersistedState, repoId: string): PersistedState {
   const next: PersistedState = {
@@ -33,7 +37,11 @@ export function removeSourceRepo(state: PersistedState, repoId: string): Persist
         state.ui.explorerDisplayRootByWorktree,
         repoId
       ),
-      showDotfilesByWorktree: removeRepoWorktreeRecord(state.ui.showDotfilesByWorktree, repoId)
+      showDotfilesByWorktree: removeRepoWorktreeRecord(state.ui.showDotfilesByWorktree, repoId),
+      notificationsMutedByWorktree: removeRepoWorktreeRecord(
+        state.ui.notificationsMutedByWorktree,
+        repoId
+      )
     }
   }
   delete next.sparsePresetsByRepo[repoId]
@@ -54,11 +62,9 @@ function removeRepoWorktreeMetadata(state: PersistedState, repoId: string): void
     }
   }
   for (const [key, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
-    const child = parseWorkspaceKey(key)
-    const parent = parseWorkspaceKey(lineage.parentWorkspaceKey)
     if (
-      (child?.type === 'worktree' && isRepoWorktreeId(repoId, child.worktreeId)) ||
-      (parent?.type === 'worktree' && isRepoWorktreeId(repoId, parent.worktreeId))
+      ownerKeyBelongsToRepo(key, repoId) ||
+      ownerKeyBelongsToRepo(lineage.parentWorkspaceKey, repoId)
     ) {
       delete state.workspaceLineageByChildKey[key as WorkspaceKey]
     }

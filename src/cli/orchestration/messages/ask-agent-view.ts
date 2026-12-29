@@ -1,22 +1,8 @@
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
-import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import type { OrchestrationAgentView } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
-
-export type AskResult = {
-  answer: string | null
-  messageId: string | null
-  threadId: string
-  timedOut: boolean
-  timeoutMs?: number
-  cancelled?: boolean
-  connectionLost?: boolean
-  answerMessageId?: string | null
-  pending?: boolean
-  next?: string
-  legacyCompatibility?: LegacyCompatibilityResult
-}
 
 type AskFields = {
   answer?: string
@@ -27,6 +13,8 @@ type AskFields = {
   timeoutMs?: number
   cancelled?: true
   connectionLost?: true
+  told?: 'unanswered' | 'dropped'
+  notice?: string
   next?: string
 }
 
@@ -34,10 +22,10 @@ export function askView(args: {
   from: string | undefined
   dispatchCapability: string | undefined
   timeoutMs: number
-}): OrchestrationAgentView<AskResult, AskFields> {
+}): OrchestrationAgentView<OrchestrationAskResult, AskFields> {
   // Report the server's effective budget, which may be clamped below the requested timeout.
-  const waitedMs = (value: AskResult): number => value.timeoutMs ?? args.timeoutMs
-  const resumeCommand = (value: AskResult): string | undefined =>
+  const waitedMs = (value: OrchestrationAskResult): number => value.timeoutMs ?? args.timeoutMs
+  const resumeCommand = (value: OrchestrationAskResult): string | undefined =>
     value.timedOut && value.messageId !== null
       ? renderCommand([
           resolveOrchestrationCliExecutable(),
@@ -64,6 +52,8 @@ export function askView(args: {
         timeoutMs: value.timedOut ? waitedMs(value) : undefined,
         cancelled: value.cancelled ? true : undefined,
         connectionLost: value.connectionLost ? true : undefined,
+        told: value.told,
+        notice: value.notice ?? undefined,
         next: resume
           ? `Resume waiting; do not ask again: ${resume}`
           : value.legacyCompatibility?.resumeRequired
@@ -72,7 +62,9 @@ export function askView(args: {
       }
     },
     text: (fields, value) =>
-      fields.answer ?? withReceiptNext(askStatusLine(value, waitedMs(value)), fields),
+      fields.answer ??
+      fields.notice ??
+      withReceiptNext(askStatusLine(value, waitedMs(value)), fields),
     failure: (value) => {
       if (value.legacyCompatibility?.resumeRequired) {
         return {
@@ -100,7 +92,7 @@ export function askView(args: {
   }
 }
 
-function askStatusLine(value: AskResult, waitedMs: number): string {
+function askStatusLine(value: OrchestrationAskResult, waitedMs: number): string {
   if (value.pending) {
     return `Question ${value.messageId} sent.`
   }
@@ -109,6 +101,9 @@ function askStatusLine(value: AskResult, waitedMs: number): string {
   }
   if (value.timedOut) {
     return `Question ${value.messageId ?? '(unknown id)'} is still pending after ${waitedMs}ms.`
+  }
+  if (value.told) {
+    return `Question ${value.messageId} went unanswered.`
   }
   return `Wait for question ${value.messageId} ${value.connectionLost ? 'lost its connection' : 'was cancelled'}.`
 }

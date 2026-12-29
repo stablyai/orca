@@ -61,7 +61,13 @@ export function AutomationMissedRunGraceField({
           onDraftChange((current) => ({ ...current, missedRunGraceMinutes }))
         }
       >
-        <SelectTrigger className={`w-full ${pickerTriggerClassName}`}>
+        <SelectTrigger
+          className={`w-full ${pickerTriggerClassName}`}
+          aria-label={t(
+            'auto.components.automations.AutomationMissedRunGraceField.fc089e5fde',
+            'Grace'
+          )}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>

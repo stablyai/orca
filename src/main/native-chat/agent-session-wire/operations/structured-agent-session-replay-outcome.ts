@@ -1,12 +1,12 @@
 import { rewindRefusal } from '../rewind/structured-rewind-refusal'
-import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/agent-session-operation-ledger'
+import type { AgentSessionOperationOutcome } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
   agentSessionRefusalFromReference,
   readAgentSessionRefusalReference,
   refuse,
   type AgentSessionRefusalReference,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export type AgentSessionReplayOutcomeDecision<TValue> =
   | { decision: 'replay'; value: TValue }
@@ -69,6 +69,22 @@ export function resolveAgentSessionReplayOutcome<TValue>(input: {
         )
       }
     : { decision: 'rerun' }
+}
+
+/** Await durable readers only when the recorded outcome actually asks for reconstruction. */
+export async function resolveAsyncAgentSessionReplayOutcome<TValue>(input: {
+  operationId: string
+  outcome: AgentSessionOperationOutcome
+  reconstruct: () => TValue | null | Promise<TValue | null>
+  rerunWhenReplayMissing?: boolean
+  recoverUnknownFromDurableState?: boolean
+}): Promise<AgentSessionReplayOutcomeDecision<TValue>> {
+  const recorded =
+    input.outcome.status === 'failed' ||
+    (input.outcome.status === 'unknown' && !input.recoverUnknownFromDurableState)
+      ? null
+      : await input.reconstruct()
+  return resolveAgentSessionReplayOutcome({ ...input, reconstruct: () => recorded })
 }
 
 /** Preserve recorded refusal; unknown codes have no reason this build can name. */

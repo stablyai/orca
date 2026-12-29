@@ -14,8 +14,12 @@ export class PendingPtyGroupSweep {
   }
 
   afterSettled(teardown: () => void): void {
-    if (this.pending) {
-      this.pending.then(teardown, teardown)
+    const current = this.pending
+    if (current) {
+      const recheck = (): void => {
+        this.afterSettled(teardown)
+      }
+      current.then(recheck, recheck)
       return
     }
     teardown()

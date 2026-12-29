@@ -1,7 +1,7 @@
 import type { CodexAppServerHostKey } from '../../app-server/codex-app-server-capability-cache'
 
 // Use legacy trust during the host cooldown so a hung server cannot delay every pane.
-export const CODEX_TRUST_GRANT_TRANSIENT_RETRY_INTERVAL_MS = 5 * 60_000
+const CODEX_TRUST_GRANT_TRANSIENT_RETRY_INTERVAL_MS = 5 * 60_000
 const MAX_TRANSIENT_TRUST_COOLDOWNS = 256
 
 const retryAfterByHost = new Map<string, number>()
@@ -32,12 +32,4 @@ export function startCodexTrustGrantCooldown(hostKey: CodexAppServerHostKey): vo
 
 export function clearCodexTrustGrantCooldown(hostKey: CodexAppServerHostKey): void {
   retryAfterByHost.delete(hostKey)
-}
-
-export function resetCodexTrustGrantCooldowns(): void {
-  retryAfterByHost.clear()
-}
-
-export function countCodexTrustGrantCooldowns(): number {
-  return retryAfterByHost.size
 }

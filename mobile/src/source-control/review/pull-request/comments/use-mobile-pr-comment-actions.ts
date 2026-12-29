@@ -1,0 +1,272 @@
+import { useCallback, useMemo, useRef, useState } from 'react'
+import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
+import type { ConnectionState } from '../../../../transport/connection/connection-state'
+import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
+import { useHostMutation } from '../../../../query/host-mutation'
+import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import {
+  buildAddRootCommentParams,
+  buildDeleteCommentParams,
+  buildEditCommentParams,
+  buildReplyParams,
+  buildResolveParams
+} from './pr-comment-actions'
+import { prCommentTarget, prCommentWrite, type PrCommentWrite } from './pr-comment-writes'
+import type { PrQueryScope } from '../mobile-pr-queries'
+import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
+import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
+import type { PrThreadActions } from './PrThreadRow'
+
+export type PrCommentActionsInput = {
+  provider?: PrSidebarProvider
+  hostId: string
+  client: RpcClient | null
+  connState: ConnectionState
+  worktreeId: string
+  prNumber: number
+  prRepo?: GitHubPrRepoSlug | null
+  gitlabProject?: GitLabProjectRef | null
+  /** The shown PR's reads; a write patches its cached comments and re-reads only them. */
+  queries: PrQueryScope | null
+}
+
+// Track busy state per comment so one write cannot disable unrelated reply/resolve controls.
+function replyKey(commentId: number): string {
+  return `reply:${commentId}`
+}
+function resolveKey(threadId: string): string {
+  return `resolve:${threadId}`
+}
+function editKey(commentId: number): string {
+  return `edit:${commentId}`
+}
+function deleteKey(commentId: number): string {
+  return `delete:${commentId}`
+}
+const ROOT_KEY = 'root'
+
+export function useMobilePrCommentActions(input: PrCommentActionsInput) {
+  const t = useMobileTranslation()
+  const {
+    provider = 'github',
+    hostId,
+    client,
+    connState,
+    worktreeId,
+    prNumber,
+    prRepo,
+    gitlabProject = null,
+    queries
+  } = input
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
+  const [postedIds, setPostedIds] = useState<readonly number[]>([])
+  // Guard against overlapping fires of the same key (double-tap before the write settles).
+  const inFlightRef = useRef<Set<string>>(new Set())
+  const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
+  const ready = client !== null && connState === 'connected' && !blockedOffline
+  const target = useMemo(() => prCommentTarget(queries), [queries])
+  const executionHost = useWorkspaceExecutionHost()
+  // A fork's #N and upstream #N keep separate drafts; null is a new root comment.
+  const draftKey = useCallback(
+    (replyTo: number | null): string | null => {
+      if (prNumber <= 0) {
+        return null
+      }
+      const repo =
+        provider === 'gitlab'
+          ? gitlabProject
+            ? `gitlab:${gitlabProject.host}/${gitlabProject.path}`
+            : 'gitlab'
+          : prRepo
+            ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}`
+            : ''
+      return workspaceDraftRowKey(
+        'prComment',
+        { hostId, executionHost, worktreeId },
+        `${repo}#${prNumber}#${replyTo ?? 'new'}`
+      )
+    },
+    [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
+  )
+
+  const setBusy = useCallback((key: string, busy: boolean) => {
+    setBusyKeys((prev) => {
+      const next = new Set(prev)
+      if (busy) {
+        next.add(key)
+      } else {
+        next.delete(key)
+      }
+      return next
+    })
+  }, [])
+
+  const run = useCallback(
+    async (key: string, change: PrCommentWrite): Promise<boolean> => {
+      if (!ready || inFlightRef.current.has(key)) {
+        return false
+      }
+      inFlightRef.current.add(key)
+      setBusy(key, true)
+      setError(null)
+      triggerSelection()
+      try {
+        const { commentId } = await mutate({
+          provider,
+          worktreeId,
+          prNumber,
+          prRepo: prRepo ?? null,
+          gitlabProject,
+          target,
+          write: change
+        })
+        if (commentId !== undefined) {
+          setPostedIds((ids) => [...ids, commentId])
+        }
+        return true
+      } catch (err) {
+        // Contain refusals as false with feedback; callers rely on the boolean contract.
+        triggerError()
+        setError(err instanceof Error ? err.message : { kind: 'actionFailed' })
+        return false
+      } finally {
+        inFlightRef.current.delete(key)
+        setBusy(key, false)
+      }
+    },
+    [gitlabProject, mutate, prNumber, prRepo, provider, ready, setBusy, target, worktreeId]
+  )
+
+  const reply = useCallback(
+    (comment: PRComment, body: string) =>
+      run(replyKey(comment.id), {
+        kind: 'reply',
+        params: buildReplyParams(prNumber, comment, body)
+      }),
+    [prNumber, run]
+  )
+
+  const toggleResolve = useCallback(
+    (comment: PRComment) => {
+      const params = buildResolveParams(comment)
+      if (!params) {
+        return Promise.resolve(false)
+      }
+      return run(resolveKey(params.threadId), { kind: 'resolve', params })
+    },
+    [run]
+  )
+
+  const addRootComment = useCallback(
+    (body: string) =>
+      run(ROOT_KEY, { kind: 'root', params: buildAddRootCommentParams(prNumber, body) }),
+    [prNumber, run]
+  )
+
+  const editComment = useCallback(
+    (commentId: number, body: string) => {
+      if (!prRepo) {
+        return Promise.resolve(false)
+      }
+      return run(editKey(commentId), {
+        kind: 'edit',
+        params: buildEditCommentParams(prRepo, commentId, body)
+      })
+    },
+    [prRepo, run]
+  )
+
+  const deleteComment = useCallback(
+    (commentId: number) => {
+      if (!prRepo) {
+        return Promise.resolve(false)
+      }
+      return run(deleteKey(commentId), {
+        kind: 'delete',
+        params: buildDeleteCommentParams(prRepo, commentId)
+      })
+    },
+    [prRepo, run]
+  )
+
+  const isReplyBusy = useCallback(
+    (commentId: number) => busyKeys.has(replyKey(commentId)),
+    [busyKeys]
+  )
+  const isResolveBusy = useCallback(
+    (threadId: string) => busyKeys.has(resolveKey(threadId)),
+    [busyKeys]
+  )
+  const isEditBusy = useCallback(
+    (commentId: number) => busyKeys.has(editKey(commentId)),
+    [busyKeys]
+  )
+  const isDeleteBusy = useCallback(
+    (commentId: number) => busyKeys.has(deleteKey(commentId)),
+    [busyKeys]
+  )
+  // The object returned below is new on every render, so rows take this one.
+  const threadActions = useMemo(
+    () => ({
+      reply,
+      toggleResolve,
+      editComment,
+      deleteComment,
+      isReplyBusy,
+      isResolveBusy,
+      isEditBusy,
+      isDeleteBusy,
+      draftKey,
+      postedIds
+    }),
+    [
+      reply,
+      toggleResolve,
+      editComment,
+      deleteComment,
+      isReplyBusy,
+      isResolveBusy,
+      isEditBusy,
+      isDeleteBusy,
+      draftKey,
+      postedIds
+    ]
+  )
+
+  return {
+    ready,
+    hasPendingWrites: useCallback(() => inFlightRef.current.size > 0, []),
+    error:
+      typeof error === 'string' || error === null
+        ? error
+        : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
+    clearError: useCallback(() => setError(null), []),
+    isRootBusy: busyKeys.has(ROOT_KEY),
+    /** The person's own new comments and replies, oldest first. */
+    postedIds,
+    draftKey,
+    addRootComment,
+    toggleResolve,
+    threadActions
+  }
+}
+
+export type MobilePrCommentActions = ReturnType<typeof useMobilePrCommentActions>
+
+/** The row and thread callbacks, stable so a row re-renders only when its own thread changes. */
+export function usePrThreadActions(
+  actions: MobilePrCommentActions | undefined,
+  prRepo: GitHubPrRepoSlug | null | undefined,
+  provider: PrSidebarProvider = 'github'
+): PrThreadActions | undefined {
+  const threadActions = actions?.threadActions
+  return useMemo<PrThreadActions | undefined>(
+    () => threadActions && { ...threadActions, provider, prRepo: prRepo ?? null },
+    [threadActions, prRepo, provider]
+  )
+}

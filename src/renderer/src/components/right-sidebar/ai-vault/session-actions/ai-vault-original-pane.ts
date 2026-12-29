@@ -1,7 +1,19 @@
-import { agentRowDisplayDotState } from '@/lib/agent-status/presentation/agent-row-dot-state'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
-import { resolveRuntimePaneTitleLeafId } from '../../../../../../shared/runtime-pane-title-leaf-id'
-import type { AgentDotState } from '@/components/AgentStateDot'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
+import { resolveRuntimePaneTitleLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  getManagedOrcadSshTargetId,
+  type ManagedOrcadEnvironmentSummary
+} from '#shared/execution-host/managed-orcad-execution-host'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   parseLegacyNumericPaneKey,
@@ -22,11 +34,14 @@ export type AiVaultOriginalPaneTarget = {
 export type OriginalPaneState = Pick<
   AppState,
   | 'agentStatusByPaneKey'
-  | 'retainedAgentsByPaneKey'
+  | 'agentConversationsByPaneKey'
   | 'sleepingAgentSessionsByPaneKey'
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'
->
+> &
+  Omit<WorktreeRuntimeOwnerState, 'runtimeEnvironments'> & {
+    runtimeEnvironments?: readonly ManagedOrcadEnvironmentSummary[]
+  }
 
 function agentMatches(session: AiVaultSession, agent: string | undefined): boolean {
   return agent === session.agent
@@ -78,9 +93,10 @@ function sessionPromptCandidates(session: AiVaultSession): string[] {
 
 function entryPromptCandidates(entry: {
   prompt?: string
+  promptCandidates?: readonly string[]
   stateHistory?: readonly { prompt: string }[]
 }): string[] {
-  const candidates = new Set<string>()
+  const candidates = new Set<string>(entry.promptCandidates ?? [])
   const prompt = normalizeMatchText(entry.prompt)
   if (prompt) {
     candidates.add(prompt)
@@ -179,26 +195,50 @@ export function resolveOriginalPaneTarget(args: {
   return { paneKey, worktreeId, tabId: legacy.tabId, leafId }
 }
 
-/** Find live state by provider session ID, falling back to prompt matches only when unambiguous. */
-export function findAiVaultSessionLiveState(
-  state: Pick<AppState, 'agentStatusByPaneKey'>,
-  session: AiVaultSession
-): AgentDotState | null {
-  const promptMatchedStates: AgentDotState[] = []
+/** This computer lists its WSL distros' transcripts, and an SSH host's managed server lists that host's. */
+function hostsShareTranscripts(
+  state: OriginalPaneState,
+  paneHostId: ExecutionHostId,
+  sessionHostId: ExecutionHostId
+): boolean {
+  return (state.runtimeEnvironments ?? []).some((environment) => {
+    const serverHostId = toRuntimeExecutionHostId(environment.id)
+    if (serverHostId !== paneHostId && serverHostId !== sessionHostId) {
+      return false
+    }
+    const otherHostId = serverHostId === paneHostId ? sessionHostId : paneHostId
+    if (environment.orcadDeployment?.kind === 'wsl') {
+      return otherHostId === LOCAL_EXECUTION_HOST_ID
+    }
+    const sshTargetId = getManagedOrcadSshTargetId(environment)
+    return sshTargetId !== null && otherHostId === toSshExecutionHostId(sshTargetId)
+  })
+}
 
-  for (const entry of Object.values(state.agentStatusByPaneKey)) {
-    if (!agentMatches(session, entry.agentType)) {
-      continue
-    }
-    if (providerSessionMatches(session, entry.providerSession?.id)) {
-      return agentRowDisplayDotState({ state: entry.state, entry })
-    }
-    if (entry.providerSession === undefined && promptsMatchSession(session, entry)) {
-      promptMatchedStates.push(agentRowDisplayDotState({ state: entry.state, entry }))
-    }
-  }
+/** False only when the pane's workspace is known to be on a host that can't hold the row's transcript. */
+export function isSessionHostWorkspace(
+  state: OriginalPaneState,
+  worktreeId: string,
+  session: Pick<AiVaultSession, 'executionHostId'>
+): boolean {
+  // Two hosts can publish one workspace id; the selected copy doesn't say where the pane runs.
+  const unselected = { ...state, activeWorkspaceExecutionHostId: null }
+  const paneHostId = getKnownExecutionHostIdForWorktree(unselected, worktreeId)
+  return (
+    paneHostId === null ||
+    paneHostId === UNRESOLVED_OWNER_HOST_ID ||
+    paneHostId === session.executionHostId ||
+    hostsShareTranscripts(state, paneHostId, session.executionHostId)
+  )
+}
 
-  return promptMatchedStates.length === 1 ? promptMatchedStates[0] : null
+/** The pane a hint names, unless it is on another host: two hosts can hold one session id. */
+export function resolveSessionPaneTarget(
+  session: Pick<AiVaultSession, 'executionHostId'>,
+  args: Parameters<typeof resolveOriginalPaneTarget>[0]
+): AiVaultOriginalPaneTarget | null {
+  const target = resolveOriginalPaneTarget(args)
+  return target && isSessionHostWorkspace(args.state, target.worktreeId, session) ? target : null
 }
 
 export function findOriginalAiVaultSessionPane(
@@ -207,12 +247,12 @@ export function findOriginalAiVaultSessionPane(
 ): AiVaultOriginalPaneTarget | null {
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
 
-  for (const entry of Object.values(state.agentStatusByPaneKey)) {
+  for (const entry of Array.from(state.agentStatusByPaneKey.values())) {
     if (
       agentMatches(session, entry.agentType) &&
       providerSessionMatches(session, entry.providerSession?.id)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: entry.paneKey,
         worktreeIdHint: entry.worktreeId,
@@ -227,7 +267,7 @@ export function findOriginalAiVaultSessionPane(
       entry.providerSession === undefined &&
       promptsMatchSession(session, entry)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: entry.paneKey,
         worktreeIdHint: entry.worktreeId,
@@ -239,44 +279,36 @@ export function findOriginalAiVaultSessionPane(
     }
   }
 
-  for (const retained of Object.values(state.retainedAgentsByPaneKey)) {
+  for (const conversation of Object.values(state.agentConversationsByPaneKey)) {
     if (
-      agentMatches(session, retained.agentType) &&
-      providerSessionMatches(session, retained.entry.providerSession?.id)
+      state.agentStatusByPaneKey.get(conversation.paneKey) ||
+      !agentMatches(session, conversation.agent) ||
+      !agentPaneConversationForEntry(state, { ...conversation, agentType: conversation.agent })
     ) {
-      const target = resolveOriginalPaneTarget({
-        state,
-        paneKey: retained.entry.paneKey,
-        worktreeIdHint: retained.worktreeId,
-        tabIdHint: retained.entry.tabId ?? retained.tab.id
-      })
-      if (target) {
-        return target
-      }
+      continue
     }
-    if (
-      agentMatches(session, retained.agentType) &&
-      retained.entry.providerSession === undefined &&
-      promptsMatchSession(session, retained.entry)
-    ) {
-      const target = resolveOriginalPaneTarget({
-        state,
-        paneKey: retained.entry.paneKey,
-        worktreeIdHint: retained.worktreeId,
-        tabIdHint: retained.entry.tabId ?? retained.tab.id
-      })
-      if (target) {
-        promptMatchedTargets.push(target)
-      }
+    const target = resolveSessionPaneTarget(session, {
+      state,
+      paneKey: conversation.paneKey,
+      worktreeIdHint: conversation.worktreeId
+    })
+    if (!target) {
+      continue
+    }
+    if (providerSessionMatches(session, conversation.providerSession?.id)) {
+      return target
+    }
+    if (!conversation.providerSession && promptsMatchSession(session, conversation)) {
+      promptMatchedTargets.push(target)
     }
   }
 
   for (const record of Object.values(state.sleepingAgentSessionsByPaneKey)) {
     if (
       agentMatches(session, record.agent) &&
-      providerSessionMatches(session, record.providerSession.id)
+      providerSessionMatches(session, record.providerSession?.id)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: record.paneKey,
         worktreeIdHint: record.worktreeId,

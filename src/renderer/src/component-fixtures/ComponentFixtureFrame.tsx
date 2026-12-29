@@ -3,6 +3,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { I18nProvider } from '../i18n/I18nProvider'
 import type { ComponentFixture } from './component-fixture'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type ComponentFixtureState = 'loading' | 'ready' | 'error'
 
@@ -71,9 +72,16 @@ function FixtureReadySignal({ interact }: { interact: ComponentFixture['interact
     const settle = async (): Promise<void> => {
       await document.fonts.ready
       await waitForPaint()
+      if (cancelled) {
+        return
+      }
       const frame = document.getElementById(FRAME_ID)
       if (interact && frame) {
         await interact(frame)
+        // Why: a story replaced during interact must not paint or settle for its successor.
+        if (cancelled) {
+          return
+        }
         await waitForPaint()
       }
       await waitForAnimationsToSettle()
@@ -84,7 +92,9 @@ function FixtureReadySignal({ interact }: { interact: ComponentFixture['interact
       markComponentFixtureState('ready')
     }
     settle().catch((error: unknown) => {
-      markComponentFixtureState('error', error instanceof Error ? error.message : String(error))
+      if (!cancelled) {
+        markComponentFixtureState('error', errorMessage(error))
+      }
     })
     return () => {
       cancelled = true

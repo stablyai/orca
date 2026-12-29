@@ -1,9 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import { indexHiddenProjects } from '../../../../../../shared/hidden-projects'
-import type { Repo } from '../../../../../../shared/repo-types'
-import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/empty-project-placeholder-repos'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -20,9 +20,18 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
   visibleRepos: readonly Repo[]
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  sweepsSleepingMainWorktrees: boolean
   defaultHostId: ExecutionHostId
 }): Set<string> {
-  const { groupBy, repos, visibleRepos, visibleWorktrees, filterRepoIds, defaultHostId } = args
+  const {
+    groupBy,
+    repos,
+    visibleRepos,
+    visibleWorktrees,
+    filterRepoIds,
+    sweepsSleepingMainWorktrees,
+    defaultHostId
+  } = args
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   return useMemo(
@@ -33,6 +42,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds,
+        sweepsSleepingMainWorktrees,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId),
         pendingVmRepoIds: hiddenVmCheckouts.repoIds
       }),
@@ -43,6 +53,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
       worktreesByRepo,
       visibleWorktrees,
       filterRepoIds,
+      sweepsSleepingMainWorktrees,
       defaultHostId,
       hiddenVmCheckouts
     ]

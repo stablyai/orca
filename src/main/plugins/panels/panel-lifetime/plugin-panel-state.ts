@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto'
 import {
   pluginDeclarativeStoredValueSchema,
   type PluginDeclarativeStoredValue
-} from '../../../../shared/plugins/declarative/plugin-declarative-messages'
+} from '#shared/plugins/declarative/plugin-declarative-messages'
 import {
   pluginPanelStateRequestSchema,
   type PluginPanelStateResult
-} from '../../../../shared/plugins/declarative/plugin-declarative-panel-state'
-import { PluginKvStore } from '../../plugin-storage-store'
+} from '#shared/plugins/declarative/plugin-declarative-panel-state'
+import { PluginKvStore } from '../../storage/plugin-storage-store'
 
 /**
  * Persisted atoms of components panels, in the plugin's own data folder (`panel-state.json`).

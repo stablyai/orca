@@ -1,13 +1,12 @@
 /** Keep live DOM/store census reads outside the typing probe’s sampling loop: focused pane/screen, mounted rows and listener counts. */
 import { useAppStore } from '@/store/index'
-import './echo-instrumentation'
 import { listProbePanes, paneRootElement, type ProbePane } from './pane-target'
 import type { FocusedPaneCensus } from './diagnostic-summary'
 
 type ProbeStoreState = {
   activeTabId?: string | null
   paneForegroundAgentByPaneKey?: Record<string, { agent?: string | null }>
-  agentStatusByPaneKey?: Record<string, { agentType?: string | null }>
+  agentStatusByPaneKey?: ReadonlyMap<string, { agentType?: string | null }>
 }
 
 export function readProbeStoreState(): (ProbeStoreState & Record<string, unknown>) | null {
@@ -36,7 +35,7 @@ export function readFocusedPaneCensus(): FocusedPaneCensus | null {
   const tabId = state?.activeTabId ?? null
   const paneKey = tabId && leafId ? `${tabId}:${leafId}` : null
   const foreground = paneKey ? state?.paneForegroundAgentByPaneKey?.[paneKey] : undefined
-  const status = paneKey ? state?.agentStatusByPaneKey?.[paneKey] : undefined
+  const status = paneKey ? state?.agentStatusByPaneKey?.get(paneKey) : undefined
   const bufferType = pane.terminal?.buffer?.active?.type
   return {
     paneId: pane.id ?? null,
@@ -61,5 +60,3 @@ export function countMountedAgentRows(): number | null {
     return null
   }
 }
-
-import '@/store/diagnostics/store-listener-census'

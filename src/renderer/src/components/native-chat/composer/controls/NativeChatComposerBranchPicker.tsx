@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeGitOwnerTarget } from '@/components/right-sidebar/source-control/sync/worktree-git-owner-target'
 import { WorkspaceBranchPicker } from '@/components/right-sidebar/source-control/branches/WorkspaceBranchPicker'
 import { recordWorktreeBranchSwitchLanded } from '@/components/right-sidebar/source-control/branches/workspace-branch-switch-status'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function NativeChatComposerBranchPicker({
   worktreeId,
@@ -15,7 +15,6 @@ export function NativeChatComposerBranchPicker({
   branch,
   turnActive,
   textClassName,
-  onCopyBranch,
   fallback
 }: {
   worktreeId: string
@@ -26,7 +25,6 @@ export function NativeChatComposerBranchPicker({
   /** This chat's own turn; the picker names it instead of a generic agent. */
   turnActive: boolean
   textClassName: string
-  onCopyBranch: () => void
   /** Shown while the copy's owner is unresolved, so no git call can reach another host's copy. */
   fallback: React.ReactNode
 }): React.JSX.Element | null {
@@ -52,12 +50,12 @@ export function NativeChatComposerBranchPicker({
         turnActive
           ? t(
               'components.native-chat.composerWorkspace.turnWorking',
-              "This chat's agent is working. Switch branches after its turn finishes."
+              "Wait for this chat's turn to finish."
             )
           : undefined
       }
       refreshOnOpen
-      onCopyBranch={onCopyBranch}
+      showCopyBranch
       onLanded={onLanded}
       trigger={
         <Button

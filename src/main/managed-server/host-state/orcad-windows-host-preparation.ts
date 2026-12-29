@@ -1,11 +1,12 @@
 // Stage pinned Node and a content-addressed host script so Windows operations share verified bytes without replacing running clients' code.
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-environment'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime-pin'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import { ensureRemoteOrcadNodeRuntime } from '../install/orcad-remote-node-runtime'
 import {
   installOrcadWindowsHostScript,
-  orcadRemoteBaseDir
+  orcadRemoteBaseDir,
+  tagWindowsPreparationError
 } from '../install/orcad-remote-windows-node'
 import { materializeNodeRuntimeArchive } from '../../node-runtime/pinned-runtime-materializer'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
@@ -32,6 +33,8 @@ export async function prepareWindowsOrcadHost(options: {
         { signal: options.signal }
       ),
     signal: options.signal
+  }).catch((error: unknown) => {
+    throw tagWindowsPreparationError(error, 'windows_node_prepare')
   })
   await installOrcadWindowsHostScript(options, baseDir)
 }

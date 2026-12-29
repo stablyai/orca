@@ -12,13 +12,19 @@ import {
 export function spawnSttUtilityProcess(options: { cpuOnly: boolean }): SttWorkerProcess {
   const child = utilityProcess.fork(getSttWorkerPath(), [], {
     serviceName: STT_UTILITY_PROCESS_NAME,
+    execArgv: ['--js-flags=--max-semi-space-size=4'],
     stdio: ['ignore', 'ignore', 'pipe'],
     env: sttWorkerEnv(options)
   })
   const worker = new SttWorkerChildProcess({
     send: (message) => child.postMessage(message),
     sendPort: (message, port) => child.postMessage(message, [port]),
-    kill: () => child.kill()
+    kill: () => {
+      // kill() does nothing before the process launches; without this it would load a model nobody can stop.
+      if (!child.kill()) {
+        child.once('spawn', () => child.kill())
+      }
+    }
   })
   logSttWorkerStderr(child.stderr)
   child.on('message', (message) => worker.receiveMessage(message))

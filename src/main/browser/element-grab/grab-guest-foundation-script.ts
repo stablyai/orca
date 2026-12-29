@@ -1,16 +1,7 @@
 export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
   'use strict';
 
-  // Replace page-supplied grab state so extraction uses the newly installed implementation.
-  if (window.__orcaGrab) {
-    try {
-      if (typeof window.__orcaGrab.cleanup === 'function') {
-        window.__orcaGrab.cleanup();
-      }
-    } catch(e) {}
-    delete window.__orcaGrab;
-  }
-
+  // Picker state lives only in this closure; the private preload holds the returned control.
   var BUDGET = {
     textSnippetMaxLength: 200,
     nearbyTextEntryMaxLength: 200,
@@ -48,10 +39,19 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
     'fontSize', 'fontWeight', 'lineHeight', 'textAlign', 'zIndex'
   ];
 
+  // Mirrors sliceAtCodeUnitLimit: guest scripts cannot import shared code.
+  function sliceCodeUnits(s, limit) {
+    if (limit <= 0) return '';
+    if (s.length <= limit) return s;
+    var code = s.charCodeAt(limit - 1);
+    var end = code >= 0xd800 && code <= 0xdbff ? limit - 1 : limit;
+    return s.slice(0, end);
+  }
+
   function clampStr(s, max) {
     if (!s || typeof s !== 'string') return '';
     if (s.length <= max) return s;
-    return s.slice(0, max) + ' (truncated)';
+    return sliceCodeUnits(s, max) + ' (truncated)';
   }
 
   function containsSecret(value) {
@@ -120,7 +120,8 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
 
   function getBoundedText(el, max) {
     try {
-      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      var doc = pickerFrameDom.ownerDocument(el) || document;
+      var walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       var acc = createTextAccumulator();
       var inspected = 0;
       var node = walker.nextNode();
@@ -129,7 +130,7 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
         appendTextSeparator(acc);
         var remaining = max + 20 - acc.text.length - (acc.pendingSpace ? 1 : 0);
         if (remaining <= 0) break;
-        appendNormalizedText(acc, (node.nodeValue || '').slice(0, remaining), max);
+        appendNormalizedText(acc, sliceCodeUnits(node.nodeValue || '', remaining), max);
         node = walker.nextNode();
       }
       return finishAccumulatedText(acc, max);

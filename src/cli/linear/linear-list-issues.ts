@@ -1,7 +1,4 @@
-import type {
-  LinearMcpIssueListRequest,
-  LinearMcpIssueListResult
-} from '../../shared/linear/mcp-issue-list'
+import type { LinearMcpIssueListRequest } from '#shared/linear/mcp-issue-list'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
@@ -10,7 +7,7 @@ import {
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatLinearMcpIssueList, printLinearMcpIssueListWarnings } from './linear-format'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 export const runLinearListIssues: CommandHandler = async ({ flags, client, json }) => {
   const priority = getOptionalNonNegativeIntegerFlag(flags, 'priority')
@@ -37,7 +34,7 @@ export const runLinearListIssues: CommandHandler = async ({ flags, client, json 
     includeArchived: flags.get('include-archived') === true,
     workspaceId: getOptionalStringFlag(flags, 'workspace')
   }
-  const response = await client.call<LinearMcpIssueListResult>('linear.mcpListIssues', request)
+  const response = await client.call('linear.mcpListIssues', request)
   if (!json) {
     printLinearMcpIssueListWarnings(response.result)
   }

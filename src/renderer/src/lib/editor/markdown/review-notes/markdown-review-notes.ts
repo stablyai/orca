@@ -1,5 +1,8 @@
-import type { DiffComment } from '../../../../../../shared/diff-comment-types'
+import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { quoteMarkdownNoteExcerpt } from '../../../../../../shared/file-review/diff-comments-format'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
+import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
 const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
@@ -130,7 +133,7 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
   let pendingWhitespace = false
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index)
-    if (isMarkdownReviewCardQuoteWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -140,26 +143,10 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
     }
     normalized += text.charAt(index)
     if (normalized.length > MAX_CARD_QUOTE_LENGTH) {
-      return `${normalized.slice(0, MAX_CARD_QUOTE_LENGTH - 3).trimEnd()}...`
+      return `${sliceAtCodeUnitLimit(normalized, MAX_CARD_QUOTE_LENGTH - 3).trimEnd()}...`
     }
   }
   return normalized.length > 0 ? normalized : undefined
-}
-
-function isMarkdownReviewCardQuoteWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function getMarkdownReviewCardQuote(
@@ -179,7 +166,7 @@ function escapeMarkdownReviewNoteBody(body: string): string {
 
 function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: string): string {
   const excerpt = note.selectedText
-    ? quoteMarkdownReviewText(getMarkdownReviewHighlightedText(content, note))
+    ? quoteMarkdownNoteExcerpt(getMarkdownReviewHighlightedText(content, note))
     : getMarkdownReviewExcerpt(content, note)
   const parts = [
     getDiffCommentLineLabel(note),
@@ -187,10 +174,6 @@ function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: stri
     `User comment: "${escapeMarkdownReviewNoteBody(note.body)}"`
   ]
   return parts.filter((part): part is string => part !== null).join('\n')
-}
-
-function quoteMarkdownReviewText(text: string): string {
-  return `> ${text.replace(/\r\n|\r|\n/g, '\n> ')}`
 }
 
 export function formatMarkdownReviewNotes(

@@ -5,8 +5,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
 import type { AiVaultSearchHostOutcome } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { getTranslatedExecutionHostLabel } from '../../../sidebar/execution-host-label'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import type { useAiVaultPanelSearch } from './use-ai-vault-search'
 
 // Keep reasons short to match adjacent host labels; null means the host answered.
@@ -66,10 +66,15 @@ function describeSkippedHosts(
 export function AiVaultPanelSearch({
   search,
   noAgents,
+  listed,
+  listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
   noAgents: boolean
+  listed: boolean
+  /** Only listed sessions are matched, and the list is still refreshing. */
+  listIncomplete: boolean
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -100,8 +105,8 @@ export function AiVaultPanelSearch({
   let message: string | null = null
   if (needsLocalConsent) {
     message = t(
-      'sessionSearch.panel.consent',
-      'Enable full-text search? Orca builds an index on this computer from local agent transcripts, including full conversations. Content is not redacted. Authenticated paired clients can search it.'
+      'sessionSearch.panel.consentTranscriptIndex',
+      'Search matches session details and message previews. To search full conversations, enable full-text search (indexes local transcripts, unredacted). Paired devices can search them too.'
     )
   } else if (noAgents) {
     message = t('auto.components.right.sidebar.AiVaultPanel.noAgentsSelected', 'No agents selected')
@@ -145,23 +150,27 @@ export function AiVaultPanelSearch({
       'sessionSearch.panel.changed',
       'The index changed while searching. Search again for current results.'
     )
-  } else if (response?.kind === 'results') {
-    if (
-      response.truncated.candidates ||
-      response.truncated.query ||
-      response.truncated.snippets > 0
-    ) {
-      message = t(
-        'sessionSearch.panel.truncated',
-        'Some results or matching text were limited. Narrow your search for more precise results.'
-      )
-    }
-  }
-  if (response?.kind === 'results' && search.hits.length === 0 && !message) {
+  } else if (
+    response?.kind === 'results' &&
+    (response.truncated.candidates || response.truncated.query || response.truncated.snippets > 0)
+  ) {
     message = t(
-      'sessionSearch.panel.noMatches',
-      'No matching sessions in the indexed history. Try another query or scope.'
+      'sessionSearch.panel.truncated',
+      'Some results or matching text were limited. Narrow your search for more precise results.'
     )
+  }
+  if (
+    !message &&
+    listed &&
+    ((search.hits.length === 0 && search.replyEmpty) || search.replyHasNoText)
+  ) {
+    // Listed rows without hits are local title matches; the notice holds while the next query is pending.
+    message = t(
+      'sessionSearch.panel.titleMatchesOnly',
+      'No full-text matches. Showing sessions whose title or details match.'
+    )
+  } else if (!message && !listed && response?.kind === 'results') {
+    message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
   const skippedHosts =
     response?.kind === 'results' ? describeSkippedHosts(response.hosts ?? [], t) : null
@@ -196,6 +205,17 @@ export function AiVaultPanelSearch({
           ) : null}
         </div>
       )}
+      {/* Its own live region, so a refresh doesn't re-announce the notice above. */}
+      <div role="status" className="text-xs text-muted-foreground">
+        {listIncomplete && !noAgents && (
+          <p className="px-3 py-2">
+            {t(
+              'sessionSearch.panel.listIncomplete',
+              'Session list loading; results may be incomplete.'
+            )}
+          </p>
+        )}
+      </div>
       {children}
       {response?.kind === 'results' && response.page.hasMore && (
         <div className="border-t border-sidebar-border p-2">

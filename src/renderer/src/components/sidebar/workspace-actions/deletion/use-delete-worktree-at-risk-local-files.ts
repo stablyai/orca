@@ -1,70 +1,101 @@
-import { useEffect, useEffectEvent, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { getRuntimeWorktreeAtRiskLocalFiles } from '@/runtime/source-control/git/runtime-git-status-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  hasWorktreeAtRiskLocalFiles,
-  type WorktreeAtRiskLocalFiles
-} from '../../../../../../shared/worktree/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { resolveDeleteTargetGitContext } from './use-delete-worktree-status-hydration'
 
-/** Ignored files each delete target would lose, by host identity; hosts that can't tell stay absent. */
+export type DeleteWorktreeLocalFilesState =
+  | { status: 'checking' }
+  | { status: 'unsupported' }
+  | { status: 'complete'; files: WorktreeAtRiskLocalFiles }
+
+const CHECKING_STATE: DeleteWorktreeLocalFilesState = { status: 'checking' }
+const UNSUPPORTED_STATE: DeleteWorktreeLocalFilesState = { status: 'unsupported' }
+const EMPTY_STATES = new Map<string, DeleteWorktreeLocalFilesState>()
+
+/** Per-target ignored-file check state, including targets whose scans have yet to start. */
 export function useDeleteWorktreeAtRiskLocalFiles({
   isOpen,
   deleteTargets,
-  repoMap
+  repos
 }: {
   isOpen: boolean
   deleteTargets: readonly Worktree[]
-  repoMap: ReadonlyMap<string, Repo>
-}): ReadonlyMap<string, WorktreeAtRiskLocalFiles> {
-  const repos = useAppStore((state) => state.repos)
-  const generation = isOpen ? deleteTargets.map(getWorktreeHostIdentity).join('\n') : ''
-  const [result, setResult] = useState<{
+  repos: readonly Repo[]
+}): ReadonlyMap<string, DeleteWorktreeLocalFilesState> {
+  const generation = isOpen
+    ? deleteTargets
+        .map((target) =>
+          JSON.stringify({
+            identity: getWorktreeHostIdentity(target),
+            isMainWorktree: target.isMainWorktree,
+            isFolderWorkspace: isFolderWorkspaceDelete(repos, target),
+            context: resolveDeleteTargetGitContext(target, repos)
+          })
+        )
+        .sort()
+        .join('\n')
+    : ''
+  const [settled, setSettled] = useState<{
     generation: string
-    files: Map<string, WorktreeAtRiskLocalFiles>
-  }>({ generation: '', files: new Map() })
+    states: Map<string, DeleteWorktreeLocalFilesState>
+  }>({ generation: '', states: new Map() })
+
   const startScans = useEffectEvent((signal: AbortSignal) => {
     for (const target of deleteTargets) {
-      if (target.isMainWorktree || isFolderWorkspaceDelete(repoMap, target)) {
+      if (target.isMainWorktree || isFolderWorkspaceDelete(repos, target)) {
+        continue
+      }
+      const identity = getWorktreeHostIdentity(target)
+      const publish = (state: DeleteWorktreeLocalFilesState): void =>
+        setSettled((current) => ({
+          generation,
+          states: new Map(current.generation === generation ? current.states : []).set(
+            identity,
+            state
+          )
+        }))
+      // The single-worktree scan cannot account for ignored files in companion repos.
+      if (target.taskFolderRoot) {
+        publish(UNSUPPORTED_STATE)
         continue
       }
       const gitContext = resolveDeleteTargetGitContext(target, repos)
       if (!gitContext) {
+        publish(UNSUPPORTED_STATE)
         continue
       }
-      const identity = getWorktreeHostIdentity(target)
-      const publish = (files: WorktreeAtRiskLocalFiles): void =>
-        setResult((current) => ({
-          generation,
-          files: new Map(current.generation === generation ? current.files : []).set(
-            identity,
-            files
-          )
-        }))
       void getRuntimeWorktreeAtRiskLocalFiles(gitContext, signal)
         .then((files) => {
-          if (!signal.aborted && hasWorktreeAtRiskLocalFiles(files)) {
-            publish(files)
+          if (!signal.aborted) {
+            publish({ status: 'complete', files })
           }
         })
         .catch((error: unknown) => {
-          // Older hosts lack the method and keep today's dialog; any other failure is an unchecked result.
+          if (signal.aborted) {
+            return
+          }
           const unsupported =
             error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-          if (!signal.aborted && !unsupported) {
-            publish({ count: 0, samplePaths: [], complete: false })
-          }
+          publish(
+            unsupported
+              ? UNSUPPORTED_STATE
+              : {
+                  status: 'complete',
+                  files: { count: 0, samplePaths: [], paths: [], complete: false }
+                }
+          )
         })
     }
   })
 
   // Store updates re-render the dialog with new array identities; each scan walks files, so run once per target set.
   useEffect(() => {
+    setSettled({ generation, states: new Map() })
     if (!isOpen) {
       return
     }
@@ -75,7 +106,19 @@ export function useDeleteWorktreeAtRiskLocalFiles({
     }
   }, [generation, isOpen])
 
-  return result.generation === generation ? result.files : EMPTY_FILES
+  return useMemo(() => {
+    if (!isOpen) {
+      return EMPTY_STATES
+    }
+    const currentSettled = settled.generation === generation ? settled.states : undefined
+    const next = new Map<string, DeleteWorktreeLocalFilesState>()
+    for (const target of deleteTargets) {
+      if (target.isMainWorktree || isFolderWorkspaceDelete(repos, target)) {
+        continue
+      }
+      const identity = getWorktreeHostIdentity(target)
+      next.set(identity, currentSettled?.get(identity) ?? CHECKING_STATE)
+    }
+    return next
+  }, [deleteTargets, generation, isOpen, repos, settled])
 }
-
-const EMPTY_FILES = new Map<string, WorktreeAtRiskLocalFiles>()

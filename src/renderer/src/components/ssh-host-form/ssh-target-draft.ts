@@ -1,9 +1,14 @@
-import type { SshConfigHostResolution, SshTarget } from '../../../../shared/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../shared/ssh-remote-cli-control'
+import type {
+  SshConfigHostResolution,
+  SshTarget
+} from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 export type EditingTarget = {
   label: string
   configHost: string
+  /** HostName the picked SSH config alias resolved to; unset when no alias was picked. */
+  configHostname?: string
   host: string
   port: string
   username: string
@@ -59,6 +64,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
     ...EMPTY_FORM,
     label: host.alias,
     configHost,
+    configHostname: host.hostname,
     // Absent HostName must retain the alias so OpenSSH resolves config User/Port/Identity.
     host: host.hostname,
     port: String(host.port),
@@ -76,7 +82,6 @@ export type ParsedSshHostInput = {
   username?: string
   port?: number
   invalidPort?: boolean
-  configHost: string
 }
 
 export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
@@ -101,8 +106,7 @@ export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
     host: parsed.host,
     username,
     port: parsed.port,
-    invalidPort: parsed.invalidPort,
-    configHost: parsed.host
+    invalidPort: parsed.invalidPort
   }
 }
 
@@ -116,24 +120,27 @@ export function applyParsedSshHostInput(draft: EditingTarget): EditingTarget {
   return {
     ...draft,
     host: parsed.host,
-    configHost: draft.configHost.trim() || parsed.configHost,
     username: draft.username.trim() || parsed.username || '',
     port:
       parsed.port !== undefined && isDefaultPortDraft(draft.port) ? String(parsed.port) : draft.port
   }
 }
 
-export function getSshTargetDraftConnectionFields(draft: EditingTarget): {
+type SshTargetDraftConnectionFields = {
   host: string
   configHost: string
   username: string
   port: number
-} {
+}
+
+export function getSshTargetDraftConnectionFields(
+  draft: EditingTarget
+): SshTargetDraftConnectionFields {
   const parsed = parseSshHostInput(draft.host)
   const host = parsed?.host ?? draft.host.trim()
-  const configHost = draft.configHost.trim() || parsed?.configHost || host
+  const configHost = draft.configHost.trim() || host
   const username = draft.username.trim() || parsed?.username || ''
-  const parsedPort = Number.parseInt(draft.port, 10)
+  const parsedPort = parsePort(draft.port.trim()) ?? Number.NaN
   const port =
     parsed?.invalidPort === true
       ? Number.NaN
@@ -149,6 +156,20 @@ export function getSshTargetDraftConnectionFields(draft: EditingTarget): {
   }
 }
 
+/** Without an alias, a non-default port is the only thing telling hosts on one gateway apart. */
+export function getDefaultSshTargetLabel({
+  host,
+  configHost,
+  username,
+  port
+}: SshTargetDraftConnectionFields): string {
+  if (configHost !== host) {
+    return username ? `${username}@${host}` : configHost
+  }
+  const endpoint = port === 22 ? host : `${host.includes(':') ? `[${host}]` : host}:${port}`
+  return username ? `${username}@${endpoint}` : endpoint
+}
+
 export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
   return (
     form.proxyCommand.trim().length > 0 ||
@@ -162,6 +183,17 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
 export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTarget): boolean {
   return (
     current.label !== baseline.label ||
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
+    isSshTargetConnectionDirty(current, baseline)
+  )
+}
+
+export function isSshTargetConnectionDirty(
+  current: EditingTarget,
+  baseline: EditingTarget
+): boolean {
+  return (
     current.configHost !== baseline.configHost ||
     current.host !== baseline.host ||
     current.port !== baseline.port ||
@@ -171,9 +203,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
-    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
+    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse
   )
 }
 
@@ -190,15 +220,13 @@ function parseSshUrl(input: string): ParsedSshHostInput | null {
       return {
         host,
         username: decodeSshUrlUsername(url.username),
-        configHost: host,
         invalidPort: true
       }
     }
     return {
       host,
       username: decodeSshUrlUsername(url.username),
-      port,
-      configHost: host
+      port
     }
   } catch {
     return parseSshUrlWithInvalidPort(input)
@@ -221,7 +249,6 @@ function parseSshUrlWithInvalidPort(input: string): ParsedSshHostInput | null {
   return {
     host,
     username: decodeSshUrlUsername(match[1] ?? ''),
-    configHost: host,
     invalidPort: true
   }
 }
@@ -268,7 +295,7 @@ function parseHostAndOptionalPort(input: string): {
   return { host: input }
 }
 
-function parsePort(value: string): number | undefined {
+export function parsePort(value: string): number | undefined {
   if (!/^\d+$/.test(value)) {
     return undefined
   }

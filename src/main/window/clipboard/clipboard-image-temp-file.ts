@@ -3,14 +3,14 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
-import { getAppEnvironment } from '../../../shared/app-environment'
-import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard-image'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard/clipboard-image'
 import {
   agentSessionPastedImageName,
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentClipboardTarget
 } from '../../../shared/agent-session/agent-session-attachments'
-import { detectImageFileExtension } from '../../../shared/image-file-signature'
+import { detectImageFileExtension } from '../../../shared/file-content/image-file-signature'
 import { nativeChatPasteFolder } from '../../native-chat/paste-files/native-chat-paste-files'
 
 export type SaveClipboardImageAsTempFileArgs = {
@@ -24,10 +24,14 @@ export type SaveClipboardImageAsTempFileArgs = {
   forNativeChatDraft?: boolean
   /** With forNativeChatDraft, sends claim local structured-chat pastes from the chat attachment store. */
   forStructuredChat?: boolean
+  /** A marked image Orca drew for chat notes, saved where a paste would be instead of reading the clipboard. */
+  png?: Uint8Array
+  /** Desktop: the paste event's PNG; the native clipboard is read only when it holds no usable image. */
+  eventImageBytes?: Uint8Array
 }
 
 // The path is typed into terminals, so keep no character a shell would expand.
-function shellInertFileName(name: string): string {
+export function shellInertFileName(name: string): string {
   return sanitizeAgentSessionAttachmentName(name).replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '_')
 }
 

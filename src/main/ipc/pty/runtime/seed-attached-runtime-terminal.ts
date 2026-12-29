@@ -1,4 +1,4 @@
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { commitRuntimeAttachedPtySize, type PtyGrid } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
@@ -15,11 +15,11 @@ export function seedAttachedRuntimeTerminal(
   // Identity, not dimensions: A→B→A publishes a new entry that still measures A.
   const resizeLanded = sizeNow !== undefined && sizeNow !== sizeBeforeAttach
   if (!resizeLanded) {
-    commitRuntimeAttachedPtySize(result, runtime?.reflowHeadlessTerminalToPtyGrid.bind(runtime))
+    commitRuntimeAttachedPtySize(result, runtime?.parts.screens)
   }
-  seedHeadlessTerminalFromSpawnResult(runtime, result, null)
+  seedHeadlessTerminalFromSpawnResult(runtime?.parts.screens, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   if (resizeLanded && sizeNow) {
-    runtime?.resizeHeadlessTerminalToPtyGrid(result.id, sizeNow.cols, sizeNow.rows)
+    runtime?.parts.screens.resizeHeadlessTerminalToPtyGrid(result.id, sizeNow.cols, sizeNow.rows)
   }
 }

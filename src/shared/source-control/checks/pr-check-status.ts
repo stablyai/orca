@@ -45,14 +45,9 @@ export function summarizePRCheckRollup(rollup: unknown): ProviderCheckSummary {
   return summarizeProviderChecks(rollup.map(normalizeRollupCheck))
 }
 
-export function derivePRCheckStatusFromRollup(rollup: unknown): CheckStatus {
-  const { state } = summarizePRCheckRollup(rollup)
-  return state === 'none' ? 'neutral' : state
-}
-
 export type PRCheckRollupResult = {
   final: boolean
-  /** Set only when final: cancellation alone, neutral and empty results report nothing. */
+  /** Set only when final: cancellation, skipped-only, neutral and empty results report nothing. */
   verdict: 'failure' | 'success' | null
   failingCheckNames: string[]
 }
@@ -63,6 +58,13 @@ function rollupCheckName(value: unknown): string | null {
   }
   const name = 'name' in value ? value.name : 'context' in value ? value.context : null
   return typeof name === 'string' && name ? name : null
+}
+
+/** Skipped checks count as passing for badges, but a skipped-only rollup never ran CI. */
+function rollupHasAnnounceableSuccess(checks: readonly CheckOutcomeInput[]): boolean {
+  return checks.some(
+    (check) => classifyCheckOutcome(check) === 'passed' && check.conclusion !== 'skipped'
+  )
 }
 
 /** One normalization decides finality, the verdict and the failing names together. */
@@ -76,15 +78,18 @@ export function classifyPRCheckRollupResult(
     const name = rollupCheckName(row)
     return name && classifyCheckOutcome(checks[index]!) === 'failed' ? [name] : []
   })
-  // A suite waiting for approval has not run, so it can neither fail nor pass the head yet.
-  const awaitingApproval = rollup.some(
-    (row) => !!row && typeof row === 'object' && 'pendingApproval' in row && row.pendingApproval
-  )
-  const final = readComplete && summary.total > 0 && summary.pending === 0 && !awaitingApproval
+  // A suite waiting for approval counts as pending, so it can neither fail nor pass the head yet.
+  const final = readComplete && summary.total > 0 && summary.pending === 0
   const outcome = final ? getProviderChecksOutcome(summary) : null
+  const verdict =
+    outcome === 'failure'
+      ? 'failure'
+      : outcome === 'success' && rollupHasAnnounceableSuccess(checks)
+        ? 'success'
+        : null
   return {
     final,
-    verdict: outcome === 'failure' || outcome === 'success' ? outcome : null,
+    verdict,
     failingCheckNames
   }
 }

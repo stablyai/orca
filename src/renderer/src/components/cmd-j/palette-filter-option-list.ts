@@ -1,3 +1,7 @@
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../shared/quick-open/quick-open-path-search'
 import type { PaletteFilterOption } from './palette-filter-options'
 
 export const FILTER_OPTION_ROW_HEIGHT = 32
@@ -45,12 +49,17 @@ export function rankPaletteFilterOptions({
   query: string
   rankMode: FilterOptionRankMode
 }): RankedPaletteFilterOptions {
+  const composedQuery = toComposedSearchQuery(query)
   const selected: PaletteFilterOption[] = []
   const unselected: PaletteFilterOption[] = []
   for (const option of options) {
     const isSelected = selectedIds.has(option.id)
     // Selected rows must stay reachable for unchecking even when they miss the query.
-    if (!isSelected && query && !option.searchText.includes(query)) {
+    if (
+      !isSelected &&
+      composedQuery.lower &&
+      !includesComposedSearchText(option.searchText, composedQuery)
+    ) {
       continue
     }
     if (isSelected) {

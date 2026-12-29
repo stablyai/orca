@@ -1,4 +1,4 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { runtimeEnvironmentIdUnlessTwin } from '../../../lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -7,6 +7,7 @@ import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive
@@ -30,11 +31,10 @@ export function setWebRuntimeTabProps(args: {
     return false
   }
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId)
-  const state = useAppStore.getState()
-  void import('../../web-session-tabs-sync/tracking-mappings')
+  void import('../../web-session-tabs-sync/identity/tracking-mappings')
     .then(({ resolveHostSessionTabIdForWebSessionTab }) => {
       const hostTabId =
-        resolveHostSessionTabIdForWebSessionTab(state, {
+        resolveHostSessionTabIdForWebSessionTab({
           environmentId,
           worktreeId: args.worktreeId,
           tabId: args.tabId
@@ -56,10 +56,7 @@ export function setWebRuntimeTabProps(args: {
       unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ updated: true }>)
     })
     .catch((error) => {
-      console.warn(
-        '[web-runtime-session] failed to set tab props:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[web-runtime-session] failed to set tab props:', errorMessage(error))
     })
   return true
 }

@@ -1,22 +1,19 @@
-import type { RuntimeClientEvent } from '../../../../shared/runtime-client-events'
+import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import {
   buildWorkspaceRows,
   type WorkspaceRowsSnapshot
-} from '../../../../shared/sidebar-list/workspace-rows'
+} from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { runtimeVisibleFolderWorkspaces } from '../../workspaces/catalog/runtime-visible-catalog'
 import type {
   ResolvedWorktreeRepoScans,
   ResolvedWorktreeScanJoin
 } from '../../workspaces/catalog/resolved-worktree-scan-join'
-import {
-  savedWorkspaceCatalog,
-  WORKTREE_METADATA_DOMAINS
-} from '../../../persistence/profile-save-domains'
+import { savedWorkspaceMembershipState } from '../../../persistence/profile-save-domains'
 import { ProducerRevision } from '../producer-revision'
 import { WorkspaceGitIdentity } from './workspace-git-identity'
 import { CachedScan } from '../cached-scan'
@@ -34,7 +31,7 @@ const VISIBILITY_SETTINGS = [
 const SCAN_SETTINGS = ['localWindowsRuntimeDefault'] as const
 
 function settingsKey(store: RuntimeStore, keys: readonly (keyof GlobalSettings)[]): string {
-  const settings = store.getSettings()
+  const settings: Partial<Record<keyof GlobalSettings, unknown>> = store.getSettings()
   return JSON.stringify(keys.map((key) => settings[key] ?? null))
 }
 
@@ -101,10 +98,11 @@ export class WorkspaceRowsProducer {
       { consumesTerminalSideEffects: false }
     )
     // Folder workspace and lineage writes are catalog saves.
-    sources.store?.onStateWritten?.((domains) => {
-      const metadata =
-        savedWorkspaceCatalog(domains) ||
-        WORKTREE_METADATA_DOMAINS.some((domain) => domains?.includes(domain))
+    sources.store?.onStateWritten?.((domains, options) => {
+      if (options?.onlyExternalConversationLinks) {
+        return
+      }
+      const metadata = savedWorkspaceMembershipState(domains, options)
       const settings = domains !== undefined && domains.includes('settings')
       if (metadata || (settings && this.visibilitySettingsChanged())) {
         // Urgent, and no rescan: metadata joins at read, so the write publishes now from the cache.
@@ -181,9 +179,9 @@ export class WorkspaceRowsProducer {
       worktrees,
       folderWorkspaces: runtimeVisibleFolderWorkspaces(store),
       repos: store.getRepos(),
-      lineageById: store.getAllWorktreeLineage?.() ?? {},
-      crossStoreLineageByChildKey: store.getAllCrossStoreWorkspaceLineage?.(),
-      workspaceLineageByChildKey: store.getAllWorkspaceLineage?.()
+      lineageById: store.getAllWorktreeLineage(),
+      crossStoreLineageByChildKey: store.getAllCrossStoreWorkspaceLineage(),
+      workspaceLineageByChildKey: store.getAllWorkspaceLineage()
     })
     for (const row of rows.values()) {
       const terminalPlatform = row.kind === 'git' ? platformByRepoId.get(row.repoId) : undefined

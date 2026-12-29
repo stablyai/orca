@@ -1,4 +1,7 @@
-import type { TabGroup, TabGroupLayoutNode } from '../../../../../shared/tab-types'
+import type {
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 type LayoutRect = { left: number; top: number; right: number; bottom: number }
@@ -132,6 +135,7 @@ export function resolveLinkOpenSidePlacement(input: {
   layout?: TabGroupLayoutNode
   groups: readonly Pick<TabGroup, 'id' | 'activeTabId'>[]
   sourceGroupId: string | undefined
+  inSourceGroup?: boolean
 }): { groupId: string } | { split: TabSplitTarget } | null {
   const { layout, groups, sourceGroupId } = input
   const groupIds = new Set(groups.map((group) => group.id))
@@ -145,7 +149,7 @@ export function resolveLinkOpenSidePlacement(input: {
   if (!sourceGroupId || !liveGroups.has(sourceGroupId)) {
     return null
   }
-  if (!groups.find((group) => group.id === sourceGroupId)?.activeTabId) {
+  if (input.inSourceGroup || !groups.find((group) => group.id === sourceGroupId)?.activeTabId) {
     return { groupId: sourceGroupId }
   }
   if (liveGroups.size > 1) {

@@ -1,5 +1,5 @@
-import type { ORCHESTRATION_WORKER_READ_SOURCES } from '../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { RuntimeTerminalRead } from '../../../../shared/runtime-terminal-contracts'
+import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
+import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
 import { OrchestrationError } from '../orchestration-error'
 import {
   createWorkerOutputSourceIdentity,
@@ -10,8 +10,10 @@ import type { resolvePinnedFederatedServer } from './pinned-federated-server'
 
 // Old peers expose only terminal reads; retain fences and cursor scope instead of silently degrading transcript cursors.
 export async function readLegacyFederatedTerminal(args: {
-  runtime: Parameters<typeof resolvePinnedFederatedServer>[0]
-  server: ReturnType<typeof resolvePinnedFederatedServer>
+  runtime: {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'> }
+  }
+  server: Awaited<ReturnType<typeof resolvePinnedFederatedServer>>
   federated: Parameters<typeof resolvePinnedFederatedServer>[1]
   workerState: string
   dispatchId: string
@@ -27,7 +29,7 @@ export async function readLegacyFederatedTerminal(args: {
       { reason: 'remote_capability_unavailable' }
     )
   }
-  const remote = (await args.runtime.callOrchestrationWorkerServer(
+  const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
     args.server.environmentId,
     'orchestration.federationRead',
     {
@@ -38,7 +40,7 @@ export async function readLegacyFederatedTerminal(args: {
     15_000,
     undefined,
     { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-  )) as { runtimeEpoch: string; terminal: RuntimeTerminalRead }
+  )
   const sourceIdentity = createWorkerOutputSourceIdentity([
     'legacy-remote-terminal',
     args.federated.peer_fingerprint,

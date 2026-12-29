@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { LinearApiKeyDialog } from '@/components/linear-api-key-dialog'
+import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow } from './TaskSourceStepRow'
 import { useLinearAgentSkillSetup } from '../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type TaskSourceLinearSetupProps = {
   connected: boolean
@@ -27,7 +27,7 @@ export function TaskSourceLinearSetup({
   canHide
 }: TaskSourceLinearSetupProps): React.JSX.Element {
   const t = useTranslate()
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
   const [dialogOpen, setDialogOpen] = useState(false)
   const skillSetup = useLinearAgentSkillSetup()
 
@@ -50,7 +50,7 @@ export function TaskSourceLinearSetup({
           title={t('auto.components.settings.TaskSourceLinearSetup.connectTitle', 'Connect Linear')}
           description={t(
             'auto.components.settings.TaskSourceLinearSetup.connectDescription',
-            'Add a Personal API key so Orca can browse issues and open workspaces with ticket context.'
+            'Add a personal API key to browse issues and start workspaces with ticket details.'
           )}
           action={
             <Button
@@ -97,7 +97,7 @@ export function TaskSourceLinearSetup({
           )}
           description={t(
             'auto.components.settings.TaskSourceLinearSetup.skillDescription',
-            'Gives agents /orca-linear to read tickets, post updates, move states, and attach pull or merge requests.'
+            'Let agents use /orca-linear to read and update tickets and link pull or merge requests.'
           )}
           className={skillInstallBlocked ? 'opacity-60' : undefined}
         >

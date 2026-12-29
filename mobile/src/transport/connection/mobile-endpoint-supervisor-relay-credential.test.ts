@@ -1,0 +1,195 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
+import { rotateMobileRelayCredential } from '../relay/mobile-relay-credential-rotation'
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
+import {
+  FakeLogicalClient,
+  FakeRelaySession,
+  FakeSession,
+  bundle,
+  dependencies,
+  host,
+  relay
+} from './mobile-endpoint-supervisor-test-fakes'
+
+vi.mock('../../host-credentials/pairing-keychain', () => ({
+  deletePairingKeychainItem: vi.fn(),
+  readPairingKeychainItem: vi.fn(),
+  writePairingKeychainItem: vi.fn()
+}))
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
+
+describe('Relay credential recovery', () => {
+  afterEach(() => vi.useRealTimers())
+
+  // The cell refuses the old token at hello, or the old cell is gone and the director refuses it.
+  it.each(['relay-hello', 'director'] as const)(
+    'adopts a committed rotation whose reply was lost on the next Relay dial (%s refusal)',
+    async (refusedBy) => {
+      let stored: MobileRelayCredentialBundle = bundle
+      const writeBundle = vi.fn(async (next: MobileRelayCredentialBundle) => {
+        stored = next
+      })
+      const randomBytes = (length: number) => new Uint8Array(length).fill(1)
+      // The desktop commits the install, then the direct socket drops before the reply arrives.
+      const direct = new FakeSession('connected')
+      direct.sendRequest.mockImplementation(async (method) => {
+        if (method === 'pairing.provisionRelay') {
+          throw new Error('socket closed')
+        }
+        return {
+          id: 'rpc-1',
+          ok: true,
+          result: { v: 1, relay, installStatus: { v: 1, reqId: 'r', state: 'not-found' } },
+          _meta: { runtimeId: 'runtime-1' }
+        }
+      })
+      await expect(
+        rotateMobileRelayCredential({ client: direct, bundle, writeBundle, randomBytes })
+      ).rejects.toThrow('socket closed')
+      const pending = stored.pending
+      expect(pending).toBeDefined()
+
+      // Past the 24h grace the relay accepts only the committed install.
+      const openRelay = vi.fn((_relay: unknown, credential: { token: string; version: number }) => {
+        if (credential.token !== pending?.token) {
+          return new FakeRelaySession(
+            'disconnected',
+            refusedBy === 'director' ? new RelayOuterError(4409) : new RelayOuterError(4401, true)
+          )
+        }
+        const accepted = new FakeRelaySession('connected')
+        accepted.getResumeConfirmation = () => ({
+          v: 1,
+          reqId: 'confirm-1',
+          currentVersion: 3,
+          acceptedAs: 'current',
+          renewed: true,
+          resumeExpiresAt: 2_000_000_000_000
+        })
+        return accepted
+      })
+      const logical = new FakeLogicalClient('disconnected', 'relay')
+      const supervisor = new MobileEndpointSupervisor(
+        logical,
+        host.id,
+        relay,
+        dependencies({
+          openRelay,
+          readBundle: vi.fn(async () => stored),
+          resolveRelay: vi.fn(async () => {
+            throw new RelayDirectorHttpError(401, null)
+          }),
+          writeBundle,
+          directUnavailable: true
+        })
+      )
+      try {
+        await supervisor.start()
+        expect(logical.getState()).toBe('connected')
+        expect(openRelay).toHaveBeenLastCalledWith(
+          relay,
+          {
+            token: pending?.token,
+            hash: pending?.hash,
+            version: 3,
+            expiresAt: Number.MAX_SAFE_INTEGER
+          },
+          expect.any(String),
+          expect.any(Function)
+        )
+        expect(stored.pending).toBeUndefined()
+        expect(stored.current).toEqual({
+          token: pending?.token,
+          hash: pending?.hash,
+          version: 3,
+          expiresAt: 2_000_000_000_000
+        })
+      } finally {
+        supervisor.stop()
+      }
+    }
+  )
+
+  // The old cell knows neither token, and the director refuses the old one: only pending's own lookup finds the host.
+  it('recovers a lost rotation on a later attempt after the host moved cells', async () => {
+    let stored: MobileRelayCredentialBundle = bundle
+    const writeBundle = vi.fn(async (next: MobileRelayCredentialBundle) => {
+      stored = next
+    })
+    const direct = new FakeSession('connected')
+    direct.sendRequest.mockImplementation(async (method) => {
+      if (method === 'pairing.provisionRelay') {
+        throw new Error('socket closed')
+      }
+      return {
+        id: 'rpc-1',
+        ok: true,
+        result: { v: 1, relay, installStatus: { v: 1, reqId: 'r', state: 'not-found' } },
+        _meta: { runtimeId: 'runtime-1' }
+      }
+    })
+    await expect(
+      rotateMobileRelayCredential({
+        client: direct,
+        bundle,
+        writeBundle,
+        randomBytes: (length) => new Uint8Array(length).fill(1)
+      })
+    ).rejects.toThrow('socket closed')
+    const pending = stored.pending
+    expect(pending).toBeDefined()
+
+    vi.useFakeTimers()
+    const moved = { ...relay, cellUrl: 'https://relay-c2.onorca.dev', assignmentEpoch: 8 }
+    const openRelay = vi.fn((cell: typeof relay, credential: { token: string }) => {
+      if (cell.cellUrl !== moved.cellUrl || credential.token !== pending?.token) {
+        return new FakeRelaySession('disconnected', new RelayOuterError(4409))
+      }
+      const accepted = new FakeRelaySession('connected')
+      accepted.getResumeConfirmation = () => ({
+        v: 1,
+        reqId: 'confirm-1',
+        currentVersion: 3,
+        acceptedAs: 'current',
+        renewed: true,
+        resumeExpiresAt: 2_000_000_000_000
+      })
+      return accepted
+    })
+    const resolveRelay = vi.fn(async ({ resumeToken }: { resumeToken: string }) => {
+      if (resumeToken !== pending?.token) {
+        throw new RelayDirectorHttpError(401, null)
+      }
+      return moved
+    })
+    const logical = new FakeLogicalClient('disconnected', 'relay')
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openRelay,
+        readBundle: vi.fn(async () => stored),
+        resolveRelay,
+        writeBundle,
+        directUnavailable: true
+      })
+    )
+    try {
+      await supervisor.start()
+      expect(logical.getState()).toBe('disconnected')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(logical.getState()).toBe('connected')
+      expect(resolveRelay).toHaveBeenLastCalledWith(
+        expect.objectContaining({ resumeToken: pending?.token })
+      )
+      expect(stored.pending).toBeUndefined()
+      expect(stored.current.version).toBe(3)
+    } finally {
+      supervisor.stop()
+    }
+  })
+})

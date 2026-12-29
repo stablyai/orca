@@ -4,29 +4,48 @@ import type {
   AiVaultSessionTitlesResult
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
-  collectAiVaultTitleRequests,
+  createAiVaultTitleRequestTracker,
   type AiVaultTitleRequest
 } from './ai-vault-tab-title-requests'
 import { settleAiVaultTitleRequestBatches } from './ai-vault-tab-title-batches'
-import { aiVaultTitleSyncInputsChanged } from './ai-vault-tab-title-sync-inputs'
+import {
+  isClaudeHarnessTitle,
+  requestIdentity,
+  usableTitlesByIdentity
+} from './ai-vault-tab-title-results'
 
 import {
   aiVaultTitleRequestKey,
   changedOwningPaneTitleRequests,
   changedTitleRefreshHosts,
+  storedAiVaultTitles,
+  storedAiVaultTitlesChanged,
+  supportsAiVaultTitleRequest,
   titleRefreshInterval,
   supportsSessionTitleRefresh
 } from './ai-vault-tab-title-freshness'
-
-function requestIdentity(request: AiVaultTitleRequest): string {
-  return `${request.executionHostId}\0${request.agent}\0${request.providerSession.id}`
-}
+import {
+  createLiveTitleScans,
+  LIVE_TITLE_SCAN_INTERVAL_MS,
+  nextTitlePass
+} from './ai-vault-live-title-scans'
 
 type SyncDependencies = {
   getState: () => AppState
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) => Promise<AiVaultSessionTitlesResult>
-  subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
+  subscribe: (
+    listener: (
+      state: AppState,
+      previous: AppState,
+      statuses: RuntimeStatuses,
+      previousStatuses: RuntimeStatuses
+    ) => void
+  ) => () => void
+  /** Tabs whose title changed without a store write. */
+  subscribeLiveTitles: (listener: (tabIds: ReadonlySet<string>) => void) => () => void
+  readStatuses: () => RuntimeStatuses
   scheduleReconcile?: (callback: () => void) => () => void
   setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout> | number
   clearTimer?: (timer: ReturnType<typeof setTimeout> | number) => void
@@ -57,8 +76,14 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
   let cancelScheduled: (() => void) | null = null
   let stopped = false
   let writing = false
+  // Live titles can change every second, so on their own they only scan the retitled sessions.
+  let fullPassPending = false
   const lastSettledAttemptAt = new Map<string, number>()
   const dirty = new Set<string>()
+  const liveTitleScans = createLiveTitleScans()
+  const requestsTracker = createAiVaultTitleRequestTracker()
+
+  const currentRequests = (state = dependencies.getState()) => requestsTracker.snapshot(state)
 
   const writeTitle = (
     request: AiVaultTitleRequest,
@@ -97,21 +122,8 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     if (stopped) {
       return
     }
-    const titleByIdentity = new Map<string, Pick<AiVaultSessionTitle, 'title' | 'kind'>>()
-    for (const title of result.titles) {
-      if (title.title.trim()) {
-        titleByIdentity.set(`${first.executionHostId}\0${title.agent}\0${title.sessionId}`, {
-          title: title.title.trim(),
-          kind: title.kind
-        })
-      }
-    }
-    const currentByTabId = new Map(
-      collectAiVaultTitleRequests(dependencies.getState()).map((request) => [
-        request.tabId,
-        request
-      ])
-    )
+    const titleByIdentity = usableTitlesByIdentity(first.executionHostId, result.titles)
+    const currentByTabId = currentRequests().byTabId
     for (const request of requests) {
       const current = currentByTabId.get(request.tabId)
       const title = titleByIdentity.get(requestIdentity(request))
@@ -134,52 +146,68 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       clearTimer(refreshTimer)
       refreshTimer = null
     }
+    const fullPass = fullPassPending
+    fullPassPending = false
 
     const state = dependencies.getState()
-    const tabsById = new Map(
-      Object.values(state.tabsByWorktree)
-        .flat()
-        .map((tab) => [tab.id, tab] as const)
-    )
-    const requests = collectAiVaultTitleRequests(state)
-    const currentKeys = new Set(requests.map(aiVaultTitleRequestKey))
-    for (const key of lastSettledAttemptAt.keys()) {
-      if (!currentKeys.has(key)) {
-        lastSettledAttemptAt.delete(key)
+    const statuses = dependencies.readStatuses()
+    const { requests, byKey: currentKeys } = currentRequests(state)
+    for (const kept of [lastSettledAttemptAt, dirty]) {
+      for (const key of kept.keys()) {
+        if (!currentKeys.has(key)) {
+          kept.delete(key)
+        }
       }
     }
-    for (const key of dirty) {
-      if (!currentKeys.has(key)) {
-        dirty.delete(key)
-      }
-    }
+    liveTitleScans.retain(currentKeys)
     const now = Date.now()
+    const storedTitles = storedAiVaultTitles(state, requests)
     const requestsToScan = requests.filter((request) => {
-      const stored = tabsById.get(request.tabId)?.aiVaultTitle
+      if (!supportsAiVaultTitleRequest(statuses, request)) {
+        return false
+      }
+      const key = aiVaultTitleRequestKey(request)
+      const last = lastSettledAttemptAt.get(key)
+      const retitleDue =
+        liveTitleScans.has(key) && (last === undefined || now - last >= LIVE_TITLE_SCAN_INTERVAL_MS)
+      if (!fullPass) {
+        return retitleDue
+      }
+      const stored = storedTitles(request)
       const identityMatches =
         stored?.agent === request.agent && stored.sessionId === request.providerSession.id
-      if (stored && !identityMatches) {
+      // Drop a harness-markup title saved from an older host once, and re-ask.
+      const savedHarnessTitle =
+        identityMatches && last === undefined && isClaudeHarnessTitle(stored)
+      if (stored && (!identityMatches || savedHarnessTitle)) {
         writeTitle(request, null)
       }
-      const last = lastSettledAttemptAt.get(aiVaultTitleRequestKey(request))
+      if (liveTitleScans.has(key) && !retitleDue && !dirty.has(key)) {
+        // Its own paced scan is already coming.
+        return false
+      }
       return (
         !identityMatches ||
+        savedHarnessTitle ||
         !stored?.title.trim() ||
         (request.refresh && last === undefined) ||
         // Titles saved before they carried a kind are asked for once, so a sleeping session's name can outrank its quick-command label.
         (!stored?.kind && last === undefined) ||
         (request.refresh &&
-          (dirty.has(aiVaultTitleRequestKey(request)) ||
+          (dirty.has(key) ||
+            retitleDue ||
             now - last! >=
-              titleRefreshInterval(state, request) /
-                (supportsSessionTitleRefresh(state, request) ? 2 : 1)))
+              titleRefreshInterval(statuses, request, stored) /
+                (supportsSessionTitleRefresh(statuses, request) ? 2 : 1)))
       )
     })
 
     if (requestsToScan.length > 0) {
       scanInFlight = true
       for (const request of requestsToScan) {
-        dirty.delete(aiVaultTitleRequestKey(request))
+        const key = aiVaultTitleRequestKey(request)
+        dirty.delete(key)
+        liveTitleScans.markScanned(key, request, state)
       }
       await settleAiVaultTitleRequestBatches(
         requestsToScan,
@@ -193,7 +221,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
             }
           }
         },
-        () => (stopped ? [] : collectAiVaultTitleRequests(dependencies.getState()))
+        () => (stopped ? new Map() : currentRequests().byKey)
       )
       scanInFlight = false
     }
@@ -203,19 +231,19 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       schedule()
     } else if (!stopped) {
       const currentState = dependencies.getState()
-      const currentRequests = collectAiVaultTitleRequests(currentState)
-      const delays = currentRequests
-        .filter((request) => request.refresh)
-        .map((request) =>
-          Math.max(
-            0,
-            (lastSettledAttemptAt.get(aiVaultTitleRequestKey(request)) ?? Date.now()) +
-              titleRefreshInterval(currentState, request) -
-              Date.now()
-          )
-        )
-      if (delays.length > 0) {
-        refreshTimer = setTimer(schedule, Math.min(...delays))
+      const currentStatuses = dependencies.readStatuses()
+      const { requests: currentRequestList } = currentRequests(currentState)
+      const currentStoredTitles = storedAiVaultTitles(currentState, currentRequestList)
+      const next = nextTitlePass(
+        currentRequestList.filter(
+          (request) => request.refresh && supportsAiVaultTitleRequest(currentStatuses, request)
+        ),
+        lastSettledAttemptAt,
+        liveTitleScans,
+        (request) => titleRefreshInterval(currentStatuses, request, currentStoredTitles(request))
+      )
+      if (next) {
+        refreshTimer = setTimer(next.full ? scheduleFullPass : schedule, next.delay)
       }
     }
   }
@@ -231,36 +259,61 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     })
   }
 
-  const unsubscribe = dependencies.subscribe((state, previous) => {
+  function scheduleFullPass(): void {
+    fullPassPending = true
+    schedule()
+  }
+
+  const unsubscribe = dependencies.subscribe((state, previous, statuses, previousStatuses) => {
     if (writing) {
+      requestsTracker.sync(state)
       return
     }
+    const synced = requestsTracker.sync(state)
     if (state.runtimePaneTitlesByTabId !== previous.runtimePaneTitlesByTabId) {
-      for (const key of changedOwningPaneTitleRequests(state, previous)) {
+      for (const key of changedOwningPaneTitleRequests(
+        state,
+        previous,
+        statuses,
+        requestsTracker.byTabId
+      )) {
         dirty.add(key)
       }
     }
-    if (dirty.size > 0 || aiVaultTitleSyncInputsChanged(state, previous)) {
-      schedule()
+    if (
+      dirty.size > 0 ||
+      synced.changed ||
+      storedAiVaultTitlesChanged(state, previous, requestsTracker.byTabId)
+    ) {
+      scheduleFullPass()
       return
     }
-    // Why: host-status pings are frequent and usually leave capabilities alone; walking every saved tab on each
-    // one stalled typing in large workspaces, so only collect when some host's title-refresh support flipped.
-    const changedHosts = changedTitleRefreshHosts(state, previous)
+    // Why: host-status pings are frequent and usually leave capabilities alone; only schedule when
+    // some host's title-refresh support flipped for an indexed conversation.
+    const changedHosts = changedTitleRefreshHosts(statuses, previousStatuses)
+    if (changedHosts.size > 0 && requestsTracker.hasAnyForHosts(changedHosts)) {
+      scheduleFullPass()
+    }
+  })
+  const unsubscribeLiveTitles = dependencies.subscribeLiveTitles((tabIds) => {
     if (
-      changedHosts.size > 0 &&
-      collectAiVaultTitleRequests(state).some((request) =>
-        changedHosts.has(request.executionHostId)
+      liveTitleScans.noteRetitledTabs(
+        tabIds,
+        dependencies.getState(),
+        dependencies.readStatuses(),
+        requestsTracker.byTabId
       )
     ) {
       schedule()
     }
   })
-  schedule()
+  scheduleFullPass()
 
   return () => {
     stopped = true
+    requestsTracker.clear()
     unsubscribe()
+    unsubscribeLiveTitles()
     cancelScheduled?.()
     cancelScheduled = null
     if (refreshTimer !== null) {

@@ -2,10 +2,10 @@
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
-  parsePersistedSessionParseCacheRow,
   SESSION_PARSE_CACHE_SCHEMA_VERSION,
   type SessionParseCacheDatabase
 } from './session-parse-cache-database'
+import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import type { PersistedSessionParseCacheEntry } from './session-parse-cache-store'
 
 // Match the old writer's maximum file size.

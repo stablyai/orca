@@ -1,7 +1,7 @@
-import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { mainSessionFetch } from '../../../network/main-session-fetch'
 import {
   hasBrowserExtensionWarnings,
   newBrowserExtensionWarnings
@@ -134,9 +134,8 @@ async function fetchAvailableUpdates(
   extensions: InstalledBrowserExtension[]
 ): Promise<BrowserExtensionUpdate[]> {
   const chromeVersion = process.versions.chrome
-  const response = await net.fetch(UPDATE_CHECK_URL, {
+  const response = await mainSessionFetch(UPDATE_CHECK_URL, {
     method: 'POST',
-    credentials: 'omit',
     headers: {
       'content-type': 'application/json',
       'X-Goog-Update-Interactivity': 'bg',
@@ -233,7 +232,7 @@ export async function reviewHeldBrowserExtensionUpdate(
   renderer: Electron.WebContents
 ): Promise<void> {
   const held = getHeldBrowserExtensionUpdate(extensionId)
-  const extension = getBrowserExtensionInstallStore().get(extensionId)
+  const extension = getBrowserExtensionInstallStore().getForWrite(extensionId)
   if (!held || extension?.source !== 'webstore') {
     forgetHeldBrowserExtensionUpdate(extensionId)
     throw new Error('No update is waiting for this extension')
@@ -314,11 +313,15 @@ export async function checkForBrowserExtensionUpdates(): Promise<void> {
 let started = false
 
 /** Checks shortly after launch and then every five hours, off the startup path. */
-export function startBrowserExtensionUpdateChecks(): void {
+export function startBrowserExtensionUpdateChecks(options?: { runImmediately?: boolean }): void {
   if (started) {
     return
   }
   started = true
-  setTimeout(() => void checkForBrowserExtensionUpdates(), FIRST_CHECK_DELAY_MS).unref()
+  if (options?.runImmediately) {
+    void checkForBrowserExtensionUpdates()
+  } else {
+    setTimeout(() => void checkForBrowserExtensionUpdates(), FIRST_CHECK_DELAY_MS).unref()
+  }
   setInterval(() => void checkForBrowserExtensionUpdates(), CHECK_INTERVAL_MS).unref()
 }

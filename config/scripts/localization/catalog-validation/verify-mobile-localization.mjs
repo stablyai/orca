@@ -10,8 +10,8 @@ import { main as verifyRuntimeCatalog } from './generate-runtime-required-englis
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
   collectLocalizationReferences,
-  collectSourceFiles,
-  main as verifyCatalog
+  main as verifyCatalog,
+  reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
 import {
   collectKeyLiterals,
@@ -25,7 +25,7 @@ const ANDROID_LOCALE_PLUGIN = './plugins/android-locale-config.js'
 const PLURAL_POLYFILL_PATH = path.join('mobile', 'src', 'i18n', 'plural-rules-polyfill.ts')
 // The runtime owns the subscription that every other caller must go through.
 const I18N_RUNTIME_DIR = 'mobile/src/i18n/'
-const UI_LOCALE_SOURCE_PATH = path.join('src', 'shared', 'ui-locale.ts')
+const UI_LOCALE_SOURCE_PATH = path.join('src', 'shared', 'i18n', 'ui-locale.ts')
 // Apple lproj and Android locale_config name these by script/region; the rest match the UI locale id.
 const NATIVE_LOCALE_TAGS = { zh: 'zh-Hans', pt: 'pt-BR' }
 const PLURAL_SUFFIX_RE = /^(.*)_(zero|one|two|few|many|other)$/
@@ -228,6 +228,10 @@ function rendersInComponentOrHook(functions, isTsx) {
 // from useMobileTranslation() (handlers and effects may call translate() when they run),
 // and nothing translates at import time, before the saved language is active.
 export function collectLiveSwitchViolations(filePath, sourceText) {
+  // TypeScript also decodes Unicode escapes in identifier names.
+  if (!/\bt\b|translate|\\u/.test(sourceText)) {
+    return []
+  }
   const isTsx = filePath.endsWith('.tsx')
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -344,25 +348,21 @@ async function pruneCatalogKeys(root, keys) {
   console.log(`Removed ${keys.length} unreferenced key(s) from the mobile catalogs.`)
 }
 
-async function scanSources(root) {
-  const files = []
-  for (const sourceRoot of SURFACE.sourceRoots) {
-    files.push(...(await collectSourceFiles(root, path.join(root, sourceRoot))))
-  }
-  const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
-  const liveSwitchViolations = []
-  for (const file of files) {
-    const text = await fs.readFile(file, 'utf8')
-    collectKeyLiterals(text, keyEvidence)
-    liveSwitchViolations.push(...collectLiveSwitchViolations(normalizePath(root, file), text))
-  }
-  return { keyEvidence, liveSwitchViolations }
-}
-
 export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   const fix = argv.includes('--fix')
-  const references = await collectLocalizationReferences(root, SURFACE.sourceRoots)
-  const { keyEvidence, liveSwitchViolations } = await scanSources(root)
+  const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
+  const liveSwitchViolations = []
+  const references = await collectLocalizationReferences(
+    root,
+    SURFACE.sourceRoots,
+    (file, text) => {
+      collectKeyLiterals(text, keyEvidence)
+      liveSwitchViolations.push(...collectLiveSwitchViolations(normalizePath(root, file), text))
+    }
+  )
+  if (reportRawElementTranslationViolations(references)) {
+    return 1
+  }
   if (fix) {
     const stale = collectExtractionProblems(
       references,

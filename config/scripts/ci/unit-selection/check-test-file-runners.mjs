@@ -2,16 +2,23 @@
 // Static gate: a checked-in test file that no runner collects passes vacuously, so every one must be collected.
 
 import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
+import { nodeServerTestPaths } from '../../node-server/qualification/node-server-test-paths.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import { WINDOWS_BOUNDARY_TESTS } from '../../workflow/source-routing/pr-package-test-paths.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
 
+const WINDOWS_ONLY_TEST_FILE = /\.(?:windows|win32)\.test\.tsx?$/
 const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
@@ -23,6 +30,12 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ["testDir: './e2e'", "testMatch: '**/*.spec.ts'"]
   },
   {
+    name: 'layout owner switch-on Playwright',
+    include: ['tests/layout-owner-e2e/**/*.spec.ts'],
+    sources: ['tests/layout-owner-playwright.config.ts'],
+    mirrors: ["testDir: './layout-owner-e2e'", "testMatch: '**/*.spec.ts'"]
+  },
+  {
     name: 'component fixtures Playwright',
     include: ['tests/component-fixtures/**/*.spec.ts'],
     sources: ['tests/component-fixtures/playwright.config.ts'],
@@ -30,9 +43,30 @@ const NON_UNIT_TEST_RUNNERS = [
   },
   {
     name: 'computer-use e2e',
-    include: ['tests/e2e/computer-*.e2e.ts'],
+    include: ['tests/e2e/desktop/computer-use/computer-*.e2e.ts'],
     sources: ['tests/e2e/vitest.config.ts'],
-    mirrors: ["'tests/e2e/computer-*.e2e.ts'"]
+    mirrors: ["'tests/e2e/desktop/computer-use/computer-*.e2e.ts'"]
+  },
+  {
+    name: 'bot automation eval (pnpm eval:bot-automations)',
+    manual: true,
+    include: ['src/cli/bot-automation-eval/*.eval.ts'],
+    sources: ['config/vitest.bot-automation-eval.config.ts'],
+    mirrors: ["'src/cli/bot-automation-eval/*.eval.ts'"]
+  },
+  {
+    name: 'bot orchestration eval (pnpm eval:bot-orchestration)',
+    manual: true,
+    include: ['src/cli/bot-orchestration-eval/*.eval.ts'],
+    sources: ['config/vitest.bot-orchestration-eval.config.ts'],
+    mirrors: ["'src/cli/bot-orchestration-eval/*.eval.ts'"]
+  },
+  {
+    name: 'bots chat-tree bench (node tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-bench.mjs)',
+    manual: true,
+    include: ['tests/tools/benchmarks/bot-chat-tree/*-benchmark.ts'],
+    sources: ['tests/tools/benchmarks/bot-chat-tree/vitest.bot-chat-tree-bench.config.ts'],
+    mirrors: ["'tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts'"]
   },
   {
     name: 'mobile',
@@ -49,14 +83,14 @@ const NON_UNIT_TEST_RUNNERS = [
     sources: [`cloud/apps/${app}/vitest.config.ts`],
     mirrors: ["include: ['src/**/*.test.ts']"]
   })),
-  {
-    name: 'cloud relay-edge',
-    include: ['cloud/apps/relay-edge/test/**/*.test.ts'],
-    sources: ['cloud/apps/relay-edge/vitest.config.ts'],
+  ...['relay-edge', 'connector-wake', 'push-edge'].map((app) => ({
+    name: `cloud ${app}`,
+    include: [`cloud/apps/${app}/test/**/*.test.ts`],
+    sources: [`cloud/apps/${app}/vitest.config.ts`],
     mirrors: ["include: ['test/**/*.test.ts']"]
-  },
+  })),
   ...[
-    'cloud/apps/relay-fence-broker',
+    'cloud/apps/relay-ingress',
     'cloud/packages/cloud-database',
     'cloud/packages/connector-contract',
     'cloud/packages/postgres-schema',
@@ -67,32 +101,7 @@ const NON_UNIT_TEST_RUNNERS = [
     include: [`${dir}/${VITEST_DEFAULT_INCLUDE}`],
     sources: [`${dir}/package.json`],
     mirrors: ['vitest run']
-  })),
-  {
-    name: 'cloud node:test',
-    include: [
-      'cloud/dev/scripts/run-relay-tests.test.mjs',
-      '.github/actions/cloud-sql-rollout-lease/*.test.mjs'
-    ],
-    sources: ['cloud/package.json'],
-    mirrors: [
-      'dev/scripts/run-relay-tests.test.mjs',
-      '../.github/actions/cloud-sql-rollout-lease/*.test.mjs'
-    ]
-  },
-  {
-    // `orca plugin test` runs every example's own tests in Node; the unit test drives it.
-    name: 'example plugin tests (orca plugin test)',
-    include: ['examples/plugins/*/src/**/*.test.ts', 'examples/plugins/*/src/**/*.test.tsx'],
-    sources: ['src/cli/plugins/authoring/plugin-test-runner.test.ts'],
-    mirrors: ['readdirSync(EXAMPLES)']
-  },
-  {
-    name: 'docs site',
-    include: ['docs/site/tests/*.test.mjs'],
-    sources: ['docs/site/package.json'],
-    mirrors: ['node --test tests/*.test.mjs']
-  }
+  }))
 ]
 
 const DEDICATED_UNIT_FILES = UNIT_EXCLUDE.filter((glob) => !defaultExclude.includes(glob))
@@ -142,12 +151,12 @@ export function findRunnerDrift(runners, readSource) {
   return problems
 }
 
-function collects({ include, within = include, exclude = [] }, file) {
+function collects({ include, within, exclude = [] }, file) {
   const matches = (glob) => path.matchesGlob(file, glob)
-  return include.some(matches) && within.some(matches) && !exclude.some(matches)
+  return include.some(matches) && (!within || within.some(matches)) && !exclude.some(matches)
 }
 
-// Vite's default resolve.extensions, in its order; the unit config's aliases.
+// Vite's default resolve.extensions, in its order.
 const RESOLVE_EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
 const TS_SOURCE_TWINS = {
   '.js': ['.ts', '.tsx'],
@@ -155,19 +164,9 @@ const TS_SOURCE_TWINS = {
   '.mjs': ['.mts'],
   '.cjs': ['.cts']
 }
-const IMPORT_ALIASES = [
-  ['@renderer/', 'src/renderer/src/'],
-  ['@/', 'src/renderer/src/']
-]
 
-// Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
-  const alias = IMPORT_ALIASES.find(([prefix]) => specifier.startsWith(prefix))
-  const base = alias
-    ? alias[1] + specifier.slice(alias[0].length)
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(importer), specifier)
-      : null
+  const base = sourceImportPath(importer, specifier)
   if (base === null) {
     return null
   }
@@ -183,16 +182,23 @@ export function resolveRuntimeImport(importer, specifier, files) {
 }
 
 const TYPESCRIPT_FILE = /\.[cm]?tsx?$/
-const TRANSPILE_OPTIONS = {
-  module: ts.ModuleKind.ESNext,
-  target: ts.ScriptTarget.ESNext,
-  jsx: ts.JsxEmit.Preserve
+const require = createRequire(import.meta.url)
+let compiler
+
+function getTypeScript() {
+  compiler ??= require('typescript-api')
+  return compiler
 }
 
-function importsOf(file, source, files) {
-  return ts
+function importedNames(source) {
+  return getTypeScript()
     .preProcessFile(source, true, true)
-    .importedFiles.map(({ fileName }) => resolveRuntimeImport(file, fileName, files))
+    .importedFiles.map(({ fileName }) => fileName)
+}
+
+function importsOf(file, source, files, namesIn = importedNames) {
+  return namesIn(source)
+    .map((name) => resolveRuntimeImport(file, name, files))
     .filter((resolved) => resolved !== null)
 }
 
@@ -201,27 +207,33 @@ function runtimeImportsOf(file, source, files) {
   if (!TYPESCRIPT_FILE.test(file)) {
     return importsOf(file, source, files)
   }
+  const ts = getTypeScript()
   const { outputText } = ts.transpileModule(source, {
     fileName: file,
-    compilerOptions: TRANSPILE_OPTIONS,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ESNext,
+      jsx: ts.JsxEmit.Preserve
+    },
     reportDiagnostics: false
   })
   return importsOf(file, outputText, files)
 }
 
 // A suite module (e.g. `Foo.case.spec.tsx`) is collected when a selected entry file imports it.
-export function findUncollectedTestFiles(sources, runners) {
+export function findUncollectedTestFiles(sources, runners, namesIn = importedNames) {
   const files = new Set(sources.keys())
-  const selected = new Set(
-    [...files].filter((file) => runners.some((runner) => collects(runner, file)))
-  )
+  const selected = (file) => runners.some((runner) => collects(runner, file))
   const candidates = [...files].filter(
-    (file) => !selected.has(file) && isTestLike(file, sources.get(file))
+    (file) => isTestLike(file, sources.get(file)) && !selected(file)
   )
+  if (candidates.length === 0) {
+    return []
+  }
   // Only source edges reaching candidate tests need slower transpilation; other edges cannot collect them.
   const importers = new Map()
   for (const file of files) {
-    for (const imported of importsOf(file, sources.get(file), files)) {
+    for (const imported of importsOf(file, sources.get(file), files, namesIn)) {
       importers.set(imported, (importers.get(imported) ?? new Set()).add(file))
     }
   }
@@ -231,7 +243,7 @@ export function findUncollectedTestFiles(sources, runners) {
       reachesCandidate.add(importer)
     }
   }
-  const collected = new Set([...selected].filter((file) => reachesCandidate.has(file)))
+  const collected = new Set([...reachesCandidate].filter(selected))
   for (const file of collected) {
     for (const imported of runtimeImportsOf(file, sources.get(file), files)) {
       if (reachesCandidate.has(imported)) {
@@ -242,19 +254,24 @@ export function findUncollectedTestFiles(sources, runners) {
   return candidates.filter((file) => !collected.has(file))
 }
 
-function trackedCodeSources(root) {
+/** Paths the headless Node server job lists that select no unit test, so the job silently runs less. */
+function findServerPathsWithoutTests(files) {
+  return nodeServerTestPaths().filter(
+    (listed) =>
+      !files.some((file) => file.includes(listed) && collects({ include: UNIT_INCLUDE }, file))
+  )
+}
+
+function trackedCodeFiles(root) {
   // Why git: worktrees and build output nest under the checkout, and only committed files matter.
   const stdout = execFileSync('git', ['ls-files', '-z'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024
   })
-  return new Map(
-    stdout
-      .split('\0')
-      .filter((file) => CODE_FILE.test(file) && !file.split('/').includes('node_modules'))
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  )
+  return stdout
+    .split('\0')
+    .filter((file) => CODE_FILE.test(file) && !file.split('/').includes('node_modules'))
 }
 
 function main(root) {
@@ -265,8 +282,39 @@ function main(root) {
       return null
     }
   })
-  const sources = trackedCodeSources(root)
-  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS)
+  const files = trackedCodeFiles(root)
+  // Most trees need one pass for test registrations and no import graph.
+  const sources = {
+    keys: () => files.values(),
+    get: (file) => readFileSync(path.join(root, file), 'utf8')
+  }
+  let cache
+  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS, (source) => {
+    cache ??= openCloneResultCache(root, {
+      name: 'test-runner-imports',
+      disableVariable: 'ORCA_TEST_RUNNER_IMPORTS_CACHE',
+      signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+      maxEntries: 80_000
+    })
+    const key = hash('sha256', source, 'base64url')
+    if (!cache.get(key)) {
+      cache.set(key, importedNames(source))
+    }
+    return cache.get(key)
+  })
+  cache?.save()
+  const unlistedWindowsTests = files.filter(
+    (file) => WINDOWS_ONLY_TEST_FILE.test(file) && !WINDOWS_BOUNDARY_TESTS.includes(file)
+  )
+  const serverPathsWithoutTests = findServerPathsWithoutTests(files)
+  for (const listed of serverPathsWithoutTests) {
+    console.error(
+      `The headless Node server job lists ${listed}, but no unit test matches it: update config/scripts/node-server/qualification/node-server-test-paths.mjs`
+    )
+  }
+  for (const file of unlistedWindowsTests) {
+    console.error(`No Windows job runs ${file}: add it to WINDOWS_BOUNDARY_TESTS`)
+  }
   for (const problem of drift) {
     console.error(`Runner list is out of date: ${problem}`)
   }
@@ -279,9 +327,12 @@ function main(root) {
     )
     return 1
   }
+  if (unlistedWindowsTests.length + serverPathsWithoutTests.length > 0) {
+    return 1
+  }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {
-    const files = [...sources.keys()].filter((file) => collects(runner, file))
-    console.log(`Manual only, no CI job: ${runner.name}: ${files.join(', ')}`)
+    const manual = files.filter((file) => collects(runner, file))
+    console.log(`Manual only, no CI job: ${runner.name}: ${manual.join(', ')}`)
   }
   console.log('Every checked-in test file is collected by a test runner.')
   return 0

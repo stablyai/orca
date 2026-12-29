@@ -1,5 +1,5 @@
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
@@ -7,12 +7,15 @@ import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
+import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
+import { startMcpAgentFileSync } from '../../mcp-servers/agent-files/mcp-agent-file-sync'
 
 /** SSH and WSL-host panes run beside this host, so it proves which agent owns each pane, from the
  *  first record its startup replay reads. */
@@ -22,6 +25,12 @@ export function startOrcadAgentHookServer(
 ): Promise<void> {
   installLocalHookRootEvidence(server)
   return server.start(options)
+}
+
+/** The agents' loopback listeners: the hook server and the bots' tool relay. */
+export function stopOrcadAgentListeners(server: AgentHookServer): void {
+  server.stop()
+  botToolRelay.close()
 }
 
 /**
@@ -43,9 +52,11 @@ export function startOrcadManagedAgentHooks(
       setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
     }
   })
+  const stopPermissionHookWatch = watchClaudePermissionHookSettings(store, () => stopping)
   registerCleanup(() => {
     stopping = true
     removeSettingsListener()
+    stopPermissionHookWatch()
   })
   const getSettings = () => store.getSettings()
   const shouldHydrateShellPath = getAppEnvironment().isPackaged()
@@ -63,6 +74,8 @@ export function startOrcadManagedAgentHooks(
       shouldHydrateShellPath
     })
   )
+  // Grok's, Cursor's and Droid's own MCP files follow this host's list.
+  void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
   try {
     refreshInstalledOpenCodeStatusPlugins(getSettings())
   } catch (error) {

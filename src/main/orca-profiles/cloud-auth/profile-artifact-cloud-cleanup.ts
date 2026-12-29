@@ -1,10 +1,13 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { OrcaProfileCloudSummary, OrcaProfileSummary } from '../../../shared/orca-profiles'
+import type {
+  OrcaProfileCloudSummary,
+  OrcaProfileSummary
+} from '#shared/orca-profiles/orca-profiles'
 import {
   bestEffortFsyncDirectorySync,
   writeDurableSecureJsonFile
-} from '../../../shared/secure-storage/secure-file'
+} from '#shared/secure-storage/secure-file'
 import { clearArtifactCreateIntents } from '../../artifacts/artifact-create-intent-store'
 import { clearArtifactShareRecords } from '../../artifacts/artifact-share-record-store'
 import { getOrcaProfileDirectory } from '../profile-storage-paths'

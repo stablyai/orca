@@ -1,6 +1,6 @@
-import type { RuntimeCapability } from '../../../../shared/protocol-version'
-import type { RuntimeStatus } from '../../../../shared/runtime-session-contracts'
-import { BoundedMap } from '../../../../shared/bounded-map'
+import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 
 const DEFAULT_MAX_PEERS = 128
 
@@ -15,10 +15,12 @@ type StatusCapabilityState = {
   negativeExpiresAt: number
 }
 
+type PeerStatus = Pick<RuntimeStatus, 'runtimeId' | 'capabilities'>
+
 type CapabilityProbe = {
   generation: symbol
   sequence: number
-  status: Promise<RuntimeStatus>
+  status: Promise<PeerStatus>
 }
 
 export type PeerCapabilityDecision = CapabilityState & {
@@ -49,7 +51,7 @@ export class OrchestrationPeerCapabilityCache {
     peerFingerprint: string
     expectedRuntimeEpoch: string | null
     capability: RuntimeCapability
-    probe: () => Promise<RuntimeStatus>
+    probe: () => Promise<PeerStatus>
   }): Promise<PeerCapabilityDecision> {
     return this.resolveAttempt(args, 1)
   }
@@ -59,7 +61,7 @@ export class OrchestrationPeerCapabilityCache {
       peerFingerprint: string
       expectedRuntimeEpoch: string | null
       capability: RuntimeCapability
-      probe: () => Promise<RuntimeStatus>
+      probe: () => Promise<PeerStatus>
     },
     staleRetriesRemaining: number
   ): Promise<PeerCapabilityDecision> {
@@ -108,6 +110,10 @@ export class OrchestrationPeerCapabilityCache {
       capabilities: new Set(status.capabilities ?? []),
       negativeExpiresAt: this.now() + this.negativeTtlMs
     })
+    const existing = this.knownSupport(args.peerFingerprint, status.runtimeId, args.capability)
+    if (existing) {
+      return existing
+    }
     this.store(args.peerFingerprint, status.runtimeId, args.capability, supported)
     return { runtimeEpoch: status.runtimeId, supported, cached: false }
   }
@@ -190,12 +196,13 @@ export class OrchestrationPeerCapabilityCache {
     if (this.peers.peek(peerFingerprint) !== generation) {
       return false
     }
+    const previous = this.latestEpochs.get(peerFingerprint)
     const observedSequence = this.observedSequences.get(peerFingerprint) ?? 0
     if (sequence < observedSequence) {
-      return false
+      // Same runtime epoch means the peer did not restart; keep the higher observed sequence.
+      return previous === runtimeEpoch
     }
     this.observedSequences.set(peerFingerprint, sequence)
-    const previous = this.latestEpochs.get(peerFingerprint)
     if (previous === runtimeEpoch) {
       return true
     }

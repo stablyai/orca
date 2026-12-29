@@ -1,4 +1,5 @@
 /// <reference types="chrome" />
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
@@ -7,11 +8,8 @@ import {
   listDiscardedBrowserTabs,
   type DiscardedBrowserTab
 } from './browser-extension-discarded-tabs'
-import {
-  canExtensionSeeTabUrl,
-  getActiveBrowserTabId,
-  mainWindowTabIds
-} from './browser-extension-tab-model'
+import { getActiveBrowserTabId, mainWindowTabIds } from './browser-extension-tab-model'
+import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
 
 /** A discarded tab sits in the main window after every loaded one. */
@@ -75,7 +73,7 @@ export function describeBrowserExtensionDiscardedTab(
     audible: false,
     mutedInfo: { muted: false },
     ...(canExtensionSeeTabUrl(extension, tab.session, tab.url, tab.tabId)
-      ? { url: tab.url, title: tab.title }
+      ? { url: redactKagiSessionToken(tab.url), title: redactKagiSessionToken(tab.title) }
       : {})
   }
 }
@@ -92,11 +90,11 @@ function requireMainWindow(entry: BrowserExtensionDiscardedTabEntry): Electron.B
 export async function activateBrowserExtensionDiscardedTab(
   entry: BrowserExtensionDiscardedTabEntry
 ): Promise<void> {
-  await activateBrowserTabInRenderer(requireMainWindow(entry), entry.tab.browserPageId)
+  await activateBrowserTabInRenderer(requireMainWindow(entry).id, entry.tab.browserPageId)
 }
 
 export async function closeBrowserExtensionDiscardedTab(
   entry: BrowserExtensionDiscardedTabEntry
 ): Promise<void> {
-  await closeBrowserTabInRenderer(requireMainWindow(entry), entry.tab.browserPageId, undefined)
+  await closeBrowserTabInRenderer(requireMainWindow(entry).id, entry.tab.browserPageId, undefined)
 }

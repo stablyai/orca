@@ -1,11 +1,20 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { PaletteFilterModel } from './palette-filter-options'
+import { hasPaletteFilterChoices, type PaletteFilterModel } from './palette-filter-options'
 import {
   addPaletteFilterValues,
   clearPaletteFilterField,
@@ -25,8 +34,13 @@ function CategoryRoot({
   groups: readonly PaletteFilterGroup[]
   onOpenField: (field: PaletteFilterField) => void
 }): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    listRef.current?.focus()
+  }, [])
+
   return (
-    <CommandList className="scrollbar-sleek max-h-[280px] py-1">
+    <CommandList ref={listRef} variant="menu">
       <CommandGroup>
         {groups.map((group) => {
           const selectedCount = group.selected.length
@@ -59,18 +73,28 @@ function CategoryRoot({
   )
 }
 
+export type PaletteFilterMenuHandle = {
+  /** Opens the menu as a trigger click would; false when there is nothing to open. */
+  open: () => boolean
+}
+
 export default function PaletteFilterMenu({
+  ref,
   model,
   filter,
   onFilterChange,
   onRequestInputFocus,
-  portalContainer
+  portalContainer,
+  pausedReason = null
 }: {
+  ref?: React.Ref<PaletteFilterMenuHandle>
   model: PaletteFilterModel
   filter: PaletteFilterState
   onFilterChange: (next: PaletteFilterState) => void
   onRequestInputFocus: () => void
   portalContainer: HTMLElement | null
+  /** Set while filters don't apply (showing only bots): the trigger keeps its count but never opens. */
+  pausedReason?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -108,23 +132,33 @@ export default function PaletteFilterMenu({
   const selectionCount = getPaletteFilterSelectionCount(filter)
   const active = isPaletteFilterActive(filter)
 
-  const resetMenuState = useCallback(() => {
-    setActiveField(null)
-    setOptionQuery('')
-  }, [])
-
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       setOpen(nextOpen)
       if (!nextOpen) {
-        resetMenuState()
+        // Close autofocus waits for the exit animation; keys typed before then belong to the palette.
+        onRequestInputFocus()
         return
       }
-      if (groups.length === 1) {
-        setActiveField(groups[0].field)
-      }
+      // Reset here, not on close: a page swapped in during the exit animation would take focus.
+      setActiveField(groups.length === 1 ? groups[0].field : null)
+      setOptionQuery('')
     },
-    [groups, resetMenuState]
+    [groups, onRequestInputFocus]
+  )
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: () => {
+        if (pausedReason || !hasPaletteFilterChoices(model)) {
+          return false
+        }
+        handleOpenChange(true)
+        return true
+      }
+    }),
+    [handleOpenChange, model, pausedReason]
   )
 
   const goBackToRoot = useCallback(() => {
@@ -132,11 +166,10 @@ export default function PaletteFilterMenu({
     setOptionQuery('')
   }, [])
 
-  // Keep keys from ancestor cmdk; Escape returns from options to categories when both axes exist.
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      event.stopPropagation()
-      if (event.key === 'Escape' && activeGroup != null && groups.length > 1) {
+  // Escape returns from options to categories when both axes exist.
+  const handleEscapeKeyDown = useCallback(
+    (event: KeyboardEvent) => {
+      if (activeGroup != null && groups.length > 1) {
         event.preventDefault()
         goBackToRoot()
       }
@@ -153,8 +186,50 @@ export default function PaletteFilterMenu({
     [onRequestInputFocus]
   )
 
-  if (groups.length === 0) {
+  if (!hasPaletteFilterChoices(model)) {
     return null
+  }
+
+  const triggerContent = (
+    <>
+      <ListFilter className="size-3.5" aria-hidden="true" />
+      <span>{t('worktreeJumpPalette.filter.label', 'Filter')}</span>
+      {active ? (
+        <span className="rounded-full bg-primary/85 px-1.5 text-[10px] font-semibold tabular-nums text-primary-foreground">
+          {selectionCount}
+        </span>
+      ) : null}
+    </>
+  )
+
+  if (pausedReason) {
+    // Focusable so keyboard users get the reason too; aria-disabled rather than disabled for that.
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* Dimmed as a whole: filters stay set but don't apply while showing only bots. */}
+          <span className="ml-2 inline-flex opacity-50">
+            <Button
+              type="button"
+              variant={active ? 'secondary' : 'outline'}
+              size="xs"
+              aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
+              onKeyDown={handlePaletteButtonKeyDown}
+              aria-disabled="true"
+              aria-description={pausedReason}
+              data-active={active ? 'true' : undefined}
+              className="cursor-default"
+              onClick={(event) => event.preventDefault()}
+            >
+              {triggerContent}
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {pausedReason}
+        </TooltipContent>
+      </Tooltip>
+    )
   }
 
   return (
@@ -166,15 +241,10 @@ export default function PaletteFilterMenu({
           size="xs"
           aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
           data-active={active ? 'true' : undefined}
+          onKeyDown={handlePaletteButtonKeyDown}
           className="ml-2"
         >
-          <ListFilter className="size-3.5" aria-hidden="true" />
-          <span>{t('worktreeJumpPalette.filter.label', 'Filter')}</span>
-          {active ? (
-            <span className="rounded-full bg-primary/85 px-1.5 text-[10px] font-semibold tabular-nums text-primary-foreground">
-              {selectionCount}
-            </span>
-          ) : null}
+          {triggerContent}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -182,7 +252,9 @@ export default function PaletteFilterMenu({
         sideOffset={6}
         portalContainer={portalContainer}
         collisionBoundary={portalContainer ?? undefined}
-        onKeyDown={handleKeyDown}
+        // Keep keys from ancestor cmdk.
+        onKeyDown={(event) => event.stopPropagation()}
+        onEscapeKeyDown={handleEscapeKeyDown}
         onCloseAutoFocus={handleCloseAutoFocus}
         className="popover-wheel-scroll w-[290px] p-0"
       >

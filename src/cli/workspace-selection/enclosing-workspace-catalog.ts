@@ -1,14 +1,11 @@
 import { createCwdContainment, isOnCallerFilesystem } from './caller-cwd-containment'
 import { getCallerExecutionHostId } from './caller-host-worktree-selection'
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../shared/project-group-types'
-import type { Repo } from '../../shared/repo-types'
-import type { RuntimeWorktreeListResult } from '../../shared/runtime-worktree-contracts'
-import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CatalogRow } from './workspace-catalog-row'
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 /** An older Orca without the folder catalog keeps its repo-backed rows; any other failure is real. */
 async function readOptional<TResult>(read: Promise<TResult>): Promise<TResult | undefined> {
@@ -32,8 +29,8 @@ export async function readEnclosingWorkspaceCatalog(
   cwd: string
 ): Promise<CatalogRow[]> {
   const [worktrees, folders] = await Promise.all([
-    client.call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 }),
-    readOptional(client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list'))
+    client.call('worktree.list', { limit: 10_000 }),
+    readOptional(client.call('folderWorkspace.list'))
   ])
   const rows: CatalogRow[] = worktrees.result.worktrees
   const allFolders = folders?.result.folderWorkspaces ?? []
@@ -42,8 +39,10 @@ export async function readEnclosingWorkspaceCatalog(
   }
   // Hosts come first: only a folder on the caller's own filesystem may be resolved locally.
   const [groups, repos] = await Promise.all([
-    readOptional(client.call<{ groups: ProjectGroup[] }>('projectGroup.list')),
-    readOptional(client.call<{ repos: Repo[] }>('repo.list'))
+    readOptional(client.call('projectGroup.list')),
+    readOptional(
+      client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    )
   ])
   const contains = createCwdContainment(cwd, getCallerExecutionHostId())
   const folderRows = allFolders.flatMap((folder): CatalogRow[] => {

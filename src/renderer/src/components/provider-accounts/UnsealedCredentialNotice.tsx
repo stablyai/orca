@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SecretAtRestProtection } from '../../../../shared/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '../../../../shared/secure-storage/secret-at-rest-protection'
 
 /** Warn visibly about stored plaintext (#21827); current keyring capability cannot protect bytes saved before a keyring existed without resaving. */
 export function UnsealedCredentialNotice({
@@ -19,7 +19,7 @@ export function UnsealedCredentialNotice({
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning"
+      className="flex items-start gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-status-warning-text"
     >
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
       <p className="min-w-0 text-xs leading-snug">

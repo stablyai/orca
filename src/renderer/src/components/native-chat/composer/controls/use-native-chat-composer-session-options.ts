@@ -1,6 +1,11 @@
 import { useNativeChatSessionOptionCommand } from '../../session/options/terminal/use-native-chat-session-option-command'
 import { useNativeChatSessionOptions } from '../../session/options/terminal/use-native-chat-session-options'
 import type { NativeChatComposerProps } from '../native-chat-composer-types'
+import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
+import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
+import { nativeChatCommandOpensTerminal } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useCallback } from 'react'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -15,26 +20,33 @@ type ComposerSessionOptionsArgs = Pick<
   | 'onSlashCommand'
   | 'onSubmitted'
   | 'onSwitchToTerminal'
-  | 'readTerminalScreen'
   | 'structuredTransport'
 > &
-  Pick<Parameters<typeof useNativeChatSessionOptionCommand>[0], 'disabled' | 'resolveTarget'>
+  Pick<
+    Parameters<typeof useNativeChatSessionOptionCommand>[0],
+    'disabled' | 'resolveTarget' | 'readTerminalDraft'
+  >
 
 export function useNativeChatComposerSessionOptions({
   agent,
   disabled,
   onSlashCommand,
   onSubmitted,
+  readTerminalDraft,
   resolveTarget,
   terminalTabId,
   targetPtyId,
   onSwitchToTerminal,
-  readTerminalScreen,
   paneKey,
   structuredTransport
 }: ComposerSessionOptionsArgs): {
-  isDispatching: boolean
-  pty: ReturnType<typeof useNativeChatSessionOptions>
+  /** What a PTY command send needs from the session options. */
+  ptyCommandRouting: {
+    isDispatchingSessionOption: boolean
+    sessionOptionsSurface: NativeChatPtySessionOptionsSurface | null
+    /** Once a command's Enter is out: records it, and switches to Terminal if it opens a TUI screen. */
+    onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
+  }
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
 } {
@@ -43,6 +55,7 @@ export function useNativeChatComposerSessionOptions({
     disabled,
     onSlashCommand,
     onSubmitted,
+    readTerminalDraft,
     resolveTarget
   })
   const pty = useNativeChatSessionOptions({
@@ -51,12 +64,37 @@ export function useNativeChatComposerSessionOptions({
     targetPtyId,
     dispatchCommand: dispatch,
     onAgentPicker: onSwitchToTerminal,
-    readTerminalScreen,
     paneKey
   })
+  // Why: the outcome lands after the Enter delay, when the surface may have been rebuilt or the composer
+  // retargeted; record on the surface current then, and only for the terminal the command went to.
+  const recordSubmitted = useLatestHandler((sentTo: string | null, command: string) => {
+    onSlashCommand?.(command)
+    if (sentTo === targetPtyId) {
+      pty.surface?.recordOutgoingCommand(command)
+    }
+    if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
+      onSwitchToTerminal()
+    }
+  })
+  const onCommandSent = useCallback(
+    (command: string, delivery: NativeChatSendHandle) => {
+      const sentTo = targetPtyId
+      // Why: leaving the chat cancels pending writes, and a cancelled /clear must not hide history the agent keeps.
+      void delivery.outcome?.then((outcome) => {
+        if (outcome === 'submitted') {
+          recordSubmitted(sentTo, command)
+        }
+      })
+    },
+    [recordSubmitted, targetPtyId]
+  )
   return {
-    isDispatching,
-    pty,
+    ptyCommandRouting: {
+      isDispatchingSessionOption: isDispatching,
+      sessionOptionsSurface: pty.surface,
+      onCommandSent
+    },
     surface: structuredTransport?.optionsSurface ?? pty.surface,
     snapshot: structuredTransport?.optionSnapshot ?? pty.snapshot
   }

@@ -1,9 +1,12 @@
 import { useCallback, type RefObject } from 'react'
 import type { GestureResponderEvent, HostInstance } from 'react-native'
-import { measurePageBox, type PageBox } from '../platform/page-box'
+import { measurePageBox } from '../platform/view-measurement/page-box'
+import type { PageBox } from '../platform/view-measurement/page-box-contract'
 
 // A dragging finger lands less precisely than a tap, so the drop zone reaches past ✕.
 const DROP_SLOP = 12
+
+type DropEvent = { nativeEvent: Pick<GestureResponderEvent['nativeEvent'], 'pageX' | 'pageY'> }
 
 function contains(box: PageBox, x: number, y: number): boolean {
   return (
@@ -19,11 +22,12 @@ export function useMobileDictationCancelDrop(
   cancelRef: RefObject<HostInstance | null> | undefined,
   onCancel: (() => void) | undefined,
   onRelease: (() => void) | undefined
-): (event: GestureResponderEvent) => void {
+): (event: DropEvent) => void {
   return useCallback(
-    (event: GestureResponderEvent) => {
+    (event: DropEvent) => {
       const target = cancelRef?.current
-      const { pageX, pageY } = event.nativeEvent
+      // React Native Web passes the keyup event itself when the mic has keyboard focus.
+      const { pageX, pageY } = event.nativeEvent ?? {}
       if (!target || !onCancel || typeof pageX !== 'number' || typeof pageY !== 'number') {
         onRelease?.()
         return

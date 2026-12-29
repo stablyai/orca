@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Progress } from '@/components/ui/progress'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -12,7 +12,6 @@ import type {
   AiVaultScanAgentProgress,
   AiVaultScanProgress
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { formatTimeAgo } from '../session-list/ai-vault-session-time'
 
@@ -45,23 +44,18 @@ function databaseCountLabel(count: number, t: Translate = translate, intlLocale?
 function stripSentence(progress: AiVaultScanProgress, t: Translate = translate): string {
   const value0 = EMPHASIS_TOKEN
   switch (progress.stage) {
+    // Names the session list, so the count never reads as full-text indexing.
     case 'finding':
-      return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.scanning',
-        'Scanning {{value0}}',
-        { value0 }
-      )
     case 'reading':
       return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.checking',
-        'Checking {{value0}}',
+        'auto.components.right.sidebar.AiVaultScanProgressStrip.loadingSessions',
+        'Loading sessions: {{value0}}',
         { value0 }
       )
     case 'finished':
       return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.scanned',
-        'Scanned {{value0}}',
-        { value0 }
+        'auto.components.right.sidebar.AiVaultScanProgressStrip.historyRefreshed',
+        'History refreshed'
       )
   }
 }
@@ -87,7 +81,9 @@ function StripText({ progress, active }: StripActivity): React.JSX.Element {
   return (
     <span className="min-w-0 truncate">
       {before}
-      <span className="font-medium text-foreground">{emphasis}</span>
+      {progress.stage !== 'finished' && (
+        <span className="font-medium text-foreground">{emphasis}</span>
+      )}
       {after}
     </span>
   )

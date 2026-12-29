@@ -1,10 +1,10 @@
 import { ArrowUpRight, Copy, Eye, EyeOff, Folder, X } from 'lucide-react-native'
 import { useCallback, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
-import { ActionSheetModal, type ActionSheetAction } from '../components/ActionSheetModal'
-import { TransientToast, useTransientToast } from '../components/TransientToast'
+import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
+import { useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../platform/clipboard'
+import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
@@ -16,7 +16,6 @@ import type { AgentActivityFailure } from './use-agent-activity-writes'
  * the desktop's read and clear. Shared by Feed and Agents.
  */
 export function useAgentListRowActions(
-  toastBottomInset: number,
   hosts: readonly HostProfile[],
   applyActivity: (
     rows: readonly AgentListRow[],
@@ -35,6 +34,7 @@ export function useAgentListRowActions(
         hostId: row.hostId,
         worktreeId: row.entry.worktreeId,
         name: row.entry.workspaceName,
+        ...(row.entry.executionHost ? { executionHost: row.entry.executionHost.id } : {}),
         // Home's lists span desktops, so Back returns to them rather than to this desktop's list.
         standalone: true,
         ...(withPane ? { paneKey: row.entry.agent.paneKey } : {})
@@ -147,16 +147,13 @@ export function useAgentListRowActions(
       : [])
   ]
   const sheet = (
-    <>
-      <ActionSheetModal
-        visible={target !== null}
-        title={title}
-        message={target?.entry.workspaceName}
-        actions={target ? actions(target) : []}
-        onClose={() => setTarget(null)}
-      />
-      <TransientToast message={message} bottomInset={toastBottomInset} />
-    </>
+    <ActionSheetModal
+      visible={target !== null}
+      title={title}
+      message={target?.entry.workspaceName}
+      actions={target ? actions(target) : []}
+      onClose={() => setTarget(null)}
+    />
   )
-  return { handlers, sheet }
+  return { handlers, sheet, message }
 }

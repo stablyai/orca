@@ -2,8 +2,8 @@ import { AgentConversationCopyError } from '../../native-chat/conversation-adopt
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { AgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/agent-session-rewind'
-import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
+import type { AgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { retryHeavyWorkers, spawnHeavyWorker } from '../../utility-worker-host/heavy-worker-spawn'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -17,6 +17,7 @@ type ConversationCopy = {
   resumeCursor: string
   filePath: string
   coverage: { unit: 'claude-entry'; ids: string[] }
+  sourceKeepsSchedules?: true
 }
 
 /** The native materializer is CPU/memory heavy even when reached through rewind. */
@@ -46,6 +47,8 @@ export async function materializeClaudeConversationTranscript(input: {
     destinationDirectory,
     temporaryPath
   }
+  // Rewind and copy are user actions; asking again is how a user retries after repeated crashes.
+  retryHeavyWorkers()
   const worker = spawnClaudeConversationWorker(workerData)
   let abort: () => void = () => undefined
   try {
@@ -142,5 +145,5 @@ export function spawnClaudeConversationWorker(workerData: unknown) {
   const entry = installed
     ? installed
     : new URL('./claude-conversation-fork-worker-entry.ts', import.meta.url)
-  return spawnWorkerThread(entry, { workerData })
+  return spawnHeavyWorker(entry, { name: 'orca-claude-rewind-transcript', workerData })
 }

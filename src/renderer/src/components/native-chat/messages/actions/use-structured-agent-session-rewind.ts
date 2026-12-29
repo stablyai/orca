@@ -1,7 +1,11 @@
-import { useMemo } from 'react'
-import type { AgentSessionRewindResult } from '../../../../../../shared/agent-session/lifecycle/agent-session-rewind'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { useStructuredAgentSessionHostRecoversRewindOnSend } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { useCallback, useMemo } from 'react'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  structuredAgentSessionHostKey,
+  useStructuredAgentSessionHostRecoversRewindOnSend,
+  useStructuredAgentSessionHostRewindsFiles
+} from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { StructuredAgentSessionWrite } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import { useNativeChatRewind, type RewindInput } from './use-native-chat-rewind'
 import type { NativeChatRewindHost } from './use-native-chat-rewind-host'
@@ -28,9 +32,22 @@ export function useStructuredAgentSessionRewind(
   const support = useStructuredAgentSessionHostRecoversRewindOnSend(target)
     ? args.support
     : undefined
+  const supportsFileRewind = useStructuredAgentSessionHostRewindsFiles(target)
+  const checkCheckpoint = useCallback(
+    (itemId: string, signal?: AbortSignal) =>
+      callStructuredAgentSession(
+        target,
+        'agentSession.rewindCheckpoint',
+        { sessionId, itemId },
+        signal ? { signal, abortableLocal: true } : undefined
+      ),
+    [sessionId, target]
+  )
   const input = useMemo<RewindInput>(
     () => ({
       sessionId,
+      // A local chat and a paired host's can share a session id.
+      conversationKey: JSON.stringify([structuredAgentSessionHostKey(target), sessionId]),
       capturePresentation,
       composerScopeKey,
       contextFloor,
@@ -40,12 +57,18 @@ export function useStructuredAgentSessionRewind(
       state,
       support,
       blocked,
-      send: (fields) =>
-        write<AgentSessionRewindResult>('agentSession.rewind', 'agentSession.rewind', fields)
+      ...(supportsFileRewind ? { checkCheckpoint } : {}),
+      send: ({ itemId, expectedEpoch, restoreFiles }) =>
+        write('agentSession.rewind', 'agentSession.rewind', {
+          itemId,
+          expectedEpoch,
+          ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {})
+        })
     }),
     [
       blocked,
       capturePresentation,
+      checkCheckpoint,
       composerScopeKey,
       contextFloor,
       hostBlockedReason,
@@ -54,6 +77,8 @@ export function useStructuredAgentSessionRewind(
       sessionId,
       state,
       support,
+      supportsFileRewind,
+      target,
       write
     ]
   )

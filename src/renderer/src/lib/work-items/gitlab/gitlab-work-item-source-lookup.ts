@@ -1,4 +1,4 @@
-import type { GitLabPagedResult, GitLabWorkItem } from '../../../../../shared/gitlab-types'
+import type { GitLabPagedResult, GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 
@@ -16,6 +16,7 @@ type GitLabWorkItemByPathLookupArgs = GitLabSourceLookupArgs & {
 }
 
 type GitLabWorkItemListLookupArgs = GitLabSourceLookupArgs & {
+  wakeWslDistro?: boolean
   state?: 'opened' | 'merged' | 'closed' | 'all'
   page?: number
   perPage?: number

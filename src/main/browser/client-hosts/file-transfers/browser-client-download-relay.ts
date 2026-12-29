@@ -11,11 +11,19 @@ import {
 } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
-import type { BrowserClientDownloadRouteOutcome } from './browser-client-download-routing'
+import {
+  BrowserClientDownloadCommitUnconfirmed,
+  BrowserClientDownloadCanceled,
+  type BrowserClientDownloadRouteInput,
+  type BrowserClientDownloadRouteOutcome
+} from './browser-client-download-routing'
 
 export const BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD = 'browser.clientHost.fileChannel.write'
 export const BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD = 'browser.clientHost.fileChannel.abort'
+export const BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD = 'browser.clientHost.fileChannel.begin'
 
 type RelayFilesystem = {
   // will-download must setSavePath synchronously, so create the directory before returning.
@@ -34,7 +42,7 @@ const nodeRelayFilesystem: RelayFilesystem = {
   removeDirectorySync: (directory) => {
     rmSync(directory, { recursive: true, force: true })
   },
-  readChunks: async function* (filePath, chunkBytes) {
+  async *readChunks(filePath, chunkBytes) {
     const handle = await open(filePath, 'r')
     try {
       const buffer = Buffer.alloc(chunkBytes)
@@ -54,6 +62,41 @@ const nodeRelayFilesystem: RelayFilesystem = {
     await rm(directory, { recursive: true, force: true })
   }
 }
+
+type DownloadChunk = { contentBase64: string; offset: number; final: boolean }
+
+/** Streams a finished staged download to its host; resolves where the host saved it. */
+export async function sendStagedDownload(
+  stagingPath: string,
+  // Cancellation can arrive between chunks; it is checked before every write.
+  assertNotCanceled: () => void,
+  write: (chunk: DownloadChunk) => Promise<string | null>,
+  filesystem: Pick<RelayFilesystem, 'readChunks' | 'size'> = nodeRelayFilesystem
+): Promise<string> {
+  assertNotCanceled()
+  if ((await filesystem.size(stagingPath)) > BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES) {
+    throw new Error('browser_client_download_too_large')
+  }
+  let offset = 0
+  for await (const chunk of filesystem.readChunks(
+    stagingPath,
+    BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES
+  )) {
+    assertNotCanceled()
+    await write({ contentBase64: chunk.toString('base64'), offset, final: false })
+    offset += chunk.byteLength
+  }
+  assertNotCanceled()
+  // Send a final chunk even for empty files so the remote commits them.
+  const destination = await write({ contentBase64: '', offset, final: true })
+  if (!destination) {
+    throw new Error('browser_client_download_destination_missing')
+  }
+  return destination
+}
+
+const UNCONFIRMED = 'Remote save unconfirmed. Check before retrying.'
+class HandoffPending extends BrowserClientDownloadCommitUnconfirmed {}
 
 export class BrowserClientDownloadRelay {
   private readonly filesystem: RelayFilesystem
@@ -77,7 +120,7 @@ export class BrowserClientDownloadRelay {
     }
   }
 
-  route(input: { guestWebContentsId: number }): BrowserClientDownloadRouteOutcome {
+  route(input: BrowserClientDownloadRouteInput): BrowserClientDownloadRouteOutcome {
     const page = this.options.resolvePage(input.guestWebContentsId)
     if (!page) {
       return { kind: 'unowned' }
@@ -92,19 +135,46 @@ export class BrowserClientDownloadRelay {
       directory: path.join(this.options.stagingRoot, transferId),
       stagingPath: path.join(this.options.stagingRoot, transferId, 'download'),
       canceled: false,
-      aborting: null
+      aborting: null,
+      begun: Promise.resolve(null)
     }
     try {
       this.filesystem.mkdirSync(transfer.directory)
     } catch {
       return { kind: 'unavailable' }
     }
+    // Tells the page's host what started this download before any byte arrives. Only an older host
+    // that lacks the method lets it go the ordinary way; any other failure fails the download, so a
+    // download the host would have claimed never lands in the workspace instead.
+    transfer.begun = this.options.transport
+      .request(BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD, {
+        ...fileChannelAuthority(page),
+        transferId,
+        canCheckConfirmation: true,
+        filename: sliceAtCodeUnitLimit(input.filename || 'download', 255),
+        documentUrl: (input.documentUrl ?? '').slice(0, 8192),
+        ...(input.agentDownload ? { agentDownload: true } : {})
+      })
+      .then(
+        (reply) => {
+          transfer.confirmsSave =
+            !!reply &&
+            typeof reply === 'object' &&
+            'confirmsSave' in reply &&
+            reply.confirmsSave === true
+          return null
+        },
+        (error: unknown) => (hasRuntimeRpcErrorCode(error, 'method_not_found') ? null : error)
+      )
     return {
       kind: 'remote',
       route: {
         transferId,
         browserPageId: page.browserPageId,
         stagingPath: transfer.stagingPath,
+        get confirming() {
+          return transfer.confirming
+        },
         complete: (filename) => this.complete(page, transfer, filename),
         abort: () => this.abort(page, transfer)
       }
@@ -118,45 +188,33 @@ export class BrowserClientDownloadRelay {
   ): Promise<NonNullable<BrowserDownloadFinishedEvent['remoteDestination']>> {
     const { transferId, stagingPath } = transfer
     try {
-      assertNotCanceled(transfer)
-      if (
-        (await this.filesystem.size(stagingPath)) > BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES
-      ) {
-        throw new Error('browser_client_download_too_large')
+      if ((await transfer.begun) !== null) {
+        throw new Error('browser_client_download_begin_failed')
       }
       const authority = fileChannelAuthority(page)
-      let offset = 0
-      for await (const chunk of this.filesystem.readChunks(
+      const workspaceRelativePath = await sendStagedDownload(
         stagingPath,
-        BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES
-      )) {
-        // Cancellation can arrive between chunks; recheck before every write.
-        assertNotCanceled(transfer)
-        await this.write(authority, {
-          transferId,
-          filename,
-          contentBase64: chunk.toString('base64'),
-          offset,
-          final: false
-        })
-        offset += chunk.byteLength
-      }
-      assertNotCanceled(transfer)
-      // Send a final chunk even for empty files so the remote commits them.
-      const workspaceRelativePath = await this.write(authority, {
-        transferId,
-        filename,
-        contentBase64: '',
-        offset,
-        final: true
-      })
-      if (!workspaceRelativePath) {
-        throw new Error('browser_client_download_destination_missing')
-      }
+        () => assertNotCanceled(transfer),
+        (chunk) => {
+          transfer.confirming = chunk.final
+          if (chunk.final && transfer.confirmsSave) {
+            void this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
+          }
+          return this.write(authority, { transferId, filename, ...chunk })
+        },
+        this.filesystem
+      )
       return { workspaceRelativePath, hostLabel: this.options.hostLabel }
     } catch (error) {
+      if (error instanceof HandoffPending) {
+        throw error
+      }
+      const canceled =
+        transfer.canceled &&
+        (hasRuntimeRpcErrorCode(error, 'browser_client_download_transfer_aborted') ||
+          hasRuntimeRpcErrorCode(error, 'browser_client_download_transfer_settled'))
       await this.abort(page, transfer)
-      throw error
+      throw canceled ? new BrowserClientDownloadCanceled('Canceled.', { cause: error }) : error
     } finally {
       await this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
     }
@@ -164,25 +222,49 @@ export class BrowserClientDownloadRelay {
 
   private async write(
     authority: ReturnType<typeof fileChannelAuthority>,
-    chunk: {
-      transferId: string
-      filename: string
-      contentBase64: string
-      offset: number
-      final: boolean
-    }
+    chunk: DownloadChunk & { transferId: string; filename: string },
+    checks = 0
   ): Promise<string | null> {
-    const parsed = BrowserClientFileChannelWriteResult.safeParse(
-      await this.options.transport.request(BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD, {
+    let response: unknown
+    try {
+      response = await this.options.transport.request(BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD, {
         ...authority,
-        ...chunk
+        ...chunk,
+        ...(checks ? { confirmOnly: true } : {})
       })
-    )
+    } catch (error) {
+      if (checks && !hasRuntimeRpcErrorCode(error, 'browser_client_download_refused')) {
+        throw new HandoffPending(UNCONFIRMED, { cause: error })
+      }
+      // An abort can arrive after the host has already accepted the final write.
+      if (
+        chunk.final &&
+        (hasRuntimeRpcErrorCode(error, 'runtime_timeout') ||
+          hasRuntimeRpcErrorCode(error, 'remote_runtime_unavailable'))
+      ) {
+        throw new BrowserClientDownloadCommitUnconfirmed(UNCONFIRMED, { cause: error })
+      }
+      throw error
+    }
+    const parsed = BrowserClientFileChannelWriteResult.safeParse(response)
     if (!parsed.success) {
+      if (checks) {
+        throw new HandoffPending(UNCONFIRMED)
+      }
       throw new Error('browser_client_download_chunk_rejected')
     }
     if (!chunk.final) {
       return null
+    }
+    if (parsed.data.canceled) {
+      throw new BrowserClientDownloadCanceled('Canceled.')
+    }
+    if (parsed.data.confirmationPending || (checks && !parsed.data.workspaceRelativePath)) {
+      // Only recheck an acknowledged handoff. Older hosts cannot distinguish a query from a write.
+      if (parsed.data.canCheckConfirmation && checks < 11) {
+        return this.write(authority, chunk, checks + 1)
+      }
+      throw new HandoffPending(UNCONFIRMED)
     }
     if (!parsed.data.workspaceRelativePath) {
       throw new Error('browser_client_download_destination_missing')
@@ -219,7 +301,11 @@ type StagedTransfer = {
   directory: string
   stagingPath: string
   canceled: boolean
+  confirmsSave?: boolean
+  confirming?: boolean
   aborting: Promise<void> | null
+  /** Why the host couldn't be told the download began; null when it was, or predates `begin`. */
+  begun: Promise<unknown>
 }
 
 function assertNotCanceled(transfer: StagedTransfer): void {

@@ -1,43 +1,94 @@
-import type { CodexTrustEntry } from './config-toml-trust'
+import type { CodexHookTrustWrite } from './config-toml-trust'
 import {
-  computeCodexTrustedHash,
   computeCodexTrustKey,
+  getCodexTrustHashToWrite,
   normalizeCodexHookTrustLookupKey,
   normalizeCodexTrustSourcePath,
   parseCodexTrustKey,
   usesWindowsCodexPathSeparators
 } from '../identity/codex-trust-identity'
-import {
-  ensureHooksStateParentTable,
-  findAllHookTrustBlocks,
-  findHookTrustBlockRanges,
-  type HookTrustBlockRange
-} from './config-toml-hook-trust-blocks'
+import { findAllHookTrustBlocks, findHookTrustBlockRanges } from './config-toml-hook-trust-blocks'
 import {
   CODEX_HOOK_TRUST_KEY,
   escapeTomlBasicString
 } from '../../configuration/toml/config-toml-syntax'
 import { repairOrcaDuplicateTrustTables } from './config-toml-project-duplicate-repair'
+import { parseTomlTableHeaderPath } from '../../configuration/toml/config-toml-key-path'
+import {
+  createTomlLineScanState,
+  getTomlTableHeader,
+  isTomlStructuralLine,
+  updateTomlLineScanState
+} from '../../configuration/toml/config-toml-line-scan'
 
 export function upsertHookTrustContent(
   existingContent: string,
-  entries: readonly CodexTrustEntry[]
+  entries: readonly CodexHookTrustWrite[]
 ): string {
   const existing = repairOrcaDuplicateTrustTables(stripLeadingBom(existingContent))
-  let updated = entries.some((entry) =>
+  const prepared = entries.some((entry) =>
     usesWindowsCodexPathSeparators(normalizeCodexTrustSourcePath(entry.sourcePath))
   )
     ? ensureHooksStateParentTable(existing)
     : existing
-  for (const entry of entries) {
-    updated = upsertTrustBlocks(
-      updated,
-      getTrustKeyWriteVariants(computeCodexTrustKey(entry)),
-      entry.trustedHash ?? computeCodexTrustedHash(entry),
-      entry.enabled
-    )
+  if (entries.length === 0) {
+    return prepared
   }
-  return updated
+  const existingTables = Map.groupBy(findAllHookTrustBlocks(prepared), ({ key }) =>
+    normalizeCodexHookTrustLookupKey(key)
+  )
+  const writes = new Map<string, { key: string; entry: CodexHookTrustWrite; enabled?: boolean }>()
+  for (const entry of entries) {
+    const key = computeCodexTrustKey(entry)
+    const lookupKey = normalizeCodexHookTrustLookupKey(key)
+    writes.set(lookupKey, { key, entry, enabled: entry.enabled ?? writes.get(lookupKey)?.enabled })
+  }
+  const edits: { start: number; end: number; text: string }[] = []
+  const added: string[] = []
+  for (const [lookupKey, { key, entry, enabled: explicitEnabled }] of writes) {
+    const tables = existingTables.get(lookupKey) ?? []
+    const hash = getCodexTrustHashToWrite(entry)
+    const enabled =
+      explicitEnabled ??
+      !tables.some((table) => isBlockDisabled(prepared.slice(table.start, table.end)))
+    if (tables.length === 0) {
+      added.push(
+        ...getTrustKeyWriteVariants(key).map((spelling) => buildTrustBlock(spelling, hash, enabled))
+      )
+      continue
+    }
+    const missing = new Set(getTrustKeyWriteVariants(key))
+    const kept = new Set(tables.filter((table) => missing.delete(table.key)))
+    const last = tables.at(-1)
+    for (const table of tables) {
+      // Every table stays where it is; an outdated spelling makes way for a missing one.
+      const [spelling] = kept.has(table) ? [table.key] : missing
+      missing.delete(spelling ?? '')
+      const current = prepared.slice(table.start, table.end)
+      const extra =
+        spelling !== undefined && table === last && missing.size > 0
+          ? [...missing].map((variant) => `\n\n${buildTrustBlock(variant, hash, enabled)}`).join('')
+          : ''
+      const text =
+        spelling === undefined
+          ? ''
+          : `${buildTrustBlock(spelling, hash, enabled)}${extra}${keepBlockSeparator(current)}`
+      if (text !== current) {
+        edits.push({ start: table.start, end: table.end, text })
+      }
+    }
+  }
+  if (edits.length === 0) {
+    return appendHookTrustBlocks(prepared, added)
+  }
+  const chunks: string[] = []
+  let cursor = 0
+  for (const edit of edits.toSorted((left, right) => left.start - right.start)) {
+    chunks.push(prepared.slice(cursor, edit.start), edit.text)
+    cursor = edit.end
+  }
+  chunks.push(prepared.slice(cursor))
+  return appendHookTrustBlocks(chunks.join(''), added)
 }
 
 export function removeHookTrustContent(content: string, keys: readonly string[]): string {
@@ -115,46 +166,23 @@ function appendHookTrustBlocks(content: string, blocks: readonly string[]): stri
   if (blocks.length === 0) {
     return content
   }
-  const separator =
-    content.length === 0 || content.endsWith('\n\n') ? '' : content.endsWith('\n') ? '\n' : '\n\n'
-  return `${content}${separator}${blocks.join('\n\n')}\n`
+  return `${content}${getAppendSeparator(content.slice(-2))}${blocks.join('\n\n')}\n`
 }
 
-function upsertTrustBlocks(
-  content: string,
-  keys: readonly string[],
-  hash: string,
-  explicitEnabled?: boolean
-): string {
-  const ranges = findHookTrustBlockRanges(
-    content,
-    new Set(keys.map(normalizeCodexHookTrustLookupKey))
-  )
-  if (ranges.length === 0) {
-    return appendHookTrustBlocks(content, [buildTrustBlocks(keys, hash, explicitEnabled ?? true)])
-  }
-  const enabled = explicitEnabled ?? !ranges.some((range) => isBlockDisabled(content, range))
-  const block = buildTrustBlocks(keys, hash, enabled)
-  let cursor = 0
-  let deduped = ''
-  ranges.forEach((range, index) => {
-    deduped += content.slice(cursor, range.start)
-    if (index === 0) {
-      deduped += `${block}\n`
-    }
-    cursor = range.end
-  })
-  return deduped + content.slice(cursor)
+function getAppendSeparator(ending: string): string {
+  return ending.length === 0 || ending.endsWith('\n\n') ? '' : ending.endsWith('\n') ? '\n' : '\n\n'
 }
 
-function isBlockDisabled(content: string, range: HookTrustBlockRange): boolean {
-  const block = content.slice(range.headerLineEnd, range.end)
+// Keep the gap before the next table so rewriting an unchanged approval leaves the file unchanged.
+function keepBlockSeparator(replaced: string): string {
+  const separator = replaced.slice(replaced.trimEnd().length)
+  return separator.includes('\n') ? separator : '\n'
+}
+
+// The header line cannot match, so scanning the whole range equals scanning its body.
+function isBlockDisabled(block: string): boolean {
   const enabledMatch = /^[ \t]*enabled[ \t]*=[ \t]*(true|false)[ \t\r]*(?:#.*)?$/m.exec(block)
   return enabledMatch?.[1] === 'false'
-}
-
-function buildTrustBlocks(keys: readonly string[], hash: string, enabled: boolean): string {
-  return keys.map((key) => buildTrustBlock(key, hash, enabled)).join('\n\n')
 }
 
 function buildTrustBlock(key: string, hash: string, enabled: boolean): string {
@@ -184,6 +212,59 @@ export function getTrustKeyWriteVariants(key: string): string[] {
     `${parsed.sourcePath.replace(/\//g, '\\')}${suffix}`,
     `${parsed.sourcePath.replace(/\\/g, '/')}${suffix}`
   ].filter((variant, index, variants) => variants.indexOf(variant) === index)
+}
+
+function ensureHooksStateParentTable(content: string): string {
+  const { hasParent, firstChildOffset } = findHooksStateHeaders(content)
+  if (hasParent) {
+    return content
+  }
+  const eol = content.includes('\r\n') ? '\r\n' : '\n'
+  const parent = `[hooks.state]${eol}`
+  if (firstChildOffset !== null) {
+    return `${content.slice(0, firstChildOffset)}${parent}${eol}${content.slice(firstChildOffset)}`
+  }
+  if (content.length === 0) {
+    return parent
+  }
+  const separator = content.endsWith(`${eol}${eol}`) ? '' : content.endsWith(eol) ? eol : eol + eol
+  return `${content}${separator}${parent}`
+}
+
+// Quoted and bare hooks.state headers identify the same table.
+function findHooksStateHeaders(content: string): {
+  hasParent: boolean
+  firstChildOffset: number | null
+} {
+  let firstChildOffset: number | null = null
+  let cursor = 0
+  let scanState = createTomlLineScanState()
+  while (cursor < content.length) {
+    const newlineIndex = content.indexOf('\n', cursor)
+    const lineEnd = newlineIndex === -1 ? content.length : newlineIndex
+    const line = content.slice(cursor, lineEnd).replace(/\r$/, '')
+    if (isTomlStructuralLine(scanState)) {
+      const header = getTomlTableHeader(line)
+      const table = header === null ? null : parseTomlTableHeaderPath(header)
+      if (
+        table &&
+        !table.isArray &&
+        table.segments[0] === 'hooks' &&
+        table.segments[1] === 'state'
+      ) {
+        if (table.segments.length === 2) {
+          return { hasParent: true, firstChildOffset }
+        }
+        firstChildOffset ??= cursor
+      }
+    }
+    scanState = updateTomlLineScanState(scanState, line)
+    if (newlineIndex === -1) {
+      break
+    }
+    cursor = newlineIndex + 1
+  }
+  return { hasParent: false, firstChildOffset }
 }
 
 function stripLeadingBom(content: string): string {

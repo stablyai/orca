@@ -34,15 +34,21 @@ export class RegionalRehomePollTelemetry {
     selectionMs?: number
     skippedOffRegionSourceCells?: number
   }): void {
-    if (this.windowStartedAt === null) this.windowStartedAt = input.now
+    if (this.windowStartedAt === null) {
+      this.windowStartedAt = input.now
+    }
     this.gates[input.gate] += 1
     this.candidates += input.candidates
-    if (input.selectionMs !== undefined) this.selectionSamplesMs.push(input.selectionMs)
+    if (input.selectionMs !== undefined) {
+      this.selectionSamplesMs.push(input.selectionMs)
+    }
     this.skippedOffRegionSourceCellsMax = Math.max(
       this.skippedOffRegionSourceCellsMax,
       input.skippedOffRegionSourceCells ?? 0
     )
-    if (input.now - this.windowStartedAt < REGIONAL_REHOME_POLL_SUMMARY_INTERVAL_MS) return
+    if (input.now - this.windowStartedAt < REGIONAL_REHOME_POLL_SUMMARY_INTERVAL_MS) {
+      return
+    }
     this.write(
       JSON.stringify({
         event: 'orca_relay_regional_rehome_poll_summary',
@@ -65,7 +71,9 @@ export class RegionalRehomePollTelemetry {
 }
 
 function percentile(samples: number[], fraction: number): number {
-  if (!samples.length) return 0
+  if (!samples.length) {
+    return 0
+  }
   const sorted = [...samples].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))]!
 }

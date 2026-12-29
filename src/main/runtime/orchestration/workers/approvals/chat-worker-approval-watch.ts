@@ -1,12 +1,14 @@
 /** Chat approvals Orca reported open. Each closes as soon as its journal item settles: answered in
- *  the worker's own chat, or gone. Orca's own answers write their closing lines themselves. */
-import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-store'
+ *  the worker's own chat, or gone. Orca's own answers write their closing lines themselves, except
+ *  one a restart cut off. */
+import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { subscribeForRedrive } from '../../mailbox/structured-pointer/structured-session-journal-redrive'
 import { structuredMailboxCustody } from '../../mailbox/routing/structured-session-mail-target'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
 import {
   chatApprovalCloseOutcome,
+  interruptedOrcaAnswerOutcome,
   readChatWorkerPrompt,
   type ChatWorkerPromptReader
 } from './chat-worker-approval-prompt'
@@ -20,7 +22,7 @@ import {
 export type ChatJournalWatch = (
   sessionId: string,
   onChange: () => void,
-  relevant: (journal: AgentSessionJournal) => boolean
+  relevant: (publication: JournalPublication) => boolean
 ) => () => void
 
 const watchHostJournal: ChatJournalWatch = (sessionId, onChange, relevant) => {
@@ -65,11 +67,9 @@ export class ChatWorkerApprovalWatch {
         stop: watch(
           sessionId,
           () => void this.check(sessionId),
-          (journal) =>
-            [...approvals.keys()].some((id) => {
-              const body = journal.itemBody(id)
-              return body?.kind !== 'approval' || body.resolution.state !== 'pending'
-            })
+          (publication) =>
+            !publication.commit ||
+            publication.commit.items.some((item) => approvals.has(item.itemId))
         )
       }
       if (this.deps.signal.aborted) {
@@ -100,7 +100,9 @@ export class ChatWorkerApprovalWatch {
       if (prompt === undefined || prompt?.body.resolution.state === 'pending') {
         continue
       }
-      const outcome = chatApprovalCloseOutcome(prompt)
+      const appStartedAt = Date.now() - process.uptime() * 1000
+      const outcome =
+        chatApprovalCloseOutcome(prompt) ?? interruptedOrcaAnswerOutcome(prompt, appStartedAt)
       const db = this.deps.getDb()
       if (outcome && !db) {
         // Keep it: the next journal change retries once the database is back.
@@ -111,7 +113,7 @@ export class ChatWorkerApprovalWatch {
           if (this.deps.signal.aborted) {
             return
           }
-          const dispatch = db.getDispatchContextById(dispatchId)
+          const dispatch = db.dispatches.getDispatchContextById(dispatchId)
           if (!dispatch || closeReportedApproval(db, dispatch, approvalId, outcome, this.deps)) {
             dispatchIds.delete(dispatchId)
           }
@@ -142,7 +144,7 @@ export class ChatWorkerApprovalWatch {
       if (
         !db ||
         approvalId.startsWith(TERMINAL_APPROVAL_ID_PREFIX) ||
-        db.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed'))
+        db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed'))
       ) {
         continue
       }

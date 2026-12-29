@@ -1,87 +1,164 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const { ghExecFileAsyncMock } = vi.hoisted(() => ({ ghExecFileAsyncMock: vi.fn() }))
-
-vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  ghExecFileAsync: ghExecFileAsyncMock
-}))
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { diagnoseGhAuth, parseAuthStatus } from './auth-diagnose'
 
-describe('parseAuthStatus', () => {
-  it('parses an env-shadowed login alongside a keyring login (real gh output)', () => {
-    const text = `github.com
-  ✓ Logged in to github.com account nwparker (GITHUB_TOKEN)
-  - Active account: true
-  - Git operations protocol: https
-  - Token: gho_************************************
-  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
+vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  ghExecFileAsync: vi.fn()
+}))
 
-  ✓ Logged in to github.com account nwparker (keyring)
-  - Active account: false
-  - Git operations protocol: https
-  - Token: gho_************************************
-  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
-`
-    const accounts = parseAuthStatus(text)
-    expect(accounts).toHaveLength(2)
-    expect(accounts[0]).toMatchObject({
-      host: 'github.com',
-      user: 'nwparker',
-      active: true,
-      envToken: 'GITHUB_TOKEN',
-      source: 'env'
-    })
-    expect(accounts[0].scopes).toEqual(['gist', 'read:org', 'repo', 'workflow'])
-    expect(accounts[1]).toMatchObject({
-      active: false,
-      envToken: null,
-      source: 'keyring'
-    })
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.mocked(ghExecFileAsync).mockReset()
+})
+
+describe('parseAuthStatus', () => {
+  it.each([
+    [
+      'gh 2.40+',
+      [
+        'ghe.example.com',
+        '  ✓ Logged in to ghe.example.com account alice (keyring)',
+        '  - Active account: true',
+        "  - Token scopes: 'project', 'read:org', 'repo'"
+      ],
+      [
+        {
+          host: 'ghe.example.com',
+          user: 'alice',
+          active: true,
+          envToken: null,
+          source: 'keyring',
+          scopes: ['project', 'read:org', 'repo']
+        }
+      ]
+    ],
+    [
+      'gh before 2.40',
+      [
+        'ghe.example.com',
+        '  ✓ Logged in to ghe.example.com as alice (GH_ENTERPRISE_TOKEN)',
+        '  ✓ Git operations for ghe.example.com configured to use https protocol.',
+        '  ✓ Token scopes: project, read:org, repo'
+      ],
+      [
+        {
+          host: 'ghe.example.com',
+          user: 'alice',
+          active: false,
+          envToken: 'GH_ENTERPRISE_TOKEN',
+          source: 'env',
+          scopes: ['project', 'read:org', 'repo']
+        }
+      ]
+    ],
+    [
+      'a failed login',
+      [
+        'github.com',
+        '  X Failed to log in to github.com account alice (keyring)',
+        '  - Active account: true'
+      ],
+      []
+    ]
+  ])('reads accounts from %s output', (_label, lines, expected) => {
+    expect(parseAuthStatus(lines.join('\n'))).toEqual(expected)
   })
 
-  it('parses a ported GHES auth-status section', () => {
-    const text = `ghe.acme.io:8443
-  ✓ Logged in to ghe.acme.io:8443 account bob (keyring)
-  - Active account: true
-  - Token scopes: 'project', 'repo'
-`
-
-    expect(parseAuthStatus(text)).toEqual([
-      expect.objectContaining({ host: 'ghe.acme.io:8443', user: 'bob', active: true })
+  it.each([
+    [
+      'a later inactive failed login on the same host',
+      [
+        'github.com',
+        '  ✓ Logged in to github.com account alice (keyring)',
+        '  - Active account: true',
+        '  X Failed to log in to github.com account bob (keyring)',
+        '  - Active account: false'
+      ],
+      'github.com',
+      'alice',
+      true
+    ],
+    [
+      'a later active failed login on the same host',
+      [
+        'github.com',
+        '  ✓ Logged in to github.com account alice (keyring)',
+        '  - Active account: false',
+        '  X Failed to log in to github.com using token (GH_TOKEN)',
+        '  - Active account: true'
+      ],
+      'github.com',
+      'alice',
+      false
+    ],
+    [
+      'a later timed-out login on the same host',
+      [
+        'github.com',
+        '  ✓ Logged in to github.com account alice (keyring)',
+        '  - Active account: true',
+        '  X Timeout trying to log in to github.com account bob (keyring)',
+        '  - Active account: false'
+      ],
+      'github.com',
+      'alice',
+      true
+    ],
+    [
+      'metadata under a later host header',
+      [
+        'ghe.corp',
+        '  ✓ Logged in to ghe.corp account bob (keyring)',
+        '  - Active account: true',
+        'github.com',
+        '  - Active account: false'
+      ],
+      'ghe.corp',
+      'bob',
+      true
+    ]
+  ])('does not mutate an earlier account from %s', (_label, lines, host, user, active) => {
+    expect(parseAuthStatus(lines.join('\n'))).toEqual([
+      { host, user, active, envToken: null, source: 'keyring', scopes: [] }
     ])
   })
 })
 
-describe('diagnoseGhAuth host scoping', () => {
-  const TWO_HOST_STATUS = `github.com
-  ✓ Logged in to github.com account alice (keyring)
-  - Active account: true
-  - Token scopes: 'project', 'read:org', 'repo'
-ghe.acme.io
-  ✓ Logged in to ghe.acme.io account bob (keyring)
-  - Active account: true
-  - Token scopes: 'repo'
-`
+describe('diagnoseGhAuth', () => {
+  it('leaves activeAccount null and reports keyring fallback when the active GH_TOKEN fails', async () => {
+    vi.stubEnv('GH_TOKEN', 'ghp_invalid')
+    vi.stubEnv('GITHUB_TOKEN', '')
+    vi.stubEnv('GH_HOST', '')
+    const stdout = [
+      'github.com',
+      '  X Failed to log in to github.com using token (GH_TOKEN)',
+      '  - Active account: true',
+      '  - The token in GH_TOKEN is invalid.',
+      '',
+      '  ✓ Logged in to github.com account alice (keyring)',
+      '  - Active account: false',
+      "  - Token scopes: 'project', 'read:org', 'repo'"
+    ].join('\n')
+    vi.mocked(ghExecFileAsync).mockRejectedValueOnce(
+      Object.assign(new Error('gh auth status failed'), { stdout, stderr: '' })
+    )
 
-  it('reports an unauthenticated required host and keeps scope advice host-scoped', async () => {
-    ghExecFileAsyncMock.mockResolvedValue({ stdout: TWO_HOST_STATUS, stderr: '' })
+    const diag = await diagnoseGhAuth('github.com')
 
-    const diag = await diagnoseGhAuth('github.other-corp.com')
-
-    expect(diag.requiredHost).toBe('github.other-corp.com')
-    expect(diag.requiredHostAuthenticated).toBe(false)
     expect(diag.activeAccount).toBeNull()
-  })
-
-  it("scopes the diagnosis to the required host's account", async () => {
-    ghExecFileAsyncMock.mockResolvedValue({ stdout: TWO_HOST_STATUS, stderr: '' })
-
-    const diag = await diagnoseGhAuth('GHE.Acme.IO')
-
-    expect(diag.requiredHost).toBe('ghe.acme.io')
-    expect(diag.requiredHostAuthenticated).toBe(true)
-    expect(diag.activeAccount?.user).toBe('bob')
-    expect(diag.missingScopes).toEqual(['project', 'read:org'])
+    expect(diag.envTokenInProcess).toBe('GH_TOKEN')
+    expect(diag.hasKeyringFallback).toBe(true)
+    expect(diag.missingScopes).toEqual(['project', 'read:org', 'repo'])
+    expect(diag.accounts).toEqual([
+      {
+        host: 'github.com',
+        user: 'alice',
+        active: false,
+        envToken: null,
+        source: 'keyring',
+        scopes: ['project', 'read:org', 'repo']
+      }
+    ])
   })
 })

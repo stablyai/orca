@@ -1,6 +1,6 @@
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 
 const EMPTY_PENDING_STARTUP: Readonly<Record<string, unknown>> = Object.freeze({})
 
@@ -8,12 +8,16 @@ const EMPTY_PENDING_STARTUP: Readonly<Record<string, unknown>> = Object.freeze({
 export function usePendingStartupParkPresence(
   terminalTabs: readonly TerminalTab[]
 ): Readonly<Record<string, unknown>> {
-  return useAppStore(
+  return useAppStoreFields(
+    ['pendingStartupByTabId'],
     useShallow((state) => {
       let presence: Record<string, true> | null = null
       for (const tab of terminalTabs) {
         if (state.pendingStartupByTabId[tab.id] !== undefined) {
-          ;(presence ??= {})[tab.id] = true
+          if (presence == null) {
+            presence = {}
+          }
+          presence[tab.id] = true
         }
       }
       return presence ?? EMPTY_PENDING_STARTUP

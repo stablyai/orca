@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../src/shared/error-message'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { decodeBase64Bytes } from '../encryption/base64-byte-codec'
 import { pairedE2EENativeCodec } from '../encryption/paired-e2ee-native-codec'
 import {
@@ -8,6 +8,7 @@ import {
 } from './mobile-web-bundle-operations'
 import { decodeMobileWebBundleRange } from './mobile-web-bundle-range-decode'
 import {
+  mobileWebBundleAssets,
   shellDownloadedAssets,
   type MobileWebBundleAssetRead,
   type MobileWebBundleManifestReply
@@ -109,7 +110,7 @@ function brotliStreamLengths(
     return new Map()
   }
   return new Map(
-    opened.manifest.assets.flatMap((asset) =>
+    mobileWebBundleAssets(opened.manifest).flatMap((asset) =>
       asset.brotliByteLength !== undefined && asset.brotliByteLength < asset.byteLength
         ? [[asset.path, asset.brotliByteLength] as const]
         : []

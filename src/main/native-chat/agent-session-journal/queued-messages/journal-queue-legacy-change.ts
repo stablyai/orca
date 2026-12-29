@@ -1,6 +1,6 @@
 import { journalInputOrder } from '../input-order/journal-input-order'
-import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   journalDispatchRowApplies,
   queuedHandOffInDoubt
@@ -77,7 +77,7 @@ function handOffInDoubt(submission: AgentJournalSubmission): boolean {
 
 export function unanswered(
   card: QueuedMessageRow,
-  submissions: ReadonlyMap<string, AgentJournalSubmission>
+  submissions: Pick<ReadonlyMap<string, AgentJournalSubmission>, 'get'>
 ): boolean {
   if (card.state !== 'dispatched') {
     return card.state !== 'withdrawn'

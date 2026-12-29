@@ -5,7 +5,7 @@ import {
   type HostPushState,
   type HostPushSupportCompletion
 } from './push-registration/host-push-registration-state'
-import { AppState } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { startMobilePushLeaseRenewal } from './push-registration/mobile-push-lease-renewal'
 import {
   loadNotificationDeliveryPreferences,
@@ -13,7 +13,7 @@ import {
   saveNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from './delivery-policy/notification-delivery-preferences'
-import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../src/shared/mobile-runtime-capabilities'
+import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import { startRuntimeCapabilityProbe } from '../transport/connection/runtime-capability-probe'
 import {
@@ -31,6 +31,7 @@ import {
   getDevicePushToken,
   type MobilePushToken
 } from './push-registration/push-token'
+import { clearAppIconBadge } from './push-registration/app-icon-badge'
 
 const REQUEST_TIMEOUT_MS = 5_000
 const REMOVAL_TIMEOUT_MS = 2_000
@@ -285,23 +286,27 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
+  // Orca no longer sends icon counts; opening the app clears one an earlier version left behind.
+  let stopAppState: (() => void) | undefined
+  if (Platform.OS === 'ios') {
+    if (AppState.currentState === 'active') {
+      clearAppIconBadge()
+    }
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        clearAppIconBadge()
+      }
+    })
+    stopAppState = () => sub.remove()
+  }
   const stopLease = startMobilePushLeaseRenewal(reconcileAllHosts)
   const stopToken = addPushTokenListener((token) => {
     tokenPromise = Promise.resolve(token)
     void reconcileAllHosts()
   })
   return () => {
+    stopAppState?.()
     stopLease()
     stopToken()
   }
-}
-
-export function resetPushRegistrationForTests(): void {
-  for (const state of hostsById.values()) {
-    state.connection.support?.retire()
-  }
-  hostsById.clear()
-  registrationRecords = null
-  tokenPromise = null
-  consentGeneration = 0
 }

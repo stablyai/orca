@@ -2,7 +2,7 @@ import { githubRepoIdentityKey } from '../../../../../shared/github/repositories
 import { githubProjectIdentityKey } from '../../../../../shared/github/projects/project-identity'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { GetProjectViewTableArgs } from '../../../../../shared/github/projects/project-request-types'
 import {
   type TaskSourceContext,
@@ -13,16 +13,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import {
   composeRepoCacheKey,
   getGitHubRepoCacheKey,
   repoCacheKeyHostId,
   type RuntimeFocusSettings
 } from '../../../../../shared/github/cache/github-cache-key'
-import type { Repo } from '../../../../../shared/repo-types'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { CacheEntry } from './cache-model'
 
 function queryOverrideKeyPart(queryOverride: string | undefined): string {
@@ -59,14 +60,19 @@ export function projectViewRequestKey(args: GetProjectViewTableArgs, sourceScope
   return `${sourceScope}:${projectKey}:${selector}${queryOverrideKeyPart(args.queryOverride)}`
 }
 
+// WSL and relayed host ids contain ':', so encode the scope like repo execution host ids.
 export function projectViewSourceScope(target: RuntimeClientTarget): string {
-  return target.kind === 'environment' ? `runtime:${target.environmentId}` : 'local'
+  return target.kind === 'environment'
+    ? toRuntimeExecutionHostId(target.environmentId)
+    : LOCAL_EXECUTION_HOST_ID
 }
 
 /** The host a board row was loaded from, read back from the scope written into its cache key. */
 export function projectViewCacheKeyTarget(cacheKey: string): RuntimeClientTarget {
   const runtimeMatch = /^github-project:runtime:([^:]+):/.exec(cacheKey)
-  return runtimeMatch ? { kind: 'environment', environmentId: runtimeMatch[1] } : { kind: 'local' }
+  return runtimeMatch
+    ? { kind: 'environment', environmentId: decodeURIComponent(runtimeMatch[1]) }
+    : { kind: 'local' }
 }
 
 export function workItemsCacheKey(
@@ -94,6 +100,15 @@ export function workItemsInflightRequestKey(
   return `${cacheKey}::${targetPart}`
 }
 
+export function issueCacheSuffix(
+  issueNumber: number | string,
+  ownerRepo?: GitHubOwnerRepo
+): string {
+  return ownerRepo
+    ? `issue::${githubRepoIdentityKey(ownerRepo)}::${issueNumber}`
+    : String(issueNumber)
+}
+
 export function issueCacheKey(
   repoPath: string,
   repoId: string | undefined,
@@ -101,12 +116,13 @@ export function issueCacheKey(
   settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null,
   connectionId?: string | null,
   executionHostId?: string | null,
-  hasRepoOwner = false
+  hasRepoOwner = false,
+  ownerRepo?: GitHubOwnerRepo
 ): string {
   return getGitHubRepoCacheKey(
     repoPath,
     repoId,
-    String(issueNumber),
+    issueCacheSuffix(issueNumber, ownerRepo),
     settings,
     connectionId,
     executionHostId,

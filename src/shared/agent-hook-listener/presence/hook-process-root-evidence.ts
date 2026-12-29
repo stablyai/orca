@@ -7,10 +7,13 @@ import type {
   AgentProcessIdentity,
   AgentProcessVerdict
 } from '../../agent-status/process/agent-process-presence'
-import { hasControllingTty } from '../../posix-controlling-terminal'
-import { unreadableArgvName, type ProcessTableRow } from '../../process-table-snapshot'
+import { hasControllingTty } from '../../terminal/pty/native-process/posix-controlling-terminal'
+import {
+  unreadableArgvName,
+  type ProcessTableRow
+} from '../../process-observation/tables/process-table-snapshot'
 import { isShellProcess } from '../../agent-status/process/shell-process-detection'
-import type { TmuxHookPane } from '../../tmux-client-attachment'
+import type { TmuxHookPane } from './tmux-client-attachment'
 
 /** What the execution host can prove about a hook's process relative to the pane it names.
  *  `root`: the pane's own agent. `nested`: another agent runs it. `competing`: another job or
@@ -18,8 +21,13 @@ import type { TmuxHookPane } from '../../tmux-client-attachment'
  *  in a tmux session the pane cannot be shown to display, so its status applies without a process. */
 export type HookProcessVerdict = 'root' | 'nested' | 'competing' | 'unknown' | 'unattached'
 
-/** A verdict and, for a root, the pane binding it was read against. */
-export type HookRootEvidence = { verdict: HookProcessVerdict; binding?: string }
+/** A verdict and, for a root, the pane binding it was read against. `unavailable`: this host could
+ *  not read what a verdict needs, so an unproved sender may still be the pane's own agent. */
+export type HookRootEvidence = {
+  verdict: HookProcessVerdict
+  binding?: string
+  unavailable?: true
+}
 
 /** One bounded evidence read per pane and process; every hook of that process shares the first
  *  attempt's answer deadline, retries included. */
@@ -74,7 +82,7 @@ export type HookPaneProcessIo = {
   readTmux?: (socket: string, rootPid: number, pane: string) => Promise<TmuxPaneBridge | null>
 }
 
-// Matches the bounded ancestry walk of the common pattern; a pane's agent sits a few levels below its root.
+// Bounded ancestry walk; a pane's agent sits a few levels below its root.
 const MAX_ANCESTRY_DEPTH = 32
 const MAX_TERMINAL_ROWS = 256
 

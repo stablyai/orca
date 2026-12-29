@@ -1,5 +1,7 @@
-import { compareAppVersions, isValidAppVersion } from '../../../shared/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { OrcadManagedPastLiveTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
+import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
 import {
   refuseOrcadHostDowngrade,
   type OrcadHostVersionRefusal
@@ -25,15 +27,21 @@ export function planManagedOrcadAutoUpdate(input: {
   candidateVersion: string | null
   appVersion: string
   failedBefore: boolean
+  /** The host's rollback mark on this build came from failed starts, not from a rollback. */
+  markedByFailedStarts?: boolean
 }): ManagedOrcadAutoUpdatePlan {
   const { record, candidateVersion } = input
+  const stopped = record.active === null && record.previous !== null
   if (!candidateVersion) {
     return { action: 'skip', reason: 'no-template' }
   }
   if (record.active === candidateVersion) {
     return { action: 'skip', reason: 'current' }
   }
-  if (record.rolledBackFrom === candidateVersion) {
+  if (
+    record.rolledBackFrom === candidateVersion &&
+    !(stopped && input.markedByFailedStarts === true)
+  ) {
     return { action: 'skip', reason: 'rolled-back' }
   }
   const refusal = refuseOrcadHostDowngrade(record, candidateVersion, input.appVersion)
@@ -41,7 +49,7 @@ export function planManagedOrcadAutoUpdate(input: {
     return { action: 'skip', reason: refusal }
   }
   // A stopped host has no serving fallback; retry even after a prior failed attempt.
-  if (record.active === null && record.previous !== null) {
+  if (stopped) {
     return { action: 'update' }
   }
   return input.failedBefore ? { action: 'skip', reason: 'failed-before' } : { action: 'update' }
@@ -59,6 +67,25 @@ export function planOrcadUpdateForIntent(
   }
   const { rolledBackFrom: _retried, ...record } = input.record
   return planManagedOrcadAutoUpdate({ ...input, record, failedBefore: false })
+}
+
+/** Full force over an uncounted census ends terminals orcad runs itself, so it needs a confirmation, never a bare force. */
+export function managedOrcadUpdateForce(input: {
+  force?: boolean
+  pastLiveTerminals?: OrcadManagedPastLiveTerminals
+  /** The caller confirmed terminals orcad runs itself end, as CLI `--force --yes` does. */
+  endInProcessTerminals?: boolean
+}): OrcadUpdateForce | undefined {
+  if (input.pastLiveTerminals) {
+    if (input.pastLiveTerminals.legacyChatHandoff) {
+      return 'legacy-chats'
+    }
+    return input.pastLiveTerminals.uncounted ? true : 'live-terminals'
+  }
+  if (!input.force) {
+    return input.force
+  }
+  return input.endInProcessTerminals === true ? true : 'live-terminals'
 }
 
 export function admitOrcadRecordForIntent(
@@ -122,4 +149,15 @@ export function availableManagedOrcadUpdate(input: {
     failedBefore: false
   })
   return plan.action === 'update' ? candidateVersion : null
+}
+
+/** Update anyway was confirmed over one incumbent build; a build activated since then voids it. */
+export function admitConfirmedIncumbent(
+  admit: (record: OrcadActivationRecord, candidateVersion: string) => string | null,
+  incumbentVersion: string | null
+): (record: OrcadActivationRecord, candidateVersion: string) => string | null {
+  return (record, candidateVersion) =>
+    record.active !== incumbentVersion
+      ? "This host's server changed since the update was confirmed. Review it and update again."
+      : admit(record, candidateVersion)
 }

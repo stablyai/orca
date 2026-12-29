@@ -4,16 +4,18 @@
 import {
   agentSessionLeaseAdmitsWriter,
   agentSessionLeaseIsReleased
-} from '../../../../../shared/agent-session/lifecycle/agent-session-lease-adjudication'
+} from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { ORCA_AGENT_SESSION_ID_ENV } from '../../../../../shared/agent-session/lifecycle/agent-session-caller-env'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/orca-session-address-prefix'
+import { ORCA_AGENT_SESSION_ID_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   isOrcaSessionId,
+  type OrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../shared/orca-session-address'
+} from '../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
 import type {
   OrchestrationEntryCaller,
   OrchestrationSessionCaller
@@ -31,8 +33,16 @@ import { conversationRecordReader } from '../../../orchestration/addressing/sess
 import type { AgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHostScope } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  BOT_ITEM_READ_METHOD_NAMES,
+  BOT_ITEM_WRITE_METHOD_NAMES
+} from '../../../../../shared/bots/items/bot-items'
+import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
+import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
 
 export type OrchestrationRequestRoute = {
   /** Set only by the paired WebSocket route: the request came from another host's client. */
@@ -56,11 +66,23 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
   'orchestration.callerShow'
 ])
 
+/** Non-orchestration methods whose authority depends on the calling session, so it is verified for them too. */
+const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
+  'automation.create',
+  'automation.update',
+  ...BOT_ITEM_WRITE_METHOD_NAMES,
+  ...BOT_ITEM_READ_METHOD_NAMES,
+  ...CONNECTOR_POST_METHOD_NAMES
+])
+
 /** Detect session evidence or a declared session caller synchronously so terminal calls avoid another async hop. */
 export function needsOrchestrationCallerResolution(
   request: RpcRequest,
   callerField: OrchestrationCallerField | undefined
 ): boolean {
+  if (SESSION_CALLER_METHODS.has(request.method)) {
+    return request.orchestrationCompatibilityEvidence?.agentSessionId !== undefined
+  }
   if (!request.method.startsWith('orchestration.')) {
     return false
   }
@@ -91,10 +113,19 @@ export async function resolveOrchestrationSessionCaller(
   /** The method's declared caller field (its access declaration), if it reads one. */
   callerField: OrchestrationCallerField | undefined
 ): Promise<ResolvedOrchestrationRequest> {
+  // Automation and bot writes resolve their session here, even before orchestration was ever used.
+  const loading = orchestrationDbClassLoading()
+  if (loading) {
+    await loading
+  }
   const evidence = request.orchestrationCompatibilityEvidence
   if (evidence?.agentSessionId === undefined) {
     return {
-      request: bindDeclaredSessionAddress(runtime.getOrchestrationDb(), request, callerField)
+      request: bindDeclaredSessionAddress(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        request,
+        callerField
+      )
     }
   }
   const claimed: unknown = evidence?.agentSessionId
@@ -108,17 +139,8 @@ export async function resolveOrchestrationSessionCaller(
       `This command ran in ${evidence.host.kind === 'ssh' ? 'an SSH' : 'a WSL'} environment, and an Orca session ID identifies a caller only on the host that runs that session.`
     )
   }
-  if (typeof claimed !== 'string' || !isOrcaSessionId(claimed)) {
-    throw new OrchestrationError(
-      CODES.unknown,
-      'The caller named an ID that is not an Orca session ID. No effects were applied.',
-      NO_EFFECTS
-    )
-  }
-  const sessionId = claimed
-  const record = await readSessionRecord(runtime, sessionId)
-  assertSessionCanAct(sessionId, record, request.method)
-  const db = runtime.getOrchestrationDb()
+  const { sessionId, record } = await readActingSessionRecord(runtime, claimed, request.method)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),
     sessionId,
@@ -127,7 +149,7 @@ export async function resolveOrchestrationSessionCaller(
   return {
     request: {
       ...request,
-      params: bindDeclaredCaller(callerField, request.params, caller, db),
+      params: bindDeclaredCaller(callerField, request, caller, db),
       // Session identity wins; discard terminal attestation on the same request.
       orchestrationCompatibilityEvidence: { agentSessionId: sessionId }
     },
@@ -135,13 +157,40 @@ export async function resolveOrchestrationSessionCaller(
   }
 }
 
+/** The record of the session an id names, refused unless that session runs on this host and may act now. */
+export async function readActingSessionRecord(
+  runtime: ChatHostRuntime,
+  claimed: unknown,
+  method: string
+): Promise<{ sessionId: OrcaSessionId; record: AgentSessionRecord }> {
+  if (typeof claimed !== 'string' || !isOrcaSessionId(claimed)) {
+    throw new OrchestrationError(
+      CODES.unknown,
+      'The caller named an ID that is not an Orca session ID. No effects were applied.',
+      NO_EFFECTS
+    )
+  }
+  const record = await readSessionRecord(runtime, claimed)
+  assertSessionCanAct(claimed, record, method)
+  return { sessionId: claimed, record }
+}
+
+/** The workspace an acting session runs in, refused like readActingSessionRecord. */
+export async function readActingSessionWorkspaceKey(
+  runtime: ChatHostRuntime,
+  sessionId: string,
+  method: string
+): Promise<string> {
+  return (await readActingSessionRecord(runtime, sessionId, method)).record.location.workspaceId
+}
+
 async function readSessionRecord(
-  runtime: OrcaRuntimeService,
+  runtime: ChatHostRuntime,
   sessionId: string
 ): Promise<AgentSessionRecord> {
   let store: AgentSessionRecordStore | null
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     store = getStructuredAgentSessionHost()?.deps.store ?? null
   } catch {
     store = null
@@ -233,7 +282,7 @@ function declaredNamesCaller(
 /** The declared caller, if any, must name this session; it is then replaced by its address. */
 function bindDeclaredCaller(
   name: OrchestrationCallerField | undefined,
-  params: unknown,
+  { method, params }: Pick<RpcRequest, 'method' | 'params'>,
   caller: OrchestrationSessionCaller,
   db: OrchestrationDb
 ): unknown {
@@ -242,6 +291,11 @@ function bindDeclaredCaller(
   }
   const values: Record<string, unknown> = { ...params }
   const declared = values[name]
+  // The session's own background job waking it: still this caller, but sent as Orca's wake.
+  if (method === 'orchestration.send' && isOwnBackgroundWakeSend(values, caller, db)) {
+    values[name] = BACKGROUND_WAKE_SENDER
+    return values
+  }
   if (declared !== undefined && !declaredNamesCaller(declared, caller, db)) {
     throw consumerFenced(caller, String(declared))
   }

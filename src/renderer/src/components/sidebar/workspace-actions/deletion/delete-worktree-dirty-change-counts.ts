@@ -1,4 +1,6 @@
-import type { Repo } from '../../../../../../shared/repo-types'
+import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
   GitFileStatus,
   GitStatusEntry
@@ -6,28 +8,53 @@ import type {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
-import { normalizeRelativePath } from '../../../../../../shared/cross-platform-path'
-import { buildStatusMap } from '../../../../lib/source-control/paths/git-path-decoration'
+import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export type DeleteWorktreeChangeCheckState = 'checking' | 'complete' | 'unavailable'
 
 type DeleteWorktreeStatusInput<Entry> = {
   deleteTargets: readonly Worktree[]
   gitStatusByWorktree: Record<string, readonly Entry[] | undefined>
+  gitStatusHostByWorktree: Record<string, ExecutionHostId | null | undefined>
+  gitStatusReadErrorByWorktree: Record<string, string | undefined>
   gitStatusByWorktreeIdentity?: ReadonlyMap<string, readonly Entry[] | null>
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
+}
+
+export function getTrustedStoreGitStatus<Entries>(
+  item: Worktree,
+  store: {
+    repos: readonly Repo[]
+    gitStatusByWorktree: Record<string, Entries | undefined>
+    gitStatusHostByWorktree: Record<string, ExecutionHostId | null | undefined>
+    gitStatusReadErrorByWorktree: Record<string, string | undefined>
+  }
+): Entries | undefined {
+  // A bare-id cache may belong to the other host or predate a failed refresh.
+  const entries = store.gitStatusByWorktree[item.id]
+  if (
+    entries === undefined ||
+    item.taskFolderRoot ||
+    store.gitStatusReadErrorByWorktree[item.id] !== undefined ||
+    item.hostId ||
+    store.gitStatusHostByWorktree[item.id] !== 'local' ||
+    catalogRemovalHostId(store, item) !== 'local'
+  ) {
+    return undefined
+  }
+  return entries
 }
 
 function getStatusEntries<Entry>(
   item: Worktree,
   input: DeleteWorktreeStatusInput<Entry>
 ): readonly Entry[] | null | undefined {
-  return item.hostId
-    ? input.gitStatusByWorktreeIdentity?.get(getWorktreeHostIdentity(item))
-    : (input.gitStatusByWorktree[item.id] ??
-        input.gitStatusByWorktreeIdentity?.get(getWorktreeHostIdentity(item)))
+  return (
+    getTrustedStoreGitStatus(item, input) ??
+    input.gitStatusByWorktreeIdentity?.get(getWorktreeHostIdentity(item))
+  )
 }
 
 export function getDeleteWorktreeChangeCheckStates(
@@ -35,7 +62,7 @@ export function getDeleteWorktreeChangeCheckStates(
 ): Map<string, DeleteWorktreeChangeCheckState> {
   const result = new Map<string, DeleteWorktreeChangeCheckState>()
   for (const item of input.deleteTargets) {
-    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repoMap, item)) {
+    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repos, item)) {
       continue
     }
     const entries = getStatusEntries(item, input)
@@ -71,35 +98,22 @@ export function orderDeleteWorktreeStatusHydrationTargets({
     .map(({ target }) => target)
 }
 
-export function getDeleteWorktreeDirtyChangeCounts({
-  deleteTargets,
-  deleteStateByWorktreeId,
-  gitStatusByWorktree,
-  gitStatusByWorktreeIdentity,
-  repoMap
-}: {
-  deleteTargets: readonly Worktree[]
-  deleteStateByWorktreeId: Record<string, WorktreeDeleteState | undefined>
-  gitStatusByWorktree: Record<string, readonly unknown[] | undefined>
-  gitStatusByWorktreeIdentity?: ReadonlyMap<string, readonly unknown[] | null>
-  repoMap: ReadonlyMap<string, Repo>
-}): Map<string, number> {
+export function getDeleteWorktreeDirtyChangeCounts(
+  input: DeleteWorktreeStatusInput<unknown> & {
+    deleteStateByWorktreeId: Record<string, WorktreeDeleteState | undefined>
+  }
+): Map<string, number> {
   const result = new Map<string, number>()
-  for (const item of deleteTargets) {
-    if (item.isMainWorktree || isFolderWorkspaceDelete(repoMap, item)) {
+  for (const item of input.deleteTargets) {
+    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repos, item)) {
       continue
     }
     const resultKey = item.hostId ? getWorktreeHostIdentity(item) : item.id
     const forceDeleteReason = getDeleteStateForWorktreeHost(
       item,
-      deleteStateByWorktreeId
+      input.deleteStateByWorktreeId
     )?.forceDeleteReason
-    const changeCount = getStatusEntries(item, {
-      deleteTargets,
-      gitStatusByWorktree,
-      gitStatusByWorktreeIdentity,
-      repoMap
-    })?.length
+    const changeCount = getStatusEntries(item, input)?.length
     if ((changeCount ?? 0) > 0) {
       result.set(resultKey, changeCount ?? 0)
     } else if (forceDeleteReason === 'dirty') {
@@ -126,9 +140,7 @@ export function getDeleteWorktreeDirtyChangePreview(
 ): DeleteWorktreeDirtyChangePreview {
   const statusByPath = buildStatusMap(entries)
   const conflictPaths = new Set(
-    entries
-      .filter((entry) => entry.conflictStatus === 'unresolved')
-      .map((entry) => normalizeRelativePath(entry.path))
+    entries.filter((entry) => entry.conflictStatus === 'unresolved').map((entry) => entry.path)
   )
   const files: DeleteWorktreeDirtyFile[] = []
   for (const [path, status] of statusByPath) {
@@ -140,29 +152,16 @@ export function getDeleteWorktreeDirtyChangePreview(
   return { files, remainingPathCount: statusByPath.size - files.length }
 }
 
-export function getDeleteWorktreeDirtyChangePreviews({
-  deleteTargets,
-  gitStatusByWorktree,
-  gitStatusByWorktreeIdentity,
-  repoMap
-}: {
-  deleteTargets: readonly Worktree[]
-  gitStatusByWorktree: Record<string, readonly GitStatusEntry[] | undefined>
-  gitStatusByWorktreeIdentity?: ReadonlyMap<string, readonly GitStatusEntry[] | null>
-  repoMap: ReadonlyMap<string, Repo>
-}): Map<string, DeleteWorktreeDirtyChangePreview> {
+export function getDeleteWorktreeDirtyChangePreviews(
+  input: DeleteWorktreeStatusInput<GitStatusEntry>
+): Map<string, DeleteWorktreeDirtyChangePreview> {
   const result = new Map<string, DeleteWorktreeDirtyChangePreview>()
-  for (const item of deleteTargets) {
-    if (item.isMainWorktree || isFolderWorkspaceDelete(repoMap, item)) {
+  for (const item of input.deleteTargets) {
+    if (item.isMainWorktree || isFolderWorkspaceDelete(input.repos, item)) {
       continue
     }
     const resultKey = item.hostId ? getWorktreeHostIdentity(item) : item.id
-    const entries = getStatusEntries(item, {
-      deleteTargets,
-      gitStatusByWorktree,
-      gitStatusByWorktreeIdentity,
-      repoMap
-    })
+    const entries = getStatusEntries(item, input)
     if (entries?.length) {
       result.set(resultKey, getDeleteWorktreeDirtyChangePreview(entries))
     }

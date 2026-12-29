@@ -4,14 +4,12 @@ import {
 } from './agent-model-catalog-read-scope'
 import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
-import {
-  independentAgentModelCatalog,
-  usesModelSpecificAcpEfforts
-} from '../../../shared/agent-session/options/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentModelCatalogResolvedProbe } from './agent-model-catalog-discovery'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -34,6 +32,7 @@ export type AgentModelCatalogBinding = {
   workspacePath?: string | null
   keepDefault: boolean
   projecting?: Promise<void>
+  withPublished?: AgentModelCatalogResolvedProbe['withPublished']
 }
 
 /** Canonical authority survives folder churn and preliminary same-account refreshes until replacement. */
@@ -207,7 +206,9 @@ export function projectAgentModelCatalogSnapshot(
   const independent = independentAgentModelCatalog(params.agent)
   if (
     params.verifiedOnly &&
-    (!listed || (independent && (!bound.exact || !deps.store.verified(listed))))
+    (!listed ||
+      (independent && !bound.exact) ||
+      ((independent || params.verifiedOnly === 'launch') && !deps.store.verified(listed)))
   ) {
     return { origin: 'unknown' }
   }
@@ -224,31 +225,40 @@ export function projectAgentModelCatalogSnapshot(
           ? false
           : verified || bound.keepDefault,
         deps.listingNamesConfiguredModel?.has(params.agent) === true,
-        !independent || verified
+        !independent || verified,
+        bound.withPublished
       )
     : null
+  const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
+  // A running agent reports sign-in via its own start refusal and turn rows, not a folder probe.
+  const unavailable =
+    heldUnavailable && !(params.records?.live && heldUnavailable.reason === 'notSignedIn')
+      ? heldUnavailable
+      : undefined
   return {
     ...(result ?? { origin: 'unknown' }),
     ...(result?.listingNamesConfiguredModel &&
     deps.agentReadsProjectModelConfig?.(params.agent) === false
       ? { defaultHoldsInEveryWorkspace: true as const }
       : {}),
-    ...(result && ((independent && !params.legacy) || bound.folder !== undefined || bound.exact)
+    ...(result &&
+    ((independent && !params.legacy) ||
+      deps.listsInChatFolder?.has(params.agent) ||
+      bound.folder !== undefined ||
+      bound.exact)
       ? { modelsDifferByWorkspace: true as const }
       : {}),
     ...(!params.savedOnly &&
     !params.verifiedOnly &&
     (deps.store.isListing(bound.fingerprint) ||
+      (resolving && bound.projecting !== undefined) ||
       (resolving &&
         (deps.store.probeDue(bound.fingerprint) ||
           // The picked model's menu is listed by the refresh this read just asked for.
-          deps.store.efforts.due(bound.fingerprint, params.selectedModel)))) &&
-    (independent || !listed || usesModelSpecificAcpEfforts(params.agent))
+          deps.store.efforts.due(bound.fingerprint, params.selectedModel))))
       ? { listingInProgress: true as const }
       : {}),
-    ...(deps.store.failure(bound.fingerprint)?.unavailable
-      ? { unavailable: deps.store.failure(bound.fingerprint)?.unavailable }
-      : {})
+    ...(unavailable ? { unavailable } : {})
   }
 }
 

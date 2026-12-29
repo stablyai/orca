@@ -4,7 +4,7 @@ import type {
   ListDetectedWorktreesArgs,
   LocalDetectedWorktreeRequest,
   ProviderRequestId
-} from '../../../../../../shared/detected-worktree-provider-contract'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 
 export type WaiterLeaseId = string & {
   readonly __waiterLeaseId: unique symbol
@@ -20,6 +20,7 @@ export type DetectedWorktreeRefreshReleaseOutcome =
 
 export type DetectedWorktreeRefreshLease = {
   waiterLeaseId: WaiterLeaseId
+  providerSequence: number
   providerRequestId: ProviderRequestId
   result: Promise<HostQualifiedDetectedWorktreeResult>
   release(reason: DetectedWorktreeRefreshReleaseReason): DetectedWorktreeRefreshReleaseOutcome
@@ -46,11 +47,13 @@ type LeaseWaiter = {
 }
 
 type ProviderInvocation = {
+  providerSequence: number
   publicKey: string
   request: ListDetectedWorktreesArgs
   waiters: Map<WaiterLeaseId, LeaseWaiter>
   settled: boolean
   cancelAttempted: boolean
+  joinable: boolean
 }
 
 export type DetectedWorktreeRefreshLeaseRegistry = {
@@ -64,6 +67,10 @@ export type DetectedWorktreeRefreshLeaseRegistry = {
 
 let providerRequestSequence = 0
 let waiterLeaseSequence = 0
+
+export function currentDetectedWorktreeProviderSequence(): number {
+  return providerRequestSequence
+}
 
 function mintProviderRequestId(): ProviderRequestId {
   providerRequestSequence = nextIdentitySequence(providerRequestSequence)
@@ -170,11 +177,13 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
   ): ProviderInvocation => {
     const request = providerRequestWithId(input, mintProviderRequestId())
     const invocation: ProviderInvocation = {
+      providerSequence: providerRequestSequence,
       publicKey,
       request,
       waiters: new Map(),
       settled: false,
-      cancelAttempted: false
+      cancelAttempted: false,
+      joinable: true
     }
     const bucket = invocationsByPublicKey.get(publicKey) ?? new Set()
     bucket.add(invocation)
@@ -203,10 +212,20 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
     // A fresh listing must not join one that may have read metadata before a newer write.
     fresh = false
   ): DetectedWorktreeRefreshLease => {
+    const bucket = invocationsByPublicKey.get(publicKey)
+    if (fresh && bucket) {
+      // Drop pre-change flights from future joins so later callers never share a listing started before a change.
+      for (const candidate of bucket) {
+        if (requestsAreCompatible(candidate.request, input)) {
+          candidate.joinable = false
+        }
+      }
+    }
     const joinable = fresh
       ? undefined
-      : [...(invocationsByPublicKey.get(publicKey) ?? [])].find(
+      : [...(bucket ?? [])].find(
           (candidate) =>
+            candidate.joinable &&
             !candidate.settled &&
             !candidate.cancelAttempted &&
             requestsAreCompatible(candidate.request, input)
@@ -228,6 +247,7 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
 
     return {
       waiterLeaseId,
+      providerSequence: invocation.providerSequence,
       providerRequestId: invocation.request.providerRequestId,
       result,
       release: (reason) => {

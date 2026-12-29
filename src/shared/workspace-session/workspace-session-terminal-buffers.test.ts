@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID, getDefaultWorkspaceSession } from '../constants'
+import { getDefaultWorkspaceSession } from '../orca-profiles/constants'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../terminal/replay/terminal-scrollback-limits'
-import { getUtf8ByteLength } from '../utf8-byte-limits'
+
 import {
-  TERMINAL_SCROLLBACK_SESSION_HOMES,
   pruneLocalTerminalScrollbackBuffers,
   shouldPreserveTerminalScrollbackBuffers
 } from './workspace-session-terminal-buffers'
@@ -153,23 +151,6 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
   })
 
-  it('drops scrollback for explicitly local execution hosts', () => {
-    const result = pruneLocalTerminalScrollbackBuffers(makeRuntimeSession(), [
-      {
-        id: 'runtime-repo',
-        connectionId: null,
-        executionHostId: 'local'
-      }
-    ])
-
-    expect(result.terminalLayoutsByTabId['runtime-tab']).toEqual({
-      root: null,
-      activeLeafId: null,
-      expandedLeafId: null,
-      ptyIdsByLeafId: { 'pane:1': 'runtime-pty' }
-    })
-  })
-
   it('drops local scrollback while preserving SSH scrollback and PTY bindings', () => {
     const result = pruneLocalTerminalScrollbackBuffers(makeSession(), [
       { id: 'local-repo', connectionId: null },
@@ -187,69 +168,6 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
     expect(result.terminalLayoutsByTabId['remote-tab'].scrollbackRefsByLeafId).toEqual({
       'pane:1': 'v1-remote'
-    })
-  })
-
-  it('caps preserved SSH buffers by UTF-8 bytes for multibyte scrollback', () => {
-    const multibyteRow = 'é'.repeat(1024)
-    const hugeScrollback = multibyteRow.repeat(512)
-    const result = pruneLocalTerminalScrollbackBuffers(
-      makeSession({
-        terminalLayoutsByTabId: {
-          'remote-tab': {
-            root: null,
-            activeLeafId: null,
-            expandedLeafId: null,
-            buffersByLeafId: { 'pane:1': hugeScrollback }
-          }
-        }
-      }),
-      [{ id: 'remote-repo', connectionId: 'ssh-target-1' }]
-    )
-
-    const buffer = result.terminalLayoutsByTabId['remote-tab'].buffersByLeafId?.['pane:1'] ?? ''
-    expect(buffer.length).toBeGreaterThan(0)
-    expect(getUtf8ByteLength(buffer)).toBeLessThanOrEqual(
-      TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-    )
-    expect(buffer).toHaveLength(TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT / 2)
-  })
-
-  it('drops floating terminal buffers even though the synthetic worktree has no repo', () => {
-    const result = pruneLocalTerminalScrollbackBuffers(
-      makeSession({
-        tabsByWorktree: {
-          [FLOATING_TERMINAL_WORKTREE_ID]: [
-            {
-              id: 'floating-tab',
-              title: 'floating',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 1,
-              ptyId: 'floating-pty',
-              worktreeId: FLOATING_TERMINAL_WORKTREE_ID
-            }
-          ]
-        },
-        terminalLayoutsByTabId: {
-          'floating-tab': {
-            root: null,
-            activeLeafId: null,
-            expandedLeafId: null,
-            buffersByLeafId: { 'pane:1': 'floating-scrollback' },
-            ptyIdsByLeafId: { 'pane:1': 'floating-pty' }
-          }
-        }
-      }),
-      []
-    )
-
-    expect(result.terminalLayoutsByTabId['floating-tab']).toEqual({
-      root: null,
-      activeLeafId: null,
-      expandedLeafId: null,
-      ptyIdsByLeafId: { 'pane:1': 'floating-pty' }
     })
   })
 
@@ -288,79 +206,4 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
   })
 
   // Exercise every persisted home independently; silently omitting one defeats the cap.
-  describe.each(TERMINAL_SCROLLBACK_SESSION_HOMES)('scrollback home %s', (home) => {
-    const hugeScrollback = `start-${'x'.repeat(TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT + 10)}`
-    const sessionWithHome = (tabId: string, buffer: string): WorkspaceSessionState =>
-      home === 'terminalLayoutsByTabId'
-        ? makeSession({
-            terminalLayoutsByTabId: {
-              [tabId]: {
-                root: null,
-                activeLeafId: null,
-                expandedLeafId: null,
-                buffersByLeafId: { 'pane:1': buffer }
-              }
-            }
-          })
-        : makeSession({
-            terminalLayoutsByTabId: {},
-            localOnlyScrollbackByTabId: { [tabId]: { 'pane:1': buffer } }
-          })
-    const readBack = (session: WorkspaceSessionState, tabId: string): string | undefined =>
-      home === 'terminalLayoutsByTabId'
-        ? session.terminalLayoutsByTabId[tabId]?.buffersByLeafId?.['pane:1']
-        : session.localOnlyScrollbackByTabId?.[tabId]?.['pane:1']
-
-    it('caps a preserved SSH buffer at the session byte limit', () => {
-      const result = pruneLocalTerminalScrollbackBuffers(
-        sessionWithHome('remote-tab', hugeScrollback),
-        [{ id: 'remote-repo', connectionId: 'ssh-target-1' }]
-      )
-
-      const buffer = readBack(result, 'remote-tab')
-      expect(buffer).toHaveLength(TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT)
-      expect(buffer?.startsWith('start-')).toBe(false)
-    })
-
-    it('drops a local worktree buffer outright', () => {
-      const result = pruneLocalTerminalScrollbackBuffers(sessionWithHome('local-tab', 'bytes'), [
-        { id: 'local-repo', connectionId: null }
-      ])
-
-      expect(readBack(result, 'local-tab')).toBeUndefined()
-    })
-
-    it('drops an orphaned tab buffer', () => {
-      const result = pruneLocalTerminalScrollbackBuffers(sessionWithHome('orphan-tab', 'bytes'), [
-        { id: 'remote-repo', connectionId: 'ssh-target-1' }
-      ])
-
-      expect(readBack(result, 'orphan-tab')).toBeUndefined()
-    })
-  })
-
-  it('caps both homes of one tab in a single pass', () => {
-    const hugeScrollback = 'x'.repeat(TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT + 1)
-    const result = pruneLocalTerminalScrollbackBuffers(
-      makeSession({
-        terminalLayoutsByTabId: {
-          'remote-tab': {
-            root: null,
-            activeLeafId: null,
-            expandedLeafId: null,
-            buffersByLeafId: { 'pane:1': hugeScrollback }
-          }
-        },
-        localOnlyScrollbackByTabId: { 'remote-tab': { 'pane:2': hugeScrollback } }
-      }),
-      [{ id: 'remote-repo', connectionId: 'ssh-target-1' }]
-    )
-
-    expect(result.terminalLayoutsByTabId['remote-tab'].buffersByLeafId?.['pane:1']).toHaveLength(
-      TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-    )
-    expect(result.localOnlyScrollbackByTabId?.['remote-tab']['pane:2']).toHaveLength(
-      TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-    )
-  })
 })

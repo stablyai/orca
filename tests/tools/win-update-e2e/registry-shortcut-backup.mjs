@@ -1,24 +1,26 @@
-// NSIS /D isolates files but still overwrites real HKCU install/uninstall keys and Start Menu/Desktop shortcuts.
-// Snapshot/restore shared state around every isolated run so later real updates cannot target the test directory.
+// NSIS /D isolates files but still overwrites the per-user HKCU install/uninstall keys and Start Menu/Desktop shortcuts.
+// Snapshot/restore that shared state around every isolated run so leftover registrations are not pointed at the test directory.
 // Use reg.exe export/import/delete and read-only PowerShell discovery.
 
 import { existsSync, mkdirSync, copyFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { runCommandSync } from './powershell-runner.mjs'
+import { runCommandJson, runCommandSync } from './powershell-runner.mjs'
 
 const UNINSTALL_ROOT = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
 const APP_ROOT = 'HKCU\\Software'
 
 // Discover uninstall key by DisplayName/GUID and install key by ShortcutName/InstallLocation; return concrete keys/location or null.
-export function discoverInstallRegistryState() {
+// failClosed throws on a failed or unparseable query instead of reporting nothing registered.
+export function discoverInstallRegistryState({ failClosed = false } = {}) {
   const ps = [
     `$un = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'`,
-    `$uninstallName = $null; $displayName = $null; $displayVersion = $null`,
+    `$uninstallName = $null; $displayName = $null; $displayVersion = $null; $uninstallString = $null`,
     `foreach ($k in @(Get-ChildItem $un -ErrorAction SilentlyContinue)) {`,
     `  $dn = $k.GetValue('DisplayName'); $il = $k.GetValue('InstallLocation')`,
     `  if ($dn -eq 'Orca' -or ($il -and $il -match '\\\\Programs\\\\orca')) {`,
     `    $uninstallName = $k.PSChildName; $displayName = $dn; $displayVersion = $k.GetValue('DisplayVersion')`,
+    `    $us = $k.GetValue('UninstallString'); if ($us) { $uninstallString = $us }`,
     `  }`,
     `}`,
     `$appName = $null; $installLocation = $null`,
@@ -28,21 +30,23 @@ export function discoverInstallRegistryState() {
     `    $appName = $k.PSChildName; $installLocation = $il`,
     `  }`,
     `}`,
-    `ConvertTo-Json -Compress -InputObject @{ uninstallName = $uninstallName; appName = $appName; installLocation = $installLocation; displayName = $displayName; displayVersion = $displayVersion }`
+    `ConvertTo-Json -Compress -InputObject @{ uninstallName = $uninstallName; appName = $appName; installLocation = $installLocation; displayName = $displayName; displayVersion = $displayVersion; uninstallString = $uninstallString }`
   ].join('\n')
-  const { stdout } = runCommandSync(ps)
   let parsed = {}
   try {
-    parsed = JSON.parse(stdout.trim() || '{}')
-  } catch {
-    parsed = {}
+    parsed = runCommandJson(ps, 'Orca install registry query')
+  } catch (error) {
+    if (failClosed) {
+      throw error
+    }
   }
   return {
     uninstallKey: parsed.uninstallName ? `${UNINSTALL_ROOT}\\${parsed.uninstallName}` : null,
     appKey: parsed.appName ? `${APP_ROOT}\\${parsed.appName}` : null,
     installLocation: parsed.installLocation || null,
     displayName: parsed.displayName || null,
-    displayVersion: parsed.displayVersion || null
+    displayVersion: parsed.displayVersion || null,
+    uninstallString: parsed.uninstallString || null
   }
 }
 

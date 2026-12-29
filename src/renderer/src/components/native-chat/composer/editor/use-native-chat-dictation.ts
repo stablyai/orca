@@ -1,10 +1,9 @@
-import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useState, type RefObject } from 'react'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 
 export function useNativeChatDictation(
-  textareaRef: RefObject<NativeChatComposerInput | null>,
+  textareaRef: RefObject<{ focus: () => void } | null>,
   disabled: boolean
 ): {
   dictationDisabled: boolean
@@ -15,8 +14,8 @@ export function useNativeChatDictation(
   stopHoldDictation: () => void
 } {
   const [dictationPressed, setDictationPressed] = useState(false)
-  const dictationState = useAppStore((store) => store.dictationState)
-  const voiceSettings = useAppStore((store) => store.settings?.voice)
+  const dictationState = useAppStoreKey('dictationState')
+  const voiceSettings = useAppStoreKey('settings', (settings) => settings?.voice)
   const isDictating =
     dictationPressed ||
     dictationState === 'starting' ||
@@ -51,5 +50,18 @@ export function useNativeChatDictation(
     toggleDictation,
     startHoldDictation,
     stopHoldDictation
+  }
+}
+
+export function nativeChatDictationFieldProps(
+  dictation: ReturnType<typeof useNativeChatDictation>
+) {
+  return {
+    dictationDisabled: dictation.dictationDisabled,
+    isDictating: dictation.isDictating,
+    isDictationHoldMode: dictation.isDictationHoldMode,
+    onDictationToggle: dictation.toggleDictation,
+    onDictationHoldStart: dictation.startHoldDictation,
+    onDictationHoldEnd: dictation.stopHoldDictation
   }
 }

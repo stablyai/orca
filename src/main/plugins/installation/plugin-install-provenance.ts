@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readdir, rm } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   PLUGIN_CONTENT_HASH_PATTERN,
@@ -65,6 +65,46 @@ export async function readPluginInstallProvenance(
   }
 }
 
+export async function discardUnpublishedPluginVersion(
+  pluginDir: string,
+  contentHash: string
+): Promise<void> {
+  const metadata = provenancePath(pluginDir, contentHash)
+  if ((await readPluginCurrentPointer(pluginDir)) === contentHash) {
+    return
+  }
+  await rm(join(pluginDir, contentHash), { recursive: true, force: true })
+  await rm(metadata, { force: true })
+}
+
+/** Automatic approval must verify the published bytes for this key, even after an interrupted install. */
+export async function readCurrentPluginProvenance(
+  pluginsDir: string,
+  pluginKey: string
+): Promise<PluginLockEntry | null> {
+  if (!isQualifiedPluginKey(pluginKey)) {
+    return null
+  }
+  const pluginDir = join(pluginsDir, pluginKey)
+  const directory = await lstat(pluginDir).catch(() => null)
+  if (!directory?.isDirectory()) {
+    return null
+  }
+  return readCurrentEntry(pluginDir, pluginKey)
+}
+
+async function readCurrentEntry(
+  pluginDir: string,
+  pluginKey: string
+): Promise<PluginLockEntry | null> {
+  const contentHash = await readPluginCurrentPointer(pluginDir).catch(() => null)
+  if (!contentHash || !PLUGIN_CONTENT_HASH_PATTERN.test(contentHash)) {
+    return null
+  }
+  const entry = await readPluginInstallProvenance(pluginDir, contentHash)
+  return entry?.pluginKey === pluginKey && entry.contentHash === contentHash ? entry : null
+}
+
 /** Repairs interrupted publications from provenance and drops entries whose install directory is gone. */
 export async function recoverPluginLockfile(
   pluginsDir: string,
@@ -87,17 +127,8 @@ export async function recoverPluginLockfile(
     if (!directory.isDirectory() || !isQualifiedPluginKey(directory.name)) {
       continue
     }
-    const pluginDir = join(pluginsDir, directory.name)
-    const contentHash = await readPluginCurrentPointer(pluginDir).catch(() => null)
-    if (!contentHash || !PLUGIN_CONTENT_HASH_PATTERN.test(contentHash)) {
-      continue
-    }
-    const provenance = await readPluginInstallProvenance(pluginDir, contentHash)
-    if (
-      !provenance ||
-      provenance.pluginKey !== directory.name ||
-      provenance.contentHash !== contentHash
-    ) {
+    const provenance = await readCurrentEntry(join(pluginsDir, directory.name), directory.name)
+    if (!provenance) {
       continue
     }
     if (JSON.stringify(plugins[directory.name]) !== JSON.stringify(provenance)) {

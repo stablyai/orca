@@ -11,6 +11,7 @@ export const NODE_SERVER_RUNNERS = [
 const BUILD_PREFIXES = [
   'native/',
   'config/patches/',
+  'src/packages/xterm/',
   '.github/actions/install-node-dependencies/',
   '.github/actions/restore-pnpm-verification/',
   '.github/actions/prepare-native-runtime/',
@@ -31,6 +32,8 @@ const PLATFORM_PREFIXES = [
   'src/main/sqlite/',
   'src/main/orcad/',
   'src/main/daemon/',
+  'src/main/pty/environment/',
+  'src/main/pty/node-pty-spawn-helper.ts',
   'src/main/wsl/',
   'src/packages/process-host/'
 ]
@@ -71,7 +74,7 @@ export function nodeServerQualification(changedFiles, scope, { fullQualification
       CROSS_HOST_PREFIXES.some((prefix) => file.startsWith(prefix)) ||
       (/(?:^|[/.-])(?:remote|ssh)(?:[/.-]|$)/i.test(file) &&
         PLATFORM_FAMILIES.some(({ pattern }) => pattern.test(file))) ||
-      file === 'src/shared/node-runtime-pin.ts' ||
+      file === 'src/shared/node-runtime/node-runtime-pin.ts' ||
       file === '.github/workflows/node-server-tests.yml' ||
       file.startsWith('config/scripts/node-server-') ||
       file.startsWith('config/scripts/ci/unit-selection/node-server-') ||

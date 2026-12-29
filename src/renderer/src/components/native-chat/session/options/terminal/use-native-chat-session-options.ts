@@ -1,33 +1,45 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
-import { matchNativeChatCatalogModelId } from '../../../../../../../shared/native-chat/input/native-chat-session-option-state'
+import {
+  takeNativeChatStatusReport,
+  type NativeChatStatusReportMemory
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-status-session-options'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { useAppStore } from '../../../../../store/index'
 import { sayNativeChatSessionOptionTranslated } from '../controls/native-chat-session-option-labels-text'
 import {
   createNativeChatPtySessionOptions,
   type NativeChatPtySessionOptionsSurface
-} from '../../../../../../../shared/native-chat/input/native-chat-pty-session-options'
-import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/native-chat-session-option-dispatch'
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
+import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import {
   ensureNativeChatModelEnrichment,
+  nativeChatModelListKey,
   readNativeChatEnrichedModels,
   subscribeNativeChatEnrichedModels
 } from '../catalog/native-chat-session-option-enrichment'
 import {
-  discoverNativeChatCatalogModels,
-  resolveNativeChatModelDiscoveryContext
+  resolveNativeChatModelDiscoveryContext,
+  startNativeChatCatalogModelDiscovery,
+  usesLocalHostModelCatalog
 } from '../catalog/native-chat-session-option-discovery'
-import { readClaudeSessionOptionsFromTerminalScreen } from './claude-terminal-session-options'
-
-import { enqueueSessionOptionSettingsWrite } from '../native-chat-session-option-settings-write'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
-const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
 
-const CLIENT_SETTINGS_TARGET = { kind: 'local' } as const
+// Kept across chat remounts, as on the phone: the same agent session repeating its model is not
+// fresh evidence, and reapplying it would revert a newer pick.
+const appliedReportByPty: NativeChatStatusReportMemory = new Map()
 
 export function useNativeChatSessionOptions(args: {
   agent: AgentType
@@ -35,35 +47,55 @@ export function useNativeChatSessionOptions(args: {
   targetPtyId: string | null
   dispatchCommand: NativeChatSessionOptionDispatchCommand
   onAgentPicker?: () => void
-  readTerminalScreen?: () => string | null
-  /** OMP model evidence comes from its hook; Claude uses its terminal frame. */
+  /** The pane whose agent status reports the session's model and effort, as it does on the phone. */
   paneKey?: string
 }): {
   surface: NativeChatPtySessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
 } {
-  const {
-    agent,
-    terminalTabId,
-    targetPtyId,
-    dispatchCommand,
-    onAgentPicker,
-    readTerminalScreen,
-    paneKey
-  } = args
-  const reportedModel = useAppStore((state) =>
-    paneKey ? (state.agentStatusByPaneKey[paneKey]?.model ?? null) : null
-  )
-  const canSwitchOmpModel = useAppStore((state) =>
-    paneKey ? state.agentStatusByPaneKey[paneKey]?.modelSwitchCommand === 'orca-model' : false
-  )
-  // Only changed hook models are new evidence; repeated status pings must not undo newer user picks.
-  const appliedReportedModelRef = useRef<string | null>(null)
-  // Cache parsed screen text so late discovery can resolve real host model IDs.
-  const reportedScreenRef = useRef<string | null>(null)
+  const { agent, terminalTabId, targetPtyId, dispatchCommand, onAgentPicker, paneKey } = args
+  const { reportedModel, reportingSessionId, reportedEffort, canSwitchOmpModel } =
+    useAgentStatusSelector(
+      targetPtyId ? paneKey : null,
+      useShallow((entry) => ({
+        reportedModel: entry?.model,
+        reportingSessionId: entry?.providerSession?.id,
+        reportedEffort: entry?.providerSession?.effort,
+        canSwitchOmpModel: entry?.modelSwitchCommand === 'orca-model'
+      }))
+    )
+  // Host discovery can resolve a reported id the seed families only matched by family.
+  const [discoveredModelsRevision, setDiscoveredModelsRevision] = useState(0)
   const discoveryContext = useMemo(
     () => resolveNativeChatModelDiscoveryContext(terminalTabId),
     [terminalTabId]
+  )
+  const modelListKey = discoveryContext
+    ? nativeChatModelListKey(agent, discoveryContext.hostKey, discoveryContext.runtime.worktreeId)
+    : null
+  const usesHostCatalog = discoveryContext
+    ? usesLocalHostModelCatalog(agent, discoveryContext.runtime, discoveryContext.hostKey)
+    : false
+  const requestEnrichment = useCallback(
+    (refreshOnDemand: boolean) => {
+      if (!discoveryContext || modelListKey === null) {
+        return
+      }
+      ensureNativeChatModelEnrichment({
+        agent,
+        hostKey: modelListKey,
+        usesHostCatalog,
+        refreshOnDemand,
+        discover: (callbacks) =>
+          startNativeChatCatalogModelDiscovery(
+            agent,
+            discoveryContext.runtime,
+            discoveryContext.hostKey,
+            callbacks
+          )
+      })
+    },
+    [agent, discoveryContext, modelListKey, usesHostCatalog]
   )
   const surface = useMemo(() => {
     // Chat attaches after startup is queued, so a draft picker could no longer change its command.
@@ -71,16 +103,8 @@ export function useNativeChatSessionOptions(args: {
       return null
     }
     const scopeKey = targetPtyId ?? terminalTabId
-    const discoveredModels = discoveryContext
-      ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey)
-      : null
-    const reportedValues =
-      agent === 'claude'
-        ? readClaudeSessionOptionsFromTerminalScreen(
-            readTerminalScreen?.(),
-            discoveredModels ?? undefined
-          )
-        : null
+    const discoveredModels =
+      modelListKey === null ? null : readNativeChatEnrichedModels(agent, modelListKey)
     return createNativeChatPtySessionOptions({
       agent,
       scopeKey,
@@ -89,82 +113,25 @@ export function useNativeChatSessionOptions(args: {
       ...(discoveryContext ? { initialModels: discoveredModels ?? undefined } : {}),
       mode: targetPtyId ? 'live' : 'draft',
       modelLabel: sayNativeChatSessionOptionTranslated('model'),
-      reportedValues,
       dispatchCommand,
       canSwitchOmpModel,
       onAgentPicker,
-      persistSelection: ({ modelId, optionId, value, adoptModelAsLaunchDefault }) =>
-        // Paired PTY launches still assemble their launch preferences from client settings.
-        enqueueSessionOptionSettingsWrite(CLIENT_SETTINGS_TARGET, {
-          type: 'apply-picks',
-          agent,
-          picks: [{ modelId, optionId, value, adoptModelAsLaunchDefault }]
-        })
+      demandModelCatalog: () => requestEnrichment(true)
     })
   }, [
     agent,
     canSwitchOmpModel,
     dispatchCommand,
     discoveryContext,
+    modelListKey,
     onAgentPicker,
-    readTerminalScreen,
+    requestEnrichment,
     targetPtyId,
     terminalTabId
   ])
 
   useEffect(() => {
-    if (!surface || agent !== 'claude') {
-      return
-    }
-    let cancelled = false
-    reportedScreenRef.current = null
-    const reportCurrentValues = async (): Promise<void> => {
-      let authoritativeScreen: string | null = null
-      if (targetPtyId && window.api?.pty?.getMainBufferSnapshot) {
-        try {
-          const snapshot = await window.api.pty.getMainBufferSnapshot(targetPtyId, {
-            scrollbackRows: 0
-          })
-          // Main-buffer snapshots are stale during alternate-screen TUIs; use mounted xterm then.
-          authoritativeScreen = snapshot?.alternateScreen ? null : (snapshot?.data ?? null)
-        } catch {
-          // The mounted renderer buffer remains a transport-neutral fallback.
-        }
-      }
-      const models = discoveryContext
-        ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey)
-        : null
-      for (const screen of [authoritativeScreen, readTerminalScreen?.() ?? null]) {
-        const reportedValues = readClaudeSessionOptionsFromTerminalScreen(
-          screen,
-          models ?? undefined
-        )
-        if (!reportedValues) {
-          continue
-        }
-        // Retain parsed screen text for late discovery after the model frame scrolls away.
-        if (cancelled) {
-          return
-        }
-        reportedScreenRef.current = screen
-        surface.reportSessionOptions(reportedValues)
-        return
-      }
-    }
-    void reportCurrentValues()
-    return () => {
-      cancelled = true
-    }
-  }, [agent, discoveryContext, readTerminalScreen, surface, targetPtyId])
-
-  // Scope survives surface rebuilds; reapplying an unchanged report would revert the user’s pick.
-  useEffect(() => {
-    appliedReportedModelRef.current = null
-  }, [agent, targetPtyId, terminalTabId])
-
-  useEffect(() => {
-    // Claude uses terminal-frame evidence; other agents report model IDs in status hooks.
-    if (!surface || agent === 'claude' || !reportedModel) {
+    if (!surface || (!reportedModel && !reportedEffort) || !targetPtyId) {
       return
     }
     const catalog = getAgentSessionOptionCatalog(agent)
@@ -172,51 +139,61 @@ export function useNativeChatSessionOptions(args: {
       return
     }
     const models =
-      (discoveryContext ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey) : null) ??
+      (modelListKey === null ? null : readNativeChatEnrichedModels(agent, modelListKey)) ??
       catalog.models
-    // OMP reports exact selectors, including models absent from cached discovery.
-    const matched =
-      agent === 'omp'
-        ? reportedModel.trim()
-        : matchNativeChatCatalogModelId({ ...catalog, models }, reportedModel, {
-            allowUnlisted: agent === 'codex'
-          })
-    if (!matched || appliedReportedModelRef.current === matched) {
-      return
-    }
-    appliedReportedModelRef.current = matched
-    surface.reportSessionOptions({ model: matched })
-  }, [agent, discoveryContext, reportedModel, surface])
-
-  useEffect(() => {
-    if (!surface || !discoveryContext) {
-      return
-    }
-    const unsubscribe = subscribeNativeChatEnrichedModels(
+    const currentModelDescriptor = surface.getSnapshot().find((row) => row.id === 'model')
+    const selectedModelId =
+      currentModelDescriptor?.kind.type === 'select'
+        ? (currentModelDescriptor.kind.currentValue ?? null)
+        : null
+    // A new agent or session in the same terminal reports afresh, even the same model.
+    const report = takeNativeChatStatusReport(
+      appliedReportByPty,
+      targetPtyId,
       agent,
-      discoveryContext.hostKey,
-      (models) => {
-        surface.replaceModels(models)
-        const screen = agent === 'claude' ? reportedScreenRef.current : null
-        const reportedValues = screen
-          ? readClaudeSessionOptionsFromTerminalScreen(screen, models)
-          : null
-        if (reportedValues) {
-          surface.reportSessionOptions(reportedValues)
-        }
-      }
+      catalog,
+      models,
+      {
+        model: reportedModel,
+        providerSession: { id: reportingSessionId, effort: reportedEffort }
+      },
+      selectedModelId
     )
-    ensureNativeChatModelEnrichment({
-      agent,
-      hostKey: discoveryContext.hostKey,
-      discover: () =>
-        discoverNativeChatCatalogModels(agent, discoveryContext.runtime, discoveryContext.hostKey)
-    })
+    if (report) {
+      surface.reportSessionOptions(report.values, report.forNewModel)
+    }
+  }, [
+    agent,
+    discoveredModelsRevision,
+    modelListKey,
+    reportedEffort,
+    reportedModel,
+    reportingSessionId,
+    surface,
+    targetPtyId
+  ])
+
+  const applyDiscoveredModels = useEffectEvent(
+    (models: Parameters<NativeChatPtySessionOptionsSurface['replaceModels']>[0]) => {
+      surface?.replaceModels(models)
+      setDiscoveredModelsRevision((revision) => revision + 1)
+    }
+  )
+  const hasSurface = surface !== null
+  // Not keyed on the surface: a rebuild is not a mount, so it must not re-probe a stale listing.
+  useEffect(() => {
+    if (!hasSurface || modelListKey === null) {
+      return
+    }
+    const unsubscribe = subscribeNativeChatEnrichedModels(agent, modelListKey, (models) =>
+      applyDiscoveredModels(models)
+    )
+    requestEnrichment(false)
     return unsubscribe
-  }, [agent, discoveryContext, surface])
+  }, [agent, hasSurface, modelListKey, requestEnrichment])
 
   const snapshot = useSyncExternalStore(
-    surface?.subscribe ?? subscribeEmpty,
+    surface?.subscribe ?? subscribeToNothing,
     surface?.getSnapshot ?? getEmptySnapshot,
     surface?.getSnapshot ?? getEmptySnapshot
   )

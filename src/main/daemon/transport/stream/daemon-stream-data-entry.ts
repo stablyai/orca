@@ -1,4 +1,4 @@
-import type { PendingStreamDataBatch } from './daemon-stream-data-batch'
+import { createStreamQueueEntry, type PendingStreamDataBatch } from './daemon-stream-data-batch'
 import type { StreamFrames, StreamWriteChunk } from '../framing/daemon-stream-data-split'
 import { accountDaemonStreamEntry } from './daemon-stream-entry-accounting'
 
@@ -19,8 +19,9 @@ export function appendDaemonStreamData(
   const last = batch.queue.at(-1)
   // Control and transformed spans mark indivisible source-stream positions.
   if (
-    last?.sessionId === sessionId &&
-    !last.control &&
+    last !== undefined &&
+    last.sessionId === sessionId &&
+    last.control === undefined &&
     !last.transformed &&
     options.transformed !== true
   ) {
@@ -31,15 +32,19 @@ export function appendDaemonStreamData(
     last.seq = options.seq
   } else {
     batch.queue.push(
-      accountDaemonStreamEntry(batch, {
-        sessionId,
-        data,
-        ...(options.rawLength === undefined || options.rawLength === data.length
-          ? {}
-          : { sequenceChars: options.rawLength }),
-        ...(options.transformed ? { transformed: true } : {}),
-        ...(options.seq === undefined ? {} : { seq: options.seq })
-      })
+      accountDaemonStreamEntry(
+        batch,
+        createStreamQueueEntry(
+          sessionId,
+          data,
+          options.rawLength === undefined || options.rawLength === data.length
+            ? undefined
+            : options.rawLength,
+          options.seq,
+          options.transformed ? true : undefined,
+          undefined
+        )
+      )
     )
   }
   batch.queuedChars += data.length
@@ -78,11 +83,12 @@ export function flushDaemonStreamSession(
   sessionId: string,
   maxLineBytes: number,
   frames: StreamFrames,
-  write: (line: StreamWriteChunk) => void
+  // False for control frames: they carry no output, so they earn no delivery credit.
+  write: (line: StreamWriteChunk, carriesSessionOutput?: boolean) => void
 ): void {
   for (const entry of takeDaemonStreamSession(batch, sessionId)) {
     if (entry.control) {
-      write(frames.control(entry.control))
+      write(frames.control(entry.control), false)
     } else {
       frames.data(
         { write },

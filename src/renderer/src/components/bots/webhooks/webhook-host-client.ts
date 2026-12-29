@@ -1,0 +1,56 @@
+// The card and the Webhooks row read and change hooks only through the bot's execution host.
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { WEBHOOK_ERROR_CODES } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+
+export type WebhookMethod = Exclude<
+  Extract<TypedReplyMethod, `webhooks.${string}`>,
+  'webhooks.call' | 'webhooks.check'
+>
+
+type Transport = <Method extends WebhookMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  params: NonNullable<RpcSendParams<Method>>
+) => Promise<RpcResultByMethod[Method]>
+
+const runtimeTransport: Transport = (target, method, params) =>
+  callRuntimeRpc<RpcResultByMethod[typeof method]>(target, method, params)
+
+let transport: Transport = runtimeTransport
+
+export function callWebhookHost<Method extends WebhookMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  params: NonNullable<RpcSendParams<Method>>
+): Promise<RpcResultByMethod[Method]> {
+  return transport(target, method, params)
+}
+
+/** Tests and fixture screenshots answer in place of the host; null restores it. */
+export function setWebhookHostTransportForTests(next: Transport | null): void {
+  transport = next ?? runtimeTransport
+}
+
+export type WebhookErrorCode = (typeof WEBHOOK_ERROR_CODES)[number] | 'failed'
+
+/** Why a webhooks.* call failed, in the host's codes; a host without the methods needs an update. */
+export function webhookErrorCode(error: unknown): WebhookErrorCode {
+  if (!(error instanceof RuntimeRpcCallError)) {
+    return 'failed'
+  }
+  if (error.code === 'method_not_found') {
+    return 'host_needs_update'
+  }
+  return WEBHOOK_ERROR_CODES.find((code) => code === error.code) ?? 'failed'
+}
+
+/** One id per owner click, so a retried rotate or secret change isn't applied twice. */
+export function newWebhookOperationId(): string {
+  return createBrowserUuid()
+}

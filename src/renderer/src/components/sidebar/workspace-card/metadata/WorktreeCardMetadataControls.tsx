@@ -41,22 +41,33 @@ export function MetaIconBadge({
 export function DetailHeader({
   icon,
   label,
+  count,
   actions,
   onAddReference
 }: {
   icon: React.ReactNode
   label: string
+  count?: number
   actions?: React.ReactNode
   onAddReference?: (event: React.MouseEvent) => void
 }): React.JSX.Element {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        {icon}
-        <span className="truncate">{label}</span>
+    <div
+      data-worktree-detail-heading=""
+      className="flex min-h-5 items-center justify-between gap-2"
+    >
+      <div className="flex min-w-0 items-center gap-2 text-2xs font-semibold text-muted-foreground">
+        <span className="inline-flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
+        <span className="flex min-w-0 items-baseline">
+          <span className="truncate">{label}</span>
+          {count ? <span className="shrink-0 whitespace-pre tabular-nums"> · {count}</span> : null}
+        </span>
       </div>
       {actions || onAddReference ? (
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div
+          data-worktree-detail-actions="header"
+          className="-my-0.5 -me-0.5 flex shrink-0 items-center gap-0.5 text-muted-foreground"
+        >
           {actions}
           <AddReferenceAction onClick={onAddReference} />
         </div>
@@ -70,10 +81,13 @@ export function MetadataActionIcon({
   href,
   workspaceId,
   onClick,
+  tooltip = true,
   children
 }: {
   label: string
   href?: string
+  /** False when a details hover over the icon replaces the tooltip. */
+  tooltip?: boolean
   /** The card's workspace hosts the link, not whichever one is selected. */
   workspaceId?: string
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -110,6 +124,9 @@ export function MetadataActionIcon({
     </Button>
   )
 
+  if (!tooltip) {
+    return trigger
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>

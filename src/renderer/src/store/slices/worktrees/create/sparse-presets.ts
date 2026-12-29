@@ -3,7 +3,24 @@ import { toast } from 'sonner'
 import type { AppState } from '../../../types'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
-import type { SparsePresetFailure } from '../../../../../../shared/worktree/sparse-preset-failure'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import type { SparsePresetFailure } from '../../../../../../shared/worktree/creation/sparse-preset-failure'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey,
+  type RepoHostTarget
+} from '#shared/repository/repo-host-identity'
+import {
+  listRuntimeSparsePresets,
+  removeRuntimeSparsePreset,
+  saveRuntimeSparsePreset
+} from '../../../../runtime/sparse-presets/runtime-sparse-presets-client'
 
 const ERROR_TOAST_DURATION = 60_000
 
@@ -28,20 +45,25 @@ function sparsePresetFailureMessage(failure: SparsePresetFailure): string {
 export type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type SparsePresetsSlice = {
-  /** Missing means unfetched; [] means fetched with no presets. */
+  /** Keyed by sparsePresetCacheKey. Missing means unfetched; [] means fetched with no presets. */
   sparsePresetsByRepo: Record<string, SparsePreset[]>
   /** Per-repo fetch guard so missing preset buckets keep their loading meaning. */
   sparsePresetsLoadingByRepo: Record<string, boolean>
   sparsePresetsLoadStatusByRepo: Record<string, SparsePresetsLoadStatus>
   sparsePresetsErrorByRepo: Record<string, string | undefined>
-  fetchSparsePresets: (repoId: string) => Promise<void>
+  fetchSparsePresets: (repoId: string, hostId: ExecutionHostId) => Promise<void>
   saveSparsePreset: (args: {
     repoId: string
+    hostId: ExecutionHostId
     id?: string
     name: string
     directories: string[]
   }) => Promise<SparsePreset | null>
-  removeSparsePreset: (args: { repoId: string; presetId: string }) => Promise<void>
+  removeSparsePreset: (args: {
+    repoId: string
+    hostId: ExecutionHostId
+    presetId: string
+  }) => Promise<void>
 }
 
 type SparsePresetsMaps = Pick<
@@ -52,21 +74,30 @@ type SparsePresetsMaps = Pick<
   | 'sparsePresetsErrorByRepo'
 >
 
+// Why: a paired server owns its presets; local and SSH repos share this app's bare-id store.
+export function sparsePresetCacheKey(repoId: string, hostId: ExecutionHostId): HostScopedRepoKey {
+  const onServer = parseExecutionHostId(hostId)?.kind === 'runtime'
+  return getRepoHostIdentityForParts(repoId, onServer ? hostId : LOCAL_EXECUTION_HOST_ID)
+}
+
 // Repo removal prunes all four lazy preset maps; return only changed maps to preserve unrelated selectors.
 export function omitSparsePresetsForRepos(
-  s: SparsePresetsMaps,
-  removedRepoIds: Iterable<string>
+  s: SparsePresetsMaps & Pick<AppState, 'repos'>,
+  remainingRepos: readonly RepoHostTarget[]
 ): Partial<AppState> {
-  const removed = removedRepoIds instanceof Set ? removedRepoIds : new Set(removedRepoIds)
+  const keyOf = (repo: RepoHostTarget): HostScopedRepoKey =>
+    sparsePresetCacheKey(repo.id, getRepoExecutionHostId(repo))
+  const remaining = new Set(remainingRepos.map(keyOf))
+  const removed = new Set(s.repos.map(keyOf).filter((key) => !remaining.has(key)))
   if (removed.size === 0) {
     return {}
   }
   const omit = <T>(obj: Record<string, T>): Record<string, T> => {
     let changed = false
     const out = { ...obj }
-    for (const id of removed) {
-      if (id in out) {
-        delete out[id]
+    for (const key of removed) {
+      if (key in out) {
+        delete out[key]
         changed = true
       }
     }
@@ -101,45 +132,45 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
   sparsePresetsLoadStatusByRepo: {},
   sparsePresetsErrorByRepo: {},
 
-  fetchSparsePresets: async (repoId) => {
+  fetchSparsePresets: async (repoId, hostId) => {
+    const key = sparsePresetCacheKey(repoId, hostId)
     const state = get()
-    if (
-      state.sparsePresetsByRepo[repoId] !== undefined ||
-      state.sparsePresetsLoadingByRepo[repoId]
-    ) {
+    if (state.sparsePresetsByRepo[key] !== undefined || state.sparsePresetsLoadingByRepo[key]) {
       return
     }
     set((s) => ({
-      sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [repoId]: true },
-      sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [repoId]: 'loading' },
-      sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [repoId]: undefined }
+      sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [key]: true },
+      sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [key]: 'loading' },
+      sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [key]: undefined }
     }))
     try {
-      const presets = await window.api.sparsePresets.list({ repoId })
+      const presets = await listRuntimeSparsePresets(hostId, repoId)
       set((s) => ({
-        sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [repoId]: presets },
-        sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [repoId]: false },
-        sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [repoId]: 'loaded' },
-        sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [repoId]: undefined }
+        sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: presets },
+        sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [key]: false },
+        sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [key]: 'loaded' },
+        sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [key]: undefined }
       }))
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = readIpcErrorDetail(err) ?? String(err)
       set((s) => ({
-        sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [repoId]: false },
-        sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [repoId]: 'error' },
-        sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [repoId]: message }
+        sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [key]: false },
+        sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [key]: 'error' },
+        sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [key]: message }
       }))
       console.error(`Failed to fetch sparse presets for repo ${repoId}:`, err)
     }
   },
 
   saveSparsePreset: async (args) => {
+    const { hostId, ...preset } = args
+    const key = sparsePresetCacheKey(preset.repoId, hostId)
     try {
-      if (get().sparsePresetsByRepo[args.repoId] === undefined) {
+      if (get().sparsePresetsByRepo[key] === undefined) {
         // Why: a saved preset alone is not an authoritative repo bucket; load
         // existing presets first so we do not hide them behind a one-item cache.
-        await get().fetchSparsePresets(args.repoId)
-        if (get().sparsePresetsByRepo[args.repoId] === undefined) {
+        await get().fetchSparsePresets(preset.repoId, hostId)
+        if (get().sparsePresetsByRepo[key] === undefined) {
           toast.error(
             args.id
               ? translate('auto.store.slices.sparse.presets.811be06b57', 'Failed to update preset')
@@ -155,12 +186,12 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
           return null
         }
       }
-      const saved = await window.api.sparsePresets.save(args)
+      const saved = await saveRuntimeSparsePreset(hostId, preset)
       if ('errorCode' in saved) {
         throw new Error(sparsePresetFailureMessage(saved))
       }
       set((s) => {
-        const existing = s.sparsePresetsByRepo[args.repoId]
+        const existing = s.sparsePresetsByRepo[key]
         if (existing === undefined) {
           return s
         }
@@ -168,9 +199,7 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
         return {
           sparsePresetsByRepo: {
             ...s.sparsePresetsByRepo,
-            [args.repoId]: [...without, saved].sort((left, right) =>
-              left.name.localeCompare(right.name)
-            )
+            [key]: [...without, saved].sort((left, right) => left.name.localeCompare(right.name))
           }
         }
       })
@@ -182,13 +211,12 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       )
       return saved
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
       toast.error(
         args.id
           ? translate('auto.store.slices.sparse.presets.811be06b57', 'Failed to update preset')
           : translate('auto.store.slices.sparse.presets.c96b770172', 'Failed to save preset'),
         {
-          description: message,
+          description: readIpcErrorDetail(err) ?? String(err),
           duration: ERROR_TOAST_DURATION
         }
       )
@@ -196,28 +224,28 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
     }
   },
 
-  removeSparsePreset: async ({ repoId, presetId }) => {
-    const previous = get().sparsePresetsByRepo[repoId] ?? []
+  removeSparsePreset: async ({ repoId, hostId, presetId }) => {
+    const key = sparsePresetCacheKey(repoId, hostId)
+    const previous = get().sparsePresetsByRepo[key] ?? []
     // Why: optimistic local update keeps the popover responsive — toast handles
     // the failure path by restoring state.
     set((s) => ({
       sparsePresetsByRepo: {
         ...s.sparsePresetsByRepo,
-        [repoId]: previous.filter((preset) => preset.id !== presetId)
+        [key]: previous.filter((preset) => preset.id !== presetId)
       }
     }))
     try {
-      await window.api.sparsePresets.remove({ repoId, presetId })
+      await removeRuntimeSparsePreset(hostId, { repoId, presetId })
       toast.success(translate('auto.store.slices.sparse.presets.ee434d7941', 'Preset removed'))
     } catch (err) {
       set((s) => ({
-        sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [repoId]: previous }
+        sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: previous }
       }))
-      const message = err instanceof Error ? err.message : String(err)
       toast.error(
         translate('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset'),
         {
-          description: message,
+          description: readIpcErrorDetail(err) ?? String(err),
           duration: ERROR_TOAST_DURATION
         }
       )

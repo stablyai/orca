@@ -48,6 +48,8 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    supportsQueryReplyInputFlag: request.capabilities?.inputQueryReplyFlag === 1,
+    unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
     supportsOutputCadence,
     supportsDesktopViewportClaims: request.capabilities?.desktopViewportClaims === 1,
@@ -60,6 +62,7 @@ export async function initializeMultiplexStream(
     ackPendingOutput: [],
     ackPendingOutputBytes: 0,
     ackPendingOutputOverflowed: false,
+    ackRecoveryImageOutdated: false,
     ackRecoverySnapshotInFlight: false,
     ackRecoveryAwaitedBytes: 0,
     ackPendingHoldbackBytes: 0,
@@ -94,6 +97,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
+    releaseHeldScreen: runtime.parts.screens.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -102,7 +106,8 @@ export async function initializeMultiplexStream(
   )
   onInstalled(stream)
 
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
@@ -122,12 +127,12 @@ export async function initializeMultiplexStream(
     }
   })
   // Remote xterm answers delivered queries; paused streams and unelected phones return reply authority to main.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(
+  const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(
     ptyId,
     () => stream.outputPaused,
     isMobile ? request.client?.id : undefined,
     stream.supportsOutputPause && request.capabilities?.paneVisibility === 1,
-    state.viewerDeviceId
+    state.viewer
   )
   // Report daemon death now, before the next refused keystroke.
   const unsubscribeEndpointLoss = stream.supportsEndpointLossNotice
@@ -144,7 +149,9 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
+    await runtime.parts.views.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
+      presenceOwner: stream.exitWaiterAbort.signal
+    })
   } else if (request.client?.id && request.viewport) {
     // Subscribe records cleanup/geometry without ownership; later activity claims it.
     stream.registeredRemoteDesktopDriver = true

@@ -1,5 +1,5 @@
 import type { RuntimeClient } from '../../runtime/client'
-import { RuntimeClientError } from '../../runtime/types'
+import { RuntimeClientError } from '../../runtime/connection/types'
 
 export async function requireWorkerDoneSettlement(
   client: RuntimeClient,
@@ -14,13 +14,8 @@ export async function requireWorkerDoneSettlement(
   const receipt = parseWorkerDoneReceipt(result)
   if (target && receipt) {
     const [dispatchVerification, taskVerification] = await Promise.all([
-      client.call<{ dispatch: { id: string; status: string } | null }>(
-        'orchestration.dispatchShow',
-        { task: target.taskId }
-      ),
-      client.call<{
-        tasks: { id: string; status: string; result: string | null }[]
-      }>('orchestration.taskList', { status: target.expectedStatus, run: receipt.runId })
+      client.call('orchestration.dispatchShow', { task: target.taskId }),
+      client.call('orchestration.taskList', { status: target.expectedStatus, run: receipt.runId })
     ]).catch(() => {
       throw workerDoneSettlementUnknown(result)
     })

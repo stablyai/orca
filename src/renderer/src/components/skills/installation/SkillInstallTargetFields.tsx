@@ -7,8 +7,16 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { SKILL_INSTALL_CAPABILITY } from '../../../../../shared/skill-install-capability'
-import type { SkillInstallProviderId } from '../../../../../shared/skill-install-providers'
+import { SKILL_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
+import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import {
+  isWslHostRuntimeEnvironment,
+  type PublicKnownRuntimeEnvironment
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { findWslHostForDistro } from '../../wsl-move/wsl-move-scope-rows'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
+import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallAgentPicker } from './SkillInstallAgentPicker'
 import { SkillInstallWorkspaceCombobox } from './SkillInstallWorkspaceCombobox'
 import type { SkillInstallWorkspaceChoice } from './skill-install-workspace-choices'
@@ -25,9 +33,10 @@ export function SkillInstallTargetFields(props: {
   onWorkspaceChange(value: string): void
   executionTarget: { kind: 'wsl'; distro: string } | null
   onExecutionTargetChange(value: { kind: 'wsl'; distro: string } | null): void
-  runtimeEnvironments: readonly { id: string; name: string }[]
-  runtimeStatus: Map<string, { status: { capabilities?: string[] } | null }>
-  sshConnections: readonly { id: string; label: string; connected: boolean }[]
+  runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
+  runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
+  hostBlock: SkillInstallHostBlock | null
+  onLeave(): void
   workspaceChoices: readonly SkillInstallWorkspaceChoice[]
   requiredCapability?: string
   providers: ReadonlySet<SkillInstallProviderId>
@@ -36,33 +45,56 @@ export function SkillInstallTargetFields(props: {
   busy?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const [wslDistros, setWslDistros] = useState<string[]>([])
+  const [loadedWslDistros, setLoadedWslDistros] = useState<{
+    environmentId: string
+    distros: string[]
+  } | null>(null)
   const fieldId = useId()
+  const wslHostsOn = useWslHostsSettingOn()
+  const isWslHost = props.runtimeEnvironments.some(
+    (entry) => entry.id === props.environmentId && isWslHostRuntimeEnvironment(entry)
+  )
 
   useEffect(() => {
-    let active = true
-    if (props.environmentId.startsWith('ssh:')) {
-      setWslDistros([])
-      return () => {
-        active = false
-      }
+    if (isWslHost) {
+      return
     }
+    let active = true
+    const environmentId = props.environmentId
     void window.api.skills
-      .listWslDistros(props.environmentId === 'local' ? undefined : props.environmentId)
+      .listWslDistros(environmentId === 'local' ? undefined : environmentId)
       .then((distros) => {
         if (active) {
-          setWslDistros(distros)
+          setLoadedWslDistros({ environmentId, distros })
         }
       })
       .catch(() => {
         if (active) {
-          setWslDistros([])
+          setLoadedWslDistros({ environmentId, distros: [] })
         }
       })
     return () => {
       active = false
     }
-  }, [props.environmentId])
+  }, [props.environmentId, isWslHost])
+
+  const wslDistros =
+    loadedWslDistros?.environmentId === props.environmentId ? loadedWslDistros.distros : []
+
+  const machineOptions = skillInstallMachineOptions(props, t)
+  const changeEnvironment = (value: string): void => {
+    props.onEnvironmentChange(value)
+    props.onWorkspaceChange('')
+    props.onExecutionTargetChange(null)
+  }
+  /** A distro with its own host is installed through that host, which then manages the skill. */
+  const hostOfDistro = (distro: string): HostComboboxOption | undefined => {
+    const host =
+      wslHostsOn && props.environmentId === 'local'
+        ? props.runtimeEnvironments.find((entry) => findWslHostForDistro([entry], distro))
+        : undefined
+    return machineOptions.find((option) => option.id === host?.id)
+  }
 
   return (
     <>
@@ -74,13 +106,11 @@ export function SkillInstallTargetFields(props: {
           <HostCombobox
             id={`${fieldId}-machine`}
             value={props.environmentId}
-            onChange={(value) => {
-              props.onEnvironmentChange(value)
-              props.onWorkspaceChange('')
-              props.onExecutionTargetChange(null)
-            }}
-            options={skillInstallMachineOptions(props, t)}
+            onChange={changeEnvironment}
+            options={machineOptions}
             className="min-w-0"
+            // Cancel goes to the chosen machine, so it must stay the one installing.
+            disabled={props.busy}
           />
         </div>
         <div className="space-y-2">
@@ -89,6 +119,7 @@ export function SkillInstallTargetFields(props: {
           </Label>
           <Select
             value={props.scope}
+            disabled={props.busy}
             onValueChange={(value) => props.onScopeChange(value as 'global' | 'workspace')}
           >
             <SelectTrigger id={`${fieldId}-destination`} className="w-full min-w-0">
@@ -105,6 +136,13 @@ export function SkillInstallTargetFields(props: {
           </Select>
         </div>
       </section>
+      {props.hostBlock ? (
+        <SkillInstallHostBlockNotice
+          block={props.hostBlock}
+          busy={props.busy === true}
+          onLeave={props.onLeave}
+        />
+      ) : null}
 
       {props.scope === 'global' && wslDistros.length > 0 ? (
         <section className="space-y-2">
@@ -116,11 +154,17 @@ export function SkillInstallTargetFields(props: {
           </Label>
           <Select
             value={props.executionTarget?.distro ?? 'host'}
-            onValueChange={(value) =>
-              props.onExecutionTargetChange(
-                value === 'host' ? null : { kind: 'wsl', distro: value }
-              )
-            }
+            disabled={props.busy}
+            onValueChange={(value) => {
+              const host = hostOfDistro(value)
+              if (host) {
+                changeEnvironment(host.id)
+              } else {
+                props.onExecutionTargetChange(
+                  value === 'host' ? null : { kind: 'wsl', distro: value }
+                )
+              }
+            }}
           >
             <SelectTrigger id={`${fieldId}-execution`} className="w-full min-w-0">
               <SelectValue />
@@ -132,12 +176,24 @@ export function SkillInstallTargetFields(props: {
                   'Host operating system'
                 )}
               </SelectItem>
-              {wslDistros.map((distro) => (
-                <SelectItem key={distro} value={distro}>
-                  {t('auto.components.skills.SkillInstallTargetFields.0c10a406fb', 'WSL ·')}{' '}
-                  {distro}
-                </SelectItem>
-              ))}
+              {wslDistros.map((distro) => {
+                const host = hostOfDistro(distro)
+                return host ? (
+                  <SelectItem key={distro} value={distro} disabled={host.disabled}>
+                    {t(
+                      'auto.components.skills.SkillInstallTargetFields.wslHost',
+                      '{{distro}} host',
+                      { distro }
+                    )}{' '}
+                    {host.detail}
+                  </SelectItem>
+                ) : (
+                  <SelectItem key={distro} value={distro}>
+                    {t('auto.components.skills.SkillInstallTargetFields.0c10a406fb', 'WSL ·')}{' '}
+                    {distro}
+                  </SelectItem>
+                )
+              })}
             </SelectContent>
           </Select>
         </section>
@@ -181,8 +237,7 @@ export function SkillInstallTargetFields(props: {
 function skillInstallMachineOptions(
   props: {
     runtimeEnvironments: readonly { id: string; name: string }[]
-    runtimeStatus: Map<string, { status: { capabilities?: string[] } | null }>
-    sshConnections: readonly { id: string; label: string; connected: boolean }[]
+    runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
     requiredCapability?: string
   },
   t: Translate = translate
@@ -206,13 +261,5 @@ function skillInstallMachineOptions(
         : undefined
     }
   })
-  const ssh = props.sshConnections.map((connection): HostComboboxOption => ({
-    id: `ssh:${connection.id}`,
-    label: connection.label,
-    disabled: !connection.connected,
-    detail: connection.connected
-      ? t('auto.components.skills.SkillInstallTargetFields.85d85880df', '· SSH')
-      : t('auto.components.skills.SkillInstallTargetFields.71eefd7660', '— disconnected')
-  }))
-  return [local, ...environments, ...ssh]
+  return [local, ...environments]
 }

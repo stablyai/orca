@@ -1,0 +1,168 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import Database from '../../../../sqlite/sync-database'
+import { afterEach, describe, expect, it } from 'vitest'
+import { OrchestrationDb } from '../orchestration-db'
+import { createRootDispatch } from '../root-dispatch-test-fixture'
+import { hasColumn } from './schema-column-probes'
+
+const runId = 'run_legacy_local'
+const NEW_INDEXES = [
+  'idx_dispatch_contexts_origin',
+  'idx_dispatch_creator_orca_session_id',
+  'idx_dispatch_creator_pane_key',
+  'idx_bot_requests_send',
+  'idx_bot_requests_awaiting',
+  'idx_question_threads_awaiting',
+  'idx_remote_owned_questions_awaiting',
+  'idx_dispatch_contexts_for_message',
+  'idx_peer_questions_out_awaiting'
+]
+const TAKE_COLUMNS = [
+  ['bot_requests', 'taken_by'],
+  ['bot_requests', 'awaiting'],
+  ['question_threads', 'taken_by'],
+  ['question_threads', 'awaiting'],
+  ['question_threads', 'told'],
+  ['remote_owned_questions', 'taken_by'],
+  ['remote_owned_questions', 'awaiting'],
+  ['remote_owned_questions', 'ended'],
+  ['dispatch_contexts', 'for_message_id']
+] as const
+const BOT_TABLES = [
+  'bot_requests',
+  'bot_request_outcomes',
+  'bot_conversation_acts_for',
+  'bot_run_resends',
+  'bot_request_pending_notices'
+]
+
+describe('v47-v48 bot dispatch migrations', () => {
+  // Use and clean a real temp directory: TMPDIR is absent on Windows CI.
+  const tempRoots: string[] = []
+
+  afterEach(() => {
+    for (const root of tempRoots.splice(0)) {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  function dbPath(): string {
+    const root = mkdtempSync(join(tmpdir(), 'orca-bot-dispatch-migration-'))
+    tempRoots.push(root)
+    return join(root, 'orchestration.db')
+  }
+
+  function seedWithDispatch(path: string): string {
+    const db = new OrchestrationDb(path)
+    const task = db.tasks.createTask({ runId, spec: 'seeded' })
+    createRootDispatch(db, task.id, 'term_seeded')
+    db.close()
+    return task.id
+  }
+
+  function hasIndex(db: OrchestrationDb, name: string): boolean {
+    return !!db.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?")
+      .get(name)
+  }
+
+  function hasTable(db: OrchestrationDb, name: string): boolean {
+    return !!db.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(name)
+  }
+
+  function expectCurrentSchema(path: string, seededTaskId?: string): void {
+    const db = new OrchestrationDb(path)
+    try {
+      expect(db.db.pragma('user_version', { simple: true })).toBe(58)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'chat_lineage')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'acts_for')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'starter_person')).toBe(true)
+      expect(hasColumn(db.db, 'coordinator_runs', 'starter_person')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'progress_note')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'progress_updated_at')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'brief_fetched_at')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'brief_context')).toBe(true)
+      expect(TAKE_COLUMNS.filter(([table, column]) => !hasColumn(db.db, table, column))).toEqual([])
+      expect(hasColumn(db.db, 'dispatch_contexts', 'creator_turn_source')).toBe(true)
+      expect(hasColumn(db.db, 'dispatch_contexts', 'origin_ref')).toBe(true)
+      expect(hasColumn(db.db, 'bot_requests', 'send_key')).toBe(true)
+      expect(NEW_INDEXES.filter((name) => !hasIndex(db, name))).toEqual([])
+      expect(BOT_TABLES.filter((table) => !hasTable(db, table))).toEqual([])
+      if (seededTaskId) {
+        expect(db.dispatches.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
+      }
+      const task = db.tasks.createTask({ runId, spec: 'after open' })
+      const dispatch = createRootDispatch(db, task.id, `term_${task.id}`)
+      expect(dispatch.creator_turn_source).toBeNull()
+      expect(dispatch.origin_ref).toBeNull()
+    } finally {
+      db.close()
+    }
+  }
+
+  it('adds who took each question to a v49 database and keeps its rows', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    for (const index of NEW_INDEXES.slice(4)) {
+      raw.exec(`DROP INDEX IF EXISTS ${index}`)
+    }
+    for (const [table, column] of TAKE_COLUMNS) {
+      raw.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`)
+    }
+    raw.exec('DROP TABLE peer_questions_out')
+    raw.pragma('user_version = 49')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+  })
+
+  it('keeps the bot columns, mail rows and indexes of a v46 database an earlier bots build already shaped', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    // Earlier bots builds added these unnumbered on every open, leaving user_version at 46.
+    raw.exec(`
+      UPDATE dispatch_contexts SET creator_turn_source = 'connector', origin_ref = 'item_1';
+      INSERT INTO bot_requests (message_id, root_key, to_bot_id, purpose, depth, record, send_key)
+        VALUES ('msg_status', 'root_1', 'bot_b', 'status', 1, '{"a":1}', 'send_1');
+    `)
+    raw.pragma('user_version = 46')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+    const db = new OrchestrationDb(path)
+    try {
+      expect(
+        db.db
+          .prepare(
+            'SELECT creator_turn_source, origin_ref FROM dispatch_contexts WHERE task_id = ?'
+          )
+          .get(taskId)
+      ).toEqual({ creator_turn_source: 'connector', origin_ref: 'item_1' })
+      expect(
+        db.db.prepare('SELECT message_id, purpose, record, send_key FROM bot_requests').all()
+      ).toEqual([
+        { message_id: 'msg_status', purpose: 'status', record: '{"a":1}', send_key: 'send_1' }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('migrates a database an early bot build stamped 47 with only creator_turn_source', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    raw.exec('DROP INDEX idx_dispatch_contexts_origin')
+    raw.exec('ALTER TABLE dispatch_contexts DROP COLUMN origin_ref')
+    raw.pragma('user_version = 47')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+  })
+})

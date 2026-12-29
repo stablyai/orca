@@ -11,6 +11,9 @@ export type ActiveDownload = {
   guestWebContentsId: number
   browserTabId: string | null
   rendererWebContentsId: number | null
+  deferredRendererId?: number | null
+  lastViewerId?: number
+  claimCommitting?: boolean
   origin: string
   filename: string
   totalBytes: number | null
@@ -20,6 +23,7 @@ export type ActiveDownload = {
   reservationKey: string | null
   clientRoute: BrowserClientDownloadRoute | null
   remoteDestination: BrowserDownloadFinishedEvent['remoteDestination']
+  claimLabel: string | null
   receivedBytes: number
   transientState: BrowserDownloadProgressEvent['state']
   terminalEvent: BrowserDownloadFinishedEvent | null

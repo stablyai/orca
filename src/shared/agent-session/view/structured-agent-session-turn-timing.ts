@@ -1,24 +1,27 @@
 // Durable host-clock lifecycle endpoints/provider durations keep settled timing identical on desktop/mobile without client clocks.
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
+import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
+  AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState
 } from '../journal/agent-session-journal-types'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../lifecycle/agent-session-turn-record'
+} from '../lifecycle/records/agent-session-turn-record'
 import {
   agentTurnVerdict,
   type AgentTurnOutcome
 } from '../../agent-status/lifecycle/agent-turn-outcome'
-import { structuredAgentTurnAnchors } from '../../native-chat/transcript/native-chat-turn-membership'
+import { structuredAgentTurnAnchors } from '../../native-chat/transcript/turns/native-chat-turn-membership'
 import type {
   NativeChatSettledTurn,
   NativeChatSettledTurns
-} from '../../native-chat/transcript/native-chat-turn-status'
+} from '../../native-chat/transcript/turns/native-chat-turn-status'
 import type { AgentSessionLatestTurn } from '../agent-session-wire'
 
 export type StructuredAgentTurnTiming = {
@@ -31,8 +34,6 @@ export type StructuredAgentTurnTiming = {
   completedAt?: number
   /** The provider's own measurement; used when exact host endpoints are unavailable. */
   durationMs?: number
-  /** Previous turn’s end for a send queued behind it; absent when it did not wait. */
-  queuedUntil?: number
   /** Row append’s host clock; subtract start-to-append lag from the live anchor. */
   observedAt: number
   /** The turn's verdict, the provider's or the host-observed end's; absent when unknown. */
@@ -40,13 +41,9 @@ export type StructuredAgentTurnTiming = {
 }
 
 function readTiming(
-  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>,
-  precedingTurnEndedAt: number | undefined
+  { observedAt }: Pick<AgentJournalRenderItem, 'observedAt'>,
+  turn: AgentJournalTurnLifecycle
 ): StructuredAgentTurnTiming | null {
-  const turn = readAgentJournalTurn(item.body)
-  if (!turn) {
-    return null
-  }
   const { state, startedAt, requestedAt, completedAt, durationMs } = turn
   if (startedAt === undefined || !Number.isFinite(startedAt) || startedAt <= 0) {
     return null
@@ -64,19 +61,13 @@ function readTiming(
       ? durationMs
       : undefined
   const verdict = agentTurnVerdict({ state, outcome: readAgentJournalTurnOutcome(turn) })
-  // Exclude waiting behind the previous turn, using its end or last host revision, capped at this turn’s start.
-  const queuedUntil =
-    precedingTurnEndedAt === undefined ? undefined : Math.min(precedingTurnEndedAt, startedAt)
   return {
     state,
     startedAt,
     ...(requested !== undefined ? { requestedAt: requested } : {}),
     ...(end !== undefined ? { completedAt: end } : {}),
     ...(measured !== undefined ? { durationMs: measured } : {}),
-    ...(requested !== undefined && queuedUntil !== undefined && queuedUntil > requested
-      ? { queuedUntil }
-      : {}),
-    observedAt: item.observedAt,
+    observedAt,
     ...(verdict ? { verdict } : {})
   }
 }
@@ -86,68 +77,91 @@ function readTiming(
 type StructuredAgentJournalTurns = {
   byAnchor: ReadonlyMap<string, StructuredAgentTurnTiming | null>
   byTurnId: ReadonlyMap<string, StructuredAgentTurnTiming | null>
+  /** The newest turn's Stop was taken; a refusal rewrites its note as a failure. */
+  stopTaken: boolean
 }
 
 function readStructuredAgentJournalTurns(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
+  submissions: readonly AgentJournalSubmission[],
+  latestTurn: AgentSessionLatestTurn | null | undefined
 ): StructuredAgentJournalTurns {
-  const anchors = structuredAgentTurnAnchors(items, submissions)
+  const anchors = structuredAgentTurnAnchors(items, submissions, latestTurn)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
-  let precedingTurnEndedAt: number | undefined
-  for (const item of items) {
-    const anchor = anchors.get(item.itemId)
-    const turn = anchor === undefined ? null : readAgentJournalTurn(item.body)
-    if (anchor === undefined || !turn) {
-      continue
+  const movedTurns = automaticSwitchMovedTurnItemIds(items)
+  const place = (
+    { itemId }: { itemId: string },
+    turn: AgentJournalTurnLifecycle,
+    timing: StructuredAgentTurnTiming | null
+  ): void => {
+    const anchor = anchors.get(itemId)
+    if (anchor === undefined) {
+      return
     }
-    const timing = readTiming(item, precedingTurnEndedAt)
-    precedingTurnEndedAt = timing?.completedAt ?? item.observedAt
-    byTurnId.set(turn.turnId, timing)
-    if (timing || turn.state === 'unverifiable') {
+    if (timing?.verdict === 'failure' && movedTurns.has(itemId)) {
+      byAnchor.set(anchor, null)
+    } else if (timing || turn.state === 'unverifiable') {
       byAnchor.set(anchor, timing)
     }
   }
-  return { byAnchor, byTurnId }
+  // A finished turn's tail can be loaded without its record; the host's copy times it.
+  for (const unloaded of [latestTurn?.unloadedPrevious, latestTurn]) {
+    if (unloaded && unloaded.turn.state !== 'running') {
+      place(unloaded, unloaded.turn, readTiming(unloaded, unloaded.turn))
+    }
+  }
+  let stopTaken = false
+  for (const item of items) {
+    stopTaken ||=
+      item.itemId.startsWith('orca:stop') &&
+      item.body.kind === 'status' &&
+      item.body.failure === undefined &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === latestTurn?.itemId &&
+      isStructuredAgentSessionStopNote(item.itemId)
+    const turn = anchors.has(item.itemId) ? readAgentJournalTurn(item.body) : null
+    if (!turn) {
+      continue
+    }
+    const timing = readTiming(item, turn)
+    byTurnId.set(turn.turnId, timing)
+    place(item, turn, timing)
+  }
+  return { byAnchor, byTurnId, stopTaken }
 }
 
-export function selectStructuredAgentTurnTimings(
-  items: readonly AgentJournalRenderItem[],
+/** The turn's opening send still awaits the host's answer, so its clock has not started. */
+export function structuredAgentTurnOpeningSendPending(
+  turnKey: string | undefined,
   submissions: readonly AgentJournalSubmission[] = []
-): ReadonlyMap<string, StructuredAgentTurnTiming | null> {
-  return readStructuredAgentJournalTurns(items, submissions).byAnchor
-}
-
-/** Null timing on older hosts without a host start lets surfaces fall back to local observation. */
-export function selectStructuredAgentRunningTurnTiming(
-  items: readonly AgentJournalRenderItem[],
-  turnId: string
-): StructuredAgentTurnTiming | null {
-  return readStructuredAgentJournalTurns(items).byTurnId.get(turnId) ?? null
-}
-
-/** Shared live/settled origin: queuedUntil, else opening send, else provider start; excludes time waiting behind the prior turn. */
-export function structuredAgentTurnOrigin(timing: StructuredAgentTurnTiming): number {
-  return timing.queuedUntil ?? timing.requestedAt ?? timing.startedAt
+): boolean {
+  return (
+    turnKey !== undefined &&
+    submissions.some(
+      (submission) =>
+        submission.dispatchState === 'pending' &&
+        agentJournalSubmissionKey(submission.clientMessageId) === turnKey
+    )
+  )
 }
 
 /** Whole seconds a settled turn ran, or null when the host never observed its end. */
-export function completedStructuredAgentTurnSeconds(
+function completedStructuredAgentTurnSeconds(
   timing: StructuredAgentTurnTiming | null | undefined
 ): number | null {
   if (!timing || (timing.state !== 'completed' && timing.state !== 'interrupted')) {
     return null
   }
-  // Provider durations may begin before the live origin (turn-open, or a turn this send queued behind).
+  // A host-sent turn uses the live clock's own interval, so "Worked for" matches what it counted.
   if (timing.requestedAt !== undefined && timing.completedAt !== undefined) {
-    return Math.max(0, Math.floor((timing.completedAt - structuredAgentTurnOrigin(timing)) / 1000))
+    return Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
   }
   if (timing.durationMs !== undefined) {
     return Math.floor(timing.durationMs / 1000)
   }
   return timing.completedAt !== undefined
-    ? Math.max(0, Math.floor((timing.completedAt - structuredAgentTurnOrigin(timing)) / 1000))
+    ? Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
     : null
 }
 
@@ -158,22 +172,12 @@ export function structuredAgentTurnLocalStartedAt(
   firstSeenAt: number,
   hostNow?: number
 ): number {
-  const origin = structuredAgentTurnOrigin(timing)
   const hostElapsed =
     hostNow !== undefined && Number.isFinite(hostNow)
-      ? hostNow - origin
-      : timing.observedAt - origin
+      ? hostNow - timing.startedAt
+      : timing.observedAt - timing.startedAt
   // Clamp NTP-induced negative host elapsed so the counter cannot run backwards.
   return firstSeenAt - Math.max(0, hostElapsed)
-}
-
-/** Host null durations outrank local guesses, keeping live/reloaded surfaces consistent for unobserved ends.
- * Rejected sends opened no turn and therefore show no duration. */
-export function selectStructuredAgentSettledTurns(
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
-): NativeChatSettledTurns {
-  return settledTurnsOf(readStructuredAgentJournalTurns(items, submissions), submissions)
 }
 
 function settledTurnsOf(
@@ -208,24 +212,24 @@ export function selectStructuredAgentTurnBars(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   turnId: string | null,
-  /** The host's newest turn record, which times a running turn whose row is not loaded. */
+  /** The host's newest turn record, which times a turn whose row is not loaded. */
   latestTurn?: AgentSessionLatestTurn | null
 ): {
   settledTurns: NativeChatSettledTurns
   runningTiming: StructuredAgentTurnTiming | null
+  /** A Stop of the running turn was taken, so it only has to end. */
+  stopTaken: boolean
 } {
-  const turns = readStructuredAgentJournalTurns(items, submissions)
+  const turns = readStructuredAgentJournalTurns(items, submissions, latestTurn)
   const unloaded =
     turnId !== null && !turns.byTurnId.has(turnId) && latestTurn?.turn.turnId === turnId
       ? latestTurn
       : null
   return {
     settledTurns: settledTurnsOf(turns, submissions),
+    stopTaken: turns.stopTaken && latestTurn?.turn.state === 'running',
     runningTiming: unloaded
-      ? readTiming(
-          { body: { kind: 'turn', ...unloaded.turn }, observedAt: unloaded.observedAt },
-          undefined
-        )
+      ? readTiming(unloaded, unloaded.turn)
       : turnId === null
         ? null
         : (turns.byTurnId.get(turnId) ?? null)

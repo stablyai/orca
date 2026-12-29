@@ -1,6 +1,6 @@
 import { useRef, type JSX } from 'react'
 import type { AiVaultSearchStatus } from '../../../../shared/ai-vault/search/ai-vault-search-types'
-import type { FeatureTip } from '../../../../shared/feature-tips'
+import type { FeatureTip } from '../../../../shared/feature-education/feature-tips'
 import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
@@ -10,11 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { FeatureTipActions } from './FeatureTipActions'
 import { getLocalizedFeatureTipCopy } from './feature-tip-localized-copy'
-import {
-  FeatureTipDialogFrame,
-  FeatureTipEyebrow,
-  FeatureTipSettingsLine
-} from './FeatureTipDialogFrame'
+import { FeatureTipDialogFrame, FeatureTipSettingsLine } from './FeatureTipDialogFrame'
 import { SessionSearchFeatureTipVisual } from './SessionSearchFeatureTipVisual'
 import type { SessionSearchTipStage } from './use-session-search-tip-setup'
 
@@ -74,7 +70,7 @@ function IndexProgress({
     <span className="block space-y-2" role="status" aria-live="polite">
       {indexing ? (
         // Why: the total grows as the pass discovers files, so this is indeterminate, never a percentage.
-        <span className="block h-1 overflow-hidden rounded-full bg-secondary">
+        <span className="indeterminate-progress-track block h-1 overflow-hidden rounded-full bg-secondary">
           <span className="block h-full w-2/5 animate-[skill-update-slide_1.35s_ease-in-out_infinite] rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
         </span>
       ) : null}
@@ -125,7 +121,6 @@ export function SessionSearchTipDialog({
     >
       <DialogHeader className="gap-4 text-left">
         <div>
-          <FeatureTipEyebrow label={getLocalizedFeatureTipCopy(tip).eyebrow} />
           <DialogTitle className="text-2xl font-semibold leading-tight tracking-tight md:text-[1.75rem]">
             {copy.title}
           </DialogTitle>

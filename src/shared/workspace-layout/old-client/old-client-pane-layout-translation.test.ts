@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UpdatePaneLayout } from '../../rpc-contract/session-tabs-schemas-params'
+import { UpdatePaneLayout } from '../../rpc-contract/session-tabs/session-tabs-schemas-params'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { translateUpdatePaneLayout } from './old-client-pane-layout-translation'
 import {
@@ -45,7 +45,7 @@ function threePanes() {
   return { ctx, model: second.model, tabId, a, b, c }
 }
 
-/** Parse older desktop persistence params from use-terminal-pane-layout-persistence.ts. */
+/** Params as an old desktop sends them (`use-terminal-pane-layout-persistence.ts`), parsed as today. */
 function sent(tabId: string, fields: Record<string, unknown>) {
   return UpdatePaneLayout.parse({
     worktree: WS,
@@ -60,7 +60,46 @@ function translate(model: WorkspaceLayoutModel, tabId: string, params: ReturnTyp
   return translateUpdatePaneLayout(WS, model.workspaces[WS]!, terminalTab(model, tabId), params)
 }
 
-describe('translateUpdatePaneLayout (rule 11)', () => {
+describe('translateUpdatePaneLayout', () => {
+  it('turns one moved pane into movePane, then the sent ratios', () => {
+    const { ctx, model, tabId, a, b, c } = threePanes()
+    // C dragged to the left of A.
+    const root = split(
+      'vertical',
+      split('vertical', leafNode(c), leafNode(a), 0.4),
+      leafNode(b),
+      0.6
+    )
+    const translation = translate(model, tabId, sent(tabId, { root }))
+    expect(translation).toEqual({
+      structureRefused: false,
+      commands: [
+        { type: 'movePane', workspace: WS, tabId, leafId: c, targetLeafId: a, side: 'left' },
+        { type: 'setPaneRatios', workspace: WS, tabId, root }
+      ]
+    })
+    expect(terminalTab(build(ctx, translation.commands, model).model, tabId).panes.root).toEqual(
+      root
+    )
+  })
+
+  it('moves below a pane, from either side of the sent split', () => {
+    const { ctx, model, tabId, a, b, c } = threePanes()
+    const root = split('vertical', split('horizontal', leafNode(a), leafNode(c)), leafNode(b))
+    const translation = translate(model, tabId, sent(tabId, { root }))
+    expect(translation.commands[0]).toEqual({
+      type: 'movePane',
+      workspace: WS,
+      tabId,
+      leafId: c,
+      targetLeafId: a,
+      side: 'bottom'
+    })
+    expect(terminalTab(build(ctx, translation.commands, model).model, tabId).panes.root).toEqual(
+      expect.objectContaining({ first: split('horizontal', leafNode(a), leafNode(c)) })
+    )
+  })
+
   it.each([
     [
       'a pane added',
@@ -99,27 +138,22 @@ describe('translateUpdatePaneLayout (rule 11)', () => {
     })
   })
 
-  it('renames only changed panes; a pane missing from the sent titles loses its title', () => {
+  it('orders titles, then the chat pane, then the structure, and the list applies as one', () => {
     const { ctx, model, tabId, a, b, c } = threePanes()
-    const titled = build(
-      ctx,
-      [
-        { type: 'renamePane', workspace: WS, tabId, leafId: a, title: 'logs' },
-        { type: 'renamePane', workspace: WS, tabId, leafId: b, title: 'shell' }
-      ],
-      model
-    ).model
+    const root = split('vertical', leafNode(a), split('vertical', leafNode(b), leafNode(c), 0.25))
     const translation = translate(
-      titled,
+      model,
       tabId,
-      sent(tabId, { root: null, titlesByLeafId: { [a]: 'logs', [c]: 'build' } })
+      sent(tabId, { root, titlesByLeafId: { [c]: 'tests' }, chatLeafId: c })
     )
-    expect(translation.commands).toEqual([
-      { type: 'renamePane', workspace: WS, tabId, leafId: b, title: null },
-      { type: 'renamePane', workspace: WS, tabId, leafId: c, title: 'build' }
+    expect(translation.commands.map((command) => command.type)).toEqual([
+      'renamePane',
+      'setChatPane',
+      'setPaneRatios'
     ])
-    // No title map leaves titles alone.
-    expect(translate(titled, tabId, sent(tabId, { root: null })).commands).toEqual([])
+    const applied = build(ctx, translation.commands, model).model
+    expect(terminalTab(applied, tabId).panes).toEqual({ root, chatLeafId: c })
+    expect(applied.workspaces[WS]!.leaves?.[c]?.title).toBe('tests')
   })
 })
 

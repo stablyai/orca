@@ -78,7 +78,10 @@ export function WorktreeListSlide({ tapping }: { tapping: boolean }): React.JSX.
           repoColor="#3b82f6"
           repo="orca"
           branch="feat/mobile-page"
-          preview="claude · refactoring v3 mock to use real screens…"
+          preview={t(
+            'auto.components.mobile.slides.WorktreeListSlide.previewRefactorMock',
+            'claude · refactoring v3 mock to use real screens…'
+          )}
           tcount={2}
           tapping={tapping}
         />
@@ -100,7 +103,10 @@ export function WorktreeListSlide({ tapping }: { tapping: boolean }): React.JSX.
           repoColor="#f97316"
           repo="orca"
           branch="main"
-          preview="awaiting permission · sudo apt install"
+          preview={t(
+            'auto.components.mobile.slides.WorktreeListSlide.previewAwaitingPermission',
+            'awaiting permission · sudo apt install'
+          )}
           tcount={1}
         />
       </div>
@@ -136,7 +142,10 @@ export function WorktreeListSlide({ tapping }: { tapping: boolean }): React.JSX.
           repoColor="#f97316"
           repo="orca"
           branch="feat/notifier-cooldown"
-          preview="claude · investigating macOS notification queue…"
+          preview={t(
+            'auto.components.mobile.slides.WorktreeListSlide.previewInvestigatingQueue',
+            'claude · investigating macOS notification queue…'
+          )}
           tcount={1}
         />
         <div className="mp-wl-sep" />
@@ -223,7 +232,7 @@ function ChevronLeftIcon(): React.JSX.Element {
 function FilterIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+      <path d="M2 5h20M6 12h12M9 19h6" />
     </svg>
   )
 }

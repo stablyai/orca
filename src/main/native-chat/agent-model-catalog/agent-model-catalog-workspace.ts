@@ -1,15 +1,16 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   type AgentSessionAccountHome,
   isLegacyAgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/agent-session-account-home'
-import { isNativeLocalLocation } from '../../../shared/execution-host'
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import type {
   AgentModelCatalogConfiguredChoice,
   AgentModelCatalogListing
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { dshCatalogFolder } from './agent-project-model-override'
 
 export type AgentModelCatalogRecord = Pick<
   AgentSessionRecord,
@@ -18,7 +19,7 @@ export type AgentModelCatalogRecord = Pick<
 
 export type AgentModelCatalogWorkspaceDeps = {
   store: AgentModelCatalogStore
-  /** Project-scoped catalogs require a folder and cannot be prewarmed. */
+  /** Project-scoped catalogs list per folder and are never prewarmed. */
   listsInChatFolder?: ReadonlySet<string>
   recordWorkspacePath?: (record: AgentModelCatalogRecord) => Promise<string | null>
   /** Account-home config is already covered by discovery; only workspace layers can override it. */
@@ -29,7 +30,7 @@ export type AgentModelCatalogWorkspaceDeps = {
   }) => Promise<boolean>
 }
 
-/** Claude and Codex pickers show the account's default everywhere, as the references do; the CLI
+/** Claude and Codex pickers show the account's default everywhere; the CLI
  *  still applies a project's own settings at launch and the chat then reports what it ran. */
 export function agentModelCatalogDefaultFollowsAccount(agent: string): boolean {
   return independentAgentModelCatalog(agent)
@@ -79,7 +80,7 @@ export async function catalogFolder(
     workspacePath === undefined && session
       ? await sessionWorkspacePath(deps, session)
       : workspacePath
-  return folder ?? undefined
+  return agent === 'dsh' && folder !== null ? dshCatalogFolder(folder) : (folder ?? undefined)
 }
 
 /** Learn account defaults only without workspace overrides; null resolution retires stale facts. */
@@ -92,11 +93,11 @@ export async function recordConfiguredDefault(
   choice: AgentModelCatalogConfiguredChoice | null,
   current: () => boolean,
   source?: AgentModelCatalogListing | null
-): Promise<void> {
+): Promise<boolean> {
   const accountHome = record.accountHome
   if (!agentModelCatalogDefaultFollowsAccount(record.provider)) {
     if (!deps.workspaceMayOverrideDefaultModel) {
-      return
+      return false
     }
     const workspacePath = await sessionWorkspacePath(deps, record)
     if (
@@ -107,7 +108,7 @@ export async function recordConfiguredDefault(
         accountHomePath: isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : null
       }))
     ) {
-      return
+      return false
     }
   }
   if (
@@ -115,7 +116,9 @@ export async function recordConfiguredDefault(
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
     deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    return true
   }
+  return false
 }
 
 /** The workspace's own settings, checked once per refresh for every reader sharing it; null

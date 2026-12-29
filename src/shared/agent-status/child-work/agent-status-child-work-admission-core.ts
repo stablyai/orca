@@ -33,6 +33,7 @@ import {
   normalizeChildWorkText
 } from './agent-status-child-work-value-guards'
 import { agentChildWorkAllowsOperation } from './agent-status-child-work-legality'
+import { parseAgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '../contracts/agent-status-field-normalization'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../contracts/agent-status-types'
 import type {
@@ -180,17 +181,20 @@ function parseObservationFacts(
     ),
     agentType: normalizeChildWorkText(request.agentType, AGENT_CHILD_WORK_LABEL_MAX_LENGTH),
     model: normalizeChildWorkText(request.model, AGENT_CHILD_WORK_LABEL_MAX_LENGTH),
+    effort: normalizeChildWorkText(request.effort, AGENT_CHILD_WORK_LABEL_MAX_LENGTH),
     totalTokens: isChildWorkTokenCount(request.totalTokens) ? request.totalTokens : undefined,
     providerTiming: timing ?? undefined,
     parentChildWorkId: isAgentChildWorkOwner(request.parentChildWorkId, host.childWorkId)
       ? request.parentChildWorkId
       : undefined,
     residency: isAgentChildWorkResidency(request.residency) ? request.residency : undefined,
+    startUnsaved: request.startUnsaved === true ? true : undefined,
     operation: parseObservedOperation(request, host.firstObservedAt),
     lastMessage: normalizeChildWorkText(
       request.lastMessage,
       AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH
-    )
+    ),
+    workflow: parseAgentChildWorkWorkflow(request.workflow) ?? undefined
   }
 }
 
@@ -206,6 +210,7 @@ function mergeObservationFacts(
     description: said.description ?? prior?.description,
     agentType: said.agentType ?? prior?.agentType,
     model: said.model ?? prior?.model,
+    effort: said.effort ?? prior?.effort,
     residency: said.residency ?? prior?.residency,
     // Cumulative, so a late or duplicate frame never shrinks it.
     totalTokens:
@@ -214,7 +219,9 @@ function mergeObservationFacts(
         : (said.totalTokens ?? prior?.totalTokens),
     // Whoever started this run owns it; a restart names its own spawner, or none for the main agent.
     parentChildWorkId: said.parentChildWorkId ?? run?.parentChildWorkId,
+    startUnsaved: said.startUnsaved ?? run?.startUnsaved,
     lastMessage: said.lastMessage ?? run?.lastMessage,
+    workflow: said.workflow ?? run?.workflow,
     // The provider's start and end of this run: a restart has not completed.
     providerTiming: said.providerTiming ?? run?.providerTiming,
     // Its absence means the child stopped doing it.

@@ -1,9 +1,19 @@
 import { Loader2 } from 'lucide-react'
-import { useMemo, type RefObject } from 'react'
+import 'katex/dist/katex.min.css'
+import '@/assets/markdown-preview.css'
+import { useCallback, useMemo, useState, type RefObject } from 'react'
+import { Collapse, HorizontalCollapse } from '@/components/ui/collapse'
+import { parseMarkdownDocLinkHref } from '../../markdown/documents/markdown-doc-links'
+import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
+import { markdownFrontMatterInner } from '../../markdown/source-scanning/markdown-frontmatter'
 import {
-  extractFrontMatter,
-  markdownFrontMatterInner
-} from '../../markdown/source-scanning/markdown-frontmatter'
+  RichMarkdownLinkBubble,
+  type LinkBubbleState
+} from '../../rich-markdown/links/RichMarkdownLinkBubble'
+import {
+  measureHoveredLinkBubblePosition,
+  useMarkdownLinkHoverBubble
+} from '../../rich-markdown/links/use-markdown-link-hover-bubble'
 import { VirtualMarkdownPreviewBody } from '../viewport/VirtualMarkdownPreviewBody'
 import type { VirtualMarkdownPreviewNavigation } from '../viewport/use-markdown-preview-navigation'
 import type { useMarkdownPreviewDocument } from '../document-worker/use-markdown-preview-document'
@@ -12,6 +22,7 @@ import type { Components } from 'react-markdown'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkdownTableOfContentsPanel } from '../../markdown/navigation/MarkdownTableOfContentsPanel'
 import { MarkdownPreviewBody } from '../render-tree/MarkdownPreviewBody'
+import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { MarkdownPreviewReviewToolbar } from '../review/MarkdownPreviewReviewToolbar'
 import { MarkdownPreviewSearchBar } from '../search/MarkdownPreviewSearchBar'
 import type { MarkdownPreviewFoundation } from './use-markdown-preview-foundation'
@@ -57,14 +68,66 @@ export function MarkdownPreviewSurface({
     renderedContent
   } = foundation
 
+  const [bodyElement, setBodyElement] = useState<HTMLDivElement | null>(null)
+  const [linkBubble, setLinkBubble] = useState<LinkBubbleState | null>(null)
+  const setBodyContainerRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      bodyRef.current = node
+      setBodyElement(node)
+    },
+    [bodyRef]
+  )
+  const { cancelHoverBubble, onBubblePointerEnter, onBubblePointerLeave } =
+    useMarkdownLinkHoverBubble({
+      containerElement: bodyElement,
+      isOpen: linkBubble !== null,
+      findLinkElement: (target) => {
+        const element =
+          target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+        const anchor = element?.closest<HTMLAnchorElement>('a[href]')
+        if (!anchor || !bodyElement?.contains(anchor)) {
+          return null
+        }
+        const href = anchor.getAttribute('href') ?? ''
+        if (!href || parseMarkdownDocLinkHref(href) !== null) {
+          return null
+        }
+        return anchor
+      },
+      resolveLinkBubble: (linkElement, point) => {
+        const href = linkElement.getAttribute('href') ?? ''
+        if (!href) {
+          return null
+        }
+        return {
+          kind: 'html-superscript',
+          href,
+          copyEnabled: true,
+          ...measureHoveredLinkBubblePosition(linkElement, point)
+        }
+      },
+      setLinkBubble
+    })
+
   const displayedContent =
     documentState.status === 'ready' ? documentState.content : renderedContent
+  useMarkdownCodeCssHighlights(
+    bodyElement,
+    bodyElement?.parentElement ?? foundation.rootRef.current,
+    displayedContent
+  )
   const frontMatter = useMemo(() => extractFrontMatter(displayedContent), [displayedContent])
   const frontMatterInner = useMemo(() => markdownFrontMatterInner(frontMatter), [frontMatter])
 
+  const { navigateToTableOfContentsItem, setRootRef } = viewport
+
   return (
     <div className="markdown-preview-shell">
-      {showTableOfContents ? (
+      <HorizontalCollapse
+        open={showTableOfContents}
+        className="min-h-0"
+        innerClassName="flex min-h-0"
+      >
         <MarkdownTableOfContentsPanel
           virtualized={largePreview}
           items={
@@ -75,17 +138,19 @@ export function MarkdownPreviewSurface({
               : tableOfContentsItems
           }
           onClose={onCloseTableOfContents ?? (() => {})}
-          onNavigate={viewport.navigateToTableOfContentsItem}
+          onNavigate={navigateToTableOfContentsItem}
         />
-      ) : null}
+      </HorizontalCollapse>
       <div
-        ref={viewport.setRootRef}
+        ref={setRootRef}
         tabIndex={0}
         style={{
           fontSize: `${editorFontSize}px`,
           overflowAnchor: largePreview ? 'none' : undefined
         }}
-        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor ${isDark ? 'markdown-dark' : 'markdown-light'}`}
+        // Why: blocks get annotation controls exactly when review tools show and a comment owner exists.
+        // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor has-[.katex]:translate-0 ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
       >
         {isSearchOpen ? (
           <MarkdownPreviewSearchBar
@@ -107,21 +172,25 @@ export function MarkdownPreviewSurface({
         ) : null}
         {/* Why: OS page translation can replace react-owned text nodes and crash reconciliation. */}
         <div
-          ref={bodyRef}
+          ref={setBodyContainerRef}
           className="markdown-body"
           translate="no"
           data-markdown-preview-incomplete={largePreview || undefined}
         >
-          {frontMatter && frontmatterVisible ? (
-            <div className="mb-4 rounded border border-border/60 bg-muted/40 px-3 py-2">
-              <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                {t('auto.components.editor.MarkdownPreview.2b2b31382c', 'Front Matter')}
+          <Collapse open={Boolean(frontMatter && frontmatterVisible)}>
+            {frontMatter ? (
+              <div className="pb-4">
+                <div className="rounded border border-border/60 bg-muted/40 px-3 py-2">
+                  <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                    {t('auto.components.editor.MarkdownPreview.2b2b31382c', 'Front Matter')}
+                  </div>
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground font-mono scrollbar-editor">
+                    {frontMatterInner}
+                  </pre>
+                </div>
               </div>
-              <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground font-mono scrollbar-editor">
-                {frontMatterInner}
-              </pre>
-            </div>
-          ) : null}
+            ) : null}
+          </Collapse>
           {largePreview ? (
             <>
               <p className="relative text-xs text-muted-foreground">
@@ -158,6 +227,7 @@ export function MarkdownPreviewSurface({
                   activeMatchIndex={foundation.activeMatchIndex}
                   searchInstance={foundation.searchInstanceRef.current}
                   scrollCacheKey={scrollCacheKey}
+                  scrollMarks={foundation.scrollMarks}
                   activeAnnotationBlockKey={foundation.activeAnnotationBlockKey}
                 />
               ) : documentState.status === 'error' ? (
@@ -179,6 +249,24 @@ export function MarkdownPreviewSurface({
           )}
         </div>
       </div>
+      {linkBubble ? (
+        <RichMarkdownLinkBubble
+          anchorElement={foundation.rootRef.current ?? bodyElement}
+          linkBubble={linkBubble}
+          isEditing={false}
+          onDismiss={() => {
+            cancelHoverBubble()
+            setLinkBubble(null)
+          }}
+          onSave={() => {}}
+          onRemove={() => {}}
+          onEditStart={() => {}}
+          onEditCancel={() => {}}
+          onPointerEnter={onBubblePointerEnter}
+          onPointerLeave={onBubblePointerLeave}
+          portalToDocument
+        />
+      ) : null}
     </div>
   )
 }

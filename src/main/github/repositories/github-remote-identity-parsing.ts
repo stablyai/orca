@@ -1,9 +1,19 @@
-import { normalizeGitHubRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import {
+  foldGitHubWwwRemoteHost,
+  normalizeGitHubRemoteHost
+} from '#shared/git/remotes/git-remote-host-alias'
+import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 
-// HTTP ports identify API endpoints; SSH/git ports are transport-only.
+/** GitHub SSH certificate users can be org-<id>, not just git. */
+function parseUserScpRemote(remoteUrl: string): { host: string; path: string } | null {
+  const scp = parseScpRemoteUrl(remoteUrl)
+  return scp && scp.user !== null ? { host: scp.host, path: scp.path } : null
+}
+
+// HTTP ports identify API endpoints; SSH, git, and teleport ports are transport-only.
 function hostFromRemoteUrl(url: URL): string {
   const protocol = url.protocol.toLowerCase()
   return protocol === 'http:' || protocol === 'https:' ? url.host : url.hostname
@@ -22,29 +32,47 @@ function parseGitHubRemotePath(path: string): Pick<GitHubRemoteIdentity, 'owner'
   return { owner, repo }
 }
 
-/** SCP-style / ssh:// / git+ssh:// remotes may use an OpenSSH Host alias. */
+/** SCP-style / ssh:// / git+ssh:// / ssh+git:// remotes may use an OpenSSH Host alias. */
 export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
   const trimmed = remoteUrl.trim().toLowerCase()
   return (
-    isScpStyleRemote(trimmed) || trimmed.startsWith('ssh://') || trimmed.startsWith('git+ssh://')
+    isScpStyleRemote(trimmed) ||
+    trimmed.startsWith('ssh://') ||
+    trimmed.startsWith('git+ssh://') ||
+    trimmed.startsWith('ssh+git://')
   )
 }
 
-/** GitHub SSH certificate users can be org-<id>, not just git. */
 function isScpStyleRemote(remoteUrl: string): boolean {
-  return /^[^@\s/:]+@[^:\s/]+:[^\s]+$/.test(remoteUrl)
+  return parseUserScpRemote(remoteUrl) !== null || userlessGitHubScpRemote(remoteUrl) !== null
+}
+
+/** Git's scp form allows no user (`github.com:owner/repo`). Only github.com is read that way: another
+ *  user-less host may be an ssh alias or another forge, and `transport::address` is a remote helper. */
+function userlessGitHubScpRemote(remoteUrl: string): { host: string; path: string } | null {
+  const scp = parseScpRemoteUrl(remoteUrl)
+  return scp && scp.user === null && normalizeGitHubRemoteHost(scp.host) === 'github.com'
+    ? { host: scp.host, path: scp.path }
+    : null
+}
+
+/** git also reads a user-less `host:owner/repo` (e.g. `github:owner/repo`) as SSH to a Host alias. */
+export function userlessScpHost(remoteUrl: string): string | null {
+  const scp = parseScpRemoteUrl(remoteUrl)
+  return scp && scp.user === null ? scp.host : null
 }
 
 /** SSH transport host as written, preserving SCP alias case. */
 export function rawSshTransportHost(remoteUrl: string): string | null {
   const trimmed = remoteUrl.trim()
-  const scpMatch = trimmed.match(/^[^@\s/:]+@([^:]+):/i)
-  if (scpMatch) {
-    return scpMatch[1]
+  const scp = parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })
+  const scpHost = scp?.user ? scp.host : userlessGitHubScpRemote(trimmed)?.host
+  if (scpHost) {
+    return scpHost
   }
   try {
     const url = new URL(trimmed)
-    if (!['ssh:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
+    if (!['ssh:', 'git+ssh:', 'ssh+git:'].includes(url.protocol.toLowerCase())) {
       return null
     }
     return url.hostname || null
@@ -67,18 +95,28 @@ export function gitHubSshConfigHostAlias(remoteUrl: string): string | null {
 
 export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdentity | null {
   const trimmed = remoteUrl.trim()
-  const sshMatch = trimmed.match(/^[^@\s/:]+@([^:]+):([^/]+)\/([^/]+?)(?:\.git)?$/i)
+  const sshMatch = parseUserScpRemote(trimmed)
   if (sshMatch) {
-    return { host: normalizeGitHubRemoteHost(sshMatch[1]), owner: sshMatch[2], repo: sshMatch[3] }
+    const path = parseGitHubRemotePath(sshMatch.path)
+    return path ? { host: foldGitHubWwwRemoteHost(sshMatch.host), ...path } : null
+  }
+  const userless = userlessGitHubScpRemote(trimmed)
+  const userlessPath = userless && parseGitHubRemotePath(userless.path)
+  if (userlessPath) {
+    return { host: 'github.com', ...userlessPath }
   }
 
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'git+ssh:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    if (
+      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'ssh+git:', 'teleport:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)
-    return path ? { host: normalizeGitHubRemoteHost(hostFromRemoteUrl(url)), ...path } : null
+    return path ? { host: foldGitHubWwwRemoteHost(hostFromRemoteUrl(url)), ...path } : null
   } catch {
     return null
   }

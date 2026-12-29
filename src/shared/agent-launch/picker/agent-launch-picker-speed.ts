@@ -2,6 +2,7 @@ import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
 import { reconcileAgentChoiceArgs } from '../choices/agent-choice-reconciliation'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
 import { agentPermissionArgs } from '../permissions/tui-agent-permission-choice'
 import { agentPickerEntryOptions } from './agent-launch-picker-catalog'
 import { agentPickerArgumentPermission } from './agent-launch-picker-permission'
@@ -48,29 +49,6 @@ export function agentPickerSpeedIsOpaque(
   key: string
 ) {
   return analyzeAgentChoiceArgs(entry.agent, speedText(entry, draft)).opaqueKeys.has(key)
-}
-
-export function agentPickerSpeedValue(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  key: string
-) {
-  const analysis = analyzeAgentChoiceArgs(entry.agent, speedText(entry, draft))
-  if (analysis.opaqueKeys.has(key)) {
-    return undefined
-  }
-  const raw = analysis.occurrences.filter((item) => item.key === key)
-  if (
-    (draft.surface === 'terminal' || draft.arguments !== undefined) &&
-    raw.length &&
-    analysis.cut(raw) !== null
-  ) {
-    return raw.at(-1)?.value
-  }
-  return (
-    draft.choices.options?.[key] ??
-    (draft.surface === 'chat' ? entry.structured : entry.terminal).options?.[key]
-  )
 }
 
 export function agentPickerSpeedFlag(
@@ -137,7 +115,7 @@ export function editAgentPickerSpeed(
     : agentPermissionArgs(entry.agent, entry.terminal.permissionMode ?? 'own')
   const source =
     permission && !permission.opaque ? permission.remainingArguments : (textOf(entry, draft) ?? '')
-  if (entry.agent === 'claude' && key === 'fastMode') {
+  if (optionCatalogAgent(entry.agent) === 'claude' && key === 'fastMode') {
     const projected = projectAgentLaunchProfile(entry.agent, undefined, {
       target: 'terminal',
       userArgs: source,

@@ -1,16 +1,16 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const FLOATING_CONTROLS_BOTTOM = spacing.md
 const LOAD_EARLIER_HEIGHT = 44
 const RETRY_PILL_HEIGHT = 28
 
-export const styles = themedStyleSheet(() => ({
-  hidden: { display: 'none' },
+export const stylesSheet = themedStyleSheet((colors) => ({
+  gestureRoot: { flex: 1 },
   root: {
     flex: 1,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   inputLockStatusRow: {
     flexDirection: 'row',
@@ -20,9 +20,9 @@ export const styles = themedStyleSheet(() => ({
     paddingBottom: spacing.xs
   },
   inputLockStatus: {
+    ...type.chatMeta,
     flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
+    color: colors.textSecondary
   },
   sendError: {
     alignItems: 'center',
@@ -35,9 +35,9 @@ export const styles = themedStyleSheet(() => ({
     gap: spacing.sm
   },
   sendErrorText: {
+    ...type.chatMeta,
     flexShrink: 1,
     color: colors.statusRed,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   floatingControls: {
@@ -52,27 +52,11 @@ export const styles = themedStyleSheet(() => ({
     flex: 1,
     position: 'relative'
   },
+  // Clear of the edge fades at either end.
   listContent: {
-    paddingVertical: spacing.sm,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
     flexGrow: 1
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl
-  },
-  emptyTitle: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: spacing.xs
-  },
-  emptySubtitle: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    textAlign: 'center'
   },
   fab: {
     width: 38,
@@ -87,17 +71,21 @@ export const styles = themedStyleSheet(() => ({
   loadEarlier: {
     alignItems: 'center',
     justifyContent: 'center',
-    height: LOAD_EARLIER_HEIGHT
+    minHeight: LOAD_EARLIER_HEIGHT
   },
+  // Large text puts Try Again under the sentence.
   loadEarlierFailed: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md
   },
   retryPill: {
     justifyContent: 'center',
-    height: RETRY_PILL_HEIGHT,
+    minHeight: RETRY_PILL_HEIGHT,
+    paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.md,
     borderRadius: radii.control,
     backgroundColor: colors.bgRaised,
@@ -105,17 +93,17 @@ export const styles = themedStyleSheet(() => ({
     borderColor: colors.borderSubtle
   },
   retryPillPressed: {
-    opacity: 0.6
+    opacity: feedback.pressedOpacity
   },
   retryPillLabel: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   loadEarlierFailedText: {
+    ...type.chatMeta,
     flexShrink: 1,
     color: colors.textMuted,
-    fontSize: typography.metaSize,
     textAlign: 'center'
   }
 }))

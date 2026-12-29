@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 import { linearIssueRowSchema } from '../item-detail/task-item-detail-reply-schema'
 
 // Keep guarded identity fields optional; labels are the unguarded exception shared by both provider editors.
@@ -26,6 +26,19 @@ export const taskGitHubWorkItemListSchema = z.looseObject({
   items: salvagingArray(workItemRow),
   sources: z.unknown().optional(),
   errors: z.unknown().optional(),
+  issueSourceFellBack: z.unknown().optional()
+})
+
+const taskGitHubWorkItemListBatchEntrySchema = z.looseObject({
+  items: salvagingArray(workItemRow),
+  errors: z.unknown().optional(),
+  error: salvagedOptional('error', z.string())
+})
+
+// Positional results align 1:1 with the requested queries; reject malformed array entries rather than shifting sections.
+export const taskGitHubWorkItemListBatchSchema = z.looseObject({
+  results: z.array(taskGitHubWorkItemListBatchEntrySchema),
+  sources: z.unknown().optional(),
   issueSourceFellBack: z.unknown().optional()
 })
 

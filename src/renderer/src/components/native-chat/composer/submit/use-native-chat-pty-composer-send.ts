@@ -1,15 +1,27 @@
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { recoverUnsentSlashDraft } from './recover-unsent-slash-draft'
+import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
+import {
+  nativeChatReplyCustody,
+  readNativeChatReplyTarget,
+  restoreNativeChatReplyTarget,
+  settleNativeChatReplySend
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import {
+  nativeChatSendCarriesReply,
+  withNativeChatReplyContext
+} from '@/store/native-chat/replies/native-chat-reply-quote'
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText
 } from '../../paste/native-chat-composer-pasted-text-references'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/native-chat-launch-prompt'
+import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
-import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
@@ -22,15 +34,24 @@ import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from './native-chat-composer-target'
-import { isSlashCommandDraft } from '../../../../../../shared/native-chat/input/native-chat-slash-commands'
+import { isSlashCommandDraft } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
+import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
-import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/native-chat-pty-session-options'
+import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
 import type { NativeChatOptimisticSendOutcome } from '../../session/terminal/delivery/native-chat-optimistic-send-outcome'
 import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
+
+/** How a terminal chat delivers a send: slash-like text alone is typed as a command; anything with images is a message. */
+export function nativeChatPtySendRoute(
+  classification: NativeChatSendClassification,
+  imageCount: number
+): 'command' | 'message' {
+  return classification !== 'chat' && imageCount === 0 ? 'command' : 'message'
+}
 
 export function useNativeChatPtyComposerSend(args: {
   agent: AgentType
@@ -47,6 +68,7 @@ export function useNativeChatPtyComposerSend(args: {
   onOptimisticSend?: (text: string, imagePaths?: string[], recovery?: boolean) => string | undefined
   optimisticSendOutcome?: NativeChatOptimisticSendOutcome
   onSlashCommand?: (command: string, output?: string) => void
+  onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
   answerCommandLocally?: NativeChatLocalCommandAnswer
   onSubmitted?: () => void
   sessionOptionsSurface: NativeChatPtySessionOptionsSurface | null
@@ -86,6 +108,16 @@ export function useNativeChatPtyComposerSend(args: {
       text = retry
         ? resolveNativeChatPastedText(args.draftScopeKey, text)
         : serializeNativeChatAgentReferences(text, submitted.document, submitted.pastedTextFiles)
+      // Quoted once into the sent text; a retry resends that text and never reads the current reply.
+      const route = nativeChatPtySendRoute(classification, imagePaths.length)
+      // Only a message carries the reply; a real command keeps it for the next message.
+      const reply =
+        !retry && nativeChatSendCarriesReply(classification, imagePaths.length)
+          ? readNativeChatReplyTarget(args.draftScopeKey)
+          : null
+      if (reply) {
+        text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
+      }
       const { sendOptions: launchSendOptions } = resolveNativeChatLaunchDraftSend({
         launchDraft: args.launchDraft,
         launchDraftResolved: args.launchDraftResolved,
@@ -97,12 +129,17 @@ export function useNativeChatPtyComposerSend(args: {
         return false
       }
       let pendingId: string | undefined
+      let pendingHandle: NativeChatSendHandle | null = null
+      let writeRefused = false
+      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        args.agent === 'claude' && classification === 'chat'
+        args.agent === 'claude' || classification !== 'chat'
           ? {
               ...launchSendOptions,
               onWriteRejected: () => {
-                if (pendingId) {
+                writeRefused = true
+                // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
+                if (pendingId && !(retry && pendingHandle?.outcome)) {
                   args.optimisticSendOutcome?.reject(pendingId)
                 }
               },
@@ -113,9 +150,8 @@ export function useNativeChatPtyComposerSend(args: {
               }
             }
           : launchSendOptions
-      let pendingHandle: NativeChatSendHandle | null = null
       // Why: slash-like text must not silently drop its attached images.
-      if (classification !== 'chat' && imagePaths.length === 0) {
+      if (route === 'command') {
         pendingHandle =
           args.agent === 'codex' && isSlashCommandDraft(text)
             ? sendNativeChatTypedCommand(target.ptyId, text, launchSendOptions)
@@ -137,9 +173,8 @@ export function useNativeChatPtyComposerSend(args: {
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle)
         }
-        if (classification === 'command') {
-          args.onSlashCommand?.(text.trim())
-          args.sessionOptionsSurface?.recordOutgoingCommand(text.trim())
+        if (classification === 'command' && pendingHandle) {
+          args.onCommandSent(text.trim(), pendingHandle)
         }
       } else {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
@@ -163,6 +198,30 @@ export function useNativeChatPtyComposerSend(args: {
       })
       args.onSubmitted?.()
       if (!retry) {
+        // A shown message returns as "not sent → Edit" with its quote; without one, an unsent
+        // message puts the reply back, and an unsent slash send its whole draft too.
+        const unshownReply =
+          settleNativeChatReplySend(args.draftScopeKey, reply?.id) && !pendingId ? reply : null
+        const takenAt = nativeChatReplyCustody(args.draftScopeKey)
+        const restoreReply = (): void => {
+          if (unshownReply) {
+            restoreNativeChatReplyTarget(args.draftScopeKey, unshownReply, takenAt)
+          }
+        }
+        if (classification !== 'chat' && pendingHandle) {
+          recoverUnsentSlashDraft(
+            args.draftScopeKey,
+            pendingHandle,
+            () => writeRefused,
+            restoreReply
+          )
+        } else {
+          void pendingHandle?.outcome?.then((outcome) => {
+            if (outcome === 'not-submitted') {
+              restoreReply()
+            }
+          })
+        }
         args.setDraft('')
         args.setCaret(0)
         args.clearSkillOrigin()

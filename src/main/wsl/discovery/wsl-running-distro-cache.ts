@@ -1,3 +1,4 @@
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
 import { wslDistroListRetryDelayMs } from './wsl-distro-retry'
 
 // Preserve last-known-good state and back off failed discovery so sessions survive a persistent wsl.exe outage.
@@ -125,6 +126,13 @@ function observeRunningWslDistros(
   const startedAt = performance.now()
   inFlightStartedAt = startedAt
   const result = probe()
+    .catch((error: unknown) => {
+      // wsl.exe answered and exited but its output was lost: ask once more before backing off.
+      if (isIncompleteChildOutput(error)) {
+        return probe()
+      }
+      throw error
+    })
     .then((distros) => {
       const previous = cache
       cache = distros
@@ -161,14 +169,4 @@ export function peekConfirmedRunningWslDistrosObservation(): {
   probeStartedAt: number
 } | null {
   return cache ? { distros: cache, probeStartedAt: cacheStartedAt } : null
-}
-
-export function _resetRunningWslDistroCacheForTests(): void {
-  cache = null
-  cacheStartedAt = -Infinity
-  backoffBypassed = false
-  retryAfterMs = 0
-  failureStreak = 0
-  inFlightProbe = null
-  chainedProbe = null
 }

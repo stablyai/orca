@@ -1,7 +1,16 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join } from 'node:path'
+import { ensureRustupTarget } from '../rustup-target.mjs'
 import { findDynamicVcRuntimeImports, readPeImportedDllNames } from './windows-pe-imports.mjs'
 
 // Why explicit triples: both architectures cross-compile from one x64 runner.
@@ -55,6 +64,7 @@ export function compileWindowsRustExecutable({
   label,
   fingerprintInputs,
   arch,
+  installTarget = false,
   outputPath,
   buildEnv
 }) {
@@ -69,12 +79,17 @@ export function compileWindowsRustExecutable({
   const rustTarget = windowsRustExecutableTarget(arch)
   const fingerprint = windowsRustExecutableFingerprint(
     [
-      join(crateRoot, 'src', 'main.rs'),
+      // Every module, sorted: a change to any of them must rebuild, not reuse a cached binary.
+      ...readdirSync(join(crateRoot, 'src'), { recursive: true })
+        .filter((name) => String(name).endsWith('.rs'))
+        .map((name) => join(crateRoot, 'src', String(name)))
+        .sort(),
       join(crateRoot, 'build.rs'),
       manifestPath,
       join(crateRoot, 'Cargo.lock'),
       join(crateRoot, 'app.manifest'),
       join(crateRoot, '.cargo', 'config.toml'),
+      join(repoRoot, 'native/rust-toolchain.toml'),
       join(repoRoot, 'config/scripts/native-build/windows/windows-rust-executable-build.mjs'),
       ...fingerprintInputs
     ],
@@ -88,6 +103,9 @@ export function compileWindowsRustExecutable({
   }
 
   rmSync(`${outputPath}.sha256`, { force: true })
+  if (installTarget && rustTarget && !ensureRustupTarget(rustTarget, { cwd: crateRoot })) {
+    throw new Error(`Failed to prepare the Rust target for ${label}: ${rustTarget}`)
+  }
   const targetDirectory = join(crateRoot, 'target')
   const result = spawnSync(
     'cargo',

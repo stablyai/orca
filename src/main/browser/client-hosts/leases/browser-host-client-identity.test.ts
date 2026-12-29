@@ -1,59 +1,56 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import {
-  browserHostClientIdentityPath,
-  readOrCreateBrowserHostClientId
-} from './browser-host-client-identity'
+import { expect, it } from 'vitest'
+import { readOrCreateBrowserHostClientId } from './browser-host-client-identity'
 
-function profileDirectory(): string {
-  return mkdtempSync(join(tmpdir(), 'orca-host-identity-'))
-}
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'recovers the saved host ID after a launch without read permission',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-host-identity-'))
+    try {
+      const file = join(dir, 'browser-host-client-identity.json')
+      await writeFile(file, '{"version":1,"browserHostClientId":"saved"}', { mode: 0 })
+      expect(await readOrCreateBrowserHostClientId(dir)).not.toBe('saved')
 
-describe('browser host client identity', () => {
-  it('keeps one hosting identity across relaunches of the same profile', () => {
-    const directory = profileDirectory()
+      await chmod(file, 0o600)
+      expect(await readOrCreateBrowserHostClientId(dir)).toBe('saved')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
 
-    const first = readOrCreateBrowserHostClientId(directory)
-    const second = readOrCreateBrowserHostClientId(directory)
-
-    expect(second).toBe(first)
-    expect(first).toMatch(/^[0-9a-f-]{36}$/)
-  })
-
-  it('gives each Orca profile its own hosting identity', () => {
-    expect(readOrCreateBrowserHostClientId(profileDirectory())).not.toBe(
-      readOrCreateBrowserHostClientId(profileDirectory())
-    )
-  })
-
-  it.each([
-    ['unparseable content', 'not json at all'],
-    ['a future store version', JSON.stringify({ version: 2, browserHostClientId: 'kept' })],
-    ['a missing identity', JSON.stringify({ version: 1 })],
-    ['a non-string identity', JSON.stringify({ version: 1, browserHostClientId: 7 })],
-    ['an empty identity', JSON.stringify({ version: 1, browserHostClientId: '' })],
-    [
-      'an identity past the wire limit',
+it('repairs missing or corrupt identities but preserves oversized and newer files across launches', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-host-identity-'))
+  try {
+    const file = join(dir, 'browser-host-client-identity.json')
+    const read = () => readOrCreateBrowserHostClientId(dir)
+    const first = await read()
+    expect(await read()).toBe(first)
+    for (const raw of [
+      '{corrupt',
+      '[]',
+      '{"version":"1","browserHostClientId":"invalid"}',
+      '{"version":1}',
+      '{"version":1,"browserHostClientId":""}',
       JSON.stringify({ version: 1, browserHostClientId: 'x'.repeat(257) })
-    ]
-  ])('mints a fresh identity rather than trusting %s', (_label, contents) => {
-    const directory = profileDirectory()
-    writeFileSync(browserHostClientIdentityPath(directory), contents)
-
-    const identity = readOrCreateBrowserHostClientId(directory)
-
-    expect(identity).toMatch(/^[0-9a-f-]{36}$/)
-    expect(readOrCreateBrowserHostClientId(directory)).toBe(identity)
-  })
-
-  it('still names the host when the profile cannot be written', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const file = join(profileDirectory(), 'occupied')
-    writeFileSync(file, 'not a directory')
-
-    expect(readOrCreateBrowserHostClientId(join(file, 'nested'))).toMatch(/^[0-9a-f-]{36}$/)
-    expect(warn).toHaveBeenCalled()
-  })
+    ]) {
+      await writeFile(file, raw)
+      const repaired = await read()
+      expect(repaired).toMatch(/^[0-9a-f-]{36}$/)
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({
+        version: 1,
+        browserHostClientId: repaired
+      })
+      expect(await read()).toBe(repaired)
+    }
+    for (const raw of [' '.repeat(64 * 1024), '{"version":2,"browserHostClientId":"future"}']) {
+      await writeFile(file, raw)
+      expect(await read()).toMatch(/^[0-9a-f-]{36}$/)
+      expect(await readFile(file, 'utf8')).toBe(raw)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

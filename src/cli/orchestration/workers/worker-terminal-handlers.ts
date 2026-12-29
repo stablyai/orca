@@ -1,29 +1,24 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
-import { printOrchestrationResult } from '../agent-view'
-import { remoteHost, WORKER_LIST_VIEW, type WorkerListResult } from './worker-agent-views'
+import { printOrchestrationResult, renderOrchestrationArgv } from '../agent-view'
+import { remoteHost, WORKER_LIST_VIEW } from './worker-agent-views'
 import {
   formatHelperStops,
   WORKER_RELEASE_VIEW,
   workerStopFailure
 } from './worker-release-agent-view'
-import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
-import { RuntimeClientError } from '../../runtime/types'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
-import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
+import { formatWorkerRelease } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
-
-type WorkerApprovalAnswerView = {
-  approvalId: string
-  option: string
-  reasonMessageId: string | null
-}
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const WORKER_TERMINAL_LIST_STATES = [
   'active',
@@ -35,12 +30,9 @@ const WORKER_TERMINAL_LIST_STATES = [
 ] as const
 
 const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
-  const result = await callOrchestrationMutation<WorkerReleaseReceipt>(
-    client,
-    flags,
-    'orchestration.workerRetain',
-    { dispatch: getRequiredStringFlag(flags, 'dispatch') }
-  )
+  const result = await callOrchestrationMutation(client, flags, 'orchestration.workerRetain', {
+    dispatch: getRequiredStringFlag(flags, 'dispatch')
+  })
   if (!flags.has('full')) {
     printOrchestrationResult(result, json, WORKER_RELEASE_VIEW)
     return
@@ -52,31 +44,25 @@ const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
 }
 
 function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
-  return async ({ flags, client, cwd, json }) => {
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+  return async ({ flags, client, json }) => {
+    const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const reason = getRequiredStringFlag(flags, 'reason')
-    const result = await callOrchestrationMutation<WorkerApprovalAnswerView>(
-      client,
-      flags,
-      'orchestration.approvalAnswer',
-      {
-        dispatch: getRequiredStringFlag(flags, 'dispatch'),
-        prompt: getRequiredStringFlag(flags, 'prompt'),
-        decision,
-        reason,
-        from
-      }
-    )
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.approvalAnswer', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      prompt: getRequiredStringFlag(flags, 'prompt'),
+      decision,
+      reason,
+      from
+    })
     printOrchestrationResult(result, json, {
       fields: (value) => ({
         approvalId: value.approvalId,
         [decision === 'allow' ? 'allowed' : 'denied']: value.option,
-        reason:
-          decision === 'allow'
-            ? reason
-            : value.reasonMessageId
-              ? `sent to the worker as message ${value.reasonMessageId}`
-              : undefined
+        reason: value.reasonMessageId
+          ? `${decision === 'allow' ? 'queued for' : 'sent to'} the worker as message ${value.reasonMessageId}`
+          : decision === 'allow'
+            ? 'not sent to the worker'
+            : undefined
       })
     })
   }
@@ -86,14 +72,9 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration approve': approvalAnswerHandler('allow'),
   'orchestration deny': approvalAnswerHandler('deny'),
   'orchestration worker-stop': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<WorkerStopReceipt>(
-      client,
-      flags,
-      'orchestration.workerStop',
-      {
-        dispatch: getRequiredStringFlag(flags, 'dispatch')
-      }
-    )
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.workerStop', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch')
+    })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (value) => value,
@@ -108,16 +89,12 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       result,
       json,
       (value) =>
-        `Worker ${value.dispatchId} [${value.state}] process=${value.processAction}${value.lastError ? `\n${value.lastError}` : ''}${value.warning ? `\nWarning: ${value.warning}` : ''}${formatHelperStops(value.helpers)}${value.helperStopError ? `\n${value.helperStopError}` : ''}`
+        `Worker ${value.dispatchId} [${value.state}] process=${value.processAction}${value.reason ? `\n${value.reason}` : ''}${value.lastError ? `\n${value.lastError}` : ''}${value.warning ? `\nWarning: ${value.warning}` : ''}${value.helperWarning ? `\nWarning: ${value.helperWarning}` : ''}${formatHelperStops(value.helpers)}${value.helperStopError ? `\n${value.helperStopError}` : ''}`
     )
   },
 
   'orchestration worker-abandon': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<{
-      dispatchId: string
-      state: string
-      warning: string
-    }>(client, flags, 'orchestration.workerAbandon', {
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.workerAbandon', {
       dispatch: getRequiredStringFlag(flags, 'dispatch')
     })
     if (!flags.has('full')) {
@@ -132,12 +109,9 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   },
 
   'orchestration worker-release': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<WorkerReleaseReceipt>(
-      client,
-      flags,
-      'orchestration.workerRelease',
-      { dispatch: getRequiredStringFlag(flags, 'dispatch') }
-    )
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.workerRelease', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch')
+    })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, WORKER_RELEASE_VIEW)
       return
@@ -152,7 +126,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration worker-keep-open': keepWorkerOpen,
   'orchestration worker-retain': keepWorkerOpen,
 
-  'orchestration worker-list': async ({ flags, client, cwd, json }) => {
+  'orchestration worker-list': async ({ flags, client, json }) => {
     const terminalState = getOptionalStringFlag(flags, 'terminal-state')
     if (
       terminalState &&
@@ -165,18 +139,23 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
         `invalid --terminal-state '${terminalState}', expected one of: ${WORKER_TERMINAL_LIST_STATES.join(', ')}`
       )
     }
-    const scope = await resolveWorkerListRunScope(flags, cwd, client)
+    const cursor = getPresentStringFlag(flags, 'cursor')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
+    const scope = await resolveWorkerListRunScope(flags, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
-    const result = await client.call<WorkerListResult>('orchestration.workerList', {
-      paginate: true,
-      run: scope.run,
-      terminalState,
-      ...(flags.has('include-remote') ? { includeRemote: true } : {}),
-      on: getOptionalStringFlag(flags, 'on'),
-      cursor: getOptionalStringFlag(flags, 'cursor'),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
-    })
+    const result = await client.call<RpcResultByMethod['orchestration.workerList']>(
+      'orchestration.workerList',
+      {
+        paginate: true,
+        run: scope.run,
+        terminalState,
+        ...(flags.has('include-remote') ? { includeRemote: true } : {}),
+        on: getOptionalStringFlag(flags, 'on'),
+        cursor,
+        limit
+      }
+    )
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -202,7 +181,12 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                   ? `${projection.provider.id}${projection.provider.model ? `/${projection.provider.model}` : ''}`
                   : 'unknown'
                 const workspace = projection?.workspace?.id ?? 'unknown'
-                const stage = projection?.stage.activity ?? worker.dispatchStatus
+                // A turn its own background tasks hold open reads as that wait, not as work.
+                const stage = projection?.stage.backgroundWait
+                  ? 'waiting-on-background-task'
+                  : projection?.stage.modelWait
+                    ? 'stalled-on-model'
+                    : (projection?.stage.activity ?? worker.dispatchStatus)
                 const liveness = projection?.liveness.verdict
                 const attention = projection?.attention?.categories.join(',') || 'none'
                 const details = projection
@@ -211,7 +195,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                     ? `] host=${remoteHost(worker.server)} asOf=${worker.server.asOf}`
                     : `]`
                 const next = projection
-                  ? ` next=${projection.nextAction.argv.join(' ') || 'none'}`
+                  ? ` next=${renderOrchestrationArgv(projection.nextAction.argv) ?? 'none'}`
                   : ''
                 const autoRelease = projection?.autoReleaseAt
                   ? ` auto-release=${projection.autoReleaseAt}`

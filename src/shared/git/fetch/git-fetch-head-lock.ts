@@ -1,6 +1,6 @@
 import * as path from 'node:path'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../abort-signal-reason'
+import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { parseGitdirMarkerPayload } from '../metadata/gitdir-marker-payload'
 import { runWithGitOperationLock } from '../commands/git-operation-lock'
 import {
@@ -11,7 +11,7 @@ import {
   foldWslUncPathCaseInsensitiveParts,
   isWslUncPath,
   toWindowsWslDrivePath
-} from '../../wsl-paths'
+} from '../../file-access/wsl-paths'
 
 function abortError(): Error {
   const error = new Error('The operation was aborted.')
@@ -112,6 +112,29 @@ async function realpathOrResolve(target: string, signal: AbortSignal | undefined
   }
 }
 
+/** Match Git's `is_git_directory`: a bare repo holds HEAD, objects/ and refs/ with no `.git` entry. */
+async function isBareGitDirectory(
+  dirPath: string,
+  signal: AbortSignal | undefined
+): Promise<boolean> {
+  try {
+    const head = await waitForPromiseWithSignal(stat(hostPath().join(dirPath, 'HEAD')), signal)
+    if (!head.isFile()) {
+      return false
+    }
+    const [objects, refs] = await Promise.all([
+      waitForPromiseWithSignal(stat(hostPath().join(dirPath, 'objects')), signal),
+      waitForPromiseWithSignal(stat(hostPath().join(dirPath, 'refs')), signal)
+    ])
+    return objects.isDirectory() && refs.isDirectory()
+  } catch {
+    if (signal?.aborted) {
+      throw abortError()
+    }
+    return false
+  }
+}
+
 async function fetchLockPath(
   worktreePath: string,
   signal: AbortSignal | undefined,
@@ -137,6 +160,11 @@ async function fetchLockPath(
       if (signal?.aborted) {
         throw abortError()
       }
+    }
+    // A bare repo is its own git dir; walking past it lands every bare repo on the filesystem root's key.
+    if (await isBareGitDirectory(current, signal)) {
+      gitDir = current
+      break
     }
     const parent = hostPath().dirname(current)
     if (parent === current) {
@@ -167,8 +195,9 @@ export async function runWithGitFetchHeadLock<T>(
   worktreePath: string,
   signal: AbortSignal | undefined,
   run: () => Promise<T>,
-  explicitGitDir?: string
+  explicitGitDir?: string,
+  releaseAfter?: () => Promise<void> | null
 ): Promise<T> {
   const key = await fetchLockPath(worktreePath, signal, explicitGitDir)
-  return runWithGitOperationLock(key, signal, run)
+  return runWithGitOperationLock(key, signal, run, releaseAfter)
 }

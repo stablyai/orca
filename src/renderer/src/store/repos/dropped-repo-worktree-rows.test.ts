@@ -1,124 +1,101 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repo-types'
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { expect, it } from 'vitest'
+import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { fetchWorkspaceSessionWithRuntimeHostOwners } from '@/lib/workspace/persistence/workspace-session-host-hydration'
+import { buildWorkspaceSessionHostSnapshots } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import {
-  createCompatibleRuntimeStatusResponseIfNeeded,
-  type RuntimeEnvironmentCallRequest
-} from '../../runtime/rpc/testing/runtime-compatibility-test-fixture'
-import { clearRuntimeCompatibilityCache as clearRuntimeCompatibilityCacheForTests } from '../../runtime/rpc/compatibility/runtime-compatibility-cache'
-import { createTestStore, seedStore } from '../testing/app-store-test-fixture'
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
+import { purgeHydratedWorktrees } from '../slices/worktrees/listing/hydrated-worktree-purge'
 import { makeWorktree } from '../slices/worktrees/worktree.test-fixture'
+import { makeTab } from '../terminals/testing/terminal-tab.test-fixture'
+import { createTestStore, seedStore } from '../testing/app-store-test-fixture'
+import { reconcileFetchedCatalogWorktreeState } from './repo-catalog-merge'
 
-const SERVER = toRuntimeExecutionHostId('env-1')
+const HOST = toRuntimeExecutionHostId('env-1')
+const KEPT = 'kept::/srv/kept'
+const OPENED = 'opened::/srv/opened'
 
-function serverRepo(id: string, path = '/srv/app'): Repo {
-  return {
-    id,
-    path,
-    displayName: 'app',
-    badgeColor: '#737373',
-    addedAt: 1,
-    executionHostId: SERVER
-  }
+const localRepo: Repo = {
+  id: 'kept',
+  path: '/srv/kept',
+  displayName: 'kept',
+  badgeColor: '#000',
+  addedAt: 1
 }
-
-function serverRow(repoId: string, path = '/srv/app') {
-  return makeWorktree({ id: `${repoId}::${path}`, repoId, path, hostId: SERVER })
-}
-
-let serverRepos: Repo[] = []
-let repoListGate: Promise<void> | null = null
-const call = vi.fn(async (args: RuntimeEnvironmentCallRequest) => {
-  const compatible = createCompatibleRuntimeStatusResponseIfNeeded(args)
-  if (compatible) {
-    return compatible
-  }
-  if (args.method === 'repo.list') {
-    const answer = structuredClone(serverRepos)
-    await repoListGate
-    return { id: 'rpc-repo.list', ok: true, result: { repos: answer }, _meta: {} }
-  }
-  return { id: `rpc-${args.method}`, ok: true, result: {}, _meta: { runtimeId: 'remote-runtime' } }
+const serverRepo: Repo = { ...localRepo, id: 'opened', path: '/srv/opened', executionHostId: HOST }
+const localWorktree = makeWorktree({ id: KEPT, repoId: 'kept', path: '/srv/kept' })
+const serverWorktree = makeWorktree({
+  id: OPENED,
+  repoId: 'opened',
+  path: '/srv/opened',
+  hostId: HOST
 })
 
-describe('a fetched catalog that drops a repo registration', () => {
-  beforeEach(() => {
-    clearRuntimeCompatibilityCacheForTests()
-    call.mockClear()
-    repoListGate = null
-    vi.stubGlobal('window', {
-      api: { runtimeEnvironments: { call, list: vi.fn().mockResolvedValue([]) } },
-      dispatchEvent: vi.fn()
-    })
-  })
-
-  it('drops that host’s rows when the server relists its checkout under a new repo id', async () => {
-    const store = createTestStore()
-    const localTwin: Repo = { ...serverRepo('old'), path: '/local/app', executionHostId: 'local' }
-    const localRow = makeWorktree({
-      id: 'old::/local/app',
-      repoId: 'old',
-      path: '/local/app',
-      hostId: 'local'
-    })
-    const legacyRow = makeWorktree({ id: 'old::/legacy', repoId: 'old', path: '/legacy' })
-    const detected: DetectedWorktreeListResult = {
-      repoId: 'old',
-      authoritative: true,
-      source: 'git',
-      worktrees: [serverRow('old'), localRow].map((row) => ({
-        ...row,
-        ownership: 'orca-managed' as const,
-        selectedCheckout: true,
-        visible: true
-      }))
+function refreshAllWorktrees(store: ReturnType<typeof createTestStore>): void {
+  const result: DetectedWorktreeListResult = {
+    repoId: 'kept',
+    authoritative: true,
+    source: 'git',
+    worktrees: [
+      { ...localWorktree, ownership: 'orca-managed', selectedCheckout: false, visible: true }
+    ]
+  }
+  store.setState({ detectedWorktreesByRepo: { kept: result } })
+  const executionHostId = LOCAL_EXECUTION_HOST_ID
+  purgeHydratedWorktrees(store.setState, store.getState, [
+    {
+      repoId: 'kept',
+      hostId: executionHostId,
+      refresh: { status: 'admitted', executionHostId, result }
     }
-    seedStore(store, {
-      repos: [serverRepo('old'), localTwin],
-      worktreesByRepo: { old: [serverRow('old'), localRow, legacyRow] },
-      detectedWorktreesByRepo: { old: detected }
-    })
-    serverRepos = [serverRepo('copied')]
+  ])
+}
 
-    await store.getState().fetchRuntimeEnvironmentRepos('env-1')
-
-    const state = store.getState()
-    expect(state.repos.map((repo) => `${repo.executionHostId}:${repo.id}`).sort()).toEqual([
-      'local:old',
-      `${SERVER}:copied`
-    ])
-    // The local twin keeps its row and the pre-host row it may own; only the server's row goes.
-    expect(state.worktreesByRepo.old?.map((worktree) => worktree.id)).toEqual([
-      'old::/local/app',
-      'old::/legacy'
-    ])
-    expect(state.detectedWorktreesByRepo.old?.worktrees.map((worktree) => worktree.id)).toEqual([
-      'old::/local/app'
-    ])
+it('restores the tabs of a project its server stopped listing after a save and restart', async () => {
+  const store = createTestStore()
+  seedStore(store, {
+    workspaceSessionReady: true,
+    hydrationSucceeded: true,
+    repos: [localRepo, serverRepo],
+    worktreesByRepo: { kept: [localWorktree], opened: [serverWorktree] },
+    tabsByWorktree: {
+      [KEPT]: [makeTab({ id: 'tab-kept', worktreeId: KEPT })],
+      [OPENED]: [makeTab({ id: 'tab-opened', worktreeId: OPENED })]
+    }
   })
+  store.setState((state) => ({
+    repos: [localRepo],
+    ...reconcileFetchedCatalogWorktreeState(state, { reposAtRequest: state.repos }, [localRepo], [])
+  }))
+  refreshAllWorktrees(store)
 
-  it('keeps the rows of a repo added while the catalog was in flight', async () => {
-    const store = createTestStore()
-    seedStore(store, {
-      repos: [serverRepo('kept')],
-      worktreesByRepo: { kept: [serverRow('kept')] }
-    })
-    serverRepos = [serverRepo('kept')]
-    const { promise, resolve } = Promise.withResolvers<void>()
-    repoListGate = promise
-
-    const fetching = store.getState().fetchRuntimeEnvironmentRepos('env-1')
-    // The add lands after the request went out, so the answer cannot list it.
-    store.setState((s) => ({
-      repos: [...s.repos, serverRepo('added', '/srv/added')],
-      worktreesByRepo: { ...s.worktreesByRepo, added: [serverRow('added', '/srv/added')] }
-    }))
-    resolve()
-    await fetching
-
-    expect(store.getState().worktreesByRepo.added?.map((worktree) => worktree.id)).toEqual([
-      'added::/srv/added'
+  const { snapshots } = buildWorkspaceSessionHostSnapshots(
+    buildWorkspaceSessionPayload(store.getState()),
+    store.getState()
+  )
+  const disk = new Map<ExecutionHostId, WorkspaceSessionState>(
+    snapshots.map(({ hostId, state }) => [
+      hostId ?? LOCAL_EXECUTION_HOST_ID,
+      { ...getDefaultWorkspaceSession(), ...state }
     ])
-  })
+  )
+  const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
+    {
+      get: async (hostId) =>
+        disk.get(hostId ?? LOCAL_EXECUTION_HOST_ID) ?? getDefaultWorkspaceSession()
+    },
+    [localRepo],
+    [HOST]
+  )
+  const restarted = createTestStore()
+  seedStore(restarted, { repos: [localRepo, serverRepo] })
+  restarted.getState().hydrateWorkspaceSession(read.session, read)
+
+  expect(restarted.getState().tabsByWorktree[OPENED]?.map((tab) => tab.id)).toEqual(['tab-opened'])
 })

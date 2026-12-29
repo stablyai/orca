@@ -1,4 +1,5 @@
-import { getLinearIssueWorkspaceName } from '../../../../src/shared/workspace-name'
+import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
+import { getLinearIssueWorkspaceName } from '../../../../src/shared/workspace/naming/workspace-name'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import {
   buildGitHubWorkspaceSource,
@@ -11,7 +12,7 @@ import {
 } from '../../../../src/shared/new-workspace/workspace-source'
 
 type JiraIssueSource = Pick<JiraIssue, 'key' | 'title' | 'url'>
-import { resolveComposerBranchPick as resolveSharedComposerBranchPick } from '../../../../src/shared/composer-branch-selection'
+import { resolveComposerBranchPick as resolveSharedComposerBranchPick } from '../../../../src/shared/new-workspace/composer-branch-selection'
 import type {
   MobileComposerCreateSelection,
   SmartNameSelection
@@ -31,6 +32,7 @@ export function buildGitHubLinkedWorkItem(item: {
 
 export function buildGitLabLinkedWorkItem(item: {
   type: 'issue' | 'mr'
+  projectRef?: GitLabProjectRef
   number: number
   title: string
   url: string
@@ -44,6 +46,7 @@ export function buildLinearLinkedWorkItem(issue: {
   title: string
   url: string
   workspaceId?: string
+  branchName?: string
 }): MobileLinkedWorkItem {
   return buildLinearWorkspaceSource(issue)
 }
@@ -121,10 +124,9 @@ export function resolveComposerCreateSelection(args: {
       branchNameOverride: base.branchNameOverride
     }
   }
-  if (args.branchCreateIntent && args.name.trim()) {
-    return { kind: 'new-branch', branchName: args.name.trim() }
-  }
-  return null
+  const branchName =
+    base.branchNameOverride ?? (args.branchCreateIntent ? args.name.trim() : undefined)
+  return branchName ? { kind: 'new-branch', branchName } : null
 }
 
 export type ComposerBranchPick = {

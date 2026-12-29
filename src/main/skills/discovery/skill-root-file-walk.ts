@@ -1,7 +1,10 @@
 import type { Dirent } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { isSkillStagingEntryName } from '../filesystem/skill-transaction-staging-names'
+import {
+  isClaudeSyncScratchDirectory,
+  isSkillStagingEntryName
+} from '../filesystem/skill-transaction-staging-names'
 import { createDirectoryReadAhead, type WalkOrder } from './skill-directory-read-ahead'
 
 export const SKILL_FILE_NAME = 'SKILL.md'
@@ -22,12 +25,17 @@ function isWithinDepth(rootPath: string, childPath: string, maxDepth: number): b
 export type SkillFileWalkOptions = {
   skipHiddenDirectories?: boolean
   stopAtSkillDirectories?: boolean
+  /** Reject with SkillRootUnreadableError when the root fails to list for any reason but absence. */
+  rejectUnreadableRoot?: boolean
+  /** Another path to a skill folder this walk already listed; its SKILL.md is not returned again. */
+  onRepeatedSkillFolder?: (dirPath: string, listedDirPath: string) => void
 }
 
 function entersDirectory(name: string, options: SkillFileWalkOptions): boolean {
   return (
     name !== SKILL_FILE_NAME &&
     !isSkillStagingEntryName(name) &&
+    !isClaudeSyncScratchDirectory(name) &&
     !(options.skipHiddenDirectories && name.startsWith('.'))
   )
 }
@@ -69,9 +77,10 @@ export async function findSkillFiles(
   options: SkillFileWalkOptions = {}
 ): Promise<string[]> {
   const out: string[] = []
-  const visitedDirectoryPaths = new Set<string>()
+  const visitedDirectoryPaths = new Map<string, string>()
   const readAhead = createDirectoryReadAhead({
     signal,
+    rejectUnreadableRoot: options.rejectUnreadableRoot,
     enteredChildIndexes: (dirPath, entries) =>
       enteredChildIndexes(rootPath, maxDepth, dirPath, entries, options)
   })
@@ -79,11 +88,16 @@ export async function findSkillFiles(
     // Reject on abort; a cached truncated listing would falsely report skills removed.
     signal?.throwIfAborted()
     const { resolvedPath: resolvedDirPath, entries } = await readAhead.claim(dirPath, order)
-    if (resolvedDirPath === null || visitedDirectoryPaths.has(resolvedDirPath)) {
+    const listedDirPath =
+      resolvedDirPath === null ? undefined : visitedDirectoryPaths.get(resolvedDirPath)
+    if (resolvedDirPath === null || listedDirPath !== undefined) {
       readAhead.drop(dirPath)
+      if (listedDirPath !== undefined && entries && holdsSkillFile(entries)) {
+        options.onRepeatedSkillFolder?.(dirPath, listedDirPath)
+      }
       return
     }
-    visitedDirectoryPaths.add(resolvedDirPath)
+    visitedDirectoryPaths.set(resolvedDirPath, dirPath)
     if (!entries) {
       return
     }

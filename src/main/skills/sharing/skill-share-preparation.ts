@@ -7,8 +7,8 @@ import {
   type SkillShareProgress,
   type SkillSharePublishInput,
   type SkillSharePublishOperation
-} from '../../../shared/skill-sharing-contract'
-import type { SkillCloudVersion } from '../../../shared/skill-cloud-contract'
+} from '../../../shared/skills/sharing/skill-sharing-contract'
+import type { SkillCloudVersion } from '../../../shared/skills/sharing/skill-cloud-contract'
 import {
   createSkillBundleArchive,
   type CreatedSkillBundle
@@ -191,12 +191,7 @@ export class SkillSharePreparationService {
         version = published.value
         preparation.publishedVersion = version
       }
-      onProgress?.({
-        preparationId: input.preparationId,
-        phase: 'publishing',
-        bytesSent: preparation.created.compressedBytes,
-        totalBytes: preparation.created.compressedBytes
-      })
+      onProgress?.({ preparationId: input.preparationId, phase: 'publishing' })
       const shared = await this.cloud.createShare(version.packageId, {
         idempotencyKey: shareIdempotencyKey(input.preparationId),
         signal: controller.signal

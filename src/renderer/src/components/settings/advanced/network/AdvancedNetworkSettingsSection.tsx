@@ -1,23 +1,27 @@
 import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   PROXY_URL_FAILURE_COPY,
   type ProxyUrlFailureCode
-} from '../../../../../../shared/network-proxy'
+} from '../../../../../../shared/network/network-proxy'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
+import { Collapse } from '../../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Textarea } from '../../../ui/textarea'
 import { getAdvancedNetworkSearchEntries } from './advanced-network-search'
 import { NodeDistMirrorSettingField } from './NodeDistMirrorSettingField'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
+import { NODE_DIST_MIRROR_SETTINGS_TARGET_ID } from '../../navigation/settings-navigation-types'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -142,7 +146,7 @@ export function updateHttpProxyBypassRulesDraftState(
 
 type AdvancedNetworkSettingsSectionProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function AdvancedNetworkSettingsSection({
@@ -150,8 +154,9 @@ export function AdvancedNetworkSettingsSection({
   updateSettings
 }: AdvancedNetworkSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const [proxyConfigOpen, setProxyConfigOpen] = useState(false)
+  const proxyRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
   const proxyConfigForcedOpen =
     shouldOpenNetworkProxyConfig(searchQuery) || hasConfiguredNetworkProxy(settings)
   const proxyConfigExpanded = proxyConfigOpen || proxyConfigForcedOpen
@@ -196,7 +201,7 @@ export function AdvancedNetworkSettingsSection({
     )
   }
 
-  const commitHttpProxyUrl = (): void => {
+  const commitHttpProxyUrl = async (): Promise<void> => {
     const normalized = normalizeProxyUrl(httpProxyUrlDraft)
     if (!normalized.ok) {
       setHttpProxyUrlDraftState((current) =>
@@ -208,19 +213,30 @@ export function AdvancedNetworkSettingsSection({
       updateHttpProxyUrlDraftState(current, settings.httpProxyUrl, normalized.value)
     )
     if (normalized.value !== (settings.httpProxyUrl ?? '')) {
-      updateSettings({ httpProxyUrl: normalized.value })
+      await updateSettings({ httpProxyUrl: normalized.value })
     }
   }
 
-  const commitHttpProxyBypassRules = (): void => {
+  const commitHttpProxyBypassRules = async (): Promise<void> => {
     const normalized = normalizeProxyBypassRules(httpProxyBypassRulesDraft)
     setHttpProxyBypassRulesDraftState((current) =>
       updateHttpProxyBypassRulesDraftState(current, settings.httpProxyBypassRules, normalized)
     )
     if (normalized !== (settings.httpProxyBypassRules ?? '')) {
-      updateSettings({ httpProxyBypassRules: normalized })
+      await updateSettings({ httpProxyBypassRules: normalized })
     }
   }
+
+  useSaveBeforeWindowClose(httpProxyUrlDraft, async () => {
+    if (httpProxyUrlDraft !== (settings.httpProxyUrl ?? '')) {
+      await commitHttpProxyUrl()
+    }
+  })
+  useSaveBeforeWindowClose(httpProxyBypassRulesDraft, async () => {
+    if (httpProxyBypassRulesDraft !== (settings.httpProxyBypassRules ?? '')) {
+      await commitHttpProxyBypassRules()
+    }
+  })
 
   return (
     <SearchableSetting
@@ -229,17 +245,7 @@ export function AdvancedNetworkSettingsSection({
         'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
         'Proxy URL for Orca network requests and local terminal children.'
       )}
-      keywords={[
-        'proxy',
-        'http_proxy',
-        'https_proxy',
-        'no_proxy',
-        'network',
-        'bypass',
-        'localhost',
-        'mirror',
-        'nodejs'
-      ]}
+      keywords={getAdvancedNetworkSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-4">
@@ -250,13 +256,17 @@ export function AdvancedNetworkSettingsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AdvancedNetworkSettingsSection.1e214e265a',
-              'Leave empty to use system proxy settings and inherited proxy environment variables.'
+              'Leave blank to use system settings and inherited proxy variables.'
             )}
           </p>
         </div>
       </div>
 
-      <Collapsible open={proxyConfigExpanded} onOpenChange={setProxyConfigOpen}>
+      <Collapsible
+        ref={proxyRevealRef}
+        open={proxyConfigExpanded}
+        onOpenChange={setProxyConfigOpen}
+      >
         <CollapsibleTrigger asChild>
           <Button
             type="button"
@@ -273,7 +283,8 @@ export function AdvancedNetworkSettingsSection({
             />
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        {/* Mounted while closed so a settings jump can find and reveal the proxy fields. */}
+        <Collapse open={proxyConfigExpanded} keepMounted>
           <div className="mt-2 space-y-4 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div className="space-y-2">
               <Label htmlFor="settings-http-proxy-url">
@@ -288,7 +299,7 @@ export function AdvancedNetworkSettingsSection({
                 onChange={(e) => {
                   updateHttpProxyUrlDraft(e.target.value)
                 }}
-                onBlur={commitHttpProxyUrl}
+                onBlur={() => void commitHttpProxyUrl()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.currentTarget.blur()
@@ -330,7 +341,7 @@ export function AdvancedNetworkSettingsSection({
                 id="settings-http-proxy-bypass-rules"
                 value={httpProxyBypassRulesDraft}
                 onChange={(e) => updateHttpProxyBypassRulesDraft(e.target.value)}
-                onBlur={commitHttpProxyBypassRules}
+                onBlur={() => void commitHttpProxyBypassRules()}
                 placeholder={t(
                   'auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5',
                   'localhost, 127.0.0.1, *.internal'
@@ -350,12 +361,14 @@ export function AdvancedNetworkSettingsSection({
               </p>
             </div>
 
-            <NodeDistMirrorSettingField
-              value={settings.nodeDistMirrorUrl}
-              onCommit={(nodeDistMirrorUrl) => updateSettings({ nodeDistMirrorUrl })}
-            />
+            <div id={NODE_DIST_MIRROR_SETTINGS_TARGET_ID}>
+              <NodeDistMirrorSettingField
+                value={settings.nodeDistMirrorUrl}
+                onCommit={(nodeDistMirrorUrl) => updateSettings({ nodeDistMirrorUrl })}
+              />
+            </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

@@ -1,11 +1,11 @@
 import type { SetupScriptImportCandidate, SetupScriptImportFileRead } from './setup-script-imports'
 import { normalizeSetupScriptImportCommand } from './setup-script-import-command-limits'
 import {
-  asRecord,
   collectPresentFields,
   parseJsonObject,
   parseTomlObject
 } from './setup-script-import-parsers'
+import { asPlainRecord } from '../validation/plain-record'
 
 const CONDUCTOR_SETTINGS_PATH = '.conductor/settings.toml'
 const CONDUCTOR_LOCAL_SETTINGS_PATH = '.conductor/settings.local.toml'
@@ -34,13 +34,13 @@ function buildSettingsTomlCandidate(
   settings: Record<string, unknown> | null,
   localSettings: Record<string, unknown> | null
 ): SetupScriptImportCandidate | null {
-  const scripts = asRecord(settings?.scripts)
-  const localScripts = asRecord(localSettings?.scripts)
+  const scripts = asPlainRecord(settings?.scripts)
+  const localScripts = asPlainRecord(localSettings?.scripts)
   // The machine-local file overrides the shared one key by key.
   const pickScript = (key: 'setup' | 'archive'): { value: string; fromLocal: boolean } => {
-    const local = normalizeSetupScriptImportCommand(localScripts?.[key])
-    if (local) {
-      return { value: local, fromLocal: true }
+    const localValue = localScripts?.[key]
+    if (localValue !== undefined) {
+      return { value: normalizeSetupScriptImportCommand(localValue), fromLocal: true }
     }
     return { value: normalizeSetupScriptImportCommand(scripts?.[key]), fromLocal: false }
   }
@@ -93,7 +93,7 @@ async function inspectLegacyConductorJson(
   readFile: SetupScriptImportFileRead
 ): Promise<SetupScriptImportCandidate | null> {
   const config = parseJsonObject(await readFile(CONDUCTOR_LEGACY_CONFIG_PATH))
-  const scripts = asRecord(config?.scripts)
+  const scripts = asPlainRecord(config?.scripts)
   if (!config || !scripts) {
     return null
   }

@@ -1,9 +1,9 @@
-import type { RuntimeClientEvent } from '../../../../shared/runtime-client-events'
+import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeNativeChatLaunchDraftResolution
-} from '../../../../shared/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/runtime-mobile-session-tab-contracts'
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 type DraftResolutionTombstone = RuntimeNativeChatLaunchDraftResolution & { worktreeId: string }
@@ -14,7 +14,7 @@ type RuntimeNativeChatDraftResolutionsDeps = {
   setMobileSnapshot: (worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot) => void
   scheduleMobileSnapshot: (worktreeId: string) => void
   notifyResolved: (
-    tabId: string,
+    owner: { tabId: string; worktreeId: string },
     resolution: { text: string; createdAt: number },
     event: RuntimeClientEvent
   ) => void
@@ -54,7 +54,7 @@ export class RuntimeNativeChatDraftResolutions {
       this.byTabId.delete(oldestTabId)
     }
     this.retireFromMobileSnapshot(tombstone)
-    this.deps.notifyResolved(owner.tabId, resolution, {
+    this.deps.notifyResolved(owner, resolution, {
       type: 'nativeChatLaunchDraftResolved',
       tabId: owner.tabId,
       ...resolution

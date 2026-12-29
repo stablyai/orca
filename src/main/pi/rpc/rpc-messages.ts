@@ -1,17 +1,72 @@
 import { z } from 'zod'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type {
+  AgentJournalDiffItem,
+  AgentJournalToolCallItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   boundToolInput,
   JOURNAL_RUNNING_PREVIEW_LIMITS,
+  journalPayload,
   journalToolPayload
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { piRpcMessageEventSchema, piRpcToolEventSchema } from './rpc-protocol'
+import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
+import { displayedCustomMessageBlocks } from '../../native-chat/transcript-decoding/transcript-line-decoders-omp'
+import {
+  piRpcMessageEventSchema,
+  piRpcToolEventSchema,
+  type PiRpcMessage,
+  type PiRpcMessageEvent
+} from './rpc-protocol'
 import type { PiRpcContextUsage } from './rpc-context-usage'
 
-const resultSchema = z.object({
-  content: z.array(z.object({ type: z.string(), text: z.string().optional() }))
-})
+const resultSchema = lazyZodSchema(() =>
+  z.object({
+    content: z.array(z.object({ type: z.string(), text: z.string().optional() }))
+  })
+)
+const fileInputSchema = lazyZodSchema(() =>
+  z.object({ path: z.string().min(1), content: z.string().optional() })
+)
+const editResultSchema = lazyZodSchema(() =>
+  z.object({ details: z.object({ patch: z.string().min(1) }) })
+)
+
+/** Prefixing every line costs per line as well as per char, so a larger write keeps the tool row instead of stalling this process. */
+const MAX_WRITE_DIFF_CHARS = 64 * 1024
+const MAX_WRITE_DIFF_LINE_BREAKS = 16 * 1024
+
+function fitsWriteDiff(content: string): boolean {
+  if (content.length > MAX_WRITE_DIFF_CHARS) {
+    return false
+  }
+  let lineBreaks = 0
+  for (let at = content.indexOf('\n'); at !== -1; at = content.indexOf('\n', at + 1)) {
+    lineBreaks += 1
+    if (lineBreaks > MAX_WRITE_DIFF_LINE_BREAKS) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Pi's edit result carries a unified patch and a write carries the whole file, so both close as diffs like Codex file changes. */
+function fileChange(tool: string, input: unknown, result: unknown): AgentJournalDiffItem | null {
+  if (tool !== 'edit' && tool !== 'write') {
+    return null
+  }
+  const file = fileInputSchema.safeParse(input).data
+  const patch =
+    tool === 'edit'
+      ? editResultSchema.safeParse(result).data?.details.patch
+      : file?.content !== undefined && fitsWriteDiff(file.content)
+        ? replacementPatch(file.path, '', file.content)
+        : undefined
+  return file && patch !== undefined
+    ? { kind: 'diff', path: file.path, patch: journalPayload(patch) }
+    : null
+}
 
 /** One row per turn: a second close of the same item is dropped. */
 export function piRpcSkippedEventNotice(turn: string): ProviderTimelineEvent {
@@ -33,10 +88,15 @@ const PI_TEXT_CHANNELS: Partial<Record<string, 'assistant' | 'reasoning'>> = {
   thinking_end: 'reasoning'
 }
 
-/** Pi does not name assistant messages; ordinals are local to this exact child. */
+/** Pi stamps assistant messages with `timestamp`; generation:ordinal is the fallback when absent. */
 export class PiRpcMessages {
   private ordinal = 0
   private active?: number
+  private activeStamp?: string
+  private readonly seenTimestamps = new Map<number, number>()
+  /** Extension messages stamp and number apart so one never shifts an assistant message's ID. */
+  private readonly seenCustomTimestamps = new Map<number, number>()
+  private customOrdinal = 0
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -51,30 +111,58 @@ export class PiRpcMessages {
 
   reset(): void {
     this.active = undefined
+    this.activeStamp = undefined
+    this.seenTimestamps.clear()
+    this.seenCustomTimestamps.clear()
     this.text.clear()
     this.streamed = -1
     this.tools.clear()
     this.whole.clear()
   }
 
-  message(value: unknown, at: number): ProviderTimelineEvent[] {
+  /** A message_* frame, parsed once: Pi's message and the rows it maps to. */
+  message(value: unknown, at: number): { message?: PiRpcMessage; events: ProviderTimelineEvent[] } {
     const parsed = piRpcMessageEventSchema.safeParse(value)
     if (!parsed.success) {
       throw new Error('Invalid Pi message event')
     }
-    const event = parsed.data
+    return { message: parsed.data.message, events: this.rows(parsed.data, at) }
+  }
+
+  private rows(event: PiRpcMessageEvent, at: number): ProviderTimelineEvent[] {
     const message = event.message ?? event.assistantMessageEvent?.partial
+    const timestamp =
+      typeof message?.timestamp === 'number' && Number.isFinite(message.timestamp)
+        ? message.timestamp
+        : undefined
+    if (message?.role === 'custom') {
+      // An extension message (pi.sendMessage) is its own closed row, never part of an assistant message.
+      const blocks = event.type === 'message_end' ? displayedCustomMessageBlocks(message) : []
+      return blocks.length === 0
+        ? []
+        : [
+            {
+              type: 'item.close',
+              item: `custom:${this.stamp(timestamp, this.seenCustomTimestamps) ?? `${this.generation}:${++this.customOrdinal}`}`,
+              body: { kind: 'message', role: 'system', blocks }
+            }
+          ]
+    }
     if (message && message.role !== 'assistant') {
       return []
     }
     if (event.type === 'message_start') {
       this.active = ++this.ordinal
+      this.activeStamp = this.stamp(timestamp)
       this.text.clear()
       this.streamed = -1
       return []
     }
     const events = this.context.live(event.usage ?? message?.usage, at)
     this.active ??= ++this.ordinal
+    if (this.streamed === -1 && this.activeStamp === undefined) {
+      this.activeStamp = this.stamp(timestamp)
+    }
     const update = event.assistantMessageEvent
     const channel = update && PI_TEXT_CHANNELS[update.type]
     if (event.type === 'message_update' && update && channel) {
@@ -121,6 +209,7 @@ export class PiRpcMessages {
       this.text.clear()
       this.streamed = -1
       this.active = undefined
+      this.activeStamp = undefined
     }
     return events
   }
@@ -181,7 +270,7 @@ export class PiRpcMessages {
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${event.toolCallId}`,
-        body
+        body: (state === 'completed' && fileChange(event.toolName, input, result)) || body
       }
     ]
   }
@@ -201,7 +290,25 @@ export class PiRpcMessages {
     return events
   }
 
+  /** A replay-stable message ID from Pi's timestamp, or undefined to fall back to generation:ordinal. */
+  private stamp(
+    timestamp: number | undefined,
+    seenTimestamps = this.seenTimestamps
+  ): string | undefined {
+    if (timestamp === undefined) {
+      return undefined
+    }
+    const seen = seenTimestamps.get(timestamp)
+    if (seen === undefined && seenTimestamps.size >= 256) {
+      // Never evict a previously seen timestamp; fall back to generation:ordinal past 256 distinct stamps.
+      return undefined
+    }
+    const count = seen ?? 0
+    seenTimestamps.set(timestamp, count + 1)
+    return count === 0 ? `ts:${timestamp}` : `ts:${timestamp}:${count}`
+  }
+
   private key(index: number, channel: string): string {
-    return `message:${this.generation}:${this.active}:${index}:${channel}`
+    return `message:${this.activeStamp ?? `${this.generation}:${this.active}`}:${index}:${channel}`
   }
 }

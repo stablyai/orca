@@ -1,10 +1,18 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { writeGeneratedModule } from './write-generated-module.mjs'
 
 const require = createRequire(import.meta.url)
 const mobileRoot = path.resolve(import.meta.dirname, '..')
-const outputPath = path.join(mobileRoot, 'src', 'components', 'katex-page-style.generated.ts')
+const outputPath = path.join(
+  mobileRoot,
+  'src',
+  'components',
+  'markdown',
+  'math',
+  'katex-page-style.generated.ts'
+)
 
 // KaTeX's stylesheet for the page, woff2 only: every shell WebView reads it, and the bundle
 // emits each imported font as a same-origin asset, which the shell's font-src allows.
@@ -40,7 +48,7 @@ async function main() {
     `export const KATEX_PAGE_STYLE = [\n  ${parts.join(',\n  ')}\n].join('')`,
     ''
   ].join('\n')
-  await writeFile(outputPath, source)
+  await writeGeneratedModule(outputPath, source)
 }
 
 await main()

@@ -5,9 +5,13 @@ import {
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
+import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/native-chat-ask-answer'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
+import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import {
   clearConfirmDurationMs,
   clearThenWrite,
@@ -17,11 +21,11 @@ import {
 import {
   NATIVE_CHAT_QUESTION_STEP_MS,
   NATIVE_CHAT_SUBMIT_DELAY_MS
-} from '../../../../../../../shared/native-chat/input/native-chat-answer-stepping'
+} from '../../../../../../../shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   buildNativeChatPasteBytes,
   NATIVE_CHAT_SUBMIT
-} from '../../../../../../../shared/native-chat/input/native-chat-paste-bytes'
+} from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
 import {
   AGENT_TUI_COMMAND_KEY_INTERVAL_MS,
   typeAgentTuiCommand
@@ -38,6 +42,7 @@ export type NativeChatSendHandle = {
   /** Actual completion, which can outlive the nominal schedule if the renderer stalls. */
   settled?: Promise<void>
   outcome?: Promise<NativeChatPtySubmissionOutcome>
+  enterSent?: () => boolean
 }
 
 /** Serialize clear/body/delayed Enter per PTY; a CR sharing the paste write can be swallowed. */
@@ -46,12 +51,21 @@ export function sendNativeChatMessage(
   text: string,
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
-  if (options?.onWriteRejected || options?.onDeliverySettled) {
+  if (
+    options?.onWriteRejected ||
+    options?.onDeliverySettled ||
+    options?.owner ||
+    options?.onSubmit
+  ) {
     return sendNativeChatObservedWrites(
       ptyId,
       [
         { data: buildNativeChatPasteBytes(text), delayBeforeMs: 0 },
-        { data: NATIVE_CHAT_SUBMIT, delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS }
+        {
+          data: NATIVE_CHAT_SUBMIT,
+          delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
+          afterPasteOf: text
+        }
       ],
       options
     )
@@ -72,14 +86,28 @@ export function sendNativeChatMessage(
             return
           }
           markWriteStarted()
+          const lineWasEmpty = readNativeChatInputLine(options?.readInputLine) === ''
+          const submitInput = readRuntimePtySubmitInput(ptyId)
           sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
           // Measure the Enter delay from the actual body write so renderer stalls cannot collapse the gap.
-          delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () => {
-            sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
-            markSubmitted()
-          })
+          delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
+            afterNativeChatPasteLands({
+              readInputLine: options?.readInputLine,
+              lineWasEmpty,
+              text,
+              delay,
+              submit: () =>
+                void submitInput.then((input) => {
+                  if (!isCancelled()) {
+                    sendRuntimePtyInput(ptyId, input, 'driving')
+                    markSubmitted()
+                  }
+                })
+            })
+          )
         },
-        markSubmitted
+        () => markSubmitted('not-submitted'),
+        isCancelled
       )
     },
     {
@@ -88,55 +116,11 @@ export function sendNativeChatMessage(
   )
 }
 
-function waitForNativeChatSubmit(signal?: AbortSignal): Promise<boolean> {
-  if (signal?.aborted) {
-    return Promise.resolve(false)
-  }
-  return new Promise((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const finish = (completed: boolean): void => {
-      if (timer === null) {
-        return
-      }
-      clearTimeout(timer)
-      timer = null
-      signal?.removeEventListener('abort', onAbort)
-      resolve(completed)
-    }
-    const onAbort = (): void => finish(false)
-    timer = setTimeout(() => finish(true), NATIVE_CHAT_SUBMIT_DELAY_MS)
-    signal?.addEventListener('abort', onAbort, { once: true })
-  })
-}
-
-/** Cancel and await chat sends before verified commands; delayed Enter or pre-clear could disrupt model confirmation. */
-export async function sendNativeChatMessageVerified(
-  ptyId: string,
-  text: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  cancelNativeChatPtySends(ptyId)
-  await waitForNativeChatPtyIdle(ptyId)
-  if (signal?.aborted) {
-    return false
-  }
-
-  // Await remote/SSH body acceptance so Enter cannot race it while model-change observers are armed.
-  const bodyAccepted = await sendRuntimePtyInputVerified(
-    ptyId,
-    buildNativeChatPasteBytes(text),
-    'driving'
-  )
-  if (!bodyAccepted || signal?.aborted || !(await waitForNativeChatSubmit(signal))) {
-    return false
-  }
-  return sendRuntimePtyInputVerified(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
-}
-
 export async function typeNativeChatCommand(
   ptyId: string,
   command: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  owner?: RemotePtyOwner
 ): Promise<boolean> {
   cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
@@ -144,7 +128,12 @@ export async function typeNativeChatCommand(
     command,
     signal,
     write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving')) ? 'accepted' : 'rejected'
+      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+        owner,
+        isCancelled: () => signal?.aborted === true
+      }))
+        ? 'accepted'
+        : 'rejected'
   })
   return outcome === 'accepted'
 }
@@ -153,18 +142,25 @@ export function sendNativeChatTypedCommand(
   ptyId: string,
   command: string,
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
-  options?: Pick<NativeChatSendOptions, 'clearInput' | 'confirmCleared'>
+  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
 ): NativeChatSendHandle {
   const controller = new AbortController()
   return enqueueNativeChatPtySend(
     ptyId,
     (command.length + 1) * AGENT_TUI_COMMAND_KEY_INTERVAL_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, delay, markSubmitted }) => {
+    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
+      let enterAdmitted = false
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
           clearUnsubmittedAgentInput(ptyId)
         }
-        markSubmitted()
+        markSubmitted(
+          outcome === 'accepted'
+            ? 'submitted'
+            : outcome === 'unknown'
+              ? 'uncertain'
+              : 'not-submitted'
+        )
       }
       const typeCommand = (): void => {
         void typeAgentTuiCommand({
@@ -174,14 +170,35 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving'))
+            const onAdmitted = (): void => {
+              if (key === '\r') {
+                enterAdmitted = true
+                markWriteStarted()
+                markEnterSent()
+              }
+            }
+            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+              isCancelled,
+              onAdmitted
+            }))
               ? 'accepted'
               : 'rejected'
           }
-        }).then(finish, () => finish('rejected'))
+        })
+          // A lost acknowledgment of Enter may hide a command the agent ran.
+          .then(finish, (error: unknown) =>
+            finish(enterAdmitted && !isRuntimeRequestUnsent(error) ? 'unknown' : 'rejected')
+          )
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
-        clearThenWrite(ptyId, options, delay, typeCommand, markSubmitted)
+        clearThenWrite(
+          ptyId,
+          options,
+          delay,
+          typeCommand,
+          () => markSubmitted('not-submitted'),
+          isCancelled
+        )
       } else {
         typeCommand()
       }
@@ -196,7 +213,9 @@ export function sendNativeChatTypedCommand(
 }
 
 export function submitNativeChatPrompt(ptyId: string): void {
-  sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
+  void readRuntimePtySubmitInput(ptyId).then((input) =>
+    sendRuntimePtyInput(ptyId, input, 'driving')
+  )
 }
 
 /** Space AskUserQuestion keystroke groups so the TUI selector applies each before the next. */

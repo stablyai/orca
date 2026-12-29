@@ -16,8 +16,8 @@ export async function stopRemoteWorker(
   dispatchId: string,
   forward: RemoteForwardKey | undefined
 ): Promise<unknown> {
-  const db = runtime.getOrchestrationDb()
-  const server = remoteServerName(runtime, link.environment_id)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const server = await remoteServerName(runtime, link.environment_id)
   const owed = oweRemoteDispatchStop(db, dispatchId, forward?.key ?? `stop:${randomUUID()}`)
   if (!owed) {
     throw new OrchestrationError(
@@ -25,31 +25,31 @@ export async function stopRemoteWorker(
       `Worker Dispatch ${dispatchId} was not found.`
     )
   }
-  runtime.ensureOrchestrationFederationRelay(link.run_id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(link.run_id)
   // The server knows this attempt by its stop key; the caller knows only its own request ID.
   const stopKey = forward && { key: remoteStopKey(owed.record), requestId: forward.requestId }
   try {
     return inServerTerms(await sendOwedRemoteStop(runtime, owed.record), {
       server,
       forward: stopKey,
-      link: link
+      link
     })
   } catch (error) {
     if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, link.conversation_id)) {
-      throw inServerTerms(error, { server, forward: stopKey, link: link })
+      throw inServerTerms(error, { server, forward: stopKey, link })
     }
-    return settleUnansweredStop(runtime, link, dispatchId)
+    return await settleUnansweredStop(runtime, link, dispatchId)
   }
 }
 
 /** The server did not answer a stop: the Task half runs here at once, as a local stop's does, and the stop stays owed until the server proves it. */
-function settleUnansweredStop(
+async function settleUnansweredStop(
   runtime: OrcaRuntimeService,
   link: RemoteRunLinkRow,
   dispatchId: string
 ) {
-  const server = remoteServerName(runtime, link.environment_id)
-  settleRemoteAttemptHere(runtime.getOrchestrationDb(), dispatchId, 'stopped')
+  const server = await remoteServerName(runtime, link.environment_id)
+  settleRemoteAttemptHere(runtime.parts.orchestration.getOrchestrationDb(), dispatchId, 'stopped')
   return {
     dispatchId,
     state: 'stop_requested',
@@ -62,13 +62,13 @@ function settleUnansweredStop(
  * The server did not answer an abandon: as a local abandon, nothing is stopped; the Task half runs
  * here at once, so the Task can be retried, and the worker there is left to run.
  */
-export function settleUnansweredAbandon(
+export async function settleUnansweredAbandon(
   runtime: OrcaRuntimeService,
   link: RemoteRunLinkRow,
   dispatchId: string
 ) {
-  const server = remoteServerName(runtime, link.environment_id)
-  settleRemoteAttemptHere(runtime.getOrchestrationDb(), dispatchId, 'abandoned')
+  const server = await remoteServerName(runtime, link.environment_id)
+  settleRemoteAttemptHere(runtime.parts.orchestration.getOrchestrationDb(), dispatchId, 'abandoned')
   return {
     dispatchId,
     state: 'abandoned',

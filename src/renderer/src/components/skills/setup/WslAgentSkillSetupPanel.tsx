@@ -3,8 +3,7 @@ import { SkillSetupRow } from './SkillSetupRow'
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Terminal } from 'lucide-react'
-import { toast } from 'sonner'
-import { IntegrationStatusPill } from '../../integration-status-pill'
+import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
 import { SkillFreshnessStatusPill } from '../freshness/SkillFreshnessStatusPill'
 import { OnboardingInlineCommandTerminal } from '../../onboarding/OnboardingInlineCommandTerminal'
 import { AgentSkillSetupFailureNotice } from './AgentSkillSetupFailureNotice'
@@ -58,6 +57,8 @@ export function WslAgentSkillSetupPanel({
   onRecheck,
   freshnessSkillName
 }: WslAgentSkillSetupPanelProps): React.JSX.Element {
+  const checklist = variant === 'checklist'
+  const isRow = variant === 'row' || checklist
   const t = useTranslate()
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
@@ -186,24 +187,6 @@ export function WslAgentSkillSetupPanel({
     }
   }
 
-  const copyActiveCommand = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(openTerminalCommand)
-      toast.success(
-        t('auto.components.settings.AgentSkillSetupPanel.copiedCommand', 'Copied command.')
-      )
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.AgentSkillSetupPanel.failedToCopyCommand',
-              'Failed to copy command.'
-            )
-      )
-    }
-  }
-
   const statusPill =
     setupCommandFailedCode !== null ? (
       <IntegrationStatusPill tone="attention">
@@ -215,7 +198,7 @@ export function WslAgentSkillSetupPanel({
       </IntegrationStatusPill>
     ) : installed ? (
       freshnessSkillName ? (
-        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={variant === 'row'} />
+        <SkillFreshnessStatusPill skillName={freshnessSkillName} hideCurrent={isRow} />
       ) : (
         <IntegrationStatusPill tone="connected">
           {t('auto.components.settings.AgentSkillSetupPanel.9fcebceb2a', 'Installed')}
@@ -228,9 +211,7 @@ export function WslAgentSkillSetupPanel({
     )
 
   const actionRow = (
-    <div
-      className={cn('flex flex-wrap items-center gap-2', variant === 'row' ? 'shrink-0' : 'mt-3')}
-    >
+    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
       {(!installed || showInstallWhenInstalled) && setupCommandFailedCode === null ? (
         <Button
           type="button"
@@ -254,7 +235,7 @@ export function WslAgentSkillSetupPanel({
       {setupCommandFailedCode !== null || !installed || showRecheckWhenInstalled ? (
         <Button
           type="button"
-          variant="ghost"
+          variant={checklist ? 'outline' : 'ghost'}
           size="sm"
           className="gap-1.5"
           onClick={() => {
@@ -290,6 +271,7 @@ export function WslAgentSkillSetupPanel({
     </div>
   )
 
+  const cardPadding = terminalOpen ? 'px-5 pt-5 pb-2' : 'px-5 pt-5 pb-5'
   return (
     <div
       className={cn(
@@ -298,11 +280,10 @@ export function WslAgentSkillSetupPanel({
         className
       )}
     >
-      <div
-        className={variant === 'card' ? cn('px-5 pt-5', terminalOpen ? 'pb-2' : 'pb-5') : 'pt-1.5'}
-      >
-        {variant === 'row' ? (
+      <div className={cn(variant === 'card' ? cardPadding : !checklist && 'pt-1.5')}>
+        {isRow ? (
           <SkillSetupRow
+            checklist={checklist}
             title={
               <span className="flex flex-wrap items-center gap-2">
                 <span>{title}</span>
@@ -323,7 +304,9 @@ export function WslAgentSkillSetupPanel({
           <>
             {hideHeader ? (
               <>
-                {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
+                {error ? (
+                  <p className="text-[12px] text-destructive wrap-anywhere">{error}</p>
+                ) : null}
                 {/* hideHeader drops the title row; keep freshness so guided hubs still surface updates. */}
                 {installed && freshnessSkillName && setupCommandFailedCode === null ? (
                   <div className="mb-2">
@@ -346,7 +329,9 @@ export function WslAgentSkillSetupPanel({
                     </h3>
                     {statusPill}
                   </div>
-                  {error ? <p className="mt-1 text-[12px] text-destructive">{error}</p> : null}
+                  {error ? (
+                    <p className="mt-1 text-[12px] text-destructive wrap-anywhere">{error}</p>
+                  ) : null}
                 </div>
               </div>
             )}
@@ -380,7 +365,7 @@ export function WslAgentSkillSetupPanel({
             variant === 'card' ? 'px-5 pb-5' : 'mt-2'
           )}
         >
-          <SkillSetupCommand command={openTerminalCommand} onCopy={copyActiveCommand} />
+          <SkillSetupCommand command={openTerminalCommand} />
           <OnboardingInlineCommandTerminal
             key={terminalAttempt}
             worktreeId={terminalWorktreeId}

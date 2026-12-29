@@ -4,8 +4,8 @@ import type { Store } from '../../../src/main/persistence/loading-store/store'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { SESSION_TAB_METHODS } from '../../../src/main/runtime/rpc/methods/session-tabs/session-tabs'
-import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../src/shared/runtime-types'
+import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import { createDesktopDiscoveredDaemonRouter } from './daemon-generation-desktop-discovery'
 import { createDaemonGenerationProfileStore } from './daemon-generation-profile-store'
 
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
     const runtime = new OrcaRuntimeService(store)
     const calls: Record<string, unknown>[] = []
     const sessionByTabId = new Map(config.sessions.map((session) => [session.tabId, session]))
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: (ptyId, data) => {
         router.write(ptyId, data)
         return true
@@ -166,7 +166,7 @@ async function main(): Promise<void> {
       hasPty: (ptyId) => router.hasPty(ptyId),
       getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
     })
-    runtime.setNotifier({
+    runtime.parts.window.setNotifier({
       closeTerminal: () => {
         throw new Error('Legacy close fixture unexpectedly used the pane-close fallback')
       },
@@ -185,7 +185,7 @@ async function main(): Promise<void> {
         await router.shutdown(session.sessionId, { immediate: true })
       }
     } as never)
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
 
     const viewers = config.sessions.map((session, index) => {
       const leafId = `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
@@ -209,7 +209,7 @@ async function main(): Promise<void> {
       }
       return { session, tab, snapshot }
     })
-    runtime.syncWindowGraph(1, {
+    runtime.parts.graph.syncWindowGraph(1, {
       tabs: viewers.map(({ session, tab }) => ({
         tabId: tab.parentTabId,
         worktreeId: session.worktreeId,

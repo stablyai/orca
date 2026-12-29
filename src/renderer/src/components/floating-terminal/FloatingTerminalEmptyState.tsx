@@ -1,8 +1,9 @@
 import { FileText, Globe, Minus, TerminalSquare } from 'lucide-react'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
-import type { ShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
+import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 
 type FloatingTerminalEmptyStateProps = {
   onNewTerminal: () => void
@@ -35,10 +36,13 @@ export function FloatingTerminalEmptyState({
 }: FloatingTerminalEmptyStateProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      className="absolute inset-0 flex items-center justify-center"
-      data-floating-terminal-empty-state
-      data-floating-terminal-shortcut-surface
+    <PaneCard
+      className="absolute inset-0"
+      surfaceClassName="items-center justify-center bg-background"
+      data-floating-terminal-empty-state=""
+      // The panel's only pane: no card border, like one group with one pane.
+      data-hide-single-pane-border=""
+      data-floating-terminal-shortcut-surface=""
       onPointerDown={onFocusPanel}
     >
       <div className="flex w-[360px] flex-col items-center gap-1.5" data-floating-terminal-no-drag>
@@ -119,7 +123,7 @@ export function FloatingTerminalEmptyState({
           <FloatingEmptyStateShortcut shortcut={closeShortcut} />
         </Button>
       </div>
-    </div>
+    </PaneCard>
   )
 }
 

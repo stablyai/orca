@@ -1,16 +1,17 @@
-// Reuse the sidebar’s lead/child fold for teardown so restart offers match visible work.
+// Teardown reuses the sidebar's lead/child fold but keeps open questions 'blocked', so
+// restartActivityWaitsOnPerson skips auto-resume.
 
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   structuredAgentSessionAgentStatus,
   type StructuredAgentSessionAgentStatus
-} from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
-import { projectStructuredAgentSessionStatus } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
+} from '#shared/agent-session/view/structured-agent-session-agent-status'
+import { projectStructuredAgentSessionStatus } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { StructuredAgentSessionWorkScope } from '#shared/agent-session/view/structured-agent-session-main-agent-working'
 
 export function structuredAgentSessionShownStatus(
   journal: {

@@ -3,16 +3,18 @@ import type {
   CodexManagedAccount,
   CodexManagedAccountSummary,
   CodexRateLimitAccountsState
-} from '../../../shared/managed-account-types'
+} from '../../../shared/agent-accounts/managed-account-types'
 import {
   buildCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
-} from '../../../shared/codex-reset-credit-scope'
+} from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetResult,
   RateLimitState,
   RateLimitRuntimeTarget
-} from '../../../shared/rate-limit-types'
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { nextManagedSwitchState } from '../../providers/accounts/automatic-switch-source-recording'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
@@ -45,7 +47,7 @@ type CodexResetCreditCoordinatorDependencies = {
   runtimeHome: CodexRuntimeHomeService
   managedHomePaths: CodexManagedHomePath
   serializeMutation: <T>(operation: () => Promise<T>) => Promise<T>
-  getSnapshot: () => CodexRateLimitAccountsState
+  getSnapshot: () => Promise<CodexRateLimitAccountsState>
   toSummary: (account: CodexManagedAccount) => CodexManagedAccountSummary
 }
 
@@ -53,7 +55,7 @@ export class CodexResetCreditCoordinator {
   private readonly ledger: CodexResetCreditLedger
 
   constructor(private readonly dependencies: CodexResetCreditCoordinatorDependencies) {
-    this.ledger = new CodexResetCreditLedger(dependencies.store)
+    this.ledger = new CodexResetCreditLedger(dependencies.store.parts.codexResetCredits)
   }
 
   consume(
@@ -83,13 +85,13 @@ export class CodexResetCreditCoordinator {
     if (existing.state === 'settled' && existing.settledOutcome) {
       const outcome = existing.settledOutcome
       return this.dependencies.serializeMutation(async () => {
-        const { rateLimits } = this.validateScope(existing.expectedScope, {
+        const { rateLimits } = await this.validateScope(existing.expectedScope, {
           kind: 'settledReplay'
         })
         return {
           outcome,
           scope: existing.expectedScope,
-          codex: this.dependencies.getSnapshot(),
+          codex: await this.dependencies.getSnapshot(),
           rateLimits
         }
       })
@@ -105,7 +107,7 @@ export class CodexResetCreditCoordinator {
     if (this.ledger.error) {
       throw this.ledger.error
     }
-    const initialRateLimits = this.dependencies.rateLimits.getState()
+    const initialRateLimits = await this.dependencies.rateLimits.getState()
     const initialTarget = { ...initialRateLimits.codexTarget }
     const initialSettings = this.dependencies.store.getSettings()
     const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, initialTarget)
@@ -143,7 +145,7 @@ export class CodexResetCreditCoordinator {
       if (this.ledger.error) {
         throw this.ledger.error
       }
-      const target = this.dependencies.rateLimits.getState().codexTarget
+      const target = (await this.dependencies.rateLimits.getState()).codexTarget
       if (!sameTarget(target, initialTarget)) {
         throw new Error('The active Codex rate-limit target changed before reset.')
       }
@@ -153,7 +155,7 @@ export class CodexResetCreditCoordinator {
       if (this.ledger.hasPendingForTarget(target)) {
         throw new Error('A previous reset attempt for this target still has an unknown outcome.')
       }
-      const homeResolution = this.dependencies.runtimeHome.prepareForRateLimitFetch(target)
+      const homeResolution = await this.dependencies.runtimeHome.prepareForRateLimitFetch(target)
       // A skipped home cannot authorize spending a credit against system default (#STA-4422).
       if (homeResolution.kind === 'skip') {
         throw new ManagedCodexHomeTemporarilyUnavailableError()
@@ -183,7 +185,7 @@ export class CodexResetCreditCoordinator {
         const isFresh = attempt.state === 'fresh'
         let validation: { managedHomePath: string; rateLimits: RateLimitState }
         try {
-          validation = this.validateScope(expectedScope, {
+          validation = await this.validateScope(expectedScope, {
             kind: 'providerMutation',
             requireCurrentOffer: isFresh
           })
@@ -195,7 +197,7 @@ export class CodexResetCreditCoordinator {
               retryDisposition: 'discardAttempt',
               reason: error.reason,
               scope: expectedScope,
-              codex: this.dependencies.getSnapshot(),
+              codex: await this.dependencies.getSnapshot(),
               rateLimits: error.rateLimits
             }
           }
@@ -214,10 +216,23 @@ export class CodexResetCreditCoordinator {
         const result: CodexResetCreditConsumedResult = {
           outcome,
           scope: expectedScope,
-          codex: this.dependencies.getSnapshot(),
+          codex: await this.dependencies.getSnapshot(),
           rateLimits: state
         }
         await this.ledger.markSettled(idempotencyKey, attempt, outcome)
+        if (outcome === 'reset' && expectedScope.target.runtime === 'host') {
+          const { store } = this.dependencies
+          const settings = store.getSettings()
+          const marks = codec.indexProviderCooldowns('codex', settings.accountCooldowns?.codex)
+          const payer = codec.cooldownPayerMapKey({ kind: 'managed', id: expectedScope.accountId })
+          const keys = marks.get(payer)?.map((m) => m.key)
+          if (keys?.length) {
+            const empty = codec.emptyCooldownUpdates()
+            store.updateSettings(
+              nextManagedSwitchState(settings, 'codex', empty, [], Date.now(), keys, true)
+            )
+          }
+        }
         return result
       }
     )
@@ -236,10 +251,10 @@ export class CodexResetCreditCoordinator {
     return promise
   }
 
-  private validateScope(
+  private async validateScope(
     expectedScope: CodexResetCreditExpectedScope,
     validation: CodexResetCreditScopeValidation
-  ): { managedHomePath: string; rateLimits: RateLimitState } {
+  ): Promise<{ managedHomePath: string; rateLimits: RateLimitState }> {
     return validateCodexResetCreditScope(expectedScope, validation, this.dependencies)
   }
 }

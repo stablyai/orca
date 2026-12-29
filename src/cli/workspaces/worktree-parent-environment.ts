@@ -1,23 +1,24 @@
-import { isRecoverableRemoteRuntimeConnectionError } from '../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeStatus } from '../../shared/runtime-session-contracts'
-import type { RuntimeWorktreeRecord } from '../../shared/runtime-worktree-contracts'
-import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
-import { crossStoreParentRefOfRow } from '../../shared/worktree/lineage-row-identity'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import { crossStoreParentRefOfRow } from '#shared/worktree/lineage/lineage-row-identity'
 import {
   supportsCrossStoreLineage,
   WORKTREE_CROSS_STORE_LINEAGE_RUNTIME_CAPABILITY
-} from '../../shared/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { getOptionalParentSelector } from '../workspace-selection/caller-folder-workspace'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { mayNameFolderWorkspace } from '../workspace-selection/folder-workspace-selector'
 import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
 import { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/types'
-import type { RuntimeRpcSuccess } from '../../shared/runtime-rpc-envelope'
+import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { describeClientEnvironment, environmentLabel } from './workspace-address'
 import { attachCliErrorData } from './worktree-setup-decision-recovery'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** The Orca a parent lives in: `local` or a saved environment's id. */
 export type ParentEnvironment = { route: string; name: string }
@@ -28,8 +29,11 @@ function isCallerRelative(selector: string | undefined): boolean {
   return selector === 'active' || selector === 'current'
 }
 
-function savedParentEnvironment(userDataPath: string, value: string): ParentEnvironment {
-  const saved = listEnvironments(userDataPath)
+async function savedParentEnvironment(
+  userDataPath: string,
+  value: string
+): Promise<ParentEnvironment> {
+  const saved = await listEnvironments(userDataPath)
   const byId = saved.find((environment) => environment.id === value)
   const byName = saved.filter((environment) => environment.name === value)
   const found = byId ?? (byName.length === 1 ? byName[0] : undefined)
@@ -62,10 +66,10 @@ function savedParentEnvironment(userDataPath: string, value: string): ParentEnvi
  * same-environment parents. A caller-relative parent (active/current) is always on the caller's own
  * Orca, so against another environment it is implicitly `local`.
  */
-export function resolveParentEnvironment(
+export async function resolveParentEnvironment(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
-): ParentEnvironment | undefined {
+): Promise<ParentEnvironment | undefined> {
   const parentSelector = getOptionalStringFlag(flags, 'parent-worktree')
   const value = getOptionalStringFlag(flags, 'parent-environment')
   if (flags.has('parent-environment')) {
@@ -82,7 +86,7 @@ export function resolveParentEnvironment(
   const named = value
     ? isLocalEnvironmentSelector(value)
       ? LOCAL
-      : savedParentEnvironment(client.userDataPath, value)
+      : await savedParentEnvironment(client.userDataPath, value)
     : undefined
   if (isCallerRelative(parentSelector) && named && named.route !== LOCAL_ENVIRONMENT) {
     throw new RuntimeClientError(
@@ -97,7 +101,8 @@ export function resolveParentEnvironment(
     )
   }
   const parentEnvironment = named ?? (isCallerRelative(parentSelector) ? LOCAL : undefined)
-  return parentEnvironment && parentEnvironment.route !== describeClientEnvironment(client).id
+  return parentEnvironment &&
+    parentEnvironment.route !== (await describeClientEnvironment(client)).id
     ? parentEnvironment
     : undefined
 }
@@ -116,11 +121,11 @@ function parentEnvironmentClient(
 
 /** Refuses before any request: an older child Orca would apply the rest and drop the parent. */
 async function assertChildSavesCrossStoreParents(client: RuntimeClient): Promise<void> {
-  const status = (await client.call<RuntimeStatus>('status.get')).result
+  const status = (await client.call('status.get')).result
   if (supportsCrossStoreLineage(status.capabilities)) {
     return
   }
-  const environment = describeClientEnvironment(client)
+  const environment = await describeClientEnvironment(client)
   throw new RuntimeClientError(
     'incompatible_runtime',
     `Update Orca in ${environmentLabel(environment)} to nest workspaces under a parent in another environment. Nothing was changed.`,
@@ -205,10 +210,11 @@ function parentLookupError(error: unknown, environment: ParentEnvironment): unkn
  * the parent store's own installationId plus the parent row's identity. No other environment is
  * searched, and every check runs before the child is changed.
  */
-export async function resolveCrossEnvironmentParent(
+/** Cross-store parent ref plus the parent row's botOwner stamp (when present) for same-bot create attribution. */
+export async function resolveCrossEnvironmentParentWithOwner(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
-): Promise<CrossStoreParentRef> {
+): Promise<{ crossStoreParent: CrossStoreParentRef; parentBotOwner?: WorkspaceBotOwner }> {
   const { flags, cwd, environment } = args
   await assertChildSavesCrossStoreParents(client)
   const parentClient = parentEnvironmentClient(client, environment)
@@ -219,16 +225,14 @@ export async function resolveCrossEnvironmentParent(
       ? ((await getOptionalParentSelector(flags, cwd, parentClient)) ?? raw)
       : raw
     const parent = await parentClient
-      .call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+      .call('worktree.show', {
         worktree: selector,
         ...(mayNameFolderWorkspace(selector) ? { matchFolderWorkspaces: true } : {})
       })
       .catch((error: unknown) => {
         throw parentLookupError(error, environment)
       })
-    const { installationId } = (
-      await parentClient.call<{ installationId?: string }>('worktree.lineageList')
-    ).result
+    const { installationId } = (await parentClient.call('worktree.lineageList')).result
     const ref = crossStoreParentRefOfRow(installationId, parent.result.worktree)
     if (!installationId) {
       throw new RuntimeClientError(
@@ -246,25 +250,71 @@ export async function resolveCrossEnvironmentParent(
         "Couldn't confirm the parent's workspace identity. Refresh it in the Orca app and try again."
       )
     }
-    return ref
+    const crossStoreParent = parent.result.botOwned ? { ...ref, botOwned: true as const } : ref
+    return {
+      crossStoreParent,
+      ...(parent.result.worktree.botOwner
+        ? { parentBotOwner: parent.result.worktree.botOwner }
+        : {})
+    }
   } catch (error) {
     throw unavailableError(error, environment)
+  }
+}
+
+/** `worktree set`'s parent elsewhere; a bot's home also names that bot as the new owner. */
+export async function resolveCrossEnvironmentSetParent(
+  client: RuntimeClient,
+  args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
+): Promise<{
+  crossStoreParent: CrossStoreParentRef
+  crossStoreParentIsBotHome?: true
+  botOwner?: WorkspaceBotOwner
+}> {
+  const { crossStoreParent } = await resolveCrossEnvironmentParentWithOwner(client, args)
+  const parent = parseWorkspaceKey(crossStoreParent.workspaceKey)
+  if (!crossStoreParent.botOwned || parent?.type !== 'folder') {
+    return { crossStoreParent }
+  }
+  const { bots } = (
+    await parentEnvironmentClient(client, args.environment)
+      .call('bots.list')
+      .catch((error: unknown) => {
+        throw unavailableError(error, args.environment)
+      })
+  ).result
+  const bot = bots.find((entry) => entry.folderWorkspaceId === parent.folderWorkspaceId)
+  const { installationId } = crossStoreParent
+  return {
+    crossStoreParent,
+    ...(bot
+      ? {
+          crossStoreParentIsBotHome: true as const,
+          botOwner: { installationId, botId: bot.id, how: 'handed-over' as const }
+        }
+      : {})
   }
 }
 
 /** Sends a create/set; a miss or ambiguity on its same-environment parent names where it looked
  * and how to list it, and a miss says how to name a parent elsewhere. */
 export async function callNamingParentEnvironment<
-  T,
-  Params extends { parentWorktree?: string; parentWorkspace?: string; crossStoreParent?: unknown } =
-    Record<string, unknown>
+  Method extends 'worktree.create' | 'worktree.set'
 >(
   client: RuntimeClient,
-  method: 'worktree.create' | 'worktree.set',
-  params: Params
-): Promise<RuntimeRpcSuccess<T>> {
+  method: Method,
+  params: {
+    [field: string]: unknown
+    parentWorktree?: string
+    parentWorkspace?: string
+    crossStoreParent?: unknown
+  },
+  options?: RuntimeCallOptions
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>> {
   try {
-    return await client.call<T>(method, params)
+    return options
+      ? await client.call<RpcResultByMethod[Method]>(method, params, options)
+      : await client.call<RpcResultByMethod[Method]>(method, params)
   } catch (error) {
     const parentSelector = params.parentWorktree ?? params.parentWorkspace
     // A selector_* error here may be the child's own selector; only lineage codes name the parent.
@@ -277,7 +327,7 @@ export async function callNamingParentEnvironment<
       throw error
     }
     const code = error.code
-    const environment = describeClientEnvironment(client)
+    const environment = await describeClientEnvironment(client)
     throw attachCliErrorData(
       error,
       searchedEnvironmentData(

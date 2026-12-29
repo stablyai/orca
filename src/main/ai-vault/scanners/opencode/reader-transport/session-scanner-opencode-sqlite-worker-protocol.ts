@@ -1,3 +1,4 @@
+import type { HermesChatTranscriptPage } from '../../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal
@@ -6,16 +7,21 @@ import type {
   AiVaultScanIssue,
   AiVaultSession
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { SqliteSessionAgent } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type { TranscriptMessage } from '../../../transcripts/session-transcript-consumers'
+
+/** Session stores the reader serves besides OpenCode 1; absent means OpenCode 1. */
+export type SqliteReaderAgent = Exclude<SqliteSessionAgent, 'opencode'>
 
 export type OpenCodeSqliteListRequest = {
   id: number
   kind: 'list'
   dbPaths: readonly string[]
   limit: number | null
-  agent?: 'opencode2' | 'zcode'
-  /** Lists only sessions whose directory is in scope; an older reader ignores it and lists unfiltered. */
+  agent?: SqliteReaderAgent
+  /** Lists only sessions whose directory is in scope (Hermes: the newest plus those in scope); an older reader ignores it and lists unfiltered. */
   scopePaths?: readonly string[]
 }
 
@@ -26,7 +32,7 @@ export type OpenCodeSqliteParseRequest = {
   dbPath: string
   sessionId: string
   platform: NodeJS.Platform
-  agent?: 'opencode2' | 'zcode'
+  agent?: SqliteReaderAgent
 }
 
 // Separate capture requests keep full-transcript response types distinct from preview-only parses.
@@ -36,16 +42,23 @@ export type OpenCodeSqliteCaptureRequest = {
   dbPath: string
   sessionId: string
   platform: NodeJS.Platform
-  agent?: 'opencode2' | 'zcode'
+  agent?: SqliteReaderAgent
 }
 
 export type OpenCodeNativeChatReadRequest = {
   id: number
-  kind: 'native-page' | 'native-signal'
+  /** `hermes-history`: a Hermes conversation as chat messages, for a chat that takes it over;
+   *  `hermes-exists`: whether the store holds the session. */
+  kind: 'native-page' | 'native-signal' | 'hermes-history' | 'hermes-exists'
   dbPath: string
   sessionId: string
   limit?: number
   beforeMessageRowId?: number
+  /** When true on `hermes-history`, reads one page of up to `limit` messages, with folded row-ID
+   *  aliases for overlap matching. */
+  includeAliases?: boolean
+  /** The `nextCursor` of the page before: continues with the rows older than it. */
+  olderThan?: string
   /** When 'zcode', reads apply ZCode's hidden-transcript filter. */
   agent?: 'zcode'
 }
@@ -58,7 +71,40 @@ export type OpenCodeForkCoverageRequest = {
   sessionId: string
 }
 
-export type OpenCodeNativeChatReadValue = OpenCodeTranscriptPage | OpenCodeTranscriptSignal | null
+export type OpenCodeStoredSessionIdsRequest = {
+  id: number
+  kind: 'stored-session-ids'
+  dbPath: string
+  sessionIds: readonly string[]
+}
+
+export type AntigravitySummaryWorkspacesRequest = {
+  id: number
+  kind: 'antigravity-summary-workspaces'
+  dbPath: string
+  conversationIds: readonly string[]
+}
+
+export type AntigravitySummaryWorkspacesCloseRequest = {
+  id: number
+  kind: 'antigravity-summary-workspaces-close'
+  dbPath: string
+}
+
+export type AntigravitySummaryTitlesRequest = {
+  id: number
+  kind: 'antigravity-summary-titles'
+  dbPath: string
+  conversationIds: readonly string[]
+}
+
+export type OpenCodeNativeChatReadValue =
+  | OpenCodeTranscriptPage
+  | OpenCodeTranscriptSignal
+  | NativeChatMessage[]
+  | HermesChatTranscriptPage
+  | { exists: boolean }
+  | null
 
 export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest
@@ -66,6 +112,10 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteCaptureRequest
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
+  | OpenCodeStoredSessionIdsRequest
+  | AntigravitySummaryWorkspacesRequest
+  | AntigravitySummaryWorkspacesCloseRequest
+  | AntigravitySummaryTitlesRequest
 ) & { timeoutMs?: number }
 
 export type OpenCodeSqliteListValue = {
@@ -76,6 +126,7 @@ export type OpenCodeSqliteListValue = {
 export type OpenCodeSqliteCaptureValue = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
+  incomplete?: true
 }
 
 export type OpenCodeSqliteWorkerResponse =

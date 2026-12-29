@@ -1,4 +1,4 @@
-import { parseLinearIssueInput } from '../../../../shared/linear/links'
+import { parseLinearIssueInput } from '#shared/linear/links'
 import { getConnectedWorkspaces } from './issue-context-resolution'
 import { linearError } from './linear-access-errors'
 
@@ -38,17 +38,18 @@ export function getLinearCurrentIssueFromWorktree(worktree: {
   }
 }
 
-export function resolveLegacyLinearLinkWorkspace(
+export async function resolveLegacyLinearLinkWorkspace(
   identifier: string,
   splitOrganizationUrlKey?: string | null
-): CurrentIssueLink['backfill'] {
+): Promise<CurrentIssueLink['backfill']> {
   const parsed = parseLinearIssueInput(identifier)
   const organizationUrlKey = splitOrganizationUrlKey ?? parsed?.organizationUrlKey
   if (!organizationUrlKey) {
     return undefined
   }
-  const matches = getConnectedWorkspaces().filter(
-    (workspace) => workspace.organizationUrlKey === organizationUrlKey
+  const normalizedOrgKey = organizationUrlKey.toLowerCase()
+  const matches = (await getConnectedWorkspaces()).filter(
+    (workspace) => workspace.organizationUrlKey?.toLowerCase() === normalizedOrgKey
   )
   return matches.length === 1
     ? { workspaceId: matches[0].id, organizationUrlKey }

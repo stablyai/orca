@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState, type ComponentProps } from 'react'
-import { useAppStore } from '@/store/index'
+import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
-import { useAgentMenuObservation } from '@/components/tab-bar/use-new-tab-agent-menu-rows'
+import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import {
   buildAgentLaunchRouteInput,
   selectAgentLaunchRouteView,
@@ -11,16 +12,16 @@ import {
   type ProspectiveWorkspace
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { automationLegacyArguments } from '../../../../../shared/automations/launch/automation-legacy-arguments'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { draftExtraAgentArgsNeedFreshSession } from './automation-draft-model'
-import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuModel } from '@/components/tab-bar/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAutomationAgentPickerEntries } from './use-automation-agent-picker-entries'
 import { AutomationExtraAgentArgsField } from './AutomationExtraAgentArgsField'
 import { AutomationSurfaceField } from './AutomationSurfaceField'
@@ -30,7 +31,7 @@ import {
   editAutomationLegacyDraft,
   editsSupplementalArguments
 } from './automation-launch-draft'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
   return {
@@ -62,20 +63,15 @@ export function AutomationAgentLaunchPicker({
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
 }) {
   const t = useTranslate()
-  const state = useAppStore(selectAgentLaunchRouteView)
+  const state = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
   const [menuOpen, setMenuOpen] = useState(false)
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
   const route = buildAgentLaunchRouteInput(state, { agent: draft.agentId, workspace })
   const host = parseExecutionHostId(route.executionHostId)
-  const detectionTarget: AgentDetectionTarget | undefined =
-    host?.kind === 'runtime'
-      ? { kind: 'runtime', environmentId: host.environmentId, worktreeId: workspace.worktreeId }
-      : host?.kind === 'ssh'
-        ? { kind: 'ssh', connectionId: host.targetId }
-        : host?.kind === 'local'
-          ? { kind: 'local', worktreeId: workspace.worktreeId }
-          : undefined
-  const observation = useAgentMenuObservation({ workspace }, menuOpen, detectionTarget)
+  const detectionTarget = useMemo(
+    () => agentDetectionTargetForHost(route.executionHostId, workspace.worktreeId),
+    [route.executionHostId, workspace.worktreeId]
+  )
   const capabilities =
     authority?.kind === 'desktop'
       ? [AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY]
@@ -83,6 +79,8 @@ export function AutomationAgentLaunchPicker({
         ? resolveHostCapabilities(state, `runtime:${authority.environmentId}`)
         : null
   const modern = capabilities?.includes(AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY) === true
+  // Launch setup's Permissions and Arguments fields read the agents while the menu is closed.
+  const observation = useAgentMenuObservation({ workspace }, menuOpen || modern, detectionTarget)
   const supplemental = editsSupplementalArguments(draft, modern)
   const legacyDraft = supplemental
     ? {
@@ -96,44 +94,35 @@ export function AutomationAgentLaunchPicker({
   const showLegacyArguments =
     surface === 'terminal' &&
     (!modern || Boolean(draft.extraAgentArgs || draft.launchArgumentsInput))
-  const model: NewTabAgentMenuModel = useMemo(
-    () => ({
-      ...(observation.model.state === 'settled'
-        ? observation.model
-        : {
-            state: 'settled' as const,
-            detection: observation.detection,
-            pickerContext: {
-              workspace,
-              executionHostId: route.executionHostId,
-              settings: host?.kind === 'local' ? settings : null,
-              key: observation.contextKey
-            }
-          }),
-      // Automation authors a future launch, independently of today's detected installation.
-      rows: visibleAgents.map(({ id }) => ({
-        kind: 'cli' as const,
+  const model: NewTabAgentMenuModel = useMemo(() => {
+    if (observation.model.state === 'loading') {
+      return observation.model
+    }
+    const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
+    const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
+    const observedAgents = new Set(observedRows.map((row) => row.agent))
+    const unreadyReason =
+      observation.model.detection.detectedIds === null
+        ? ('check-failed' as const)
+        : ('not-installed' as const)
+    const unreadyRows = visibleAgents
+      .filter(({ id }) => !observedAgents.has(id))
+      .map(({ id }) => ({
+        kind: 'chat-unavailable' as const,
         agent: id,
+        reason: unreadyReason,
         executionHostId: host?.id
       }))
-    }),
-    [
-      observation.model,
-      observation.detection,
-      observation.contextKey,
-      visibleAgents,
-      host?.id,
-      host?.kind,
-      route.executionHostId,
-      settings,
-      workspace
-    ]
-  )
+    return {
+      ...observation.model,
+      rows: [...observedRows, ...unreadyRows]
+    }
+  }, [observation.model, visibleAgents, host?.id])
 
   const observed = useAgentLaunchPickerInventory(
     workspace.worktreeId,
     model,
-    modern && menuOpen,
+    modern,
     catalogAgent ?? draft.agentId
   )
   const { entries, draftForEntry } = useAutomationAgentPickerEntries(
@@ -163,6 +152,7 @@ export function AutomationAgentLaunchPicker({
           visibleAgents.find((agent) => agent.id === draft.agentId)?.label ?? draft.agentId
         }
         setupDisabled={!modern}
+        launchDefaults={modern ? AgentLaunchDefaultsFields : undefined}
         draftForEntry={draftForEntry}
         onOpenChange={setMenuOpen}
         onCatalogOpen={setCatalogAgent}

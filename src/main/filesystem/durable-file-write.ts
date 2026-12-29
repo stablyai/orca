@@ -7,7 +7,8 @@ import { publishFileWithoutOverwrite } from './atomic-file-publication'
 import {
   renameFileWithWindowsRetry,
   renameFileWithWindowsRetryAsync
-} from '../../shared/windows-retry-file-operations'
+} from '../../shared/file-write/windows-retry-file-operations'
+import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 export type DurableFilePayload =
   | string
@@ -16,7 +17,7 @@ export type DurableFilePayload =
   | AsyncIterable<string | Uint8Array>
 
 /** Persist directory changes where supported; Windows and some filesystems reject directory fsync. */
-async function syncDirectory(directory: string): Promise<void> {
+export async function syncDirectory(directory: string): Promise<void> {
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
     handle = await open(directory, 'r')
@@ -31,12 +32,14 @@ async function syncDirectory(directory: string): Promise<void> {
 /** Best-effort directory fsync after synchronous publication. */
 export function syncDirectoryDurablySync(directory: string): void {
   let fd: number | null = null
+  const call = enterSyncCall('fsync', directory)
   try {
     fd = openSync(directory, 'r')
     fsyncSync(fd)
   } catch {
     // Directory fsync may be unsupported.
   } finally {
+    exitSyncCall(call, 'fsync', directory)
     if (fd !== null) {
       try {
         closeSync(fd)
@@ -91,12 +94,100 @@ export async function writeFileDurable(
   await writeFileDurableIfCurrent(tmpPath, finalPath, payload, () => true, mode)
 }
 
+export type DurableFileStream = {
+  /** Append a chunk to the staged temp file without buffering the whole payload in memory. Callers must serialize `write` and `commit` calls. */
+  write(chunk: Uint8Array): Promise<void>
+  /** Fsync, close, and publish if `isCurrent` still holds; removes the temp file on every uncommitted path. */
+  commit(isCurrent?: () => boolean | Promise<boolean>): Promise<boolean>
+  /** Close any open handle and best-effort remove the temp file; safe to call repeatedly. */
+  abort(): Promise<void>
+}
+
+/** Open a temp file for incremental writes that publish durably only on `commit()`. */
+export async function openDurableFileWrite(
+  tmpPath: string,
+  finalPath: string,
+  /** Creation mode for the new temp file, e.g. 0o600 for state other users must not read. */
+  mode?: number
+): Promise<DurableFileStream> {
+  let handle: Awaited<ReturnType<typeof open>> | null = await open(tmpPath, 'w', mode)
+  let renamed = false
+  let commitPromise: Promise<boolean> | null = null
+  let aborting: Promise<void> | null = null
+
+  const closeHandle = async (): Promise<void> => {
+    const active = handle
+    if (!active) {
+      return
+    }
+    handle = null
+    await active.close()
+  }
+
+  return {
+    async write(chunk: Uint8Array): Promise<void> {
+      if (!handle || commitPromise || aborting) {
+        throw new Error('durable_file_stream_closed')
+      }
+      let offset = 0
+      while (offset < chunk.byteLength) {
+        const active = handle
+        if (!active || commitPromise || aborting) {
+          throw new Error('durable_file_stream_closed')
+        }
+        const { bytesWritten } = await active.write(chunk, offset, chunk.byteLength - offset)
+        if (bytesWritten === 0) {
+          throw new Error('durable_file_stream_short_write')
+        }
+        offset += bytesWritten
+      }
+    },
+    commit(isCurrent: () => boolean | Promise<boolean> = () => true): Promise<boolean> {
+      const active = handle
+      if (!active || commitPromise || aborting) {
+        return Promise.reject(new Error('durable_file_stream_closed'))
+      }
+      commitPromise = (async () => {
+        try {
+          // Fsync and close before rename so power loss cannot expose an empty file and Windows allows rename.
+          await active.sync()
+          await closeHandle()
+          if (!(await renameFileWithWindowsRetryAsync(tmpPath, finalPath, isCurrent))) {
+            return false
+          }
+          renamed = true
+          await syncDirectory(dirname(finalPath))
+          return true
+        } finally {
+          await closeHandle().catch(() => {})
+          if (!renamed) {
+            await rm(tmpPath, { force: true }).catch(() => {})
+          }
+        }
+      })()
+      return commitPromise
+    },
+    abort(): Promise<void> {
+      aborting ??= (async () => {
+        if (commitPromise) {
+          await commitPromise.catch(() => {})
+        }
+        await closeHandle().catch(() => {})
+        if (!renamed) {
+          await rm(tmpPath, { force: true }).catch(() => {})
+        }
+      })()
+      return aborting
+    }
+  }
+}
+
 /** Veto superseded writes before rename and remove their temp files on every uncommitted path. */
 export async function writeFileDurableIfCurrent(
   tmpPath: string,
   finalPath: string,
   payload: DurableFilePayload,
-  isCurrent: () => boolean,
+  isCurrent: () => boolean | Promise<boolean>,
   /** Creation mode for the new temp file, e.g. 0o600 for state other users must not read. */
   mode?: number
 ): Promise<boolean> {
@@ -170,12 +261,17 @@ export function writeFileDurableSync(
 ): void {
   let renamed = false
   try {
-    writeFileSync(tmpPath, payload, mode === undefined ? undefined : { mode })
-    const fd = openSync(tmpPath, 'r+')
+    const call = enterSyncCall('fsync', finalPath)
     try {
-      fsyncSync(fd)
+      writeFileSync(tmpPath, payload, mode === undefined ? undefined : { mode })
+      const fd = openSync(tmpPath, 'r+')
+      try {
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
     } finally {
-      closeSync(fd)
+      exitSyncCall(call, 'fsync', finalPath)
     }
     renameDurableSync(tmpPath, finalPath)
     renamed = true

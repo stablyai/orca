@@ -1,6 +1,6 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import {
-  copyTerminalPaneMenuAgentSessionId,
+  copyTerminalPaneAgentSessionId,
   copyTerminalPaneMenuPaneId,
   copyTerminalPaneMenuSelection,
   copyTerminalPaneMenuTerminalId
@@ -8,7 +8,6 @@ import {
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import type {
   TerminalPaneAgentIdCopy,
   UseTerminalPaneContextMenuDeps
@@ -16,7 +15,7 @@ import type {
 import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
-import { isDocumentBodyOrNull } from '../input/ime/terminal-ime-input-context-refresh'
+import { isDocumentBodyOrNull } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 
 export function createTerminalPaneMenuCopyActions({
   paneTransportsRef,
@@ -45,13 +44,8 @@ export function createTerminalPaneMenuCopyActions({
     return copyTerminalPaneMenuTerminalId(pane, tabId, ptyId)
   }
 
-  const onCopyAgentSessionId = async (): Promise<void> => {
-    const pane = resolveMenuPane()
-    const sessionId = pane
-      ? resolvePaneAgentSessionId(useAppStore.getState(), makePaneKey(tabId, pane.leafId))
-      : null
-    return copyTerminalPaneMenuAgentSessionId(pane, sessionId)
-  }
+  const onCopyAgentSessionId = async (): Promise<void> =>
+    copyTerminalPaneAgentSessionId(resolveMenuPane(), tabId)
   let agentIdPane: ManagedPane | null = null
   const agentIdCopy: TerminalPaneAgentIdCopy = {
     // The pane's execution host names its agents, so ask the owner; a failed commit retries there.
@@ -62,7 +56,7 @@ export function createTerminalPaneMenuCopyActions({
       if (!pane || !target) {
         return null
       }
-      const result = await callRuntimeRpc<{ orcaSessionId: string | null }>(
+      const result = await callRuntimeRpc(
         target,
         'terminal.agentId',
         // The host matches its own pane keys, not this client's mirrored ones.

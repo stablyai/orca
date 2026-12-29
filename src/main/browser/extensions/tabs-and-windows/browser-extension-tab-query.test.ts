@@ -1,77 +1,145 @@
 /// <reference types="chrome" />
 import { describe, expect, it } from 'vitest'
 import {
-  matchesDiscardedTabNativeQuery,
   matchesOrcaTabQuery,
-  type OrcaTabQuery
+  parseTabQueryUrlPatterns,
+  type OrcaTabQueryContext
 } from './browser-extension-tab-query'
 
-const MAIN = 1
-const POPOUT = 7
+const CONTEXT: OrcaTabQueryContext = {
+  callerWindowId: 1,
+  lastFocusedWindowId: 1,
+  windowTypeById: new Map([[1, 'normal']])
+}
 
-function tab(overrides: Partial<chrome.tabs.Tab>): chrome.tabs.Tab {
+function makeTab(overrides: Partial<chrome.tabs.Tab> = {}): chrome.tabs.Tab {
   return {
-    id: 10,
+    id: 1,
     index: 0,
-    windowId: MAIN,
-    active: false,
-    highlighted: false,
-    selected: false,
+    windowId: 1,
+    active: true,
+    highlighted: true,
+    selected: true,
     pinned: false,
     discarded: false,
     autoDiscardable: true,
     incognito: false,
     groupId: -1,
-    status: 'complete',
     ...overrides
   }
 }
 
-const tabs = [
-  tab({ id: 10, index: 0 }),
-  tab({ id: 11, index: 1, active: true, highlighted: true, status: 'loading' }),
-  tab({ id: 20, index: 0, windowId: POPOUT, active: true, highlighted: true }),
-  tab({ id: 30, index: 2, discarded: true, status: 'unloaded' })
-]
-
-function query(q: OrcaTabQuery, callerWindowId: number | null = MAIN): (number | undefined)[] {
-  const context = {
-    callerWindowId,
-    lastFocusedWindowId: MAIN,
-    windowTypeById: new Map([
-      [MAIN, 'normal'],
-      [POPOUT, 'popup']
-    ])
-  }
-  return tabs.filter((t) => matchesOrcaTabQuery(t, q, context)).map((t) => t.id)
+function matchUrl(pattern: string, rawUrl: string): boolean {
+  const parsed = parseTabQueryUrlPatterns(pattern)
+  expect(parsed.ok).toBe(true)
+  return (
+    parsed.ok &&
+    matchesOrcaTabQuery(makeTab({ url: rawUrl }), {}, { ...CONTEXT, urlMatchers: parsed.matchers })
+  )
 }
 
-describe('matchesOrcaTabQuery', () => {
-  it('answers the common "active tab in my window" query per caller window', () => {
-    expect(query({ active: true, currentWindow: true })).toEqual([11])
-    expect(query({ active: true, currentWindow: true }, POPOUT)).toEqual([20])
-    expect(query({ active: true, lastFocusedWindow: true }, POPOUT)).toEqual([11])
+describe('parseTabQueryUrlPatterns', () => {
+  it('matches SCHEME_ALL patterns including extension, chrome, data, ports, IPv6 and query literals', () => {
+    expect(matchUrl('chrome-extension://abc/*', 'chrome-extension://abc/options.html#top')).toBe(
+      true
+    )
+    expect(matchUrl('chrome-extension://abc/*', 'chrome-extension://abc')).toBe(true)
+    expect(matchUrl('chrome://settings/*', 'chrome://settings/privacy')).toBe(true)
+    expect(matchUrl('data:text/html,*', 'data:text/html,<h1>Hi</h1>#frag')).toBe(true)
+    expect(matchUrl('https://example.com:443/*', 'https://example.com/')).toBe(true)
+    expect(matchUrl('http://localhost:3000/*', 'http://localhost:3000/app')).toBe(true)
+    expect(matchUrl('http://localhost:3000/*', 'http://localhost:4000/app')).toBe(false)
+    expect(matchUrl('http://[0:0:0:0:0:0:0:1]:8080/*', 'http://[::1]:8080/a')).toBe(true)
+    expect(matchUrl('https://bücher.de/*', 'https://xn--bcher-kva.de/shop')).toBe(true)
+    expect(matchUrl('https://*.bücher.de/*', 'https://sub.xn--bcher-kva.de/shop')).toBe(true)
+    expect(matchUrl('https://example.com/search?q=*', 'https://example.com/search?q=orca')).toBe(
+      true
+    )
+    expect(matchUrl('https://example.com/search?q=*', 'https://example.com/searchXq=orca')).toBe(
+      false
+    )
+    expect(
+      matchUrl(
+        `https://example.com/*${'a'.repeat(5000)}b*`,
+        `https://example.com/${'a'.repeat(20000)}`
+      )
+    ).toBe(false)
+  })
+
+  it('matches the bare directory of a trailing /* pattern but not its siblings', () => {
+    expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foo')).toBe(true)
+    expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foo/bar')).toBe(true)
+    expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foobar')).toBe(false)
+  })
+
+  it('matches any scheme, percent-encoded paths and trailing-dot hosts like Chromium', () => {
+    expect(matchUrl('about:blank', 'about:blank')).toBe(true)
+    expect(matchUrl('about:*', 'about:blank')).toBe(true)
+    expect(matchUrl('blob:*', 'blob:https://example.com/a1b2')).toBe(true)
+    expect(matchUrl('devtools://*/*', 'devtools://devtools/bundled/inspector.html')).toBe(true)
+    expect(matchUrl('view-source:*', 'view-source:https://example.com/')).toBe(true)
+    expect(matchUrl('https://example.com./*', 'https://example.com/')).toBe(true)
+
+    const encodedUrl = `https://ja.wikipedia.org/wiki/${encodeURIComponent('日本')}`
+    expect(matchUrl('https://ja.wikipedia.org/wiki/日*', encodedUrl)).toBe(true)
+    expect(matchUrl('https://ja.wikipedia.org/wiki/日本/*', encodedUrl)).toBe(true)
+    expect(matchUrl('https://ex.com/%E1*', 'https://ex.com/%E1')).toBe(true)
+    expect(matchUrl('https://ex.com/日*', 'https://ex.com/%ED%A0%80')).toBe(false)
+    expect(matchUrl('https://ex.com/a/b', 'https://ex.com/a%2Fb')).toBe(false)
+    expect(matchUrl('https://ex.com/path?', 'https://ex.com/path?#top')).toBe(true)
+    expect(matchUrl('https://ex.com/path', 'https://ex.com/path?')).toBe(false)
+  })
+
+  it('rejects malformed url patterns', () => {
+    for (const pattern of [
+      '',
+      'not-a-pattern',
+      'https:///nohost',
+      '*://localhost:3000/*',
+      'http://localhost:99999/*',
+      'https://example.com?a=1/b',
+      'https://user@example.com/*',
+      'http://[bad]/*',
+      'https://*.[::1]/*',
+      'https://./*',
+      'https://*../*',
+      'https://256.256.256.256../*',
+      'blob:https://example.com/*',
+      'https://a\\b/*',
+      'data:',
+      'file://',
+      'about://blank',
+      'https:example.com/*'
+    ]) {
+      expect(parseTabQueryUrlPatterns(pattern)).toEqual({ ok: false, pattern })
+    }
+  })
+
+  it('parses file:// patterns as valid syntax but denies all file:// tabs', () => {
+    expect(matchUrl('file:///*', 'file:///etc/hosts')).toBe(false)
+    expect(matchUrl('file://*', 'file:///etc/hosts')).toBe(false)
+    expect(matchUrl('<all_urls>', 'file:///etc/hosts')).toBe(false)
+    expect(matchUrl('<all_urls>', 'about:blank')).toBe(true)
+    expect(matchUrl('<all_urls>', 'https://example.com/app')).toBe(true)
   })
 })
 
-describe('matchesDiscardedTabNativeQuery', () => {
-  const cold = tab({ id: 30, discarded: true, url: 'https://docs.test/a', title: 'Docs: A' })
+describe('matchesOrcaTabQuery url and title filtering', () => {
+  it('withholds tabs lacking url/title and leaves empty url/title filters unfiltered', () => {
+    const hidden = makeTab()
+    expect(matchesOrcaTabQuery(hidden, { url: '<all_urls>' }, CONTEXT)).toBe(false)
+    expect(matchesOrcaTabQuery(hidden, { title: '*' }, CONTEXT)).toBe(false)
+    expect(matchesOrcaTabQuery(hidden, { url: [] }, CONTEXT)).toBe(true)
+    expect(matchesOrcaTabQuery(hidden, { title: '' }, CONTEXT)).toBe(true)
 
-  it("applies Electron's url and title patterns to the tab's saved address", () => {
-    expect(matchesDiscardedTabNativeQuery(cold, { url: '*://docs.test/*' })).toBe(true)
-    expect(matchesDiscardedTabNativeQuery(cold, { url: ['https://x.test/*', '<all_urls>'] })).toBe(
-      true
-    )
-    expect(matchesDiscardedTabNativeQuery(cold, { url: 'https://x.test/*' })).toBe(false)
-    expect(matchesDiscardedTabNativeQuery(cold, { title: 'Docs: *' })).toBe(true)
-    expect(matchesDiscardedTabNativeQuery(cold, { title: 'docs*' })).toBe(false)
-  })
-
-  it('never matches a hidden url, sound or a mute', () => {
-    const hidden = tab({ id: 31, discarded: true })
-    expect(matchesDiscardedTabNativeQuery(hidden, { url: '<all_urls>' })).toBe(false)
-    expect(matchesDiscardedTabNativeQuery(cold, { audible: true })).toBe(false)
-    expect(matchesDiscardedTabNativeQuery(cold, { muted: true })).toBe(false)
-    expect(matchesDiscardedTabNativeQuery(cold, { audible: false, muted: false })).toBe(true)
+    const visible = makeTab({ url: 'https://github.com/stablyai/orca', title: 'Orca - GitHub' })
+    expect(
+      matchesOrcaTabQuery(
+        visible,
+        { url: ['https://gitlab.com/*', 'https://github.com/*'], title: '*GitHub' },
+        CONTEXT
+      )
+    ).toBe(true)
+    expect(matchesOrcaTabQuery(visible, { title: 'Orca - ?' }, CONTEXT)).toBe(false)
   })
 })

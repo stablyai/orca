@@ -1,12 +1,12 @@
 import { create } from 'zustand'
-import type { PluginInstallTrustPrompt } from '@/components/plugins/presentation/plugin-install-trust'
+import type { PluginInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 
 type PendingPluginInstallTrust = {
   prompt: PluginInstallTrustPrompt
   resolve: (confirmed: boolean) => void
 }
 
-/** The one install waiting for "Make sure you trust …"; the Settings page renders it. */
+/** The one install waiting for "Make sure you trust …"; the app root renders it. */
 export const usePluginInstallTrustStore = create<{ pending: PendingPluginInstallTrust | null }>()(
   () => ({ pending: null })
 )

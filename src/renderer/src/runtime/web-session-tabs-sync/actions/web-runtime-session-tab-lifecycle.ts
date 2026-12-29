@@ -1,10 +1,10 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabCloseReason
-} from '../../../../../shared/runtime-session-contracts'
+} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
@@ -29,6 +29,7 @@ import {
 } from '../navigation/web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -36,11 +37,11 @@ import {
   matchesWebSessionIntentOwner
 } from '../identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
-import { isServerFrameDrawnWorkspace } from '../frame-drawn-server-workspace-set'
+import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
 
-export async function activateWebRuntimeSessionTab(args: {
+type TabActivation = {
   worktreeId: string
   tabId: string
   environmentId?: string | null
@@ -49,13 +50,21 @@ export async function activateWebRuntimeSessionTab(args: {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
   expectedPairingRevision?: number
-}): Promise<boolean> {
+}
+
+export async function activateWebRuntimeSessionTab(args: TabActivation): Promise<boolean> {
+  return (await activateWebRuntimeSessionTabWithOutcome(args)) === 'applied'
+}
+
+export async function activateWebRuntimeSessionTabWithOutcome(
+  args: TabActivation
+): Promise<TabOutcome> {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
   // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.
   // Loaded lazily: the module subscribes to main's pane list on import, and terminal panes load it.
   const { hasLegacyRelayBridgedPane, isLegacyRelayBridgedTab } =
-    await import('../../../components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes')
+    await import('@/store/terminals/pty/legacy-relay-bridge-panes')
   const leafId =
     args.leafId ??
     (hasLegacyRelayBridgedPane(args.tabId)
@@ -67,16 +76,14 @@ export async function activateWebRuntimeSessionTab(args: {
     if (environmentId) {
       clearWebSessionFocusIntent(captureWebSessionIntentOwner(environmentId), args.worktreeId)
     }
-    return true
+    return 'applied'
   }
-  return (
-    (await callWebRuntimeSessionTabMethod('session.tabs.activate', { ...args, leafId })) ===
-    'applied'
-  )
+  return callWebRuntimeSessionTabMethod('session.tabs.activate', { ...args, leafId })
 }
 
 /** Only unknown-tab proves definitive absence and permits teardown; timeouts/disconnects merely mean retry later and may leave a live host tab. */
-export type WebRuntimeSessionTabCloseOutcome = 'applied' | 'unknown-tab' | 'failed'
+type TabOutcome = 'applied' | 'unknown-tab' | 'failed'
+export type WebRuntimeSessionTabCloseOutcome = TabOutcome
 
 export async function closeWebRuntimeSessionTab(args: {
   worktreeId: string
@@ -160,7 +167,7 @@ async function callWebRuntimeSessionTabMethod(
     force?: boolean
     replay?: true
   }
-): Promise<WebRuntimeSessionTabCloseOutcome> {
+): Promise<TabOutcome> {
   const environmentId = resolveTabEnvironmentId(args.environmentId)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     if (environmentId && method === 'session.tabs.close' && args.reason === 'user') {
@@ -194,7 +201,7 @@ async function callWebRuntimeSessionTabMethod(
     return 'failed'
   }
 
-  // Switch point: frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
+  // Frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
   const frameDrawn = isServerFrameDrawnWorkspace(environmentId, args.worktreeId)
   const immediateHostTabId = toHostSessionTabId(args.tabId)
   // The host's id for this tab; a frame-drawn close that never arrived is held under it for replay.
@@ -206,10 +213,10 @@ async function callWebRuntimeSessionTabMethod(
   }
 
   try {
-    const { resolveHostSessionTabIdForWebSessionTab } = await import('../tracking-mappings')
-    const state = useAppStore.getState()
+    const { resolveHostSessionTabIdForWebSessionTab } =
+      await import('../identity/tracking-mappings')
     const hostTabId =
-      resolveHostSessionTabIdForWebSessionTab(state, {
+      resolveHostSessionTabIdForWebSessionTab({
         environmentId,
         worktreeId: args.worktreeId,
         tabId: args.tabId
@@ -319,7 +326,7 @@ async function callWebRuntimeSessionTabMethod(
     }
     console.warn(
       `[web-runtime-session] failed to ${isClose ? 'close' : 'activate'} tab:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return hostHasNoSuchTab ? 'unknown-tab' : 'failed'
   }

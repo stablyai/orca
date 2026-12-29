@@ -8,22 +8,70 @@ import {
   type SessionTabsApplyOutcome,
   type SessionTabsStreamSource
 } from './mobile-session-tabs-stream-health'
-import { PendingTerminalHandleRecoveryBudget } from '../../terminal/session/pending-terminal-handle-recovery'
+import { PendingTerminalHandleRecoveryBudget } from '../../terminal/session/inventory/pending-terminal-handle-recovery'
 import {
   useMobileTerminalInventoryRecovery,
   type MobileTerminalInventoryRefreshOptions
-} from '../../terminal/session/use-mobile-terminal-inventory-recovery'
+} from '../../terminal/session/inventory/use-mobile-terminal-inventory-recovery'
+
+function subscribeSessionTabsPresence<Result, Tab>(args: {
+  client: RpcClient
+  controller: MobileSessionTabsStreamHealth<Result, Tab>
+  worktreeId: string
+  onBegin: () => void
+}): () => void {
+  let unsubscribe: (() => void) | null = null
+  const updatePresence = (active: boolean): void => {
+    if (!active) {
+      unsubscribe?.()
+      unsubscribe = null
+      return
+    }
+    // Already holding: a repeated 'active' must not restart the stream.
+    if (unsubscribe) {
+      return
+    }
+    args.onBegin()
+    const subscription = args.controller.beginSubscription()
+    const stop = args.client.subscribe(
+      'session.tabs.subscribe',
+      { worktree: `id:${args.worktreeId}` },
+      subscription.listener
+    )
+    unsubscribe = () => {
+      subscription.cancel()
+      stop()
+    }
+  }
+  // The host counts this stream as the phone viewing the workspace; hold across transient iOS inactive overlays.
+  updatePresence(AppState.currentState !== 'background')
+  const appStateSubscription = AppState.addEventListener('change', (state) => {
+    updatePresence(state !== 'background')
+  })
+  return () => {
+    appStateSubscription.remove()
+    unsubscribe?.()
+    unsubscribe = null
+  }
+}
 
 type Params<Result, Tab> = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
-  applySessionTabs: (result: Result) => SessionTabsApplyOutcome<Tab>
+  applySessionTabs: (
+    result: Result,
+    source?: SessionTabsStreamSource,
+    listFence?: number
+  ) => SessionTabsApplyOutcome<Tab>
   consumeAcceptedSessionTabs: (
     result: Result,
     effectiveTabs: readonly Tab[],
     source: SessionTabsStreamSource
   ) => void
+  observeListResult?: (result: Result, listFence?: number) => void
+  canApplyConcurrentList?: (result: Result) => boolean
+  captureListFence?: () => number
   fetchTerminals: (options?: MobileTerminalInventoryRefreshOptions) => Promise<boolean>
   terminalInventoryRecoveryScopeKey: string
   hasRecoveryNeed: () => boolean
@@ -38,7 +86,7 @@ type Params<Result, Tab> = {
 }
 
 type ResultActions = {
-  fetchSessionTabs: () => Promise<void>
+  fetchSessionTabs: (source?: 'after-activation') => Promise<void>
   ensureSessionTabs: () => Promise<void>
   fetchPendingBrowserSessionTabs: () => Promise<void>
   retryPendingTerminalRecovery: () => Promise<void>
@@ -54,6 +102,9 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
   worktreeId,
   applySessionTabs,
   consumeAcceptedSessionTabs,
+  observeListResult,
+  canApplyConcurrentList,
+  captureListFence,
   fetchTerminals,
   terminalInventoryRecoveryScopeKey,
   hasRecoveryNeed,
@@ -102,6 +153,9 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
             scope: `id:${worktreeId}`,
             apply: applySessionTabs,
             consumeAccepted: consumeAcceptedSessionTabs,
+            observeListResult,
+            canApplyConcurrentList,
+            captureListFence,
             hasRecoveryNeed: combinedHasRecoveryNeed,
             allowRecoveryPoll: getPendingTerminalRecoveryContextKey ? allowRecoveryPoll : undefined,
             getApplicationRevision,
@@ -115,6 +169,9 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
       applySessionTabs,
       client,
       consumeAcceptedSessionTabs,
+      observeListResult,
+      canApplyConcurrentList,
+      captureListFence,
       getApplicationRevision,
       allowRecoveryPoll,
       combinedHasRecoveryNeed,
@@ -150,22 +207,19 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
     [controller, suspendTerminalInventoryRecovery]
   )
 
-  useEffect(() => {
-    if (!client || !controller || connState !== 'connected') {
-      return
-    }
-    resetPendingTerminalRecovery()
-    const subscription = controller.beginSubscription()
-    const unsubscribe = client.subscribe(
-      'session.tabs.subscribe',
-      { worktree: `id:${worktreeId}` },
-      subscription.listener
-    )
-    return () => {
-      subscription.cancel()
-      unsubscribe()
-    }
-  }, [client, connState, controller, resetPendingTerminalRecovery, worktreeId])
+  useFocusEffect(
+    useCallback(() => {
+      if (!client || !controller || connState !== 'connected') {
+        return
+      }
+      return subscribeSessionTabsPresence({
+        client,
+        controller,
+        worktreeId,
+        onBegin: resetPendingTerminalRecovery
+      })
+    }, [client, connState, controller, resetPendingTerminalRecovery, worktreeId])
+  )
 
   useFocusEffect(
     useCallback(() => {
@@ -176,7 +230,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
       activateTerminalInventoryRecovery()
       resetCertifiedTerminalSweep()
       const refresh = (forceTabs: boolean): void => {
-        if (AppState.currentState !== 'active') {
+        if (AppState.currentState === 'background') {
           suspendTerminalInventoryRecovery(true)
           controller.setReconciliationActive(false)
           return
@@ -191,14 +245,19 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
         }
         resumePendingTerminalInventoryRecovery()
       }
+      let sawBackground = AppState.currentState === 'background'
       const appStateSubscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') {
+        if (state === 'background') {
+          sawBackground = true
+          suspendTerminalInventoryRecovery(true)
+          controller.setReconciliationActive(false)
+          return
+        }
+        if (state === 'active' && sawBackground) {
+          sawBackground = false
           activateTerminalInventoryRecovery()
           resetPendingTerminalRecovery()
           refresh(true)
-        } else {
-          suspendTerminalInventoryRecovery(true)
-          controller.setReconciliationActive(false)
         }
       })
       const interval = setInterval(() => refresh(false), RECONCILIATION_INTERVAL_MS)
@@ -225,7 +284,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
 
   return {
     fetchSessionTabs: useCallback(
-      () => controller?.requestReconciliation() ?? resolved,
+      (source) => controller?.requestReconciliation(source) ?? resolved,
       [controller]
     ),
     ensureSessionTabs: useCallback(

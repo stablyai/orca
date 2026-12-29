@@ -1,10 +1,18 @@
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from '@/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-shell'
-import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostPlatform } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { isWslUncPath } from '../../../../../shared/wsl-paths'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/cross-platform-path'
-import { resolveHostAgentStartupShell } from '../../../../../shared/windows-terminal-shell'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { getHostShellForProjectRuntime } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { localAgentHostPlatform } from '../../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -64,30 +72,31 @@ export function resolveSshHostReportedPlatform(
   return sshState?.remotePlatform ?? null
 }
 
-function lastRuntimeHostStatus(
-  state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
-  executionHostId: string | null
-) {
+function lastRuntimeHostStatus(statuses: RuntimeStatuses, executionHostId: string | null) {
   const host = parseExecutionHostId(executionHostId)
   return host?.kind === 'runtime'
-    ? lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(host.environmentId))
+    ? lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
     : null
 }
 
-/** OS a paired Orca server last reported, for `runtime:` hosts only. */
+/** OS a paired Orca server last reported, for `runtime:` hosts only (a relayed WSL host's is Linux). */
 export function resolveRuntimeHostReportedPlatform(
-  state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  statuses: RuntimeStatuses,
   executionHostId: string | null
 ): NodeJS.Platform | null {
-  return lastRuntimeHostStatus(state, executionHostId)?.hostPlatform ?? null
+  const host = parseExecutionHostId(executionHostId)
+  return (
+    lastRuntimeHostStatus(statuses, executionHostId)?.hostPlatform ??
+    (host?.kind === 'runtime' ? relayedWslHostPlatform(host.environmentId) : null)
+  )
 }
 
 /** The Windows shell a paired Orca server last reported for its terminals, for `runtime:` hosts only. */
 export function resolveRuntimeHostTerminalWindowsShell(
-  state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  statuses: RuntimeStatuses,
   executionHostId: string | null
 ): string | null {
-  return lastRuntimeHostStatus(state, executionHostId)?.terminalWindowsShell ?? null
+  return lastRuntimeHostStatus(statuses, executionHostId)?.terminalWindowsShell ?? null
 }
 
 /** The OS a remote host reported: SSH from its connection, a paired server from its status. */
@@ -143,7 +152,13 @@ function resolveResumeAgentHostPlatform(
   platform: NodeJS.Platform
 ): NodeJS.Platform | null {
   // Why: a remote host that has not reported its OS may be Windows; leave it unknown.
-  return !isRemoteResumeTarget(args) || reportedRemotePlatform(args) ? platform : null
+  if (isRemoteResumeTarget(args)) {
+    return reportedRemotePlatform(args) ? platform : null
+  }
+  // Why: a project runtime swaps a WSL shell setting for the host shell at spawn.
+  return args.projectRuntime
+    ? platform
+    : localAgentHostPlatform(platform, args.tabShellOverride?.trim() || args.terminalWindowsShell)
 }
 
 export function resolveAgentResumeLaunchTarget(
@@ -155,6 +170,14 @@ export function resolveAgentResumeLaunchTarget(
   const spawnsInServerShell =
     !REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE &&
     parseExecutionHostId(args.executionHostId)?.kind === 'runtime'
+  // Why: quote for the shell a Windows-host runtime actually spawns in place of a WSL choice.
+  const localTabShell =
+    !isRemote && args.projectRuntime?.status === 'resolved' && platform === 'win32'
+      ? getHostShellForProjectRuntime(
+          args.tabShellOverride?.trim() || undefined,
+          args.terminalWindowsShell?.trim() || undefined
+        )
+      : args.tabShellOverride
   return {
     platform,
     agentHostPlatform,
@@ -162,12 +185,14 @@ export function resolveAgentResumeLaunchTarget(
     shell: resolveHostAgentStartupShell({
       platform,
       isRemote,
-      tabShellOverride: spawnsInServerShell ? null : args.tabShellOverride,
+      tabShellOverride: spawnsInServerShell ? null : localTabShell,
       hostTerminalWindowsShell: isRemote
         ? args.connectionId
           ? null
           : args.runtimeHostTerminalWindowsShell
-        : args.terminalWindowsShell
+        : args.terminalWindowsShell,
+      // A paired server already reports its shell with a missing Git Bash resolved.
+      gitBashAvailable: isRemote ? undefined : readLocalGitBashAvailability()
     })
   }
 }

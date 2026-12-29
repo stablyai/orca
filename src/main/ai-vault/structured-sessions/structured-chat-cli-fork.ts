@@ -1,62 +1,34 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { codexHomeRolloutRelativePath } from '../../codex/history/resume/codex-rollout-layout'
 import {
   agentForksConversations,
   agentForksThroughChat
 } from '../../../shared/agent-launch/startup/agent-resume-argv'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/agent-session-account-home'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/agent-session-provider-handle'
-import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/agent-session-rewind'
+import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type {
   AiVaultPrepareChatForkArgs,
   AiVaultPrepareSessionResumeResult,
   AiVaultSessionResumePreparation
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { isWslUncPath } from '../../../shared/wsl-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
+import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalSavedContent } from '../../native-chat/agent-session-journal/forks/journal-domain-fork-reads'
 
-function assertNativeConversationContent(snapshot: AgentJournalSnapshot): void {
-  const submissions = new Map(
-    snapshot.submissions.map((submission) => [
-      agentJournalSubmissionKey(submission.clientMessageId),
-      submission
-    ])
-  )
-  let uncertain = false
-  const hasContent = snapshot.items.some(({ itemId, body }) => {
-    if (body.kind !== 'message' || (body.role !== 'user' && body.role !== 'assistant')) {
-      return false
-    }
-    const identity = parseAgentJournalItemKey(itemId)
-    const submission = submissions.get(itemId)
-    if (submission?.dispatchState === 'accepted' || (identity && identity.provider !== 'orca')) {
-      return true
-    }
-    // Write-ahead messages alone prove neither provider content nor failed delivery.
-    uncertain ||=
-      !submission ||
-      submission.dispatchState === 'unknown' ||
-      (submission.dispatchState === 'pending' &&
-        (!submission.handoverRecorded || submission.handedOverAt !== undefined))
-    return false
-  })
-  if (!hasContent) {
-    throw new Error(
-      uncertain
-        ? 'Could not confirm this conversation was saved. Try again after the agent responds.'
-        : 'This chat has no saved conversation to copy.'
+function assertNativeConversationContent(content: JournalSavedContent): void {
+  if (content !== 'content') {
+    throw new HostCopyError(
+      content === 'uncertain' ? 'chatCopySaveUnconfirmed' : 'chatCopyNoConversation'
     )
   }
 }
@@ -99,14 +71,14 @@ export async function prepareStructuredChatCliFork(
     !isAiVaultAgent(record.provider) ||
     !agentForksConversations(record.provider)
   ) {
-    throw new Error('This chat has no saved conversation available on this host.')
+    throw new HostCopyError('chatCopyNotOnHost')
   }
   // A terminal resume can't cut where the rewind did, so it would bring back the undone turns.
   if (
     pendingAgentSessionRewindFork(record.rewind, head.handle.nativeId)?.replacesSessionId ===
     head.handle.nativeId
   ) {
-    throw new Error('Send a message after rewinding this chat, then open it in a terminal.')
+    throw new HostCopyError('chatCopyAfterRewind')
   }
   const requireCurrent = (): void => {
     const current = host.deps.store.requireWritableRecord(record.sessionId)
@@ -117,20 +89,22 @@ export async function prepareStructuredChatCliFork(
       current.location.wslDistro !== record.location.wslDistro ||
       currentHead?.linkId !== head.linkId
     ) {
-      throw new Error('This chat has no saved conversation available on this host.')
+      throw new HostCopyError('chatCopyNotOnHost')
     }
   }
   const agent = record.provider
+  // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
   const cwd =
-    (await host.deps.resolveWorkspacePath?.(record.location.workspaceId)) || record.launchDirectory
+    agentSessionPinnedLaunchDirectory(record) ??
+    (await host.deps.resolveWorkspacePath?.(record.location.workspaceId))
   if (!cwd || !isAbsolute(cwd) || isWslUncPath(cwd)) {
     throw new Error('The chat workspace is unavailable on this host.')
   }
   const providerSessionId = metadata.sessionHistory.rowSessionId(head)
   if (!providerSessionId.trim()) {
-    throw new Error('This chat has no saved conversation to copy.')
+    throw new HostCopyError('chatCopyNoConversation')
   }
-  assertNativeConversationContent(await host.journalSnapshot(record.sessionId))
+  assertNativeConversationContent(await host.savedContent(record.sessionId))
   if (agentForksThroughChat(agent)) {
     requireCurrent()
     const result = await copyStructuredChatRecordConversation(record, providerSessionId)
@@ -142,7 +116,8 @@ export async function prepareStructuredChatCliFork(
       ...result,
       cliForkSource: {
         agent: copy.agent,
-        sourceAgent: metadata.sessionHistory.rowAgents.at(-1) ?? agent,
+        // Older clients add this agent's launch flags to the copy's; its own CLI adds none.
+        sourceAgent: copy.agent,
         sessionId: copy.sessionId,
         filePath: copy.filePath ?? '',
         codexHome: null,
@@ -173,11 +148,11 @@ export async function prepareStructuredChatCliFork(
       : null
   }
   if (!filePath || !isAbsolute(filePath) || isWslUncPath(filePath)) {
-    throw new Error('This chat has no saved conversation to copy.')
+    throw new HostCopyError('chatCopyNoConversation')
   }
   const saved = await stat(filePath)
   if (!saved.isFile() || saved.size === 0) {
-    throw new Error('This chat has no saved conversation to copy.')
+    throw new HostCopyError('chatCopyNoConversation')
   }
   const codexHome =
     agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
@@ -195,11 +170,11 @@ export async function prepareStructuredChatCliFork(
   const preparedHome = result.useRealCodexHome ? null : (result.substituteCodexHome ?? codexHome)
   if (codexHome && (result.useRealCodexHome || result.substituteCodexHome)) {
     // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
-    const relativePath = codexDatedRolloutRelativePath(join(codexHome, 'sessions'), filePath)
+    const relativePath = codexHomeRolloutRelativePath(codexHome, filePath)
     if (!relativePath) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
-    filePath = join(preparedHome ?? getSystemCodexHomePath(), 'sessions', relativePath)
+    filePath = join(preparedHome ?? getSystemCodexHomePath(), relativePath)
     const preparedFile = await stat(filePath)
     if (!preparedFile.isFile() || preparedFile.size === 0) {
       throw new Error('The prepared conversation is unavailable in the selected account.')

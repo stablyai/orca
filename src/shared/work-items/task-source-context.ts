@@ -3,9 +3,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../execution-host'
+} from '../execution-host/execution-host'
 import {
   areTaskProviderIdentitiesEqual,
   isStoredTaskProviderIdentity,
@@ -14,8 +13,8 @@ import {
   type TaskProviderIdentity
 } from './task-provider-identity'
 import { isTaskProvider, type TaskProvider } from './task-providers'
-import type { GlobalSettings } from '../global-settings-types'
-import type { Repo } from '../repo-types'
+import type { GlobalSettings } from '../settings/global-settings-types'
+import type { Repo } from '../repository/repo-types'
 
 export type TaskSourceContext = {
   kind: 'task-source'
@@ -245,11 +244,4 @@ function isNullableOptionalString(value: unknown): boolean {
 
 function encodeCachePart(value: string): string {
   return encodeURIComponent(value)
-}
-
-export function runtimeHostIdFromEnvironmentId(
-  environmentId: string | null | undefined
-): ExecutionHostId {
-  const trimmed = normalizeNonEmptyString(environmentId)
-  return trimmed ? toRuntimeExecutionHostId(trimmed) : LOCAL_EXECUTION_HOST_ID
 }

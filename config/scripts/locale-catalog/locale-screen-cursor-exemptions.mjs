@@ -1,14 +1,17 @@
 // Distinguishes the on-screen cursor (カーソル) from the "Cursor" product so the brand
 // revert in the translation policy doesn't force terminal/theme cursor settings back to Latin.
 
-// Multi-word "Cursor …" labels always mean the screen cursor, never the Cursor product.
+// These labels always mean the screen cursor, never the Cursor product.
+// Lowercase: the English moves between title case and sentence case.
 const SCREEN_CURSOR_ENVALUES = new Set([
-  'Cursor Text',
-  'Cursor color',
-  'Cursor Opacity',
-  'Cursor Shape',
-  'Blinking Cursor',
-  'Terminal Cursor'
+  'cursor text',
+  'cursor color',
+  'cursor opacity',
+  'cursor shape',
+  'cursor blink',
+  'cursor style',
+  'blinking cursor',
+  'terminal cursor'
 ])
 
 // Bare "Cursor" is ambiguous; these keys are the terminal/theme cursor settings (screen cursor).
@@ -21,5 +24,5 @@ export function isScreenCursorContext(brand, enValue, key) {
   if (brand !== 'Cursor') {
     return false
   }
-  return SCREEN_CURSOR_ENVALUES.has(enValue) || SCREEN_CURSOR_KEYS.has(key)
+  return SCREEN_CURSOR_ENVALUES.has(enValue.toLowerCase()) || SCREEN_CURSOR_KEYS.has(key)
 }

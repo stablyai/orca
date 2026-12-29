@@ -1,3 +1,8 @@
+import { resolveNodePartnerDaemonHost } from '../../../main/daemon/executable-host/linux/orcad-node-partner-daemon'
+import { NODE_RUNTIME_PIN } from '#shared/node-runtime/node-runtime-pin'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
+import { getPackagedElectronExecutable } from '../../runtime/app-launch/packaged-cli-interpreter'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,15 +26,18 @@ type Dependencies = {
   /** The runtime this CLI runs on: Electron as Node in a packaged app, or Node in development. */
   execPath: string
   version: string
-  electron: string | undefined
+  electron: boolean
 }
 
-const defaults = (): Dependencies => ({
-  run: runProcess,
-  execPath: process.execPath,
-  version: process.version,
-  electron: process.versions.electron
-})
+const defaults = (): Dependencies => {
+  const packagedElectron = getPackagedElectronExecutable()
+  return {
+    run: runProcess,
+    execPath: packagedElectron ?? process.execPath,
+    version: process.version,
+    electron: Boolean(packagedElectron || process.versions.electron)
+  }
+}
 
 function supports(version: string): boolean {
   const [major = 0, minor = 0] = version.replace(/^v/, '').split('.').map(Number)
@@ -62,6 +70,22 @@ export async function selectPluginTestNode(
   const program = space > 0 ? answer.slice(space + 1) : ''
   if (version && program && supports(version)) {
     return { program, env: {}, source: 'system', version }
+  }
+  if (!deps.electron && isBunAotExecutable()) {
+    // A Bun server cannot run a script file; the Node build installed beside it can.
+    const partner = await resolveNodePartnerDaemonHost()
+    if (!partner) {
+      throw new RuntimeClientError(
+        'unsupported_runtime',
+        `Checking a plugin here needs Node.js ${MIN_NODE.join('.')} or later. Install Node.js on this computer and try again.`
+      )
+    }
+    return {
+      program: partner.execPath,
+      env: {},
+      source: 'orca',
+      version: `v${NODE_RUNTIME_PIN.version}`
+    }
   }
   return {
     program: deps.execPath,

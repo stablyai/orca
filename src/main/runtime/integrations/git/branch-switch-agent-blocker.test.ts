@@ -1,42 +1,77 @@
-import { describe, expect, it } from 'vitest'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { findAgentSwitchBlocker } from './branch-switch-agent-blocker'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentSwitchRow } from './branch-switch-agent-blocker'
+import { createBranchSwitchHost } from './runtime-branch-switch-host'
 
-type Row = ReturnType<Parameters<typeof findAgentSwitchBlocker>[0]['readRows']>[number]
+const NOW = 1_750_000_000_000
 
-const NOW = 10 * AGENT_STATUS_STALE_AFTER_MS
-const paths: Record<string, string> = {
-  'repo::/work/app': '/work/app',
-  'repo::/work/other': '/work/other'
-}
+afterEach(() => {
+  vi.useRealTimers()
+})
 
-function row(overrides: Partial<Row> = {}): Row {
-  return {
-    paneKey: 'tab-1:pane-1',
-    worktreeId: 'repo::/work/app',
-    state: 'working',
-    agentType: 'claude',
-    receivedAt: NOW - 1000,
+function terminalSwitch() {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  const row: AgentSwitchRow = {
+    paneKey: 'pane',
+    tabId: 'tab',
     connectionId: null,
-    ...overrides
+    state: 'working',
+    receivedAt: NOW
   }
+  const terminal = {
+    ptyId: 'pty',
+    incarnationId: 'first',
+    worktreeId: 'repo::/project/nested',
+    connected: true,
+    connectionId: null,
+    isWsl: false,
+    wslDistro: null
+  }
+  const terminals = [terminal]
+  const host = createBranchSwitchHost({
+    getStore: () => null,
+    readAgentRows: () => [row],
+    readAgentPaneRows: () => [row],
+    currentAgent: () => row,
+    observedPane: () => ({ kind: 'unobserved' }),
+    ptys: () => terminals,
+    paneOf: () => ({ paneKey: 'pane', tabId: 'tab' }),
+    terminalHandlesOf: () => [],
+    hasSyncedTab: () => false,
+    savedTabIds: () => [],
+    folderWorkspacePaths: () => new Map(),
+    probeProcess: async () => null,
+    notifyBranchChanged: () => {}
+  })
+  return { row, terminal, terminals, blocker: () => host.getAgentSwitchBlocker('/project') }
 }
 
-function blocker(rows: Row[], verdict: 'live' | 'exited' | null = null) {
-  return findAgentSwitchBlocker({
-    checkoutPath: '/work/app',
-    readRows: () => rows,
-    readPaneRows: (paneKey) => rows.filter((candidate) => candidate.paneKey === paneKey),
-    pathOfWorktree: (id) => paths[id],
-    buildTerminalLiveness: () => () => true,
-    probeProcess: async () => verdict,
-    now: () => NOW
-  })
-}
+it('protects a nested terminal whose busy hook omitted its workspace', async () => {
+  const { blocker, row } = terminalSwitch()
+  expect(await blocker()).toEqual(expect.any(String))
+  row.state = 'done'
+  expect(await blocker()).toBeNull()
+})
 
-describe('findAgentSwitchBlocker', () => {
-  it('releases on a verified exit or a finished turn', async () => {
-    await expect(blocker([row()], 'exited')).resolves.toBeNull()
-    await expect(blocker([row({ state: 'done' })], 'live')).resolves.toBeNull()
-  })
+it('still blocks when the hook changes workspace during the literal probe', async () => {
+  const { blocker, row, terminal } = terminalSwitch()
+  row.worktreeId = terminal.worktreeId
+  const pending = blocker()
+  row.worktreeId = 'repo::/elsewhere'
+  expect(await pending).toEqual(expect.any(String))
+})
+
+it('rejects competing pane claims before filtering by checkout', async () => {
+  const { blocker, terminals, terminal } = terminalSwitch()
+  terminals.push({ ...terminal, ptyId: 'other', worktreeId: 'repo::/elsewhere' })
+  expect(await blocker()).toBeNull()
+  terminals.pop()
+  expect(await blocker()).toEqual(expect.any(String))
+})
+
+it('does not carry a busy row across a terminal replacement during the probe', async () => {
+  const { blocker, terminal } = terminalSwitch()
+  expect(await blocker()).toEqual(expect.any(String))
+  const pending = blocker()
+  terminal.incarnationId = 'replacement'
+  expect(await pending).toBeNull()
 })

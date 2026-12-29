@@ -1,5 +1,5 @@
-import type { GitLabAssignableUser } from '../../../shared/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repo-types'
+import type { GitLabAssignableUser } from '../../../shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts, type LocalGitExecOptions } from './gitlab-known-host-probe'
@@ -36,8 +36,8 @@ export async function listLabels(
       localGitOptions
     )
     return labels.flatMap((label) => (label?.name ? [label.name] : []))
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load labels', { cause: error })
   } finally {
     release()
   }
@@ -71,8 +71,8 @@ export async function listAssignableUsers(
       localGitOptions
     )
     return members.map(mapGitLabUser).filter((user): user is GitLabAssignableUser => user !== null)
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load assignees', { cause: error })
   } finally {
     release()
   }

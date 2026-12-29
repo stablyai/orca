@@ -1,3 +1,5 @@
+import { hash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,24 +8,33 @@ import process from 'node:process'
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
 
-import { canonicalGenericRenderings } from '../../locale-catalog/locale-generic-ui-terms.mjs'
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 import { LOCALIZATION_SURFACES, readLocalizationSurface } from './localization-surfaces.mjs'
-import { repairTranslatedValue } from '../../locale-catalog/locale-translation-policy.mjs'
+import {
+  collectGenericTermRegressions,
+  collectGlossaryViolations,
+  reportGlossaryProblems
+} from './locale-glossary-checks.mjs'
 import {
   interpolationVariablesMatch,
   pluralFamilyDefaults,
   resolveLocaleSourceKey,
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
+import {
+  collectSearchKeywordTuples,
+  createSearchKeywordNames,
+  expressionNameText,
+  recordSearchKeywordImport
+} from './verify-localization-catalog-search-keywords.mjs'
+import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
-const LOCALIZATION_FUNCTION_NAMES = new Set([
-  't',
-  'translate',
-  'translateMain',
-  'translateSearchKeyword'
-])
+const LOCALIZATION_FUNCTION_NAMES = new Set(['t', 'translate', 'translateMain'])
+// Every translator, hook, alias import and searchKeywords() call spells one of these names.
+const LOCALIZATION_NAME_RE = /\bt\b|[tT]ranslat|searchKeywords/
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
 export const LOCALIZATION_SOURCE_ROOTS = LOCALIZATION_SURFACES.desktop.sourceRoots
 
@@ -47,6 +58,9 @@ function isSkippedFile(root, filePath) {
 }
 
 export async function collectSourceFiles(root, dir) {
+  if (SOURCE_EXTENSIONS.has(path.extname(dir))) {
+    return isSkippedFile(root, dir) ? [] : [dir]
+  }
   const entries = await fs.readdir(dir, { withFileTypes: true })
   const files = []
 
@@ -79,16 +93,6 @@ function flattenCatalogKeys(value, prefix = '') {
   )
 }
 
-function expressionNameText(node) {
-  if (ts.isIdentifier(node)) {
-    return node.text
-  }
-  if (ts.isPropertyAccessExpression(node)) {
-    return `${expressionNameText(node.expression) ?? ''}.${node.name.text}`.replace(/^\./, '')
-  }
-  return undefined
-}
-
 function reportAt(root, filePath, sourceFile, node, key, fallback) {
   const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
   return {
@@ -100,20 +104,25 @@ function reportAt(root, filePath, sourceFile, node, key, fallback) {
   }
 }
 
-export function collectLocalizationKeyReferences(filePath, sourceText, root = process.cwd()) {
-  const sourceKind =
-    filePath.endsWith('.tsx') || filePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    sourceKind
-  )
-  const references = []
+export { reportRawElementTranslationViolations } from './verify-localization-catalog-raw-elements.mjs'
 
-  function visit(node) {
-    if (ts.isCallExpression(node)) {
+export function collectLocalizationKeyReferences(
+  filePath,
+  sourceText,
+  root = process.cwd(),
+  rawElementViolations
+) {
+  const references = []
+  if (!LOCALIZATION_NAME_RE.test(sourceText)) {
+    return references
+  }
+  const searchKeywordNames = createSearchKeywordNames()
+
+  rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {
+    localizationFunctionNames: LOCALIZATION_FUNCTION_NAMES,
+    violations: rawElementViolations,
+    onNode: (node) => recordSearchKeywordImport(node, searchKeywordNames),
+    onCall(node, sourceFile) {
       const name = expressionNameText(node.expression)
       const functionName = name?.split('.').at(-1)
       const firstArg = node.arguments[0]
@@ -131,13 +140,14 @@ export function collectLocalizationKeyReferences(filePath, sourceText, root = pr
         for (const [key, value] of keys) {
           references.push(reportAt(root, filePath, sourceFile, firstArg, key, value))
         }
+      } else {
+        references.push(
+          ...collectSearchKeywordTuples(node, searchKeywordNames, root, filePath, sourceFile)
+        )
       }
     }
+  })
 
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
   return references
 }
 
@@ -286,28 +296,30 @@ function setCatalogEntry(catalog, key, value) {
   cursor[parts.at(-1)] = value
 }
 
-function collectLocaleParityIssues(enCatalog, localeCatalog, localeName) {
-  const enEntries = flattenCatalogEntries(enCatalog)
+function collectLocaleParityIssues(enEntries, localeCatalog, localeName) {
   const localeEntries = flattenCatalogEntries(localeCatalog)
   const missingInLocale = [...enEntries.keys()].filter((key) => !localeEntries.has(key))
-  const extraInLocale = [...localeEntries.keys()].filter(
-    (key) => !resolveLocaleSourceKey(enEntries, localeName, key)
-  )
+  const extraInLocale = []
   const interpolationMismatches = []
 
   for (const [key, localeValue] of localeEntries) {
     const sourceKey = resolveLocaleSourceKey(enEntries, localeName, key)
     if (!sourceKey) {
+      extraInLocale.push(key)
       continue
     }
-    const enVariables = collectInterpolationVariables(enEntries.get(sourceKey))
+    const enValue = enEntries.get(sourceKey)
+    if (!enValue.includes('{{') && !localeValue.includes('{{')) {
+      continue
+    }
+    const enVariables = collectInterpolationVariables(enValue)
     const localeVariables = collectInterpolationVariables(localeValue)
     if (!interpolationVariablesMatch(sourceKey, enVariables, localeVariables)) {
       interpolationMismatches.push(key)
     }
   }
 
-  return { enEntries, localeEntries, missingInLocale, extraInLocale, interpolationMismatches }
+  return { localeEntries, missingInLocale, extraInLocale, interpolationMismatches }
 }
 
 function referencesMissingFallbacks(missing) {
@@ -342,46 +354,6 @@ function applyMissingEnglishEntries(catalog, missing) {
   }
 
   return changed
-}
-
-// Check repair policy too: parity passed while repair rewrote translated generic terms into English (#12113).
-export function collectGenericTermRegressions(enEntries, localeEntries, localeName) {
-  const renderings = canonicalGenericRenderings(localeName)
-  if (renderings.length === 0) {
-    return []
-  }
-
-  const regressions = []
-  for (const [key, enValue] of enEntries) {
-    const localeValue = localeEntries.get(key)
-    if (typeof enValue !== 'string' || typeof localeValue !== 'string') {
-      continue
-    }
-    const repaired = repairTranslatedValue({ key, enValue, localeValue, locale: localeName })
-    if (repaired === localeValue) {
-      continue
-    }
-    // Why: {{agent}} is an interpolation name, not English copy the reader sees.
-    const repairedCopy = repaired.replace(PLACEHOLDER_RE, '')
-    for (const { form, terms } of renderings) {
-      if (!localeValue.includes(form) || repaired.includes(form)) {
-        continue
-      }
-      if (
-        terms.some((term) => new RegExp(`(^|[^A-Za-z])${term}($|[^A-Za-z])`).test(repairedCopy))
-      ) {
-        regressions.push({ key, form, localeValue, repaired })
-        break
-      }
-    }
-  }
-  return regressions
-}
-
-function formatGenericTermRegressions(regressions) {
-  return regressions
-    .map((entry) => `${entry.key}: ${entry.form} -> English (${entry.repaired})`)
-    .join('\n')
 }
 
 // Why: JSON.parse silently keeps the last duplicate key.
@@ -425,10 +397,11 @@ async function readCatalogFile(catalogPath) {
   return JSON.parse(text)
 }
 
-function verifyLocaleCatalog(enCatalog, localeName, localeCatalog) {
-  const { enEntries, localeEntries, missingInLocale, extraInLocale, interpolationMismatches } =
-    collectLocaleParityIssues(enCatalog, localeCatalog, localeName)
+function verifyLocaleCatalog(enEntries, localeName, localeCatalog) {
+  const { localeEntries, missingInLocale, extraInLocale, interpolationMismatches } =
+    collectLocaleParityIssues(enEntries, localeCatalog, localeName)
   const genericTermRegressions = collectGenericTermRegressions(enEntries, localeEntries, localeName)
+  const glossaryViolations = collectGlossaryViolations(localeEntries, localeName)
 
   // Feature PRs own English declarations; missing target translations use i18next fallback until localization supplies them.
   console.log(
@@ -438,7 +411,8 @@ function verifyLocaleCatalog(enCatalog, localeName, localeCatalog) {
   if (
     extraInLocale.length > 0 ||
     interpolationMismatches.length > 0 ||
-    genericTermRegressions.length > 0
+    genericTermRegressions.length > 0 ||
+    glossaryViolations.length > 0
   ) {
     console.error(`Locale catalog validation failed for ${localeName}.json.`)
     if (extraInLocale.length > 0) {
@@ -457,18 +431,7 @@ function verifyLocaleCatalog(enCatalog, localeName, localeCatalog) {
         console.error(`...and ${interpolationMismatches.length - 20} more interpolation mismatches`)
       }
     }
-    if (genericTermRegressions.length > 0) {
-      console.error('')
-      console.error(
-        'repair-locale-catalog would rewrite these translated terms back to English.',
-        'Treat the term as generic in config/scripts/locale-catalog/locale-generic-ui-terms.mjs',
-        'instead of listing its translation as a mistranslation.'
-      )
-      console.error(formatGenericTermRegressions(genericTermRegressions.slice(0, 20)))
-      if (genericTermRegressions.length > 20) {
-        console.error(`...and ${genericTermRegressions.length - 20} more generic term regressions`)
-      }
-    }
+    reportGlossaryProblems(localeName, genericTermRegressions, glossaryViolations)
     return 1
   }
 
@@ -498,7 +461,7 @@ function parseArgs(argv) {
   }
 }
 
-async function reportPluginCatalog(root, catalog, pluginCatalogPath) {
+async function reportPluginCatalog(root, enEntries, pluginCatalogPath) {
   const resolvedPath = path.resolve(root, pluginCatalogPath)
   let pluginCatalog
   try {
@@ -509,8 +472,8 @@ async function reportPluginCatalog(root, catalog, pluginCatalogPath) {
     )
     return 1
   }
-  const { enEntries, localeEntries, missingInLocale, extraInLocale, interpolationMismatches } =
-    collectLocaleParityIssues(catalog, pluginCatalog)
+  const { localeEntries, missingInLocale, extraInLocale, interpolationMismatches } =
+    collectLocaleParityIssues(enEntries, pluginCatalog)
   const translated = enEntries.size - missingInLocale.length - interpolationMismatches.length
   const coverage = enEntries.size === 0 ? 100 : (translated / enEntries.size) * 100
   console.log(
@@ -532,19 +495,47 @@ async function reportPluginCatalog(root, catalog, pluginCatalogPath) {
   return interpolationMismatches.length > 0 ? 1 : 0
 }
 
-export async function collectLocalizationReferences(root, roots = LOCALIZATION_SOURCE_ROOTS) {
+export async function collectLocalizationReferences(
+  root,
+  roots = LOCALIZATION_SOURCE_ROOTS,
+  onSource
+) {
   const sourceRoots = roots.map((sourceRoot) => path.join(root, sourceRoot))
   const references = []
+  const rawElementViolations = []
+  const cache = openCloneResultCache(root, {
+    name: 'localization-references-v1',
+    disableVariable: 'ORCA_LOCALIZATION_REFERENCES_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 40_000
+  })
 
   for (const sourceRoot of sourceRoots) {
     const files = await collectSourceFiles(root, sourceRoot)
     for (const filePath of files) {
-      references.push(
-        ...collectLocalizationKeyReferences(filePath, await fs.readFile(filePath, 'utf8'), root)
-      )
+      const sourceText = readFileSync(filePath, 'utf8')
+      onSource?.(filePath, sourceText)
+      if (!LOCALIZATION_NAME_RE.test(sourceText)) {
+        continue
+      }
+      // Results name the file, so the path is part of the key.
+      const key = hash('sha256', `${normalizePath(root, filePath)}\0${sourceText}`)
+      let found = cache.get(key)
+      if (!found) {
+        const violations = []
+        found = {
+          references: collectLocalizationKeyReferences(filePath, sourceText, root, violations),
+          violations
+        }
+        cache.set(key, found)
+      }
+      references.push(...found.references)
+      rawElementViolations.push(...found.violations)
     }
   }
+  cache.save()
 
+  rawElements.attachRawElementScanViolations(references, rawElementViolations)
   return references
 }
 
@@ -567,8 +558,9 @@ export async function main(
       console.error('--fix cannot be combined with --plugin-catalog')
       return 1
     }
+    const enEntries = flattenCatalogEntries(catalog)
     for (const pluginCatalogPath of pluginCatalogs) {
-      const result = await reportPluginCatalog(root, catalog, pluginCatalogPath)
+      const result = await reportPluginCatalog(root, enEntries, pluginCatalogPath)
       if (result !== 0) {
         return result
       }
@@ -581,6 +573,10 @@ export async function main(
   let catalogKeys = new Set(flattenCatalogKeys(catalog))
   const references =
     sharedReferences ?? (await collectLocalizationReferences(root, surface.sourceRoots))
+
+  if (rawElements.reportRawElementTranslationViolations(references)) {
+    return 1
+  }
 
   // Why: runs before --fix so an ambiguous key never gets its first sentence written to en.json.
   if (reportReusedFallbackKeys(references)) {
@@ -639,6 +635,7 @@ export async function main(
     )
     .sort()
 
+  const enEntries = flattenCatalogEntries(catalog)
   for (const fileName of localeFiles) {
     const localeName = fileName.replace(/\.json$/, '')
     const localeCatalogPath = path.join(localesDir, fileName)
@@ -656,7 +653,7 @@ export async function main(
       }
       localeCatalog = plural.catalog
     }
-    const exitCode = verifyLocaleCatalog(catalog, localeName, localeCatalog)
+    const exitCode = verifyLocaleCatalog(enEntries, localeName, localeCatalog)
     if (exitCode !== 0) {
       console.error('')
       console.error('Fix or retire the existing target entry in a localization PR.')

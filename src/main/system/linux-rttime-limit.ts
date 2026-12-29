@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+
+// Why: at 0 the kernel kills any thread with a CPU timer armed (SIGXCPU at soft, SIGKILL at hard) and unprivileged code can't raise the hard limit (#29745).
+export type ZeroRtTimeLimit = { soft: string; hard: string }
+
+function readProcLimits(platform: NodeJS.Platform, limitsPath: string): string | null {
+  if (platform !== 'linux') {
+    return null
+  }
+  try {
+    return readFileSync(limitsPath, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** Raw RLIMIT_RTTIME bounds (us or "unlimited") when either is 0; null otherwise, unreadable, or off Linux. */
+export function readZeroRtTimeLimit(
+  platform: NodeJS.Platform = process.platform,
+  limitsPath = '/proc/self/limits'
+): ZeroRtTimeLimit | null {
+  const bounds = parseRtTimeLimit(readProcLimits(platform, limitsPath))
+  return bounds && (bounds.soft === '0' || bounds.hard === '0') ? bounds : null
+}
+
+function parseRtTimeLimit(limits: string | null): ZeroRtTimeLimit | null {
+  const [, soft, hard] = (limits && /^Max realtime timeout\s+(\S+)\s+(\S+)/m.exec(limits)) || []
+  return soft && hard ? { soft, hard } : null
+}
+
+export async function shouldLoadRealtimeSchedulingGuard(
+  limitsPath = '/proc/self/limits'
+): Promise<boolean> {
+  try {
+    const bounds = parseRtTimeLimit(await readFile(limitsPath, 'utf8'))
+    return !bounds || bounds.soft === '0' || bounds.hard === '0'
+  } catch {
+    // Preserve the guard's own check if the startup read fails.
+    return true
+  }
+}
+
+/** True when RLIMIT_RTPRIO lets this process (or a later setrlimit) make threads SCHED_RR/FIFO. */
+export function allowsRealtimePriority(
+  platform: NodeJS.Platform = process.platform,
+  limitsPath = '/proc/self/limits'
+): boolean {
+  const limits = readProcLimits(platform, limitsPath)
+  const [, soft, hard] = (limits && /^Max realtime priority\s+(\S+)\s+(\S+)/m.exec(limits)) || []
+  return (soft !== undefined && soft !== '0') || (hard !== undefined && hard !== '0')
+}
+
+export type RtPrioOutcome = 'lowered' | 'lowered-partial-tree' | 'not-needed' | 'prlimit-failed'
+
+// Why: the startup breadcrumb rotates out of the 30-entry ring long before a late SIGKILL,
+// so process-gone reports read the outcome from here instead.
+let startupRtPrioOutcome: RtPrioOutcome | null = null
+
+export function setStartupRtPrioOutcome(outcome: RtPrioOutcome | null): void {
+  startupRtPrioOutcome = outcome
+}
+
+export function getStartupRtPrioOutcome(): RtPrioOutcome | null {
+  return startupRtPrioOutcome
+}

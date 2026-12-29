@@ -19,7 +19,7 @@ export type RelayRuntimeCounts = {
   splices: number
   pendingSplices: number
   queuedBytes: number
-  // Step 6: resume audit rows a memory cell dropped since boot; the watcher pages on any.
+  // Resume audit rows a memory cell dropped since boot; the watcher pages on any.
   resumeAuditDropped?: number
 }
 
@@ -54,6 +54,15 @@ export type AssignmentAdmissionOutcome =
 
 export type AssignmentAdmissionLane = 'sticky' | 'placement' | 'drain-return'
 
+export type EdgeAssignmentDirection = 'enter' | 'leave'
+
+export type EdgeAssignmentFailureCause =
+  | 'pool-wait'
+  | 'dial-failed'
+  | 'connection-terminated'
+  | 'edge-move-busy'
+  | 'other'
+
 // Separate scheduled drain 503s or every fast drain trips availability gates.
 export type AssignmentUnavailableCause =
   | 'disabled'
@@ -66,12 +75,14 @@ export type AssignmentUnavailableCause =
   | 'relay_connection_headroom_exhausted'
   | 'relay_home_cell_unavailable'
   | 'relay_assignment_row_busy'
-  // Step 5: a starting director's map, a never-seen host with the database down, or intake.
+  // Reserve placement: a starting director's map, a never-seen host with the database down, or intake.
   | 'reserve-map-incomplete'
   | 'reserve-database'
   | 'reserve-paced'
   // Intake pacing for a host re-asking off a draining cell: scheduled by the drain, like a deferral.
   | 'reserve-paced-drained'
+  // Pre-admission relay edge transitions (leaveEdge / moveToEdge).
+  | `edge-${EdgeAssignmentDirection}-${EdgeAssignmentFailureCause}`
 
 // Row-lock waiters seen in one pg_stat_activity sample, by who waits, on which
 // table, behind whom. Roles come from each pool's application_name.
@@ -82,7 +93,7 @@ export type DatabaseLockWaitSample = {
   waiters: number
 }[]
 
-export interface RelayRuntimeObserver {
+export type RelayRuntimeObserver = {
   recordAuth(success: boolean): void
   recordForwardedBytes(bytes: number): void
   recordHttp(durationMs: number): void
@@ -109,7 +120,7 @@ export interface RelayRuntimeObserver {
   recordSpliceClose?(trigger: string): void
   recordClientAcceptAbandoned?(stage: RelayClientAcceptStage, elapsedMs: number): void
   recordClientAcceptCompleted?(sample: RelayClientAcceptSample): void
-  // Step 6: every phone refusal by close code, and the phone-path failures the watcher reads.
+  // Every phone refusal by close code, and the phone-path failures the watcher reads.
   recordPhoneRejection?(code: number): void
   recordPhoneAttachDeadline?(): void
   recordPhoneAcceptDatabaseError?(): void

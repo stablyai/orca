@@ -1,3 +1,4 @@
+import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
@@ -8,7 +9,7 @@ import {
   type LinearClientForWorkspace
 } from '../accounts/linear-account-client'
 import { withLinearRead } from './context/issue-context-resolution'
-import { linearError } from './context/linear-access-errors'
+import { linearNotConnectedError } from './context/linear-not-connected-error'
 import {
   getFanoutClientEntries,
   workspaceFailure,
@@ -19,11 +20,10 @@ import { linearConnectionHasNextPage } from './context/linear-connection-pages'
 import { resolveWorkspaceSelector } from './context/workspace-selector-resolution'
 import { encodeIssueListCursor, resolveIssueListCursor } from './mcp-issue-list-cursor'
 import { buildIssueFilter } from './mcp-issue-list-filter'
+import { linearUncappedReadDeadline } from '../requests/linear-read-budget'
 
 // Without --limit, page until completion or safety bounds; return truncation before the CLI RPC deadline.
-const LIST_ISSUES_PAGE_SIZE = 250
 const LIST_ISSUES_MAX_PAGES = 200
-const LIST_ISSUES_READ_BUDGET_MS = 20_000
 
 type RawListIssuesResponse = {
   issues?: {
@@ -68,14 +68,12 @@ export async function listMcpIssues(
   const pagination = resolveIssueListCursor(request)
   const limit = resolveLimit(request.limit)
   const orderBy = request.orderBy ?? 'updatedAt'
-  const { entries, failures: entryFailures } = getIssueListEntries(pagination.workspaceId)
+  const { entries, failures: entryFailures } = await getIssueListEntries(pagination.workspaceId)
   if (entries.length === 0) {
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
-    throw linearError('linear_not_connected', 'Linear is not connected.', {
-      nextSteps: ['Connect Linear from Orca settings, then retry the issue list.']
-    })
+    throw linearNotConnectedError()
   }
   const pagedRequest = {
     ...request,
@@ -83,7 +81,7 @@ export async function listMcpIssues(
     workspaceId: pagination.workspaceId
   }
   // Share one deadline across fan-out so workspace count cannot multiply the budget.
-  const deadline = Date.now() + LIST_ISSUES_READ_BUDGET_MS
+  const deadline = linearUncappedReadDeadline()
   const { pages, failures } = await readIssueListWorkspaces(
     entries,
     pagedRequest,
@@ -122,17 +120,17 @@ export async function listMcpIssues(
   }
 }
 
-function getIssueListEntries(workspaceId?: (string & {}) | 'all'): {
+async function getIssueListEntries(workspaceId?: (string & {}) | 'all'): Promise<{
   entries: LinearClientForWorkspace[]
   failures: WorkspaceReadFailure[]
-} {
+}> {
   if (workspaceId === 'all') {
     return getFanoutClientEntries()
   }
   if (workspaceId) {
-    resolveWorkspaceSelector({ workspaceId }, getStatus().workspaces ?? [])
+    resolveWorkspaceSelector({ workspaceId }, (await getStatus()).workspaces ?? [])
   }
-  return { entries: getClients(workspaceId), failures: [] }
+  return { entries: await getClients(workspaceId), failures: [] }
 }
 
 async function readIssueListWorkspaces(
@@ -180,10 +178,11 @@ async function readIssueListWorkspace(
   let hasMore = false
   let nextCursor: string | undefined
   for (let page = 0; page < LIST_ISSUES_MAX_PAGES; page += 1) {
+    // ISSUE_FIELDS includes labels(first: 50), multiplying the complexity of each issue page.
     const first =
       limit === null
-        ? LIST_ISSUES_PAGE_SIZE
-        : Math.min(limit - issues.length, LIST_ISSUES_PAGE_SIZE)
+        ? LINEAR_ISSUE_API_PAGE_SIZE_MAX
+        : Math.min(limit - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
     // Each page takes its own concurrency slot so a long walk cannot starve other reads.
     const connection = await withLinearRead(entry, async () => {
       const raw = await entry.client.client.rawRequest<

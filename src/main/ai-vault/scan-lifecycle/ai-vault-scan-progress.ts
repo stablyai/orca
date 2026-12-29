@@ -1,5 +1,5 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { AiVaultScanTally } from './ai-vault-scan-tally'
 
 // Request signals distinguish scans from index-loop and interactive reads through the same readers.
@@ -95,6 +95,13 @@ export function noteAiVaultScanDatabases(
 export function noteAiVaultScanReading(signal: AbortSignal | undefined): void {
   const reporter = signal ? reporters.get(signal) : undefined
   reporter?.tally.startReading()
+  reporter?.workChanged()
+}
+
+/** Transcript bytes read from disk, by parses and scope cwd probes. */
+export function noteAiVaultScanContentRead(signal: AbortSignal | undefined, bytes: number): void {
+  const reporter = signal && bytes > 0 ? reporters.get(signal) : undefined
+  reporter?.tally.noteContentRead(bytes)
   reporter?.workChanged()
 }
 

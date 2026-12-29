@@ -1,6 +1,21 @@
-import { Fragment, useMemo, type ComponentType, type JSX } from 'react'
-import { useAppStore } from '@/store'
+import { Fragment, type ComponentType, type JSX, type ReactNode } from 'react'
 import {
+  ArrowUpDown,
+  Eye,
+  Folder,
+  ListFilter,
+  ListOrdered,
+  Rows3,
+  Server,
+  SquareStack
+} from 'lucide-react'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -9,12 +24,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { countActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { useShallow } from 'zustand/react/shallow'
-import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
+import { optionRowClass, OptionRowValue } from './OptionRowValue'
+import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
-import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
+import {
+  HidePoppedOutWorkspacesFilterRow,
+  WorkspaceFilterOptionRow
+} from './workspace-filter-option-row'
 import {
   getSidebarHostVisibilityLabel,
   shouldShowHostScopeControls,
@@ -24,55 +40,100 @@ import { useSidebarHostScopeOptions } from './use-sidebar-host-scope-options'
 import { SidebarHostScopeMenuSection } from './SidebarHostScopeMenuSection'
 import { PROJECT_ORDER_OPTIONS, SORT_OPTIONS } from './sidebar-workspace-option-items'
 import {
-  WorktreeCardDisplayMenuItem,
   WorktreeCardLayoutMenuItem,
   WorktreeCardPropertiesMenuItem
 } from '../../workspace-card/surface/worktree-card-option-items'
+import { WorktreeCardDisplayMenuItem } from '../../workspace-card/surface/worktree-card-display-menu'
 import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { UnifiedSidebarOptionItems } from '../../threads/unified/UnifiedSidebarOptionItems'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
-import { withoutHiddenRepos } from '../../../../../../shared/hidden-projects'
+import { HideBotCreatedFilterRow } from '@/components/bots/sidebar/HideBotCreatedFilterRow'
+import {
+  WORKTREE_CARD_STYLES,
+  isWorktreeCardStyle,
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards,
+  selectSavedWorktreeCardStyle
+} from '@/store/appearance/worktree-card-style'
+import { saveWorktreeCardStyle } from '../../workspace-card/template/save-worktree-card-style'
+import { useWorktreeCardStyleLabels } from '../../workspace-card/template/use-worktree-card-style-labels'
 
-export function useWorkspaceOptionsFilterBadge(): {
-  hasAnyFilter: boolean
-  activeFilterCount: number
-} {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
-  const repos = useAppStore((s) => s.repos)
-  const activeFilterCount = useMemo(
-    () =>
-      countActiveWorkspaceFilters(
-        sidebarWorkspaceRowFilters(filterState),
-        // A filter id with no listed copy filters nothing, so it does not count.
-        withoutHiddenRepos(repos).map((repo) => repo.id)
-      ),
-    [filterState, repos]
-  )
-  return {
-    hasAnyFilter: activeFilterCount > 0,
-    activeFilterCount
-  }
-}
+const clearProjectFilter = (): void => appStoreActions.setFilterRepoIds([])
 
 type OptionItemProps = {
+  /** The Unified sidebar's menu alone names its rows with icons. */
+  icon?: ReactNode
   preserveWorkspaceBoardOpen: boolean
   hostOptions: SidebarHostOption[]
 }
 
+function CardStyleOption({ icon, preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
+  const t = useTranslate()
+  const savedStyle = useAppStoreKey('settings', (settings) =>
+    selectSavedWorktreeCardStyle(settings)
+  )
+  const { updateSettings } = appStoreActions
+  const labels = useWorktreeCardStyleLabels()
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {icon}
+        <span className={optionRowClass(icon, true)}>
+          <span>
+            {t('auto.components.settings.ExperimentalPane.worktreeCardStyle.title', 'Card style')}
+          </span>
+          {icon ? (
+            <OptionRowValue>{labels[savedStyle]}</OptionRowValue>
+          ) : (
+            <span className="text-2xs font-medium text-muted-foreground">{labels[savedStyle]}</span>
+          )}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent
+        className="w-44"
+        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
+      >
+        <DropdownMenuRadioGroup
+          value={savedStyle}
+          onValueChange={(value) => {
+            if (isWorktreeCardStyle(value)) {
+              saveWorktreeCardStyle(value, 'options_menu', updateSettings)
+            }
+          }}
+        >
+          {WORKTREE_CARD_STYLES.map((style) => (
+            <DropdownMenuRadioItem
+              key={style}
+              value={style}
+              // Keep the menu open for comparing styles, like OptionChoiceSubmenu.
+              onSelect={(e) => e.preventDefault()}
+            >
+              {labels[style]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
 function HostsOptionItem({
+  icon,
   preserveWorkspaceBoardOpen,
   hostOptions
 }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const setWorkspaceHostScope = useAppStore((s) => s.setWorkspaceHostScope)
-  const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const setVisibleWorkspaceHostIds = useAppStore((s) => s.setVisibleWorkspaceHostIds)
+  const visibleWorkspaceHostIds = useAppStoreKey('visibleWorkspaceHostIds')
+  const { setWorkspaceHostScope, setVisibleWorkspaceHostIds } = appStoreActions
   return (
     <SidebarHostScopeMenuSection
+      icon={icon}
       hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleWorkspaceHostIds, hostOptions, t)}
       hostOptions={hostOptions}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
@@ -84,8 +145,8 @@ function HostsOptionItem({
 }
 
 function GroupByOptionItem(): JSX.Element {
-  const groupBy = useAppStore((s) => s.groupBy)
-  const setGroupBy = useAppStore((s) => s.setGroupBy)
+  const groupBy = useAppStoreKey('groupBy')
+  const { setGroupBy } = appStoreActions
   return (
     <div className="px-2 pt-0.5 pb-1">
       <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
@@ -93,111 +154,38 @@ function GroupByOptionItem(): JSX.Element {
   )
 }
 
-function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
+function SortByOptionItem({ icon, preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const sortBy = useAppStore((s) => s.sortBy)
-  const setSortBy = useAppStore((s) => s.setSortBy)
-  const sortLabel = SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label ?? 'Sort'
+  const sortBy = useAppStoreKey('sortBy')
+  const { setSortBy } = appStoreActions
   return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
-          <span>
-            {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
-          </span>
-          <span className="text-[11px] font-medium text-muted-foreground">{sortLabel}</span>
-        </span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-44"
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-      >
-        <DropdownMenuRadioGroup
-          value={sortBy}
-          onValueChange={(value) => {
-            const next = SORT_OPTIONS.find((opt) => opt.id === value)
-            if (next) {
-              setSortBy(next.id)
-            }
-          }}
-        >
-          {SORT_OPTIONS.map((opt) => {
-            const radioItem = (
-              <DropdownMenuRadioItem
-                key={opt.id}
-                value={opt.id}
-                // Keep the menu open for comparing modes and toggling properties.
-                onSelect={(e) => e.preventDefault()}
-              >
-                {opt.label}
-              </DropdownMenuRadioItem>
-            )
-            if (!opt.description) {
-              return radioItem
-            }
-            return (
-              <Tooltip key={opt.id}>
-                <TooltipTrigger asChild>{radioItem}</TooltipTrigger>
-                <TooltipContent side="right" sideOffset={6}>
-                  {opt.description}
-                </TooltipContent>
-              </Tooltip>
-            )
-          })}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
+    <OptionChoiceSubmenu
+      icon={icon}
+      label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.7bada3b1ab', 'Sort by')}
+      choices={SORT_OPTIONS}
+      value={sortBy}
+      onChange={setSortBy}
+      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+    />
   )
 }
 
-function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
+function ProjectOrderOptionItem({
+  icon,
+  preserveWorkspaceBoardOpen
+}: OptionItemProps): JSX.Element {
   const t = useTranslate()
-  const projectOrderBy = useAppStore((s) => s.projectOrderBy)
-  const setProjectOrderBy = useAppStore((s) => s.setProjectOrderBy)
-  const projectOrderLabel =
-    PROJECT_ORDER_OPTIONS.find((opt) => opt.id === projectOrderBy)?.label ?? 'Manual'
+  const projectOrderBy = useAppStoreKey('projectOrderBy')
+  const { setProjectOrderBy } = appStoreActions
   return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
-          <span>
-            {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.09faabd875', 'Project order')}
-          </span>
-          <span className="text-[11px] font-medium text-muted-foreground">{projectOrderLabel}</span>
-        </span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-44"
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-      >
-        <DropdownMenuRadioGroup
-          value={projectOrderBy}
-          onValueChange={(value) => {
-            const next = PROJECT_ORDER_OPTIONS.find((opt) => opt.id === value)
-            if (next) {
-              setProjectOrderBy(next.id)
-            }
-          }}
-        >
-          {PROJECT_ORDER_OPTIONS.map((opt) => (
-            <Tooltip key={opt.id}>
-              <TooltipTrigger asChild>
-                <DropdownMenuRadioItem
-                  value={opt.id}
-                  // Keep the menu open so people can compare order modes.
-                  onSelect={(e) => e.preventDefault()}
-                >
-                  {opt.label}
-                </DropdownMenuRadioItem>
-              </TooltipTrigger>
-              <TooltipContent side="right" sideOffset={6}>
-                {opt.description}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
+    <OptionChoiceSubmenu
+      icon={icon}
+      label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.09faabd875', 'Project order')}
+      choices={PROJECT_ORDER_OPTIONS}
+      value={projectOrderBy}
+      onChange={setProjectOrderBy}
+      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+    />
   )
 }
 
@@ -230,13 +218,24 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   )
 }
 
-function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
+const OPTION_ICONS: Partial<Record<WorkspaceViewOptionKey, ReactNode>> = {
+  hosts: <Server className="p-px" />,
+  projects: <Folder className="p-px" />,
+  sortBy: <ArrowUpDown />,
+  projectOrderBy: <ListOrdered />,
+  cardLayout: <Rows3 />,
+  cardProperties: <Eye />,
+  cardDisplay: <Eye />
+}
+
+/** A section's heading in the projects' options menu; the Bots options menu uses it too. */
+export function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Element | null {
   const t = useTranslate()
   switch (section) {
     case 'show':
       return (
         <DropdownMenuLabel>
-          {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.showSection', 'Show')}
+          {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.selectionSection', 'Selection')}
         </DropdownMenuLabel>
       )
     case 'group':
@@ -259,53 +258,167 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
 }
 
 export function WorkspaceOptionsMenuItems({
-  preserveWorkspaceBoardOpen = false
+  preserveWorkspaceBoardOpen = false,
+  showClearProjectFilter,
+  workspaceFilterCount
 }: {
   preserveWorkspaceBoardOpen?: boolean
+  showClearProjectFilter: boolean
+  workspaceFilterCount: number
 }): JSX.Element {
   const t = useTranslate()
-  const repoCount = useAppStore((s) => s.repos.length)
-  const groupBy = useAppStore((s) => s.groupBy)
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
-  const newCardStyle = useAppStore((s) => s.settings?.experimentalNewWorktreeCardStyle === true)
-  const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
-  const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
+  const repoCount = useUserManagedRepos().length
+  const groupBy = useAppStoreKey('groupBy')
+  const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
+  const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
+  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const showCardStyle = useAppStoreKey('settings', (settings) =>
+    isWorktreeCardStyleInSettings(settings)
+  )
+  const runtimeEnvironmentCount = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length
+  )
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const { hostOptions } = useSidebarHostScopeOptions()
+  const projectScoped = isSecondaryAppWindow()
+  const settings = useAppStoreKey('settings')
+  const unifiedView = projectScoped ? null : unifiedSidebarView(settings)
+  const threadListOnly = unifiedView?.workspaces === false
   const sections = getShownWorkspaceViewSections({
-    groupBy,
+    groupBy: threadListOnly ? (unifiedView.threadGroupBy === 'repo' ? 'repo' : 'none') : groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
     hideWorkspacesFromOtherDevices,
     newCardStyle,
-    hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
-    projectCount: repoCount,
+    hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
+    projectCount: projectScoped ? 0 : repoCount,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
+    .map((entry) =>
+      projectScoped
+        ? {
+            ...entry,
+            options: entry.options.filter((option) => option.key !== 'projectOrderBy')
+          }
+        : entry
+    )
+    .filter((entry) => entry.options.length > 0)
+
+  const optionItems = ({ section, options }: (typeof sections)[number]): JSX.Element => {
+    // The Unified sidebar draws its own grouping row; its thread list has no cards and sorts itself.
+    const shown = options.filter(
+      ({ key }) =>
+        !unifiedView ||
+        (key !== 'groupBy' &&
+          (unifiedView.workspaces || section === 'show' || key === 'projectOrderBy'))
+    )
+    const items = shown.flatMap((option) => {
+      const OptionItem = OPTION_ITEMS[option.key]
+      const optionItem = (
+        <OptionItem
+          key={option.key}
+          icon={unifiedView ? OPTION_ICONS[option.key] : undefined}
+          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          hostOptions={hostOptions}
+        />
+      )
+      if (!showCardStyle || (option.key !== 'cardLayout' && option.key !== 'cardDisplay')) {
+        return optionItem
+      }
+      return [
+        // Own key: each style shows different options, and a remount would close the open submenu.
+        <CardStyleOption
+          key="cardStyle"
+          icon={unifiedView ? <SquareStack /> : undefined}
+          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          hostOptions={hostOptions}
+        />,
+        optionItem
+      ]
+    })
+    return (
+      <>
+        {unifiedView ? (
+          <UnifiedSidebarOptionItems
+            section={section}
+            view={unifiedView}
+            preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          >
+            {items}
+          </UnifiedSidebarOptionItems>
+        ) : (
+          items
+        )}
+        {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
+        {section === 'filters' && (
+          <>
+            <HidePoppedOutWorkspacesFilterRow />
+            <HideBotCreatedFilterRow />
+          </>
+        )}
+      </>
+    )
+  }
+  const entryOf = (id: WorkspaceViewSection) => sections.find((entry) => entry.section === id)
+  // The Unified sidebar arranges first and narrows last: filters one level down, Projects, Hosts.
+  const filters = unifiedView?.workspaces ? entryOf('filters') : undefined
+  const pickers = unifiedView ? entryOf('show') : undefined
+  const shownSections = unifiedView
+    ? sections.filter(({ section }) => section === 'arrange')
+    : sections
 
   return (
     <>
-      <DropdownMenuLabel className="pb-0 text-sm text-foreground">
-        {t(
-          'auto.components.sidebar.SidebarWorkspaceOptionsMenu.workspaceOptions',
-          'Workspace options'
-        )}
-      </DropdownMenuLabel>
-      {sections.map(({ section, options }, index) => (
-        <Fragment key={section}>
+      {showClearProjectFilter && (
+        <>
+          <DropdownMenuItem onSelect={clearProjectFilter}>
+            {t(
+              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.clearProjectFilter',
+              'Clear project filter'
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {shownSections.map((entry, index) => (
+        <Fragment key={entry.section}>
           {index > 0 && <DropdownMenuSeparator />}
-          <SectionHeading section={section} />
-          {options.map((option) => {
-            const OptionItem = OPTION_ITEMS[option.key]
-            return (
-              <OptionItem
-                key={option.key}
-                preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-                hostOptions={hostOptions}
-              />
-            )
-          })}
+          {unifiedView ? (
+            <DropdownMenuLabel>{t('sidebar.unified.view', 'View')}</DropdownMenuLabel>
+          ) : (
+            <SectionHeading section={entry.section} />
+          )}
+          {optionItems(entry)}
         </Fragment>
       ))}
+      {filters || pickers ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t('sidebar.unified.filter', 'Filter')}</DropdownMenuLabel>
+        </>
+      ) : null}
+      {filters ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <ListFilter className="p-px" />
+            <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+              <span>
+                {t('auto.components.sidebar.SidebarWorkspaceFilterSection.82594419ba', 'Filters')}
+              </span>
+              {workspaceFilterCount > 0 ? (
+                <OptionRowValue>{workspaceFilterCount}</OptionRowValue>
+              ) : null}
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent
+            className="w-64"
+            data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
+          >
+            {optionItems(filters)}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
+      {pickers ? optionItems({ ...pickers, options: pickers.options.toReversed() }) : null}
     </>
   )
 }

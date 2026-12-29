@@ -1,4 +1,4 @@
-import { getProcessOutputFields } from '../../process-output-field-scanner'
+import { getProcessOutputFields } from '../../process-observation/process-output-field-scanner'
 
 export type GitRevListAheadBehindCounts = {
   ahead: number
@@ -28,17 +28,6 @@ export function parseGitRevListAheadBehindCounts(output: string): GitRevListAhea
 
 export function parseGitRevListFirstParentOid(output: string): string | null {
   return getProcessOutputFields(output, 2)[1] ?? null
-}
-
-export function parseGitRevListCommitAndFirstParentOid(output: string): {
-  commitOid: string
-  parentOid: string | null
-} {
-  const [commitOid, parentOid] = getProcessOutputFields(output, 2)
-  if (!commitOid || !/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(commitOid)) {
-    throw new Error('Unexpected git rev-list commit output')
-  }
-  return { commitOid, parentOid: parentOid ?? null }
 }
 
 function parseGitRevListNonNegativeCount(value: string | undefined): number | null {
