@@ -13,7 +13,8 @@ function refusePermission(source: 'title' | 'hook' | 'screen' | 'cleared'): void
     classifyTitle: () => null,
     getTitleDisplayClear: () => null
   })
-  const oldDialog = Date.now() - 60_000
+  const oldDialog = 1_000
+  const hookAt = oldDialog + 60_000
   const activities = new AgentPromptActivities(
     {
       assertHandleTargetsPty: () => {},
@@ -25,8 +26,8 @@ function refusePermission(source: 'title' | 'hook' | 'screen' | 'cleared'): void
         source === 'hook'
           ? {
               status: 'permission',
-              updatedAt: Date.now(),
-              stateStartedAt: Date.now(),
+              updatedAt: hookAt,
+              stateStartedAt: hookAt,
               mainAgentWorkingStartedAt: null,
               mainAgentRestedAt: null
             }
@@ -95,10 +96,11 @@ it('keeps a failure after Enter unconfirmed even when the terminal disappears', 
 })
 
 async function expectHold(reason: string, fail: () => void, entered = false): Promise<void> {
-  const input: Pick<
-    TerminalPromptRuntime['parts']['input'],
-    'waitForTerminal' | 'sendTerminalAgentPrompt'
-  > = {
+  const unexpected = (): never => {
+    throw new Error('Unexpected terminal operation')
+  }
+  const input: TerminalPromptRuntime['parts']['input'] = {
+    sendTerminal: unexpected,
     waitForTerminal: async () => ({
       handle: 'pane',
       condition: 'tui-idle',
@@ -114,9 +116,30 @@ async function expectHold(reason: string, fail: () => void, entered = false): Pr
       throw new Error('expected a refusal')
     }
   }
+  const runtime: TerminalPromptRuntime = {
+    parts: {
+      input,
+      agents: {
+        launchedAgentHostProvesAgent: unexpected,
+        launchedAgentHostProvesShellAlone: unexpected,
+        launchedAgentTerminalIdentity: unexpected,
+        readLaunchedAgentForeground: unexpected
+      },
+      output: {
+        subscribeToTerminalData: unexpected,
+        readExitedLaunchOutput: unexpected,
+        readRecentTerminalOutput: unexpected
+      },
+      queries: { readTerminal: unexpected },
+      records: { getTerminalPtyIdForHandle: unexpected },
+      ptyHost: { getPtyLivenessVerdict: unexpected },
+      startupPrompts: { waitForFreshWorkerComposer: unexpected },
+      resume: { wakeSleptAgentHandle: unexpected }
+    }
+  }
   const holds: string[] = []
   const accepted = await deliverTerminalAgentLaunchPrompt({
-    runtime: { parts: { input } } as TerminalPromptRuntime,
+    runtime,
     handle: 'pane',
     agent: 'claude',
     freshLaunch: false,

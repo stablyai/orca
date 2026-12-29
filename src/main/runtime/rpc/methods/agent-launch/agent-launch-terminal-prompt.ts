@@ -238,26 +238,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     if (!ready) {
       args.onHold?.('launch_unready')
     } else if (args.onHold) {
-      const code = error instanceof Error ? error.message : undefined
-      if (submitted) {
-        args.onHold('send_after_enter')
-      } else if (error instanceof PluginHookDeniedError) {
-        args.onHold('send_plugin_denied')
-      } else if (code === 'agent_prompt_blocked') {
-        const source = error instanceof AgentPromptBlockedError && error.source
-        args.onHold(source ? `send_permission_${source}` : 'send_permission')
-      } else if (code === 'terminal_handle_stale') {
-        args.onHold('launch_binding')
-      } else if (
-        code === 'terminal_not_writable' ||
-        code === 'terminal_not_found' ||
-        code === 'terminal_gone' ||
-        code === 'terminal_exited'
-      ) {
-        args.onHold('send_not_writable')
-      } else {
-        args.onHold('send_failed')
-      }
+      args.onHold(launchPromptFailureReason(error, submitted))
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
@@ -271,4 +252,30 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       guard.dispose()
     }
   }
+}
+
+function launchPromptFailureReason(error: unknown, submitted: boolean): TerminalHoldReason {
+  const code = error instanceof Error ? error.message : undefined
+  if (submitted) {
+    return 'send_after_enter'
+  }
+  if (error instanceof PluginHookDeniedError) {
+    return 'send_plugin_denied'
+  }
+  if (code === 'agent_prompt_blocked') {
+    const source = error instanceof AgentPromptBlockedError && error.source
+    return source ? `send_permission_${source}` : 'send_permission'
+  }
+  if (code === 'terminal_handle_stale') {
+    return 'launch_binding'
+  }
+  if (
+    code === 'terminal_not_writable' ||
+    code === 'terminal_not_found' ||
+    code === 'terminal_gone' ||
+    code === 'terminal_exited'
+  ) {
+    return 'send_not_writable'
+  }
+  return 'send_failed'
 }
