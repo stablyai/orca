@@ -26,7 +26,8 @@ const KEYS: readonly [RegExp, string][] = [
     /(?<![A-Za-z0-9-])sk-(?:(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{19,}[A-Za-z0-9]|[A-Za-z0-9]{32,})(?![A-Za-z0-9])/g,
     '[API key removed]'
   ],
-  [/(?<![A-Za-z0-9-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9-])/g, '[API key removed]']
+  [/(?<![A-Za-z0-9-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9-])/g, '[API key removed]'],
+  [/(?<![A-Za-z0-9-])xai-[A-Za-z0-9]{40,}(?![A-Za-z0-9-])/g, '[API key removed]']
 ]
 // A JWT anywhere in its run of characters. The lookahead checks a run once, so long runs stay linear.
 const JWT =
