@@ -561,7 +561,7 @@ it('shows the post without a button when the app has none or refuses it', async 
       ...more
     })
   expect(typed('stop', 'q1')).toBeNull()
-  for (const words of ['please do not stop', '请不要 stop 这个任务', 'stop 1', '1']) {
+  for (const words of ['please do not stop', '请不要 stop', 'stop 这个任务', 'stop 1', '1']) {
     expect(typed(words)).toBeNull()
   }
   expect(typed('stop', post, { forwarded: [{ text: 'x' }] })).toBeNull()
