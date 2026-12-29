@@ -34666,6 +34666,11 @@
       "accountChecking": "Checking…",
       "noHome": "Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.",
       "unreadOffline": "{{file}} opens once {{host}} is back.",
+      "botAsks": {
+        "title": "Consecutive requests from other bots",
+        "detail": "On Feishu/Lark and Telegram, after this many requests in a conversation, a person must ask next.",
+        "default": "{{count}} (default)"
+      },
       "itemsStale": {
         "days": "{{days}} days",
         "never": "Never",

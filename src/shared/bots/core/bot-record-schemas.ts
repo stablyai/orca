@@ -171,6 +171,12 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+export const DEFAULT_BOT_ASKS_IN_A_ROW = 6
+export const MAX_BOT_ASKS_IN_A_ROW = 50
+export const BotAsksInARowSchema = lazyZodSchema(() =>
+  z.number().int().min(1).max(MAX_BOT_ASKS_IN_A_ROW)
+)
+
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -246,6 +252,7 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
+    botAsksInARow: BotAsksInARowSchema.optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),

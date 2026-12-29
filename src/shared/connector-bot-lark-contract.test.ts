@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BotSchema, botLarkApps } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
-import { applyBotUpdates } from './rpc-contract/bots-params'
+import { applyBotUpdates, BotUpdate } from './rpc-contract/bots-params'
 
 function baseBotRecord() {
   return {
@@ -24,6 +24,24 @@ function baseBotRecord() {
 }
 
 describe('Feishu / Lark contracts and bot schema', () => {
+  it('rejects invalid bot ask limits on write but still loads the bot from disk', () => {
+    const record = baseBotRecord()
+    const change = (botAsksInARow: unknown) => ({ botId: record.id, updates: { botAsksInARow } })
+    for (const value of [0, 51, 1.5, '2', false]) {
+      expect(BotUpdate.safeParse(change(value)).success).toBe(false)
+      expect(BotSchema.parse({ ...record, botAsksInARow: value }).botAsksInARow).toBeUndefined()
+    }
+    const bot = BotSchema.parse(record)
+    expect(bot.botAsksInARow).toBeUndefined()
+    for (const value of [1, 50]) {
+      const saved = BotSchema.parse(applyBotUpdates(bot, BotUpdate.parse(change(value)).updates))
+      expect(saved.botAsksInARow).toBe(value)
+      expect(
+        applyBotUpdates(saved, BotUpdate.parse(change(null)).updates).botAsksInARow
+      ).toBeUndefined()
+    }
+  })
+
   it('preserves backward compatibility for BotSchema without larkApps and drops malformed larkApps', () => {
     const legacy = BotSchema.parse(baseBotRecord())
     expect(legacy.larkApps).toBeUndefined()

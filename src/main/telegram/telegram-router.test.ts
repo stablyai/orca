@@ -301,7 +301,7 @@ describe('TelegramRouter', () => {
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
 
-  it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
+  it('hears another bot only when it is listed and names this one, up to the current limit until a person speaks', async () => {
     const scoutId = SCOUT_CRED.telegramBotId
     const inScout = { source: 'telegram' as const, workspaceId: scoutId }
     const bot = makeBot('bot-scout', 'Scout', [
@@ -347,8 +347,13 @@ describe('TelegramRouter', () => {
       again.push((await say(pip, `${name} and now?`, i % 2 ? {} : underAnswer)).kind)
     }
     expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
+    bot.botAsksInARow = 7
+    expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('message')
+    expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('ignore')
+    bot.botAsksInARow = 1
     expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
-    expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
+    expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('message')
+    expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('ignore')
 
     expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
     // Off the list, what it wrote before is nobody's who may ask, though the group is allowed.

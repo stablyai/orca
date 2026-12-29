@@ -34840,6 +34840,11 @@
       "accountChecking": "確認中…",
       "noHome": "{{name}} のソウルとメモリーはここでは開けません。{{path}} のフォルダーに保存されています。",
       "unreadOffline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
+      "botAsks": {
+        "title": "他のボットからの連続リクエスト数",
+        "detail": "Feishu/Lark と Telegram では、同じ会話でこの回数に達すると、人が質問するまで他のボットからのリクエストを受け付けません。",
+        "default": "{{count}}（既定）"
+      },
       "itemsStale": {
         "days": "{{days}} 日",
         "never": "なし",

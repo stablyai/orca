@@ -34829,6 +34829,11 @@
       "accountChecking": "Vérification…",
       "noHome": "Impossible d’ouvrir ici l’âme et la mémoire de {{name}}. Elles restent dans son dossier à l’emplacement {{path}}.",
       "unreadOffline": "{{file}} s’ouvrira dès que {{host}} sera de retour.",
+      "botAsks": {
+        "title": "Demandes consécutives d’autres bots",
+        "detail": "Sur Feishu/Lark et Telegram, après ce nombre de demandes dans une conversation, la prochaine doit venir d’une personne.",
+        "default": "{{count}} (par défaut)"
+      },
       "itemsStale": {
         "days": "{{days}} jours",
         "never": "Jamais",

@@ -34576,6 +34576,11 @@
       "standaloneBot": "Nenhum (autônomo)",
       "secretGrantDetail": "Permitir que este bot use este segredo do projeto em execuções aprovadas pelo proprietário do bot.",
       "backToItems": "Voltar para Início",
+      "botAsks": {
+        "title": "Solicitações consecutivas de outros bots",
+        "detail": "No Feishu/Lark e no Telegram, após esse número de solicitações em uma conversa, a próxima deve vir de uma pessoa.",
+        "default": "{{count}} (padrão)"
+      },
       "itemsStale": {
         "days": "{{days}} dias",
         "never": "Nunca",

@@ -247,6 +247,7 @@ function membersStillIn(
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
+    botAsksInARow,
     launch,
     projectId,
     removeMember,
@@ -265,6 +266,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const next: Bot = {
     ...bot,
     ...rest,
+    ...(botAsksInARow !== undefined ? { botAsksInARow: botAsksInARow ?? undefined } : {}),
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
   }

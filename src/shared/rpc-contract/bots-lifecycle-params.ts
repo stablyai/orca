@@ -1,3 +1,4 @@
+import { BotAsksInARowSchema } from '../bots/core/bot-record-schemas'
 import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
@@ -206,6 +207,7 @@ export const BotUpdate = lazyZodSchema(() =>
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
         notifications: BotNotificationsSchema.optional(),
+        botAsksInARow: BotAsksInARowSchema.nullable().optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */
         removeMember: BotMemberKeySchema.optional(),

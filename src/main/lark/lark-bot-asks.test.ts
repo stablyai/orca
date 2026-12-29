@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotMember } from '../../shared/bot-types'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import { installLocalThreadMute } from '../local-connectors/admission'
-import { MAX_BOT_ASKS_IN_A_ROW } from '../local-connectors/bot-asks'
 import { larkReplyAccount } from './lark-message-text'
 import {
   APP_PIP,
@@ -121,11 +120,20 @@ describe('another bot asking on Feishu/Lark', () => {
     await personAsks(h, 1)
   })
 
+  it('limits requests in a thread to the receiving bot’s setting', async () => {
+    const h = await start()
+    h.bots[0]!.botAsksInARow = 2
+    for (const id of ['om_first', 'om_second', 'om_third']) {
+      await ask(h, { id, threadId: 'omt_loop' })
+    }
+    await personAsks(h, 3)
+  })
+
   it('ends a loop between two of our own bots that always tag each other', async () => {
     const h = await start()
     h.bots[1]!.members = [allow(SCOUT, PIP)]
     await h.push(APP_SCOUT, { id: 'om_kickoff', text: '@_user_1 sort it out with Pip' })
-    const last = 2 * MAX_BOT_ASKS_IN_A_ROW
+    const last = 2 * 6
     // Every turn is answered with a tag for the other bot, which Lark then delivers to it.
     for (let answered = 0; answered <= last; answered += 1) {
       await vi.waitFor(() => expect(h.fake.turns).toHaveLength(answered + 1))

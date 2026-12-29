@@ -1,4 +1,19 @@
 // Who can ask the bot, every connector at once: each Slack workspace, Linear workspace, Discord server, Telegram bot, Feishu/Lark app and GitHub org's own whole list.
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  DEFAULT_BOT_ASKS_IN_A_ROW,
+  MAX_BOT_ASKS_IN_A_ROW
+} from '#shared/bots/core/bot-record-schemas'
+import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { updateBotReporting } from './bot-update-reporting'
 import type {
   Bot,
   BotDiscordServer,
@@ -130,7 +145,52 @@ function GitHubPeople({
   )
 }
 
+function BotAskLimit({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const title = t('bots.settingsView.botAsks.title', 'Consecutive requests from other bots')
+  return (
+    <SettingsInsetGroup>
+      <SettingsInsetRow
+        title={title}
+        detail={t(
+          'bots.settingsView.botAsks.detail',
+          'On Feishu/Lark and Telegram, after this many requests in a conversation, a person must ask next.'
+        )}
+        wrapDetail
+        wrapEnd="select"
+        end={
+          <Select
+            value={String(bot.botAsksInARow ?? DEFAULT_BOT_ASKS_IN_A_ROW)}
+            onValueChange={(value) => {
+              const limit = Number(value)
+              void updateBotReporting(bot, {
+                botAsksInARow: limit === DEFAULT_BOT_ASKS_IN_A_ROW ? null : limit
+              })
+            }}
+          >
+            <SelectTrigger size="xs" aria-label={title}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Array.from({ length: MAX_BOT_ASKS_IN_A_ROW }, (_, i) => i + 1).map((limit) => (
+                <SelectItem key={limit} value={String(limit)}>
+                  {limit === DEFAULT_BOT_ASKS_IN_A_ROW
+                    ? t('bots.settingsView.botAsks.default', '{{count}} (default)', {
+                        count: limit
+                      })
+                    : limit}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
+    </SettingsInsetGroup>
+  )
+}
+
 export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
+  const shared = useIsSharedBotHost(bot.hostId)
   const entries = useBotConnectorEntries(bot).filter(
     (entry): entry is PeopleEntry =>
       entry.kind === 'slack' ||
@@ -146,6 +206,9 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
   }
   return (
     <>
+      {!shared && entries.some(({ kind }) => kind === 'lark' || kind === 'telegram') && (
+        <BotAskLimit bot={bot} />
+      )}
       {entries.map((entry) => {
         switch (entry.kind) {
           case 'slack':

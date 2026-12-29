@@ -33290,6 +33290,11 @@
       "standaloneBot": "Yok (bağımsız)",
       "secretGrantDetail": "Bot sahibinin onayladığı çalıştırmalarda bu botun bu proje gizli bilgisini kullanmasına izin verin.",
       "backToItems": "Ana sayfaya dön",
+      "botAsks": {
+        "title": "Diğer botlardan gelen art arda istekler",
+        "detail": "Feishu/Lark ve Telegram’da bir konuşmada bu sayıya ulaşıldığında sonraki isteği bir kişi göndermelidir.",
+        "default": "{{count}} (varsayılan)"
+      },
       "itemsStale": {
         "days": "{{days}} gün",
         "never": "Hiçbir zaman",

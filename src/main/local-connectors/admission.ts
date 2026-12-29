@@ -8,7 +8,7 @@ import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
-export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
+export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members' | 'botAsksInARow'>
 export type ChatPlace = {
   readonly kind: 'dm' | 'group'
   readonly chatId: string
@@ -229,7 +229,7 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
-    if (!this.botAsks.take(msg, now)) {
+    if (!this.botAsks.take(msg, now, bot.botAsksInARow)) {
       return IGNORED
     }
     return this.admit(accountId, place.threadId, role)

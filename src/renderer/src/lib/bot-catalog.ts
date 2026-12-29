@@ -344,6 +344,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
+      ...(updates.botAsksInARow !== undefined && { botAsksInARow: before?.botAsksInARow }),
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
       ...(updates.paused !== undefined && before && { paused: before.paused })

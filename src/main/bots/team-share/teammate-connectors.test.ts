@@ -430,11 +430,27 @@ it('refuses a teammate “It’s me” in Teams, which links the owner’s accou
   })
 })
 
+it('lets the paired owner, but not an agent using that pairing, set and reset the ask limit', async () => {
+  let saved = AGENT
+  vi.spyOn(runtime.parts.bots.records, 'update').mockImplementation(async (_id, edit) => {
+    const change = typeof edit === 'function' ? edit(saved) : edit
+    saved = change ? applyBotUpdates(saved, change) : saved
+    return saved
+  })
+  for (const botAsksInARow of [50, null]) {
+    const params = { botId: AGENT.id, updates: { botAsksInARow } }
+    await expect(call(undefined, 'bots.update', params, true)).rejects.toThrow('Only the owner')
+    await call(undefined, 'bots.update', params)
+    expect(saved.botAsksInARow).toBe(botAsksInARow ?? undefined)
+  }
+})
+
 it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors, or connector bindings', async () => {
   const updateSpy = vi.spyOn(runtime.parts.bots.records, 'update')
   const forbidden: Record<string, unknown>[] = [
     { removeMember: { id: 'U1', source: 'slack' } },
     { removeMembers: [{ id: 'U1', source: 'slack' }] },
+    { botAsksInARow: 50 },
     { slackMirror: true },
     { slack: { appId: 'A1', teamId: 'T-OTHER' } },
     { slackApps: [{ appId: 'A1', teamId: 'T-OTHER' }] },

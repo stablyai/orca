@@ -35442,6 +35442,11 @@
       "accountChecking": "Comprobando…",
       "noHome": "No se puede abrir aquí el alma y la memoria de {{name}}. Permanecen en su carpeta en {{path}}.",
       "unreadOffline": "{{file}} se abrirá cuando {{host}} vuelva.",
+      "botAsks": {
+        "title": "Solicitudes consecutivas de otros bots",
+        "detail": "En Feishu/Lark y Telegram, tras este número de solicitudes en una conversación, la siguiente debe hacerla una persona.",
+        "default": "{{count}} (predeterminado)"
+      },
       "itemsStale": {
         "days": "{{days}} días",
         "never": "Nunca",

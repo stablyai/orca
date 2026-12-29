@@ -34667,6 +34667,11 @@
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
+      "botAsks": {
+        "title": "Anfragen anderer Bots in Folge",
+        "detail": "Nach so vielen Anfragen in einer Unterhaltung auf Feishu/Lark oder Telegram muss als Nächstes ein Mensch fragen.",
+        "default": "{{count}} (Standard)"
+      },
       "itemsStale": {
         "days": "{{days}} Tage",
         "never": "Nie",

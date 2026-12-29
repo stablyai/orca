@@ -34653,6 +34653,11 @@
       "accountChecking": "檢查中…",
       "noHome": "無法在這裡開啟 {{name}} 的靈魂與記憶。它們保存在其資料夾 {{path}} 中。",
       "unreadOffline": "{{host}} 恢復連線後即可開啟 {{file}}。",
+      "botAsks": {
+        "title": "其他機器人的連續提問次數",
+        "detail": "在飛書/Lark 和 Telegram 的同一對話中，達到上限後，須等真人提問才能繼續。",
+        "default": "{{count}}（預設）"
+      },
       "itemsStale": {
         "days": "{{days}} 天",
         "never": "永不",
