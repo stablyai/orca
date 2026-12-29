@@ -3,7 +3,7 @@ import {
   allowsMobilePushDelivery,
   mobilePushAlertContent
 } from '../../../shared/notifications/mobile-push-alert'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,

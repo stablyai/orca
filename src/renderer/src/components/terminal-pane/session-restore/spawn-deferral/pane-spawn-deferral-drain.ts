@@ -1,5 +1,4 @@
 // Retry host-deferred sleeping restores without waiting for reveal. Serialize asks per host under its admission gate; continued deferral backs off to minutes.
-import type { AutomaticWorkStatus } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -88,7 +87,7 @@ function schedule(environmentId: string | null, addedCount = 0): void {
 /** Asking only a reachable, unpaused host keeps a sleeping pane from turning into a failed spawn. */
 async function hostAcceptsAutomaticRestores(environmentId: string | null): Promise<boolean> {
   try {
-    const status = await callRuntimeRpc<{ automaticWork: AutomaticWorkStatus | null }>(
+    const status = await callRuntimeRpc(
       runtimeTargetForOwnerEnvironment(environmentId),
       'runtime.automaticWork.status',
       undefined,

@@ -70,7 +70,7 @@ export type AutomationDraft = {
   workspaceId: string
   baseBranch: string
   setupDecision?: Extract<SetupDecision, 'run' | 'skip'>
-  reuseSession: boolean
+  reuseSession?: boolean
   precheckCommand: string
   precheckTimeoutSeconds: string
   preset: AutomationSchedulePreset

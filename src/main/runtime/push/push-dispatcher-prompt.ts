@@ -3,7 +3,7 @@ import {
   MOBILE_PUSH_NOTIFICATION_MAX_BYTES
 } from '#shared/mobile-push-prompt'
 import type { MobilePushPrompt } from '#shared/notifications/mobile-push-contract'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 import type { PushSendNotification } from './push-gateway-client'
 

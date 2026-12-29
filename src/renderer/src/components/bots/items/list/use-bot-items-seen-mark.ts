@@ -57,7 +57,7 @@ export function useMarkBotItemsOpened(
       return
     }
     sent.current = true
-    void callBotRpc<{ seenEventId?: string }>({ hostId }, 'bots.items.owner.opened', { botId: id })
+    void callBotRpc({ hostId }, 'bots.items.owner.opened', { botId: id })
       .then((result) => {
         if (result?.seenEventId) {
           // The Activity dot reads the same mark: it clears now, not at the bot list's next read.

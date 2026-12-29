@@ -13,14 +13,13 @@ import {
   TerminalAgentPromptAnswers,
   type TerminalAgentPromptAnswerRuntime
 } from '../terminal/input/terminal-agent-prompt-answer'
+import type { RuntimeHostPart } from '../construction/runtime-host-part'
+import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { LocatedAgentPrompt } from './located-agent-prompt'
-import type { OrcaRuntimeService } from '../orca-runtime'
 
 export type AgentPromptRuntime = TerminalAgentPromptAnswerRuntime &
-  Pick<
-    OrcaRuntimeService,
-    'getTerminalProcessIncarnation' | 'readObservedAgentStatusPaneIdentityFn'
-  > & {
+  Pick<TerminalRecords, 'getTerminalProcessIncarnation'> &
+  Pick<RuntimeHostPart, 'readObservedAgentStatusPaneIdentityFn'> & {
     agentTransitions: {
       trackedPanes(): readonly { paneKey: string; worktreeId: string }[]
       latestRow(paneKey: string): AgentStatusIpcPayload | null

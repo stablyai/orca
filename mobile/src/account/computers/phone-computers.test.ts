@@ -3,7 +3,7 @@ import { sealComputerCode } from '../../../../src/shared/bots/sharing/bot-team-s
 import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { connectMobileRelayForPairing } from '../../pairing/mobile-relay-physical-client'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as primitives } from '../../transport/encryption/mobile-paired-e2ee-primitives'
-import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
+import { pairingRelay } from '../../test-support/pairing-relay-fixture'
 
 // The phone's real sign-in, computer list, pairing and host store against a small Orca Cloud with two
 // computers. Only the socket to a computer is a stand-in.

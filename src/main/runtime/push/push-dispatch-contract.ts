@@ -1,5 +1,5 @@
 import type { MobilePushRegistration } from '#shared/notifications/mobile-push-contract'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import type { PushGatewayClient } from './push-gateway-client'
 import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
 import type { ExecutionHostPushCoverage } from './push-burst-slots'
