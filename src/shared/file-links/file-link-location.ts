@@ -34,7 +34,10 @@ export function fileLinkFragmentIndex(href: string): number {
   let index = href.indexOf('#')
   while (index !== -1 && (index < lastPathMark || index === href.length - 1)) {
     // Starts at the previous `#`, so a link full of them is still read once.
-    const name = href.slice(previous, index).replace(/^.*[\\/]|(?::\d+){1,2}$/gs, '')
+    const name = href
+      .slice(previous, index)
+      .replace(/^.*[\\/]/s, '')
+      .replace(LINE_SUFFIX_REGEX, '')
     if (/\.[A-Za-z]\w*$/.test(name) || isKnownExtensionlessFilename(name)) {
       break
     }
@@ -75,8 +78,14 @@ export function parseLineHashFragment(hash: string): LineHashLocation | null {
   return parseLineColumn(match[1], match[2])
 }
 
-/** The `:10`, `:10:5` or `:10-20` / `:10:5-20:2` range after a path; captures the first line and column. */
-export const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-\d+(?::\d+)?)?`
+const LINE_RANGE_END = String.raw`\d+(?::\d+)?`
+// With the Unicode flag, keep dates and partial ranges (`:12-18:10text`) out of a link in prose.
+export const PROSE_LINE_RANGE_END = String.raw`-${LINE_RANGE_END}(?![\p{L}\p{N}\p{M}_\\/-]|:\d|\.[\p{L}\p{N}_])`
+
+// The offset in a timestamp filename like 2026-12-28T10:30:00-0500 is part of the name.
+const TIMESTAMP_OFFSET = String.raw`(?<=\d{4}-\d\d-\d\d(?:[Tt_ ]|%20)\d\d:\d\d(?::\d\d)?-)\d\d:?\d\d(?=:|$)`
+const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-(?!${TIMESTAMP_OFFSET})${LINE_RANGE_END})?`
+export const LINE_SUFFIX_REGEX = new RegExp(`${LINE_SUFFIX_SOURCE}$`)
 const FILE_LINK_LOCATION_REGEX = new RegExp(`^(.*?)(?:${LINE_SUFFIX_SOURCE})?$`)
 
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
@@ -108,7 +117,7 @@ export function toSameFolderFileLinkHref(href: string): string {
   return isBareFileLinkLocation(href.replace(/[?#].*/s, '')) ? `./${href}` : href
 }
 
-/** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */
+/** Formats the starting position as `path`, `path:line`, or `path:line:column`. */
 export function formatFileLinkLocation(location: {
   pathText: string
   line: number | null

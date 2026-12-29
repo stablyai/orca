@@ -6,7 +6,7 @@ import {
 } from '../../../../../shared/file-links/file-uri-path'
 import {
   encodeLocalPathHashes,
-  LINE_SUFFIX_SOURCE,
+  LINE_SUFFIX_REGEX,
   parseLineColumn,
   parseLineHashFragment,
   toSameFolderFileLinkHref
@@ -15,8 +15,6 @@ import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
-
-const LINE_SUFFIX_REGEX = new RegExp(`${LINE_SUFFIX_SOURCE}$`)
 
 // Share classification across preview, rich-editor and link-bubble activation.
 
