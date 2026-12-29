@@ -85,6 +85,8 @@ describe('--on trigger specs', () => {
     ['slack.message subject="   "', 'needs one value for subject='],
     ['gmail.new_email from=,', 'needs from= to list addresses or domains'],
     ['gmail.new_email to=,', 'needs to= to list addresses'],
+    ['gmail.new_email from="Nora <nora@acme.com>"', 'needs from= to list addresses or domains'],
+    ['gmail.new_email to=ops@acme.com,*@acme.com', 'needs to= to list addresses or domains'],
     ['webhook.call in=C0123', 'Unknown filter "in="'],
     ['webhook.call where="body.action ~ x"', 'where= takes "<path> <op> <value>"'],
     ['webhook.call where="body.draft exists false"', 'where="body.draft exists" takes no value'],
@@ -92,6 +94,13 @@ describe('--on trigger specs', () => {
     ['webhook.call pick=a pick=b', 'needs one value for pick=']
   ])('refuses %j', (spec, message) => {
     expect(() => parseAutomationEventTrigger(spec)).toThrow(message)
+  })
+
+  it('accepts exact addresses with quoted local parts or IPv4 literals while still rejecting display names and wildcards', () => {
+    const quoted = parseAutomationEventTrigger('gmail.new_email to="\\"sam..ops\\"@acme.com"')
+    expect(quoted).toMatchObject({ source: 'gmail', event: 'new_email', to: ['"sam..ops"@acme.com'] })
+    const ipv4 = parseAutomationEventTrigger('gmail.new_email to=sam@[127.0.0.1]')
+    expect(ipv4).toMatchObject({ source: 'gmail', event: 'new_email', to: ['sam@[127.0.0.1]'] })
   })
 
   it('takes from= people as written and on=mine, keeping the id of a rule without them', () => {
