@@ -226,15 +226,15 @@ export function createMarkdownPreviewActions(
         )
       )
       if (options?.focusEditor && tabId) {
+        // Before the wait: focus the user moves meanwhile must not count as where it began.
+        const focusRequest = createEditorFocusRequest({
+          fileId: id,
+          worktreeId: file.worktreeId,
+          viewStateId: tabId
+        })
         afterPendingTab(tabId, (shownId) => {
           if (shownId !== null) {
-            set({
-              pendingEditorFocusRequest: createEditorFocusRequest({
-                fileId: id,
-                worktreeId: file.worktreeId,
-                viewStateId: shownId
-              })
-            })
+            set({ pendingEditorFocusRequest: { ...focusRequest, viewStateId: shownId } })
           }
         })
       }
