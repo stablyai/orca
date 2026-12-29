@@ -31,6 +31,7 @@ import type { ConnectorCloud } from '../../../../../connector-cloud/connector-cl
 import { connectorSessionMatches } from '../../../../../connector-cloud/connector-transport'
 import { UNREADABLE_ANSWER } from '../../../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '#shared/connector-cloud-features'
 import { defineMethod, type RpcContext } from '../../../core'
 import { recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -209,7 +210,14 @@ export const BOT_SLACK_METHODS = [
         state,
         () => (cloud?.knownAccount() ?? null) !== account
       )
-      return viewedAnswer(state, botShareScopedView(context)?.['bots.slack.state'])
+      const slackThreadRepliesSupported =
+        cloud?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) === true
+      return viewedAnswer(
+        state.ok
+          ? { ok: true as const, value: { ...state.value, slackThreadRepliesSupported } }
+          : state,
+        botShareScopedView(context)?.['bots.slack.state']
+      )
     }
   }),
   defineMethod({

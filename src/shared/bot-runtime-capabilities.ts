@@ -120,6 +120,9 @@ export const BOTS_WORK_CHOICES_RUNTIME_CAPABILITY = 'bots.work-choices.v1' as co
 // phone keeps the read-only row.
 export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as const
 
+// Host stores the bot's Slack thread reply choice; older strict update readers refuse the field.
+export const BOTS_SLACK_THREAD_REPLIES_RUNTIME_CAPABILITY = 'bots.slack-thread-replies.v1' as const
+
 // Host lets a phone find people for Telegram, Discord and Feishu/Lark's Who can ask and read its iMessage link;
 // an older host refuses those calls, so the phone only lists and removes who is already there.
 export const BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY = 'bots.chat-app-people.v1' as const
@@ -198,6 +201,7 @@ export const BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY = 'bots.in-launcher.v1' as cons
 
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
+  BOTS_SLACK_THREAD_REPLIES_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,

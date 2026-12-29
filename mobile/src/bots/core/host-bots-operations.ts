@@ -41,6 +41,7 @@ export const phoneBotSchema = z.looseObject({
   slack: BotSchema.shape.slack,
   // Every Slack workspace, for its Connectors rows.
   slackApps: BotSchema.shape.slackApps,
+  slackThreadReplies: BotSchema.shape.slackThreadReplies,
   // A Slack setup left waiting, listed as Finish setup.
   slackPending: BotSchema.shape.slackPending,
   linear: BotSchema.shape.linear,

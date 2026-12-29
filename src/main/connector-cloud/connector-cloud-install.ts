@@ -334,6 +334,10 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
         .getConnectorCloud()
         ?.cloudFeatures()
         ?.has(leaveThreadCloudFeature(source)) ?? true,
+    mentionsOnly: (botId) =>
+      (store.getBots?.() ?? []).some(
+        (bot) => (botId === null || bot.id === botId) && bot.slackThreadReplies === 'mentions'
+      ),
     queued: (key, work) =>
       runtime.parts.bots.getExternalConversationSeam()?.queued(key, work) ??
       Promise.resolve(work?.()).then(() => undefined)

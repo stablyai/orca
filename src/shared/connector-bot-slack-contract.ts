@@ -130,6 +130,8 @@ export const ConnectorBotSlackStateResponse = lazyZodSchema(() =>
   ConnectorBotSlackState.and(
     z.object({
       teams: z.array(ConnectorBotSlackState).optional(),
+      // Added by the host from its negotiated cloud features, not from a workspace's Slack install.
+      slackThreadRepliesSupported: z.boolean().optional().catch(undefined),
       viaOrca: z
         .array(
           z.object({
