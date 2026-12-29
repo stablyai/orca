@@ -22,6 +22,10 @@ type ShowToast = (message: string, durationMs?: number) => void
 
 export type MobileNativeChatFileAttachments = {
   readonly files: readonly PendingNativeChatFile[]
+  readonly attachPickedFile: (
+    file: PickedMobileFile,
+    destination: MobileNativeChatDraftDestination
+  ) => Promise<void>
   readonly attachFiles: () => Promise<void>
   /** Stores a long paste as a "Pasted text" file, as desktop does; null when no upload can start. */
   readonly attachPastedText: ((text: string) => Promise<void>) | null
@@ -55,12 +59,15 @@ export function useMobileNativeChatFileAttachments(args: {
   )
 
   const attach = useCallback(
-    async (picked: () => AsyncIterable<PickedMobileFile>): Promise<void> => {
+    async (
+      picked: () => AsyncIterable<PickedMobileFile>,
+      target?: MobileNativeChatDraftDestination
+    ): Promise<void> => {
       const scope = scopeKey
       if (!client || !sessionId || !scope || !enabled) {
         return
       }
-      const destination = mobileNativeChatDraftDestination(scope)
+      const destination = target ?? mobileNativeChatDraftDestination(scope)
       updateMobileNativeChatDraftInputs(destination, (current) => ({
         ...current,
         pending: (current.pending ?? 0) + 1
@@ -102,6 +109,13 @@ export function useMobileNativeChatFileAttachments(args: {
     },
     [admits, client, enabled, scopeKey, sessionId, showToast, updateScope]
   )
+  const attachPickedFile = useCallback(
+    (file: PickedMobileFile, destination: MobileNativeChatDraftDestination) =>
+      attach(async function* () {
+        yield file
+      }, destination),
+    [attach]
+  )
   const attachFiles = useCallback(() => attach(() => picker.pickFiles()), [attach, picker])
   const attachPastedText = useCallback(
     (text: string) =>
@@ -131,6 +145,7 @@ export function useMobileNativeChatFileAttachments(args: {
   return {
     files,
     attachFiles,
+    attachPickedFile,
     attachPastedText: canAttach ? attachPastedText : null,
     removeFiles
   }

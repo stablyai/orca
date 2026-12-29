@@ -117,6 +117,7 @@ export function useMobileSessionImageAttachments({
       ? connState === 'connected'
       : nativeChatInputLeaseReady && nativeChatAgentConfirmed,
     structuredNativeChat,
+    attachPickedFile: nativeChatFiles.attachPickedFile,
     attachmentSessionId: structuredNativeChat && phoneAttachments ? nativeChatSessionId : null,
     files: nativeChatFiles.files,
     showToast,

@@ -8,7 +8,11 @@ import {
   assertClipboardImageByteLengthWithinLimit
 } from '../../../../src/shared/clipboard/clipboard-image'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
-import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
+import {
+  isPickedImageMime,
+  libraryVideoMime,
+  mobilePickedFileFallbackName
+} from '../../platform/media-picking/mobile-picked-file-name'
 import type {
   MobileImageSource,
   PickedMobileImage
@@ -86,13 +90,14 @@ export async function readUriAsBase64(
 }
 
 async function* pickFromLibrary(
+  videos: boolean,
   multiple: boolean,
   launch: typeof ImagePicker.launchImageLibraryAsync = ImagePicker.launchImageLibraryAsync,
   createFile: MobileImageFileFactory = defaultMobileImageFileFactory
 ): AsyncGenerator<PickedMobileImage> {
   // Expo’s OS library picker (PHPicker on iOS 14+, Photo Picker on Android) needs no permission preflight.
   const result = await launch({
-    mediaTypes: ['images'],
+    mediaTypes: videos ? ['images', 'videos'] : ['images'],
     base64: false,
     allowsMultipleSelection: multiple,
     ...(multiple
@@ -121,9 +126,18 @@ async function* pickFromLibrary(
       continue
     }
     if (base64) {
-      yield index + 1 < capped.length
-        ? { base64, uri: asset.uri, hasMore: true }
-        : { base64, uri: asset.uri }
+      const mime = libraryVideoMime(asset)
+      yield {
+        base64,
+        uri: asset.uri,
+        ...(mime
+          ? {
+              mime,
+              fileName: asset.fileName?.trim() || mobilePickedFileFallbackName(mime, index + 1)
+            }
+          : {}),
+        ...(index + 1 < capped.length ? { hasMore: true } : {})
+      }
     }
   }
   if (firstFailure) {
@@ -182,12 +196,17 @@ type MobileImagePickerDeps = {
 }
 
 function pickMobileImagesWithMode(
-  source: MobileImageSource,
+  source: MobileImageSource | 'libraryWithVideos',
   multiple: boolean,
   deps?: MobileImagePickerDeps
 ): AsyncIterable<PickedMobileImage> {
-  if (source === 'library') {
-    return pickFromLibrary(multiple, deps?.launchLibrary, deps?.createFile)
+  if (source !== 'files') {
+    return pickFromLibrary(
+      source === 'libraryWithVideos',
+      multiple,
+      deps?.launchLibrary,
+      deps?.createFile
+    )
   }
   return pickFromFiles(multiple, deps?.launchFiles, deps?.createFile)
 }
@@ -203,7 +222,7 @@ export async function pickMobileImage(
 }
 
 export function pickMobileImages(
-  source: MobileImageSource,
+  source: MobileImageSource | 'libraryWithVideos',
   deps?: MobileImagePickerDeps
 ): AsyncIterable<PickedMobileImage> {
   return pickMobileImagesWithMode(source, true, deps)

@@ -60,6 +60,7 @@ export function MobileQueuedMessageComposer({
     connState,
     scopeKey: editor.scopeKey,
     structuredNativeChat: true,
+    attachPickedFile: files.attachPickedFile,
     attachmentSessionId: context?.phoneAttachments ? sessionId : null,
     showToast: (message) => context?.onError(message),
     onImagesUploaded: (scope, images) =>

@@ -85,6 +85,7 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
     | Iterable<PickedMobileImage>
     | AsyncIterable<PickedMobileImage>
     | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
+  readonly uploadFile?: (file: PickedMobileImage & { fileName: string }) => Promise<void>
   readonly onUploadStart?: () => void
   /** Injected so this module stays free of Expo/React Native at runtime. */
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
@@ -116,6 +117,7 @@ export async function uploadMobileNativeChatImages<S>(
     getConnectionId,
     waitForReconnect,
     pickImages,
+    uploadFile,
     onUploadStart,
     fitImage,
     fitImages,
@@ -158,6 +160,10 @@ export async function uploadMobileNativeChatImages<S>(
     }
     if (canContinue?.() === false) {
       break
+    }
+    if (pickedImage.fileName && uploadFile) {
+      await uploadFile({ ...pickedImage, fileName: pickedImage.fileName })
+      continue
     }
     if (slots() < 1) {
       throw new MobileImageCountError()
@@ -214,7 +220,7 @@ export async function uploadMobileNativeChatImages<S>(
     if (canContinue?.() === false) {
       break
     }
-    if (pickedImage.hasMore && slots() < 1) {
+    if (!uploadFile && pickedImage.hasMore && slots() < 1) {
       throw new MobileImageCountError()
     }
   }

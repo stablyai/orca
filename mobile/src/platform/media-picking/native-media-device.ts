@@ -61,9 +61,9 @@ export function nativeMediaDeviceDeps(
   return {
     registry,
     // Use remaining capacity, never zero (unlimited), to bound copies before registry admission.
-    launchLibrary: ({ multiple, limit }) =>
+    launchLibrary: ({ multiple, limit, videos }) =>
       ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: videos ? ['images', 'videos'] : ['images'],
         base64: false,
         allowsMultipleSelection: multiple,
         ...(multiple ? { selectionLimit: limit, orderedSelection: true } : {}),

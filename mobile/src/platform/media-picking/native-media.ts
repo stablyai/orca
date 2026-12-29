@@ -1,3 +1,4 @@
+import { libraryVideoMime } from './mobile-picked-file-name'
 import { FileMode } from 'expo-file-system'
 import {
   BRIDGE_MEDIA_NAME_MAX_CHARS,
@@ -34,6 +35,7 @@ export type NativeMediaFile = {
 }
 
 type PickedAsset = {
+  readonly type?: string | null
   readonly uri: string
   readonly mimeType?: string | null
   readonly width?: number
@@ -47,7 +49,11 @@ type PickerResult = { readonly canceled: boolean; readonly assets?: readonly Pic
 export type NativeMediaDeps = {
   readonly registry: MediaHandleRegistry
   // Bound selection by remaining registry room when the picker supports a limit.
-  readonly launchLibrary: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
+  readonly launchLibrary: (options: {
+    multiple: boolean
+    videos: boolean
+    limit: number
+  }) => Promise<PickerResult>
   readonly launchFiles: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
   readonly readClipboardImage: () => Promise<{
     readonly data: string
@@ -101,10 +107,10 @@ export function createNativeMediaVerbServer(
         const name = pickedName(asset)
         staged.push({
           uri,
-          mime: asset.mimeType ?? UNKNOWN_STAGED_MIME,
+          mime: libraryVideoMime(asset) ?? asset.mimeType ?? UNKNOWN_STAGED_MIME,
           byteLength: size,
-          ...(asset.width === undefined ? {} : { width: asset.width }),
-          ...(asset.height === undefined ? {} : { height: asset.height }),
+          ...(!asset.width ? {} : { width: asset.width }),
+          ...(!asset.height ? {} : { height: asset.height }),
           ...(name === null ? {} : { name })
         })
       } catch (error) {
@@ -235,8 +241,8 @@ export function createNativeMediaVerbServer(
 
     // Expo’s OS library picker needs no permission preflight; an extra denial could block a pick the OS would allow.
     const assets = readAssets(
-      await (source === 'library'
-        ? deps.launchLibrary({ multiple, limit: room })
+      await (source !== 'files'
+        ? deps.launchLibrary({ multiple, videos: source === 'libraryWithVideos', limit: room })
         : deps.launchFiles({ multiple, limit: room }))
     )
     if (!isCurrent()) {

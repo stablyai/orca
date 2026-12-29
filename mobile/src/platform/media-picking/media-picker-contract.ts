@@ -9,7 +9,7 @@ export type PickedMobileImage = {
   readonly base64: string
   // Preview only; upload uses base64, and some sources cannot provide a local URI.
   readonly uri?: string
-  // Non-image Files-app picks keep their name so the host saves the file under it.
+  // Non-image picks keep their name so the host saves the file under it.
   readonly fileName?: string
   // Decode hint for formats with no byte signature the phone recognizes (SVG, HEIC).
   readonly mime?: string
@@ -78,7 +78,7 @@ export class ImageLibraryPermissionError extends Error {
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
-  pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
+  pickImages: (source: MobileImageSource | 'libraryWithVideos') => AsyncIterable<PickedMobileImage>
   pickFiles: () => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>

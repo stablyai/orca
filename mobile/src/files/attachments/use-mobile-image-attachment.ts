@@ -1,3 +1,4 @@
+import { mobileFileLimitMessage } from './mobile-file-limit-message'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
@@ -136,7 +137,7 @@ export function useMobileImageAttachment({
           terminal: activeHandle,
           deviceToken: deviceTokenRef.current,
           getConnectionId: getActiveWorktreeConnectionId,
-          pickImages: picker.pickImages,
+          pickImages: (from) => picker.pickImages(from === 'library' ? 'libraryWithVideos' : from),
           onUploadStart: () => {
             setPhase('uploading')
             onUploadStart()
@@ -160,7 +161,12 @@ export function useMobileImageAttachment({
               ? translate('session.useImageAttachment.permissionDenied', 'Photo permission denied')
               : rootError instanceof MobileFileTooLargeError ||
                   errorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-                ? translate('session.useImageAttachment.imageTooLarge', 'Image too large to attach')
+                ? source === 'library' || rootError instanceof MobileFileTooLargeError
+                  ? mobileFileLimitMessage(null)
+                  : translate(
+                      'session.useImageAttachment.imageTooLarge',
+                      'Image too large to attach'
+                    )
                 : translate('session.useImageAttachment.attachFailed', 'Attach failed')
         showToast(
           attachedCount > 0 ? `${formatAttachedCountSummary(attachedCount)} · ${reason}` : reason,

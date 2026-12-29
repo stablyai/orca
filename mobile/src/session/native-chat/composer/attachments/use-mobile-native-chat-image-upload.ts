@@ -1,3 +1,4 @@
+import { mobileFileLimitMessage } from '../../../../files/attachments/mobile-file-limit-message'
 import { countMobileNativeChatDraftImagesWithRecoverableSends } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   mobileNativeChatDraftDestination,
@@ -29,12 +30,17 @@ import {
   type MobilePastedImages
 } from './mobile-native-chat-composer-paste'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import {
+  base64DecodedByteLength,
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+} from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import {
   fitMobileAgentImages,
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
+
+import type { MobileNativeChatFileAttachments } from './use-mobile-native-chat-file-attachments'
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -47,6 +53,7 @@ export function useMobileNativeChatImageUpload(args: {
   connState: ConnectionState
   scopeKey: string | null
   structuredNativeChat: boolean
+  readonly attachPickedFile?: MobileNativeChatFileAttachments['attachPickedFile']
   attachmentSessionId?: string | null
   showToast: ShowToast
   onImagesUploaded: (
@@ -62,6 +69,7 @@ export function useMobileNativeChatImageUpload(args: {
   const {
     activeHandleRef,
     attachmentSessionId,
+    attachPickedFile,
     client,
     connState,
     getActiveWorktreeConnectionId,
@@ -119,7 +127,23 @@ export function useMobileNativeChatImageUpload(args: {
       let uploadError: unknown = null
       const reservation = createNativeChatDraftImageReservation(destination)
       try {
+        const attachVideo =
+          source === 'library' && attachmentSessionId ? attachPickedFile : undefined
         await uploadMobileNativeChatImages(source, {
+          ...(attachVideo
+            ? {
+                uploadFile: ({ fileName, mime, base64 }) =>
+                  attachVideo(
+                    {
+                      name: fileName,
+                      mime: mime ?? 'application/octet-stream',
+                      byteLength: base64DecodedByteLength(base64),
+                      base64
+                    },
+                    destination
+                  )
+              }
+            : {}),
           canContinue: () => destination.active,
           client,
           attachmentSessionId,
@@ -131,7 +155,7 @@ export function useMobileNativeChatImageUpload(args: {
             )) && destination.active,
           pickImages: (from) =>
             typeof from === 'string'
-              ? picker.pickImages(from)
+              ? picker.pickImages(attachVideo ? 'libraryWithVideos' : from)
               : readMobilePastedImages(from, clipboard),
           // Reservations include this pick's own buffered and in-flight tiles as well as overlapping picks.
           remainingImageSlots: availableSlots,
@@ -237,7 +261,9 @@ export function useMobileNativeChatImageUpload(args: {
         }
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
           showToast(
-            translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
+            source === 'library' && attachmentSessionId && attachPickedFile
+              ? mobileFileLimitMessage(null)
+              : translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
             1500
           )
           return
@@ -248,6 +274,7 @@ export function useMobileNativeChatImageUpload(args: {
     [
       activeHandleRef,
       attachmentSessionId,
+      attachPickedFile,
       client,
       connState,
       getActiveWorktreeConnectionId,

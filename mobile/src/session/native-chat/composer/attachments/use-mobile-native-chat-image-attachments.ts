@@ -38,6 +38,8 @@ import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment
 import type { StructuredMobileSendAttachment } from '../delivery/use-mobile-structured-send-with-outcome'
 import { sleep as defaultSleep } from '../../../../../../src/shared/timers/sleep'
 
+import type { MobileNativeChatFileAttachments } from './use-mobile-native-chat-file-attachments'
+
 type CurrentRef<T> = { readonly current: T }
 type ShowToast = (message: string, durationMs?: number) => void
 
@@ -74,6 +76,7 @@ type Args = {
   ) => Promise<MobileNativeChatSendOutcome>
   /** Structured sessions send attachments without the terminal paste path. */
   readonly structuredNativeChat: boolean
+  readonly attachPickedFile?: MobileNativeChatFileAttachments['attachPickedFile']
   readonly attachmentSessionId: string | null
   /** A structured chat's stored files ride the next send beside its images. */
   readonly files?: readonly PendingNativeChatFile[]
