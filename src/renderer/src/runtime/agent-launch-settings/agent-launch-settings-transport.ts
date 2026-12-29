@@ -1,3 +1,4 @@
+import { isRelayedHostCatchUpRead } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
@@ -62,13 +63,16 @@ function launchSettingsOwnerKey(owner: AgentLaunchSettingsOwner): string {
 
 async function fetchHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  signal: AbortSignal
+  signal: AbortSignal,
+  background: boolean
 ): Promise<AgentLaunchSettings | null> {
   if (
     !(await runtimeEnvironmentSupportsCapability(
       owner.environmentId,
       AGENT_LAUNCH_SETTINGS_CAPABILITY,
-      15_000
+      15_000,
+      signal,
+      background
     ))
   ) {
     return null
@@ -83,6 +87,7 @@ async function fetchHostAgentLaunchSettings(
       expectedEnvironmentPairingRevision: owner.pairingRevision,
       ...(owner.runtimeId ? { expectedEnvironmentRuntimeId: owner.runtimeId } : {}),
       signal,
+      background,
       timeoutMs: 15_000
     }
   )
@@ -91,7 +96,8 @@ async function fetchHostAgentLaunchSettings(
 
 export function readHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  background = isRelayedHostCatchUpRead(owner.environmentId, 'settings.getAgentLaunch')
 ): Promise<AgentLaunchSettings | null> {
   if (signal?.aborted) {
     return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
@@ -102,7 +108,7 @@ export function readHostAgentLaunchSettings(
     const abort = new AbortController()
     const created: InFlightLaunchSettingsRead = {
       environmentId: owner.environmentId,
-      promise: fetchHostAgentLaunchSettings(owner, abort.signal),
+      promise: fetchHostAgentLaunchSettings(owner, abort.signal, background),
       abort,
       callers: 0
     }
@@ -188,7 +194,8 @@ export function hostAgentLaunchSettingsSource(
 
 export async function readHostAgentStartupSettings(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  background?: boolean
 ): Promise<AgentLaunchSettingsSource | null> {
   const result = await callRuntimeRpc(
     { kind: 'environment', environmentId: owner.environmentId },
@@ -198,6 +205,7 @@ export async function readHostAgentStartupSettings(
       expectedEnvironmentPairingRevision: owner.pairingRevision,
       ...(owner.runtimeId ? { expectedEnvironmentRuntimeId: owner.runtimeId } : {}),
       signal,
+      background,
       timeoutMs: 15_000
     }
   )
@@ -213,21 +221,24 @@ export async function readHostAgentStartupSettings(
 
 export async function readHostAgentLaunchDefaults(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  background = isRelayedHostCatchUpRead(owner.environmentId, 'settings.get')
 ): Promise<{ settings: AgentLaunchSettingsSource; structuredKnown: boolean } | null> {
-  const snapshot = await readHostAgentLaunchSettings(owner, signal).catch((error: unknown) => {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error
+  const snapshot = await readHostAgentLaunchSettings(owner, signal, background).catch(
+    (error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      return null
     }
-    return null
-  })
+  )
   if (usableAgentPickerDefaultSettings(snapshot)) {
     const platform = lastVerifiedRuntimeStatus(
       readRuntimeHostStatusEntry(owner.environmentId)
     )?.hostPlatform
     return { settings: hostAgentLaunchSettingsSource(snapshot, platform), structuredKnown: false }
   }
-  const settings = await readHostAgentStartupSettings(owner, signal)
+  const settings = await readHostAgentStartupSettings(owner, signal, background)
   return settings ? { settings, structuredKnown: true } : null
 }
 

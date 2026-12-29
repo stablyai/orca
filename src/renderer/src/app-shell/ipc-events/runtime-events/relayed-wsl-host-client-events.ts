@@ -11,7 +11,10 @@ import { isRepairableWithAccessLink } from '../../../../../shared/remote-runtime
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
-import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import {
+  hostAgentAvailabilityChanged,
+  noteAgentLaunchRelayStream
+} from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import type {
@@ -147,10 +150,12 @@ export function createRelayedStreamFollower(
       )
     }
     const stream = { admitted: false }
+    noteAgentLaunchRelayStream(environmentId, 'closed')
     current.set(environmentId, stream)
     const end = (): void => {
       if (current.get(environmentId) === stream) {
         current.delete(environmentId)
+        noteAgentLaunchRelayStream(environmentId, 'closed')
       }
     }
     const onReady = (): void => {
@@ -160,7 +165,9 @@ export function createRelayedStreamFollower(
       stream.admitted = true
       // The reads below are this window's own, not a person's: tagged background.
       noteRelayedHostCatchUp(environmentId)
-      if (everAdmitted.has(environmentId)) {
+      const resumed = everAdmitted.has(environmentId)
+      noteAgentLaunchRelayStream(environmentId, resumed ? 'resumed' : 'first')
+      if (resumed) {
         catchUp(environmentId)
       } else {
         readStatuses(environmentId)
