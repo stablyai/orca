@@ -176,9 +176,6 @@ export const BACKEND_TOOL_ROOT_SUFFIXES = [
 ] as const
 
 export const BACKEND_AFTER_PAINT_ROOT_SUFFIXES = [
-  // The backend browser bridge loads its host control separately once team policy is known.
-  '/src/main/startup/backend-browser-bridge.ts',
-  '/src/main/backend-desktop/backend-hosted-bridge.ts',
   // Updater setup runs after first paint, even when no check is due.
   '/src/main/updater/updater-service.ts',
   '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
@@ -361,8 +358,6 @@ export const FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES = [
 // Controller, menu, backend-ready, desktop-core, and desktop-boot modules that pre-ready leaf helpers must never reach.
 export const FORBIDDEN_PRE_READY_MODULE_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
-  '/src/main/window/tcc-prompt-notice-handlers.ts',
-  '/src/main/ipc/dashboard/dashboard-popout.ts',
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-process-i18n-menu.ts',
   '/src/main/core-desktop/desktop-core-composition.ts',

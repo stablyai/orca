@@ -81,16 +81,14 @@ function classifyBackendDesktopModule(
   const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
   const action = sets.actionIds.has(id)
   const tool = sets.toolIds.has(id)
-  // Normal boot also uses a few leaves of the updater and desktop-only actions.
-  const sharedBoot = sets.mainBootStaticIds.has(id) && (afterPaint || (!packed && (action || tool)))
-  if (sets.mainBackendReadyStaticIds.has(id) || sharedBoot) {
+  if (sets.mainBackendReadyStaticIds.has(id)) {
     return `${prefix}ready`
   }
   if (afterPaint) {
     return `${prefix}after-paint`
   }
   // Normal startup shares these dependencies but must not pull in the handlers.
-  if (packed && (action || tool) && isDesktopStartupStatic(id, sets)) {
+  if (packed && (action || tool) && sets.mainBootStaticIds.has(id)) {
     return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
   }
   if (action) {

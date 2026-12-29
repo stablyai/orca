@@ -73,7 +73,6 @@ const BACKEND_ON_DEMAND_CHUNKS = new Set([
 
 const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
   ...DESKTOP_STARTUP_CHUNK_NAMES,
-  ...BACKEND_AFTER_PAINT_CHUNKS,
   'main-startup',
   `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
@@ -156,15 +155,27 @@ function findStaticChunkPath(
   return [start.fileName, targetFileName]
 }
 
-function includeBackendStartup(startup: Set<OutputChunk>, closure: readonly OutputChunk[]): void {
-  for (const dep of closure) {
-    if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
-      throw new Error(
-        `[main-chunk-budget-guard] Backend startup loads "${dep.fileName}" before first use`
-      )
+function describeImport(
+  root: OutputChunk,
+  target: OutputChunk,
+  byFileName: Map<string, OutputChunk>,
+  getModuleInfo: (id: string) => Rollup.ModuleInfo | null
+): string {
+  const path = findStaticChunkPath(root, target.fileName, byFileName)
+  const caller = byFileName.get(path.at(-2) ?? '')
+  const targetModules = new Set(Object.keys(target.modules))
+  const edges: string[] = []
+  if (caller) {
+    for (const id of Object.keys(caller.modules)) {
+      for (const depId of getModuleInfo(id)?.importedIds ?? []) {
+        if (targetModules.has(depId)) {
+          edges.push(`${id.split('/src/')[1] ?? id} -> ${depId.split('/src/')[1] ?? depId}`)
+        }
+      }
     }
-    startup.add(dep)
   }
+  const imports = edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''
+  return `"${target.fileName}" via ${path.join(' -> ')}${imports}`
 }
 
 export function assertDeferredPluginAndBackendReadyIsolation(
@@ -173,26 +184,24 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
   guardedEntryChunks: readonly OutputChunk[] = []
 ): ReadonlySet<OutputChunk> {
+  const backendStartup = new Set<OutputChunk>()
+  const includeBackendStartup = (closure: readonly OutputChunk[]): void => {
+    for (const dep of closure) {
+      if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
+        throw new Error(
+          `[main-chunk-budget-guard] Backend startup loads ${describeImport(closure[0], dep, byFileName, getModuleInfo)} before first use. ` +
+            'Defer the import or add the required startup helper to BACKEND_READY_BOOT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
+        )
+      }
+      backendStartup.add(dep)
+    }
+  }
+
   const assertNoPluginLeak = (root: OutputChunk, staticClosure: readonly OutputChunk[]): void => {
     const leakedPlugin = staticClosure.find((dep) => PLUGIN_CHUNK_NAMES.has(dep.name))
     if (leakedPlugin) {
-      const path = findStaticChunkPath(root, leakedPlugin.fileName, byFileName)
-      const caller = byFileName.get(path.at(-2) ?? '')
-      const pluginModuleSet = new Set(Object.keys(leakedPlugin.modules))
-      const edges: string[] = []
-      if (caller) {
-        for (const id of Object.keys(caller.modules)) {
-          for (const depId of getModuleInfo(id)?.importedIds ?? []) {
-            if (pluginModuleSet.has(depId)) {
-              edges.push(`${id.split('/src/')[1] ?? id} -> ${depId.split('/src/')[1] ?? depId}`)
-            }
-          }
-        }
-      }
       throw new Error(
-        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ` +
-          `"${leakedPlugin.fileName}" via ${path.join(' -> ')}` +
-          `${edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''}. ` +
+        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ${describeImport(root, leakedPlugin, byFileName, getModuleInfo)}. ` +
           `Keep startup and misc chunks independent of plugins.`
       )
     }
@@ -284,8 +293,6 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  // Count each emitted file once even when several dynamic startup roots share it.
-  const backendStartup = new Set<OutputChunk>()
   const actionRoots = [...BACKEND_ACTION_ROOT_SUFFIXES, ...BACKEND_TOOL_ROOT_SUFFIXES]
   const windowRoots = [...DESKTOP_BOOT_ROOT_SUFFIXES, ...BACKEND_READY_BOOT_ROOT_SUFFIXES]
   const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
@@ -301,7 +308,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
         }
         const closure = collectChunkClosure(chunk, byFileName, false)
         assertPreReadyIsolated(chunk, closure)
-        includeBackendStartup(backendStartup, closure)
+        includeBackendStartup(closure)
       }
     }
     if (actionRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
@@ -311,7 +318,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
     if (backendRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
       const closure = collectChunkClosure(chunk, byFileName, false)
-      includeBackendStartup(backendStartup, closure)
+      includeBackendStartup(closure)
       assertBackendDesktopIsolated(chunk, closure)
       assertNoPluginLeak(chunk, closure)
     }
@@ -335,7 +342,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     assertNoPluginLeak(entry, staticClosure)
     if (entry.name === 'index') {
       assertPreReadyIsolated(entry, staticClosure)
-      includeBackendStartup(backendStartup, staticClosure)
+      includeBackendStartup(staticClosure)
     }
   }
 
@@ -357,8 +364,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
     if (
       chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}backend-ready` ||
-      chunk.name === 'packed-backend-ready' ||
-      BACKEND_AFTER_PAINT_CHUNKS.has(chunk.name)
+      chunk.name === 'packed-backend-ready'
     ) {
       assertBackendDesktopIsolated(chunk, staticClosure)
     }
