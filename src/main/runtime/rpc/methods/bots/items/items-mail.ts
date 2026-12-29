@@ -42,7 +42,6 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { botChatTakingMail } from '../chats/chat-reach'
 
 /** A message id from the first item event it carries. */
@@ -53,7 +52,7 @@ export function botItemMailId(eventId: number): string {
 /** Who a mailed change's note names: the owner, the bot's chat that made it ('other-chat' once
  *  that chat is gone), or another agent. */
 function noteBy(
-  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'botItems'> } },
+  runtime: OrcaRuntimeService,
   bot: Bot,
   actor: BotItemActor | undefined
 ): BotItemNoteBy {
