@@ -87,6 +87,11 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
     expect(botGroupDraftAudience(draft, room, bots), draft).toEqual({ ids, addressed: true })
     expect(botGroupPostReach(sent, 1, room, bots).audience, draft).toEqual(ids)
   }
+  const quoted = '“@everyone hi”\n\n@Bob check'
+  const draft = `Compare\n\n${chip.repeat(4)}${quoted}`
+  const sent = `Compare\n\n[Image #1] [Image #2] [Image #3] [Image #4] ${quoted}`
+  expect(botGroupDraftAudience(draft, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+  expect(botGroupPostReach(sent, 4, room, bots).audience).toEqual(['bot-bob'])
   // A quoted reply is sent below its quote, which the draft's preview never sees.
   expect(botGroupDraftAudience('    @Bob look', room, bots)).toEqual({
     ids: ['bot-bob'],

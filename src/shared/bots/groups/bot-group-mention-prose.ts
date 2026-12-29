@@ -1,5 +1,8 @@
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
-import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import {
+  createMarkdownFenceRangeCursor,
+  getMarkdownFenceRanges
+} from '../../markdown/markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from '../../markdown/markdown-indented-code-cursor'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../../native-chat/input/composer/agent-image-paste'
 import { mentionStarts } from './bot-group-mention-starts'
@@ -33,49 +36,47 @@ const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
 const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
 const blank = (span: string) => ' '.repeat(span.length)
 
-// A send trims leading spaces, including after a reply's quote. List continuations own their indent.
-function indentedCode(text: string) {
+// A send trims leading spaces. Test indentation before removing image chips, which can leave spaces.
+export function blankIndentedMentions(text: string): string {
   const words = text.replace(LEADING_QUOTE, '')
   const first = text.length - words.length
   let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
-  const contains = (offset: number) => {
-    if (offset <= first) {
-      return false
+  let inFence: ReturnType<typeof createMarkdownFenceRangeCursor> | undefined
+  let through = first
+  return text.replace(INDENTED_LINE, (line, offset: number) => {
+    if (offset <= through) {
+      return line
     }
-    inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
-    return inCode(offset - first)
-  }
-  return { first, contains }
-}
-
-function blankInIndentedCode(text: string, tokens: RegExp): string {
-  const code = indentedCode(text)
-  return text.replace(INDENTED_LINE, (line, offset: number) =>
-    code.contains(offset) ? line.replace(tokens, ' ') : line
-  )
-}
-
-// Run before image markers go: the spaces they leave are no indent.
-export function blankIndentedMentions(text: string): string {
-  return blankInIndentedCode(text, /@/g)
+    if (!inCode) {
+      const ranges = getMarkdownFenceRanges(words)
+      inCode = createMarkdownIndentedCodeCursor(words, ranges)
+      inFence = createMarkdownFenceRangeCursor(ranges)
+    }
+    if (inCode(offset - first)) {
+      return line.replace(/[@\u201c\u201d]|`{3,}|~{3,}/gu, blank)
+    }
+    // A list or paragraph can open a fence whose closing line would look like indented code.
+    const opening = /^([ \t]+)(`{3,}(?!`)(?!.*`)|~{3,}(?!~)(?!.*~~~))/.exec(line)
+    if (opening && !inFence?.(offset - first)) {
+      through = fenceEnd(text, offset + opening[0].length, opening[2], opening[1])
+    }
+    return line
+  })
 }
 
 export function maskGroupMentionData(text: string, reply: boolean): string {
-  // A quote in a code example cannot open or close a multiline quote in the surrounding prose.
-  const prose =
-    !reply && text.includes('\u201c') ? blankInIndentedCode(text, /[\u201c\u201d]/gu) : text
   return maskProse(
-    prose.replace(QUOTED_FILE_REFERENCES, blank),
+    text.replace(QUOTED_FILE_REFERENCES, blank),
     reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT
   )
 }
 
 function fenceEnd(source: string, from: number, marker: string, prefix: string): number {
   // A list can indent its closing line beyond the three spaces allowed at top level.
-  const topLevel = /^ {0,3}$/.test(prefix)
+  const indent = /^ {0,3}$/.test(prefix) ? 0 : prefix.length
   FENCE_END.lastIndex = from
   for (let end = FENCE_END.exec(source); end; end = FENCE_END.exec(source)) {
-    if (end[2].startsWith(marker) && (!topLevel || !INDENTED_CODE.test(end[1]))) {
+    if (end[2].startsWith(marker) && !INDENTED_CODE.test(end[1].slice(indent))) {
       return FENCE_END.lastIndex
     }
   }
@@ -85,7 +86,7 @@ function fenceEnd(source: string, from: number, marker: string, prefix: string):
 function maskProse(source: string, pattern: RegExp): string {
   // Repeated unmatched opening quotes must not scan the rest of a draft on every match.
   const lastClose = source.lastIndexOf('\u201d')
-  let code: ReturnType<typeof indentedCode> | undefined
+  let first: number | undefined
   let visible = ''
   let from = 0
   pattern.lastIndex = 0
@@ -94,24 +95,9 @@ function maskProse(source: string, pattern: RegExp): string {
     if (match.groups?.fence) {
       const { fence, prefix } = match.groups
       if (INDENTED_CODE.test(prefix)) {
-        code ??= indentedCode(source)
-        if (code.contains(start - prefix.length)) {
-          continue
-        }
+        first ??= LEADING_QUOTE.exec(source)?.[0].length
       }
-      pattern.lastIndex = fenceEnd(
-        source,
-        pattern.lastIndex,
-        fence,
-        start === code?.first ? '' : prefix
-      )
-    } else if (match[0].startsWith('```')) {
-      code ??= indentedCode(source)
-      if (code.contains(start)) {
-        // A literal marker in code must not consume the next block's opening fence.
-        pattern.lastIndex = start + 3
-        continue
-      }
+      pattern.lastIndex = fenceEnd(source, pattern.lastIndex, fence, start === first ? '' : prefix)
     } else if (match[0] === '\u201c') {
       if (start > lastClose) {
         continue
