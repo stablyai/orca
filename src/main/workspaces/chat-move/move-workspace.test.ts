@@ -123,6 +123,13 @@ it('keeps both versions of a partly staged file, local history and a taken branc
   expect(await readMoveState(source)).not.toEqual(packed)
 })
 
+it('leaves a branch without a first commit to the workspace that is on it', async () => {
+  git(project, 'switch', '-q', '--orphan', 'topic')
+  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  expect((await createMoveWorkspace(target(), bundle, info)).branch).toBe('topic-2')
+  expect(() => git(project, 'rev-parse', '--verify', '--quiet', 'HEAD')).toThrow('Command failed')
+})
+
 it('rejects a broken pack before adding objects or refs to the destination', async () => {
   const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
   const refs = git(project, 'show-ref')

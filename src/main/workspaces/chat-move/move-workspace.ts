@@ -5,9 +5,10 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { Repo } from '#shared/repository/repo-types'
 import { composeWorktreeId } from '#shared/worktree/id'
-import { inspectBranchRefs } from '../../git/refs/resolution/branch-conflict-ref-probes'
 import {
   BranchNamespaceConflictError,
+  foldGitRefNameCase,
+  getBranchAncestorNames,
   resolveBranchConflictOrFlatten
 } from '../../git/refs/resolution/branch-namespace-conflict'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
@@ -96,6 +97,22 @@ async function exists(path: string) {
   }
 }
 
+async function listTakenBranches(git: MoveGit) {
+  const refs = await git.run(['for-each-ref', '--format=branch %(refname)', 'refs/heads/'])
+  // A branch without a first commit has no ref; only its workspace names it.
+  const checkedOut = await git.run(['worktree', 'list', '--porcelain'])
+  const names = new Map<string, string>()
+  const folders = new Set<string>()
+  for (const line of `${refs}\n${checkedOut}`.split(/\r?\n/)) {
+    if (line.startsWith('branch refs/heads/')) {
+      const name = line.slice('branch refs/heads/'.length)
+      names.set(foldGitRefNameCase(name), name)
+      getBranchAncestorNames(name).forEach((folder) => folders.add(foldGitRefNameCase(folder)))
+    }
+  }
+  return { names, folders }
+}
+
 async function choosePlace(
   git: MoveGit,
   { repo, settings, store }: MoveTarget,
@@ -110,15 +127,17 @@ async function choosePlace(
     .split('/')
     .map((segment) => finishWorktreeBranchSegment(segment, process.platform) || 'branch')
     .join('/')
-  const stdout = await git.run(['for-each-ref', '--format=%(refname)', 'refs/heads/'])
+  const taken = await listTakenBranches(git)
   // Remote branches don't count: the one that moves may be pushed.
   const checkConflict = async (wanted: string) => {
-    const found = await inspectBranchRefs(async () => ({ stdout }), wanted, [], [], [], {})
-    if (found.ancestorBlocker) {
-      const blocker = found.ancestorBlocker.slice('refs/heads/'.length)
-      throw new BranchNamespaceConflictError(wanted, blocker)
+    for (const ancestor of getBranchAncestorNames(wanted)) {
+      const blocker = taken.names.get(foldGitRefNameCase(ancestor))
+      if (blocker) {
+        throw new BranchNamespaceConflictError(wanted, blocker)
+      }
     }
-    return found.exactPresent || found.namespaceConflict ? 'local' : null
+    const key = foldGitRefNameCase(wanted)
+    return taken.names.has(key) || taken.folders.has(key) ? 'local' : null
   }
   for (let suffix = 1; ; suffix += 1) {
     const candidate = getWorktreeCreateCandidate(name, suffix)

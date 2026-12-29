@@ -20,7 +20,7 @@ export function packMoveBundle(cwd: string, output: string, remote: string, id: 
     const ref = moveRef(id)
     requireMove(isAbsolute(output) && remote.length > 0 && !/[*?[\\]/.test(remote))
     await git.run(['check-ref-format', `refs/remotes/${remote}/HEAD`])
-    await expireMoveRefs(git)
+    await expireMoveRefs(git, id)
     const state = await snapshot(git)
     const commit = await saveMoveState(git, id, state)
     await git.run(['bundle', 'create', output, ref, '--not', `--remotes=${remote}`])
@@ -61,7 +61,7 @@ export async function receiveMoveBundle(
   const index = join(git.root, 'check-index')
   await git.run(['read-tree', state.index], { cwd, index })
   await git.run(['read-tree', state.files], { cwd, index })
-  await expireMoveRefs(git)
+  await expireMoveRefs(git, id)
   await git.run([...fetch, cwd, ref])
   return { state, arrival: await saveMoveArrival(git, { id, commit }, state.files, previous) }
 }

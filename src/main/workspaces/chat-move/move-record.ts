@@ -24,13 +24,14 @@ export function moveRef(id: string) {
 }
 
 /** Drops week-old snapshots by this computer's clock; a finished move has no parent and stays. */
-export async function expireMoveRefs(git: MoveGit) {
+export async function expireMoveRefs(git: MoveGit, current: string) {
   const format = '%(refname) %(objectname) %(committeremail) %(committerdate:unix) %(parent)'
   const refs = await git.run(['for-each-ref', `--format=${format}`, prefix])
   const owner = `<${CHECKPOINT_IDENTITY_ENV.GIT_COMMITTER_EMAIL}>`
   const deletes = refs.split(/\r?\n/).flatMap((line) => {
     const [ref, oid, email, time, parent] = line.split(' ')
-    const ours = idPattern.test(ref.slice(prefix.length)) && email === owner
+    const id = ref.slice(prefix.length)
+    const ours = idPattern.test(id) && id !== current && email === owner
     const expired = parent && Number(time) < Date.now() / 1000 - 7 * 86400
     return ours && expired ? [`delete ${ref} ${oid}\n`] : []
   })
