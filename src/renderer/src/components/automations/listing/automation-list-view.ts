@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { Automation } from '#shared/automations/automation-definition'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
 import { runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
@@ -32,7 +32,7 @@ export type AutomationListViewItem =
       enabled: boolean
       lastRunAt: number | null
       lastRun: AutomationLastRunSnapshot
-      agentId: TuiAgent
+      agentId: Automation['agentId']
       row: AutomationListRow
     }
   | {
@@ -49,7 +49,7 @@ export type AutomationListViewItem =
 export type AutomationListFilter = {
   status: AutomationListStatusFilter
   lastRun: AutomationListLastRunFilter
-  agentIds: readonly TuiAgent[]
+  agentIds: readonly Automation['agentId'][]
   /** Catalog stable keys; empty (or absent, on older callers) means every host. */
   hostStableKeys?: readonly string[]
   /** One bot's automations, set from its Activity panel's "All N automations"; absent means any. */
