@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify localization exclusions and measure preflight on shared test edits
+run-name: Check the documented Git searches and compare a loop with one scan
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check localization plan and preflight on ${{ matrix.os }}
+    name: Compare Git searches on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
             order: parent-first
           - os: windows-2022
             order: head-first
-    timeout-minutes: 32
+    timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,239 +39,67 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7
+          ref: c6ae904f973445bb5021bb01c8130f09812f73cf
           fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-      - name: Check all source and test selections and run two actual edits on Linux
+
+      - name: Compare literal search results and time the same queries
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7
-          test "$(git rev-parse HEAD^)" = da8e8100f878d2707900477efd06c6be7897cca0
-          export RUNDIR="$RUNNER_TEMP/localization-plans"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
+          test "$(git rev-parse HEAD)" = c6ae904f973445bb5021bb01c8130f09812f73cf
+          test "$(git rev-parse HEAD^)" = e2fd319bd87fedc51d52f17a13d636ddb6f970a2
+          test "$(git diff --name-only HEAD^ HEAD)" = AGENTS.md
+          cat > "$RUNNER_TEMP/search.py" <<'SEARCH'
           from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.08)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/route.mjs" <<'PROBE'
-          import {registerHooks}from'node:module'
-          import {execFileSync}from'node:child_process'
-          import {readFileSync}from'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL}from'node:url'
-          import assert from 'node:assert/strict'
-          const root=process.cwd()
-          const file='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          const call=(...a)=>execFileSync('git',a,{encoding:'utf8',maxBuffer:24*1024*1024,timeout:19000})
-          let key=0
-          const load=async(f,source)=>{
-           const url=pathToFileURL(path.resolve(f)).href+'?reference='+key++
-           const hook=registerHooks({load(ref,ctx,next){
-            if(ref!==url)return next(ref,ctx)
-            return {format:'module',source,shortCircuit:true}
-           }})
-           try{return await import(url)}finally{hook.deregister()}
-          }
-          const selector=async s=>load(file,s+'\nexport {isSelected}')
-          const before=await selector(call('show',(process.argv[2]||'HEAD^')+':'+file))
-          const after=await selector(readFileSync(file,'utf8'))
-          const catalog='config/scripts/localization/catalog-validation/verify-localization-catalog.mjs'
-          const {isSkippedFile:catalogSkips}=await load(catalog,readFileSync(catalog,'utf8')+'\nexport {isSkippedFile}')
-          const {isSkippedFile:coverageSkips}=await import(pathToFileURL(path.resolve('config/scripts/localization/source-extraction/audit-localization-coverage.mjs')))
-          const relevant=new Set(['localization catalogs','localization coverage','startup and worktree localization coverage','mobile localization','mobile localization coverage'])
-          const facts=mod=>mod.VERIFY_CHECKS.filter(c=>relevant.has(c.name))
-          assert.equal(facts(before).length,5);assert.equal(facts(after).length,5)
-          const files=call('ls-files','-z').split('\0').filter(Boolean)
-          const dropped=new Map()
-          const left=facts(before),right=facts(after)
-          let paths=0
-          for(const item of files){
-           let changed=false
-           const q=path.resolve(item)
-           for(const [i,c]of left.entries()){
-             const n=right[i]
-             assert.equal(c.name,n.name)
-             const x=before.isSelected(c,[item],{}),y=after.isSelected(n,[item],{})
-             if(x===y)continue
-             assert(x&&!y,item)
-             assert(catalogSkips(root,q)&&coverageSkips(root,q),item)
-             assert(/\.(test|spec)\.[cm]?[jt]sx?$/.test(item),item)
-             changed=true
-             dropped.set(c.name,(dropped.get(c.name)??0)+1)
-           }
-           if(changed)paths++
-          }
-          assert(paths>600)
-          const opts={scriptsDir:path.resolve('config/scripts'),listDirectory:()=>[]}
-          const projection=({checks,...p})=>({...p,checks:checks.map(c=>[c.name,c.args,c.runtime])})
-          const sample=['src/shared/bots/foo.test.ts','src/renderer/src/abc.spec.tsx','src/shared/worktree/path.test.ts','src/main/startup/abc.test.ts','mobile/web-entry/example.test.ts','mobile/app/a.test.tsx','mobile/src/test-item.spec.ts','src/shared/normal.test-fixture.ts','src/renderer/src/components/Thing.self-test.ts','src/shared/stubs.ts','config/scripts/localization/catalog-validation/verify-localization-catalog.mjs','mobile/locales/en.test.json','src/renderer/src/i18n/locales/strings.test.json','src/shared/plugins/languages/protected-copy-keys.json','config/mobile-localization-coverage-allowlist.json','package.json','pnpm-lock.yaml','config/scripts/preflight/changed-checks/check-changed.mjs']
-          let plans=0
-          for(const edit of sample){
-           for(const additional of [[],[edit.replace(/\.(?:test|spec)\./,'.')],['src/shared/bots/text.ts'],['mobile/src/text.ts']]){
-            const paths=[edit,...additional]
-            const a=projection(before.planChangedChecks(paths,opts)),b=projection(after.planChangedChecks(paths,opts))
-            a.checks=a.checks.filter(([n])=>!relevant.has(n)||paths.some(f=>!/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)&&before.isSelected(facts(before).find(c=>c.name===n),[f],{}))||!/\.(test|spec)\.[cm]?[jt]sx?$/.test(edit))
-            assert.deepEqual(a,b,paths.join(', '))
-            plans++
-           }
-          }
-          console.log('PASS tracked',files.length,'affected test paths',paths,'full plans',plans,'verified exclusions by both scanners')
-          console.log('Omitted',JSON.stringify(Object.fromEntries(dropped)))
-          PROBE
-          cat > "$RUNDIR/cycle.py" <<'PROBE'
-          from pathlib import Path
-          import sys,os,json,subprocess as sp,re,hashlib,shutil
-          d=Path(os.environ['RUNDIR'])
-          def git(*args):
-           return sp.check_output(['git',*map(str,args)],encoding='utf-8',timeout=25).strip()
-          real=git('rev-parse','HEAD')
-          parent=git('rev-parse','HEAD^')
-          assert real=='40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7' and parent=='da8e8100f878d2707900477efd06c6be7897cca0'
-          selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
-          assert git('diff','--name-only',parent,real)==selector
-          assert not git('status','--porcelain')
-          files=['src/shared/bots/items/bot-item-pr-url.test.ts']
-          initial={p:Path(p).read_text() for p in files}
-          def edit(phase):
-           file=files[0];value=initial[file]
-           assert value.count('/42')==2 and value.count('#42')==1
-           n='43' if phase=='first' else '44'
-           Path(file).write_text(value.replace('/42','/'+n).replace('#42','#'+n))
-           assert git('diff','--name-only','HEAD')==file
-           assert not git('ls-files','--others','--exclude-standard')
-           return hashlib.sha256(Path(file).read_bytes()).hexdigest()
-          def reset():
-           for p,src in initial.items():Path(p).write_text(src)
-           assert not git('status','--porcelain')
-          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
-          def retire(label):
-           for p in cachepaths:
-            if p.exists():
-             dest=d/'discard'/label/p
-             dest.parent.mkdir(parents=True,exist_ok=True)
-             p.rename(dest)
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED','FORCE_COLOR']:
-           env.pop(k,None)
-          env['NO_COLOR']='1'
-          def run(args,timeout=260):
-           return sp.run(args,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=timeout)
-          digest={}
-          tasks={}
-          retire('install')
-          order=[('before',parent),('after',real)]
-          if os.environ.get('PAIR')=='head-first':order.reverse()
-          for label,ref in order:
-           git('switch','--detach',ref)
-           assert not git('status','--porcelain')
-           temp=d/'work'/label/'tmp'
-           temp.mkdir(parents=True)
-           env['TMPDIR']=str(temp)
-           setup=run(['pnpm','run','build:packages'])
-           print('Developer dependencies ready',label,setup.stdout[-280:],flush=True)
-           setup.check_returncode()
-           retire(label+'-setup')
-           try:
-            for phase in ['first','repeat']:
-             fingerprint=edit(phase)
-             assert digest.setdefault(phase,fingerprint)==fingerprint
-             print('::group::'+label+' '+phase+' '+str(fingerprint),flush=True)
-             p=run([sys.executable,d/'meter.py',label,phase,'timeout','620s','pnpm','check:changed','--base=HEAD','--maxWorkers=2'],timeout=645)
-             print(p.stdout[-4600:],flush=True)
-             print('::endgroup::',flush=True)
-             p.check_returncode()
-             assert '1 changed file(s) since HEAD' in p.stdout and 'check(s) passed' in p.stdout
-             assert 'using pnpm v' not in p.stdout
-             tasknames=set(re.findall(r'^✓ (.+?) \([0-9.]+s\)$',p.stdout,re.M))
-             assert 'unit tests' in tasknames
-             assert 'typecheck (tsconfig.node)' in tasknames,tasknames
-             tasks[label,phase]=tasknames
-           finally:reset()
-           retire(label)
-          assert digest['first']!=digest['repeat']
-          git('switch','--detach',real)
-          expected={'localization catalogs','localization coverage'}
-          metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          out=['### One shared test, two edits','','Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then a second edit reuses that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for phase in ('first','repeat'):
-           before,after=(tasks[name,phase]for name in ('before','after'))
-           assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
-           print('PASS',phase,'identical edited test and retained tasks, only removed',sorted(before-after))
-           for label in ['before','after']:
-            r,=[m for m in metrics if m['kind']==label and m['label']==phase]
-            out.append(f'| {phase} | {label} | {len(tasks[label,phase])} | '+' | '.join(f'{r[k]:.3f}' for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          print(*out,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
-          PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          d="$RUNDIR"
-          node "$d/route.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
+          import subprocess as sp,time,sys,os,statistics
+          if os.name!='nt':
+           import resource
+          names='AgentSessionId AgentStatusIpcPayload LOCAL_EXECUTION_HOST_ID RuntimePtyWorktreeRecord RuntimeStore getAgentSession getAgentStatusRowsForPane getWorkspaceSession isAbsolutePath isRemoteRuntimePtyId parsePaneKey AbortController'.split()
+          git=['git','-c','grep.threads=2','-c','grep.column=false','-c','color.grep=false']
+          def grep(args,stdin=b''):
+           return sp.run([*git,'grep',*args],stdout=sp.PIPE,input=stdin,check=True,timeout=96).stdout
+          guide=Path('AGENTS.md').read_text()
+          a=['-nF','-e','parsePaneKey','-e','getWorkspaceSession','HEAD','--','src/main/']
+          b=['-nF','-f','-','HEAD','--','src/main/']
+          for cmd in [a,b]:assert 'git grep '+' '.join(cmd)in guide
+          sample=grep(a)
+          assert sample==grep(b,b'parsePaneKey\ngetWorkspaceSession\n') and len(sample.splitlines())>300
+          print('PASS documented invocations returned the same',len(sample.splitlines()),'lines')
+          def cost():
+           if os.name=='nt':return 0
+           r=resource.getrusage(resource.RUSAGE_CHILDREN)
+           return r.ru_utime+r.ru_stime
+          def measure(mode):
+           t=time.monotonic();start=cost()
+           locations=['HEAD','--','src/main','src/shared']
+           result=set()
+           def run(opts,data=b''):result.update(grep(['-nIF','--no-color',*opts,*locations],data).splitlines())
+           if mode=='loop':
+            for name in names:run(['-e',name])
+           elif mode=='arguments':run([x for name in names for x in ['-e',name]])
+           elif mode=='stdin':run(['-f','-'],('\n'.join(names)+'\n').encode())
+           else:raise ValueError(mode)
+           elapsed=time.monotonic()-t
+           return result,elapsed,cost()-start
+          base=None
+          rows=[]
+          order=['loop','arguments','stdin']
+          if os.environ['PAIR']=='head-first':order.reverse()
+          for mode in order:
+           lines,elapsed,cpu=measure(mode)
+           assert len(lines)>1000 and all(any(term.encode()in ln for ln in lines)for term in names)
+           if base is None:base=lines
+           assert lines==base,mode
+           rows.append('| %s | %d | %.3f | %s |'%(mode,len(lines),elapsed,'n/a' if os.name=='nt' else '%.3f'%cpu))
+          out=['','Twelve fixed strings in the committed main and shared sources. Compared the union of matching lines including paths and line numbers.','','| Search | Lines | Wall s | CPU s |','| --- | ---: | ---: | ---: |',*rows,'','PASS identical matches for all 12 names']
+          print('\n'.join(out),flush=True)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8')as f:print('\n'.join(out),file=f)
+          SEARCH
           if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$d/cycle.py"
-          fi
-          PROBE
-
-          if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 440s taskset -c "$cpus" python3 "$RUNNER_TEMP/search.py"
+          elif [[ "$RUNNER_OS" = Windows ]];then
+            python "$RUNNER_TEMP/search.py"
           else
-            bash "$RUNDIR/paired.sh"
+            python3 "$RUNNER_TEMP/search.py"
           fi
