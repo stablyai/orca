@@ -1,48 +1,33 @@
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readlinkSync,
   symlinkSync,
-  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { isInMacTemporaryAppCopy } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { CliInstaller } from '../cli-installer'
-import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
-import { locateInstalledMacApp } from '../packaged-assets/mac-installed-resources-path'
+
+const TEMPORARY =
+  '/private/var/folders/ab/example/T/AppTranslocation/01234567-89AB-CDEF-0123-456789ABCDEF/d/Orca.app/Contents/Resources'
 
 describe.skipIf(process.platform === 'win32')(
   'CLI registration from a macOS temporary copy',
   () => {
     let root: string
     let commandPath: string
-    let temporary: string
-
-    function app(bundle: string): string {
-      const bin = join(bundle, 'Contents', 'Resources', 'bin')
-      mkdirSync(bin, { recursive: true })
-      writeFileSync(join(bin, 'orca'), '#!/bin/sh\n')
-      chmodSync(join(bin, 'orca'), 0o755)
-      return join(bundle, 'Contents', 'Resources')
-    }
-    const locate = (folder: string): Promise<void> =>
-      locateInstalledMacApp(
-        temporary,
-        async () =>
-          `/dev/disk1 on / (apfs, local)\n${join(root, folder, 'Orca.app')} on ${join(root, 'AppTranslocation', 'EXAMPLE-ID')} (nullfs, local, read-only)\n`
-      )
-    const installer = (resourcesPath: string): CliInstaller =>
+    const installer = (): CliInstaller =>
       new CliInstaller({
         platform: 'darwin',
         isPackaged: true,
-        resourcesPath,
+        resourcesPath: TEMPORARY,
         userDataPath: join(root, 'userData'),
-        execPath: join(resourcesPath, '..', 'MacOS', 'Orca'),
+        execPath: join(TEMPORARY, '..', 'MacOS', 'Orca'),
         appPath: root,
         homePath: root,
         processPathEnv: join(root, 'bin'),
@@ -56,54 +41,40 @@ describe.skipIf(process.platform === 'win32')(
       root = mkdtempSync(join(tmpdir(), 'orca-temporary-copy-'))
       mkdirSync(join(root, 'bin'))
       commandPath = join(root, 'bin', 'orca')
-      temporary = app(join(root, 'AppTranslocation', 'EXAMPLE-ID', 'd', 'Orca.app'))
     })
     afterEach(() => removeTreeSync(root))
 
-    it('keeps a link to the installed app it was copied from', async () => {
-      const installed = app(join(root, 'Applications', 'Orca.app'))
-      const launcher = join(installed, 'bin', 'orca')
+    it('leaves a working link to the installed app untouched', async () => {
+      const launcher = join(
+        root,
+        'Applications',
+        'Orca.app',
+        'Contents',
+        'Resources',
+        'bin',
+        'orca'
+      )
+      mkdirSync(join(launcher, '..'), { recursive: true })
+      writeFileSync(launcher, '#!/bin/sh\n')
+      chmodSync(launcher, 0o755)
       symlinkSync(launcher, commandPath)
-      await locate('Applications')
 
-      const status = await installer(temporary).getStatus()
-      expect(status).toMatchObject({ state: 'installed', launcherPath: launcher })
-      await installer(temporary).install()
+      expect(await installer().getStatus()).toMatchObject({
+        supported: false,
+        state: 'unsupported',
+        unsupportedReason: 'temporary_app_copy'
+      })
+      await expect(installer().install()).rejects.toThrow('temporary copy')
+      await installer().remove()
       expect(readlinkSync(commandPath)).toBe(launcher)
     })
 
-    it('registers and repairs the command with the lasting path', async () => {
-      const launcher = join(app(join(root, 'Example Apps', 'Orca.app')), 'bin', 'orca')
-      await locate('Example Apps')
-
-      await installer(temporary).install()
-      expect(readlinkSync(commandPath)).toBe(launcher)
-
-      unlinkSync(commandPath)
-      symlinkSync(join(temporary, 'bin', 'orca'), commandPath)
-      expect((await installer(temporary).getStatus()).state).toBe('stale')
-      await installer(temporary).install()
-      expect(readlinkSync(commandPath)).toBe(launcher)
-    })
-
-    it('leaves a link to another working installed Orca alone', async () => {
-      app(join(root, 'Downloads', 'Orca.app'))
-      const other = join(app(join(root, 'Applications', 'Orca.app')), 'bin', 'orca')
-      symlinkSync(other, commandPath)
-      await locate('Downloads')
-
-      expect((await installer(temporary).getStatus()).state).toBe('installed')
-      await installer(temporary).install()
-      expect(readlinkSync(commandPath)).toBe(other)
-
-      chmodSync(other, 0o644)
-      expect((await installer(temporary).getStatus()).state).toBe('stale')
-    })
-
-    it('writes and hands out no temporary path when the installed app is unknown', async () => {
-      await expect(installer(temporary).install()).rejects.toThrow()
-      expect(existsSync(commandPath)).toBe(false)
-      expect(getBundledLauncherPath('darwin', temporary)).toBeNull()
+    it('recognizes only the folder macOS uses', () => {
+      expect(isInMacTemporaryAppCopy(TEMPORARY, 'darwin')).toBe(true)
+      expect(isInMacTemporaryAppCopy(TEMPORARY, 'linux')).toBe(false)
+      expect(
+        isInMacTemporaryAppCopy('/Volumes/AppTranslocation/Tools/Orca.app/Contents', 'darwin')
+      ).toBe(false)
     })
   }
 )

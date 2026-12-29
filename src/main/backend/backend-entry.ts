@@ -212,9 +212,6 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ !== 'boolean' ||
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
-          const { locateInstalledMacApp } =
-            await import('../cli/packaged-assets/mac-installed-resources-path')
-          await locateInstalledMacApp(process.resourcesPath)
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
             config,

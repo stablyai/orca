@@ -1,8 +1,9 @@
+import { realpathSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
 import { RuntimeClientError } from '../connection/types'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
-import { macTemporaryCopyIdOf } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
+import { isInMacTemporaryAppCopy } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
 import { isRunnableCommand } from '../../../shared/shell/command-resolution/cli-fs-reads'
 
 /** A remote server’s Node-based CLI cannot start a local app server. */
@@ -37,7 +38,7 @@ function isVersionScopedDir(dir: string, userData: string): boolean {
     (!inside.startsWith('..') && !isAbsolute(inside)) ||
     dir.includes('orcad-artifacts') ||
     appImageEphemeralRootOf(dir) !== null ||
-    macTemporaryCopyIdOf(dir) !== null
+    isInMacTemporaryAppCopy(dir)
   )
 }
 
@@ -57,6 +58,8 @@ export function resolveServiceCommand(
 ): string {
   const isExecutable = (path: string): boolean => isRunnableCommand(deps.platform, path)
   const userData = resolveLaunchUserDataPath(deps.env)
+  const isVersionScoped = (path: string): boolean =>
+    isVersionScopedDir(dirname(path), userData) || isInMacTemporaryAppCopy(realpathSync(path))
   if (explicit) {
     if (!isAbsolute(explicit) || !isExecutable(explicit)) {
       throw new RuntimeClientError(
@@ -64,7 +67,7 @@ export function resolveServiceCommand(
         `--command must be an absolute path to an executable file: ${explicit}`
       )
     }
-    if (isVersionScopedDir(dirname(explicit), userData)) {
+    if (isVersionScoped(explicit)) {
       throw new RuntimeClientError(
         'invalid_argument',
         `--command points at a launcher tied to one Orca version, which the next update replaces: ${explicit}. Pass the installed Orca app's \`${appCliName(deps.platform)}\` instead.`
@@ -75,8 +78,9 @@ export function resolveServiceCommand(
   const name = appCliName(deps.platform)
   for (const dir of (deps.env.PATH ?? '').split(delimiter).filter(isAbsolute)) {
     // Profile and AppImage launchers point at files that disappear with an update.
-    if (!isVersionScopedDir(dir, userData) && isExecutable(join(dir, name))) {
-      return join(dir, name)
+    const command = join(dir, name)
+    if (isExecutable(command) && !isVersionScoped(command)) {
+      return command
     }
   }
   throw new RuntimeClientError(

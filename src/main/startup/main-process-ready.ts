@@ -1,6 +1,5 @@
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
-import { locateInstalledMacApp } from '../cli/packaged-assets/mac-installed-resources-path'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
@@ -18,7 +17,6 @@ export async function initializeMainProcessReady(
     )
   }
   try {
-    await locateInstalledMacApp(process.resourcesPath)
     if (isDesktopCoreOwnerBackend() && !state.isServeMode) {
       const { initializeBackendOwnedMainProcessReady } =
         await import('./main-process-ready-backend')

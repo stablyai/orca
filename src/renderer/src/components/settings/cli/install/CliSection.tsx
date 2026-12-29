@@ -256,12 +256,6 @@ export function CliSection({
             </p>
           ) : null}
 
-          {!loading && !isSupported && !isBrowserManaged && status?.detail ? (
-            <p className="text-xs text-muted-foreground">
-              {formatCliUserFacingDetail(status.detail)}
-            </p>
-          ) : null}
-
           {installFailure ? (
             <div
               role="alert"

@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
-import { macTemporaryCopyIdOf } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
 import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import type { CliAppImage } from '../appimage/cli-appimage'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
@@ -14,14 +13,12 @@ import {
   isWindowsPackagedBundledCommand,
   type CliInstallEnvironment
 } from './cli-install-environment'
-import { isExecutableFile, isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
+import { isPathInsideOrEqual } from '../command-paths/cli-install-path-format'
 import { extractLegacyAppImageCliWrapperTarget } from '../appimage/legacy-appimage-cli-wrapper'
 import { isFileMissing } from '../../../shared/errors/errno-code'
 
 // Match after-install.sh's electron-builder name variants when reclaiming packaged launchers.
 const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']
-
-const MAC_APP_LAUNCHER = /(?:^|[/\\])[^/\\]+\.app[/\\]Contents[/\\]Resources[/\\]bin[/\\][^/\\]+$/
 
 export function isPackagedLinuxLauncherTarget(
   resolvedTarget: string,
@@ -98,10 +95,7 @@ export class CliCommandInspection {
       }
       const resolvedCurrentTarget = resolve(dirname(commandPath), currentTarget)
       const resolvedLauncher = resolve(launcherPath)
-      const isInstalled =
-        (resolvedCurrentTarget === resolvedLauncher && existsSync(resolvedLauncher)) ||
-        (this.isOtherInstalledMacApp(resolvedCurrentTarget, launcherPath) &&
-          (await isExecutableFile(resolvedCurrentTarget)))
+      const isInstalled = resolvedCurrentTarget === resolvedLauncher && existsSync(resolvedLauncher)
       const isManagedStaleTarget =
         !isInstalled &&
         (resolvedCurrentTarget === resolvedLauncher ||
@@ -135,17 +129,6 @@ export class CliCommandInspection {
     }
   }
 
-  /** A temporary copy never takes the command from an Orca that is already installed. */
-  private isOtherInstalledMacApp(resolvedTarget: string, launcherPath: string): boolean {
-    return (
-      this.environment.platform === 'darwin' &&
-      macTemporaryCopyIdOf(this.environment.resourcesPath) !== null &&
-      macTemporaryCopyIdOf(resolvedTarget) === null &&
-      basename(resolvedTarget) === basename(launcherPath) &&
-      MAC_APP_LAUNCHER.test(resolvedTarget)
-    )
-  }
-
   private isManagedSymlinkTarget(resolvedTarget: string, launcherPath: string): boolean {
     const expectedName = basename(launcherPath)
     if (
@@ -166,7 +149,9 @@ export class CliCommandInspection {
 
     if (this.environment.platform === 'darwin') {
       // Why: reclaim symlinks to an older Orca.app launcher, but never replace arbitrary user-owned symlinks.
-      return MAC_APP_LAUNCHER.test(resolvedTarget)
+      return /(?:^|[/\\])[^/\\]+\.app[/\\]Contents[/\\]Resources[/\\]bin[/\\][^/\\]+$/.test(
+        resolvedTarget
+      )
     }
 
     if (this.environment.platform === 'linux') {

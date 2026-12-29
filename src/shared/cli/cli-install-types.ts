@@ -4,6 +4,8 @@ export type CliInstallUnsupportedReason =
   | 'platform_not_supported'
   | 'launcher_missing'
   | 'launch_mode_unavailable'
+  /** macOS runs the app from a copy that vanishes on quit. */
+  | 'temporary_app_copy'
   /** wsl.exe did not answer in time (often a distro still booting); retryable. */
   | 'wsl_unreachable'
 

@@ -17,6 +17,12 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'The bundled CLI launcher is missing from this Orca build.'
   },
   {
+    test: 'macOS runs Orca from a temporary copy. Move Orca out of its folder in Finder and back, then open it again.',
+    key: 'auto.lib.cli.detail.macTemporaryCopy',
+    fallback:
+      'macOS runs Orca from a temporary copy. Move Orca out of its folder in Finder and back, then open it again.'
+  },
+  {
     test: 'CLI registration is not implemented on this platform.',
     key: 'auto.lib.cli.detail.platformUnsupported',
     fallback: 'CLI registration is not implemented on this platform.'

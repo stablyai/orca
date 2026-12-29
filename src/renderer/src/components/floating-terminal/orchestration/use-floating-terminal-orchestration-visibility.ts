@@ -30,7 +30,8 @@ export function useFloatingTerminalOrchestrationVisibility({
       const status = await window.api.cli.getInstallStatus()
       if (mountedRef.current) {
         const cliRegistrationUnavailable =
-          status?.state === 'unsupported' && status.unsupportedReason === 'launch_mode_unavailable'
+          status?.unsupportedReason === 'launch_mode_unavailable' ||
+          status?.unsupportedReason === 'temporary_app_copy'
         setShowOrchestrationSetup(!cliRegistrationUnavailable && !isOrcaCliAvailableOnPath(status))
       }
     } catch {

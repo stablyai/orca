@@ -11,6 +11,7 @@ import {
   isCrashBlankedFileContent
 } from '../../../shared/file-content/blank-file-content'
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
+import { isInMacTemporaryAppCopy } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
   createAgentConfig,
@@ -310,7 +311,9 @@ export function startMcpAgentFileSync(): () => void {
   const folder = mcpHostListFolder()
   const userDataPath = getAppEnvironment().getPath('userData')
   // Once: this run of Orca's launcher doesn't move.
-  const launcher = thisAppOrcaCliLauncher(userDataPath)
+  const appLauncher = thisAppOrcaCliLauncher(userDataPath)
+  // Agents' files outlive this run, so a temporary launcher counts as not found.
+  const launcher = appLauncher && isInMacTemporaryAppCopy(appLauncher) ? null : appLauncher
   const deps = (): McpAgentFileSyncDeps => ({
     folder,
     userDataPath,

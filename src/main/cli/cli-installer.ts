@@ -1,6 +1,7 @@
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import { isInMacTemporaryAppCopy } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
 import { errorMessage } from '../../shared/errors/error-message'
 import { CliAppImage } from './appimage/cli-appimage'
 import { CliPathRegistration } from './command-paths/cli-path-registration'
@@ -71,15 +72,20 @@ export class CliInstaller {
       }
     }
 
-    const launcherPath = await this.resolveLauncherPath()
+    const isTemporaryCopy =
+      this.environment.isPackaged &&
+      isInMacTemporaryAppCopy(this.environment.resourcesPath, this.environment.platform)
+    const launcherPath = isTemporaryCopy ? null : await this.resolveLauncherPath()
     if (!launcherPath) {
-      const detail = this.appImage.hasUnverifiedRuntime
-        ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
-        : this.appImage.isInUse
-          ? `The AppImage file at ${this.appImage.path} is missing. Move it back or re-run CLI registration from the current AppImage location.`
-          : this.environment.isPackaged
-            ? 'The bundled CLI launcher is missing from this Orca build.'
-            : 'Development mode uses a generated launcher for validation only.'
+      const detail = isTemporaryCopy
+        ? 'macOS runs Orca from a temporary copy. Move Orca out of its folder in Finder and back, then open it again.'
+        : this.appImage.hasUnverifiedRuntime
+          ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
+          : this.appImage.isInUse
+            ? `The AppImage file at ${this.appImage.path} is missing. Move it back or re-run CLI registration from the current AppImage location.`
+            : this.environment.isPackaged
+              ? 'The bundled CLI launcher is missing from this Orca build.'
+              : 'Development mode uses a generated launcher for validation only.'
       return {
         platform: this.environment.platform,
         commandName: this.environment.commandName,
@@ -91,9 +97,11 @@ export class CliInstaller {
         supported: false,
         state: 'unsupported',
         currentTarget: null,
-        unsupportedReason: this.environment.isPackaged
-          ? 'launcher_missing'
-          : 'launch_mode_unavailable',
+        unsupportedReason: isTemporaryCopy
+          ? 'temporary_app_copy'
+          : this.environment.isPackaged
+            ? 'launcher_missing'
+            : 'launch_mode_unavailable',
         detail
       }
     }
