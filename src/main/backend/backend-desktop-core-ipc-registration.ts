@@ -1,4 +1,4 @@
-import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
 import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
@@ -118,7 +118,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
       }
       if (req.call === 'recordSystemSessionEnd') {
-        recordAgentSessionRuntimeEnd('quit')
+        await recordAgentSessionRuntimeEndAsync('quit')
         return true
       }
       if (req.call === 'settleCloudSessions') {
