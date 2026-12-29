@@ -3,9 +3,6 @@ import type {
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
-import { readBots } from '@/lib/bot-catalog-snapshot'
-import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
@@ -48,10 +45,6 @@ export function readAgentTabShortcutActions(
 
 /** The agent New Agent opens right now, or null while the workspace's host hasn't answered. */
 export function readNewAgentTabDefault(state: AppState, worktreeId: string): TuiAgent | null {
-  if (workspaceMemberReason(state, worktreeId)) {
-    // A Member can't ask the owner's computer what it has; the bot's own agent is there.
-    return resolveWorkspaceAgent(readBots(), worktreeId)?.agent.agent ?? null
-  }
   const workspace = worktreeLaunchWorkspace(worktreeId)
   const preferences = readAnsweredAgentLaunchPreferencesForWorkspace(state, workspace)
   if (!preferences) {

@@ -13,6 +13,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { useAppStore } from '@/store'
 import type { Bot } from '#shared/bot-types'
 import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function useSharedBotOnHost(hostId: ExecutionHostId): Bot | null {
@@ -39,6 +40,15 @@ export function useMemberChatReason(bot: Bot | null, sessionId: string | null): 
   const others = useConfirmedBotOthersWorkScope(reason ? bot : null)
   // Not known yet counts as somebody else's.
   return sessionId && (others === null || others.hasChat(sessionId)) ? reason : null
+}
+
+/** Why this person can't change a chat's permissions (`bot`), and the rest of it (`chat`). */
+export function useChatMemberLimits(
+  target: RuntimeClientTarget,
+  sessionId: string
+): { bot: string | null; chat: string | null } {
+  const bot = useSharedBotOnHost(getRuntimeTargetHostId(target))
+  return { bot: botMemberReason(bot), chat: useMemberChatReason(bot, sessionId) }
 }
 
 /** `useMemberChatReason` for a chat shown in a workspace. */

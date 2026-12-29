@@ -1,3 +1,4 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 // Give each press its own operation ID; join pending targeted Stops only for older hosts. Command settlement survives provider changes; late pane presentation does not.
 
@@ -156,7 +157,7 @@ export function useStructuredAgentSessionMutate(args: {
           ...fields
         })
       } catch (error) {
-        return notDone(
+        const outcome = notDone(
           agentSessionThrownFailure(
             error,
             error instanceof RuntimeRpcCallError ? error.code : undefined
@@ -165,6 +166,10 @@ export function useStructuredAgentSessionMutate(args: {
           fields,
           agentName
         )
+        if (error instanceof Error && isMemberRefusalSentence(error.message)) {
+          outcome.notice = error.message
+        }
+        return outcome
       }
       if (!result.ok) {
         const outcome = notDone(

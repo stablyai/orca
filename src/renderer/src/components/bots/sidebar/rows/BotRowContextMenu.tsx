@@ -1,4 +1,3 @@
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
@@ -53,7 +52,6 @@ function BotSidebarRowMenuItems({
   hostId,
   isUnread,
   actionsDisabled = false,
-  blockedReason,
   onRename,
   menuHeader = null,
   menuItems,
@@ -64,7 +62,6 @@ function BotSidebarRowMenuItems({
   hostId: ExecutionHostId
   isUnread: boolean
   actionsDisabled?: boolean
-  blockedReason?: string | null
   onRename: () => void
   menuHeader?: React.ReactNode
   menuItems: React.ReactNode
@@ -76,17 +73,13 @@ function BotSidebarRowMenuItems({
   return (
     <>
       {menuHeader}
-      <ContextMenuItem disabled={actionsDisabled} blockedReason={blockedReason} onSelect={onRename}>
+      <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
       <MoveToBotFolder keys={[entryKey]} />
       {menuItems}
-      <ContextMenuItem
-        disabled={actionsDisabled}
-        blockedReason={blockedReason}
-        onSelect={toggleUnread}
-      >
+      <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
         {isUnread ? t('bots.row.markRead', 'Mark Read') : t('bots.row.markUnread', 'Mark Unread')}
       </ContextMenuItem>
@@ -199,7 +192,6 @@ export function BotRowContextMenuBody({
       hostId={bot.hostId}
       isUnread={home.isUnread && !offline}
       actionsDisabled={offline || shared}
-      blockedReason={botMemberReason(bot)}
       onRename={onRename}
       menuHeader={
         <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />

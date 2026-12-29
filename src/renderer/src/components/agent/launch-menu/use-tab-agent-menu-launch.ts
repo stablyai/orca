@@ -1,3 +1,4 @@
+import { startsMemberSideChat } from '../../bots/chats/use-bot-new-chat-launch'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -88,6 +89,9 @@ export function useTabAgentMenuLaunch({
         return false
       }
       const { agent } = row
+      if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, agent)) {
+        return true
+      }
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
       const chosen =

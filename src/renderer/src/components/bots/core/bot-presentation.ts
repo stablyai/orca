@@ -1,3 +1,4 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import {
   botFailure,
   botFailureText,
@@ -125,6 +126,9 @@ export function botErrorMessage(error: unknown): string {
     return coded
   }
   if (error instanceof GoogleAccountsNeedHostUpdate) {
+    return error.message
+  }
+  if (error instanceof Error && isMemberRefusalSentence(error.message)) {
     return error.message
   }
   // Runtime errors carry the controller's code as their message.

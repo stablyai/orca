@@ -1,4 +1,4 @@
-import { startsAsMemberChat } from './member-chat-launch'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
@@ -48,10 +48,13 @@ export function launchAgentInNewTabWithOutcome(
   args: LaunchAgentInNewTabArgs,
   notifyFailure = true
 ): AgentTabLaunchOutcome {
-  const notify = () => notifyAgentLaunchFailure(args.agent)
-  if (startsAsMemberChat(args.worktreeId, args.agent, notify)) {
+  const memberReason = workspaceMemberReason(useAppStore.getState(), args.worktreeId)
+  if (memberReason) {
+    // A Member's own way to an agent is a chat with the bot, which the menus and keys start first.
+    toast.error(memberReason)
     return { refused: { delivered: true, failureNotified: true } }
   }
+  const notify = () => notifyAgentLaunchFailure(args.agent)
   try {
     return openAgentInNewTab(args, notifyFailure, notify)
   } catch {

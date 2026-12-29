@@ -6,9 +6,7 @@ import {
   useStructuredAgentSessionHostRewindsFiles
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
-import { useMemberChatReason, useSharedBotOnHost } from '@/lib/bots/use-bot-member-limit'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
 import type { StructuredAgentSessionWrite } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import { useNativeChatRewind, type RewindInput } from './use-native-chat-rewind'
 import type { NativeChatRewindHost } from './use-native-chat-rewind-host'
@@ -36,10 +34,10 @@ export function useStructuredAgentSessionRewind(
     ? args.support
     : undefined
   const hostRewindsFiles = useStructuredAgentSessionHostRewindsFiles(target)
-  const bot = useSharedBotOnHost(getRuntimeTargetHostId(target))
+  const limits = useChatMemberLimits(target, sessionId)
+  const memberReason = limits.chat
   // A Member rewinds the talk of their own chats, never the files it changed.
-  const supportsFileRewind = botMemberReason(bot) === null && hostRewindsFiles
-  const memberReason = useMemberChatReason(bot, sessionId)
+  const supportsFileRewind = limits.bot === null && hostRewindsFiles
   const checkCheckpoint = useCallback(
     (itemId: string, signal?: AbortSignal) =>
       callStructuredAgentSession(

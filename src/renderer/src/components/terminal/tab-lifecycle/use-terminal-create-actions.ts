@@ -94,7 +94,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
 
   const openNewBrowserTab = useCallback(
     (splitDirection?: TabSplitDirection) => {
-      if (!activeWorktreeId || workspaceMemberReason(useAppStore.getState(), activeWorktreeId)) {
+      if (!activeWorktreeId) {
         return
       }
       const targetGroupId =

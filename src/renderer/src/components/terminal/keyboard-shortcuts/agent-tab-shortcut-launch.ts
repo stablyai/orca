@@ -1,3 +1,4 @@
+import { startsMemberSideChat } from '../../bots/chats/use-bot-new-chat-launch'
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
@@ -74,6 +75,9 @@ export function launchAgentTabShortcut(
   },
   isTargetCurrent: () => boolean
 ): void {
+  if (startsMemberSideChat(worktreeId, agent)) {
+    return
+  }
   const context = captureAgentTabLaunchContext(worktreeId, groupId)
   if (agent) {
     launchAgentTab(worktreeId, agent, context)
