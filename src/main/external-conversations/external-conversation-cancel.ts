@@ -57,5 +57,5 @@ export async function cancelConversation(
     }
     throw new Error('external_conversation_not_found')
   }
-  return stopChat(currentChat(host.chat), linked.link, signal)
+  return stopChat(currentChat(host.chat), linked.link, signal, turnIsCurrent)
 }

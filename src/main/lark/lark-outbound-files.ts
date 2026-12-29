@@ -1,3 +1,4 @@
+import { LarkOwnerRouteRevoked } from './lark-outbound-guard'
 // Feishu/Lark outbound file delivery: drains queued words, uploads via openAsBlob, and sends image or file messages.
 import { createHash } from 'node:crypto'
 import { openAsBlob } from 'node:fs'
@@ -44,6 +45,9 @@ export function isLarkDefinite4xx(err: unknown): boolean {
 }
 
 function classify(err: unknown, phase: 'upload' | 'send'): OutboundFileRefusalReason {
+  if (err instanceof LarkOwnerRouteRevoked) {
+    return 'pairing_revoked'
+  }
   if (isLarkPermissionPendingError(err) || isLarkAuthError(err)) {
     return 'permission'
   }

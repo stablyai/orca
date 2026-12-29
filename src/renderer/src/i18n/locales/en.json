@@ -35530,6 +35530,25 @@
       "setupTitle": "Set up Telegram"
     },
     "lark": {
+      "ownerDm": {
+        "title": "Owner DM conversation",
+        "note": "For your ordinary paired DM only. Reuses a real chat and its context; replies and related worker reports return here. Desktop messages and history stay in Orca. Choose Independent to stop routing future DMs here; chats are kept.",
+        "independent": "Independent (default)",
+        "home": "Follow my current Home Chat",
+        "session": "Choose an existing local chat",
+        "chat": "Local chat",
+        "choose": "Choose a chat…",
+        "unavailable": "Selected chat unavailable",
+        "empty": "No eligible open local chats. Open a chat owned by you under this bot.",
+        "error": "Could not load or save this choice. Check owner pairing and chat access, then reopen these settings.",
+        "saving": "Saving…",
+        "save": "Save choice",
+        "retry": "Retry loading",
+        "recoveryTitle": "Confirm owner DM recovery",
+        "recoveryNote": "The saved pairing needs confirmation on this desktop. Owner DMs remain paused. Restore Independent only; previous Home or selected-chat routing and held owner-routing replies will not be replayed. Member and group conversations are kept.",
+        "recoveryConsent": "I confirm restoring this pairing to Independent owner DMs.",
+        "recoveryConfirm": "Confirm and restore Independent"
+      },
       "setup": {
         "isIn": "{{name}} is in {{service}}",
         "pendingMentionOnly": "Direct messages and <code>@{{name}}</code> mentions work now (mention again for each group follow-up).",

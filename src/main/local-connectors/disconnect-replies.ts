@@ -18,15 +18,20 @@ export const localReplyJournal = (): DiscardableReplyJournal | null =>
 
 /** Per-host helper tracking active connection bindings and discarding outbox rows on disconnect. */
 export function createLocalReplyBinding(
-  prefix: 'lark' | 'telegram',
+  prefix: 'lark' | 'lark-owner-dm' | 'telegram',
   getResolveJournal?: () => (() => DiscardableReplyJournal | null) | undefined
 ) {
   const owner = {}
   const accountOf = (id: string) => `${prefix}:${id}`
   const journal = () => (getResolveJournal?.() ?? localReplyJournal)()
-  const discard = (id: string, expected?: string | null): Promise<void> => {
+  const discard = (id: string, expected?: string | null, allowUnbound = false): Promise<void> => {
     const account = accountOf(id)
-    if (expected !== undefined && (activeBindings.get(account)?.bindingId ?? null) !== expected) {
+    const active = activeBindings.get(account)
+    if (
+      expected !== undefined &&
+      (active?.bindingId ?? null) !== expected &&
+      !(allowUnbound && (!active || active.bindingId.startsWith('disconnected:')))
+    ) {
       return Promise.resolve()
     }
     return discardLocalReplies(journal, account, owner)

@@ -1,3 +1,4 @@
+import { BotLarkOwnerDm } from '#shared/rpc-contract/bots-lark-owner-dm-params'
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
   LARK_APP_ID_PATTERN,
@@ -10,7 +11,8 @@ import {
   type ConnectorLarkQrPollResult,
   type ConnectorLarkQrStartResult,
   type ConnectorLarkResult,
-  type ConnectorLarkState
+  type ConnectorLarkState,
+  type LarkOwnerDmSettings
 } from '../../../../../../shared/connector-bot-lark-contract'
 import {
   BotLarkAppId,
@@ -52,6 +54,37 @@ type ApprovalAdds<Field extends keyof ConnectorLarkCheckApprovalResult> = AddedR
 >
 
 export const BOT_LARK_METHODS = [
+  defineMethod({
+    name: 'bots.lark.ownerDm',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotLarkOwnerDm,
+    handler: (params, ctx): Promise<ConnectorLarkResult<LarkOwnerDmSettings>> => {
+      if (
+        ctx.caller?.kind !== 'desktop' ||
+        ctx.pairedDeviceId ||
+        ctx.plugin ||
+        (ctx.callerScope && ctx.callerScope.kind !== 'owner')
+      ) {
+        return Promise.resolve(fail('owner_dm_owner_only'))
+      }
+      return larkRpc.withHost(ctx, async (host) => {
+        try {
+          return ok(
+            await host.ownerDmSettings(
+              params.botId,
+              params.appId,
+              params.selection,
+              params.confirmRecovery
+            )
+          )
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : 'owner_dm_target_unavailable')
+        }
+      })
+    }
+  }),
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',

@@ -34,6 +34,7 @@ export type OutboundFileRefusalReason =
   | 'too_large'
   | 'chat_blocks_files'
   | 'permission'
+  | 'pairing_revoked'
   | 'rejected'
   | 'unreadable'
   | 'unreachable'
@@ -104,12 +105,18 @@ function refusalFor(
   const none = posted.length === 0 && textState === 'none'
   const tail =
     posted.length > 0
-      ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : '; send only the rest.'}`
+      ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' || reason === 'pairing_revoked' ? '.' : '; send only the rest.'}`
       : textState === 'queued'
         ? ' Queued: the text; send only the rest.'
         : reason === 'unreachable' || reason === 'unknown_outcome'
           ? ''
           : ' Nothing was posted.'
+  if (source === 'lark' && reason === 'pairing_revoked') {
+    return new ConnectorActError(
+      'connector_refused',
+      `The owner pairing for this Feishu / Lark private conversation is no longer valid. File delivery stopped; do not retry this request.${tail}`
+    )
+  }
   const [code, head]: [ConnectorActError['code'], string] =
     reason === 'permission'
       ? [

@@ -66,6 +66,34 @@ describe('LarkCredentialStore', () => {
     return { store: new LarkCredentialStore(filePath), filePath }
   }
 
+  it('preserves a chosen session on secret rotation, and revokes the binding on owner or bot reassignment', async () => {
+    const { store, filePath } = makeStore()
+    const first = await store.saveApp({
+      appId: 'cli_owner_routing',
+      appSecret: 'secret',
+      region: 'feishu',
+      botId: 'bot-scout',
+      ownerOpenId: 'ou_owner'
+    })
+    await store.updateApp(first.appId, {
+      ownerDmSelection: { mode: 'session', sessionId: 'local-chat' },
+      ownerDmRevision: 'choice-1'
+    })
+    const rotated = await store.saveApp({ ...first, appSecret: 'rotated' })
+    expect(rotated.installationId).toBe(first.installationId)
+    expect((await new LarkCredentialStore(filePath).getApp(first.appId))?.ownerDmSelection).toEqual(
+      { mode: 'session', sessionId: 'local-chat' }
+    )
+    const reassigned = await store.saveApp({ ...rotated, ownerOpenId: 'ou_other' })
+    expect(reassigned.installationId).toBe(first.installationId)
+    expect(reassigned.ownerDmBindingId).not.toBe(first.ownerDmBindingId)
+    expect(reassigned.ownerDmSelection).toBeUndefined()
+    await store.updateApp(first.appId, { ownerDmSelection: { mode: 'home' } })
+    const moved = await store.updateApp(first.appId, { botId: 'other-bot' })
+    expect(moved?.installationId).not.toBe(reassigned.installationId)
+    expect(moved?.ownerDmSelection).toBeUndefined()
+  })
+
   it('encrypts credentials on disk and round-trips per-app reads and updates', async () => {
     const { store, filePath } = makeStore()
 

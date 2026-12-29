@@ -18,6 +18,7 @@ import {
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
+import { readLarkOwnerDmContainer, larkOwnerDmBindingMatches } from './lark-owner-dm-key'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -277,6 +278,18 @@ export class LarkRouter {
       return toast('warning', 'This bot is no longer connected.')
     }
     const action = asLarkString(event.actionValue.action)
+    const knownPrompt = this.promptCards.find(`${event.appId}:${event.openMessageId}`)
+    const selectedId = knownPrompt?.externalId ?? asLarkString(event.actionValue.externalId)
+    const selected = selectedId && parseLarkConversationExternalId(selectedId)
+    const ownerDm = selected && readLarkOwnerDmContainer(selected.containerId)
+    if (
+      ownerDm &&
+      (selected.appId !== app.appId ||
+        event.operatorOpenId !== app.ownerOpenId ||
+        !larkOwnerDmBindingMatches(ownerDm, app))
+    ) {
+      return toast('warning', 'This private conversation is no longer available to you.')
+    }
     const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId)
     if (action === 'stop') {
       if (!role) {
@@ -292,11 +305,41 @@ export class LarkRouter {
         rawTurnId !== undefined && /^\d+$/.test(rawTurnId)
           ? Number(rawTurnId)
           : asLarkNumber(event.actionValue.turnId)
+      const {
+        botId: stopBotId,
+        installationId: stopInstallation,
+        ownerOpenId: stopOwner,
+        ownerDmBindingId: stopBinding
+      } = app
+      const legacyOwner =
+        !app.ownerDmSelection &&
+        !app.ownerDmRevision &&
+        !bot.larkApps?.some(
+          (entry) => entry.appId === app.appId && entry.region === app.region && entry.ownerOpenId
+        )
       const stopped = await this.deps.onStopRequested?.(
         app.appId,
         externalId,
         event.openMessageId,
-        turnId
+        turnId,
+        () => {
+          const live = this.deps.getApp(app.appId)
+          const liveBot = live && this.deps.getBot(live.botId)
+          const metadataOwner = liveBot?.larkApps?.find(
+            (entry) => entry.appId === app.appId && entry.region === app.region
+          )?.ownerOpenId
+          return Boolean(
+            live &&
+            liveBot &&
+            live.botId === stopBotId &&
+            live.installationId === stopInstallation &&
+            (role !== 'owner' ||
+              (live.ownerOpenId === stopOwner &&
+                live.ownerDmBindingId === stopBinding &&
+                (metadataOwner === stopOwner || (legacyOwner && metadataOwner === undefined)))) &&
+            localSenderRole(liveBot, 'lark', live.appId, live.ownerOpenId, event.operatorOpenId)
+          )
+        }
       )
       return stopped ? toast('info', 'Stopping…') : toast('info', 'No active turn to stop.')
     }
@@ -307,7 +350,7 @@ export class LarkRouter {
       return toast('warning', refusedText('answer'))
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
-    const prompt = this.promptCards.find(mapKey)
+    const prompt = knownPrompt
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
       if (this.promptCards.isSettled(mapKey)) {

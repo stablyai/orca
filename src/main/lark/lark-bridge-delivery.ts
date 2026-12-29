@@ -19,6 +19,7 @@ import type { LarkRoutedMessage } from './lark-router'
 import type { LarkBufferedLine } from './lark-router-types'
 import { isLarkPermanentSendFailure } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
+import { readLarkOwnerDmContainer } from './lark-owner-dm-key'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -51,6 +52,10 @@ export function resolveLarkDeliveryTarget(
     return null
   }
   const botName = getBotNameForApp(appId)
+  const selected = readLarkOwnerDmContainer(parsed.containerId)
+  if (selected) {
+    return { appId, botName, chatId: selected.chatId, isGroup: false }
+  }
   const ownerOpenId = parseLarkOwnerOpenIdContainer(parsed.containerId)
   if (ownerOpenId) {
     return { appId, botName, chatId: ownerOpenId, receiveIdType: 'open_id', isGroup: false }

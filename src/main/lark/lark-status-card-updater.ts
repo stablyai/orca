@@ -216,7 +216,8 @@ export async function cancelLarkConversation(
   externalId: string,
   now: number,
   openMessageId?: string,
-  cardTurnId?: number
+  cardTurnId?: number,
+  validate?: () => boolean
 ): Promise<boolean> {
   const seam = deps.seam()
   const parsed = parseLarkConversationExternalId(externalId)
@@ -236,7 +237,8 @@ export async function cancelLarkConversation(
     deps.host(),
     { source: 'lark', externalId: canonical },
     `stop_${appId}_${now}`,
-    live ? (live.turnId ?? cardTurnId) : (cardTurnId ?? target?.turnId)
+    live ? (live.turnId ?? cardTurnId) : (cardTurnId ?? target?.turnId),
+    validate
   )
   return res.outcome === 'accepted'
 }

@@ -35428,6 +35428,25 @@
       "setupTitle": "设置 Telegram"
     },
     "lark": {
+      "ownerDm": {
+        "title": "主人私聊会话",
+        "note": "仅影响已配对主人的普通私聊。复用真实会话及上下文，回复与相关 worker 报告会回传；桌面消息及历史不会自动广播。选择“独立会话”即可停止后续私聊的路由，已有会话会保留。",
+        "independent": "独立会话（默认）",
+        "home": "跟随我当前的 Home Chat",
+        "session": "选择已有本地会话",
+        "chat": "本地会话",
+        "choose": "选择会话…",
+        "unavailable": "已选会话不可用",
+        "empty": "没有可选的本地会话。请在此 Bot 下打开属于你的会话。",
+        "error": "无法读取或保存设置。请检查主人配对及会话权限，再重新打开设置。",
+        "saving": "保存中…",
+        "save": "保存选择",
+        "retry": "重新加载",
+        "recoveryTitle": "确认恢复主人私聊",
+        "recoveryNote": "保存的配对需要在此桌面确认。确认前主人私聊保持暂停。仅恢复独立会话，不恢复原 Home 或指定会话，也不重放暂存的主人路由回复。成员和群聊会话保留。",
+        "recoveryConsent": "我确认将此配对恢复为独立的主人私聊。",
+        "recoveryConfirm": "确认并恢复独立会话"
+      },
       "setup": {
         "isIn": "{{name}} 已接入 {{service}}",
         "pendingMentionOnly": "私信和 <code>@{{name}}</code> 提及现在即可使用（在群组中每次跟进需再次 @ 提及）。",

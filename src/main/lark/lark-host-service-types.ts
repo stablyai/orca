@@ -1,5 +1,6 @@
 // Dependencies the Feishu/Lark host service takes from its installer.
 import type { Bot } from '../../shared/bot-types'
+import type { LarkOwnerDmChats } from './lark-owner-dm-route'
 import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -29,6 +30,7 @@ export type LarkOwnerPairedMetadata = {
 }
 
 export type LarkHostServiceDeps = {
+  ownerDmChats?: LarkOwnerDmChats
   userDataPath: string
   getBots: () => readonly Bot[]
   seam: () => ExternalConversationSeam | null

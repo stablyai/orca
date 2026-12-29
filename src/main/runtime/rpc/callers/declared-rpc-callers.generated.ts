@@ -428,6 +428,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.lark.disconnect': CALLERS_10,
   'bots.lark.exportDiagnostics': CALLERS_10,
   'bots.lark.hearsApps': CALLERS_10,
+  'bots.lark.ownerDm': CALLERS_0,
   'bots.lark.people': CALLERS_12,
   'bots.lark.pollQr': CALLERS_10,
   'bots.lark.startQr': CALLERS_10,

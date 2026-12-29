@@ -6,6 +6,8 @@ import * as z from 'zod'
 import {
   LarkGroupMsgStatusSchema,
   LarkRegionSchema,
+  LarkOwnerDmSelectionSchema,
+  type LarkOwnerDmSelection,
   type LarkGroupMsgStatus,
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
@@ -36,6 +38,9 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     appEnabled: z.boolean().optional(),
     canSendReplies: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
+    ownerDmSelection: LarkOwnerDmSelectionSchema.optional(),
+    ownerDmRevision: z.string().optional(),
+    ownerDmBindingId: z.string().optional(),
     updatedAt: z.string().min(1)
   })
 )
@@ -61,6 +66,9 @@ export type LarkAppCredential = {
   appEnabled?: boolean
   canSendReplies?: boolean
   installationId?: string
+  ownerDmSelection?: LarkOwnerDmSelection
+  ownerDmRevision?: string
+  ownerDmBindingId?: string
   updatedAt: string
 }
 
@@ -104,6 +112,12 @@ export class LarkCredentialStore {
     return this.serialized(async () => {
       const map = await this.readMap()
       const current = map[input.appId]
+      const sameInstallation =
+        current &&
+        current.installationId === input.installationId &&
+        current.botId === input.botId &&
+        current.region === input.region
+      const sameBinding = sameInstallation && current.ownerOpenId === input.ownerOpenId
       const preservedSend =
         input.canSendReplies === undefined &&
         current?.botId === input.botId &&
@@ -113,13 +127,19 @@ export class LarkCredentialStore {
           : {}
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
         ...preservedSend,
+        ...(sameBinding
+          ? { ownerDmSelection: current.ownerDmSelection, ownerDmRevision: current.ownerDmRevision }
+          : {}),
         ...input,
         installationId:
-          input.installationId && current?.installationId === input.installationId
-            ? input.installationId
-            : randomUUID(),
+          input.installationId && sameInstallation ? input.installationId : randomUUID(),
+        ownerDmBindingId: sameBinding ? current.ownerDmBindingId : randomUUID(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
+      if (!sameBinding) {
+        delete saved.ownerDmSelection
+        delete saved.ownerDmRevision
+      }
       map[saved.appId] = saved
       await this.writeMap(map)
       return saved
@@ -143,10 +163,22 @@ export class LarkCredentialStore {
     })
   }
 
+  withApp<T>(
+    appId: string,
+    expected: (app: LarkAppCredential) => boolean,
+    work: (app: LarkAppCredential) => Promise<T>
+  ): Promise<T | null> {
+    return this.serialized(async () => {
+      const app = (await this.readMap())[appId]
+      return app && expected(app) ? work(app) : null
+    })
+  }
+
   updateApp(
     appId: string,
     patch: LarkAppCredentialPatch,
-    expected?: (existing: LarkAppCredential) => boolean
+    expected?: (existing: LarkAppCredential) => boolean,
+    beforeUpdate?: () => Promise<void>
   ): Promise<LarkAppCredential | null> {
     return this.serialized(async () => {
       const map = await this.readMap()
@@ -154,25 +186,51 @@ export class LarkCredentialStore {
       if (!existing || (expected && !expected(existing))) {
         return null
       }
+      if (beforeUpdate) {
+        await beforeUpdate()
+        if (expected && !expected(existing)) {
+          return null
+        }
+      }
+      const reassigned =
+        ('ownerOpenId' in patch && patch.ownerOpenId !== existing.ownerOpenId) ||
+        (patch.botId !== undefined && patch.botId !== existing.botId) ||
+        (patch.region !== undefined && patch.region !== existing.region)
       const next: LarkAppCredential = LarkAppCredentialSchema.parse({
         ...existing,
         ...patch,
         appId,
-        installationId: existing.installationId,
+        installationId:
+          (patch.botId !== undefined && patch.botId !== existing.botId) ||
+          (patch.region !== undefined && patch.region !== existing.region)
+            ? randomUUID()
+            : existing.installationId,
+        ownerDmBindingId: reassigned
+          ? randomUUID()
+          : (patch.ownerDmBindingId ?? existing.ownerDmBindingId),
         updatedAt: patch.updatedAt ?? new Date().toISOString()
       })
+      if (reassigned) {
+        delete next.ownerDmSelection
+        delete next.ownerDmRevision
+      }
       map[appId] = next
       await this.writeMap(map)
       return next
     })
   }
 
-  deleteApp(appId: string): Promise<boolean> {
+  deleteApp(
+    appId: string,
+    expected?: (entry: LarkAppCredential) => boolean,
+    cleanup?: () => Promise<void>
+  ): Promise<boolean> {
     return this.serialized(async () => {
       const map = await this.readMap()
-      if (!(appId in map)) {
+      if (!(appId in map) || (expected && !expected(map[appId]))) {
         return false
       }
+      await cleanup?.()
       delete map[appId]
       await this.writeMap(map)
       return true

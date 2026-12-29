@@ -107,7 +107,7 @@ const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null
   },
   lark: (id) => {
     const parsed = parseLarkConversationExternalId(id)
-    return parsed ? larkReplyAccount(parsed.appId) : null
+    return parsed ? larkReplyAccount(parsed.appId, id) : null
   },
   // A binding's conversation id is its outbox account.
   imessage: (id) => (id.startsWith('imessage:') ? id : null)

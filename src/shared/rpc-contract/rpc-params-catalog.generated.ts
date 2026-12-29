@@ -279,6 +279,7 @@ import {
   BotItemsSet,
   BotItemsShow
 } from './bots-items-params'
+import { BotLarkOwnerDm } from './bots-lark-owner-dm-params'
 import {
   BotAccessDecide,
   BotAccessRedeem,
@@ -1653,6 +1654,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.disconnect': BotLarkDisconnect,
   'bots.lark.exportDiagnostics': BotLarkAppId,
   'bots.lark.hearsApps': BotLarkAppId,
+  'bots.lark.ownerDm': BotLarkOwnerDm,
   'bots.lark.people': BotLarkPeople,
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,

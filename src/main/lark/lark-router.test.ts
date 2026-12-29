@@ -7,6 +7,7 @@ import {
   LarkRouter,
   type LarkRoutedMessage
 } from './lark-router'
+import { larkOwnerDmContainer } from './lark-owner-dm-key'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_A = 'cli_a1b2c3d4e5f60001'
@@ -555,5 +556,62 @@ describe('LarkRouter', () => {
     expect(answers).toEqual([
       { promptId: 'prompt_1', optionId: 'allow', actorOpenId: 'ou_owner_ada' }
     ])
+  })
+  it('uses the stored owner prompt identity when a member omits or replaces its external ID', async () => {
+    const app = makeApp({ installationId: 'install-owner', ownerDmBindingId: 'pair-owner' })
+    const { router } = setup([app])
+    const externalId = larkConversationExternalId(
+      APP_A,
+      larkOwnerDmContainer({
+        installationId: 'install-owner',
+        pairingId: 'pair-owner',
+        ownerOpenId: 'ou_owner_ada',
+        chatId: 'oc_owner',
+        sessionId: 'local-owner-chat'
+      })
+    )
+    await router.promptCards.handle(
+      {
+        kind: 'prompt',
+        conversation: { source: 'lark', externalId },
+        worktreeId: 'wt-1',
+        paneKey: 'pane-owner',
+        prompt: {
+          kind: 'approval',
+          promptId: 'private-approval',
+          tool: 'shell',
+          raisedBy: 'conversation',
+          options: [{ id: 'allow', label: 'Allow' }]
+        }
+      },
+      {
+        post: async () => ({
+          appId: APP_A,
+          externalId,
+          promptId: 'private-approval',
+          kind: 'approval',
+          title: 'Private approval',
+          openMessageId: 'om_owner_prompt',
+          options: [{ id: 'allow', label: 'Allow' }]
+        }),
+        retire: async () => undefined
+      }
+    )
+    for (const actionValue of [
+      { action: 'answer', optionId: 'allow' },
+      { action: 'answer', optionId: 'allow', externalId: `${APP_A}:oc_member` }
+    ]) {
+      const result = await router.handleCardAction({
+        appId: APP_A,
+        operatorOpenId: 'ou_member_sam',
+        openMessageId: 'om_owner_prompt',
+        openChatId: 'oc_member',
+        actionValue
+      })
+      expect(result.toast).toEqual({
+        type: 'warning',
+        content: 'This private conversation is no longer available to you.'
+      })
+    }
   })
 })

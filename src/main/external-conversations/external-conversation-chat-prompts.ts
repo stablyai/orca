@@ -216,11 +216,14 @@ function answerFields(
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
+  answer: { promptId: string; signal: AbortSignal; validate?: () => boolean } & ConnectorAnswer,
   taking?: (promptId: string) => void,
   deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
+  if (answer.validate?.() === false) {
+    return refused('conversation_cancelled')
+  }
   const item = work
     ?.actionablePrompts()
     .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)

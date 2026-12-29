@@ -16,7 +16,7 @@ import {
   type Delivery
 } from './external-conversation-types'
 
-export type AnswerMeta = Pick<ConnectorMessage, 'asker' | 'reply' | 'sent'> & {
+export type AnswerMeta = Pick<ConnectorMessage, 'asker' | 'reply' | 'sent' | 'validate'> & {
   deliveryId?: string
 }
 
@@ -53,7 +53,8 @@ export async function answerConversation(
               answerAsyncQuestionId: questionId,
               ...(answer.asker ? { asker: { ...answer.asker, text } } : {}),
               ...(answer.reply ? { reply: answer.reply } : {}),
-              ...(answer.sent ? { sent: answer.sent } : {})
+              ...(answer.sent ? { sent: answer.sent } : {}),
+              ...(answer.validate ? { validate: answer.validate } : {})
             }
           ).catch(() => ({ outcome: 'unknown' as const, reason: 'writer_failed' as const }))
         } catch {

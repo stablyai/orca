@@ -18,6 +18,7 @@ export async function deliverLocalMessage(
   if (existing && !(input.target.kind === 'bot' && existing.bot?.kind === 'bot-chat')) {
     try {
       const message = {
+        ...(input.validate ? { validate: input.validate } : {}),
         text: input.prompt,
         asker: input.asker,
         reply: input.reply,

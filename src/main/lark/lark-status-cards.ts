@@ -290,6 +290,6 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
     recallStatusCard: (client: LarkRestClient, extId: string, ids: readonly string[]) =>
       recallAnsweredTurnCards(turnUi, client, extId, ids, stateStore),
     sweepOrphanStatusCards: (journal: ConnectorReplyJournal, _c: LarkRestClient, appId: string) =>
-      turnUi.sweepOrphans(appId, journal, larkReplyAccount(appId))
+      turnUi.sweepOrphans(appId, journal, [larkReplyAccount(appId), `lark-owner-dm:${appId}`])
   }
 }

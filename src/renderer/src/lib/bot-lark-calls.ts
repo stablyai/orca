@@ -1,10 +1,16 @@
 // A host's Feishu/Lark setup (`bots.lark.*`), run on that host through the shared connector call.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { LarkRegion } from '../../../shared/connector-bot-lark-contract'
+import type { LarkRegion, LarkOwnerDmSelection } from '../../../shared/connector-bot-lark-contract'
 import { connectorHostCall as call } from './bot-connector-host-calls'
 
 export function botLarkCalls(hostId: ExecutionHostId) {
   return {
+    ownerDm: (args: {
+      botId: string
+      appId: string
+      selection?: LarkOwnerDmSelection
+      confirmRecovery?: string
+    }) => call(hostId, 'bots.lark.ownerDm', args),
     state: () => call(hostId, 'bots.lark.state'),
     startQr: (args: { botId: string; region: LarkRegion }) =>
       call(hostId, 'bots.lark.startQr', args),

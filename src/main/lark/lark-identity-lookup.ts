@@ -131,6 +131,7 @@ export async function completeLarkOwnerPairing(
     },
     (existing) =>
       existing.installationId === app.installationId &&
+      existing.ownerDmBindingId === app.ownerDmBindingId &&
       existing.botId === app.botId &&
       existing.appSecret === app.appSecret &&
       existing.region === app.region &&

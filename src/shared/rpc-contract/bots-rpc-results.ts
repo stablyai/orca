@@ -56,6 +56,7 @@ import type {
   ConnectorAccessRequest
 } from '../connector-bot-access-contract'
 import type { ConnectorDiscordState } from '../connector-bot-discord-contract'
+import type { ConnectorLarkResult, LarkOwnerDmSettings } from '../connector-bot-lark-contract'
 import type {
   BotSlackResult,
   ConnectorBotSlackViaOrcaResponse
@@ -126,6 +127,8 @@ type BotGoogleSetupAnswer = {
 }
 
 export type BotRpcResults = {
+  'bots.lark.ownerDm': ConnectorLarkResult<LarkOwnerDmSettings>
+} & {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome

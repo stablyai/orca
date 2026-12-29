@@ -82,7 +82,8 @@ export type LarkRouterDeps = {
     appId: string,
     externalId: string,
     openMessageId?: string,
-    turnId?: number
+    turnId?: number,
+    validate?: () => boolean
   ) => Promise<boolean>
   now?: () => number
 }
