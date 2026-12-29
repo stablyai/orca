@@ -15,7 +15,8 @@ function textUnits(text: string): string[] {
 /** Where the kept end starts, in graphemes: the last path segment when short, else the last few characters. */
 export function middleClipSplit(text: string): number {
   const units = textUnits(text)
-  const separator = Math.max(units.lastIndexOf('/'), units.lastIndexOf('\\'))
+  // A combining mark after a separator shares its grapheme.
+  const separator = units.findLastIndex((unit) => unit.startsWith('/') || unit.startsWith('\\'))
   if (separator > 0 && units.length - separator <= MAX_TAIL) {
     return separator
   }
