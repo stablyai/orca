@@ -36550,7 +36550,21 @@
     "unreads": "未读",
     "rowUnread": "未读",
     "rowRead": "已读",
-    "rowCount_one": "{{count}} 项"
+    "rowCount_one": "{{count}} 项",
+    "noMessages": "没有来自智能体的消息",
+    "noMessagesDetail": "智能体发给你的备注和问题会显示在这里。",
+    "messageQuestion": "问题",
+    "messageNote": "备注",
+    "messageFromAgent": "智能体",
+    "messagesReadFailed": "无法读取{{computers}}上的智能体消息。",
+    "messagesOmitted_one": "清除这些后，还会显示 {{count}} 条智能体消息。",
+    "messagesOmitted_other": "清除这些后，还会显示 {{count}} 条智能体消息。",
+    "thisComputer": "此电脑",
+    "retryRead": "重试",
+    "viewAll": "全部",
+    "viewMessages": "消息",
+    "viewNotifications": "通知",
+    "view": "显示"
   },
   "statusBar": {
     "attention": {

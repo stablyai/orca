@@ -36559,7 +36559,21 @@
     "search": "Aktivitäten durchsuchen",
     "searchPlaceholder": "Aktivitäten filtern…",
     "clearSearch": "Suche leeren",
-    "filterByStatusActive": "Filter: {{status}}"
+    "filterByStatusActive": "Filter: {{status}}",
+    "noMessages": "Keine Nachrichten von Agenten",
+    "noMessagesDetail": "Notizen und Fragen, die dir Agenten senden, erscheinen hier.",
+    "messageQuestion": "Frage",
+    "messageNote": "Notiz",
+    "messageFromAgent": "Agent",
+    "messagesReadFailed": "Agentennachrichten von {{computers}} konnten nicht gelesen werden.",
+    "messagesOmitted_one": "{{count}} weitere Agentennachricht erscheint, sobald du diese entfernst.",
+    "messagesOmitted_other": "{{count}} weitere Agentennachrichten erscheinen, sobald du diese entfernst.",
+    "thisComputer": "diesem Computer",
+    "retryRead": "Erneut versuchen",
+    "viewAll": "Alle",
+    "viewMessages": "Nachrichten",
+    "viewNotifications": "Benachrichtigungen",
+    "view": "Anzeigen"
   },
   "queueBatch": {
     "changed": "Die Warteschlange hat sich geändert. Prüfe die aktuellen Nachrichten und versuche es erneut.",

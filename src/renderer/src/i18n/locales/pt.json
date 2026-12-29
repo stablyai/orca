@@ -37193,7 +37193,22 @@
     "search": "Buscar atividade",
     "searchPlaceholder": "Filtrar atividade…",
     "clearSearch": "Limpar busca",
-    "filterByStatusActive": "Filtro: {{status}}"
+    "filterByStatusActive": "Filtro: {{status}}",
+    "noMessages": "Nenhuma mensagem de agentes",
+    "noMessagesDetail": "Notas e perguntas que os agentes enviam para você aparecem aqui.",
+    "messageQuestion": "Pergunta",
+    "messageNote": "Nota",
+    "messageFromAgent": "Agente",
+    "messagesReadFailed": "Não foi possível ler as mensagens de agentes de {{computers}}.",
+    "messagesOmitted_one": "Mais {{count}} mensagem de agente aparece conforme você limpa estas.",
+    "messagesOmitted_many": "Mais {{count}} mensagens de agentes aparecem conforme você limpa estas.",
+    "messagesOmitted_other": "Mais {{count}} mensagens de agentes aparecem conforme você limpa estas.",
+    "thisComputer": "este computador",
+    "retryRead": "Tentar novamente",
+    "viewAll": "Tudo",
+    "viewMessages": "Mensagens",
+    "viewNotifications": "Notificações",
+    "view": "Mostrar"
   },
   "queueBatch": {
     "changed": "A fila mudou. Confira as mensagens mais recentes e tente novamente.",

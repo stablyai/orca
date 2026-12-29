@@ -37183,7 +37183,22 @@
     "search": "Rechercher dans l’activité",
     "searchPlaceholder": "Filtrer l’activité…",
     "clearSearch": "Effacer la recherche",
-    "filterByStatusActive": "Filtre : {{status}}"
+    "filterByStatusActive": "Filtre : {{status}}",
+    "noMessages": "Aucun message des agents",
+    "noMessagesDetail": "Les notes et questions que les agents vous envoient apparaissent ici.",
+    "messageQuestion": "Question",
+    "messageNote": "Note",
+    "messageFromAgent": "Agent",
+    "messagesReadFailed": "Impossible de lire les messages des agents sur {{computers}}.",
+    "messagesOmitted_one": "{{count}} autre message d’agent apparaîtra à mesure que vous effacerez ceux-ci.",
+    "messagesOmitted_many": "{{count}} autres messages d’agents apparaîtront à mesure que vous effacerez ceux-ci.",
+    "messagesOmitted_other": "{{count}} autres messages d’agents apparaîtront à mesure que vous effacerez ceux-ci.",
+    "thisComputer": "cet ordinateur",
+    "retryRead": "Réessayer",
+    "viewAll": "Tout",
+    "viewMessages": "Messages",
+    "viewNotifications": "Notifications",
+    "view": "Afficher"
   },
   "queueBatch": {
     "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",

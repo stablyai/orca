@@ -36521,7 +36521,21 @@
     "searchPlaceholder": "アクティビティを絞り込み…",
     "clearSearch": "検索をクリア",
     "filterByStatusActive": "フィルター：{{status}}",
-    "rowCount_one": "{{count}} 件"
+    "rowCount_one": "{{count}} 件",
+    "noMessages": "Agentからのメッセージはありません",
+    "noMessagesDetail": "Agentから届いたメモや質問がここに表示されます。",
+    "messageQuestion": "質問",
+    "messageNote": "メモ",
+    "messageFromAgent": "Agent",
+    "messagesReadFailed": "{{computers}}のAgentメッセージを読み込めませんでした。",
+    "messagesOmitted_one": "これらをクリアすると、さらに{{count}}件のAgentメッセージが表示されます。",
+    "messagesOmitted_other": "これらをクリアすると、さらに{{count}}件のAgentメッセージが表示されます。",
+    "thisComputer": "このコンピュータ",
+    "retryRead": "再試行",
+    "viewAll": "すべて",
+    "viewMessages": "メッセージ",
+    "viewNotifications": "通知",
+    "view": "表示"
   },
   "queueBatch": {
     "changed": "キューが変更されました。最新のメッセージを確認してから、もう一度お試しください。",

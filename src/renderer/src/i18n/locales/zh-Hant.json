@@ -36534,7 +36534,21 @@
     "searchPlaceholder": "篩選活動…",
     "clearSearch": "清除搜尋",
     "filterByStatusActive": "篩選：{{status}}",
-    "rowCount_one": "{{count}} 項"
+    "rowCount_one": "{{count}} 項",
+    "noMessages": "沒有來自代理程式的訊息",
+    "noMessagesDetail": "代理程式傳給你的備註和問題會顯示在這裡。",
+    "messageQuestion": "問題",
+    "messageNote": "備註",
+    "messageFromAgent": "代理程式",
+    "messagesReadFailed": "無法讀取{{computers}}上的代理程式訊息。",
+    "messagesOmitted_one": "清除這些後，還會顯示 {{count}} 則代理程式訊息。",
+    "messagesOmitted_other": "清除這些後，還會顯示 {{count}} 則代理程式訊息。",
+    "thisComputer": "這部電腦",
+    "retryRead": "重試",
+    "viewAll": "全部",
+    "viewMessages": "訊息",
+    "viewNotifications": "通知",
+    "view": "顯示"
   },
   "queueBatch": {
     "changed": "佇列已變更。請查看最新訊息後再試一次。",

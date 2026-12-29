@@ -36552,7 +36552,21 @@
     "search": "활동 검색",
     "searchPlaceholder": "활동 필터링…",
     "clearSearch": "검색 지우기",
-    "filterByStatusActive": "필터: {{status}}"
+    "filterByStatusActive": "필터: {{status}}",
+    "noMessages": "에이전트 메시지 없음",
+    "noMessagesDetail": "에이전트가 보낸 메모와 질문이 여기에 표시됩니다.",
+    "messageQuestion": "질문",
+    "messageNote": "메모",
+    "messageFromAgent": "에이전트",
+    "messagesReadFailed": "{{computers}}에서 에이전트 메시지를 읽을 수 없습니다.",
+    "messagesOmitted_one": "이 메시지를 지우면 에이전트 메시지 {{count}}개가 더 표시됩니다.",
+    "messagesOmitted_other": "이 메시지를 지우면 에이전트 메시지 {{count}}개가 더 표시됩니다.",
+    "thisComputer": "이 컴퓨터",
+    "retryRead": "다시 시도",
+    "viewAll": "모두",
+    "viewMessages": "메시지",
+    "viewNotifications": "알림",
+    "view": "표시"
   },
   "queueBatch": {
     "changed": "대기열이 변경되었습니다. 최신 메시지를 확인한 뒤 다시 시도하세요.",

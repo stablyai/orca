@@ -36559,7 +36559,21 @@
     "search": "Etkinliklerde ara",
     "searchPlaceholder": "Etkinlikleri filtrele…",
     "clearSearch": "Aramayı temizle",
-    "filterByStatusActive": "Filtre: {{status}}"
+    "filterByStatusActive": "Filtre: {{status}}",
+    "noMessages": "Ajanlardan mesaj yok",
+    "noMessagesDetail": "Ajanların size gönderdiği notlar ve sorular burada görünür.",
+    "messageQuestion": "Soru",
+    "messageNote": "Not",
+    "messageFromAgent": "Ajan",
+    "messagesReadFailed": "{{computers}} üzerindeki ajan mesajları okunamadı.",
+    "messagesOmitted_one": "Bunları temizledikçe {{count}} ajan mesajı daha görünür.",
+    "messagesOmitted_other": "Bunları temizledikçe {{count}} ajan mesajı daha görünür.",
+    "thisComputer": "bu bilgisayar",
+    "retryRead": "Yeniden dene",
+    "viewAll": "Tümü",
+    "viewMessages": "Mesajlar",
+    "viewNotifications": "Bildirimler",
+    "view": "Göster"
   },
   "queueBatch": {
     "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",
