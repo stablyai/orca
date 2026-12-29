@@ -3,6 +3,7 @@ import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bri
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
+  isTeamBrowserUseBlocked,
   setAgentBrowserUseEnabledResolver
 } from '../browser/browser-team-policy'
 import {
@@ -87,7 +88,15 @@ export function startBackendBrowserStartup(
       starting = false
     }
   }
-  const offRules = onTeamCapabilitiesInvalidated(() => void syncBridge())
+  const rulesAllowBridge = () => areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
+  let allowed = rulesAllowBridge()
+  const offRules = onTeamCapabilitiesInvalidated(() => {
+    const next = rulesAllowBridge()
+    if (next !== allowed) {
+      allowed = next
+      void syncBridge()
+    }
+  })
   let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(

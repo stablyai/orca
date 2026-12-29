@@ -1,3 +1,4 @@
+import { isTeamBrowserUseBlocked } from '../browser/browser-team-policy'
 import { disposeDesktopBrowserBridgeControl } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { hostedBridge, queryHostedBridge } from '../backend-desktop/backend-hosted-browser-control'
@@ -20,7 +21,7 @@ export async function prepareBackendBrowserBridge(settings: NativeSettingsProjec
       sockets: {
         ...hosted.deps,
         async listCandidates() {
-          if (!areBackendTeamCapabilitiesKnown()) {
+          if (!areBackendTeamCapabilitiesKnown() || isTeamBrowserUseBlocked()) {
             return []
           }
           return hosted.deps.listCandidates()
