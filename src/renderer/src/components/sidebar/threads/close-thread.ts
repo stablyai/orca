@@ -49,6 +49,20 @@ function waitForClose(open: () => boolean) {
   })
 }
 
+async function reconcileRetiredWorker(
+  tab: () => ReturnType<typeof threadChatSurface>,
+  observed: string | undefined,
+  refresh: () => Promise<void>
+) {
+  const remaining = tab()
+  if (!remaining || remaining.hostTabId !== observed) {
+    return !remaining
+  }
+  await refresh()
+  await waitForClose(() => tab()?.hostTabId === observed)
+  return !tab()
+}
+
 export type ThreadClose = {
   pending?: PendingClose
   /** Renderer PTY, which can differ from the host's ID on a remote terminal. */
@@ -118,10 +132,8 @@ async function planThreadClose(
     const tabId = prior ? prior.tabId : observed
     const check = (allowMissing = false) => {
       const current = tab()?.hostTabId
-      if (allowMissing && !current) {
-        return
-      }
-      if (current !== observed || (observed && observed !== tabId)) {
+      const changed = current !== observed && !(allowMissing && !current)
+      if (changed || (observed && observed !== tabId)) {
         throw new Error('Thread tab changed')
       }
     }
@@ -210,13 +222,7 @@ async function planThreadClose(
             return false
           }
           if (unsavedWorker && retired) {
-            const remaining = tab()
-            if (!remaining || remaining.hostTabId !== observed) {
-              return !remaining
-            }
-            await refresh()
-            await waitForClose(() => tab()?.hostTabId === observed)
-            return !tab()
+            return reconcileRetiredWorker(tab, observed, refresh)
           }
         } else {
           const result = await callRuntimeRpc(
