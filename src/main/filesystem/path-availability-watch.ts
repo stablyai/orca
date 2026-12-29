@@ -57,8 +57,7 @@ async function probe(entry: PendingPath): Promise<void> {
       {
         signal: entry.lifetime.signal,
         priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-        scopeKey: entry.path,
-        boundStallReleases: true
+        scopeKey: entry.path
       }
     )
     if (stats) {
