@@ -18,7 +18,10 @@ export type EndpointProfilePreset = {
   modelsBaseUrl?: string
 }
 
-function agentsFor(protocol: EndpointProfileProtocol): EndpointProfileAgent[] {
+/** The agents that speak `protocol`; the host refuses a profile listing any other. */
+export function endpointProfileAgentsFor(
+  protocol: EndpointProfileProtocol
+): EndpointProfileAgent[] {
   return ENDPOINT_PROFILE_AGENTS.filter(
     (agent) => ENDPOINT_PROFILE_AGENT_PROTOCOLS[agent] === protocol
   )
@@ -35,7 +38,7 @@ function vendor(
     label: `${name} (${protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'}-compatible)`,
     protocol,
     baseUrl,
-    agents: agentsFor(protocol),
+    agents: endpointProfileAgentsFor(protocol),
     ...(protocol === 'anthropic' ? extra : {})
   }))
 }
@@ -49,7 +52,7 @@ export const ENDPOINT_PROFILE_PRESETS: readonly EndpointProfilePreset[] = [
     protocol: 'openai',
     baseUrl: 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1',
     keyPlaceholder: 'sk-sp-...',
-    agents: agentsFor('openai')
+    agents: endpointProfileAgentsFor('openai')
   },
   {
     id: 'qwencloud-token-plan-intl-anthropic',
@@ -57,7 +60,7 @@ export const ENDPOINT_PROFILE_PRESETS: readonly EndpointProfilePreset[] = [
     protocol: 'anthropic',
     baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic',
     keyPlaceholder: 'sk-sp-...',
-    agents: agentsFor('anthropic')
+    agents: endpointProfileAgentsFor('anthropic')
   },
   ...vendor('openrouter', 'OpenRouter', [
     ['anthropic', 'https://openrouter.ai/api'],

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  endpointProfileAgentsFor,
   ENDPOINT_PROFILE_PRESETS,
   type EndpointProfilePreset
 } from '#shared/endpoint-profiles/endpoint-profile-presets'
@@ -120,7 +121,13 @@ export function EndpointProfileAddForm({
           <Select
             value={protocol}
             disabled={preset !== undefined}
-            onValueChange={(value) => setProtocol(value === 'anthropic' ? 'anthropic' : 'openai')}
+            onValueChange={(value) => {
+              const next = value === 'anthropic' ? 'anthropic' : 'openai'
+              setProtocol(next)
+              setAgents((current) =>
+                current.filter((agent) => endpointProfileAgentsFor(next).includes(agent))
+              )
+            }}
           >
             <SelectTrigger id="endpoint-profile-protocol" className="w-full">
               <SelectValue />
@@ -178,7 +185,12 @@ export function EndpointProfileAddForm({
       </div>
       <div className="space-y-1.5">
         <Label>{t('accounts.endpointProfiles.agents', 'Agents that may use it')}</Label>
-        <EndpointProfileAgentChecks value={agents} disabled={busy} onChange={setAgents} />
+        <EndpointProfileAgentChecks
+          protocol={protocol}
+          value={agents}
+          disabled={busy}
+          onChange={setAgents}
+        />
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onCancel}>

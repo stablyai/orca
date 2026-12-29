@@ -1,5 +1,6 @@
 import {
   endpointModelsUrl,
+  normalizeEndpointBaseUrl,
   parseEndpointModelIds
 } from '#shared/endpoint-profiles/endpoint-profile-url'
 import { endpointProfilePreset } from '#shared/endpoint-profiles/endpoint-profile-presets'
@@ -25,12 +26,18 @@ function authHeaders(
     : bearer
 }
 
-/** Where the profile's models are listed: its own route, or its preset's OpenAI-compatible one. */
+/** Where the profile's models are listed: its own route, or, while it still points at its
+ *  preset's endpoint, that preset's OpenAI-compatible one. */
 function modelsListing(profile: EndpointProfile): {
   url: string
   protocol: EndpointProfile['protocol']
 } {
-  const listing = endpointProfilePreset(profile.presetId)?.modelsBaseUrl
+  const preset = endpointProfilePreset(profile.presetId)
+  const listing =
+    preset?.modelsBaseUrl &&
+    normalizeEndpointBaseUrl(profile.baseUrl) === normalizeEndpointBaseUrl(preset.baseUrl)
+      ? preset.modelsBaseUrl
+      : undefined
   return listing && profile.protocol === 'anthropic'
     ? { url: endpointModelsUrl('openai', listing), protocol: 'openai' }
     : { url: endpointModelsUrl(profile.protocol, profile.baseUrl), protocol: profile.protocol }

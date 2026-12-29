@@ -113,6 +113,7 @@ export function EndpointProfileRow({
         </div>
       </div>
       <EndpointProfileAgentChecks
+        protocol={profile.protocol}
         value={profile.agents}
         disabled={busy || !editable}
         onChange={(agents) => void onUpdate({ id: profile.id, agents })}

@@ -112,6 +112,7 @@ export function chatOptionsOnEndpointProfile<
   T extends {
     models: AgentSessionModelOption[]
     listedModelIds?: string[]
+    modelsKnown?: boolean
     current: { model?: string }
   }
 >(options: T, agent: EndpointProfileAgent, picker: EndpointProfilePicker): T {
@@ -120,5 +121,8 @@ export function chatOptionsOnEndpointProfile<
   }
   const models = endpointProfileModelRows(options.models, agent, picker, options.current.model)
   const listedModelIds = picker.models.map((model) => endpointProfileModelId(agent, model))
-  return { ...options, models, listedModelIds }
+  // The profile's tested list is known even when the agent's own catalog is not.
+  const next = { ...options, models, listedModelIds }
+  delete next.modelsKnown
+  return next
 }
