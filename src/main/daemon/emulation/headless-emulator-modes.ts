@@ -26,7 +26,6 @@ type BufferCellLike = {
 }
 
 type BufferLineLike = {
-  skipBlankCells?(start: number): number
   length: number
   getCell(x: number, cell?: BufferCellLike): BufferCellLike | undefined
 }
@@ -134,8 +133,7 @@ function bufferHasClippedColumns(
     if (!line || line.length <= cols) {
       continue
     }
-    const start = line.skipBlankCells?.(cols) ?? cols
-    for (let x = start; x < line.length; x += 1) {
+    for (let x = cols; x < line.length; x += 1) {
       const cell = line.getCell(x, scratchCell)
       if (cell && (cell.getChars() !== '' || cell.getWidth() === 0 || !cell.isAttributeDefault())) {
         return true
