@@ -17,7 +17,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
-import { resolvePluginHostWorkspace } from './plugin-view-host-workspace'
+import { resolvePluginHostWorkspace, type PluginHostWorkspace } from './plugin-view-host-workspace'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
@@ -86,20 +86,20 @@ export function openFolderWorkspace(
   if ('code' in workspace) {
     return fail(requestId, workspace.code, workspace.message)
   }
-  return showFolderWorkspace(requestId, folderWorkspaceId, workspace.serverHostId)
+  return showFolderWorkspace(requestId, folderWorkspaceId, workspace)
 }
 
 function showFolderWorkspace(
   requestId: string,
   folderWorkspaceId: string,
-  serverHostId: ExecutionHostId | undefined
+  { hostId, serverHostId }: PluginHostWorkspace
 ): PluginViewReply {
   // A bot's Home opens as the bot's page, whose Home chat is its surface, never a seeded terminal.
   const bot = readBotsEnabled()
-    ? findBotByWorkspace(readBots(), folderWorkspaceKey(folderWorkspaceId))
+    ? findBotByWorkspace(readBots(), folderWorkspaceKey(folderWorkspaceId), hostId)
     : null
   if (bot) {
-    return openBotHome(bot)
+    return openOnServer(serverHostId, () => openBotHome(bot))
       ? { requestId, ok: true }
       : fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
   }
@@ -133,7 +133,7 @@ export function openWslHostWorkspace(
   const { id, serverHostId } = workspace
   const scope = parseWorkspaceKey(id)
   if (scope?.type === 'folder') {
-    return showFolderWorkspace(requestId, scope.folderWorkspaceId, serverHostId)
+    return showFolderWorkspace(requestId, scope.folderWorkspaceId, workspace)
   }
   const activated = openOnServer(serverHostId, () =>
     activateAndRevealWorktree(id, {

@@ -28,6 +28,7 @@ type Match = {
 export type PluginHostWorkspace = {
   id: string
   root: string
+  hostId: ExecutionHostId
   /** The server the workspace runs on; absent on this machine and its SSH hosts. */
   serverHostId?: ExecutionHostId
 }
@@ -138,7 +139,7 @@ export function resolvePluginHostWorkspace(
   const { id, root } = match
   const host = parseExecutionHostId(match.hostId)
   if (host?.kind !== 'runtime') {
-    return { id, root }
+    return { id, root, hostId: match.hostId }
   }
   const wslHost = wslHosts?.find(({ environmentId }) => environmentId === host.environmentId)
   const isWslHost = useAppStore
@@ -152,5 +153,7 @@ export function resolvePluginHostWorkspace(
       'That WSL host is not running; open the workspace in Orca to start it.'
     )
   }
-  return match.namesHost && !wslHost ? notFound : { id, root, serverHostId: host.id }
+  return match.namesHost && !wslHost
+    ? notFound
+    : { id, root, hostId: host.id, serverHostId: host.id }
 }

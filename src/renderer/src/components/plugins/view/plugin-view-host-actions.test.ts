@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { makeBot } from '@/components/automations/automations-page-fixtures'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { openWorkspaceFile, openWslHostWorkspace } from './plugin-view-host-actions'
 
 const UBUNTU = 'runtime:wsl%3AUbuntu'
@@ -24,6 +26,23 @@ function row(hostId: typeof UBUNTU | typeof COPY) {
     identity: { key: 'wt2:local:i1', executionHostId: 'local', instanceId: 'i1' }
   })
 }
+
+const folder = (folderPath: string, executionHostId?: typeof UBUNTU | typeof COPY | 'ssh:box') => ({
+  id: 'f1',
+  projectGroupId: 'g1',
+  name: 'group',
+  folderPath,
+  executionHostId,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 1,
+  lastActivityAt: 0,
+  createdAt: 1,
+  updatedAt: 1
+})
 
 // Every file that opened: with no main process here, some opens are taken back at once.
 let opened: { server: string | null | undefined; path: string | undefined }[] = []
@@ -110,25 +129,6 @@ describe("a plugin's open on a WSL host", () => {
   })
 
   it('opens a moved folder on its host, and refuses a folder id two hosts share', async () => {
-    const folder = (
-      folderPath: string,
-      executionHostId?: typeof UBUNTU | typeof COPY | 'ssh:box'
-    ) => ({
-      id: 'f1',
-      projectGroupId: 'g1',
-      name: 'group',
-      folderPath,
-      executionHostId,
-      linkedTask: null,
-      comment: '',
-      isArchived: false,
-      isUnread: false,
-      isPinned: false,
-      sortOrder: 1,
-      lastActivityAt: 0,
-      createdAt: 1,
-      updatedAt: 1
-    })
     const old = folder('C:\\group')
     useAppStore.setState({
       folderWorkspaces: [old, folder('/home/u/group', UBUNTU)],
@@ -173,6 +173,37 @@ describe("a plugin's open on a WSL host", () => {
     })
     expect(await openFile('folder:f1')).toMatchObject({ code: 'action_failed' })
     expect(openedOn()).toEqual([])
+  })
+
+  it("opens the agent's home on the host the id names, not its copy, and never as the user", () => {
+    // Listed under a host, a bot is stamped with it.
+    const home = [makeBot({ folderWorkspaceId: 'f1' })]
+    setBotHostListing({
+      hosts: [
+        { hostId: COPY, state: 'live' },
+        { hostId: UBUNTU, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots(home, undefined, COPY)
+    publishBots(home, undefined, UBUNTU)
+    useAppStore.setState({
+      folderWorkspaces: [folder('/home/u/group', COPY), folder('/home/u/group', UBUNTU)]
+    })
+    const opens: { host: string | null; automatic: boolean }[] = []
+    const stop = useAppStore.subscribe(({ activeWorkspaceExecutionHostId: host }, before) => {
+      if (host !== before.activeWorkspaceExecutionHostId) {
+        opens.push({ host, automatic: isAutomaticWorkspaceOpen() })
+      }
+    })
+    const reply = openWorkspace('identity:wt2:runtime%3Awsl%253AUbuntu:folder%3Af1', [
+      { environmentId: 'wsl:Ubuntu', running: true },
+      { environmentId: 'wsl:Copy', running: false }
+    ])
+    stop()
+    setBotHostListing({ hosts: [], updateNeeded: [] })
+    expect(reply).toMatchObject({ ok: true })
+    expect(opens).toEqual([{ host: UBUNTU, automatic: true }])
   })
 
   it("is not the user's own open, which would wake a host that stops meanwhile", () => {
