@@ -31,7 +31,9 @@ import {
   createLocalPaneRetirementTracker,
   type LayoutFrameBuildPatch
 } from './workspace-layout-frame-builds'
-import { layoutFrameSourceHolds } from './layout-frame-source-holds'
+import { createDrawnFilesElsewhere } from './drawn-files-elsewhere'
+import { frameWorkspaceIdentity, layoutFrameSourceHolds } from './layout-frame-source-holds'
+import { settleGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
 import { provideLayoutFrameWorkspaces } from './layout-frame-workspaces'
@@ -97,6 +99,7 @@ export function openWorkspaceLayoutFrameSync(
   const removed = createRemovedWorkspaces(store)
   /** Workspace key → what its records frames changed since the last flush. */
   const pending = new Map<string, PendingWorkspaceChanges>()
+  const drawnElsewhere = createDrawnFilesElsewhere()
   let started = false
   let live = false
   let snapshotReceived = false
@@ -118,9 +121,12 @@ export function openWorkspaceLayoutFrameSync(
   const resetDrawn = (clear = localRetirements?.reset): void => {
     shown.clear()
     removed.clear()
+    drawnElsewhere.clear()
     clear?.()
     syncUnshownKeys(cacheStore.current, shown, unshown)
   }
+
+  const identityOf = (key: string) => frameWorkspaceIdentity(source, store.getState(), key)
 
   const flush = (): void => {
     flushQueued = false
@@ -134,7 +140,8 @@ export function openWorkspaceLayoutFrameSync(
     const state = keepMissingTexts(store, pending.keys(), cache)
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
-    const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
+    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere)
+    drawnElsewhere.forgetUndrawn(drawn)
     localRetirements?.pruneUndrawn(pending.keys(), drawn)
     const flushed = classifyFlushWorkspaces(cache, shown, unshown, pending, drawn)
     const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
@@ -176,9 +183,17 @@ export function openWorkspaceLayoutFrameSync(
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
     const treePatch = trees.patch
+    // A write that throws midway leaves nothing known.
+    drawnElsewhere.forget(builtKeys)
     applyFlushWithHeldDragEnds(heldDrags, () => {
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
+    drawnElsewhere.noteDrawn(builtKeys, cache, holds.hostIdOf)
+    settleGivenFiles(
+      builtKeys,
+      identityOf,
+      (key, filePath) => !cache[key]?.editorFiles.some((file) => file.filePath === filePath)
+    )
     source.onFlushed?.(builtKeys)
     const after = store.getState()
     if (titles.updates.length > 0) {
@@ -241,6 +256,12 @@ export function openWorkspaceLayoutFrameSync(
     localRetirements?.noteFrame(frame)
     cacheOracle?.verify(after, frame)
     removed.noteFrame(previous, after, shown)
+    drawnElsewhere.forget([...previous.keys()].filter((key) => !Object.hasOwn(after, key)))
+    settleGivenFiles(
+      previous.keys(),
+      identityOf,
+      (key, filePath) => after[key]?.filesInOtherWindows?.includes(filePath) === true
+    )
     noteWorkspaceLayoutFrame(pending, shown, unshown, previous, after, frame, snapshotReceived)
     if (frame.type === 'snapshot') {
       snapshotReceived = true
@@ -301,7 +322,9 @@ export function openWorkspaceLayoutFrameSync(
     receive,
     release: () => resetDrawn(),
     redraw: (keys) => {
-      markWorkspacesUnshown(cacheStore.current, shown, unshown, keys)
+      const redrawn = [...keys]
+      drawnElsewhere.forget(redrawn)
+      markWorkspacesUnshown(cacheStore.current, shown, unshown, redrawn)
       if (streamOpen) {
         scheduleFlush()
       }

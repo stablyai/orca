@@ -9,7 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
@@ -23,6 +23,7 @@ import { useSendTaskToBotRequest } from '@/components/bots/send-to-bot/send-task
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { PluginSetupMount } from '@/components/bots/plugin-chat/PluginSetupMount'
+import { TeamsSetupMount } from '@/components/bots/teams/TeamsSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
@@ -127,8 +128,8 @@ export function RightSidebarLoadingFallback({
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(
-    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
-    selectWorktreeCreationSurfaceShown
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations', 'startPages'],
+    selectPendingCreationShown
   )
   const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
@@ -316,6 +317,7 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <SendTaskToBotMount />
       <SlackSetupMount />
       <DiscordSetupMount />
+      <TeamsSetupMount />
       <TelegramSetupMount />
       <PluginSetupMount />
       <GitHubInstallMountGate />
