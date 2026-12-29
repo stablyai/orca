@@ -1,4 +1,4 @@
-import { botUsernameMatches } from './telegram-addressing'
+import { findStrippableMentions } from './telegram-addressing'
 import type { TelegramMessage } from './telegram-api-types'
 
 /** A message's words, or an album's captions, with the address each link hides: `label (url)`. */
@@ -8,19 +8,16 @@ export const telegramTextWithLinks = (msg: TelegramMessage, stripUsername?: stri
 function ownTextWithLinks(msg: TelegramMessage, stripUsername?: string): string {
   const text = msg.text ?? msg.caption ?? ''
   const entities = msg.entities ?? msg.caption_entities ?? []
-  // Both edits use Telegram's UTF-16 offsets in the original text, before links expand.
-  const edits = entities
-    .filter(({ type }) => type === 'text_link')
-    .flatMap(({ offset, length, url }) => {
-      const label = text.slice(offset, offset + length).trimEnd()
-      const at = offset + label.length
-      return url && label.trim() !== url ? [{ at, end: at, value: ` (${url})` }] : []
-    })
-  if (stripUsername) {
-    for (const match of botUsernameMatches(text, entities, stripUsername, 'strip')) {
-      edits.push({ ...match, value: '' })
-    }
-  }
+  const addresses = entities.flatMap(({ type, offset, length, url }) => {
+    const label = text.slice(offset, offset + length).trimEnd()
+    const at = offset + label.length
+    return type === 'text_link' && url && label.trim() !== url
+      ? [{ at, end: at, value: ` (${url})` }]
+      : []
+  })
+  // Entity offsets only fit the original text, so mentions go in the same pass that adds links.
+  const mentions = stripUsername ? findStrippableMentions(text, stripUsername, entities) : []
+  const edits = [...addresses, ...mentions.map((mention) => ({ ...mention, value: '' }))]
   let out = ''
   let from = 0
   for (const { at, end, value } of edits.sort((a, b) => a.at - b.at)) {
