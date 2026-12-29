@@ -139,6 +139,7 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
       ),
       timedOut ||
         (sharedAnswered &&
+          state.runtimeEnvironmentCatalogSettled === true &&
           environments.every(({ id }) => state.runtimeStatusByEnvironmentId.has(id)))
     )
   }
@@ -155,7 +156,12 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
   })
   const stopShared = subscribeSharedBotHosts(sync)
   const stopStore = subscribeAppStoreKeys(
-    ['runtimeEnvironments', 'runtimeStatusByEnvironmentId', 'settings'],
+    [
+      'runtimeEnvironments',
+      'runtimeEnvironmentCatalogSettled',
+      'runtimeStatusByEnvironmentId',
+      'settings'
+    ],
     sync
   )
   return () => {
@@ -179,7 +185,7 @@ export function readUnreadableOwnerMessageHosts(): readonly OwnerMessageHost[] {
   return unreadable
 }
 
-/** False until the shared-host list and every server's first status check answered, or one check's timeout passed. */
+/** False until the server catalog, the shared-host list and every server's first status check answered, or one check's timeout passed. */
 export function isOwnerMessageHostListingSettled(): boolean {
   return listingSettled
 }
