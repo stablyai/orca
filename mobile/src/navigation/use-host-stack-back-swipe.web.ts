@@ -34,6 +34,7 @@ type Drag = {
   // Where the finger's first step put the screen, for a drag that caught a settle mid-way.
   origin: number
   moved: boolean
+  progress: number
 }
 
 /**
@@ -109,10 +110,16 @@ export function useHostStackBackSwipe(args: {
       settling.current?.finish(false)
       const screens = startStackDrag(moving, under)
       const width = Math.max(moving.clientWidth, 1)
-      return { topKey, underKey, screens, width, origin: live - dx, moved: false }
+      return { topKey, underKey, screens, width, origin: live - dx, moved: false, progress: 0 }
     }
     // Ready the screen beneath as the finger lands on the edge, so its first draw isn't a hitch in the drag.
     const ready = (event: TouchEvent) => {
+      // The shell's swipe takes its touch from the page, so a new one means that swipe's end was lost.
+      const stale = drag.current
+      if (stale?.moved) {
+        drag.current = null
+        settleBack(stale, { progress: stale.progress, velocity: 0, width: stale.width })
+      }
       const touch = event.touches.length === 1 ? event.touches[0] : undefined
       const shell = client.getShellSession()
       if (
@@ -155,7 +162,8 @@ export function useHostStackBackSwipe(args: {
         held.moved = true
         startTransition(() => latest.current.onFollowUnder(held.underKey))
       }
-      placeStackDrag(held.screens, progressOf(held, dx))
+      held.progress = progressOf(held, dx)
+      placeStackDrag(held.screens, held.progress)
     }
     const follow = (swipe: BridgeBackSwipe) => {
       if (swipe.phase === 'move') {
@@ -195,11 +203,21 @@ export function useHostStackBackSwipe(args: {
         }
       }, POP_WAIT_MS)
     }
+    // A page suspended mid-swipe may never hear its end, which would leave the tap cover up.
+    const dropHidden = () => {
+      const held = drag.current
+      if (document.visibilityState === 'hidden' && held !== null) {
+        drag.current = null
+        drop(held)
+      }
+    }
+    document.addEventListener('visibilitychange', dropHidden)
     const stop = client.followBackSwipe(follow)
     const stopTouches = listenToTouches({ start: ready, end: unready, cancel: unreadyLater })
     return () => {
       stop()
       stopTouches()
+      document.removeEventListener('visibilitychange', dropHidden)
       clearAll()
       settling.current?.finish()
       const held = drag.current ?? release.current
