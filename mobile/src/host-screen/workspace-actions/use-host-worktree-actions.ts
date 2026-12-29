@@ -25,6 +25,7 @@ import { noteLastVisitedWorktree } from '../../worktree/navigation/last-visited-
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { worktreeActivate, worktreeSleep } from '../host-screen-operations'
+import { useNativeLauncher } from '../../new-workspace/use-native-launcher'
 import type { HostScreenState } from '../use-host-screen-state'
 import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
@@ -87,10 +88,16 @@ export function useHostWorktreeActions(args: {
     }
   }, [router])
 
-  const openNewWorktreeModal = useCallback(
-    () => setNewWorktreeVisible(true),
-    [setNewWorktreeVisible]
+  const openNativeLauncher = useNativeLauncher(router)
+  const openLauncherOn = useCallback(
+    (launcherHostId: string | undefined) => {
+      if (!launcherHostId || !openNativeLauncher(launcherHostId)) {
+        setNewWorktreeVisible(true)
+      }
+    },
+    [openNativeLauncher, setNewWorktreeVisible]
   )
+  const openNewWorktreeModal = useCallback(() => openLauncherOn(hostId), [hostId, openLauncherOn])
   const closeNewWorktreeModal = useCallback(
     () => setNewWorktreeVisible(false),
     [setNewWorktreeVisible]
@@ -309,6 +316,7 @@ export function useHostWorktreeActions(args: {
     navigateFromHostList,
     navigationSeqRef,
     openFloatingWorkspace,
+    openLauncherOn,
     openNewWorktreeModal,
     closeNewWorktreeModal,
     openWorktreeSession,
