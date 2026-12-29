@@ -3,7 +3,6 @@ export function BotMemberLimited({
   reason,
   children
 }: {
-  /** Null leaves the page as it is. */
   reason: string | null
   children: React.ReactNode
 }): React.JSX.Element {

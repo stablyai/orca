@@ -34,10 +34,9 @@ export function useStructuredAgentSessionRewind(
     ? args.support
     : undefined
   const hostRewindsFiles = useStructuredAgentSessionHostRewindsFiles(target)
-  const limits = useChatMemberLimits(target, sessionId)
-  const memberReason = limits.chat
+  const { bot: botReason, chat: memberReason } = useChatMemberLimits(target, sessionId)
   // A Member rewinds the talk of their own chats, never the files it changed.
-  const supportsFileRewind = limits.bot === null && hostRewindsFiles
+  const supportsFileRewind = botReason === null && hostRewindsFiles
   const checkCheckpoint = useCallback(
     (itemId: string, signal?: AbortSignal) =>
       callStructuredAgentSession(

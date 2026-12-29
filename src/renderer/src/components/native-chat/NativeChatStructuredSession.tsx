@@ -113,6 +113,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
+  const { steerHead } = submits.queuedMessages
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
     submits.queuedMessages.cards.some((card) => card.state === 'returned') ||
@@ -396,9 +397,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   install={install}
                   setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                   composerStopControls={bot.stopControls.composer}
-                  steerHead={
-                    bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead
-                  }
+                  steerHead={bot.stopControls.stopping ? undefined : steerHead}
                   transport={transport}
                   notices={notices}
                   messages={session.messages}

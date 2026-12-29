@@ -43,7 +43,6 @@ export type CmdJQuickActionContext = {
   sshStatus: SshConnectionStatus | null
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
-  /** A shared bot's workspace whose Member only reads there. */
   readOnlyWorkspace?: boolean
   activeGroupId: string | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
