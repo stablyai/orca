@@ -519,14 +519,15 @@ const RATCHET_SHARED_MODULES = {
     [
       'event-loop-source-facts.mjs',
       'event-loop-source-text.mjs',
-      'main-blocking-declarations.mjs'
+      'main-blocking-declarations.mjs',
+      'main-blocking-import-graph.mjs'
     ].map((module) => [
       `config/scripts/static-analysis/process-boundaries/${module}`,
       [...MAIN_BLOCKING_RATCHETS]
     ])
   ),
   ...Object.fromEntries(
-    ['main-blocking-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
+    ['repo-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
       (module) => [
         `config/scripts/static-analysis/process-boundaries/${module}`,
         [...MAIN_BLOCKING_RATCHETS, 'check-runtime-electron-ratchet.mjs']
