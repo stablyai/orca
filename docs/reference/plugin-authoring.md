@@ -425,8 +425,9 @@ viewer that steps through files or one sheet of a workbook, names its tab with
 plain text, cut at 120 characters. The tab keeps it in memory while Orca runs, also in the
 background. When Orca shows something else in the editor's place (Source, Changes, a notice), the
 file's name is back, so set the title each time the editor starts. The tab's hover card still shows
-the file's path. Titles do not spend the frame's message budget; of a burst, Orca shows the newest. Check
-`'setTitle' in orca.document` to support older Orca.
+the file's path. Titles do not spend the frame's message budget; of a burst, Orca shows the newest. A
+desktop frame drops titles past 3,000 in 10 seconds, the newest too. Check `'setTitle' in orca.document`
+to support older Orca.
 
 The lower-level calls, for an editor that does its own sync:
 
