@@ -26021,6 +26021,9 @@
           "threads": "扁平的智能体列表",
           "workspaces": "按 git worktree 分组的智能体",
           "example": "示例",
+          "exampleRedirectTask": "修复重定向循环",
+          "exampleTestsTask": "添加登录测试",
+          "exampleThemeTask": "更新主题颜色",
           "done": "完成"
         }
       }
@@ -27400,7 +27403,7 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试",
-        "laterTitle": "随时可以试一试"
+        "laterTitle": "随时可以试用对话视图"
       }
     }
   },
