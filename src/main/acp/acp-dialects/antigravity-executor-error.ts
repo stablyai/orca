@@ -1,5 +1,5 @@
 import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
-import type { AcpTurnEnding } from './acp-dialect'
+import type { AcpDialect, AcpTurnEnding } from './acp-dialect'
 
 // agy's line for a Google API error it couldn't run a turn past, e.g. "<warning sign> agent executor error:
 // generating and executing: Error 400, Message: API key not valid. ..., Status: INVALID_ARGUMENT,
@@ -34,6 +34,28 @@ const EXECUTOR_OR_REQUEST_ERROR =
 // agy's last words after its retries on a dropped stream run out; it ends the turn normally.
 const NETWORK_ISSUE_NOTICE =
   '\u26a0 There was a network issue connecting to the server, please try again.'
+
+const CONNECTION_FAILURES = {
+  connection_closed: 'the connection closed',
+  connection_refused: 'the connection was refused',
+  request_timed_out: 'the request timed out',
+  stream_idle_timeout: 'the response stream timed out',
+  network_error: 'a network error occurred'
+}
+
+export const antigravityConnectionFailureDetail: NonNullable<
+  AcpDialect['connectionFailureDetail']
+> = (notice, reason, attempt) => {
+  if (notice !== NETWORK_ISSUE_NOTICE) {
+    return undefined
+  }
+  const recovery =
+    reason === 'connection_closed' && attempt > 1
+      ? 'If this keeps happening in this chat, try a new chat with a short summary.'
+      : 'Try again in a moment.'
+  return `Antigravity stopped retrying. On attempt ${attempt}, ${CONNECTION_FAILURES[reason]}. ${recovery}`
+}
+
 // agy resolves the media of every message in its own history for each request and refuses it past
 // a budget: "... resolving message[52] media: mediaresolve: request inline media budget exceeded:
 // request media exceeds limit 25165824". That earlier message fails every later turn, /compact,

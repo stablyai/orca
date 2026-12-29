@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { ResetContinueNoResetReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionTurnRetryReason } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
@@ -370,6 +371,11 @@ export type AcpDialect = AcpDialectBase & {
   detachedReplies?: Readonly<Record<string, unknown>>
   /** A retry of a failed model call this update announces; null when the agent says retrying is over. */
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
+  connectionFailureDetail?(
+    notice: string,
+    reason: AgentSessionTurnRetryReason,
+    attempt: number
+  ): string | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
   /** Asked once on the same connection when a usage limit names no reset. */

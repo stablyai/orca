@@ -145,6 +145,7 @@ export class AcpSessionLaneSlot {
               this.retryObserver === observer &&
               (activity === null || lane.openTurnId === turnId)
             ) {
+              lane.translator.failures.observeRetry(turnId, activity?.retry)
               setActivity(activity ? { ...activity, turnId } : null)
             }
           }

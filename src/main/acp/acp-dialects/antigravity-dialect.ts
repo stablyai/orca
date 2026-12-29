@@ -21,6 +21,7 @@ import { antigravityContextWindow } from './antigravity-context-window'
 import { ANTIGRAVITY_AGENT_TASK_KILL } from './antigravity-task-kill'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
+  antigravityConnectionFailureDetail,
   antigravityExecutorErrorWords,
   antigravityPredictionDeniedPromptWords,
   antigravityVerificationPromptWords,
@@ -290,6 +291,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   toolCallAgentId: antigravityChildToolAgentId,
+  connectionFailureDetail: antigravityConnectionFailureDetail,
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {

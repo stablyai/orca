@@ -11,6 +11,11 @@ import {
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type {
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryReason
+} from '#shared/agent-session/agent-session-wire'
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
+import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
@@ -36,6 +41,11 @@ export class AcpTurnFailures {
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
+  private connectionRetry?: {
+    turnId: string
+    reason: AgentSessionTurnRetryReason
+    attempt: number
+  }
   onUnknownReset?: (turn: string) => void
   onDispose?: () => void
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
@@ -66,10 +76,37 @@ export class AcpTurnFailures {
     return lost
   }
 
+  observeRetry(turnId: string, retry: AgentSessionTurnRetryActivity | undefined): void {
+    this.connectionRetry =
+      retry?.kind === 'connection_error' && retry.reason && retry.attempt
+        ? { turnId, reason: retry.reason, attempt: retry.attempt }
+        : undefined
+  }
+
   resolveNotification(
     input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
     emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[]
   ): { handled: boolean; events: ProviderTimelineEvent[] } {
+    // The warning itself clears live retry activity before the pending notice settles.
+    const { turn, extension } = input
+    const retry = this.connectionRetry
+    if (
+      retry &&
+      turn &&
+      extension?.disposition === 'map' &&
+      extension.failure?.failureDetail &&
+      retry.turnId === spellProviderTimelineKey(this.sessionId, { source: 'provider', value: turn })
+    ) {
+      const notice = extension.failure.failureDetail
+      const detail = this.dialect.connectionFailureDetail?.(notice, retry.reason, retry.attempt)
+      if (detail) {
+        extension.failure = {
+          ...extension.failure,
+          failureDetail: detail,
+          failureFrame: notice
+        }
+      }
+    }
     const provisional = this.provisional.resolve(input, emit, (turn) => this.commitPending(turn))
     if (provisional.handled) {
       return provisional
