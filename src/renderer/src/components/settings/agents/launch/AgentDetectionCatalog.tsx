@@ -96,7 +96,7 @@ export function AgentDetectionCatalog({
   const availableBody = useRef<HTMLDivElement>(null)
   const [hosts] = useState(() => new Map<string, RowHost>())
   const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<string, boolean>>>({})
-  const [undetectedOpen, setUndetectedOpen] = useState(false)
+  const [undetectedPick, setUndetectedOpen] = useState<boolean | null>(null)
   const undetectedRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setUndetectedOpen(true))
 
   const sections = [
@@ -112,6 +112,10 @@ export function AgentDetectionCatalog({
     )
   }))
   const rows = sections.flatMap((section) => section.rows)
+  // A copy is the user's own setup and may run its own command, so its card is not folded away.
+  const undetectedOpen =
+    undetectedPick ??
+    sections.some(({ installed, rows }) => !installed && rows.some(({ row }) => row.copy))
   const arriving = rows.filter(({ key }) => !Object.hasOwn(expandedByAgent, key))
   // A deleted copy's state must not outlive its card: a new copy may be given the same id.
   const shown = new Set(rows.map(({ key }) => key))
@@ -237,7 +241,7 @@ export function AgentDetectionCatalog({
           <UndetectedAgentsDisclosure
             count={undetectedAgents.length}
             open={undetectedOpen}
-            onToggle={() => setUndetectedOpen((open) => !open)}
+            onToggle={() => setUndetectedOpen(!undetectedOpen)}
             revealRef={undetectedRevealRef}
             rowsRef={availableBody}
           />
