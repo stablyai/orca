@@ -37375,5 +37375,13 @@
     },
     "alwaysStartNew": "Always start in a new workspace?",
     "alwaysStartLast": "Always start in your last workspace?"
+  },
+  "tabMove": {
+    "busy": "This tab is still starting. Try again in a moment.",
+    "stays": "This tab belongs to its workspace.",
+    "unsaved": "Save this file before moving it to another window.",
+    "alreadyOpen": "This file is already open in that workspace.",
+    "failed": "Could not move the tab to that workspace.",
+    "otherHost": "Tabs can only move between workspaces on the same host."
   }
 }

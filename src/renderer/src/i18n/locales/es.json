@@ -37990,5 +37990,13 @@
     "noTypedSources": "Aún no hay issues ni pull requests",
     "alwaysStartNew": "¿Empezar siempre en un nuevo espacio de trabajo?",
     "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?"
+  },
+  "tabMove": {
+    "busy": "Esta pestaña aún se está iniciando. Inténtalo de nuevo en un momento.",
+    "stays": "Esta pestaña pertenece a su espacio de trabajo.",
+    "unsaved": "Guarda este archivo antes de moverlo a otra ventana.",
+    "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
+    "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
+    "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host."
   }
 }
