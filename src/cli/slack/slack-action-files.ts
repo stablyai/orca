@@ -3,7 +3,7 @@
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
 import { createReadStream, openAsBlob } from 'node:fs'
-import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { lstat, open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
 import {
@@ -177,6 +177,13 @@ async function downloadRefusal(
       )
 }
 
+// The open handle keeps its inode from being reused by a replacement.
+async function stillOwnsDownload(path: string, handle: FileHandle): Promise<boolean> {
+  const opened = await handle.stat({ bigint: true })
+  const current = await lstat(path, { bigint: true })
+  return current.dev === opened.dev && current.ino === opened.ino
+}
+
 /** A downloaded file, streamed from Orca Cloud to where the bot asked or beside it under its own
  *  name; never over a file, and never left half-written. Orca Cloud passes Slack's bytes through as
  *  they come; when the stream breaks off (a long download outlives one request), the rest is asked
@@ -221,10 +228,10 @@ export async function saveDownload(
     saved = true
     return toWslCallerPath(path)
   } finally {
-    await handle.close()
-    if (!saved) {
+    if (!saved && (await stillOwnsDownload(path, handle).catch(() => false))) {
       await unlink(path).catch(() => {})
     }
+    await handle.close()
   }
 }
 

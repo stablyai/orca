@@ -8930,6 +8930,7 @@
       "hostOffline": "{{bot}} 的電腦已離線",
       "errors": {
         "notFound": "此 Webhook 已刪除。",
+        "goneOrNotShared": "此 Webhook 已刪除，或未分享給你。",
         "unavailable": "Webhook 目前無法使用。"
       },
       "calls": {
