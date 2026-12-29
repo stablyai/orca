@@ -2,7 +2,7 @@ import { sidebarWorkspacePlacement } from '../../bot-sidebar-workspace-placement
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
+import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -22,6 +22,7 @@ import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
 import { botListsUnderRow } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import {
@@ -132,15 +133,10 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
+  const failed = chatTree.state === 'failed' || chatTree.refreshFailed
   const loading = listsUnderRow && chatTree.state === 'loading'
-  const hasContent = listsUnderRow && (chatTree.chats.length > 0 || workspaces.length > 0)
-  const listOpen = listsUnderRow && !loading && hasContent
-  const [renderedChatTree, setRenderedChatTree] = useState(chatTree)
-  useEffect(() => {
-    if (listOpen && renderedChatTree !== chatTree) {
-      setRenderedChatTree(chatTree)
-    }
-  }, [chatTree, listOpen, renderedChatTree])
+  const hasChats = chatTree.chats.length > 0 || failed
+  const listOpen = listsUnderRow && !loading && (hasChats || workspaces.length > 0)
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
@@ -149,10 +145,10 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   useEffect(() => {
-    if (listsUnderRow && chatTree.state === 'ready') {
-      setBotSidebarChildren(entryKey, { chats: chatTree.chats.length > 0 })
+    if (listsUnderRow && !loading) {
+      setBotSidebarChildren(entryKey, { chats: hasChats })
     }
-  }, [entryKey, listsUnderRow, chatTree.state, chatTree.chats.length])
+  }, [entryKey, listsUnderRow, loading, hasChats])
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, listsUnderRow && !loading)
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
@@ -213,33 +209,35 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
               }
         }
       />
-      <Collapse open={listOpen}>
-        <div
-          className={cn(
-            // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
-            'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
-            bot.paused && 'opacity-60'
-          )}
-          style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
-        >
-          <BotSidebarList
-            bot={bot}
-            chatTree={renderedChatTree}
-            workspaceLinksByHost={placement.workspaceLinksByHost}
-            linkedChats={placement.linkedChats}
-            workspaces={workspaces}
-            allWorkspaces={ordered}
-            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-            activeLine={activeLine}
-            lineLive={lineLive}
-            allowFold={!alwaysExpanded}
-            onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
-            onOpen={onOpen}
-            onFrontRowShown={setFrontRowShown}
-            onShortcutWorkersChange={onShortcutWorkersChange}
-          />
-        </div>
-      </Collapse>
+      <CollapsePresence value={listOpen ? chatTree : null}>
+        {(renderedChatTree) => (
+          <div
+            className={cn(
+              // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
+              'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
+              bot.paused && 'opacity-60'
+            )}
+            style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
+          >
+            <BotSidebarList
+              bot={bot}
+              chatTree={renderedChatTree}
+              workspaceLinksByHost={placement.workspaceLinksByHost}
+              linkedChats={placement.linkedChats}
+              workspaces={workspaces}
+              allWorkspaces={ordered}
+              lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+              activeLine={activeLine}
+              lineLive={lineLive}
+              allowFold={!alwaysExpanded}
+              onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
+              onOpen={onOpen}
+              onFrontRowShown={setFrontRowShown}
+              onShortcutWorkersChange={onShortcutWorkersChange}
+            />
+          </div>
+        )}
+      </CollapsePresence>
     </BotSidebarDragFrame>
   )
 })
@@ -291,6 +289,7 @@ export function BotSidebarList({
   } = useBotSidebarPaging(entryKey)
   const loading = chatTree.state === 'loading'
   const hasChats = chatTree.chats.length > 0
+  const failed = chatTree.state === 'failed' || chatTree.refreshFailed
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const overflow = useMemo(() => {
     if (!capped || capped.hiddenCount === 0) {
@@ -310,8 +309,9 @@ export function BotSidebarList({
   if (loading) {
     return null
   }
+  const readNote = failed ? <ChatsReadNote key="read-note" retry={chatTree.retry} sidebar /> : null
   if (hasChats) {
-    return (
+    const rows = (
       <BotSidebarChats
         bot={bot}
         tree={chatTree}
@@ -332,9 +332,15 @@ export function BotSidebarList({
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
+    return (
+      <>
+        {rows}
+        {readNote}
+      </>
+    )
   }
   if (workspaces.length === 0 || !capped || !shown) {
-    return null
+    return readNote
   }
   return (
     <>
@@ -405,6 +411,7 @@ export function BotSidebarList({
           </span>
         </Button>
       ) : null}
+      {readNote}
     </>
   )
 }

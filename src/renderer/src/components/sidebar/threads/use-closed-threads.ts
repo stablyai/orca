@@ -1,3 +1,5 @@
+import { createClosedProjection, type ClosedCandidate } from './snooze/closed-projection'
+import type { ClosedChoices } from './snooze/closed-choices'
 import {
   selectWorktreesByRepo,
   selectDetectedWorktreesByRepo,
@@ -12,13 +14,7 @@ import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { runtimeWorkerKeys } from './thread-inventory-changes'
-import { closedThread } from './closed-thread'
-import {
-  closedDeadline,
-  completionDeadline,
-  type SavedThread,
-  type SidebarThread
-} from './thread-record'
+import { closedDeadline, type SavedThread } from './thread-record'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
@@ -98,6 +94,7 @@ function useDismissedThreads(
 
 export function useClosedThreads(
   rows: ReadonlyMap<string, SavedThread>,
+  closedWakes: ClosedChoices,
   visibleKeys: Set<string>,
   workerKeys: Set<string>,
   store: Store,
@@ -137,7 +134,7 @@ export function useClosedThreads(
   )
   const dismissed = useDismissedThreads(store, keepOpenThreads)
   const eligible = useMemo(() => {
-    const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
+    const candidates: ClosedCandidate[] = []
     const removed: string[] = []
     for (const row of rows.values()) {
       if (row.deleted || visible.has(row.key) || (row.tabOnly && !row.pendingClose)) {
@@ -162,21 +159,14 @@ export function useClosedThreads(
       }
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
-    return { candidates, removed }
+    return { project: createClosedProjection(candidates, catalog), removed }
   }, [rows, visible, excluded, runtimeWorkers, hidden, catalog, isBot, dismissed])
   const [now, setNow] = useState(Date.now)
-  const { due, next } = useMemo(() => {
-    let due = 0
-    let next = Infinity
-    for (const { deadline } of eligible.candidates) {
-      if (deadline <= now) {
-        due = Math.max(due, deadline)
-      } else {
-        next = Math.min(next, deadline)
-      }
-    }
-    return { due, next }
-  }, [eligible, now])
+  const result = useMemo(
+    () => ({ ...eligible.project(closedWakes, now), removed: eligible.removed }),
+    [eligible, closedWakes, now]
+  )
+  const { next } = result
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the one timer that schedule() re-arms.
   useEffect(() => {
     if (!Number.isFinite(next)) {
@@ -206,28 +196,5 @@ export function useClosedThreads(
       window.removeEventListener('focus', schedule)
     }
   }, [next])
-  return useMemo(() => {
-    const updates: SavedThread[] = []
-    const records = new Map<string, SavedThread>()
-    const threads: SidebarThread[] = []
-    const doneThreads: SidebarThread[] = []
-    for (const { row, worktree, deadline } of eligible.candidates) {
-      const record = deadline <= due ? { ...row, done: true, completionAt: deadline } : row
-      // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
-      if (completionDeadline(row) <= due) {
-        updates.push(record)
-      }
-      const closed = closedThread(row, worktree, catalog)
-      records.set(closed.paneKey, record)
-      const list = record.done || record.archived ? doneThreads : threads
-      list.push(closed)
-    }
-    return {
-      records,
-      updates,
-      removed: eligible.removed,
-      threads,
-      doneThreads
-    }
-  }, [eligible, catalog, due])
+  return result
 }

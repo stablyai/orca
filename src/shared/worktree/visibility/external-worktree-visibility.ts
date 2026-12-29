@@ -6,6 +6,7 @@ import {
 } from '../../file-access/cross-platform-path'
 import {
   normalizeCustomWorktreeVisibilitySources,
+  normalizeVisibility,
   normalizeWorktreeVisibilitySourcePreferences
 } from './visibility-sources'
 import type {
@@ -93,10 +94,7 @@ export function effectiveExternalWorktreeVisibility(
   if (repo.externalWorktreeVisibility) {
     return repo.externalWorktreeVisibility
   }
-  if (defaults?.external === 'show' || defaults?.external === 'hide') {
-    return defaults.external
-  }
-  return isLegacyRepoForVisibility ? 'show' : 'hide'
+  return normalizeVisibility(defaults?.external) ?? (isLegacyRepoForVisibility ? 'show' : 'hide')
 }
 
 export function normalizeWorktreeVisibilityDefaults(
@@ -106,12 +104,13 @@ export function normalizeWorktreeVisibilityDefaults(
     return undefined
   }
   const {
-    external,
+    external: rawExternal,
     customSources: rawCustomSources,
     sourcePreferences: rawSourcePreferences,
     ...futureDefaults
   } = value as WorktreeVisibilityDefaults & Record<string, unknown>
-  if (external !== 'show' && external !== 'hide') {
+  const external = normalizeVisibility(rawExternal)
+  if (!external) {
     return undefined
   }
   const customSources = normalizeCustomWorktreeVisibilitySources(rawCustomSources)

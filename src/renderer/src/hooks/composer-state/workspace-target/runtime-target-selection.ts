@@ -1,9 +1,6 @@
 import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-host-visibility'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  useComposerProjectHostSetupOptions,
-  useNewWorkspaceCreateTargetOptions
-} from './use-composer-project-options'
+import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
 import { useMemo } from 'react'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
@@ -39,6 +36,7 @@ export function useComposerRuntimeTargetSelection(
     hostOptions,
     initialEphemeralVmRecipeId,
     projectGroups,
+    projectPicker,
     projectHostSetups,
     projects,
     repos,
@@ -48,6 +46,7 @@ export function useComposerRuntimeTargetSelection(
   } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
+    skipDefaultRepo,
     requestedRepoId,
     selectedProjectGroup,
     selectedProjectHostSetupOverrideId,
@@ -110,7 +109,7 @@ export function useComposerRuntimeTargetSelection(
   const selectedWorkspaceTarget = useMemo(
     () =>
       resolveWorkspaceCreationTarget({
-        eligibleRepos,
+        eligibleRepos: skipDefaultRepo ? [] : eligibleRepos,
         projects,
         projectHostSetups,
         draftRepoId: requestedRepoId,
@@ -131,6 +130,7 @@ export function useComposerRuntimeTargetSelection(
       defaultWorktreeHostId,
       eligibleRepos,
       pendingInitialWorkspaceTarget,
+      skipDefaultRepo,
       projectHostSetups,
       projects,
       requestedRepoId,
@@ -140,10 +140,11 @@ export function useComposerRuntimeTargetSelection(
     ]
   )
 
-  const resolvedRepoId =
-    !isProjectGroupTarget &&
-    pendingInitialWorkspaceTarget &&
-    selectedWorkspaceTarget.status === 'ready'
+  const resolvedRepoId = skipDefaultRepo
+    ? ''
+    : !isProjectGroupTarget &&
+        pendingInitialWorkspaceTarget &&
+        selectedWorkspaceTarget.status === 'ready'
       ? selectedWorkspaceTarget.target.repoId
       : requestedRepoId
 
@@ -218,15 +219,10 @@ export function useComposerRuntimeTargetSelection(
     settings
   })
 
-  const projectOptions = useNewWorkspaceCreateTargetOptions({
-    projects,
-    projectHostSetups,
-    eligibleRepos,
-    projectGroups,
-    hosts: hostOptions,
-    selectedRepoId: selectedRepo?.id,
-    settings
-  })
+  const projectOptions = useMemo(
+    () => projectPicker.forSelection(selectedRepo?.id),
+    [projectPicker, selectedRepo?.id]
+  )
 
   // Why: probes and attachment uploads inspect the selected repo, even though creation defaults still follow host scope.
   const selectedRepoRuntimeEnvironmentId = settings

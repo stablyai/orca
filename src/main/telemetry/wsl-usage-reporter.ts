@@ -28,7 +28,10 @@ import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-sta
 import { isTelemetryEnabled, track } from './client'
 import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { wslBridgeHoldReasons } from '../wsl/host-lifecycle/wsl-host-setup-failures'
+import {
+  wslBridgeHoldDetails,
+  wslBridgeHoldReasons
+} from '../wsl/host-lifecycle/wsl-host-setup-failures'
 import {
   wslBridgeOfflineState,
   wslBridgeStaysOnReason
@@ -189,6 +192,7 @@ export async function gatherWslUsageSnapshotInput(
     bridgeOfflineState: wslBridgeOfflineState(),
     bridgeStaysOnReason: wslBridgeStaysOnReason(),
     bridgeHoldReasons: await wslBridgeHoldReasons(),
+    bridgeHoldDetails: await wslBridgeHoldDetails(),
     ghFromDefaultDistro: await wasDefaultWslCliUsedLately('gh'),
     glabFromDefaultDistro: await wasDefaultWslCliUsedLately('glab'),
     floatingFolderInDistro: isFloatingFolderInDistro(store),

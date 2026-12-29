@@ -12,14 +12,12 @@ import {
 } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { applyExternalWorktreeImport } from '../../../shared/worktree/visibility/external-worktree-inbox'
-import type { ExternalWorktreeImportBase } from '../../../shared/worktree/visibility/external-worktree-inbox'
-import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { isGitHubAvatarOf } from '../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
-import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
+import { STORED_REPO_UPDATE_CHECKS, type StoredRepoUpdate } from './repo-sanitization'
+import { sanitizeRepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
@@ -81,52 +79,25 @@ export class RepoUpdatePersistenceOperations {
     return this.operations.state
   }
 
-  updateRepo(
-    target: RepoHostTarget,
-    updates: Partial<
-      Pick<
-        Repo,
-        | 'displayName'
-        | 'badgeColor'
-        | 'repoIcon'
-        | 'upstream'
-        | 'gitRemoteIdentity'
-        | 'hookSettings'
-        | 'editorFormatter'
-        | 'worktreeBaseRef'
-        | 'worktreeBasePath'
-        | 'kind'
-        | 'folderUpgradeGitRootPath'
-        | 'keepFolderKind'
-        | 'executionHostId'
-        | 'symlinkPaths'
-        | 'dictationTerms'
-        | 'issueSourcePreference'
-        | 'defaultJiraProject'
-        | 'forkSyncMode'
-        | 'agentWorkspaceTrust'
-        | 'externalWorktreeVisibilityPromptDismissedAt'
-        | 'externalWorktreeInboxBaselinePaths'
-        | 'importedExternalWorktreePaths'
-        | 'forgottenWorktreePaths'
-        | 'customWorktreeVisibilitySources'
-        | 'worktreeVisibilitySourcePreferences'
-        | 'projectGroupId'
-        | 'projectHostSetupMethod'
-        | 'linkedFolderProjectId'
-      >
-    > & {
-      projectGroupOrder?: number | null
-      externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-      agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
-      sourceControlAi?: Repo['sourceControlAi'] | null
-      workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-      externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
-      hiddenAt?: Repo['hiddenAt'] | null
-      ghAccount?: GhAccountBinding | null
-      browserProfileId?: string | null
-    } & ExternalWorktreeImportBase
-  ): Repo | null {
+  private bumpLocalWorktreeScanGeneration(repoId: string): void {
+    this.operations.bumpLocalWorktreeScanGeneration(repoId)
+  }
+
+  private syncProjectHostSetupCompatibilityState(): void {
+    this.operations.syncProjectHostSetupCompatibilityState()
+  }
+
+  private scheduleSave(
+    options?: Pick<StateWriteOptions, 'preservesRoutingCatalog' | 'worktreeVisibilityRepo'>
+  ): void {
+    this.operations.scheduleSave(options)
+  }
+
+  private hydrateRepo(repo: Repo): Repo {
+    return this.operations.hydrateRepo(repo)
+  }
+
+  updateRepo(target: RepoHostTarget, updates: StoredRepoUpdate): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
       this.state.repos,
       target.id,
@@ -146,7 +117,7 @@ export class RepoUpdatePersistenceOperations {
     const previousGhAccount = repo.ghAccount
     const previousExecutionHostId = getRepoExecutionHostId(repo)
     const previousKind = repo.kind
-    const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
+    const sanitizedUpdates = sanitizeRepoUpdate(updates, STORED_REPO_UPDATE_CHECKS)
     if (!isFolderRepo(repo) || sanitizedUpdates.kind === 'git') {
       delete repo.keepFolderKind
     }
@@ -263,15 +234,6 @@ export class RepoUpdatePersistenceOperations {
     if ('sourceControlAi' in sanitizedUpdates && sanitizedUpdates.sourceControlAi == null) {
       delete repo.sourceControlAi
       delete sanitizedUpdates.sourceControlAi
-    } else if ('sourceControlAi' in sanitizedUpdates) {
-      const normalizedSourceControlAi = normalizeRepoSourceControlAiOverrides(
-        sanitizedUpdates.sourceControlAi
-      )
-      if (normalizedSourceControlAi === undefined) {
-        delete sanitizedUpdates.sourceControlAi
-      } else {
-        sanitizedUpdates.sourceControlAi = normalizedSourceControlAi
-      }
     }
     if (
       'workspaceCleanupPolicy' in sanitizedUpdates &&
@@ -306,10 +268,10 @@ export class RepoUpdatePersistenceOperations {
     Object.assign(repo, sanitizedUpdates)
     const preservesRoutingCatalog =
       getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
-    this.operations.bumpLocalWorktreeScanGeneration(repo.id)
-    this.operations.syncProjectHostSetupCompatibilityState()
+    this.bumpLocalWorktreeScanGeneration(repo.id)
+    this.syncProjectHostSetupCompatibilityState()
     const options = preservesRoutingCatalog ? { preservesRoutingCatalog } : undefined
-    this.operations.scheduleSave(
+    this.scheduleSave(
       updatesWorktreeVisibility(updates)
         ? {
             ...options,
@@ -317,6 +279,6 @@ export class RepoUpdatePersistenceOperations {
           }
         : options
     )
-    return this.operations.hydrateRepo(repo)
+    return this.hydrateRepo(repo)
   }
 }

@@ -21,6 +21,7 @@ export const BOT_LIST_METHOD = defineMethod({
   // githubEvents2: whether it sends GitHub's newer events and label=, for trigger-options.
   // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
   // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
+  // teams: its Orca account has Microsoft Teams, for a phone's Who can ask.
   // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
   // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
   // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
