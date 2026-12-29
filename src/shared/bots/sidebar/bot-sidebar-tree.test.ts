@@ -173,6 +173,32 @@ describe('buildBotSidebarTree folding finished workers', () => {
     })
   })
 
+  const dispatched = (id: string, at: number, state: { failed?: boolean; stopped?: true }) => ({
+    chatId: 'home',
+    dispatch: {
+      id,
+      at,
+      chatId: 'home',
+      worktreeId: 'finished',
+      title: id,
+      settled: true,
+      failed: false,
+      ...state
+    }
+  })
+
+  it('keeps a failed worker listed when its retry was stopped or started at that same time', () => {
+    const failure = dispatched('try', 5, { failed: true })
+    for (const retry of [dispatched('retry', 9, { stopped: true }), dispatched('retry', 5, {})]) {
+      expect(linesAt(0, botWorkspaceTasks([failure, retry])).lines).toContain('finished')
+    }
+  })
+
+  it('folds a worker that was stopped with no failure beside it', () => {
+    const tasks = botWorkspaceTasks([dispatched('only', 5, { stopped: true })])
+    expect(linesAt(0, tasks).lines).not.toContain('finished')
+  })
+
   it('folds nothing while a current host knows no worker', () => {
     expect(linesAt(0, {})).toEqual({ lines: ids.toSorted(), paging: null })
   })

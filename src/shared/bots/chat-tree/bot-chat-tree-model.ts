@@ -48,6 +48,8 @@ export type BotChatTreeDispatch = {
   chatId: string | null
   settled: boolean
   failed: boolean
+  /** Settled because the user stopped or abandoned it: neither a failure nor a success. */
+  stopped?: true
   /** Settled: when; else when it started. */
   at: number
   /** When it started, settled or not. */

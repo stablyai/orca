@@ -78,6 +78,20 @@ export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab |
 
 const noChange = (): boolean => false
 
+/** The watched workspaces with attention; a write re-reads only those it changed. */
+export function useWatchedAttention(
+  watchedIds: readonly string[],
+  hasAttention?: Parameters<typeof createWatchedAttentionReader>[0]
+): readonly string[] {
+  const [readAttention] = useState(() => createWatchedAttentionReader(hasAttention))
+  const selectAttention = useCallback(
+    (state: AppState) => readAttention(state, watchedIds),
+    [readAttention, watchedIds]
+  )
+  // Compared item by item, so a write that changes none of them doesn't re-render (ids stay whole).
+  return useAppStore(useShallow(selectAttention))
+}
+
 export function useBotSidebarOlderChats(input: {
   changes: BotChatChanges | null
   bot: Pick<Bot, 'hostId' | 'folderWorkspaceId'>
@@ -247,13 +261,7 @@ export function useBotSidebarOlderChats(input: {
   ])
   const watchedIds = useMemo(() => [...watched.keys()], [watched])
   // Nothing is read while fewer than two chats are due; a write re-reads only the workspaces it changed.
-  const [readAttention] = useState(createWatchedAttentionReader)
-  const selectAttention = useCallback(
-    (state: AppState) => readAttention(state, watchedIds),
-    [readAttention, watchedIds]
-  )
-  // Compared item by item, so a write that changes none of them doesn't re-render (ids stay whole).
-  const attentionIds = useAppStore(useShallow(selectAttention))
+  const attentionIds = useWatchedAttention(watchedIds)
   const foldTimes = useMemo(() => {
     const held = attentionIds.flatMap((id) => [...(watched.get(id) ?? [])])
     // Attention no chat claims could be any chat's: then nothing folds.

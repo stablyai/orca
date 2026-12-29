@@ -213,16 +213,15 @@ export class BotDispatchPlacement {
 function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTreeDispatch {
   const settled =
     link.status === 'completed' || link.status === 'failed' || link.status === 'circuit_broken'
+  // A stop or an abandon is the user's call, not a failure.
+  const stopped =
+    link.status === 'failed' && (link.lastFailure === 'stopped' || link.lastFailure === 'abandoned')
   return {
     id: link.id,
     chatId,
     settled,
-    // A stop or an abandon is the user's call, not a failure.
-    failed:
-      (link.status === 'failed' &&
-        link.lastFailure !== 'stopped' &&
-        link.lastFailure !== 'abandoned') ||
-      link.status === 'circuit_broken',
+    failed: (link.status === 'failed' && !stopped) || link.status === 'circuit_broken',
+    ...(stopped ? { stopped: true as const } : {}),
     at: link.at,
     startedAt: link.startedAt,
     ...(settled && !link.completedAtKnown ? { undated: true as const } : {}),

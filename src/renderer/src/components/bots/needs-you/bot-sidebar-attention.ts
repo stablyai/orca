@@ -10,6 +10,7 @@ import {
   selectWorktreeTitleActivityStatus
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { forEachChangedKey } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-layout-invalidation'
+import { FINISHED_LINE_STATUSES } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
 
 /** Title statuses that positively say an agent works or asks; an idle live shell reads `active`. */
@@ -27,18 +28,18 @@ const NO_IDS: readonly string[] = []
 
 /** Any sign a workspace is not idle: its card's status (titles and permission prompts included) or any
  *  agent pane not done, read per pane so a failed pane can't mask a working one. */
-export function workspaceHasAttention(state: AppState, id: string): boolean {
+export function workspaceHasAttention(state: AppState, id: string, idle = IDLE_STATUSES): boolean {
   return (
-    !IDLE_STATUSES.has(selectWorktreeActivityStatus(state, id)) ||
+    !idle.has(selectWorktreeActivityStatus(state, id)) ||
     // A working or permission title counts even where the card's dot shows a failed hook.
     TITLE_WORK.has(selectWorktreeTitleActivityStatus(state, id)) ||
     selectLiveAgentStatusEntriesForWorktree(state, id).some((entry) => entry.state !== 'done')
   )
 }
 
-/** Attention, or a failure: what a finished worker's line must not fold away. */
-export const workspaceKeepsLine: typeof workspaceHasAttention = (state, id) =>
-  workspaceHasAttention(state, id) || selectWorktreeActivityStatus(state, id) === 'failed'
+/** What a finished worker's line must not fold away: a failure too, but no tab that is merely open. */
+export const workspaceKeepsLine = (state: AppState, id: string): boolean =>
+  workspaceHasAttention(state, id, FINISHED_LINE_STATUSES)
 
 type Seen = {
   projection: AgentStatusProjection

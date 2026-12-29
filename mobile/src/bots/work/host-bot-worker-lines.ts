@@ -27,6 +27,7 @@ import {
   countLiveBotWorkspaces,
   type BotWorkspaceLiveCounts
 } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+import { FINISHED_LINE_STATUSES } from '../../../../src/shared/bots/sidebar/bot-sidebar-tree'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../src/shared/bots/work/bot-line-lanes'
 import { asHostWorktree } from '../../worktree/catalog/host-worktree-from-row'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -153,7 +154,13 @@ export function hostBotWorkerCounts(
   )
 }
 
-const PLAIN_FINISHES: ReadonlySet<string> = new Set(['inactive', 'done', 'interrupted'])
+/** Whether a row's status lets a finished worker fold: nothing asks, works, failed or is unclear there. */
+export function isQuietWorkerRow(row: Worktree): boolean {
+  return (
+    FINISHED_LINE_STATUSES.has(getWorktreeDotStatus(row)) &&
+    !row.agents?.some((agent) => agent.state !== 'done')
+  )
+}
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
 export type HostBotWorkerBranch = {
@@ -279,7 +286,7 @@ export function hostBotWorkerLines(args: {
             ...(hostOf(row) === hostOf(args.homeRow) ? {} : { hostId: hostOf(row) })
           })),
           keptIds: lines.flatMap(({ row }) =>
-            PLAIN_FINISHES.has(getWorktreeDotStatus(row)) &&
+            isQuietWorkerRow(row) &&
             (hostOf(row) !== LOCAL_EXECUTION_HOST_ID || hostOf(args.homeRow) === hostOf(row))
               ? []
               : row.worktreeId

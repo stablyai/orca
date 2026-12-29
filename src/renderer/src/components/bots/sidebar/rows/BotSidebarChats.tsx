@@ -1,11 +1,10 @@
 import { useBotHostDown } from '@/lib/bot-host-views'
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
@@ -26,10 +25,7 @@ import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
-import {
-  createWatchedAttentionReader,
-  workspaceKeepsLine
-} from '../../needs-you/bot-sidebar-attention'
+import { workspaceKeepsLine } from '../../needs-you/bot-sidebar-attention'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from '../../chat-tree/use-bot-chat-tree'
@@ -49,7 +45,8 @@ import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
-  useListHold
+  useListHold,
+  useWatchedAttention
 } from '../use-bot-sidebar-older-chats'
 import {
   useBotExpandedShortcutWorkersReport,
@@ -127,8 +124,7 @@ export function BotSidebarChats({
     () => (folds.includes('open') ? workspaces.flatMap(branchOf).map(({ id }) => id) : []),
     [folds, workspaces, branchOf]
   )
-  const [readKept] = useState(() => createWatchedAttentionReader(workspaceKeepsLine))
-  const keptIds = useAppStore((s) => readKept(s, branchIds))
+  const keptIds = useWatchedAttention(branchIds, workspaceKeepsLine)
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({

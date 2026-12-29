@@ -12,6 +12,7 @@ import {
   type ChatFoldCounts
 } from '../chat-tree/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
 import type { Worktree } from '../../worktree/types'
 import { botWorkerTasks } from '../work/bot-worker-title'
 import {
@@ -48,6 +49,15 @@ export function botSidebarWorkerPagingLabel(
     defaultValue_one: 'Show {{count}} finished'
   })
 }
+
+/** Statuses that let a finished worker fold; `active` is only an open terminal, page or chat, but also an
+ *  agent long without a report, so callers check that each agent's last one was done. */
+export const FINISHED_LINE_STATUSES: ReadonlySet<WorktreeStatus> = new Set([
+  'inactive',
+  'active',
+  'done',
+  'interrupted'
+])
 
 export type BotSidebarChatView<T> = {
   chat: BotChatTreeChat
