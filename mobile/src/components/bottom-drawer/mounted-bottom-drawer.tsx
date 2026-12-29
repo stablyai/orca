@@ -23,6 +23,8 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import {
+  BOTTOM_DRAWER_MODAL_ORIENTATIONS,
+  resolveIosModalStyles,
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
@@ -65,7 +67,7 @@ export type MountedBottomDrawerProps = {
   scrollResetKey?: string | null
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
-  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
 }
 
@@ -103,15 +105,18 @@ export function MountedBottomDrawer({
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
-  const { height: screenHeight } = useWindowDimensions()
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions()
+  const iosModal = resolveIosModalStyles(Platform.OS, screenWidth, screenHeight)
   const sheetHeight = useSharedValue(screenHeight)
   const insets = useWindowSafeAreaInsets()
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
+  const footerSpace = footer ? footerHeight : 0
+  const stageHeight = Math.max(0, screenHeight - footerSpace)
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
-        screenHeight,
+        screenHeight: stageHeight,
         topInset: insets.top,
         keyboardInset,
         topGap: spacing.lg
@@ -222,7 +227,7 @@ export function MountedBottomDrawer({
     {
       ...motion,
       sheetHeight,
-      screenHeight,
+      screenHeight: stageHeight,
       scrollOffsetY,
       onDismiss: onClose,
       onDragDismissChange: dismissal?.onDrag,
@@ -234,17 +239,17 @@ export function MountedBottomDrawer({
   const drawerStyle = useAnimatedStyle(() => {
     // Fill layout already shrinks/lifts via inset and marginBottom; subtracting keyboardOffset again hides dock under keys.
     const keyboardShift = fillAvailable ? 0 : keyboardOffset.value
-    const travel = bottomDrawerTravel(sheetHeight.value, screenHeight)
+    const travel = bottomDrawerTravel(sheetHeight.value, stageHeight)
     return {
       opacity: fade.value,
       transform: [{ translateY: bottomDrawerOffset(progress.value, travel) - keyboardShift }]
     }
-  }, [progress, fade, keyboardOffset, screenHeight, fillAvailable, sheetHeight])
+  }, [progress, fade, keyboardOffset, stageHeight, fillAvailable, sheetHeight])
 
   const backdropStyle = useAnimatedStyle(() => {
-    const travel = bottomDrawerTravel(sheetHeight.value, screenHeight)
+    const travel = bottomDrawerTravel(sheetHeight.value, stageHeight)
     return { opacity: fade.value * bottomDrawerScrim(progress.value, travel, sheetHeight.value) }
-  }, [progress, fade, sheetHeight, screenHeight])
+  }, [progress, fade, sheetHeight, stageHeight])
 
   // Use full-screen native Modal (own/shared) to escape nested ScrollView clipping; progress drives animationType:none so exit finishes before unmount.
   const handle = (
@@ -296,30 +301,22 @@ export function MountedBottomDrawer({
   // A content-sized sheet rides the keyboard by translation, so its cap gives that lift back; fill sheets shrink via fillHeight.
   const sheetMaxHeight = Math.max(
     0,
-    screenHeight - insets.top - spacing.lg - (fillAvailable ? 0 : keyboardInset)
+    stageHeight - insets.top - spacing.lg - (fillAvailable ? 0 : keyboardInset)
   )
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
-  const belowContent = footer ? footerHeight : insets.bottom + spacing.lg
+  const belowContent = footer ? 0 : insets.bottom + spacing.lg
   const contentCap = Math.max(0, sheetMaxHeight - belowContent - HANDLE_AREA_HEIGHT)
   const body = (
     <>
       {handle}
       {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
-      {footer ? (
-        <View
-          style={styles.footer}
-          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-        >
-          {footer}
-        </View>
-      ) : null}
     </>
   )
 
   const overlay = (
     <Animated.View
       pointerEvents={visible && interactive ? 'auto' : 'none'}
-      style={[styles.overlay, { zIndex, elevation: zIndex }]}
+      style={[styles.overlay, iosModal.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
       onAccessibilityEscape={interactive ? dismiss : undefined}
@@ -344,43 +341,53 @@ export function MountedBottomDrawer({
         </Animated.View>
 
         <View
-          style={[
-            styles.anchor,
-            isWideLayout && styles.anchorWide,
-            { paddingLeft: insets.left, paddingRight: insets.right }
-          ]}
+          style={[styles.frame, { paddingLeft: insets.left, paddingRight: insets.right }]}
           pointerEvents="box-none"
         >
-          <Animated.View
-            // Why: remount per window hand-back — see the windowEpoch effect.
-            key={windowEpoch}
-            // The sheet names itself so a check can find it without reading its styling.
-            testID="bottom-drawer-sheet"
+          <View
             style={[
-              styles.drawer,
-              fillAvailable ? styles.drawerFill : null,
-              {
-                width: '100%',
-                maxWidth: isWideLayout ? modalMaxWidth : undefined,
-                maxHeight: sheetMaxHeight,
-                // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
-                height: fillHeight,
-                marginBottom: fillAvailable ? keyboardInset : 0,
-                paddingBottom: footer
-                  ? 0
-                  : fillAvailable && keyboardInset > 0
-                    ? spacing.sm
-                    : insets.bottom + spacing.lg
-              },
-              drawerStyle
+              styles.anchor,
+              isWideLayout && styles.anchorWide,
+              footer ? styles.anchorClipped : null
             ]}
-            onLayout={(event) => {
-              sheetHeight.value = event.nativeEvent.layout.height
-            }}
+            pointerEvents="box-none"
           >
-            {body}
-            <View style={styles.bottomExtension} />
-          </Animated.View>
+            <Animated.View
+              // Why: remount per window hand-back — see the windowEpoch effect.
+              key={windowEpoch}
+              // The sheet names itself so a check can find it without reading its styling.
+              testID="bottom-drawer-sheet"
+              style={[
+                styles.drawer,
+                fillAvailable ? styles.drawerFill : null,
+                {
+                  width: '100%',
+                  maxWidth: isWideLayout ? modalMaxWidth : undefined,
+                  maxHeight: sheetMaxHeight,
+                  // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
+                  height: fillHeight,
+                  marginBottom: fillAvailable ? keyboardInset : 0,
+                  paddingBottom: footer
+                    ? 0
+                    : fillAvailable && keyboardInset > 0
+                      ? spacing.sm
+                      : insets.bottom + spacing.lg
+                },
+                drawerStyle
+              ]}
+              onLayout={(event) => {
+                sheetHeight.value = event.nativeEvent.layout.height
+              }}
+            >
+              {body}
+              <View style={styles.bottomExtension} />
+            </Animated.View>
+          </View>
+          {footer ? (
+            <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
+              {footer}
+            </View>
+          ) : null}
         </View>
       </GestureHandlerRootView>
     </Animated.View>
@@ -392,7 +399,15 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      supportedOrientations={BOTTOM_DRAWER_MODAL_ORIENTATIONS}
+      style={iosModal.modal}
+      onRequestClose={dismiss}
+    >
       {overlay}
     </Modal>
   )
