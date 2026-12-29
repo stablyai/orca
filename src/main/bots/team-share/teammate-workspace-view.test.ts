@@ -44,8 +44,8 @@ const OWNERS_WORKSPACE_CHAT = chat(3)
 const OWNERS_OTHER_CHAT = chat(4)
 
 const device = fake<BotShareDevice>({ botId: SHARED.id, accountId: 'acct-alice', name: 'Alice' })
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
-const CHATS_ONLY = botShareCallerScopeOf(device, [])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
+const CHATS_ONLY = botShareCallerScopeOf(device, [], 'full')
 const OWNER: RpcCallerScope = { kind: 'owner' }
 
 const worktree = (id: string, repoId: string) => ({
