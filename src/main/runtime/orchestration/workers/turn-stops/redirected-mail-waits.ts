@@ -25,14 +25,17 @@ export class RedirectedMailWaits {
       process_incarnation &&
       dispatch.assignee_pane_key &&
       assignee_handle &&
-      !this.runtime.getLiveTerminalPaneKey(assignee_handle)
-        ? this.runtime.resolveTerminalHandleByProcessIncarnation(process_incarnation, host_scope)
+      !this.runtime.parts.records.getLiveTerminalPaneKey(assignee_handle)
+        ? this.runtime.parts.records.resolveTerminalHandleByProcessIncarnation(
+            process_incarnation,
+            host_scope
+          )
         : null
     const key = dispatchAssigneeCoordinatorKey(
       recovered ? { ...dispatch, assignee_handle: recovered } : dispatch,
       () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatchId)),
-      (handle) => this.runtime.getLiveTerminalPaneKey(handle),
-      (handle) => this.runtime.getTerminalProcessIncarnation(handle)
+      (handle) => this.runtime.parts.records.getLiveTerminalPaneKey(handle),
+      (handle) => this.runtime.parts.records.getTerminalProcessIncarnation(handle)
     )
     if (!key) {
       return undefined

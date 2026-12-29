@@ -38,6 +38,8 @@ export type TerminalTabRecoveryLedger = {
   reason: TerminalPaneRecoveryReason
   /** Capture tab.generation after remount; later authority/retry/activation bumps supersede this ledger without another writer. */
   tabGeneration: number
+  /** Split panes share one ledger; only this pane's own retry may clear its failure. */
+  failedPaneKey?: string
 }
 
 export type TerminalTab = {

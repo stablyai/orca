@@ -1,3 +1,4 @@
+import type { JiraFavouriteFilterList } from '../../jira/jira-favourite-filters'
 import type { JiraIssueSummaryGenerationResult } from '../../jira/jira-issue-summary-generation'
 import type {
   JiraComment,
@@ -30,6 +31,7 @@ export type JiraRpcResults = {
   'jira.issueComments': JiraComment[]
   'jira.listAssignableUsers': JiraUser[]
   'jira.listCreateFields': JiraCreateField[]
+  'jira.listFavouriteFilters': JiraFavouriteFilterList
   'jira.listIssueTypes': JiraIssueType[]
   'jira.listIssues': JiraIssue[]
   'jira.listPriorities': JiraPriority[]

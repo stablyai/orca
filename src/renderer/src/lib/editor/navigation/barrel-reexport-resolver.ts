@@ -2,6 +2,7 @@ import { isRelativeSpecifier, toModuleStartTarget } from './import-candidate-pat
 import { findLocalSymbolImport } from './import-path-resolver'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { readModuleExports } from './navigation-worker-client'
+import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -57,8 +58,10 @@ export async function resolveThroughBarrelReexports(
     if (params.signal?.aborted) {
       return []
     }
+    const toTargets = (found: SymbolDefinitionSite[]): SymbolDefinitionTarget[] =>
+      withLineContent(found, currentContent).map((site) => ({ ...currentTarget, ...site }))
     if (exportedSites.length > 0) {
-      return exportedSites.map((site) => ({ ...currentTarget, ...site }))
+      return toTargets(exportedSites)
     }
     const explicitLinks = links.filter((link) => !link.isWildcard)
     // `import { Order } from './impl'; export { Order }` re-exports the imported binding locally.
@@ -77,7 +80,7 @@ export async function resolveThroughBarrelReexports(
     let fallback: SymbolDefinitionSite[] = defaultExportLine
     if (explicitLinks.length === 0) {
       if (localExport || (!requireExport && links.length === 0)) {
-        return (sites.length > 0 ? sites : fallback).map((site) => ({ ...currentTarget, ...site }))
+        return toTargets(sites.length > 0 ? sites : fallback)
       }
       fallback = requireExport ? [] : sites
     }
@@ -126,7 +129,7 @@ export async function resolveThroughBarrelReexports(
         return deeper
       }
     }
-    return params.signal?.aborted ? [] : fallback.map((site) => ({ ...currentTarget, ...site }))
+    return params.signal?.aborted ? [] : toTargets(fallback)
   }
 
   return walk(

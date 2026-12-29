@@ -2,7 +2,6 @@
 // isn't taken for stalled.
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/items/bot-items'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { errorMessage } from '../../shared/errors/error-message'
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -34,7 +33,7 @@ export async function automationItemFlag(
     return undefined
   }
   const caller = callerChat()
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(BOTS_ITEM_WAITING_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

@@ -59,6 +59,7 @@ export function useMobileTasksWorkspaceCreateActions(
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
+    setWorkspaceRepoPickerItem,
     taskStateHydrated,
     tasksSupported,
     trustedOrcaHooks,
@@ -67,7 +68,7 @@ export function useMobileTasksWorkspaceCreateActions(
   } = model
   const createWorkspace = useCallback(
     async (
-      request: TaskWorkspaceCreateRequest,
+      asked: TaskWorkspaceCreateRequest,
       approved?: { setup?: CreateSetupApproval; hostedStartPoint?: ComposerHostedBase }
     ): Promise<void> => {
       const {
@@ -80,7 +81,7 @@ export function useMobileTasksWorkspaceCreateActions(
         baseBranchOverride,
         branchNameOverride,
         sparseCheckoutOverride
-      } = request
+      } = asked
       if (!client || !tasksSupported || !taskStateHydrated) {
         return
       }
@@ -90,7 +91,7 @@ export function useMobileTasksWorkspaceCreateActions(
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
           throw new Error(
-            item.provider === 'linear'
+            item.provider === 'linear' && !repoIdOverride
               ? translate(
                   'tasks.workspaceCreateDrawer.addRepository',
                   'Add a Git repository before creating a Linear workspace.'
@@ -98,6 +99,8 @@ export function useMobileTasksWorkspaceCreateActions(
               : translate('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')
           )
         }
+        // A setup question can outlive the repo list, so its answer goes to the repo it named or nowhere.
+        const request = { ...asked, repoIdOverride: targetRepo.id }
         await ensureWorkspaceSshReady(targetRepo)
         const readSetup = () => resolveCreateSetupDecision(targetRepo, setupOverride)
         const setupRead = readSetup()
@@ -257,6 +260,8 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         triggerSuccess()
         setActionItem(null)
+        // This list is drawn above every screen, so it would cover the new session.
+        setWorkspaceRepoPickerItem(null)
         updateForm({ target: null })
         setSetupPrompt(null)
         const open = (notice?: CreatedWorkspaceWarning) => {

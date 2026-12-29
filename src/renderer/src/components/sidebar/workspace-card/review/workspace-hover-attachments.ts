@@ -5,6 +5,7 @@ import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/wo
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getActiveWorkspaceReviewKey } from '@/lib/workspace/references/worktree-attachment-editing'
 import type {
+  WorktreeCardDetailsHoverProps,
   WorktreeCardIssueDisplay,
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
@@ -207,4 +208,26 @@ export function getUnstoredLiveReviewRow(
     live: review,
     liveTask: null
   }
+}
+
+/** Whether a hover card lists the linked items, or only the one review or task it was given. */
+export function showsAttachmentCollection(
+  { workspace, referenceDetails, ...live }: Omit<WorktreeCardDetailsHoverProps, 'children'>,
+  linkedItems: WorktreeCardDetailsHoverProps['linkedItems']
+): boolean {
+  const attachments = getWorkspaceAttachments(workspace ?? {})
+  if (!linkedItems) {
+    return false
+  }
+  if (linkedItems !== true) {
+    return attachments.some((item) => (item.type === 'issue') === (linkedItems === 'tasks'))
+  }
+  return (
+    attachments.length > 1 ||
+    (attachments.length === 1 &&
+      ((!live.issue && !live.linearIssue && !live.jiraIssue && !live.review) ||
+        // A stored review that is not the live one stays listed beside it.
+        (attachments[0].type !== 'issue' &&
+          getUnstoredLiveReviewRow(attachments, live.review, referenceDetails) !== null)))
+  )
 }

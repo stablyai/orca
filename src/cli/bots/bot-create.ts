@@ -1,6 +1,5 @@
 // `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
 // they press Create bot. Creating a bot is the owner's, in Orca.
-import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
 import {
@@ -27,10 +26,29 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 import { handedWorkspacesOf } from './bot-create-workspaces'
 
-const OfferHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
+function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
+  }
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw.capabilities)) {
+    return null
+  }
+  const result: string[] = []
+  for (let i = 0; i < raw.capabilities.length; i += 1) {
+    const entry: unknown = raw.capabilities[i]
+    if (typeof entry !== 'string') {
+      return null
+    }
+    result.push(entry)
+  }
+  return result
+}
 
 function agentFlag(value: string | undefined): BotAgent | undefined {
   if (value !== undefined && !isBotAgent(value)) {
@@ -57,8 +75,8 @@ function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOf
   return client.call('bots.createOffer', params, {
     requestSelection: {
       paramsForStatus: (raw) => {
-        const status = OfferHostStatus.safeParse(raw)
-        if (!status.success) {
+        const capabilities = parseHostStatusCapabilities(raw)
+        if (capabilities === null) {
           throw new RuntimeClientError(
             'invalid_runtime_response',
             'The Orca host returned an invalid status response.'
@@ -66,7 +84,7 @@ function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOf
         }
         if (
           params.on !== undefined &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY)
+          !capabilities.includes(BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY)
         ) {
           throw new RuntimeClientError(
             'incompatible_runtime',
@@ -75,7 +93,7 @@ function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOf
         }
         if (
           params.launch !== undefined &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
+          !capabilities.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
         ) {
           throw new RuntimeClientError(
             'incompatible_runtime',
@@ -84,17 +102,14 @@ function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOf
         }
         if (
           params.agent !== undefined &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY)
+          !capabilities.includes(BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY)
         ) {
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca can’t put an agent on a card yet. Update Orca, or leave out --agent.'
           )
         }
-        if (
-          access &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_ACCESS_RUNTIME_CAPABILITY)
-        ) {
+        if (access && !capabilities.includes(BOTS_CREATE_OFFER_ACCESS_RUNTIME_CAPABILITY)) {
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca can’t put a permission or project on a card yet. Update Orca, or leave out --permission and --project.'

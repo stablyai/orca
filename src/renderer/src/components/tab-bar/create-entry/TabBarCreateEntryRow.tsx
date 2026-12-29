@@ -1,3 +1,4 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { tabAgentLaunchOptionDisabled } from './tab-agent-launch-options'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import React, { useEffect, useRef, useState } from 'react'
@@ -46,7 +47,7 @@ export function EntryStatusRow({
   return (
     <div className="flex min-h-9 items-center gap-2 rounded-[7px] px-2 py-1.5 text-xs leading-4 text-muted-foreground">
       {loading ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" /> : null}
-      <span className="truncate">{message}</span>
+      <span className={isMemberRefusalSentence(message) ? undefined : 'truncate'}>{message}</span>
     </div>
   )
 }

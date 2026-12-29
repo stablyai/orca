@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHostCatalog } from '../../host-catalog/host-store'
-import { useIsFocused } from 'expo-router'
+import { useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import { useRpcClientContext } from '../../transport/connection/client-context'
+import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
+
+/** Over the relay one refusal is no proof yet; `isPairingRejected` counts those. */
+export function refusesPhone(clients: RpcClientContextValue, hostId: string): boolean {
+  return (
+    clients.isPairingRejected(hostId) ||
+    (clients.getState(hostId) === 'auth-failed' && clients.getActivePath(hostId) !== 'relay')
+  )
+}
 
 /**
  * The public key of `hostId` while it refuses this phone and the sign-in can pair it again; one paired
@@ -14,16 +23,13 @@ export function useRenewRefusedComputer(hostId: string): {
   const clients = useRpcClientContext()
   const [refused, setRefused] = useState<{ hostId: string; publicKey: string } | null>(null)
   const asked = useRef<string | null>(null)
-  const focused = useIsFocused()
+  const focused = useAppScreenFocused()
   useEffect(() => {
     if (!focused) {
       return undefined
     }
     let left = false
-    // Over the relay one refusal is no proof yet; `isPairingRejected` counts those.
-    const refuses = () =>
-      clients.isPairingRejected(hostId) ||
-      (clients.getState(hostId) === 'auth-failed' && clients.getActivePath(hostId) !== 'relay')
+    const refuses = () => refusesPhone(clients, hostId)
     const check = async () => {
       if (!refuses() || asked.current === hostId) {
         return
