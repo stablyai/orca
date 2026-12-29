@@ -8,18 +8,31 @@ import {
   orcadNodeRuntimeRelativePath
 } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
+import {
+  nodeRuntimeAsset,
+  nodeRuntimeAssetVersion,
+  type NodeRuntimeAsset
+} from '#shared/node-runtime/node-runtime-pin'
 
 export class OrcadBundledRuntimeError extends Error {}
 
+type BundledRuntime = {
+  runtime: string
+  /** Undefined for the standalone Bun executable, which pins no Node build. */
+  asset: NodeRuntimeAsset | undefined
+}
+
 /** Null for unpackaged entries; reject torn/foreign runtime references in packaged slots. Keep in step with launcher.cjs. */
-export function resolveBundledOrcadRuntime(directory: string): string | null {
+function resolveBundledRuntime(directory: string): BundledRuntime | null {
   const markerPath = join(directory, ORCAD_NODE_RUNTIME_MARKER_FILENAME)
   const targetPath = join(directory, ORCAD_SERVER_TARGET_FILENAME)
   const hasMarker = existsSync(markerPath)
   const hasTarget = existsSync(targetPath)
   if (!hasMarker && isBunCompiledExecutable()) {
-    return join(directory, orcadStandaloneExecutable(process.platform))
+    return {
+      runtime: join(directory, orcadStandaloneExecutable(process.platform)),
+      asset: undefined
+    }
   }
   if (!hasMarker && !hasTarget && !existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
     return null
@@ -40,14 +53,18 @@ export function resolveBundledOrcadRuntime(directory: string): string | null {
   // Validate the exact runtime pin: this marker becomes a path segment.
   if (executableSha256 !== asset.executableSha256) {
     throw new OrcadBundledRuntimeError(
-      `The bundled Orca runtime reference does not name Node ${NODE_RUNTIME_PIN.version}`
+      `The bundled Orca runtime reference does not name Node ${nodeRuntimeAssetVersion(asset)}`
     )
   }
   const runtime = join(directory, ...orcadNodeRuntimeRelativePath(target, executableSha256))
   if (!existsSync(runtime)) {
     throw new OrcadBundledRuntimeError('The bundled Orca runtime is missing')
   }
-  return runtime
+  return { runtime, asset }
+}
+
+export function resolveBundledOrcadRuntime(directory: string): string | null {
+  return resolveBundledRuntime(directory)?.runtime ?? null
 }
 
 export function resolveBundledOrcadSlot(script = process.argv[1]): string {
@@ -75,13 +92,15 @@ export function assertOrcadServerRuntime(): void {
     )
   }
   const directory = resolveBundledOrcadSlot()
-  const runtime = resolveBundledOrcadRuntime(directory)
-  if (runtime && !isRunningAsBundledOrcadRuntime(directory)) {
+  const bundled = resolveBundledRuntime(directory)
+  if (bundled && !isRunningAsBundledOrcadRuntime(directory)) {
     throw new OrcadBundledRuntimeError('Start the Orca server with its bundled Node.js runtime')
   }
-  if (runtime && process.versions.node !== NODE_RUNTIME_PIN.version) {
+  // The slot's own target decides which Node build is pinned; a target may pin a newer build of the pin's line.
+  const pinned = bundled?.asset
+  if (pinned && process.versions.node !== nodeRuntimeAssetVersion(pinned)) {
     throw new OrcadBundledRuntimeError(
-      `The bundled Orca runtime must be Node ${NODE_RUNTIME_PIN.version}`
+      `The bundled Orca runtime must be Node ${nodeRuntimeAssetVersion(pinned)}`
     )
   }
 }

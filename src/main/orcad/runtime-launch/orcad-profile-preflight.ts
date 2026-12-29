@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preflightProfileStateRuntime } from '../../persistence/profile-state/startup/profile-state-runtime-preflight'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 import {
   ORCAD_ARTIFACT_IDENTITY_MESSAGE,
   ORCAD_ARTIFACTS_ALTERED_MESSAGE,
@@ -18,10 +19,11 @@ import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-iden
 import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 import {
   ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_CANDIDATE_COMMIT_PROOF } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { orcadNodeRuntimeIdentity } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
 import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import { runProcess } from '@orca/process-host'
@@ -89,10 +91,20 @@ export function forgetBundledOrcadStartupQualification(): void {
   pendingQualification = null
 }
 
-function currentOrcadPreflightRuntimeIdentity(): OrcadPreflightRuntimeIdentity {
-  return isBunCompiledExecutable()
-    ? { runtime: 'bun', runtimeVersion: process.versions.bun ?? process.versions.node }
-    : ORCAD_NODE_RUNTIME_IDENTITY
+/** The child must run the Node build pinned for this slot's target; an unpackaged entry follows the global pin. */
+async function slotNodeRuntimeIdentity(directory: string): Promise<OrcadPreflightRuntimeIdentity> {
+  if (isBunCompiledExecutable()) {
+    return { runtime: 'bun', runtimeVersion: process.versions.bun ?? process.versions.node }
+  }
+  let target: string | null = null
+  try {
+    target = (await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim()
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      throw error
+    }
+  }
+  return orcadNodeRuntimeIdentity(target ?? undefined)
 }
 
 async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
@@ -126,7 +138,7 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
     parseOrcadProfilePreflight(
       result.stdout,
       nonce,
-      currentOrcadPreflightRuntimeIdentity(),
+      await slotNodeRuntimeIdentity(directory),
       identity
     )
   } catch (cause) {

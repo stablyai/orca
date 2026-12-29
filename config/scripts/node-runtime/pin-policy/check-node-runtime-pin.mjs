@@ -47,9 +47,14 @@ function findAssetTableProblems({ pin, assets, targets, table, targetList }) {
     if (!ASSET_SOURCES.has(asset.source)) {
       problems.push(`${target}: source must be official or unofficial, got ${asset.source}`)
     }
-    const expectedArchive = nodeDistArchiveName(pin.version, target)
+    const expectedArchive = nodeDistArchiveName(asset.version ?? pin.version, target)
     if (asset.archive !== expectedArchive) {
       problems.push(`${target}: archive ${asset.archive} is not ${expectedArchive}`)
+    }
+    if (asset.version !== undefined && asset.version.split('.')[0] !== pin.version.split('.')[0]) {
+      problems.push(
+        `${target}: version ${asset.version} leaves the Node ${pin.version.split('.')[0]} line of the pin`
+      )
     }
     if (!SHA256.test(asset.archiveSha256 ?? '')) {
       problems.push(`${target}: archiveSha256 is not a 64-character hex SHA-256`)

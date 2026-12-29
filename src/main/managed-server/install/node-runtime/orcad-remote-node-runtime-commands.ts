@@ -2,6 +2,7 @@
 import {
   pinnedNodeRuntimeAsset,
   NODE_RUNTIME_PIN,
+  nodeRuntimeAssetVersion,
   nodeRuntimeExecutablePath,
   type NodeRuntimeTarget
 } from '#shared/node-runtime/node-runtime-pin'
@@ -148,7 +149,7 @@ export function promoteRemoteNodeRuntimeCommand(
   assertPosixOrcadHost(host)
   const asset = pinnedNodeRuntimeAsset(args.target)
   const expectedSha256 = args.expectedExecutableSha256 ?? asset.executableSha256
-  const expectedVersion = args.expectedNodeVersion ?? NODE_RUNTIME_PIN.version
+  const expectedVersion = args.expectedNodeVersion ?? nodeRuntimeAssetVersion(asset)
   const member = nodeRuntimeExecutablePath(args.target, asset.archive)
   const stage = quotePosixShell(args.stageDir)
   const stagedBinary = args.bundledExecutablePath

@@ -45,7 +45,9 @@ function resolveBundledRuntime(directory) {
   }
   const pinned = BUILD.runtimes[target]
   if (executableSha256 !== pinned.sha256) {
-    throw new Error(`The bundled Orca runtime reference does not name Node ${BUILD.nodeVersion}`)
+    throw new Error(
+      `The bundled Orca runtime reference does not name Node ${pinned.version ?? BUILD.nodeVersion}`
+    )
   }
   const runtime = path.join(directory, ...pinned.path)
   if (!fs.existsSync(runtime)) {

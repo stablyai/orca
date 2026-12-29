@@ -354,11 +354,13 @@ const LAUNCHER_BUILD_PLACEHOLDER = '__ORCAD_LAUNCHER_BUILD__'
 export function buildOrcadLauncher(outfile) {
   const runtimes = Object.fromEntries(
     Object.entries({ ...NODE_RUNTIME_ASSETS, ...NODE_RUNTIME_COMPAT_ASSETS }).map(
-      ([target, { executableSha256 }]) => [
+      ([target, { executableSha256, version }]) => [
         target,
         {
           sha256: executableSha256,
-          path: orcadNodeRuntimeRelativePath(target, executableSha256)
+          path: orcadNodeRuntimeRelativePath(target, executableSha256),
+          // Why per runtime: a target may pin a newer build of the pin's Node line than nodeVersion.
+          ...(version ? { version } : {})
         }
       ]
     )

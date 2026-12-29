@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Regenerates the pinned asset table in src/shared/node-runtime/node-runtime-pin.ts. Needs network; CI never runs it.
 // Usage: node config/scripts/node-runtime/archive-identity/update-node-runtime-pin.mjs --version 24.21.0 [--work-dir DIR] [--keyring FILE]
+//   [--target-version <target>=<version>]... pins those targets to a newer build of the same Node line
+//   [--only-target <target>]... refreshes only those assets and keeps every other entry as pinned
 
 import { createHash } from 'node:crypto'
 import {
@@ -20,6 +22,9 @@ import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
 import {
   COMPAT_SERVER_TARGETS,
+  NODE_RUNTIME_ASSETS,
+  NODE_RUNTIME_COMPAT_ASSETS,
+  NODE_RUNTIME_PIN,
   SERVER_TARGETS,
   nodeRuntimeExecutablePath,
   nodeRuntimeReleaseUrl
@@ -90,13 +95,17 @@ function renderAssetTable(name, type, targets, assets) {
   const lines = [`export const ${name}: Record<${type}, NodeRuntimeAsset> = {`]
   targets.forEach((target, index) => {
     const asset = assets[target]
+    const props = [
+      `source: '${asset.source}'`,
+      `archive: '${asset.archive}'`,
+      `archiveSha256: '${asset.archiveSha256}'`,
+      `executableSha256: '${asset.executableSha256}'`,
+      `executableSize: ${asset.executableSize}`,
+      ...(asset.version ? [`version: '${asset.version}'`] : [])
+    ]
     lines.push(
       `  '${target}': {`,
-      `    source: '${asset.source}',`,
-      `    archive: '${asset.archive}',`,
-      `    archiveSha256: '${asset.archiveSha256}',`,
-      `    executableSha256: '${asset.executableSha256}',`,
-      `    executableSize: ${asset.executableSize}`,
+      ...props.map((prop, index) => `    ${prop}${index < props.length - 1 ? ',' : ''}`),
       index === targets.length - 1 ? '  }' : '  },'
     )
   })
@@ -148,8 +157,40 @@ export function replaceGeneratedBlock(source, block) {
 }
 
 function argument(name) {
-  const index = process.argv.indexOf(name)
-  return index === -1 ? null : process.argv[index + 1]
+  return argumentsOf(name)[0] ?? null
+}
+
+function argumentsOf(name) {
+  const values = []
+  for (
+    let index = process.argv.indexOf(name);
+    index !== -1;
+    index = process.argv.indexOf(name, index + 1)
+  ) {
+    values.push(process.argv[index + 1])
+  }
+  return values
+}
+
+const VERSION_PATTERN = /^\d+\.\d+\.\d+$/
+
+/** --target-version <target>=<version>: a newer build of the pin's Node line for that target only. */
+export function parseTargetVersions(values, version) {
+  const overrides = new Map()
+  for (const value of values) {
+    const match = /^([a-z0-9-]+)=(\d+\.\d+\.\d+)$/.exec(value ?? '')
+    const [, target, targetVersion] = match ?? []
+    if (!match || !(SERVER_TARGETS.includes(target) || COMPAT_SERVER_TARGETS.includes(target))) {
+      throw new Error(`--target-version expects a server target and version, got ${value}`)
+    }
+    if (targetVersion.split('.')[0] !== version.split('.')[0]) {
+      throw new Error(
+        `${target}=${targetVersion} leaves the Node ${version.split('.')[0]}.x line of the pin`
+      )
+    }
+    overrides.set(target, targetVersion)
+  }
+  return overrides
 }
 
 async function fetchText(url) {
@@ -301,8 +342,9 @@ async function verifyOfficialShasums(version, workDir, shasumsPath) {
   return true
 }
 
-async function pinTarget({ version, napi, target, workDir, officialHashes, unofficialHashes }) {
+async function pinTarget({ version, napi, target, workDir, releaseHashes }) {
   const archive = nodeDistArchiveName(version, target)
+  const { officialHashes, unofficialHashes } = await releaseHashes(version)
   const selected = selectAssetSource(archive, officialHashes, unofficialHashes)
   if (!selected) {
     // Why fail: a bump must not ship with a target that has no runtime.
@@ -340,6 +382,25 @@ async function pinTarget({ version, napi, target, workDir, officialHashes, unoff
   return asset
 }
 
+/** SHASUMS256.txt per release; the official one is signature-verified before its hashes are trusted. */
+function releaseHashLoader(workDir) {
+  const cache = new Map()
+  return async (version) => {
+    if (!cache.has(version)) {
+      const shasumsPath = join(workDir, `SHASUMS256-${version}.txt`)
+      await download(nodeRuntimeReleaseUrl('official', 'SHASUMS256.txt', version), shasumsPath)
+      await verifyOfficialShasums(version, workDir, shasumsPath)
+      cache.set(version, {
+        officialHashes: parseShasums(readFileSync(shasumsPath, 'utf8')),
+        unofficialHashes: parseShasums(
+          await fetchText(nodeRuntimeReleaseUrl('unofficial', 'SHASUMS256.txt', version))
+        )
+      })
+    }
+    return cache.get(version)
+  }
+}
+
 async function pinHeaders(version, workDir, officialHashes) {
   const file = `node-v${version}-headers.tar.gz`
   const sha256 = officialHashes.get(file)
@@ -369,43 +430,59 @@ function pinnedElectronVersion() {
 }
 
 async function main() {
-  const version = argument('--version')
-  if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
+  const onlyTargets = new Set(argumentsOf('--only-target'))
+  for (const target of onlyTargets) {
+    if (!(SERVER_TARGETS.includes(target) || COMPAT_SERVER_TARGETS.includes(target))) {
+      throw new Error(`--only-target expects a server target, got ${target}`)
+    }
+  }
+  // Why default to the current pin: --only-target refreshes assets without moving the pin itself.
+  const version = argument('--version') ?? (onlyTargets.size > 0 ? NODE_RUNTIME_PIN.version : null)
+  if (!VERSION_PATTERN.test(version ?? '')) {
     throw new Error('Usage: update-node-runtime-pin.mjs --version <major.minor.patch>')
   }
+  if (onlyTargets.size > 0 && version !== NODE_RUNTIME_PIN.version) {
+    throw new Error(
+      `--only-target keeps the pin at ${NODE_RUNTIME_PIN.version}; pass that version or none`
+    )
+  }
+  const targetVersions = parseTargetVersions(argumentsOf('--target-version'), version)
   const workParent = argument('--work-dir') ?? tmpdir()
   mkdirSync(workParent, { recursive: true })
   const workDir = mkdtempSync(join(workParent, 'orca-node-runtime-pin-'))
   try {
-    const shasumsPath = join(workDir, 'SHASUMS256.txt')
-    await download(nodeRuntimeReleaseUrl('official', 'SHASUMS256.txt', version), shasumsPath)
-    await verifyOfficialShasums(version, workDir, shasumsPath)
-    const officialHashes = parseShasums(readFileSync(shasumsPath, 'utf8'))
-    const unofficialHashes = parseShasums(
-      await fetchText(nodeRuntimeReleaseUrl('unofficial', 'SHASUMS256.txt', version))
-    )
-    const { headers, napi } = await pinHeaders(version, workDir, officialHashes)
+    const releaseHashes = releaseHashLoader(workDir)
+    const { officialHashes } = await releaseHashes(version)
+    // Why reuse the pin: a partial refresh must not re-download headers and node.lib it does not change.
+    const { headers, napi } =
+      onlyTargets.size > 0
+        ? { headers: NODE_RUNTIME_PIN.headers, napi: NODE_RUNTIME_PIN.napi }
+        : await pinHeaders(version, workDir, officialHashes)
     const assets = {}
     for (const target of SERVER_TARGETS) {
-      assets[target] = await pinTarget({
+      assets[target] = await pinAsset({
+        target,
+        targetVersions,
+        onlyTargets,
         version,
         napi,
-        target,
         workDir,
-        officialHashes,
-        unofficialHashes
+        releaseHashes,
+        current: NODE_RUNTIME_ASSETS[target]
       })
     }
     // Why unofficial only: nodejs.org publishes no glibc 2.17 build; selectAssetSource finds it.
     const compatAssets = {}
     for (const target of COMPAT_SERVER_TARGETS) {
-      compatAssets[target] = await pinTarget({
+      compatAssets[target] = await pinAsset({
+        target,
+        targetVersions,
+        onlyTargets,
         version,
         napi,
-        target,
         workDir,
-        officialHashes,
-        unofficialHashes
+        releaseHashes,
+        current: NODE_RUNTIME_COMPAT_ASSETS[target]
       })
     }
     const pin = {
@@ -413,7 +490,10 @@ async function main() {
       electron: pinnedElectronVersion(),
       napi,
       headers,
-      windowsImportLibs: pinWindowsImportLibs(officialHashes)
+      windowsImportLibs:
+        onlyTargets.size > 0
+          ? NODE_RUNTIME_PIN.windowsImportLibs
+          : pinWindowsImportLibs(officialHashes)
     }
     const source = readFileSync(PIN_FILE, 'utf8')
     writeFileSync(
@@ -424,6 +504,31 @@ async function main() {
   } finally {
     rmSync(workDir, { recursive: true, force: true })
   }
+}
+
+async function pinAsset({
+  target,
+  targetVersions,
+  onlyTargets,
+  version,
+  napi,
+  workDir,
+  releaseHashes,
+  current
+}) {
+  if (onlyTargets.size > 0 && !onlyTargets.has(target)) {
+    return current
+  }
+  const override = targetVersions.get(target)
+  const asset = await pinTarget({
+    version: override ?? version,
+    napi,
+    target,
+    workDir,
+    releaseHashes
+  })
+  // Why record it: consumers resolve the release directory and the expected --version from this.
+  return override ? { ...asset, version: override } : asset
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
