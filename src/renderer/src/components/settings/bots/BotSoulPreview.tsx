@@ -6,23 +6,24 @@ import CommentMarkdown, {
 import { AttachmentFallbackLink } from '@/components/comment-markdown/comment-markdown-github-attachment-media'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { useTranslate } from '@/i18n/use-translate'
+import { remarkGfmTagFilter } from '#shared/markdown/remark-gfm-tag-filter'
 
-// The bot reads HTML comments, so its owner must see them too.
-function remarkShowHtmlComments() {
+// The bot reads tags and comments, so its owner must see them as written.
+function remarkHtmlAsWritten() {
   return (tree: Root): void =>
     visit(tree, 'html', (node, _index, parent) => {
-      const tag = parent?.type === 'root' || parent?.type === 'listItem' ? 'div' : 'span'
-      node.value = node.value.replace(
-        /<!--[\s\S]*?(?:-->|$)/g,
-        (comment) =>
-          `<${tag} class="whitespace-pre-wrap">${comment.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</${tag}>`
-      )
+      const isBlock =
+        parent?.type === 'root' || parent?.type === 'listItem' || parent?.type === 'blockquote'
+      const escaped = node.value.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      const text = `<span class="whitespace-pre-wrap">${escaped}</span>`
+      node.value = isBlock ? `<p>${text}</p>` : text
     })
 }
 
 // Reading a SOUL.md must not fetch remote media, so pictures and videos stay links.
 const SOUL_MARKDOWN: CommentMarkdownExtension = {
-  remarkPlugins: [remarkShowHtmlComments],
+  // The tag filter would escape `<script>` a second time.
+  remarkPlugins: [[remarkGfmTagFilter, false], remarkHtmlAsWritten],
   extraFlowSyntaxMarkers: [],
   sanitizeAttributes: {},
   components: {
@@ -46,8 +47,7 @@ export function BotSoulPreview({ content }: { content: string }): React.JSX.Elem
     <CommentMarkdown
       content={content}
       variant="document"
-      // As in chat: a tag such as `<rules>` and a path such as `src/__tests__/` are shown as written.
-      htmlAsText="unpaired"
+      // As in chat: a path such as `src/__tests__/` is shown as written.
       singleTildeStrikethrough={false}
       // Diagrams and carousels can fetch pictures as well.
       renderMermaid={false}
