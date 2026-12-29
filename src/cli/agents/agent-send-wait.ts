@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -90,7 +91,8 @@ function agentMethodMissing(
 ): unknown {
   // An older host also refuses a replay-only retry's contract before looking the method up.
   return error instanceof RuntimeClientError &&
-    (error.code === 'method_not_found' || error.code === 'orchestration_migration_required')
+    (isMethodMissing(error, HOSTS_BEFORE.v1_4_287) ||
+      error.code === 'orchestration_migration_required')
     ? new RuntimeClientError(
         'incompatible_runtime',
         `This Orca host doesn't have \`orca agent ${verb}\` yet. Update Orca on ${hostName(client)}.${tail}`
