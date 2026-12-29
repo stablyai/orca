@@ -37948,6 +37948,7 @@
     "clearProject": "Trabajar sin proyecto",
     "startFrom": "Empezar desde",
     "whereSearch": "Buscar espacios de trabajo",
+    "recentPlaces": "Recientes",
     "namedPlace": "{{place}} «{{name}}»",
     "findSource": "Buscar issues, PRs y ramas",
     "findGroupSource": "Buscar issues y PRs",

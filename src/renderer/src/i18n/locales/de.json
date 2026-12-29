@@ -37280,6 +37280,7 @@
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
     "whereSearch": "Arbeitsbereiche suchen",
+    "recentPlaces": "Zuletzt verwendet",
     "namedPlace": "{{place}} „{{name}}“",
     "findSource": "Issues, PRs und Branches suchen",
     "findGroupSource": "Issues und PRs suchen",

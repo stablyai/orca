@@ -37251,6 +37251,7 @@
     "clearProject": "プロジェクトなしで作業",
     "startFrom": "開始元",
     "whereSearch": "ワークスペースを検索",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}「{{name}}」",
     "findSource": "Issue、PR、ブランチを検索",
     "findGroupSource": "Issue と PR を検索",

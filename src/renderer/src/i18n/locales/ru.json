@@ -38635,6 +38635,7 @@
     "clearProject": "Работать без проекта",
     "startFrom": "Начать с",
     "whereSearch": "Поиск рабочих пространств",
+    "recentPlaces": "Недавние",
     "namedPlace": "{{place}} «{{name}}»",
     "findSource": "Поиск задач, PR и веток",
     "findGroupSource": "Поиск задач и PR",
