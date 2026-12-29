@@ -213,7 +213,7 @@ export function MobileBotAgentPage(props: {
             <DrillRow
               label={t('bots.settings.model', 'Model')}
               value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
-              detail
+              valueLines={3}
               disabled={props.disabled}
               onPress={() => setPicking('model')}
             />

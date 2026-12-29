@@ -226,6 +226,7 @@ export function ListRow({
           <Text
             style={[
               listRowStyles.value,
+              valueLines > 1 && listRowStyles.valueWrapped,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
@@ -376,6 +377,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  valueWrapped: { textAlign: 'right' },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

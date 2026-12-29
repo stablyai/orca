@@ -87,6 +87,8 @@ export function DrillRow(props: {
   value: string
   onPress: () => void
   detail?: boolean
+  /** Lines the value may take beside the label before it cuts; one by default. */
+  valueLines?: number
   disabled?: boolean
   /** Opens a picker over this page instead of pushing one. */
   picker?: boolean
@@ -95,6 +97,7 @@ export function DrillRow(props: {
     <ListRow
       title={props.label}
       value={(!props.detail && props.value) || undefined}
+      valueLines={props.valueLines}
       subtitle={(props.detail && props.value) || undefined}
       accessibilityLabel={props.detail ? `${props.label}, ${props.value}` : undefined}
       navigates={!props.picker}
