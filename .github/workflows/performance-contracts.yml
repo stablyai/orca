@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify mobile language changes and measure mobile localization checks
+run-name: Measure duplicate key failures in the first and largest desktop catalogs
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Mobile switch checks on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Diagnostic time on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
+            order: parent-first
           - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
             order: head-first
-          - os: windows-2022
-            order: parent-first
-    timeout-minutes: 26
+    timeout-minutes: 19
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,19 +35,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 7fd10185b0f4f9cb88f7bb4ea9aa9a098bf1ffb1
+          ref: be38b7f3899d06469f8002f4ca6ddd841cc11e6d
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare 126 cases including edits and moves on Node and Bun with full command timings on Linux
+      - name: Check the actual reported key and line as well as cost
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 7fd10185b0f4f9cb88f7bb4ea9aa9a098bf1ffb1
-          test "$(git rev-parse HEAD~1)" = 4b1f8fcb47b85a5c184857859c13cd9f231f392e
+          test "$(git rev-parse HEAD)" = be38b7f3899d06469f8002f4ca6ddd841cc11e6d
+          test "$(git rev-parse HEAD~1)" = dd12b145fc871149840f4dd837d1103ceef7f65e
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/scope.sh" <<'PROBE'
@@ -147,102 +143,6 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/live_errors.py" <<'PROBE'
-          import os,sys,subprocess as sp
-          from pathlib import Path
-          def switch_errors(bun,script,env):
-           probes=[Path('mobile/src/'+p) for p in ('i18n/OrcaLiveProbe.tsx','OrcaLiveProbe.ts','OrcaLiveProbe.tsx')]
-           text='export function Probe() { return translate(input) }\n'
-           result=[]
-           for dest,body,expect in [(probes[0],text,''),(probes[1],text,''),(probes[2],text,'calls translate() in a component or hook'),(probes[2],text.replace('translate','t'),''),(probes[2],'// moved line\nconst v=\\u0074(input)\n','translates at module scope')]:
-            assert not dest.exists()
-            try:
-             dest.write_text(body)
-             p=sp.run([bun,script],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=145)
-             assert p.returncode==(1 if expect else 0),(p.returncode,dest,p.stdout[-420:])
-             if expect:
-              line=body.count('\n')
-              assert f'{dest.as_posix()}:{line} {expect}' in p.stdout,(dest,expect,p.stdout[-460:])
-             result.append(p.stdout)
-            finally:dest.unlink(missing_ok=True)
-           return result
-          if __name__=='__main__':
-           result=switch_errors(sys.argv[1],sys.argv[2],os.environ.copy())
-           print('PASS',len(result),'CLI checks for changed paths and source')
-          PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import {execFileSync}from'node:child_process'
-          import assert from 'node:assert/strict'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL}from'node:url'
-          const d=process.env.RUNDIR
-          const file='config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'
-          const previous=execFileSync('git',['show',(process.argv[2]||'HEAD^')+':'+file],{encoding:'utf8',timeout:20000})
-          const temp=path.resolve(path.dirname(file),'.mobile-before-'+process.pid+'.mjs')
-          const moduleAt=f=>import(pathToFileURL(path.resolve(f)))
-          const {collectLiveSwitchViolations:next}=await moduleAt(file)
-          const {VERIFY_CHECKS}=await moduleAt('config/scripts/preflight/changed-checks/check-changed-selection.mjs')
-          const {openCloneResultCache}=await moduleAt('config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs')
-          const {analysisSignature}=await moduleAt('config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs')
-          assert.ok(VERIFY_CHECKS.find(c=>c.name==='mobile localization').inputs.includes('config/scripts/static-analysis/clone-result-cache/'))
-          fs.writeFileSync(temp,previous,{flag:'wx'})
-          let before
-          try{({collectLiveSwitchViolations:before}=await moduleAt(temp))}
-          finally{fs.unlinkSync(temp)}
-          const files=['mobile/src/i18n/probe.tsx','mobile/src/i18n/probe.ts','mobile/src/probe.tsx','mobile/src/probe.ts','mobile/src/probe.jsx','src/shared/example.ts','mobile/src/i18n-new/probe.tsx']
-          const texts=['export function Probe(){return translate(key)}','export function Probe(){return t(key)}','const a=translate(key)','const a=t(key)','// a\n\nconst a=translate(key)','export const Probe=memo(()=>translate(key))','export const useTest=()=>translate(key)','export const useTest=()=>useEffect(()=>translate(key))','export const Probe=()=> <button onPress={()=>translate(key)}/>','export const Probe=()=> <button label={translate(key)}/>','export default function(){return translate(key)}','const a=\\u0074(key)','export const useTest=()=>tr\\u0061nslate(key)','export const Probe=()=> useMemo(()=> translate(key),[])','function other(){return translate(key)}','const a=etc.translate(key)','export function Probe(){const t=useMobileTranslation();return t(key)}','const a=0']
-          const passes=new Map()
-          let failures=0,saved=0
-          for(const file of files)for(const text of texts){
-           const expected=before(file,text)
-           const size=passes.size
-           assert.deepEqual(next(file,text),expected)
-           assert.deepEqual(next(file,text,passes),expected)
-           assert.deepEqual(next(file,text,passes),expected)
-           if(expected.length){failures++;assert.equal(passes.size,size)}
-           else if(text!=='const a=0'){saved++;assert.equal(passes.size,size+1)}
-          }
-          assert.ok(failures>=20&&saved>25)
-          assert.ok([...passes].every(([key,value])=>/^[0-9a-f]{64}$/.test(key)&&value===true))
-          const root=fs.mkdtempSync(path.join(d,'live-switch-test-'))
-          const tag='mobile-live-switch-passes-v1'
-          const open=()=>openCloneResultCache(root,{name:tag,disableVariable:'ORCA_LOCALIZATION_REFERENCES_CACHE',signature:()=>analysisSignature(path.resolve(file),['typescript-api']),maxEntries:12000})
-          try{
-           execFileSync('git',['init','-q',root],{timeout:15000})
-           process.env.CI='1'
-           const a=open()
-           for(const [key]of passes)a.set(key,true)
-           a.save()
-           const folder=path.join(root,'.git','orca-cache',tag)
-           assert.equal(fs.existsSync(folder),false)
-           delete process.env.CI
-           delete process.env.ORCA_LOCALIZATION_REFERENCES_CACHE
-           const b=open(),c=open()
-           next(files[0],texts[0],b)
-           next(files[1],texts[0],c)
-           b.save();c.save()
-           const disk=open()
-           const probe=new Map()
-           next(files[0],texts[0],probe)
-           next(files[1],texts[0],probe)
-           assert.equal(probe.size,2)
-           for(const [key]of probe)assert.equal(disk.get(key),true)
-           assert.ok(next(files[2],texts[0],disk).length>0)
-           assert.ok(next(files[0],texts[2],disk).length>0)
-           process.env.ORCA_LOCALIZATION_REFERENCES_CACHE='0'
-           const off=open()
-           for(const [key]of probe)assert.equal(off.get(key),undefined)
-           delete process.env.ORCA_LOCALIZATION_REFERENCES_CACHE
-           const names=fs.readdirSync(folder)
-           assert.equal(names.length,1)
-           fs.writeFileSync(path.join(folder,names[0]),'bad')
-           const broken=open()
-           for(const [key]of probe)assert.equal(broken.get(key),undefined)
-           assert.ok(next(files[2],texts[0],broken).length>0)
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          console.log('PASS',process.versions.bun?'Bun':'Node',files.length*texts.length,'cases',failures,'violations',saved,'stored successes, two writers, corrupt cache, CI, opt-out')
-          PROBE
           cat > "$RUNDIR/driver.mjs" <<'PROBE'
           import {spawnSync}from'node:child_process'
           import path from'node:path'
@@ -252,11 +152,6 @@ jobs:
           const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
           const bun=resolvePinnedBunExecutable(process.cwd())
           assert.ok(bun)
-          for(const program of [process.execPath,bun]){
-           const p=spawnSync(program,[path.join(d,'proof.mjs')],{stdio:'inherit',timeout:96000,windowsHide:true})
-           if(p.error)throw p.error
-           assert.equal(p.status,0)
-          }
           if(process.platform==='linux'){
            const p=spawnSync('python3',['-u',path.join(d,'compare.py'),process.execPath,bun],{stdio:'inherit',timeout:1280000})
            if(p.error)throw p.error
@@ -267,7 +162,6 @@ jobs:
           import os,sys,re,json,subprocess as sp,statistics as st,hashlib
           from pathlib import Path
           d=Path(os.environ['RUNDIR'])
-          from live_errors import switch_errors
           node,bun=sys.argv[1:3]
           def git(*args):return sp.check_output(['git',*args],text=True,timeout=36).strip()
           assert os.environ.get('GITHUB_ACTIONS')=='true'
@@ -283,7 +177,8 @@ jobs:
           for k in ['CI','GITHUB_ACTIONS']:local.pop(k,None)
           folder='config/scripts/localization/catalog-validation/'
           mobile=folder+'verify-mobile-localization.mjs'
-          cases=[('mobile-ci',node,mobile,env),('mobile-local',bun,mobile,local)]
+          desktop=folder+'verify-localization-catalogs.mjs'
+          cases=[('largest-node',node,d/'invalid.mjs',env),('largest-bun',bun,d/'invalid.mjs',env),('desktop-first-local',bun,d/'invalid.mjs',local),('desktop-later-local',bun,d/'invalid.mjs',local)]
           def move(a,b):
            if a.exists():
             assert not b.exists()
@@ -292,7 +187,7 @@ jobs:
           move(cache,d/'initial')
           evidence={}
           try:
-           for i in range(5):
+           for i in range(3):
             for kind,sha in revs:
              git('switch','--detach',sha)
              assert not git('status','--porcelain')
@@ -300,47 +195,24 @@ jobs:
              for name,exe,script,subenv in cases:
               label=name+'-'+str(i)
               print('RUN',kind,label,flush=True)
-              probe=Path('mobile/src/OrcaWarmTranslation.tsx')
-              assert not probe.exists()
-              if i>=3:probe.write_text('export function Row(){const t=useMobileTranslation();return t(input)}'+' '*i+'\n')
-              try:
-               p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,exe,script],text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env=subenv,timeout=165,errors='replace')
-              finally:probe.unlink(missing_ok=True)
+              p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,label,exe,script],text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env={**subenv,"DIAG_CASE":name},timeout=165,errors='replace')
               if p.returncode:
                print('ERROR',kind,label,p.returncode,p.stdout[-780:],flush=True)
                p.check_returncode()
               content='\n'.join(l for l in p.stdout.splitlines()if not l.startswith("{'kind':")).strip()
               assert content,(kind,label)
-              if kind=='after':
-               files=list((cache/'mobile-live-switch-passes-v1').glob('*.json'))
-               if i==0 and name=='mobile-ci':assert not files
-               if name=='mobile-local':
-                assert len(files)==1
-                entries=json.loads(files[0].read_text()[65:])
-                assert len(entries)>1000
-                assert all(len(k)==64 and v[1]is True for k,v in entries)
-                print('Saved passes',label,len(entries),files[0].stat().st_size)
               print('PROOF',kind,label,repr(content[-173:]),flush=True)
               assert evidence.setdefault(label,content)==content,(kind,label,repr(evidence[label][-250:]),repr(content[-250:]))
              move(cache,d/('cache-'+kind))
              assert not git('status','--porcelain')
             revs.reverse()
-           failures=[]
-           for kind,sha in revs:
-            git('switch','--detach',sha)
-            move(d/('cache-'+kind),cache)
-            failures.append(switch_errors(bun,mobile,local))
-            move(cache,d/('cache-'+kind))
-            assert not git('status','--porcelain')
-           assert failures[0]==failures[1]
-           print('PASS full outputs on exemptions, moves, a fix and escaped module-scope call')
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==10*len(cases)
+          assert len(rows)==6*len(cases)
           for m in rows: print('Metric',json.dumps(m))
-          out=['### Check live language switches with both Node and Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Edit pairs change one valid mobile component. Node CI runs always read all inputs. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          out=['### Error diagnostics with Node and Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Largest adds duplicate keys at the end of ru.json. Full desktop compares the first catalog, en.json, against a later catalog, ru.json, on separate invocations. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
           for name,*_ in cases:
-           for phase,indices in ([('first',[0]),('warm',[1,2]),('edit',[3,4])]if 'local' in name else [('full',[0,1,2,3,4])]):
+           for phase,indices in ([('first',[0]),('warm',[1,2])]if name.startswith('desktop-first') else [('full',[0,1,2])]):
             for k in ['before','after']:
              ms=[m for m in rows if m['kind']==k and m['label']in[name+'-'+str(i)for i in indices]]
              assert len(ms)==len(indices)
@@ -349,6 +221,45 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
           print('PASS',len(rows),'runs with identical full output',flush=True)
           PROBE
+          cat > "$RUNDIR/invalid.mjs" <<'PROBE'
+          import {readFileSync,writeFileSync}from'node:fs'
+          import path from'node:path'
+          import {pathToFileURL}from'node:url'
+          import assert from'node:assert/strict'
+          import {createRequire}from'node:module'
+          const type=process.env.DIAG_CASE
+          const desktop=type.includes('desktop')
+          const lang=type.includes('first')?'en':'ru'
+          const file='src/renderer/src/i18n/locales/'+lang+'.json'
+          const data=readFileSync(file)
+          const text=data.toString('utf8').trimEnd()
+          assert.equal(text.at(-1),'}')
+          const bad=text.slice(0,-1)+',\n"orcaDiagnosticSample":"A",\n"orcaDiagnosticSample":"B"\n}\n'
+          const expected=lang+'.json:'+(bad.split('\n').length-2)+' orcaDiagnosticSample'
+          const script='config/scripts/localization/catalog-validation/verify-localization-catalog'
+          if(desktop){
+           const {main}=await import(pathToFileURL(path.resolve(script+'s.mjs')))
+           const messages=[]
+           const emit=console.error
+           console.error=(...v)=>{messages.push(v.join(' '));emit(...v)}
+           try{
+            writeFileSync(file,bad)
+            assert.equal(await main(),1)
+            assert.ok(messages.some(x=>x.includes(expected)),expected)
+           }finally{writeFileSync(file,data);console.error=emit}
+          }else{
+           const req=createRequire(path.resolve('package.json'))
+           const ts=req('typescript-api')
+           const src=readFileSync(script+'.mjs','utf8')
+           const next=src.indexOf('function needsDuplicateDiagnostics(')
+           const begin=src.indexOf('function collectDuplicateCatalogKeys(')
+           const end=src.indexOf('async function readCatalogFile(')
+           assert.ok(begin>0&&end>begin)
+           const check=Function('ts','visitJson',src.slice(next>0?next:begin,end)+'\nreturn collectDuplicateCatalogKeys')(ts,next>0?req('jsonc-parser').visit:undefined)
+           assert.deepEqual(check(lang+'.json',bad),[expected])
+          }
+          console.log('Correct failure',expected)
+          PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           node "$RUNDIR/driver.mjs"
@@ -356,7 +267,7 @@ jobs:
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1340s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 920s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
