@@ -1,6 +1,6 @@
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useAppStore } from '@/store/index'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** Frames carry no caret, so an arriving split tab is drawn with its first pane; put it where it was. */
 export function showPaneWithCaret(

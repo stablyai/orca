@@ -1,3 +1,4 @@
+import { PaneLinkTooltip } from './terminal-links/pane-link-tooltip'
 import { SearchAddon } from '@xterm/addon-search'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -29,10 +30,6 @@ import { installGuardedLinkProviderRegistration } from './terminal-input/termina
 import { installWindowsCtrlAltChordRepair } from './terminal-protocol/terminal-windows-ctrl-alt-chord-classification'
 import { installTerminalMouseEncodingTracker } from './terminal-protocol/terminal-mouse-encoding-tracker'
 import { StableCellFitAddon } from './terminal-fit/terminal-stable-cell-fit-addon'
-
-function defaultLinkTooltipText(uri: string, openLinkHint: string): string {
-  return `${uri} (${openLinkHint})`
-}
 
 export function createPaneDOM(
   id: number,
@@ -80,13 +77,7 @@ export function createPaneDOM(
   // Lazily instantiate SearchAddon and SerializeAddon on first access so idle panes skip addon setup.
   let loadedSearchAddon: SearchAddon | null = null
   let loadedSerializeAddon: SerializeAddon | null = null
-  // Reject late tooltip results after hover changes so they cannot overwrite the current link.
-  let linkTooltipHoverToken = 0
-
-  const linkTooltip = document.createElement('div')
-  // Keep tooltip corner geometry in terminal.css rather than drifting inline padding/offsets.
-  linkTooltip.className = 'pane-link-tooltip xterm-hover'
-  linkTooltip.style.display = 'none'
+  const linkTooltip = new PaneLinkTooltip(terminal)
 
   const dragHandle = document.createElement('div')
   dragHandle.className = 'pane-drag-handle'
@@ -98,30 +89,20 @@ export function createPaneDOM(
     hover: (event, uri, range) => {
       if (uri) {
         terminalUrlHovers.get(terminal)?.hover(event, uri, range)
-        linkTooltipHoverToken += 1
-        const hoverToken = linkTooltipHoverToken
-        const openLinkHint = options.linkOpenHint(id)
-        linkTooltip.textContent = defaultLinkTooltipText(uri, openLinkHint)
-        linkTooltip.style.display = ''
-        const formatted = options.formatLinkTooltip?.(id, uri, openLinkHint)
-        if (formatted && typeof formatted === 'object' && 'then' in formatted) {
-          void formatted.then(
-            (nextText) => {
-              if (hoverToken === linkTooltipHoverToken && nextText) {
-                linkTooltip.textContent = nextText
-              }
-            },
-            () => undefined
-          )
-        } else if (formatted) {
-          linkTooltip.textContent = formatted
-        }
+        linkTooltip.show(event, range, uri)
+        void options.formatLinkTooltip?.(id, uri).then(
+          (label) => {
+            if (label) {
+              linkTooltip.setLabel(uri, label)
+            }
+          },
+          () => undefined
+        )
       }
     },
     leave: () => {
       terminalUrlHovers.get(terminal)?.leave()
-      linkTooltipHoverToken += 1
-      linkTooltip.style.display = 'none'
+      linkTooltip.hide()
     }
   } satisfies TerminalUrlHandlers
   if (options.onLinkClick) {

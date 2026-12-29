@@ -23,6 +23,8 @@ const GITLAB_PAT_RE =
   /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
 // xAI (Grok) API keys (`xai-` followed by 40+ alphanumeric chars).
 const XAI_API_KEY_RE = /(?<![A-Za-z0-9_-])xai-([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
+// Linear personal API keys (`lin_api_` followed by 40+ alphanumeric chars).
+const LINEAR_API_KEY_RE = /(?<![A-Za-z0-9_-])lin_api_([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
 
 // Require mixed case or letters with digits so worded/repeated placeholders stay readable.
 function hasMixedTokenChars(body: string): boolean {
@@ -76,6 +78,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'jwt', replace: replaceJwts, find: findJwtSpans },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
   { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
+  { tag: 'linear-api-key', ...mixedToken(LINEAR_API_KEY_RE) },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
