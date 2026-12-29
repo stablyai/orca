@@ -6,7 +6,14 @@ enum MobileWebShellBridge {
   static let handlerName = "orcaBridge"
 
   /// Tells a page booted ahead of its screen to stop asking for init; the screen that adopts it answers.
-  static let parkedFrame = #"{"v":1,"type":"parked"}"#
+  static func parkedFrame(pathname: String?) -> String {
+    guard
+      let pathname,
+      let data = try? JSONEncoder().encode(pathname),
+      let json = String(data: data, encoding: .utf8)
+    else { return #"{"v":1,"type":"parked"}"# }
+    return #"{"v":1,"type":"parked","pathname":\#(json)}"#
+  }
 
   /// Enforce the shared UTF-8 JSON byte ceiling natively, before parsing.
   static let maxMessageByteCount = 640 * 1024
