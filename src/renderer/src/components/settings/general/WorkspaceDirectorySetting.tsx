@@ -2,6 +2,11 @@ import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
+import { toast } from 'sonner'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { appStoreActions } from '@/store/actions'
+import { getHostSettingUpdateFailedMessage } from '../host-scope/use-host-setting'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
@@ -38,15 +43,13 @@ export function WorkspaceDirectorySetting({
       />
     )
   }
-  return <LocalWorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+  return <LocalWorkspaceDirectorySetting settings={settings} />
 }
 
 function LocalWorkspaceDirectorySetting({
-  settings,
-  updateSettings
+  settings
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
@@ -74,7 +77,16 @@ function LocalWorkspaceDirectorySetting({
     if (next === value) {
       return
     }
-    await updateSettings({ workspaceDir: next })
+    try {
+      await appStoreActions.updateSettingsOrThrow({ workspaceDir: next })
+    } catch (error) {
+      if (draftValueRef.current === next) {
+        setDraft(value)
+      }
+      toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t), {
+        description: readIpcErrorDetail(error)
+      })
+    }
   }
 
   const handleBlur = (): void => {
@@ -102,7 +114,7 @@ function LocalWorkspaceDirectorySetting({
       const path = await window.api.shell.pickDirectory({})
       if (path) {
         setDraft(path)
-        updateSettings({ workspaceDir: path })
+        await commitDraftValue()
         return
       }
       resetDraftValue()

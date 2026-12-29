@@ -3,6 +3,7 @@ import {
   createStore,
   makeRepo,
   testState,
+  withPlatform,
   writeDataFile
 } from '../../persistence-test-harness'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -10,6 +11,7 @@ import { rmSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
 import {
   computeWorktreePath,
@@ -51,6 +53,7 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
   })
@@ -89,6 +92,21 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     store.updateSettings({ workspaceDir: '/srv/worktrees' })
     store.updateSettings({ workspaceDir: ' \t' })
     expect(newWorktreePath()).toBe(defaultWorktreePath)
+  })
+
+  it('keeps worktrees outside the installation that a Windows update replaces', async () => {
+    const store = await createStore()
+    const app = getAppEnvironment()
+    vi.spyOn(app, 'isPackaged').mockReturnValue(true)
+    vi.spyOn(app, 'getAppPath').mockReturnValue('C:/Program Files/Orca/resources/app.asar')
+    await withPlatform('win32', async () => {
+      const previous = store.updateSettings({ workspaceDir: 'C:/Program Files/Orca Projects' })
+      for (const workspaceDir of ['c:/PROGRAM FILES/Orca/', 'C:/Program Files/tmp/../Orca/work']) {
+        expect(() => store.updateSettings({ workspaceDir })).toThrow(/installation folder/)
+      }
+      expect(store.getSettings().workspaceDir).toBe('C:/Program Files/Orca Projects')
+      expect(store.getSettings().workspaceDirHistory).toEqual(previous.workspaceDirHistory)
+    })
   })
 
   it('keeps only the in-repo worktrees a blank workspace directory placed visible (#23896)', async () => {

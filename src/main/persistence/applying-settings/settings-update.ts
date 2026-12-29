@@ -1,3 +1,7 @@
+import { win32 } from 'node:path'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
@@ -56,12 +60,40 @@ export type SettingsMutationOperations = {
   notifySettingsChanged: (updates: Partial<GlobalSettings>, originWebContentsId?: number) => void
 }
 
+// Windows updates replace the installation tree. The desktop backend can run from a separate exe.
+function assertWorkspaceOutsideInstall(directory: string): void {
+  if (process.platform !== 'win32' || !win32.isAbsolute(directory) || !hasAppEnvironment()) {
+    return
+  }
+  const app = getAppEnvironment()
+  if (!app.isPackaged()) {
+    return
+  }
+  const bundle = win32.normalize(withoutWin32Namespace(app.getAppPath()))
+  if (!bundle.toLowerCase().endsWith('\\resources\\app.asar')) {
+    return
+  }
+  const install = win32.dirname(win32.dirname(bundle))
+  if (
+    install !== win32.parse(install).root &&
+    isPathInsideOrEqual(install, win32.normalize(withoutWin32Namespace(directory)))
+  ) {
+    throw new Error(
+      "Choose a workspace directory outside Orca's installation folder. Updates replace its contents."
+    )
+  }
+}
+
 export function updateSettings(
   operations: SettingsMutationOperations,
   updates: Partial<GlobalSettings>,
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  const { workspaceDir } = sanitizedUpdates
+  if (workspaceDir && workspaceDir !== operations.state.settings.workspaceDir) {
+    assertWorkspaceOutsideInstall(workspaceDir)
+  }
   applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
