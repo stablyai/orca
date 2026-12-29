@@ -125,6 +125,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             body: details.body ?? '',
             bodyUnavailable: details.bodyUnavailable,
             comments: details.comments ?? [],
+            commentsLoaded: details.commentsLoaded,
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
             reviewDecision: details.item?.reviewDecision ?? actionItem.source.reviewDecision,

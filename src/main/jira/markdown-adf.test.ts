@@ -26,6 +26,46 @@ it('converts CRLF and CR to a break in prose and a space in inline code', async 
   ])
 })
 
+it('parses the Markdown after a bare url that ends at a prose mark', async () => {
+  const doc = await markdownToAdf('https://example.com/a.，**b c**后')
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        {
+          type: 'text',
+          text: 'https://example.com/a',
+          marks: [{ type: 'link', attrs: { href: 'https://example.com/a' } }]
+        },
+        { type: 'text', text: '.，' },
+        { type: 'text', text: 'b c', marks: [{ type: 'strong' }] },
+        { type: 'text', text: '后' }
+      ]
+    }
+  ])
+})
+
+it('links every www. address in a list separated by prose marks', async () => {
+  const doc = await markdownToAdf('www.a.com/文档、www.b.com/文档、www.c.com/文档')
+  const link = (address: string) => ({
+    type: 'text',
+    text: address,
+    marks: [{ type: 'link', attrs: { href: `http://${address}` } }]
+  })
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        link('www.a.com/文档'),
+        { type: 'text', text: '、' },
+        link('www.b.com/文档'),
+        { type: 'text', text: '、' },
+        link('www.c.com/文档')
+      ]
+    }
+  ])
+})
+
 it('preserves GFM table cells, literal pipes and inline code on read-back', async () => {
   const source = '| Name | Value |\n| --- | --- |\n| **bold** | `a\\|b` |\n| empty | |'
   expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
