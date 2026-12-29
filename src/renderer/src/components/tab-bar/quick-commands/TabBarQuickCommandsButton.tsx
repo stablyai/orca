@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 
@@ -21,7 +22,7 @@ import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick-command-in-new-tab'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { TabBarQuickCommandsMenu } from './TabBarQuickCommandsMenu'
 import { useQuickCommandEditorPresence } from './quick-command-editor-presence'
@@ -57,8 +58,12 @@ export function TabBarQuickCommandsButton({
   canOpenOverflowMenu
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
-  const recentByGroup = useAppStore((s) => s.recentQuickCommandIdByGroup)
-  const repos = useAppStore((s) => s.repos)
+  const recentId = useAppStoreEntry(
+    'recentQuickCommandIdByGroup',
+    groupId,
+    (entry) => entry ?? null
+  )
+  const repos = useAppStoreKey('repos')
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
@@ -98,7 +103,6 @@ export function TabBarQuickCommandsButton({
     return { repoCommands: repoList, globalCommands: globalList }
   }, [executionHostId, hosts, projectHostSetupProjection.setups, repoId])
 
-  const recentId = recentByGroup[groupId] ?? null
   // Prefer group history across scopes, then the first repo command, then a global command.
   const mostRecent = useMemo(() => {
     if (recentId) {
@@ -168,14 +172,13 @@ export function TabBarQuickCommandsButton({
     void useAppStore.getState().deleteTerminalQuickCommand(entry.hostId, command.id)
   }
 
-  const handleRun = (entry: HostedTerminalQuickCommand): void => {
+  const handleRun = (entry: HostedTerminalQuickCommand): boolean =>
     runQuickCommandInNewTab({
       command: entry.command,
       worktreeId,
       groupId,
       historyId: entry.key
     })
-  }
   const editorPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     editor ? getTerminalQuickCommandHostPromptMaxLength(statuses, editor.hostId) : undefined
   )
@@ -214,6 +217,7 @@ export function TabBarQuickCommandsButton({
             open={editor !== null}
             mode={editor?.mode ?? 'add'}
             command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
+            hostId={editor?.hostId}
             repos={editorRepos}
             agentPromptMaxLength={editorPromptMaxLength}
             onOpenChange={(open) => !open && setEditor(null)}

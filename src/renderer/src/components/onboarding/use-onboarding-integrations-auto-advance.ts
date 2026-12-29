@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import { persistStep } from './use-onboarding-flow-persistence'
 import { STEPS } from './use-onboarding-flow-types'
@@ -52,7 +53,7 @@ export function useOnboardingIntegrationsAutoAdvance({
           'Could not save progress'
         ),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         }
       )
     })

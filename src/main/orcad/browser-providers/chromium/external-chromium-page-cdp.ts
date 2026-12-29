@@ -119,7 +119,7 @@ async function runWithinDeadline<T>(
 function openSocket(url: string, deadline: number | undefined): Promise<WebSocket> {
   const timeoutMs = remainingBudgetMs(deadline, 'Browser DevTools connection')
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url, { handshakeTimeout: timeoutMs })
+    const socket = new WebSocket(url, { handshakeTimeout: timeoutMs, perMessageDeflate: false })
     let settled = false
     const timer = setTimeout(() => {
       if (settled) {

@@ -10,7 +10,6 @@ import type {
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { sanitizeWebRuntimeWorkspaceSession } from './web-workspace-session'
-import { readLocalWebUIState } from '../preferences/web-ui-state'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { SESSION_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
@@ -38,25 +37,44 @@ export function listStoredWorkspaceSessionHostIds(): ExecutionHostId[] {
   return [...hostIds]
 }
 
+/** Every open Orca page writes the shared copy, so a reload prefers the copy this page wrote. */
+function readStoredSession(hostId?: string | null): WorkspaceSessionState {
+  const key = sessionStorageKeyForHost(hostId)
+  const storage = window.sessionStorage.getItem(key) ? window.sessionStorage : window.localStorage
+  return sanitizeWebRuntimeWorkspaceSession(readJson(key, getDefaultWorkspaceSession(), storage))
+}
+
+export function storeWorkspaceSession(
+  session: WorkspaceSessionState,
+  hostId?: string | null
+): void {
+  const key = sessionStorageKeyForHost(hostId)
+  const saved = sanitizeWebRuntimeWorkspaceSession(session)
+  try {
+    writeJson(key, saved, window.sessionStorage)
+  } catch {
+    // An older copy left here would win over the shared one after a reload.
+    window.sessionStorage.removeItem(key)
+  }
+  try {
+    writeJson(key, saved)
+  } catch {
+    // Without the open files the rest of the session may still fit.
+    writeJson(key, sanitizeWebRuntimeWorkspaceSession({ ...saved, openFilesByWorktree: {} }))
+  }
+}
+
 export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSessionState {
   const resolvedHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID) {
-    return sanitizeWebRuntimeWorkspaceSession(
-      readJson(sessionStorageKeyForHost(resolvedHostId), getDefaultWorkspaceSession())
-    )
-  }
-  const localSession = sanitizeWebRuntimeWorkspaceSession(
-    readJson(SESSION_STORAGE_KEY, getDefaultWorkspaceSession())
-  )
-  if (!requireActiveEnvironmentOrNull()) {
+  const localSession = readStoredSession(resolvedHostId)
+  if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID || !requireActiveEnvironmentOrNull()) {
     return localSession
   }
-  const ui = readLocalWebUIState()
   // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead.
   return sanitizeWebRuntimeWorkspaceSession({
     ...getDefaultWorkspaceSession(),
-    activeRepoId: ui.lastActiveRepoId,
-    activeWorktreeId: ui.lastActiveWorktreeId,
+    activeRepoId: localSession.activeRepoId,
+    activeWorktreeId: localSession.activeWorktreeId,
     lastVisitedAtByWorktreeId: localSession.lastVisitedAtByWorktreeId
   })
 }
@@ -67,18 +85,19 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       // Mirrors desktop bridge: non-local hosts persist under a host-suffixed key so their sessions stay isolated from local.
       get: (hostId) => Promise.resolve(getStoredWorkspaceSession(hostId)),
       listHostIds: () => Promise.resolve(listStoredWorkspaceSessionHostIds()),
-      set: async (session, hostId) => {
-        writeJson(sessionStorageKeyForHost(hostId), sanitizeWebRuntimeWorkspaceSession(session))
-      },
-      patch: async (patch: WorkspaceSessionPatch, hostId) => {
-        writeJson(
-          sessionStorageKeyForHost(hostId),
-          sanitizeWebRuntimeWorkspaceSession({
-            ...getStoredWorkspaceSession(hostId),
-            ...patch
-          })
-        )
-      },
+      set: async (session, hostId) => storeWorkspaceSession(session, hostId),
+      patch: async (patch: WorkspaceSessionPatch, hostId) =>
+        storeWorkspaceSession({ ...getStoredWorkspaceSession(hostId), ...patch }, hostId),
+      // Explicit undefined prevents the web fallback proxy from standing in for desktop-only session IPCs.
+      patchEntries: undefined,
+      confirmRehydration: undefined,
+      releaseRehydrationBarrier: undefined,
+      setPureClientFrozen: undefined,
+      onPureClientFrozenChanged: undefined,
+      listPureClientFrozen: undefined,
+      listUnsavedServerFiles: undefined,
+      savePureClientDesktopOverlay: undefined,
+      forgetRecoveredTexts: undefined,
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},
       // localStorage writes synchronously, so there is no deferred web flush.

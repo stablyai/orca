@@ -2,10 +2,12 @@ import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers,
+  CodexLaunchAccountBinding,
   CodexThreadSpawnSources
 } from '../codex-app-server-connection-types'
+import type { CodexThreadClosings } from '../codex-thread-closings'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
-import type { CodexSharedServerRouter } from './codex-shared-server-router'
+import type { CodexSharedServerRouter as Router } from './codex-shared-server-router'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import { registerPooledProviderRelayChat } from '../../../provider-relay/app-provider-relays'
 
@@ -16,6 +18,10 @@ export type CodexLeaseRelease = { writerStopped: boolean; workloadGone: boolean 
 /** What a lease needs from the server it rides on. */
 export type CodexSharedLeaseHost = {
   readonly pid: number | undefined
+  readonly initializeResult?: unknown
+  draining?: boolean
+  authRetired?: boolean
+  readonly threadClosings?: Pick<CodexThreadClosings, 'markStuck'>
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
   claim: (
@@ -37,7 +43,7 @@ export type CodexSharedLeaseHost = {
   /** Settles once a retried release could prove more: a turn ended, another chat left, or the
    *  server exited. */
   releaseMayProve: (lease: CodexSharedServerLease) => Promise<unknown>
-  readonly router: Pick<CodexSharedServerRouter, 'heldByOther' | 'unclaim' | 'openSettled'>
+  readonly router: Pick<Router, 'heldByOther' | 'heldThreads' | 'unclaim' | 'openSettled'>
   /** A thread that opened after its chat left: nobody will use it, so the server lets it go.
    *  Resolves whether Codex confirmed it. */
   abandon: (threadId: string, lease: CodexSharedServerLease) => Promise<boolean>
@@ -52,8 +58,17 @@ export type CodexSharedLeaseHost = {
   /** After the server exited: whether its commands were proven gone, once reaped. */
   workloadVerdict: () => DescendantTreeVerdict
   afterReap: () => Promise<void>
+  readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay
+}
+
+/** Its chats go on; no new one joins, and it stops once the last leaves. */
+export function drainCodexSharedHost(host: CodexSharedLeaseHost, stuckThreadId?: string): void {
+  host.draining = true
+  if (stuckThreadId !== undefined) {
+    host.threadClosings?.markStuck(stuckThreadId)
+  }
 }
 
 /** What a lease on a relayed server needs from it beyond its frames. */
@@ -70,20 +85,36 @@ export type CodexSharedLeaseRelay = {
   spawnSources: CodexThreadSpawnSources
 }
 
+type CachedCodexSharedLeaseRelay = {
+  hostRelay: CodexSharedLeaseRelay
+  relayId: string | undefined
+  view: NonNullable<CodexAppServerConnection['relay']>
+}
+
+const dispatchingReplayLeases = new WeakSet<CodexSharedServerLease>()
+const relayViews = new WeakMap<CodexSharedServerLease, CachedCodexSharedLeaseRelay>()
+
 /** What a chat sees of the daemon running its shared server; absent when its run ends with this
  *  app. A kept run is rebuilt from Codex (thread/resume), never from replayed output. */
 export function codexSharedLeaseRelayView(
   lease: CodexSharedServerLease
 ): CodexAppServerConnection['relay'] {
-  if (!lease.host.relay || !lease.keepable) {
+  const hostRelay = lease.host.relay
+  if (!hostRelay || !lease.keepable) {
     return undefined
   }
-  return {
-    ...(lease.host.relay.relayId ? { relayId: lease.host.relay.relayId } : {}),
+  const relayId = hostRelay.relayId
+  const cached = relayViews.get(lease)
+  if (cached && cached.hostRelay === hostRelay && cached.relayId === relayId) {
+    return cached.view
+  }
+  const view: NonNullable<CodexAppServerConnection['relay']> = {
+    ...(relayId ? { relayId } : {}),
     reattached: false,
     rebuilt: lease.restored,
+    replaying: () => dispatchingReplayLeases.has(lease),
     ownServer: false,
-    releaseOutput: () => {},
+    releaseOutput: async () => {},
     endedWork: () => undefined,
     openWork: () => undefined,
     // A kept run whose reopen couldn't read its state goes on as it was, for a later reopen.
@@ -96,8 +127,11 @@ export function codexSharedLeaseRelayView(
       return !lease.heldByOther(threadId) && lease.threads.has(threadId)
     },
     heldByOther: (threadId) => lease.heldByOther(threadId),
-    spawnSources: lease.host.relay.spawnSources
+    heldThreads: () => lease.host.router.heldThreads(lease),
+    spawnSources: hostRelay.spawnSources
   }
+  relayViews.set(lease, { hostRelay, relayId, view })
+  return view
 }
 
 /** Quit and reopen read a pooled chat through the provider relay's per-chat view. */
@@ -123,10 +157,18 @@ export function registerCodexSharedLeaseChat(
 
 /** Hands one frame to the chat; a handler that throws ends that chat alone, never the reader. */
 export function dispatchCodexLeaseFrame(
+  lease: CodexSharedServerLease,
   handlers: CodexAppServerConnectionHandlers,
   frame: CodexSharedServerFrame,
   fail: (error: Error) => void
 ): void {
+  const replayed = frame.kind === 'notification' && frame.replayed === true
+  const prev = dispatchingReplayLeases.has(lease)
+  if (replayed) {
+    dispatchingReplayLeases.add(lease)
+  } else if (prev) {
+    dispatchingReplayLeases.delete(lease)
+  }
   try {
     if (frame.kind === 'request') {
       handlers.onServerRequest?.(frame.request)
@@ -137,6 +179,12 @@ export function dispatchCodexLeaseFrame(
     }
   } catch (error) {
     fail(error instanceof Error ? error : new Error(String(error)))
+  } finally {
+    if (prev) {
+      dispatchingReplayLeases.add(lease)
+    } else {
+      dispatchingReplayLeases.delete(lease)
+    }
   }
 }
 

@@ -1,7 +1,9 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
-import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
+import { compareMailQueuePosition, MAIL_PRIORITY_ORDER_SQL } from './message-priority-order'
+import type { AudienceBucket, CachedAudienceEntry } from './audience-bucket'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]
@@ -33,10 +35,12 @@ export function loadMailboxMessagesByIds(
   if (ids.length === 0) {
     return []
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over messages returns the MessageRow schema shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow.
   const rows = db.db
-    .prepare(`SELECT * FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-    .all(...ids) as MessageRow[]
+    .prepare(
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id IN (SELECT value FROM json_each(?))`
+    )
+    .all(JSON.stringify(ids)) as MessageRow[]
   const byId = new Map(rows.map((row) => [row.id, row]))
   return exposeMessageListTimestamps(
     ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)
@@ -62,12 +66,15 @@ export function selectUnfilteredMailboxMessageIds(
       return []
     }
   }
+  // Priority picks the batch; within it, a later message supersedes an earlier one.
   return db.db
     .prepare(
-      `SELECT id FROM messages
-       WHERE run_id = ? AND to_handle = ? AND read = 0
-         AND delivery_contract = 'current_delivery'
-       ORDER BY sequence ASC LIMIT ?`
+      `SELECT id FROM (
+         SELECT id, sequence FROM messages INDEXED BY idx_messages_unread_priority
+         WHERE run_id = ? AND to_handle = ? AND read = 0
+           AND delivery_contract = 'current_delivery'
+         ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?
+       ) ORDER BY sequence`
     )
     .all(params.runId, params.mailboxHandle, limit)
     .flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
@@ -91,11 +98,11 @@ export function* iterateTypedAudienceBucket(
     .map((iter) => ({ iter, next: iter.next() }))
   for (;;) {
     let bestIndex = -1
-    let bestSeq = Number.POSITIVE_INFINITY
+    let best: CachedAudienceEntry | undefined
     for (let i = 0; i < iterators.length; i++) {
       const state = iterators[i]!
-      if (!state.next.done && state.next.value.sequence < bestSeq) {
-        bestSeq = state.next.value.sequence
+      if (!state.next.done && (!best || compareMailQueuePosition(state.next.value, best) < 0)) {
+        best = state.next.value
         bestIndex = i
       }
     }

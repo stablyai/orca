@@ -5,29 +5,35 @@ import {
   restartSeveredDaemon
 } from '../../../../daemon/providers/lifecycle/daemon-host-image-state'
 import { defineMethod } from '../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const TERMINAL_DAEMON_METHODS = [
   defineMethod({
     name: 'terminalDaemon.limit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.terminalLimit()
+    handler: async (_params, { runtime }): Promise<RpcResultByMethod['terminalDaemon.limit']> =>
+      runtime.parts.input.terminalLimit()
   }),
   defineMethod({
     name: 'terminalDaemon.setLimit',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TerminalLimitUpdateParams,
-    handler: async (params, { runtime }) => runtime.terminalLimit(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['terminalDaemon.setLimit']> =>
+      runtime.parts.input.terminalLimit(params)
   }),
   defineMethod({
     name: 'terminalDaemon.severedStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     // Why `daemon` is additive: older CLIs read only `severed`.
-    handler: async () => ({
+    handler: async (): Promise<RpcResultByMethod['terminalDaemon.severedStatus']> => ({
       severed: await readSeveredDaemonStatus(),
       // Import the probe lazily to avoid loading daemon providers with the RPC table.
       daemon: await (
@@ -39,7 +45,9 @@ export const TERMINAL_DAEMON_METHODS = [
     name: 'terminalDaemon.restartSevered',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TerminalDaemonRestartSeveredParams,
-    handler: async (params) => restartSeveredDaemon(params)
+    handler: async (params): Promise<RpcResultByMethod['terminalDaemon.restartSevered']> =>
+      restartSeveredDaemon(params)
   })
 ]

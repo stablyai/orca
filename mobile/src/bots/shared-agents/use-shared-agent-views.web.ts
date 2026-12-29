@@ -2,7 +2,7 @@
 // links: a watch the shell answers on each change, and its verb to send a refused message again. An
 // older shell grants no verb and serves no watch, so the page lists none.
 import { useCallback, useEffect, useState } from 'react'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import {
   BRIDGE_SHARED_AGENTS_VERB,
   SHARED_AGENTS_WATCH_METHOD,

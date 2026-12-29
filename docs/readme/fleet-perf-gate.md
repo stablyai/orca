@@ -8,7 +8,7 @@ pnpm perf:fleet-gate --old <base-ref> [--new HEAD] [--runs 2] [--scenarios idle,
 
 It runs from any checkout with dependencies installed (`pnpm install`), on Linux or macOS. Refs can be commits, branches or tags; one that isn't local yet is fetched from origin.
 
-It is a no-op unless the change touches a hot path (main process, preload/IPC, shared contracts, renderer stores, runtime/session sync, renderer hooks). Otherwise it prints `skipped: no hot-path changes` and exits 0. `--force` runs it anyway; `--paths-only` only reports the filter result. The filter lives in `config/scripts/performance/fleet-gate/fleet-gate-hot-paths.mjs`.
+It is a no-op unless the change touches a hot path (main process, preload/IPC, shared contracts, renderer stores, runtime/session sync, renderer hooks, app-shell event listeners and shortcuts). Otherwise it prints `skipped: no hot-path changes` and exits 0. `--force` runs it anyway; `--paths-only` only reports the filter result. The filter lives in `config/scripts/performance/fleet-gate/fleet-gate-hot-paths.mjs`.
 
 ## What it does
 

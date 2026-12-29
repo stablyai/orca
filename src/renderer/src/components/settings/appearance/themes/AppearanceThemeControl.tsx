@@ -20,6 +20,7 @@ import { usePluginTerminalThemes, usePluginThemes } from '@/store/plugins/appear
 import { PluginThemeSwatch, ThemeColorSwatch } from '../../../plugins/page/PluginThemeSwatch'
 import {
   isPluginTerminalThemeSelected,
+  pluginTerminalFor,
   terminalThemeUpdate
 } from '../../../plugins/state/plugin-theme-apply'
 import { findCodeEditorTheme } from '@/lib/editor/appearance/code-editor-theme'
@@ -29,7 +30,7 @@ import { useCatalogAppThemes, type CatalogAppTheme } from './use-catalog-app-the
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
-} from '../../../plugins/presentation/plugin-name-disambiguation'
+} from '@/lib/plugins/plugin-name-disambiguation'
 
 type BuiltInTheme = GlobalSettings['theme']
 
@@ -124,7 +125,7 @@ export function AppearanceThemeControl({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {/* Why desktop only: the web client has no plugin catalog to open. */}
       {isWebClientLocation() ? null : (
         <Button variant="outline" size="sm" onClick={() => requestPluginBrowse('themes')}>
@@ -180,14 +181,9 @@ export function AppearanceThemeSlotSelect({
   const active = themes.find((theme) => theme.id === selectedId)
   const value =
     selectedId === MATCH_TERMINAL_APP_THEME ? MATCH_TERMINAL_APP_THEME : (active?.id ?? BUILT_IN)
-  const terminal = active
-    ? pluginTerminalThemes.find(
-        (theme) =>
-          theme.pluginKey === active.pluginKey && (theme.mode === base || theme.mode === 'unknown')
-      )
-    : undefined
+  const terminal = active ? pluginTerminalFor(active, pluginTerminalThemes) : null
   const terminalInUse =
-    terminal !== undefined && isPluginTerminalThemeSelected(settings, terminal, base === 'dark')
+    terminal !== null && isPluginTerminalThemeSelected(settings, terminal, base === 'dark')
   const labels = themeOptionLabels(themes, catalog.themes, t)
   return (
     <div className="flex flex-col items-end gap-1">

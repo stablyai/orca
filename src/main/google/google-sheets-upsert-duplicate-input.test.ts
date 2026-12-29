@@ -63,12 +63,17 @@ it('rejects repeated input keys before sending either updates or additions', asy
     values: [header, ['stable', 'changed'], ['=new', '=value']]
   })
   expect(result.done).toBe('Updated 1, added 1')
+  expect(new URL(writes[1]!.url).searchParams.get('valueInputOption')).toBe('RAW')
   expect(writes.map((write) => write.json)).toEqual([
     {
       valueInputOption: 'USER_ENTERED',
-      data: [{ range: "'Data'!A2", values: [['stable', 'changed']] }]
+      data: [{ range: "'Data'!A2", values: [[null, 'changed']] }]
     },
-    { majorDimension: 'ROWS', values: [["'=new", "'=value"]] }
+    { majorDimension: 'ROWS', values: [['=new', '=value']] },
+    {
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: "'Data'!A4", values: [[null, "'=value"]] }]
+    }
   ])
 })
 
@@ -87,8 +92,8 @@ it('matches existing rows when upsert input keys use a leading apostrophe text p
     {
       valueInputOption: 'USER_ENTERED',
       data: [
-        { range: "'Data'!A2", values: [["'02134", 'new-zip']] },
-        { range: "'Data'!A3", values: [["''quoted", 'new-quoted']] }
+        { range: "'Data'!A2", values: [[null, 'new-zip']] },
+        { range: "'Data'!A3", values: [[null, 'new-quoted']] }
       ]
     }
   ])

@@ -1,5 +1,6 @@
 // Detached process groups still inherit service cgroups; a separate user scope survives service shutdown.
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -46,7 +47,8 @@ function resolveUserRuntimeDir(env: NodeJS.ProcessEnv, canonicalDir: string | nu
 
 type SystemdRunVersionProbe = (
   binary: string,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>> | Pick<ProcessResult, 'code' | 'timedOut'>
 
 export type SystemdScopeMigrationRunner = (
@@ -54,14 +56,11 @@ export type SystemdScopeMigrationRunner = (
   timeoutMs: number
 ) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>> | Pick<ProcessResult, 'code' | 'timedOut'>
 
-function runSystemdRunVersionProbe(
-  binary: string,
-  timeoutMs: number
-): Promise<Pick<ProcessResult, 'code' | 'timedOut'>> {
-  return runProcess({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
-}
+const runSystemdRunVersionProbe: SystemdRunVersionProbe = (program, timeoutMs, signal) =>
+  runProcess({ program, args: ['--version'], stdio: 'ignore', timeoutMs, signal })
 
 export type ScopeProbeDeps = {
+  signal?: AbortSignal
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   canonicalRuntimeDir?: string | null
@@ -82,25 +81,26 @@ export async function isDurableDaemonScopeSupported(deps: ScopeProbeDeps = {}): 
     env = process.env,
     platform = process.platform,
     systemdBootPath = SYSTEMD_BOOT_PATH,
-    runVersionProbe = runSystemdRunVersionProbe,
-    outlivesCaller = userManagerOutlivesCaller
+    signal
   } = deps
+  const runVersionProbe = deps.runVersionProbe ?? runSystemdRunVersionProbe
+  const outlivesCaller = deps.outlivesCaller ?? (() => userManagerOutlivesCaller({ signal }))
   const canonicalRuntimeDir = resolveCanonicalRuntimeDir(deps)
-  if (platform !== 'linux') {
+  if (
+    platform !== 'linux' ||
+    !existsSync(systemdBootPath) ||
+    !resolveUserRuntimeDir(env, canonicalRuntimeDir)
+  ) {
     return false
   }
-  if (!existsSync(systemdBootPath)) {
-    return false
-  }
-  if (!resolveUserRuntimeDir(env, canonicalRuntimeDir)) {
-    return false
-  }
+  signal?.throwIfAborted()
   if (!(await outlivesCaller())) {
     // A live user bus alone does not prove the manager survives logout.
     return false
   }
+  signal?.throwIfAborted()
   try {
-    const probe = await runVersionProbe(SYSTEMD_RUN_BINARY, SYSTEMD_RUN_PROBE_TIMEOUT_MS)
+    const probe = await runVersionProbe(SYSTEMD_RUN_BINARY, SYSTEMD_RUN_PROBE_TIMEOUT_MS, signal)
     // Timeouts and non-zero exits cannot establish usable scope support.
     return probe.code === 0 && !probe.timedOut
   } catch {
@@ -174,12 +174,11 @@ export function readLegacyDaemonScopeProcesses(
     if (unit === null || !isLegacyDaemonScopeUnit(unit) || !path) {
       return null
     }
-    const legacyUnit = unit
     const pids = readFileSync(join(cgroupRoot, path.replace(/^\/+/, ''), 'cgroup.procs'), 'utf8')
       .split(/\s+/)
       .map(Number)
       .filter((value) => Number.isSafeInteger(value) && value > 0)
-    return pids.length > 0 ? { unit: legacyUnit, pids } : null
+    return pids.length > 0 ? { unit, pids } : null
   } catch {
     return null
   }
@@ -227,14 +226,14 @@ export async function migrateLegacyDaemonScope(
   pid: number,
   launchNonce: string,
   deps: ScopeProbeDeps & {
-    readProcesses?: typeof readLegacyDaemonScopeProcesses
+    procRoot?: string
+    cgroupRoot?: string
     runMigration?: SystemdScopeMigrationRunner
   } = {}
 ): Promise<boolean> {
   const {
     env = process.env,
-    platform = process.platform,
-    readProcesses = readLegacyDaemonScopeProcesses,
+    procRoot = '/proc',
     runMigration = (command, timeoutMs) =>
       runProcess({
         program: command.command,
@@ -244,21 +243,23 @@ export async function migrateLegacyDaemonScope(
         stdio: 'ignore'
       })
   } = deps
-  if (platform !== 'linux' || !(await isDurableDaemonScopeSupported(deps))) {
-    return false
-  }
-  const legacy = readProcesses(pid)
-  if (!legacy) {
+  if ((deps.platform ?? process.platform) !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) {
     return false
   }
   try {
+    const cgroup = await readFile(join(procRoot, String(pid), 'cgroup'), 'utf8')
+    const unit = scopeUnitFromCgroupPath(cgroupPathFromProc(cgroup) ?? '')
+    if (!isLegacyDaemonScopeUnit(unit) || !(await isDurableDaemonScopeSupported(deps))) {
+      return false
+    }
+    // Confirm membership after the probes before migrating any PIDs.
+    const legacy = readLegacyDaemonScopeProcesses(pid, procRoot, deps.cgroupRoot)
+    if (!legacy || legacy.unit !== unit || !legacy.pids.includes(pid)) {
+      return false
+    }
+    const canonicalDir = resolveCanonicalRuntimeDir(deps)
     const result = await runMigration(
-      buildLegacyScopeMigrationCommand(
-        launchNonce,
-        legacy.pids,
-        env,
-        resolveCanonicalRuntimeDir(deps)
-      ),
+      buildLegacyScopeMigrationCommand(launchNonce, legacy.pids, env, canonicalDir),
       SYSTEMD_SCOPE_MIGRATION_TIMEOUT_MS
     )
     return result.code === 0 && !result.timedOut

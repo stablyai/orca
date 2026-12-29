@@ -1,3 +1,4 @@
+import { managesUpdates } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isDeepStrictEqual } from 'node:util'
 import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { OrcaCloudTeamPolicy } from '../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -41,15 +42,7 @@ export function isTeamUpdatesDisabled(
   )
 }
 
-export function managesUpdates(policy: TeamUpdatePolicy | undefined): boolean {
-  return (
-    policy?.updateChannel !== undefined ||
-    policy?.updateDelayDays !== undefined ||
-    policy?.minimumVersion !== undefined ||
-    policy?.disableUpdates === true ||
-    policy?.forceUpdates === true
-  )
-}
+export { managesUpdates }
 
 export function sameTeamUpdatePolicy(
   left: TeamUpdatePolicy | undefined,

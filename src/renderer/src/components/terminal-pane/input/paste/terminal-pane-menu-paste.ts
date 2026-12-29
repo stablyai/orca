@@ -7,22 +7,23 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-clipboard-copied-files'
 import type { TerminalPasteSource, TerminalPasteTextOptions } from './terminal-paste-model'
-import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
+import {
+  formatClipboardImagePasteError,
+  formatTerminalPasteExecutionError
+} from './terminal-paste-errors'
 import {
   resolveTerminalPasteRuntime,
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
-import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
-import { scheduleImagePasteWebglAtlasRecovery } from '../../render-health/terminal-webgl-atlas-recovery'
+import {
+  pasteTextIntoTerminalPane,
+  protectedPanePasteOptions
+} from './terminal-pane-paste-dispatch'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
-import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
-import { translate } from '@/i18n/i18n'
 
 export type TerminalPaneMenuPasteContext = {
   managerRef: React.RefObject<PaneManager | null>
@@ -84,9 +85,6 @@ export const executeTerminalPaneMenuPasteText = async (
   if (text) {
     recordTerminalUserInputForLeaf(context.tabId, pane.leafId)
   }
-  if (options?.recoverImagePasteWebglAtlas) {
-    scheduleImagePasteWebglAtlasRecovery()
-  }
   return true
 }
 
@@ -124,33 +122,18 @@ export const pasteTerminalPaneMenuClipboard = async (
     connectionId,
     runtimeEnvironmentId,
     onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
-    protectedMultilineTextPasteOptions: resolveProtectedMultilinePasteOptionsForPane({
+    protectedMultilineTextPasteOptions: protectedPanePasteOptions({
+      platform: getShortcutPlatform(),
       isWindowsClient: forceBracketedMultilineTextPaste,
-      hostPlatform: resolveTerminalInputHostPlatform({
-        clientPlatform: getShortcutPlatform(),
-        state,
-        statuses: readRuntimeStatuses(),
-        worktreeId,
-        transport
-      }),
-      agentStatusByPaneKey: state.agentStatusByPaneKey,
-      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
+      worktreeId,
       tabId,
-      leafId: pane.leafId
+      leafId: pane.leafId,
+      transport: transport ?? undefined
     }),
     pasteText: (text, options) =>
       executeTerminalPaneMenuPasteText(context, pane, source, text, options),
     onTextPasteError: () => onPasteError(formatTerminalPasteExecutionError('payload-too-large')),
-    onImagePasteError: (error) => {
-      const detail = error instanceof Error ? error.message : String(error)
-      onPasteError(
-        translate(
-          'auto.components.terminal.pane.pasteErrors.imagePasteFailed',
-          'Image paste failed: {{detail}}',
-          { detail }
-        )
-      )
-    }
+    onImagePasteError: (error) => onPasteError(formatClipboardImagePasteError(error))
   })
   if (result.status !== 'pasted') {
     requestNativePasteForUnreadWindowsClipboard(result, pane)

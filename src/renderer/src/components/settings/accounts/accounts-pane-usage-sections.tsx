@@ -1,6 +1,9 @@
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
 import {
@@ -11,12 +14,18 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
+import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
+import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
 import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
+
+const getAccountsDeepSeekBalanceChildEntries = createLocalizedCatalog(() => [
+  getAccountsDeepSeekBalanceRowSearchEntry()
+])
 
 export function renderAccountsUsageSections(options: {
   searchQuery: string
@@ -28,7 +37,10 @@ export function renderAccountsUsageSections(options: {
     hostLabel: string
     rateLimits: RateLimitState | null
     loaded: boolean
-    onRefreshed: (provider: 'cursor' | 'copilot', next: RateLimitState | null) => void
+    onRefreshed: (
+      provider: 'cursor' | 'copilot' | 'mistral-vibe',
+      next: RateLimitState | null
+    ) => void
   } | null
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
@@ -54,17 +66,24 @@ export function renderAccountsUsageSections(options: {
 
   return [
     matchesSettingsSearch(searchQuery, getAccountsMiniMaxSearchEntries()) ? (
-      <MiniMaxAccountsSection
+      <SettingsSearchScope
         key={`minimax:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        usageSettings={usageHostSettings}
-        miniMaxRateLimits={isRemoteAccountScope ? null : miniMaxRateLimits}
-        recordFeatureInteraction={recordFeatureInteraction}
-      />
+        entries={getAccountsMiniMaxSearchEntries()}
+      >
+        <MiniMaxAccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          usageSettings={usageHostSettings}
+          miniMaxRateLimits={isRemoteAccountScope ? null : miniMaxRateLimits}
+          recordFeatureInteraction={recordFeatureInteraction}
+        />
+      </SettingsSearchScope>
     ) : null,
     matchesSettingsSearch(searchQuery, getAccountsCursorSearchEntries()) ? (
       readsOwnerGrokCursor ? (
-        <CursorAccountsSection key="cursor" />
+        <SettingsSearchScope key="cursor" entries={getAccountsCursorSearchEntries()}>
+          <CursorAccountsSection />
+        </SettingsSearchScope>
       ) : remoteCliUsage ? (
         <RemoteCliUsageAccountsSection
           key={`cursor:${accountOwnerKey}`}
@@ -80,7 +99,9 @@ export function renderAccountsUsageSections(options: {
     ) : null,
     matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries()) ? (
       readsOwnerGrokCursor ? (
-        <CopilotAccountsSection key="copilot" />
+        <SettingsSearchScope key="copilot" entries={getAccountsCopilotSearchEntries()}>
+          <CopilotAccountsSection />
+        </SettingsSearchScope>
       ) : remoteCliUsage ? (
         <RemoteCliUsageAccountsSection
           key={`copilot:${accountOwnerKey}`}
@@ -94,23 +115,42 @@ export function renderAccountsUsageSections(options: {
         />
       ) : null
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsZcodePlanSearchEntries()) ? (
-      <ZcodePlanAccountsSection
+    (readsOwnerGrokCursor || remoteCliUsage?.rateLimits?.mistralVibe) &&
+    matchesSettingsSearch(searchQuery, getAccountsMistralVibeSearchEntries()) ? (
+      <MistralVibeAccountsSection key={`mistral-vibe:${accountOwnerKey}`} remote={remoteCliUsage} />
+    ) : null,
+    matchesSettingsSearch(
+      searchQuery,
+      getAccountsZcodePlanSearchEntries({
+        includeCliSetup: !isWebClientLocation() && !isRemoteAccountScope
+      })
+    ) ? (
+      <SettingsSearchScope
         key={`zcode:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        usageSettings={usageHostSettings}
-      />
+        entries={getAccountsZcodePlanSearchEntries()}
+      >
+        <ZcodePlanAccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          usageSettings={usageHostSettings}
+        />
+      </SettingsSearchScope>
     ) : null,
     matchesSettingsSearch(searchQuery, [
       ...getAccountsDeepSeekSearchEntries(),
       getAccountsDeepSeekBalanceRowSearchEntry()
     ]) ? (
-      <DeepSeekAccountsSection
+      <SettingsSearchScope
         key={`deepseek:${accountOwnerKey}`}
-        host={usageCredentialHost}
-        hostNamed={usageCredentialHostNamed}
-        deepseekRateLimits={deepSeekRateLimits}
-      />
+        entries={getAccountsDeepSeekSearchEntries()}
+        childEntries={getAccountsDeepSeekBalanceChildEntries()}
+      >
+        <DeepSeekAccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          deepseekRateLimits={deepSeekRateLimits}
+        />
+      </SettingsSearchScope>
     ) : null
   ]
 }

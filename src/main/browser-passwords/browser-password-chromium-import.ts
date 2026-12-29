@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import SyncDatabase from '../sqlite/sync-database'
 import {
   decryptChromiumEncryptedValue,
   cookieEncryptionVersion
@@ -59,7 +59,11 @@ function toEpochMs(chromeTime: unknown): number | undefined {
 
 function readLoginRows(databasePath: string): RawLogin[] {
   // Why readBigInts: Chrome timestamps can exceed Number.MAX_SAFE_INTEGER.
-  const database = new DatabaseSync(databasePath, { readOnly: true, readBigInts: true })
+  const database = new SyncDatabase(databasePath, {
+    foreignReadOnly: true,
+    readBigInts: true,
+    timeout: 250
+  })
   try {
     const columns = new Set(
       database

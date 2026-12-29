@@ -1,4 +1,4 @@
-// Packaged-Windows D7: a terminal the installed desktop app opened (its daemon forked from the
+// Packaged Windows: a terminal the installed desktop app opened (its daemon forked from the
 // relocated %LOCALAPPDATA%\Orca\daemon-host) survives `orca serve` taking the same profile on
 // orcad, and the desktop reattaches it afterwards. Also proves the desktop still writes its
 // settings once orcad has applied its data-root ACL. Windows-only; run on a disposable runner.
@@ -116,17 +116,52 @@ async function waitForText(page, text, timeoutMs = 30_000) {
   return false
 }
 
+async function installDesktop(ctx, buildTemplate) {
+  const install = () => {
+    const installed = silentInstall(argValue('--installer'))
+    ctx.installDir = path.dirname(installed.exePath)
+    return installed
+  }
+  if (!buildTemplate) {
+    return install()
+  }
+
+  const { runProcess } = await import('@orca/process-host')
+  const build = runProcess({
+    program: process.execPath,
+    args: [
+      'config/scripts/orcad-distribution/template/build-orcad-template.mjs',
+      '--targets',
+      'win32-x64'
+    ],
+    env: { ...process.env, ORCA_REUSE_PREPARED_WINDOWS_SECURITY: 'true' },
+    stdio: 'inherit',
+    timeoutMs: null
+  })
+  // Both must settle before copying the template or tearing down the installation.
+  const [built, installed] = await Promise.allSettled([build, Promise.resolve().then(install)])
+  if (installed.status === 'rejected') {
+    throw installed.reason
+  }
+  if (built.status === 'rejected') {
+    throw built.reason
+  }
+  if (built.value.code !== 0) {
+    throw new Error(`orcad template build failed: ${built.value.signal ?? built.value.code}`)
+  }
+  return installed.value
+}
+
 async function run(ctx) {
-  const installer = argValue('--installer')
-  const template = argValue('--template')
+  const buildTemplate = process.argv.includes('--build-template')
+  const template = buildTemplate ? 'out/orcad-template' : argValue('--template')
   const runDir = mkdtempSync(path.join(tmpdir(), 'orca-serve-switch-'))
   const userDataDir = path.join(runDir, 'userData')
   const heartbeatFile = path.join(runDir, 'heartbeat.txt')
   const canary = `ORCA-SERVE-SWITCH-${Date.now()}`
   ctx.userDataDir = userDataDir
 
-  const installed = silentInstall(installer)
-  ctx.installDir = path.dirname(installed.exePath)
+  const installed = await installDesktop(ctx, buildTemplate)
   // The per-target template packaging would verify in full; this leg needs only win32-x64.
   cpSync(template, path.join(ctx.installDir, 'resources', 'orcad-template'), { recursive: true })
   log('install', `${installed.exePath} (${installed.version})`)
@@ -168,8 +203,16 @@ async function run(ctx) {
   const serve = await startOrcaServe(installed.exePath, userDataDir)
   ctx.serve = serve
   const daemon = serve.readiness.health?.terminalDaemon
-  const adoptedOk = daemon?.state === 'live' && daemon.pid === before.pid
-  check('orcad adopted the relocated daemon', adoptedOk, `${daemon?.state} pid ${daemon?.pid}`)
+  const orcadDaemonPid =
+    daemon?.state === 'live' && typeof daemon.pid === 'number' ? daemon.pid : null
+  ctx.orcadDaemonPid = orcadDaemonPid
+  // With same-protocol live handover enabled, orcad may either adopt desktop's relocated daemon or hand it over seamlessly.
+  const adoptedOk = orcadDaemonPid !== null && orcadDaemonPid > 0
+  check(
+    'orcad adopted or handed over the relocated daemon',
+    adoptedOk,
+    `${daemon?.state} pid ${daemon?.pid} (before ${before.pid})`
+  )
   if (!adoptedOk) {
     log('orcad-stderr', serve.stderr().slice(-1500))
     try {
@@ -183,11 +226,17 @@ async function run(ctx) {
   log('acl', execFileSync('icacls', [userDataDir], { encoding: 'utf8' }).trim())
   stopOrcaServe(serve, userDataDir)
   ctx.serve = null
-  check('daemon outlives orcad', isPidAlive(before.pid))
+  const activeAfterOrcadPid = orcadDaemonPid ?? before.pid
+  check('daemon outlives orcad', isPidAlive(activeAfterOrcadPid), `pid ${activeAfterOrcadPid}`)
 
   ctx.session = await launchInstalledApp({ exePath: installed.exePath, userDataDir })
   await ensureTerminal(ctx.session.page, { allowCreate: false })
-  check('desktop reattached the same daemon', scopedDaemon(userDataDir).pid === before.pid)
+  const after = scopedDaemon(userDataDir)
+  check(
+    'desktop reattached or handed over the live daemon',
+    typeof after.pid === 'number' && after.pid > 0 && isPidAlive(after.pid),
+    `pid ${after.pid}`
+  )
   if (canaryReadable) {
     check('desktop shows the pre-switch terminal', await waitForText(ctx.session.page, canary))
   } else {
@@ -209,7 +258,14 @@ async function run(ctx) {
 
 async function main() {
   assertWin32('serve-switch')
-  const ctx = { session: null, serve: null, installDir: null, userDataDir: null, daemonPid: null }
+  const ctx = {
+    session: null,
+    serve: null,
+    installDir: null,
+    userDataDir: null,
+    daemonPid: null,
+    orcadDaemonPid: null
+  }
   let failed = false
   try {
     await run(ctx)
@@ -226,6 +282,9 @@ async function main() {
     }
     // The daemon's tree holds the marker loop the terminal ran.
     killPid(ctx.daemonPid, { tree: true })
+    if (ctx.orcadDaemonPid && ctx.orcadDaemonPid !== ctx.daemonPid) {
+      killPid(ctx.orcadDaemonPid, { tree: true })
+    }
     if (ctx.userDataDir) {
       const currentDaemonPid = scopedDaemon(ctx.userDataDir).pid
       if (currentDaemonPid && currentDaemonPid !== ctx.daemonPid) {

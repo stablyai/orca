@@ -1,7 +1,9 @@
+import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type { Row } from '../row-types'
 
-/** A host section's workspace badge count. */
-export function countWorkspaceRows(rows: readonly Row[]): number {
+export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boolean) {
+  // Jump To needs the actual host copies, including headers placed by folder workspaces.
+  const collapsedHeaderKeys: string[] | undefined = collectHeaderKeys ? [] : undefined
   // Collapsed groups have no item rows; count headers so populated projects do not show a zero host badge.
   let count = 0
   const seenWorktreeIds = new Set<string>()
@@ -28,6 +30,7 @@ export function countWorkspaceRows(rows: readonly Row[]): number {
   }
   for (const row of rows) {
     if (row.type === 'header') {
+      collapsedHeaderKeys?.push(row.key)
       // A nested header means its enclosing group is expanded, not collapsed.
       if (pendingHeader && (row.projectGroupDepth ?? 0) > (pendingHeader.projectGroupDepth ?? 0)) {
         pendingHeaderHadWorkspaces = true
@@ -36,19 +39,15 @@ export function countWorkspaceRows(rows: readonly Row[]): number {
       pendingHeader = row
       continue
     }
-    if (row.type === 'item') {
-      if (!seenWorktreeIds.has(row.worktree.id)) {
+    if (row.type === 'item' || row.type === 'folder-workspace') {
+      const id = row.type === 'item' ? row.worktree.id : folderWorkspaceKey(row.folderWorkspace.id)
+      if (!seenWorktreeIds.has(id)) {
         count += 1
-        seenWorktreeIds.add(row.worktree.id)
+        seenWorktreeIds.add(id)
       }
-      pendingHeaderHadWorkspaces = pendingHeader !== null
-      continue
-    }
-    if (row.type === 'folder-workspace') {
-      count += 1
       pendingHeaderHadWorkspaces = pendingHeader !== null
     }
   }
   flushHeader()
-  return count
+  return collapsedHeaderKeys ? { count, collapsedHeaderKeys } : { count }
 }

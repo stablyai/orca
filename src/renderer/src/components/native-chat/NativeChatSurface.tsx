@@ -8,11 +8,13 @@ import {
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
+  NativeChatFindFoldContext,
   NativeChatFindQueryContext,
   nativeChatFindQuery
 } from './viewport/find/native-chat-find-query'
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
+import type { NativeChatHostFind } from './viewport/find/native-chat-host-find'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
 
@@ -20,15 +22,17 @@ import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNot
  *  the link handler its rows read, and the Session History its composer's `/resume` opens. */
 export function NativeChatSurface({
   surface,
+  findFoldMode = 'turkish-i',
   working,
   children,
   className,
   ...dataAttributes
 }: {
   surface: NativeChatSurfaceState
+  findFoldMode?: NativeChatHostFind['foldSearchVariants']
   working: boolean
   children: ReactNode
-  /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
+  /** Extra root classes, e.g. `relative` for panes with a sliding sheet layer. */
   className?: string
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
   const {
@@ -54,8 +58,14 @@ export function NativeChatSurface({
       {...rootProps}
       className={cn(
         NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+        appearance.colorScheme === 'dark'
+          ? 'nc-d'
+          : appearance.colorScheme === 'light'
+            ? 'nc-l'
+            : undefined,
         // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
-        'flex h-full min-h-0 w-full flex-col outline-none',
+        // Size containment lets descendants size against the chat pane (`cqh`) rather than the window.
+        'flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
         className
       )}
       style={appearance}
@@ -65,7 +75,7 @@ export function NativeChatSurface({
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
             <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              {children}
+              <NativeChatFindFoldContext value={findFoldMode}>{children}</NativeChatFindFoldContext>
             </NativeChatFindQueryContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>

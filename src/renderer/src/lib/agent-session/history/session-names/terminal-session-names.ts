@@ -4,6 +4,7 @@ import {
   type AiVaultAgent
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 /**
  * Names the user gave terminal tabs, remembered per agent session so Session History keeps them
@@ -49,13 +50,9 @@ function storage(): Storage | null {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function validEntry(key: string, record: unknown): TerminalSessionNameEntry | null {
   const separator = key.indexOf('\0')
-  if (separator <= 0 || separator === key.length - 1 || !isRecord(record)) {
+  if (separator <= 0 || separator === key.length - 1 || !isPlainRecord(record)) {
     return null
   }
   const title = typeof record.title === 'string' ? normalizeTerminalSessionName(record.title) : ''
@@ -98,7 +95,7 @@ function readStored(): Entries {
   } catch {
     return next
   }
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return next
   }
   for (const [key, value] of Object.entries(parsed)) {
@@ -274,6 +271,11 @@ export function getSavedTerminalSessionName(
 ): string | null {
   const entry = getTerminalSessionNameEntry(executionHostId, sessionId)
   return entry && aiVaultHistoryAgents(entry.agent).includes(agent) ? entry.title : null
+}
+
+/** Every saved name under its `terminalSessionNameKey`. */
+export function terminalSessionNameEntries(): ReadonlyMap<string, TerminalSessionNameEntry> {
+  return loaded()
 }
 
 export function saveTerminalSessionName(args: {

@@ -1,3 +1,4 @@
+import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import type {
   LinearCollectionMeta,
   LinearIssueSummary,
@@ -27,6 +28,7 @@ export type RawIssue = {
   project?: RawNamedEntity | null
   cycle?: RawNamedEntity | null
   assignee?: RawUser | null
+  creator?: RawUser | null
   labels?: { nodes?: RawNamedEntity[]; pageInfo?: RawPageInfo } | null
 }
 
@@ -144,16 +146,32 @@ export const ISSUE_FIELDS = `
   ${ISSUE_AGENT_FIELDS}
 `
 
+const DRAWER_CHILDREN_FIELDS = `
+  nodes { id identifier title url state { name type color } }
+  pageInfo { hasNextPage endCursor }
+`
+
 export const ISSUE_QUERY = `
   query OrcaAgentLinearIssue($id: String!, $includeDrawerFields: Boolean = false) {
     issue(id: $id) {
       ${ISSUE_CORE_FIELDS}
       ... @skip(if: $includeDrawerFields) {
+        creator { id displayName avatarUrl }
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
-      children(first: 25) @include(if: $includeDrawerFields) {
-        nodes { id identifier title url state { name type color } }
+      children(first: ${LINEAR_ISSUE_API_PAGE_SIZE_MAX}) @include(if: $includeDrawerFields) {
+        ${DRAWER_CHILDREN_FIELDS}
+      }
+    }
+  }
+`
+
+export const DRAWER_CHILDREN_QUERY = `
+  query OrcaLinearDrawerChildren($id: String!, $first: Int, $after: String) {
+    issue(id: $id) {
+      children(first: $first, after: $after) {
+        ${DRAWER_CHILDREN_FIELDS}
       }
     }
   }
@@ -268,6 +286,7 @@ export function mapIssue(issue: RawIssue): LinearIssueSummary {
     project: issue.project ?? null,
     cycle: issue.cycle ?? null,
     assignee: issue.assignee ?? null,
+    creator: issue.creator,
     labels: issue.labels?.nodes ?? [],
     priority: issue.priority,
     priorityLabel: linearPriorityLabel(issue.priority),

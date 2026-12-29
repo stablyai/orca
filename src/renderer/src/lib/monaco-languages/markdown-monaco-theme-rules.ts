@@ -1,7 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import type { Theme, ThemeSyntaxSettings } from '@pierre/highlights/core'
 import { MIN_SYNTAX_CONTRAST } from '../editor/appearance/plugin-monaco-theme'
-import { MARKDOWN_TOKEN_PREFIX } from '../editor/appearance/plugin-monaco-token-rules'
+import { PIERRE_TOKEN_PREFIX } from '../editor/appearance/plugin-monaco-token-rules'
 import { contrastRatio, type Rgba } from '../../../../shared/color/rgba-contrast'
 
 type ThemeRule = Monaco.editor.ITokenThemeRule
@@ -11,11 +11,11 @@ type ThemeBase = 'light' | 'dark'
 export type BuiltInMarkdownRules = { rules: ThemeRule[]; plainForeground: string }
 
 /**
- * Canonical TextMate scope for each @pierre/highlights token name in Markdown (and fenced code blocks).
+ * TextMate scopes shared by Markdown, its fenced code blocks and editor syntax overlays.
  * Prefixing with `md.` lets both Dark+/Light+ and VS Code plugin themes style every token via Monaco's
  * dotted-prefix rule matching.
  */
-export const PIERRE_TOKEN_TO_MARKDOWN_SCOPE: ReadonlyMap<string, string> = new Map([
+export const PIERRE_TOKEN_TO_SCOPE: ReadonlyMap<string, string> = new Map([
   // Markdown prose & structure
   ['title', 'markup.heading'],
   ['emphasis', 'markup.italic'],
@@ -140,8 +140,12 @@ export function buildMarkdownRulesFromPierreTheme(theme: Theme): BuiltInMarkdown
   const seen = new Set<string>()
   const rules: ThemeRule[] = []
 
-  for (const [pierreToken, tmScope] of PIERRE_TOKEN_TO_MARKDOWN_SCOPE) {
-    const token = `${MARKDOWN_TOKEN_PREFIX}${tmScope}`
+  // The editor emits a more specific scope for primitive types than Markdown fences.
+  for (const [pierreToken, tmScope] of [
+    ...PIERRE_TOKEN_TO_SCOPE,
+    ['type.builtin', 'support.type.primitive']
+  ]) {
+    const token = `${PIERRE_TOKEN_PREFIX}${tmScope}`
     if (seen.has(token)) {
       continue
     }
@@ -189,7 +193,7 @@ export function withBuiltInMarkdownRules(
   data: Monaco.editor.IStandaloneThemeData,
   builtIn: BuiltInMarkdownRules
 ): Monaco.editor.IStandaloneThemeData {
-  const own = data.rules.filter((rule) => rule.token.startsWith(MARKDOWN_TOKEN_PREFIX))
+  const own = data.rules.filter((rule) => rule.token.startsWith(PIERRE_TOKEN_PREFIX))
   const ownForeground = new Set(own.filter((rule) => rule.foreground).map((rule) => rule.token))
   const ownFontStyle = new Set(
     own.filter((rule) => rule.fontStyle !== undefined).map((rule) => rule.token)
@@ -240,4 +244,25 @@ export async function monacoThemeDataWithMarkdown(
     console.warn('[markdown] built-in markdown colors failed to load; markdown stays plain', error)
     return data
   }
+}
+
+let stockThemes: Promise<void> | undefined
+
+export function ensurePierreThemes(monaco: {
+  editor: Pick<typeof Monaco.editor, 'defineTheme'>
+}): Promise<void> {
+  stockThemes ??= Promise.all([loadBuiltInMarkdownRules('dark'), loadBuiltInMarkdownRules('light')])
+    .then(([dark, light]) => {
+      for (const [base, theme] of [
+        ['vs-dark', dark],
+        ['vs', light]
+      ] as const) {
+        monaco.editor.defineTheme(base, { base, inherit: true, rules: theme.rules, colors: {} })
+      }
+    })
+    .catch((error: unknown) => {
+      stockThemes = undefined
+      throw error
+    })
+  return stockThemes
 }

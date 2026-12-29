@@ -7,13 +7,11 @@ import type { resolveHostStructuredAgentCreateSupport } from './structured-agent
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 
 /** Whether a new chat of `agent` can start at `location`, in the folder `workspacePath` names.
- *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install;
- *  `requireChatToolIdentity`, for a chat that must run Orca commands as itself. */
+ *  `requireChatToolIdentity` is for a chat that must run Orca commands as itself. */
 export async function structuredAgentCreateSupportAt(
   input: Parameters<typeof resolveHostStructuredAgentCreateSupport>[0] & {
     location: AgentSessionExecutionLocation
     agent: StructuredAgentId
-    requireInstalledChatProgram?: boolean
     requireChatToolIdentity?: boolean
     /** The account a new chat would launch on, read without side effects. */
     accountHome: () => Promise<AgentSessionAccountHome>
@@ -44,3 +42,9 @@ export async function structuredAgentCreateSupportAt(
   }
   return support
 }
+
+/** What a caller says about its launch, beside where and which agent. */
+export type StructuredAgentCreateSupportOptions = Pick<
+  Parameters<typeof structuredAgentCreateSupportAt>[0],
+  'requireInstalledChatProgram' | 'requireChatToolIdentity' | 'resumesConversation'
+>

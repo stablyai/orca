@@ -6,6 +6,7 @@ import type { CommitMessagePlan } from '../../../shared/source-control/ai/genera
 import { planAgentBinary } from '../../../shared/agent-launch/startup/agent-command-plan'
 import { withStartupUpdatePromptSuppressionEnv } from '../../../shared/agent-launch/startup/agent-startup-update-prompt'
 import type { AgentModelProbeSpec } from '../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
+import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import { formatAgentCliFailureMessage } from '../failures/source-control-agent-failure'
 import type { DiscoverCommitMessageModelsResult } from '../source-control-text-generation-types'
 
@@ -50,9 +51,10 @@ export function finalizeModelDiscoveryOutput(
   }
   const parse =
     spec.modelDiscovery && 'parse' in spec.modelDiscovery ? spec.modelDiscovery.parse : null
-  let models = parse?.(stdout) ?? []
+  // A Command that colors or titles the tab first glues those escapes to the listing's first line.
+  let models = parse?.(withoutLeadingTerminalEscapes(stdout)) ?? []
   if (models.length === 0 && stderr.trim()) {
-    models = parse?.(stderr) ?? []
+    models = parse?.(withoutLeadingTerminalEscapes(stderr)) ?? []
   }
   return discoveredModelsResult(spec, models)
 }

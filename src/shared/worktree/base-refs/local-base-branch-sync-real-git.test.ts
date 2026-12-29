@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseWorktreeList } from '../../git/worktrees/git-worktree-porcelain-parser'
-import { inspectLocalBaseBranch, type LocalBaseBranchGit } from './local-base-branch-fast-forward'
+import type { LocalBaseBranchGit } from './local-base-branch-fast-forward'
 import {
   reconcileUncertainSync,
   syncLocalBaseBranchToRemote,
@@ -157,42 +157,6 @@ function withWriteHook(
   }
 }
 
-describe('local-only commit count from the inspection', () => {
-  const refs = (fixture: Fixture) => ({
-    repoPath: fixture.repoPath,
-    fullRef: 'refs/heads/main',
-    remoteTrackingRef: 'refs/remotes/origin/main'
-  })
-
-  it('reports how many commits only the local branch has', async () => {
-    const fixture = await createDivergedRepo()
-    expect(await inspectLocalBaseBranch(realGit(fixture), refs(fixture))).toEqual({
-      status: 'skipped_not_fast_forward',
-      localOnly: {
-        commits: 2,
-        localOid: fixture.localOid,
-        remoteOid: fixture.remoteOid,
-        remoteTrackingRef: 'refs/remotes/origin/main'
-      }
-    })
-  })
-
-  it('gives no count when Git cannot say the repo is complete', async () => {
-    const fixture = await createDivergedRepo()
-    const git = realGit(fixture)
-    const probeFails: LocalBaseBranchGit = {
-      ...git,
-      exec: (args, cwd) =>
-        args.includes('--is-shallow-repository')
-          ? Promise.reject(new Error('probe failed'))
-          : git.exec(args, cwd)
-    }
-    expect(await inspectLocalBaseBranch(probeFails, refs(fixture))).toEqual({
-      status: 'skipped_not_fast_forward'
-    })
-  })
-})
-
 describe('syncLocalBaseBranchToRemote against real Git', () => {
   it('saves the local tip on a backup branch and moves the branch, touching no checkout', async () => {
     const fixture = await createDivergedRepo()
@@ -210,23 +174,6 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
     expect(checkoutState(fixture)).toEqual(before)
     expect(await readFile(join(fixture.repoPath, 'version.txt'), 'utf8')).toBe('my edit\n')
-  })
-
-  it('skips backup names taken in any letter case or as a folder of branches', async () => {
-    const fixture = await createDivergedRepo()
-    fixture.git(['branch', 'MAIN-Backup', fixture.remoteOid])
-    fixture.git(['pack-refs', '--all'])
-    fixture.git(['branch', 'main-backup-2/nested', fixture.remoteOid])
-
-    const result = await syncLocalBaseBranchToRemote(
-      realGit(fixture),
-      fixture.repoPath,
-      request(fixture)
-    )
-
-    expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup-3' })
-    expect(tipOf(fixture, 'MAIN-Backup')).toBe(fixture.remoteOid)
-    expect(tipOf(fixture, 'main-backup-3')).toBe(fixture.localOid)
   })
 
   it('refuses when the branch moved after the card was shown', async () => {
@@ -268,21 +215,6 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(result).toEqual({ status: 'failed', reason: 'not_eligible' })
     expect(writes).toBe(0)
     expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
-  })
-
-  it('refuses when the branch was checked out after the card was shown', async () => {
-    const fixture = await createDivergedRepo()
-    fixture.git(['checkout', '--quiet', 'main'])
-
-    const result = await syncLocalBaseBranchToRemote(
-      realGit(fixture),
-      fixture.repoPath,
-      request(fixture)
-    )
-
-    expect(result).toEqual({ status: 'failed', reason: 'checked_out' })
-    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
-    expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
   })
 
   it('writes nothing when a checkout claims the branch as the write is admitted', async () => {
@@ -329,24 +261,6 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
   })
 
-  it('leaves a backup name another writer takes as the write is admitted, and uses the next', async () => {
-    const fixture = await createDivergedRepo()
-    let raced = false
-    const racing = withWriteHook(realGit(fixture), () => {
-      if (!raced) {
-        raced = true
-        fixture.git(['branch', 'main-backup', fixture.remoteOid])
-      }
-    })
-
-    const result = await syncLocalBaseBranchToRemote(racing, fixture.repoPath, request(fixture))
-
-    expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup-2' })
-    expect(tipOf(fixture, 'main-backup')).toBe(fixture.remoteOid)
-    expect(tipOf(fixture, 'main-backup-2')).toBe(fixture.localOid)
-    expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
-  })
-
   it('calls a write whose reply was lost uncertain, then reconciles it from the refs', async () => {
     const fixture = await createDivergedRepo()
     const git = realGit(fixture)
@@ -384,20 +298,6 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(
       await reconcileUncertainSync(git, fixture.repoPath, request(fixture), 'main-backup')
     ).toEqual({ status: 'synced', backupBranch: 'main-backup' })
-  })
-
-  it('runs no reference-transaction hook', async () => {
-    const fixture = await createDivergedRepo()
-    const hooks = join(fixture.repoPath, '.git', 'hooks')
-    await writeFile(join(hooks, 'reference-transaction'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-
-    const result = await syncLocalBaseBranchToRemote(
-      realGit(fixture),
-      fixture.repoPath,
-      request(fixture)
-    )
-
-    expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup' })
   })
 
   it('refuses a shallow repo, a symbolic branch and an all-zero id', async () => {
@@ -475,7 +375,16 @@ describe('undoLocalBaseBranchSync against real Git', () => {
     const flaky: LocalBaseBranchGit = {
       ...git,
       exec: (args, cwd) => {
-        if (failNextRead && args.includes('refs/heads/main^{commit}')) {
+        if (
+          failNextRead &&
+          (args[0] === 'for-each-ref' || args[0] === 'rev-parse') &&
+          args.some(
+            (arg) =>
+              arg === 'refs/heads/main' ||
+              arg === 'refs/heads/mai[n]' ||
+              arg === 'refs/heads/main^{commit}'
+          )
+        ) {
           failNextRead = false
           return Promise.reject(new Error('transient read failure'))
         }

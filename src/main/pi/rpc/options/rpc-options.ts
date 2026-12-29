@@ -14,6 +14,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { AgentSessionCommandsResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { piRpcStateSchema } from '../rpc-protocol'
+import type { PiRpcModel } from './rpc-model-schema'
 
 const stateSchema = piRpcStateSchema.safeExtend({
   model: modelSchema.nullish()
@@ -163,7 +164,12 @@ export async function applyPiRpcSessionOption(
   selected: Map<string, string>,
   key: string,
   value: string,
-  options: { timeoutMs?: number | null; signal?: AbortSignal } = {},
+  options: {
+    timeoutMs?: number | null
+    signal?: AbortSignal
+    /** Pi announces no model switch; its set_model reply is the model now in force. */
+    modelApplied?: (model: PiRpcModel) => void
+  } = {},
   proof?: PiRpcOptionProof
 ): Promise<Readonly<Record<string, string>>> {
   let command: string
@@ -192,7 +198,12 @@ export async function applyPiRpcSessionOption(
   }
   try {
     await waitForPromiseWithSignal(
-      rpc.request(command, params, { timeoutMs: options.timeoutMs }),
+      rpc.request(command, params, { timeoutMs: options.timeoutMs }).then((reply) => {
+        const model = key === 'model' ? modelSchema.safeParse(reply) : undefined
+        if (model?.success) {
+          options.modelApplied?.(model.data)
+        }
+      }),
       options.signal
     )
     if (proof && proof.writes.get(key) !== token) {

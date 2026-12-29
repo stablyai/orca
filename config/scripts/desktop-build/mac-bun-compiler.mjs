@@ -1,0 +1,45 @@
+import { spawnSync } from 'node:child_process'
+import { chmodSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  assertMacExecutableUuid,
+  giveMacExecutableUniqueUuid
+} from '../desktop-distribution/macos/macos-executable-uuid.cjs'
+
+const APP_ID = 'com.stablyai.orca'
+const APP_NAME = 'Orca'
+
+/** Bun ties compiled bytecode to its own LC_UUID, so the compiler must already carry Orca's (#21988). */
+function stageMacBunCompiler(bunExecutable, directory, cwd) {
+  const resolved = spawnSync(bunExecutable, ['-p', 'process.execPath'], {
+    cwd,
+    encoding: 'utf8'
+  })
+  if (resolved.error || resolved.status !== 0) {
+    throw new Error(`Cannot locate ${bunExecutable}: ${resolved.error?.message ?? resolved.stderr}`)
+  }
+  const compiler = join(directory, 'bun')
+  copyFileSync(resolved.stdout.trim(), compiler)
+  chmodSync(compiler, 0o755)
+  giveMacExecutableUniqueUuid(compiler, APP_ID, APP_NAME)
+  return compiler
+}
+
+export function compileWithBun(bunExecutable, args, cwd) {
+  const compile = (compiler) =>
+    spawnSync(compiler, args, { cwd, stdio: 'inherit', timeout: 300_000 })
+  if (process.platform !== 'darwin') {
+    return compile(bunExecutable)
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'orca-bun-compiler-'))
+  try {
+    return compile(stageMacBunCompiler(bunExecutable, directory, cwd))
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+export function assertMacBunUuid(executable) {
+  assertMacExecutableUuid(executable, APP_ID, APP_NAME)
+}

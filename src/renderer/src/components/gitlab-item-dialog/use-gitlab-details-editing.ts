@@ -23,12 +23,14 @@ export function useGitLabDetailsEditing(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     bodyDraft,
     claimDetailsOwner,
     details,
+    editingDetails,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -57,14 +59,16 @@ export function useGitLabDetailsEditing(
     setLabelOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const labels = await gitLabApiFor(repoSelector).listLabels(repoSelector)
+      // Opened by the user's Edit click, so it may start the repo's stopped WSL distro.
+      const labels = await gitLabApiFor(repoSelector).listLabels({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setLabelOptions(normalizeGitLabLabels(labels))
       }
     } catch {
-      if (ownsResult()) {
-        setLabelOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
       if (mountedRef.current) {
         setLabelOptionsLoading(false)
@@ -158,6 +162,7 @@ export function useGitLabDetailsEditing(
       const res = await gitLabApiFor(repoSelector).updateMR({
         ...repoSelector,
         iid: item.number,
+        projectRef: item.projectRef,
         updates
       })
       if (res.ok) {
@@ -195,6 +200,7 @@ export function useGitLabDetailsEditing(
         showGitLabMutationError(error)
       }
     } finally {
+      onItemChanged()
       // Only while this item is still shown: a switched-to item keeps its own read and busy state.
       if (ownsResult()) {
         setDetailsSaving(false)
@@ -211,6 +217,7 @@ export function useGitLabDetailsEditing(
     item,
     labelDraft,
     mountedRef,
+    onItemChanged,
     repoSelector,
     setBodyDraft,
     setDetails,
@@ -222,10 +229,23 @@ export function useGitLabDetailsEditing(
     titleDraft
   ])
 
+  const hasUnsavedChanges = (): boolean => {
+    const editStart = editStartRef.current
+    return (
+      editingDetails &&
+      editStart !== null &&
+      (titleDraft.trim() !== editStart.title ||
+        bodyDraft !== editStart.body ||
+        formatGitLabLabelDraft(parseGitLabLabelDraft(labelDraft)) !==
+          formatGitLabLabelDraft(editStart.labels))
+    )
+  }
+
   return {
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
+    hasUnsavedChanges,
     loadGitLabLabelOptions
   }
 }

@@ -14,12 +14,12 @@ import {
   downloadGmailAttachment,
   GMAIL,
   GMAIL_CALLS_AT_ONCE,
-  gmailBodyText,
-  inBatches
+  gmailBodyText
 } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { addressOf, type MimeAttachment, type MimeDraft } from './gmail-mime-message'
 import { splitAddresses } from '../../shared/google/email-address-list'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 
 export type GmailDraftArgs = {
   to: string[]
@@ -102,12 +102,12 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
       `Its attachments are over ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)} together; forward it from Gmail.`
     )
   }
-  return inBatches(files, GMAIL_CALLS_AT_ONCE, async (file) => {
+  return mapWithConcurrencyUntilFailure(files, GMAIL_CALLS_AT_ONCE, async (file) => {
     const got = await downloadGmailAttachment(api, file.ref)
     return {
       name: got.name,
       ...(got.type ? { type: got.type } : {}),
-      data: Buffer.from(got.data, 'base64')
+      data: got.bytes
     }
   })
 }
@@ -119,7 +119,12 @@ function replyReferences(parent: Message, messageId: string | undefined): string
   return [ancestry, messageId].filter(Boolean).join(' ') || undefined
 }
 
-export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
+export type Composed = {
+  mime: MimeDraft
+  threadId?: string
+  kind: GmailDraftView['kind']
+  answersSpam?: boolean
+}
 
 const hasNoRecipients = (args: GmailDraftArgs) =>
   args.to.length + args.cc.length + args.bcc.length === 0
@@ -152,6 +157,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
+    answersSpam: original.labelIds?.includes('SPAM') ?? false,
     threadId: original.threadId,
     mime: {
       to,

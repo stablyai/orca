@@ -17,6 +17,8 @@ export const WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY =
   'worktree.open-existing-branch.v2-request.v1' as const
 
 export const PROJECT_HOST_SETUP_RUNTIME_CAPABILITY = 'project-host-setup.v1' as const
+// Older hosts require a matching Git identity when importing an existing folder.
+export const PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY = 'project-host-setup.folder-link.v2' as const
 // Why: older hosts strip `hostId` from setup update/delete and act on the first same-id twin.
 export const PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY =
   'project-host-setup.host-target.v1' as const
@@ -46,6 +48,8 @@ export const WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY =
 // Hosts whose create settings (nest, keep local main) are edited in place from Settings; clients stop sending theirs.
 export const WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY =
   'worktree.create.host-owned-settings.v1' as const
+export const WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY =
+  'worktree.remove-host-qualified.v1' as const
 export const WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY =
   'worktree.remove-branch-policy.v1' as const
 // Hosts that honor `replyBeforeCallerStop` on worktree.rm and folderWorkspace.delete; older hosts
@@ -129,6 +133,9 @@ export const PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY = 'projectGroup.folde
 export const PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY =
   'projectGroup.folder-archive.v1' as const
 
+// Older hosts discard selectedGitMemberIds and create worktrees in every repository.
+export const WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY =
+  'worktree.create.member-selection.v1' as const
 // Hosts that honor branchIntent 'create-exact': the unsuffixed new branch, or a coded refusal.
 export const WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY =
   'worktree.create.exact-name.v1' as const
@@ -144,6 +151,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
+  PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY,
@@ -157,6 +165,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
@@ -170,5 +179,6 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY,
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? [] : [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY])
 ] as const

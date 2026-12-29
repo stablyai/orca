@@ -44,7 +44,8 @@ function composedSkillName(skill: DiscoveredSkill): string {
 export function filterSkills(
   skills: readonly DiscoveredSkill[],
   filters: SkillsFilterState,
-  agentByRootPath: ReadonlyMap<string, string> = new Map()
+  agentByRootPath: ReadonlyMap<string, string> = new Map(),
+  sourceLabels: ReadonlyMap<string, string> = new Map()
 ): DiscoveredSkill[] {
   if (isSkillsFilterQueryTooLarge(filters.query)) {
     return []
@@ -65,7 +66,8 @@ export function filterSkills(
     const haystack = [
       skill.name,
       skill.description ?? '',
-      skill.sourceLabel,
+      // Search what the row shows: the translated source label.
+      sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel,
       skill.directoryPath,
       skill.providers.join(' ')
     ]

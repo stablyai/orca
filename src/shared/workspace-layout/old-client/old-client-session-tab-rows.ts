@@ -2,10 +2,7 @@
 
 import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { AGENT_SESSION_ROW_PREFIX, TERMINAL_ROW_SEPARATOR } from './old-client-session-row-ids'
-
-import './old-client-session-tabs-projection'
 
 export type SessionTabRowTarget = { tab: LayoutTab; leafId?: string }
 
@@ -40,7 +37,7 @@ export function resolveSessionTabRow(
   if (tab) {
     return { tab }
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && sessionId === null) {
+  if (sessionId === null) {
     const browserTabId = workspace.browserTabs?.find((entry) => entry.pageIds?.includes(rowId))?.id
     const browserTab = browserTabId
       ? workspace.tabs.find((entry) => entry.kind === 'browser' && entry.entityId === browserTabId)

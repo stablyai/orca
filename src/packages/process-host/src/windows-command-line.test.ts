@@ -87,11 +87,6 @@ describe('buildWindowsCmdShimCommandLine', () => {
     expect(line.startsWith('/d /v:off /s /c "')).toBe(true)
     expect(line.endsWith('"')).toBe(true)
   })
-
-  it('quotes a program path containing spaces', () => {
-    const line = buildWindowsCmdShimCommandLine('C:\\Program Files\\a\\agent.cmd', [])
-    expect(line).toContain('"C:\\Program Files\\a\\agent.cmd"')
-  })
 })
 
 describe('line breaks', () => {

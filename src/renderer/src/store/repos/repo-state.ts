@@ -5,6 +5,7 @@ import type {
 import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -45,6 +46,8 @@ export type FolderWorkspaceDeleteOptions = {
   allowFailedArchiveHook?: boolean
   /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
   remove?: () => Promise<boolean>
+  /** Unsaved texts the user confirmed discarding; the removal then closes them. */
+  confirmedDiscards?: ConfirmedUnsavedDiscards
 }
 export const ERROR_TOAST_DURATION = 60_000
 
@@ -83,6 +86,12 @@ export type RepoUpdate = Partial<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  /** Changes this one hook setting, keeping the rest of the saved row's. */
+  setupAgentStartupPolicy?: SetupAgentStartupPolicy
+  /** The import list the write started from, so main applies only its change. */
+  importedExternalWorktreePathsBase?: string[]
+  /** Forgotten paths a rolled-back import released, forgotten again if it un-imports them. */
+  forgottenWorktreePathsRestore?: string[]
 }
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
@@ -198,15 +207,24 @@ export type RepoSlice = {
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
   reposFetchGeneration: number
   pendingSshRepoReadoptions: readonly SshRepoReadoption[]
+  /** SSH hosts of which this computer still lists projects, by target id: the server that lists the moved ones. */
+  serverByUnmovedSshHost: Readonly<Record<string, string>>
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   fetchRepos: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchReposForAllHosts: (options?: AllHostRepoCatalogFetchOptions) => Promise<void>
   awaitLocalRepoCatalogSettlement: () => Promise<void>
-  fetchRuntimeEnvironmentRepos: (environmentId: string) => Promise<Repo[]>
+  fetchRuntimeEnvironmentRepos: (
+    environmentId: string,
+    discoverWorkspaces?: (repos: readonly Repo[]) => Promise<void>
+  ) => Promise<Repo[]>
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
-  fetchFolderWorkspaces: (options: RuntimeCatalogFetchOptions) => Promise<void>
-  fetchFolderWorkspacesForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
+  fetchFolderWorkspaces: (
+    options: RuntimeCatalogFetchOptions & { withGroups?: boolean }
+  ) => Promise<void>
+  fetchFolderWorkspacesForAllHosts: (
+    options?: AllHostCatalogFetchOptions & { withGroups?: boolean }
+  ) => Promise<void>
   addRepo: () => Promise<Repo | null>
   addRepoPath: (
     path: string,
@@ -313,7 +331,7 @@ export type RepoSlice = {
   updateRepo: (
     projectId: string,
     updates: RepoUpdate,
-    options?: { hostId?: ExecutionHostId }
+    options?: { hostId?: ExecutionHostId; expectedRepo?: Repo }
   ) => Promise<boolean>
   setActiveRepo: (projectId: string | null) => void
   reorderRepos: (orderedIds: string[]) => Promise<void>
