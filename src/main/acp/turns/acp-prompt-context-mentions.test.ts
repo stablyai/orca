@@ -68,6 +68,19 @@ it('links @file mentions in the person words only, not in prepended context bloc
   ).toEqual([])
 })
 
+it('prefers a literal name at each position in a list before linking separate files', async () => {
+  const { dir } = await files()
+  const quoted = user("@recap.txt,@'own.txt'")
+  expect(await linkedFiles(quoted, quoted, dir)).toEqual(['recap.txt', 'own.txt'])
+  await writeFile(join(dir, "recap.txt,@'own.txt'"), 'literal')
+  expect(await linkedFiles(quoted, quoted, dir)).toEqual(["recap.txt,@'own.txt'"])
+
+  await writeFile(join(dir, 'notes.txt'), 'notes')
+  await writeFile(join(dir, 'recap.txt,@own.txt'), 'combined')
+  const list = user('@notes.txt,@recap.txt,@own.txt')
+  expect(await linkedFiles(list, list, dir)).toEqual(['notes.txt', 'recap.txt,@own.txt'])
+})
+
 it.each([
   ['请比较 @recap.txt、@own.txt。', ['recap.txt', 'own.txt']],
   ['Compare @recap.txt,@own.txt', ['recap.txt', 'own.txt']],

@@ -45,9 +45,9 @@ export async function acpFileMentionLinks(
 ): Promise<ContentBlock[]> {
   const mentions = new Map<string, string>()
   for (const text of texts) {
-    // Give a quoted name its own token before a preceding bare name consumes it up to the first space.
+    // Only a quoted name containing whitespace would be cut short by the preceding bare token.
     const spaced = text.replace(QUOTED_FILE, (token, at: number) =>
-      at > 0 && LIST_SEPARATOR.test(text[at - 1]) ? ` ${token}` : token
+      at > 0 && LIST_SEPARATOR.test(text[at - 1]) && /\s/.test(token) ? ` ${token}` : token
     )
     for (const { path, text: token } of nativeChatTextAttachmentParts(spaced, true, () => true)) {
       if (path) {
@@ -60,7 +60,7 @@ export async function acpFileMentionLinks(
     return []
   }
   const links = new Map<string, ContentBlock>()
-  const link = async (path: string, bare: boolean): Promise<number> => {
+  const link = async (path: string, bare: boolean): Promise<void> => {
     // Punctuation after a mention belongs to the sentence unless the name itself exists.
     const trimmed = path.replace(TRAILING_PUNCTUATION, '')
     const candidates = new Set([path, trimmed])
@@ -75,36 +75,38 @@ export async function acpFileMentionLinks(
         candidates.add(cut).add(cut.replace(TRAILING_PUNCTUATION, ''))
       }
     }
+    let matched = 0
     for (const name of candidates) {
       const target = await fileInside(realRoot, name, maxBytes)
       if (target && !links.has(target)) {
         links.set(target, { type: 'resource_link', uri: pathToFileURL(target).href, name })
       }
       if (target !== undefined) {
-        return name.length
+        matched = name.length
+        break
       }
     }
-    return 0
+    if (!bare || matched === path.length) {
+      return
+    }
+    // Try each remaining run as a single filename before splitting at its first separator.
+    const rest = path.slice(matched)
+    const next = NEXT_FILE_MENTION.exec(rest)
+    if (!next) {
+      return
+    }
+    if (!matched && next.index > 0) {
+      await link(rest.slice(0, next.index), true)
+    }
+    const suffix = rest.slice(next.index + 1)
+    for (const part of nativeChatTextAttachmentParts(suffix, true, () => true)) {
+      if (part.path) {
+        await link(part.path, part.text === `@${part.path}`)
+      }
+    }
   }
   for (const [token, path] of mentions) {
-    const bare = token === `@${path}`
-    const matched = await link(path, bare)
-    // A real name containing ",@" wins. Only look for another mention past the matched name.
-    if (!bare || matched === path.length || !path.includes('@')) {
-      continue
-    }
-    const names = path.slice(matched).split(NEXT_FILE_MENTION)
-    if (names.length === 1) {
-      continue
-    }
-    if (matched) {
-      names.shift()
-    }
-    for (const name of new Set(names)) {
-      if (name) {
-        await link(name, true)
-      }
-    }
+    await link(path, token === `@${path}`)
   }
   return [...links.values()]
 }
