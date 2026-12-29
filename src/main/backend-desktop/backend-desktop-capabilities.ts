@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
 import { hostedBrowserEvent } from './backend-hosted-browser-control'
 import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
@@ -270,7 +271,7 @@ export async function stopBackendUtilityChild(args: {
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
-  reason: 'quit' | 'update'
+  reason: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!args.child) {
     return

@@ -1,8 +1,10 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
+import { cleanUpGrokHooksOnWindows } from '../startup/quit/grok-hook-cleanup'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
@@ -26,8 +28,6 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
 
-// Config deletion is best effort, not durable state.
-const GROK_HOOK_CLEANUP_DEADLINE_MS = 2_000
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
 
@@ -48,7 +48,7 @@ export type DesktopCoreShutdownNative = {
 
 function stopPluginsAndSessions(
   core: DesktopCore,
-  trigger: 'update' | 'quit'
+  trigger: AgentSessionResumeTrigger
 ): {
   pluginHostShutdown: Promise<void>
   codexBackfillRecoveryShutdown: Promise<unknown>
@@ -110,32 +110,6 @@ function stopPluginsAndSessions(
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 
-export function cleanUpGrokHooksOnWindows(): Promise<void> {
-  // Windows bare hook paths lack POSIX ORCA_PANE_KEY guards, so remove Grok hooks on quit; bound cleanup because GROK_HOME can be a stalled network mount.
-  if (process.platform !== 'win32') {
-    return Promise.resolve()
-  }
-  return settleWithinMs(
-    import('../agent-hooks/installation/managed-agent-hook-controls').then(
-      ({ removeManagedAgentHooksAsync }) => removeManagedAgentHooksAsync({ agents: ['grok'] })
-    ),
-    GROK_HOOK_CLEANUP_DEADLINE_MS
-  ).then((settled) => {
-    if (settled.outcome === 'timed-out') {
-      console.warn('[agent-hooks] Grok hook cleanup on quit timed out')
-      return
-    }
-    if (settled.outcome === 'failed') {
-      console.warn('[agent-hooks] Grok hook cleanup on quit failed:', settled.error)
-      return
-    }
-    // Removal failures can be fulfilled status results; inspect their detail too.
-    for (const status of settled.value.filter((entry) => entry.detail)) {
-      console.warn(`[agent-hooks] ${status.agent} hook cleanup on quit: ${status.detail}`)
-    }
-  })
-}
-
 /**
  * Will-quit: starts every core teardown in today's order and returns its named joins.
  * Final saves wait only for pane grids, paint ledger, removals and the checkpoint; SSH leases are
@@ -144,7 +118,7 @@ export function cleanUpGrokHooksOnWindows(): Promise<void> {
 export function beginDesktopCoreShutdown(
   core: DesktopCore,
   profile: DesktopCoreProfile,
-  trigger: 'update' | 'quit',
+  trigger: AgentSessionResumeTrigger,
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime

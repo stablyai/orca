@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { randomUUID } from 'node:crypto'
@@ -104,7 +105,7 @@ const bootstrapDeadline =
 
 const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
 
-function stop(reason: 'quit' | 'update' = 'quit'): Promise<void> {
+function stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)

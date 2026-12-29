@@ -1,4 +1,3 @@
-import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
 import { onSystemResume } from '../power/system-power-lifecycle'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
@@ -45,9 +44,4 @@ export function installOrcadConnector(
       runtime.getConnectorCloud()?.connect()
     }
   }
-}
-
-/** Join after both host.stop() and chat teardown, while the profile is still writable. */
-export function settleOrcadConnectorTurns(): Promise<void> {
-  return ConnectorTurnEvents.settled()
 }

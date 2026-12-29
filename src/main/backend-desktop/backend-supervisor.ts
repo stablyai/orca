@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
@@ -50,8 +51,9 @@ export class BackendSupervisor {
   private firstStart = true
   private startsWithoutReady = 0
   private readonly waitingReads = new Set<(retry: boolean) => void>()
-  private stopChild: ((deadlineMs: number, reason: 'quit' | 'update') => Promise<void>) | null =
-    null
+  private stopChild:
+    | ((deadlineMs: number, reason: AgentSessionResumeTrigger) => Promise<void>)
+    | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -322,7 +324,7 @@ export class BackendSupervisor {
     })
   }
 
-  stop(reason: 'quit' | 'update' = 'quit'): Promise<void> {
+  stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
       this.waitingReads.forEach((finish) => finish(false))

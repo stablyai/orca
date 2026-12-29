@@ -108,6 +108,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('restoreTerminals'),
       args: z.object({ step: z.enum(terminalRestoreSteps) })
     }),
+    z.object({ call: z.literal('recordSystemSessionEnd') }),
     z.object({ call: z.literal('settleCloudSessions') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),

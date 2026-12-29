@@ -121,11 +121,7 @@ export async function activateBackendRuntime(
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
-  let activeRuntime: Parameters<NonNullable<BackendCoreHost['exposeRuntime']>>[0] | null = null
   registerCleanup(profileShutdown.finalize)
-  if (host.desktopProfile) {
-    registerCleanup(() => (activeRuntime ? finishDesktopRuntime(activeRuntime) : undefined))
-  }
   registerCleanup(async ({ reason }) => {
     // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
     const results = await Promise.allSettled([
@@ -180,6 +176,7 @@ export async function activateBackendRuntime(
   uninstallObservedStatusIdentity = observedStatusCapture.subscribe(agentHookServer)
   const { startOrcadStats } = await import('../orcad/host-runtime/orcad-stats')
   const stats = startOrcadStats(runtimeUserDataPath, agentHookServer, registerCleanup, profileStore)
+  let activeRuntime: Parameters<NonNullable<BackendCoreHost['exposeRuntime']>>[0] | null = null
   const isDesktop = Boolean(host.desktopProfile)
   // Start the new-profile check before hook server or startup installs can read or write hooks.
   const birthProof = isDesktop ? ensureAgentHookBirthProof(profileStore) : null
@@ -308,6 +305,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (workspaceServices) {
+    profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     // Install sleep holds before terminal restore or SSH startup can dial a sleeping VM.
     workspaceServices.installDesktopWorkspaceVmWaker(runtime, userDataPath)
     const { wireRecipeWorkspaceRemoval } =

@@ -46,6 +46,7 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
+import { cleanUpGrokHooksOnWindows } from './grok-hook-cleanup'
 import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
@@ -258,9 +259,7 @@ function installWillQuitHandler(): void {
             try {
               await state.backend?.stop(updateQuitInProgress ? 'update' : 'quit')
             } finally {
-              if (isBackendOwned && process.platform === 'win32') {
-                const { cleanUpGrokHooksOnWindows } =
-                  await import('../../core-desktop/desktop-core-shutdown')
+              if (isBackendOwned) {
                 await cleanUpGrokHooksOnWindows()
               }
             }

@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { Bot } from '../../shared/bot-types'
 import { nativeChatIdleStopMs } from '../../shared/native-chat/settings/native-chat-idle-stop'
 import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -78,7 +79,7 @@ export function installHostDaemonProviderRelayRoute(
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
 export async function stopHostStructuredAgentSessionsWithRelayHandback(
-  trigger: 'quit' | 'update'
+  trigger: AgentSessionResumeTrigger
 ): Promise<void> {
   const { stopStructuredAgentSessionRuntime } =
     await import('../runtime/agent-session/installation/structured-agent-session-runtime')

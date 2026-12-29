@@ -58,6 +58,7 @@ import {
   isWindowlessLaunch
 } from '../../window/activation/foreground-activation-policy'
 import { watchMainWindowLaunch } from './main-window-launch-watch'
+import { createBackendDesktopCoreCalls } from '../../ipc/runtime-client/backend-core-calls'
 import { flushBackendOnSessionEnd } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
@@ -125,6 +126,13 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
+    onSystemSessionEnding: () => {
+      if (backendOwned && state.backend?.getConnectionState().connected) {
+        void createBackendDesktopCoreCalls(state.backend)
+          .recordSystemSessionEnd()
+          .catch((error: unknown) => console.warn('[quit] System session end failed:', error))
+      }
+    },
     onSessionEnd: () => {
       if (backendOwned) {
         flushBackendOnSessionEnd(state.backend)
