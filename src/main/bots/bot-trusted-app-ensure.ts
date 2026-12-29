@@ -2,7 +2,7 @@
 // Looks up strictly by (appId, externalKey), never by title or folder, and never overwrites user edits.
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, uploadAvatar } from '#shared/bot-avatar'
-import { BOT_NAME_MAX_LENGTH, type Bot, type BotAgent } from '#shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, BotNameSchema, type Bot, type BotAgent } from '#shared/bot-types'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import type { BotExternalBinding, BotPresetLoadReceipt } from '#shared/bots/bot-trusted-app'
 import type { BotControllerDependencies } from './core/bot-controller'
@@ -30,9 +30,17 @@ export type EnsureTrustedAppBotResult = {
   loaded: BotPresetLoadReceipt | null
 }
 
+function normalizeDerivedName(raw: string): string {
+  return raw
+    .replace(/[\p{Cc}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /** Picks `requested` when free (case-insensitive), otherwise appends ` 2`, ` 3`, ... within the name cap. */
 export function freeUniqueBotName(bots: readonly { name: string }[], requested: string): string {
-  const trimmed = requested.trim().slice(0, BOT_NAME_MAX_LENGTH).trim() || 'Project bot'
+  const cleaned = normalizeDerivedName(requested)
+  const trimmed = cleaned.slice(0, BOT_NAME_MAX_LENGTH).trim() || 'Project bot'
   const used = new Set(bots.map((entry) => entry.name.toLowerCase()))
   if (!used.has(trimmed.toLowerCase())) {
     return trimmed
@@ -65,10 +73,16 @@ export async function ensureTrustedAppBotInQueue(
     'botsRoot' | 'filesystem' | 'createFolderWorkspace' | 'notifyBotsWritten'
   >,
   store: BotStore,
-  input: EnsureTrustedAppBotInput
+  input: EnsureTrustedAppBotInput,
+  pendingPersistIds?: Set<string>
 ): Promise<EnsureTrustedAppBotResult> {
   const existing = findBotByExternalBinding(store.getBots(), input.appId, input.externalKey)
   if (existing) {
+    if (pendingPersistIds?.has(existing.id)) {
+      await persistBotStore(store)
+      deps.notifyBotsWritten(true)
+      pendingPersistIds.delete(existing.id)
+    }
     const home = botHomeFolder(existing, deps.botsRoot())
     const loaded = await readBotPresetReceipt(deps.filesystem, home)
     return { bot: existing, created: false, loaded }
@@ -76,11 +90,14 @@ export async function ensureTrustedAppBotInQueue(
 
   const now = Date.now()
   const desiredName =
-    input.name?.trim() ||
-    input.preset?.manifest.displayName ||
-    input.projectName?.trim() ||
-    input.externalKey
-  const name = freeUniqueBotName(store.getBotsIncludingPending?.() ?? store.getBots(), desiredName)
+    input.name !== undefined
+      ? BotNameSchema.parse(input.name)
+      : input.preset?.manifest.displayName ||
+        normalizeDerivedName(input.projectName ?? '') ||
+        normalizeDerivedName(input.externalKey)
+  const name = BotNameSchema.parse(
+    freeUniqueBotName(store.getBotsIncludingPending?.() ?? store.getBots(), desiredName)
+  )
   const preset = input.preset ?? null
   const binding: BotExternalBinding = {
     appId: input.appId,
@@ -139,8 +156,10 @@ export async function ensureTrustedAppBotInQueue(
 
   const bot: Bot = { ...draft, ...homeRecord }
   store.saveBot(bot)
+  pendingPersistIds?.add(bot.id)
   await persistBotStore(store)
   deps.notifyBotsWritten(true)
+  pendingPersistIds?.delete(bot.id)
   return { bot, created: true, loaded: appliedReceipt }
 }
 
@@ -152,11 +171,17 @@ export function botTrustedAppOps(
   >,
   serialize: <T>(work: () => Promise<T>) => Promise<T>
 ) {
+  const pendingPersistIds = new Set<string>()
   return {
     ensure: (input: EnsureTrustedAppBotInput): Promise<EnsureTrustedAppBotResult> =>
       serialize(() => {
         const deps = getDeps()
-        return ensureTrustedAppBotInQueue(deps, requireBotStore(deps.getStore()), input)
+        return ensureTrustedAppBotInQueue(
+          deps,
+          requireBotStore(deps.getStore()),
+          input,
+          pendingPersistIds
+        )
       }),
     readPresetReceipt: (bot: Pick<Bot, 'folder'>): Promise<BotPresetLoadReceipt | null> => {
       const deps = getDeps()

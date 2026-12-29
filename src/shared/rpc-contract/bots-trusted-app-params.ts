@@ -10,7 +10,7 @@ import {
   TRUSTED_APP_MAX_PRESET_IDS,
   TRUSTED_APP_NAMESPACE_PATTERN
 } from '../bots/bot-trusted-app'
-import { OptionalBoolean, OptionalString } from './rpc-param-primitives'
+import { OptionalBoolean } from './rpc-param-primitives'
 
 const TrustedAppIdSchema = lazyZodSchema(() =>
   z.string().regex(TRUSTED_APP_ID_PATTERN, 'Invalid trusted app id')
@@ -39,31 +39,19 @@ export const BotTrustedAppRegisterParams = lazyZodSchema(() =>
       .max(TRUSTED_APP_MAX_PRESET_IDS)
       .optional(),
     defaultAgent: z.enum(BOT_AGENTS).optional(),
-    /** Required from local CLI; omitted only for desktop/owner UI calls. */
-    approvalFingerprint: z
-      .string()
-      .regex(/^[0-9a-f]{12}$/, 'Invalid confirmation fingerprint')
-      .optional(),
-    rotateToken: OptionalBoolean,
-    /** Propagated by CLI from injected agent env so agent chats cannot enroll trusted apps. */
-    callerSessionId: OptionalString,
-    botToken: OptionalString
+    rotateToken: OptionalBoolean
   })
 )
 
 export const BotTrustedAppRevokeParams = lazyZodSchema(() =>
   z.object({
-    appId: TrustedAppIdSchema,
-    callerSessionId: OptionalString,
-    botToken: OptionalString
+    appId: TrustedAppIdSchema
   })
 )
 
 export const BotTrustedAppRotateTokenParams = lazyZodSchema(() =>
   z.object({
-    appId: TrustedAppIdSchema,
-    callerSessionId: OptionalString,
-    botToken: OptionalString
+    appId: TrustedAppIdSchema
   })
 )
 

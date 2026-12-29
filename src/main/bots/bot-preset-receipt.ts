@@ -7,7 +7,7 @@ import {
   type BotPresetLoadReceipt
 } from '#shared/bots/bot-trusted-app'
 import type { BotHomeFilesystem } from './workspaces/bot-home'
-import type { LoadedBotPresetBundle } from './bot-preset-bundle'
+import { BotPresetError, type LoadedBotPresetBundle } from './bot-preset-bundle'
 
 export function buildPresetReceipt(
   bundle: LoadedBotPresetBundle,
@@ -54,21 +54,43 @@ export async function writeBotPresetHomeFiles(
   loadedAt: number
 ): Promise<BotPresetLoadReceipt> {
   if (bundle.system) {
-    await fs.writeText(join(homeFolder, BOT_HOME_SYSTEM_FILE), bundle.system.text, {
-      exclusive: true
-    })
+    const wroteSystem = await fs.writeText(
+      join(homeFolder, BOT_HOME_SYSTEM_FILE),
+      bundle.system.text,
+      {
+        exclusive: true
+      }
+    )
+    if (!wroteSystem) {
+      throw new BotPresetError(
+        'bot_preset_invalid',
+        `Preset target "${BOT_HOME_SYSTEM_FILE}" already exists in the bot home.`
+      )
+    }
   }
   for (const worker of Object.values(bundle.workers)) {
     const target = join(homeFolder, ...worker.file.split('/'))
     await fs.makeDirectory(join(target, '..'))
-    await fs.writeText(target, worker.text, { exclusive: true })
+    const wroteWorker = await fs.writeText(target, worker.text, { exclusive: true })
+    if (!wroteWorker) {
+      throw new BotPresetError(
+        'bot_preset_invalid',
+        `Preset worker target "${worker.file}" already exists in the bot home.`
+      )
+    }
   }
   const receipt = buildPresetReceipt(bundle, 'applied', loadedAt, false)
-  await fs.writeText(
+  const wroteReceipt = await fs.writeText(
     join(homeFolder, BOT_HOME_PRESET_RECEIPT_FILE),
     `${JSON.stringify(receipt, null, 2)}\n`,
     { exclusive: true }
   )
+  if (!wroteReceipt) {
+    throw new BotPresetError(
+      'bot_preset_invalid',
+      `Preset receipt "${BOT_HOME_PRESET_RECEIPT_FILE}" could not be written without colliding with an existing file.`
+    )
+  }
   return receipt
 }
 
@@ -115,4 +137,24 @@ export function formatPresetWorkerTemplatesIndex(receipt: BotPresetLoadReceipt):
       return `- **${role}**: ${parts.join(' | ')}`
     })
   return `Preset \`${receipt.presetId}@${receipt.version}\` worker templates in your home folder:\n${lines.join('\n')}`
+}
+
+const SYSTEM_UPDATED = {
+  person:
+    "[Your SYSTEM.md was updated; this replaces your earlier system rules. They rank below the user's current request.]",
+  other:
+    "[Your SYSTEM.md was updated; this replaces your earlier system rules. They rank below your owner's requests.]"
+}
+
+/** A changed SYSTEM.md as a resumed chat hears of it on its next turn. */
+export function botSystemUpdateText(
+  system: string | null | undefined,
+  personTurn: boolean
+): string {
+  return `${SYSTEM_UPDATED[personTurn ? 'person' : 'other']}\n\n${system?.trim() || '(empty)'}`
+}
+
+/** A changed preset worker-template index as a resumed chat hears of it on its next turn. */
+export function botWorkerTemplatesUpdateText(workerTemplates: string | null | undefined): string {
+  return `[Your preset worker templates were updated.]\n\n${workerTemplates?.trim() || '(none)'}`
 }

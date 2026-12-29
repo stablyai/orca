@@ -13,7 +13,7 @@ import type { BOT_AGENTS } from './core/bot-agents'
 type BotAgent = (typeof BOT_AGENTS)[number]
 
 export const TRUSTED_APP_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/
-export const TRUSTED_APP_NAMESPACE_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,63}$/
+export const TRUSTED_APP_NAMESPACE_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,64}$/
 export const TRUSTED_APP_EXTERNAL_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,255}$/
 export const BOT_PRESET_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/
 export const BOT_PRESET_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -271,11 +271,52 @@ export function isExternalKeyInNamespaces(
   return allowedNamespaces.some((prefix) => externalKey.startsWith(prefix))
 }
 
-/** Pure PNG structural check: valid IHDR square dimensions in [128, 2000], <= 2MB, and whole chunks ending in IEND. */
-export function validatePresetAvatarPng(
-  bytes: Uint8Array
-): { width: number; height: number } | null {
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BOT_AVATAR_BYTES) {
+const PNG_CRC_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let n = 0; n < 256; n += 1) {
+    let c = n
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[n] = c >>> 0
+  }
+  return table
+})()
+
+function pngCrc32(bytes: Uint8Array, start: number, end: number): number {
+  let c = 0xffffffff
+  for (let i = start; i < end; i += 1) {
+    c = PNG_CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
+  }
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function isValidPngBitDepth(colorType: number, bitDepth: number): boolean {
+  switch (colorType) {
+    case 0:
+      return bitDepth === 1 || bitDepth === 2 || bitDepth === 4 || bitDepth === 8 || bitDepth === 16
+    case 2:
+    case 4:
+    case 6:
+      return bitDepth === 8 || bitDepth === 16
+    case 3:
+      return bitDepth === 1 || bitDepth === 2 || bitDepth === 4 || bitDepth === 8
+    default:
+      return false
+  }
+}
+
+export type ValidatedPresetAvatarPng = {
+  width: number
+  height: number
+  bitDepth: number
+  colorType: number
+  interlace: number
+}
+
+/** Pure PNG structural check: valid IHDR square dimensions in [128, 2000], <= 2MB, valid CRCs, non-empty IDAT, and IEND. */
+export function validatePresetAvatarPng(bytes: Uint8Array): ValidatedPresetAvatarPng | null {
+  if (bytes.byteLength < 33 || bytes.byteLength > MAX_BOT_AVATAR_BYTES) {
     return null
   }
   const dims = readPngDimensions(bytes)
@@ -287,10 +328,14 @@ export function validatePresetAvatarPng(
   ) {
     return null
   }
-  // Walk PNG chunks from byte 8 to verify the stream is neither truncated nor malformed.
   let offset = 8
+  let sawIhdr = false
   let sawIend = false
-  let sawIdat = false
+  let sawPlte = false
+  let idatBytes = 0
+  let bitDepth = 0
+  let colorType = 0
+  let interlace = 0
   while (offset + 12 <= bytes.byteLength) {
     const length =
       (((bytes[offset]! << 24) >>> 0) |
@@ -304,12 +349,48 @@ export function validatePresetAvatarPng(
       bytes[offset + 6]!,
       bytes[offset + 7]!
     )
-    const nextOffset = offset + 12 + length
+    const dataStart = offset + 8
+    const dataEnd = dataStart + length
+    const nextOffset = dataEnd + 4
     if (nextOffset > bytes.byteLength) {
       return null
     }
-    if (type === 'IDAT') {
-      sawIdat = true
+    const storedCrc =
+      (((bytes[dataEnd]! << 24) >>> 0) |
+        (bytes[dataEnd + 1]! << 16) |
+        (bytes[dataEnd + 2]! << 8) |
+        bytes[dataEnd + 3]!) >>>
+      0
+    if (pngCrc32(bytes, offset + 4, dataEnd) !== storedCrc) {
+      return null
+    }
+    if (!sawIhdr) {
+      if (type !== 'IHDR' || length !== 13) {
+        return null
+      }
+      bitDepth = bytes[dataStart + 8]!
+      colorType = bytes[dataStart + 9]!
+      const compression = bytes[dataStart + 10]!
+      const filter = bytes[dataStart + 11]!
+      interlace = bytes[dataStart + 12]!
+      if (
+        !isValidPngBitDepth(colorType, bitDepth) ||
+        compression !== 0 ||
+        filter !== 0 ||
+        (interlace !== 0 && interlace !== 1)
+      ) {
+        return null
+      }
+      sawIhdr = true
+    } else if (type === 'IHDR') {
+      return null
+    } else if (type === 'PLTE') {
+      if (length < 3 || length > 768 || length % 3 !== 0) {
+        return null
+      }
+      sawPlte = true
+    } else if (type === 'IDAT') {
+      idatBytes += length
     }
     offset = nextOffset
     if (type === 'IEND') {
@@ -317,5 +398,11 @@ export function validatePresetAvatarPng(
       break
     }
   }
-  return sawIend && sawIdat && offset === bytes.byteLength ? dims : null
+  if (!sawIhdr || !sawIend || idatBytes <= 0 || offset !== bytes.byteLength) {
+    return null
+  }
+  if (colorType === 3 && !sawPlte) {
+    return null
+  }
+  return { width: dims.width, height: dims.height, bitDepth, colorType, interlace }
 }

@@ -1,8 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCA_AGENT_SESSION_ID_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOTS_TRUSTED_APP_ENSURE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { TRUSTED_APP_TOKEN_ENV } from '#shared/bots/bot-trusted-app'
 import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -163,66 +162,44 @@ describe('CLI bot trusted-app & bot ensure handlers', () => {
     ])
   })
 
-  it('writes minted token to --token-out-file, redacts stdout, and propagates agent session provenance', async () => {
-    const dir = await makeTempDir('orca-cli-trust-')
-    const outFile = join(dir, 'secret', 'acme.token')
-    const minted = `orca_app_${'d'.repeat(64)}`
-    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'agent-session-xyz')
-    const sent: unknown[] = []
-    const chunks: string[] = []
-    vi.spyOn(console, 'log').mockImplementation((...args) => {
-      chunks.push(args.map(String).join(' '))
-    })
-    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-      chunks.push(String(chunk))
-      return true
-    })
+  it('lists enrolled trusted apps read-only without exposing write subcommands in CLI', async () => {
+    expect(BOT_TRUSTED_APP_HANDLERS['bot trusted-app trust']).toBeUndefined()
+    expect(BOT_TRUSTED_APP_HANDLERS['bot trusted-app revoke']).toBeUndefined()
+    expect(BOT_TRUSTED_APP_HANDLERS['bot trusted-app rotate-token']).toBeUndefined()
+
+    const calls: string[] = []
     const call = async (
-      _method: string,
-      params: unknown,
+      method: string,
+      _params: unknown,
       options?: { requestSelection?: RuntimeRequestSelection }
     ) => {
-      sent.push(
-        options?.requestSelection?.paramsForStatus({
-          capabilities: [BOTS_TRUSTED_APP_ENSURE_RUNTIME_CAPABILITY]
-        }) ?? params
-      )
+      options?.requestSelection?.paramsForStatus({
+        capabilities: [BOTS_TRUSTED_APP_ENSURE_RUNTIME_CAPABILITY]
+      })
+      calls.push(method)
       return {
         result: {
-          status: 'registered',
-          app: {
-            appId: 'acme.studio',
-            displayName: 'Acme Studio',
-            allowedNamespaces: ['acme:'],
-            createdAt: 1,
-            updatedAt: 1
-          },
-          appToken: minted
+          apps: [
+            {
+              appId: 'acme.studio',
+              displayName: 'Acme Studio',
+              allowedNamespaces: ['acme:'],
+              createdAt: 1,
+              updatedAt: 1
+            }
+          ]
         }
       }
     }
 
-    await BOT_TRUSTED_APP_HANDLERS['bot trusted-app trust']({
-      flags: new Map<string, string | boolean>([
-        ['app', 'acme.studio'],
-        ['name', 'Acme Studio'],
-        ['confirm', '0123456789ab'],
-        ['token-out-file', outFile]
-      ]),
+    await BOT_TRUSTED_APP_HANDLERS['bot trusted-app list']({
+      flags: new Map<string, string | boolean>(),
       client: makeStubClient(call),
-      cwd: dir,
+      cwd: '/',
       json: true,
       rawArgs: []
     })
 
-    expect(sent[0]).toMatchObject({
-      appId: 'acme.studio',
-      callerSessionId: 'agent-session-xyz',
-      approvalFingerprint: '0123456789ab'
-    })
-    expect((await readFile(outFile, 'utf8')).trim()).toBe(minted)
-    const stdoutText = chunks.join('')
-    expect(stdoutText).not.toContain(minted)
-    expect(stdoutText).toContain('tokenWrittenTo')
+    expect(calls).toEqual(['bots.trustedApps.list'])
   })
 })

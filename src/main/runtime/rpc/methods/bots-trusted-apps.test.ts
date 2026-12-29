@@ -276,7 +276,7 @@ async function makeRpcFixture() {
     runtime: runtime as never,
     methods: [BOT_CREATE_METHOD, ...BOT_TRUSTED_APP_METHODS]
   })
-  return { root, botsRoot, db, controller, dispatcher }
+  return { root, botsRoot, db, store, controller, dispatcher }
 }
 
 afterEach(async () => {
@@ -323,23 +323,48 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
       expect(ensureUnreg.error.code).toBe('trusted_app_not_registered')
     }
 
-    // In-chat agent session cannot enroll a trusted app.
-    const enrollFromAgent = await dispatcher.dispatch(
+    // Local CLI cannot enroll, rotate, or revoke trusted apps even when agent env vars are omitted.
+    const enrollFromCli = await dispatcher.dispatch(
       {
         id: '3',
         authToken: 'local',
         method: 'bots.trustedApps.register',
         params: {
           appId: 'acme.studio',
-          displayName: 'Acme Studio',
-          callerSessionId: '22222222-2222-4222-8222-222222222222'
+          displayName: 'Acme Studio'
         }
       },
       { caller: LOCAL_CLI_RPC_CALLER }
     )
-    expect(enrollFromAgent.ok).toBe(false)
-    if (!enrollFromAgent.ok) {
-      expect(enrollFromAgent.error.code).toBe('trusted_app_agent_caller_forbidden')
+    expect(enrollFromCli.ok).toBe(false)
+    if (!enrollFromCli.ok) {
+      expect(enrollFromCli.error.code).toBe('trusted_app_agent_caller_forbidden')
+    }
+    const rotateFromCli = await dispatcher.dispatch(
+      {
+        id: '3b',
+        authToken: 'local',
+        method: 'bots.trustedApps.rotateToken',
+        params: { appId: 'acme.studio' }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    expect(rotateFromCli.ok).toBe(false)
+    if (!rotateFromCli.ok) {
+      expect(rotateFromCli.error.code).toBe('trusted_app_agent_caller_forbidden')
+    }
+    const revokeFromCli = await dispatcher.dispatch(
+      {
+        id: '3c',
+        authToken: 'local',
+        method: 'bots.trustedApps.revoke',
+        params: { appId: 'acme.studio' }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    expect(revokeFromCli.ok).toBe(false)
+    if (!revokeFromCli.ok) {
+      expect(revokeFromCli.error.code).toBe('trusted_app_agent_caller_forbidden')
     }
     // Teammate scope is refused trusted-app administration and ensure.
     const teammateRes = await dispatcher.dispatch(
@@ -362,12 +387,12 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
     expect(controller.list()).toHaveLength(0)
   })
 
-  it('supports two-step CLI trust enrollment, verified preset ensure, no-overwrite re-ensure, and shared chat/worker mapping', async () => {
-    const { root, botsRoot, db, dispatcher, controller } = await makeRpcFixture()
+  it('supports desktop-owner enrollment, verified preset ensure, no-overwrite re-ensure, and accurate local + paired-server worker mapping', async () => {
+    const { root, botsRoot, db, store, dispatcher, controller } = await makeRpcFixture()
     const presetDir = await createPresetDir(root)
 
-    // Step 1: CLI trust without confirmation fingerprint asks for confirmation.
-    const step1 = await dispatcher.dispatch(
+    // Desktop owner caller enrolls the trusted app and receives the app-scoped capability token once.
+    const regRes = await dispatcher.dispatch(
       {
         id: '10',
         authToken: 'local',
@@ -379,58 +404,16 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
           allowedPresetIds: ['acme.assistant']
         }
       },
-      { caller: LOCAL_CLI_RPC_CALLER }
+      { caller: DESKTOP_RPC_CALLER }
     )
-    expect(step1.ok).toBe(true)
-    if (!step1.ok) {
-      throw new Error(JSON.stringify(step1))
+    expect(regRes.ok).toBe(true)
+    if (!regRes.ok) {
+      throw new Error(JSON.stringify(regRes))
     }
-    const approval = parseObject(step1.result)
-    expect(approval.status).toBe('approval_required')
-    const confirmationFingerprint = expectString(approval.confirmationFingerprint)
-
-    // Step 2: Confirm with fingerprint mints appToken.
-    const step2 = await dispatcher.dispatch(
-      {
-        id: '11',
-        authToken: 'local',
-        method: 'bots.trustedApps.register',
-        params: {
-          appId: 'acme.studio',
-          displayName: 'Acme Studio',
-          allowedNamespaces: ['acme:'],
-          allowedPresetIds: ['acme.assistant'],
-          approvalFingerprint: confirmationFingerprint
-        }
-      },
-      { caller: LOCAL_CLI_RPC_CALLER }
-    )
-    expect(step2.ok).toBe(true)
-    if (!step2.ok) {
-      throw new Error(JSON.stringify(step2))
-    }
-    const registered = parseObject(step2.result)
+    const registered = parseObject(regRes.result)
     expect(registered.status).toBe('registered')
     const appToken = expectString(registered.appToken)
     expect(appToken).toMatch(/^orca_app_[0-9a-f]{64}$/)
-
-    // Desktop owner caller can also register directly without CLI confirmation fingerprint.
-    const desktopReg = await dispatcher.dispatch(
-      {
-        id: '12',
-        authToken: 'local',
-        method: 'bots.trustedApps.register',
-        params: {
-          appId: 'desktop.partner',
-          displayName: 'Desktop Partner'
-        }
-      },
-      { caller: DESKTOP_RPC_CALLER }
-    )
-    expect(desktopReg.ok).toBe(true)
-    if (desktopReg.ok) {
-      expect(parseObject(desktopReg.result).status).toBe('registered')
-    }
 
     // Corrupted preset is rejected before any bot is created.
     const badPresetDir = join(root, 'corrupt-preset')
@@ -526,9 +509,47 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
       'acme.assistant'
     )
 
-    // Seed an orchestration worker started by the bot's Home Chat and verify inspectBinding surfaces it.
+    // Seed a newer teammate Home Chat to confirm owner Home Chat still wins selection.
+    const teammateHomeSession = '22222222-2222-4222-8222-222222222222'
+    mockRecords.set(teammateHomeSession, {
+      sessionId: teammateHomeSession,
+      location: { workspaceId: folderWorkspaceKey(botRecord.folderWorkspaceId) },
+      provider: botRecord.agent,
+      updatedAt: 1_700_000_099_000,
+      conversationName: 'Teammate Home',
+      providerHandleChain: []
+    })
+    const latestBot = controller.list()[0]!
+    store.saveBot({
+      ...latestBot,
+      shares: [
+        {
+          kind: 'account',
+          shareId: 'share-teammate-1',
+          accountId: 'teammate-user',
+          email: 'teammate@example.com',
+          addedAt: 1_700_000_000_000,
+          acceptedAt: 1_700_000_001_000,
+          homeSessionId: teammateHomeSession
+        }
+      ]
+    })
+
+    // Seed an orchestration worker W (with a record in the bot home workspace) and a nested worker Y under W.
     const homeSession = r1HomeChatSessionId
     expect(isOrcaSessionId(homeSession)).toBe(true)
+    const workerWSession = '33333333-3333-4333-8333-333333333333'
+    if (!isOrcaSessionId(workerWSession)) {
+      throw new Error('Expected valid worker OrcaSessionId')
+    }
+    mockRecords.set(workerWSession, {
+      sessionId: workerWSession,
+      location: { workspaceId: folderWorkspaceKey(botRecord.folderWorkspaceId) },
+      provider: botRecord.agent,
+      updatedAt: 1_700_000_050_000,
+      conversationName: 'Worker W',
+      providerHandleChain: []
+    })
     const run = db.runs.createRun({
       objective: 'Plan project work',
       coordinatorHandle: `orca_session_id:${homeSession}`,
@@ -537,7 +558,7 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
     const task = db.tasks.createTask({ runId: run.id, spec: 'Run planner worker' })
     const dispatch = db.dispatches.createDispatchContext({
       taskId: task.id,
-      assigneeHandle: 'worker-planner-1',
+      assigneeHandle: `orca_session_id:${workerWSession}`,
       creator: {
         kind: 'terminal',
         handle: `orca_session_id:${homeSession}`,
@@ -545,6 +566,49 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
       },
       maxDepth: 4
     })
+    db.db
+      .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+      .run(workerWSession, dispatch.id)
+    const nestedTask = db.tasks.createTask({ runId: run.id, spec: 'Nested worker Y' })
+    const nestedDispatch = db.dispatches.createDispatchContext({
+      taskId: nestedTask.id,
+      assigneeHandle: 'worker-nested-y',
+      creator: {
+        kind: 'terminal',
+        handle: `orca_session_id:${workerWSession}`,
+        orcaSessionId: workerWSession
+      },
+      maxDepth: 4
+    })
+
+    // Seed two paired-server workers in remote_dispatches: one user-stopped, one succeeded.
+    const remoteLink = db.db
+      .prepare(
+        `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
+         VALUES ('conv_remote_1', ?, 'env_paired', 'fp_peer', 'fp_home', 'Paired Box', 'open')`
+      )
+      .run(run.id)
+    expect(remoteLink.changes).toBe(1)
+    const stoppedRemoteTask = db.tasks.createTask({ runId: run.id, spec: 'Stopped remote job' })
+    const doneRemoteTask = db.tasks.createTask({ runId: run.id, spec: 'Succeeded remote job' })
+    db.db
+      .prepare(
+        `INSERT INTO remote_dispatches
+          (dispatch_id, conversation_id, run_id, task_id, environment_id, status, worker_state, agent, creator_orca_session_id, creator_handle)
+         VALUES
+          ('ctx_remote_stopped', 'conv_remote_1', ?, ?, 'env_paired', 'completed', 'stopped', 'claude', ?, ?),
+          ('ctx_remote_done', 'conv_remote_1', ?, ?, 'env_paired', 'completed', 'succeeded', 'claude', ?, ?)`
+      )
+      .run(
+        run.id,
+        stoppedRemoteTask.id,
+        homeSession,
+        `orca_session_id:${homeSession}`,
+        run.id,
+        doneRemoteTask.id,
+        homeSession,
+        `orca_session_id:${homeSession}`
+      )
 
     const inspect = await dispatcher.dispatch(
       {
@@ -563,6 +627,7 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
     const inspectedMapping = parseObject(inspected.sessionMapping)
     expect(inspected.bound).toBe(true)
     expect(parseObject(inspected.bot).id).toBe(r1BotId)
+    // Owner Home Chat must remain selected even when a teammate Home Chat is newer.
     expect(inspectedMapping.homeChatSessionId).toBe(r1HomeChatSessionId)
     expect(inspectedMapping.workers).toEqual(
       expect.arrayContaining([
@@ -571,6 +636,33 @@ describe('bots.trustedApps RPC security and end-to-end mapping', () => {
           taskId: task.id,
           runId: run.id,
           chatId: r1HomeChatSessionId
+        }),
+        // Nested worker Y must attribute back to Home Chat H, never to worker session W.
+        expect.objectContaining({
+          dispatchId: nestedDispatch.id,
+          taskId: nestedTask.id,
+          runId: run.id,
+          chatId: r1HomeChatSessionId
+        }),
+        // Paired-server user-stopped worker must report status: 'stopped' with real taskId/runId.
+        expect.objectContaining({
+          dispatchId: 'ctx_remote_stopped',
+          taskId: stoppedRemoteTask.id,
+          runId: run.id,
+          chatId: r1HomeChatSessionId,
+          status: 'stopped',
+          settled: true,
+          failed: false
+        }),
+        // Paired-server succeeded worker must report status: 'completed' with real taskId/runId.
+        expect.objectContaining({
+          dispatchId: 'ctx_remote_done',
+          taskId: doneRemoteTask.id,
+          runId: run.id,
+          chatId: r1HomeChatSessionId,
+          status: 'completed',
+          settled: true,
+          failed: false
         })
       ])
     )

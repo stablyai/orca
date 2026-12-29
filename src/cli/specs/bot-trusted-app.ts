@@ -3,47 +3,13 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-bound
 
 export const BOT_TRUSTED_APP_COMMAND_SPECS: CommandSpec[] = [
   {
-    path: ['bot', 'trusted-app', 'trust'],
-    summary:
-      'Enroll a trusted local application once so it can ensure per-project bots without per-project confirmation cards',
-    usage:
-      'orca bot trusted-app trust --app <app-id> --name <display-name> [--namespace <prefix>]... [--preset-id <id>]... [--agent <agent>] [--confirm <fingerprint>] [--rotate-token] [--token-out-file <path>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'app',
-      'name',
-      'namespace',
-      'preset-id',
-      'agent',
-      'confirm',
-      'rotate-token',
-      'token-out-file'
-    ],
-    repeatableFlags: ['namespace', 'preset-id'],
-    booleanFlags: ['rotate-token'],
-    notes: [
-      'Must be run from the owner terminal (refused inside agent chats and bot turns).',
-      'First run without --confirm prints the deterministic confirmation fingerprint; re-run with --confirm <fingerprint> to commit trust and mint the app-scoped capability token.',
-      'Only the SHA-256 hash of the token is persisted by Orca. Use --token-out-file <path> to save the token directly to a 0600 file instead of printing it.'
-    ]
-  },
-  {
     path: ['bot', 'trusted-app', 'list'],
     summary: 'List trusted local applications authorized to ensure per-project bots',
     usage: 'orca bot trusted-app list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS]
-  },
-  {
-    path: ['bot', 'trusted-app', 'revoke'],
-    summary: 'Revoke a trusted local application so its capability token can no longer ensure bots',
-    usage: 'orca bot trusted-app revoke --app <app-id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'app']
-  },
-  {
-    path: ['bot', 'trusted-app', 'rotate-token'],
-    summary: 'Rotate the capability token of an enrolled trusted local application',
-    usage: 'orca bot trusted-app rotate-token --app <app-id> [--token-out-file <path>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'app', 'token-out-file']
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Enrollment, token rotation, and revocation are desktop-owner-only operations (`bots.trustedApps.register|rotateToken|revoke`).'
+    ]
   },
   {
     path: ['bot', 'ensure'],

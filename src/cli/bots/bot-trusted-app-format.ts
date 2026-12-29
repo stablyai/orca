@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import {
   TRUSTED_APP_TOKEN_ENV,
   type BotBindingInspectResult,
@@ -9,12 +8,6 @@ import {
 } from '#shared/bots/bot-trusted-app'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-
-export async function writeTrustedAppTokenFile(filePath: string, token: string): Promise<string> {
-  const resolved = resolve(filePath)
-  await writeSecureFileAsync(resolved, `${token}\n`, { durable: 'compatible' })
-  return resolved
-}
 
 export async function readTrustedAppToken(
   flags: Map<string, string | boolean>,

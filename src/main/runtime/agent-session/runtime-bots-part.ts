@@ -34,7 +34,10 @@ import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { IMessageHost } from '../../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../../lark/lark-host-install'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import {
+  getOrcaProfileDirectory,
+  getProfileUserDataPath
+} from '../../orca-profiles/profile-storage-paths'
 import type { PhoneAccountAccess } from '../../phone-account-access/phone-account-access'
 import type {
   InstalledTelegramHost,
@@ -134,7 +137,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         this.notifyBotsChanged({ kinds: ['lookAround', 'chats'] })
       }
     )
-    this.trustedApps = new TrustedBotAppStore(() => trustedBotAppsFile(getProfileUserDataPath()))
+    this.trustedApps = new TrustedBotAppStore(() =>
+      trustedBotAppsFile(
+        this.servedOrcaProfileId
+          ? getOrcaProfileDirectory(this.servedOrcaProfileId)
+          : getProfileUserDataPath()
+      )
+    )
     this.pairedBotRosters = pairedBotRosterCache(orchestration)
     this.work = new BotWorkStores(deps, this.records, botSessions, this.notifyBotsChanged)
     this.botWork = this.work.botWork

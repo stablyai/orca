@@ -19,8 +19,6 @@ import {
 import { buildBotSessionMapping, toBotTrustedSummary } from '../../../bots/bot-binding-mapping'
 import { loadAndValidateBotPresetBundle } from '../../../bots/bot-preset-bundle'
 import { findBotByExternalBinding } from '../../../bots/bot-trusted-app-ensure'
-import { trustedAppApprovalFingerprint } from '../../../bots/bot-trusted-app-store'
-import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 
 class TrustedAppAgentCallerError extends Error {
@@ -31,23 +29,12 @@ class TrustedAppAgentCallerError extends Error {
   }
 }
 
-/** Rejects trusted-app administration from inside an agent session, bot turn, or plugin. */
-function assertNotAgentOrPluginAdminCaller(
-  context: RpcContext,
-  provenance: { callerSessionId?: string; botToken?: string }
-): void {
-  if (context.plugin) {
+/** Enforces transport-verified local desktop owner provenance; CLI sockets, agents, and plugins cannot manage grants. */
+function assertDesktopOwnerCaller(context: RpcContext, action: string): void {
+  if (context.caller?.kind !== 'desktop' || context.plugin !== undefined) {
     throw new TrustedAppAgentCallerError(
-      'Plugins cannot register, revoke, or rotate trusted app credentials.'
+      `Only the local Orca desktop owner can ${action} trusted apps. Agents, CLI callers, and plugins cannot manage trusted-app grants.`
     )
-  }
-  if (provenance.callerSessionId || provenance.botToken) {
-    throw new TrustedAppAgentCallerError(
-      'An agent session cannot enroll or manage trusted apps. Run this from the owner terminal or Orca desktop.'
-    )
-  }
-  if (context.caller?.kind === 'paired-device' && context.caller.agent) {
-    throw new TrustedAppAgentCallerError('A remote agent CLI cannot enroll or manage trusted apps.')
   }
 }
 
@@ -58,29 +45,12 @@ export const BOT_TRUSTED_APP_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTrustedAppRegisterParams,
     handler: async (params, context) => {
-      assertNotAgentOrPluginAdminCaller(context, params)
+      assertDesktopOwnerCaller(context, 'register')
       const allowedNamespaces = normalizeTrustedAppNamespaces(
         params.appId,
         params.allowedNamespaces
       )
       const allowedPresetIds = normalizeTrustedAppPresetIds(params.allowedPresetIds)
-      const expectedFingerprint = trustedAppApprovalFingerprint({
-        appId: params.appId,
-        allowedNamespaces,
-        allowedPresetIds
-      })
-      // Desktop/owner UI calls commit directly; local CLI enrollment requires matching confirmation fingerprint.
-      if (!isPersonRpcCaller(context) && params.approvalFingerprint !== expectedFingerprint) {
-        return {
-          status: 'approval_required' as const,
-          appId: params.appId,
-          displayName: params.displayName,
-          allowedNamespaces,
-          ...(allowedPresetIds ? { allowedPresetIds } : {}),
-          confirmationFingerprint: expectedFingerprint,
-          message: `Re-run with --confirm ${expectedFingerprint} to trust "${params.displayName}" (${params.appId}) for namespaces [${allowedNamespaces.join(', ')}].`
-        }
-      }
       const result = await context.runtime.parts.bots.trustedApps.register({
         appId: params.appId,
         displayName: params.displayName,
@@ -110,7 +80,7 @@ export const BOT_TRUSTED_APP_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTrustedAppRevokeParams,
     handler: async (params, context) => {
-      assertNotAgentOrPluginAdminCaller(context, params)
+      assertDesktopOwnerCaller(context, 'revoke')
       const result = await context.runtime.parts.bots.trustedApps.revoke(params.appId)
       if (result.revoked) {
         console.info(`[bots] trusted app revoked: appId=${params.appId}`)
@@ -124,7 +94,7 @@ export const BOT_TRUSTED_APP_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTrustedAppRotateTokenParams,
     handler: async (params, context) => {
-      assertNotAgentOrPluginAdminCaller(context, params)
+      assertDesktopOwnerCaller(context, 'rotate tokens for')
       const result = await context.runtime.parts.bots.trustedApps.rotateToken(params.appId)
       console.info(`[bots] trusted app token rotated: appId=${params.appId}`)
       return result

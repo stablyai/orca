@@ -1,27 +1,21 @@
 // Validated bot preset bundle loader.
 // Rejects missing/corrupted/symlink-escaping files before any bot record or folder is created.
 import { createHash } from 'node:crypto'
-import { lstat, readFile, realpath } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { lstat, realpath } from 'node:fs/promises'
+import { BOT_AVATAR_FILE } from '#shared/bot-avatar'
 import {
+  BOT_HOME_PRESET_RECEIPT_FILE,
+  BOT_HOME_SYSTEM_FILE,
   BOT_PRESET_MANIFEST_FILE,
   BOT_PRESET_MAX_TEXT_BYTES,
   BOT_PRESET_MAX_TOTAL_BYTES,
   BotPresetManifestSchema,
-  isSafePresetRelativePath,
-  validatePresetAvatarPng,
   type BotPresetManifest
 } from '#shared/bots/bot-trusted-app'
+import { BotPresetError, readContainedRegularFile } from './bot-preset-fs'
+import { validateDecodablePresetAvatarPng } from './bot-preset-png'
 
-export class BotPresetError extends Error {
-  constructor(
-    readonly code: 'bot_preset_invalid' | 'bot_preset_digest_mismatch',
-    message: string
-  ) {
-    super(message)
-    this.name = 'BotPresetError'
-  }
-}
+export { BotPresetError } from './bot-preset-fs'
 
 export type LoadedPresetWorker = {
   role: string
@@ -64,48 +58,14 @@ function computeCanonicalPresetDigest(
   return sha256Hex(entries.join('\n'))
 }
 
-function isInsideRoot(rootRealPath: string, candidateRealPath: string): boolean {
-  const rel = relative(rootRealPath, candidateRealPath)
-  return Boolean(rel) && !rel.startsWith('..') && !rel.startsWith(sep) && !rel.includes(':')
-}
-
-/** Reads a regular non-symlink file strictly contained inside `rootRealPath`. */
-async function readContainedRegularFile(
-  rootRealPath: string,
-  relPosixPath: string,
-  maxBytes: number
-): Promise<Buffer> {
-  if (!isSafePresetRelativePath(relPosixPath)) {
-    throw new BotPresetError('bot_preset_invalid', `Unsafe preset path: "${relPosixPath}".`)
-  }
-  const fullPath = join(rootRealPath, ...relPosixPath.split('/'))
-  let fileStat
-  try {
-    fileStat = await lstat(fullPath)
-  } catch {
-    throw new BotPresetError('bot_preset_invalid', `Missing preset file: "${relPosixPath}".`)
-  }
-  if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
-    throw new BotPresetError(
-      'bot_preset_invalid',
-      `Preset entry "${relPosixPath}" must be a regular file (symlinks are not allowed).`
-    )
-  }
-  const resolved = await realpath(fullPath).catch(() => null)
-  if (!resolved || !isInsideRoot(rootRealPath, resolved)) {
-    throw new BotPresetError(
-      'bot_preset_invalid',
-      `Preset entry "${relPosixPath}" escapes the preset directory.`
-    )
-  }
-  if (fileStat.size <= 0 || fileStat.size > maxBytes) {
-    throw new BotPresetError(
-      'bot_preset_invalid',
-      `Preset file "${relPosixPath}" is empty or exceeds size limit (${maxBytes} bytes).`
-    )
-  }
-  return readFile(resolved)
-}
+const RESERVED_HOME_OUTPUT_PATHS = new Set([
+  'soul.md',
+  'memory.md',
+  'bot.json',
+  BOT_HOME_SYSTEM_FILE.toLowerCase(),
+  BOT_HOME_PRESET_RECEIPT_FILE.toLowerCase(),
+  BOT_AVATAR_FILE.toLowerCase()
+])
 
 function decodeNonEmptyUtf8(bytes: Buffer, label: string): string {
   const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -210,11 +170,11 @@ export async function loadAndValidateBotPresetBundle(
       manifest.avatar,
       BOT_PRESET_MAX_TOTAL_BYTES
     )
-    const dims = validatePresetAvatarPng(avatarBytes)
+    const dims = await validateDecodablePresetAvatarPng(avatarBytes)
     if (!dims) {
       throw new BotPresetError(
         'bot_preset_invalid',
-        `Preset avatar "${manifest.avatar}" must be a valid square PNG (128x128 to 2000x2000, <= 2MB).`
+        `Preset avatar "${manifest.avatar}" must be a valid decodable square PNG (128x128 to 2000x2000, <= 2MB).`
       )
     }
     const avatarSha = recordFile(manifest.avatar, avatarBytes)
@@ -228,7 +188,22 @@ export async function loadAndValidateBotPresetBundle(
   }
 
   const workers: Record<string, LoadedPresetWorker> = {}
+  const workerOutputPaths = new Set<string>()
   for (const [role, entry] of Object.entries(manifest.workers ?? {})) {
+    const normalizedOutput = entry.file.toLowerCase()
+    if (RESERVED_HOME_OUTPUT_PATHS.has(normalizedOutput)) {
+      throw new BotPresetError(
+        'bot_preset_invalid',
+        `Preset worker "${role}" file "${entry.file}" collides with a reserved bot home file.`
+      )
+    }
+    if (workerOutputPaths.has(normalizedOutput)) {
+      throw new BotPresetError(
+        'bot_preset_invalid',
+        `Preset worker "${role}" file "${entry.file}" collides with another worker template.`
+      )
+    }
+    workerOutputPaths.add(normalizedOutput)
     const workerBytes = await readContainedRegularFile(
       rootRealPath,
       entry.file,

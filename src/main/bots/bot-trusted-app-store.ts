@@ -18,6 +18,7 @@ import {
   type TrustedBotAppSummary
 } from '#shared/bots/bot-trusted-app'
 import { BOT_AGENTS } from '#shared/bots/core/bot-agents'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 
@@ -73,20 +74,11 @@ export class TrustedAppStoreError extends Error {
   }
 }
 
-/** Deterministic 12-char confirmation fingerprint for explicit two-step owner CLI trust enrollment. */
-export function trustedAppApprovalFingerprint(input: {
+function getOwnApp(
+  apps: Readonly<Record<string, StoredTrustedApp>>,
   appId: string
-  allowedNamespaces: readonly string[]
-  allowedPresetIds?: readonly string[]
-}): string {
-  const canonical = JSON.stringify({
-    appId: input.appId,
-    allowedNamespaces: [...input.allowedNamespaces].sort(),
-    ...(input.allowedPresetIds && input.allowedPresetIds.length > 0
-      ? { allowedPresetIds: [...input.allowedPresetIds].sort() }
-      : {})
-  })
-  return createHash('sha256').update(canonical).digest('hex').slice(0, 12)
+): StoredTrustedApp | undefined {
+  return Object.hasOwn(apps, appId) ? apps[appId] : undefined
 }
 
 function hashAppToken(token: string): string {
@@ -150,8 +142,11 @@ export class TrustedBotAppStore {
     let raw: string
     try {
       raw = await readFile(path, 'utf8')
-    } catch {
-      return { schemaVersion: TRUSTED_BOT_APPS_SCHEMA_VERSION, apps: {} }
+    } catch (error) {
+      if (isFileMissing(error)) {
+        return { schemaVersion: TRUSTED_BOT_APPS_SCHEMA_VERSION, apps: {} }
+      }
+      throw error
     }
     let parsedJson: unknown
     try {
@@ -182,24 +177,24 @@ export class TrustedBotAppStore {
   register(input: RegisterTrustedAppInput): Promise<RegisterTrustedAppResult> {
     return this.serialize(async () => {
       const state = await this.readState()
-      const existing = state.apps[input.appId]
+      const existing = getOwnApp(state.apps, input.appId)
       const allowedNamespaces = normalizeTrustedAppNamespaces(input.appId, input.allowedNamespaces)
       const allowedPresetIds = normalizeTrustedAppPresetIds(input.allowedPresetIds)
       const now = Date.now()
-      const shouldMint = !existing || input.rotateToken === true
-      const minted = shouldMint ? mintAppToken() : null
-      const next: StoredTrustedApp = {
+      const minted = !existing || input.rotateToken === true ? mintAppToken() : null
+      const tokenHash = minted ? minted.tokenHash : existing ? existing.tokenHash : ''
+      const next = StoredTrustedAppSchema.parse({
         appId: input.appId,
         displayName: input.displayName.trim(),
         allowedNamespaces,
         ...(allowedPresetIds ? { allowedPresetIds } : {}),
         ...(input.defaultAgent ? { defaultAgent: input.defaultAgent } : {}),
-        tokenHash: minted ? minted.tokenHash : existing.tokenHash,
+        tokenHash,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         ...(existing?.lastUsedAt !== undefined ? { lastUsedAt: existing.lastUsedAt } : {}),
         ...(existing?.lastExternalKey ? { lastExternalKey: existing.lastExternalKey } : {})
-      }
+      })
       state.apps[input.appId] = next
       await this.writeState(state)
       return {
@@ -213,7 +208,7 @@ export class TrustedBotAppStore {
   revoke(appId: string): Promise<{ revoked: boolean }> {
     return this.serialize(async () => {
       const state = await this.readState()
-      if (!state.apps[appId]) {
+      if (!getOwnApp(state.apps, appId)) {
         return { revoked: false }
       }
       delete state.apps[appId]
@@ -225,7 +220,7 @@ export class TrustedBotAppStore {
   rotateToken(appId: string): Promise<{ app: TrustedBotAppSummary; appToken: string }> {
     return this.serialize(async () => {
       const state = await this.readState()
-      const existing = state.apps[appId]
+      const existing = getOwnApp(state.apps, appId)
       if (!existing) {
         throw new TrustedAppStoreError(
           'trusted_app_not_registered',
@@ -233,11 +228,11 @@ export class TrustedBotAppStore {
         )
       }
       const minted = mintAppToken()
-      const next: StoredTrustedApp = {
+      const next = StoredTrustedAppSchema.parse({
         ...existing,
         tokenHash: minted.tokenHash,
         updatedAt: Date.now()
-      }
+      })
       state.apps[appId] = next
       await this.writeState(state)
       return { app: toSummary(next), appToken: minted.token }
@@ -253,11 +248,11 @@ export class TrustedBotAppStore {
   }): Promise<TrustedBotAppSummary> {
     return this.serialize(async () => {
       const state = await this.readState()
-      const entry = state.apps[input.appId]
+      const entry = getOwnApp(state.apps, input.appId)
       if (!entry) {
         throw new TrustedAppStoreError(
           'trusted_app_not_registered',
-          `Trusted app "${input.appId}" is not registered. Ordinary callers must use \`orca bot create --offer\`, or enroll this app once with \`orca bot trusted-app trust\`.`
+          `Trusted app "${input.appId}" is not registered. Ordinary callers must use \`orca bot create --offer\`, or enroll this app in Orca desktop.`
         )
       }
       if (!input.appToken || !hashesEqual(entry.tokenHash, hashAppToken(input.appToken))) {

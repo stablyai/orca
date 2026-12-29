@@ -4,18 +4,23 @@ import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BOT_AVATAR_FILE, isUploadAvatar } from '#shared/bot-avatar'
-import type { Bot } from '#shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import { BOT_HOME_PRESET_RECEIPT_FILE, BOT_HOME_SYSTEM_FILE } from '#shared/bots/bot-trusted-app'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
 import { BotController } from './core/bot-controller'
 import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
 import { buildBotPreamble, readBotHomeFiles } from './turns/bot-preamble'
+import {
+  botTurnHomeUpdate,
+  launchedBotTurnGiven,
+  readBotTurnHomeFiles
+} from './turns/bot-turn-given'
 import { BotPresetError, loadAndValidateBotPresetBundle } from './bot-preset-bundle'
 import {
   TrustedAppStoreError,
   TrustedBotAppStore,
-  trustedAppApprovalFingerprint,
   trustedBotAppsFile
 } from './bot-trusted-app-store'
 
@@ -65,6 +70,44 @@ function makeValidSquarePng(size: number): Buffer {
     sig,
     chunk('IHDR', ihdr),
     chunk('IDAT', idat),
+    chunk('IEND', Buffer.alloc(0))
+  ])
+}
+
+/** Builds a CRC-valid square PNG with an empty IDAT chunk (structurally framed, undecodable). */
+function makeEmptyIdatPng(size: number): Buffer {
+  const crcTable = new Uint32Array(256)
+  for (let n = 0; n < 256; n += 1) {
+    let c = n
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    crcTable[n] = c >>> 0
+  }
+  const crc32 = (buf: Buffer): number => {
+    let c = 0xffffffff
+    for (const byte of buf) {
+      c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8)
+    }
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const typeBuf = Buffer.from(type, 'ascii')
+    const lenBuf = Buffer.alloc(4)
+    lenBuf.writeUInt32BE(data.byteLength, 0)
+    const crcBuf = Buffer.alloc(4)
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0)
+    return Buffer.concat([lenBuf, typeBuf, data, crcBuf])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(size, 0)
+  ihdr.writeUInt32BE(size, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', Buffer.alloc(0)),
     chunk('IEND', Buffer.alloc(0))
   ])
 }
@@ -124,7 +167,13 @@ async function createSamplePresetDir(
   return dir
 }
 
-function makeControllerFixture(botsRoot: string) {
+function makeControllerFixture(
+  botsRoot: string,
+  options?: {
+    flushPendingOrThrowAsync?: () => Promise<void>
+    notifyBotsWritten?: (c: boolean) => void
+  }
+) {
   let bots: Bot[] = []
   let groups: ProjectGroup[] = []
   let workspaces: FolderWorkspace[] = []
@@ -166,13 +215,13 @@ function makeControllerFixture(botsRoot: string) {
     updateFolderWorkspace: (id: string, updates: Partial<FolderWorkspace>) => {
       workspaces = workspaces.map((entry) => (entry.id === id ? { ...entry, ...updates } : entry))
     },
-    flushPendingOrThrowAsync: async () => {},
+    flushPendingOrThrowAsync: options?.flushPendingOrThrowAsync ?? (async () => {}),
     getSettings: () => ({ botsEnabled: true })
   }
   const controller = new BotController({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the RuntimeStore subset BotController calls
     getStore: () => store as never,
-    notifyBotsWritten: () => {},
+    notifyBotsWritten: options?.notifyBotsWritten ?? (() => {}),
     createFolderWorkspace: async (input): Promise<FolderWorkspace> => {
       const created: FolderWorkspace = {
         id: `fw-${nextId++}`,
@@ -216,13 +265,6 @@ describe('TrustedBotAppStore', () => {
     const root = await makeTempDir('orca-trusted-store-')
     const file = trustedBotAppsFile(root)
     const store = new TrustedBotAppStore(() => file)
-
-    const fp1 = trustedAppApprovalFingerprint({
-      appId: 'acme.studio',
-      allowedNamespaces: ['acme:'],
-      allowedPresetIds: ['acme.assistant']
-    })
-    expect(fp1).toMatch(/^[0-9a-f]{12}$/)
 
     const reg = await store.register({
       appId: 'acme.studio',
@@ -319,6 +361,60 @@ describe('TrustedBotAppStore', () => {
       })
     ).rejects.toMatchObject({ code: 'trusted_app_not_registered' })
   })
+
+  it('handles 64-char appIds, prototype keys like constructor, non-ENOENT read errors, and profile isolation', async () => {
+    const root = await makeTempDir('orca-trusted-store-edge-')
+
+    // 64-char appId produces a 65-char default namespace (`${appId}:`) that must persist and reload cleanly.
+    const longAppId = `a${'b'.repeat(63)}`
+    const storeA = new TrustedBotAppStore(() =>
+      trustedBotAppsFile(getOrcaProfileDirectory('profile-a', root))
+    )
+    const storeB = new TrustedBotAppStore(() =>
+      trustedBotAppsFile(getOrcaProfileDirectory('profile-b', root))
+    )
+    const longReg = await storeA.register({ appId: longAppId, displayName: 'Long App' })
+    expect(longReg.status).toBe('registered')
+    expect(longReg.app.allowedNamespaces).toEqual([`${longAppId}:`])
+    expect(await storeA.list()).toHaveLength(1)
+    await expect(
+      storeA.verify({
+        appId: longAppId,
+        appToken: longReg.appToken!,
+        externalKey: `${longAppId}:proj-1`
+      })
+    ).resolves.toMatchObject({ appId: longAppId })
+
+    // Grants enrolled in profile-a must not authorize profile-b.
+    await expect(
+      storeB.verify({
+        appId: longAppId,
+        appToken: longReg.appToken!,
+        externalKey: `${longAppId}:proj-1`
+      })
+    ).rejects.toMatchObject({ code: 'trusted_app_not_registered' })
+
+    // Prototype property names like "constructor" must use own-property lookups and mint a token.
+    const protoReg = await storeA.register({ appId: 'constructor', displayName: 'Constructor App' })
+    expect(protoReg.status).toBe('registered')
+    expect(protoReg.appToken).toMatch(/^orca_app_[0-9a-f]{64}$/)
+    expect(await storeA.list()).toHaveLength(2)
+    await expect(
+      storeA.verify({
+        appId: 'constructor',
+        appToken: protoReg.appToken!,
+        externalKey: 'constructor:p1'
+      })
+    ).resolves.toMatchObject({ appId: 'constructor' })
+
+    // Non-ENOENT read errors (e.g., EISDIR when store path is a directory) must propagate instead of resetting state.
+    const dirAsStore = join(root, 'not-a-file')
+    await mkdir(dirAsStore, { recursive: true })
+    const brokenStore = new TrustedBotAppStore(() => dirAsStore)
+    await expect(
+      brokenStore.register({ appId: 'acme.fail', displayName: 'Should Fail' })
+    ).rejects.toThrow()
+  })
 })
 
 describe('loadAndValidateBotPresetBundle', () => {
@@ -379,23 +475,71 @@ describe('loadAndValidateBotPresetBundle', () => {
       code: 'bot_preset_invalid'
     })
 
-    // Symlink escape (best-effort on Windows where unprivileged symlinks may be blocked).
+    // Empty-IDAT CRC-valid PNG (57 bytes) must fail bounded PNG decoding.
+    const emptyIdatDir = await createSamplePresetDir(join(root, 'empty-idat'))
+    await writeFile(join(emptyIdatDir, 'avatar.png'), makeEmptyIdatPng(128))
+    await expect(loadAndValidateBotPresetBundle(emptyIdatDir)).rejects.toMatchObject({
+      code: 'bot_preset_invalid'
+    })
+
+    // Worker colliding with reserved home output file (preset-manifest.json) must fail before allocation.
+    const collisionDir = await createSamplePresetDir(join(root, 'collision'))
+    await writeFile(join(collisionDir, 'preset-manifest.json'), '# Hijack\n')
+    await writeFile(
+      join(collisionDir, 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        presetId: 'acme.assistant',
+        version: '1.0.0',
+        displayName: 'Collision',
+        soul: 'SOUL.md',
+        workers: {
+          hijack: { file: 'preset-manifest.json', skills: [] }
+        }
+      })
+    )
+    await expect(loadAndValidateBotPresetBundle(collisionDir)).rejects.toMatchObject({
+      code: 'bot_preset_invalid'
+    })
+
+    // Safe directory name starting with `..` (e.g. `..notes/SOUL.md`) is contained and accepted.
+    const dotDotPrefixDir = join(root, 'dotdot-prefix')
+    await mkdir(join(dotDotPrefixDir, '..notes'), { recursive: true })
+    await writeFile(join(dotDotPrefixDir, '..notes', 'SOUL.md'), '# Contained Soul\n')
+    await writeFile(
+      join(dotDotPrefixDir, 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        presetId: 'acme.assistant',
+        version: '1.0.0',
+        displayName: 'DotDotPrefix',
+        soul: '..notes/SOUL.md'
+      })
+    )
+    const dotDotLoaded = await loadAndValidateBotPresetBundle(dotDotPrefixDir)
+    expect(dotDotLoaded.soul.path).toBe('..notes/SOUL.md')
+  })
+
+  it('rejects symlink escapes when the host allows creating symlinks', async (ctx) => {
+    const root = await makeTempDir('orca-preset-symlink-')
     const symlinkDir = await createSamplePresetDir(join(root, 'symlink-test'))
     const outsideFile = join(root, 'outside.md')
     await writeFile(outsideFile, '# Secret\n')
     await rm(join(symlinkDir, 'SOUL.md'))
-    let symlinkCreated = false
     try {
       await symlink(outsideFile, join(symlinkDir, 'SOUL.md'))
-      symlinkCreated = true
-    } catch {
-      symlinkCreated = false
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) {
+        ctx.skip()
+        return
+      }
+      throw error
     }
-    if (symlinkCreated) {
-      await expect(loadAndValidateBotPresetBundle(symlinkDir)).rejects.toMatchObject({
-        code: 'bot_preset_invalid'
-      })
-    }
+    await expect(loadAndValidateBotPresetBundle(symlinkDir)).rejects.toMatchObject({
+      code: 'bot_preset_invalid'
+    })
   })
 })
 
@@ -498,5 +642,73 @@ describe('BotController.trustedApp.ensure', () => {
     expect(projB.bot.name).toBe('Acme Project Bot')
     expect(projC.bot.name).toBe('Acme Project Bot 2')
     expect(getBots()).toHaveLength(3)
+
+    // Resumed chat turn updates propagate edits to SYSTEM.md and preset worker templates.
+    const initialTurnFiles = await readBotTurnHomeFiles(localBotHomeFilesystem, home)
+    const launched = launchedBotTurnGiven({
+      botId: first.bot.id,
+      folder: home,
+      files: {
+        soul: initialTurnFiles.soul ?? null,
+        memory: initialTurnFiles.memory ?? null,
+        system: initialTurnFiles.system ?? null,
+        workerTemplates: initialTurnFiles.workerTemplates ?? null
+      },
+      delivered: true,
+      memoryRecord: 0,
+      skillProjects: null,
+      orcaRules: {
+        block: 'rules',
+        name: first.bot.name,
+        delivered: true,
+        recorded: null,
+        rebuilt: false
+      },
+      prior: undefined,
+      resumed: false
+    })
+    await writeFile(join(home, BOT_HOME_SYSTEM_FILE), '# Updated System Rules v2\n')
+    const editedTurnFiles = await readBotTurnHomeFiles(localBotHomeFilesystem, home)
+    const turnUpdate = botTurnHomeUpdate(launched, editedTurnFiles, new Map(), 0, true)
+    expect(turnUpdate.updates.filter(Boolean).join('\n')).toContain('Updated System Rules v2')
+  })
+
+  it('normalizes derived names with control chars and completes persistence after a failed flush', async () => {
+    const root = await makeTempDir('orca-ensure-persist-')
+    const botsRoot = join(root, 'bots')
+    let flushCalls = 0
+    let notifyCalls = 0
+    const { controller } = makeControllerFixture(botsRoot, {
+      flushPendingOrThrowAsync: async () => {
+        flushCalls += 1
+        if (flushCalls === 1) {
+          throw new Error('simulated disk flush failure')
+        }
+      },
+      notifyBotsWritten: () => {
+        notifyCalls += 1
+      }
+    })
+
+    // First attempt saves in memory then fails flush.
+    await expect(
+      controller.trustedApp.ensure({
+        appId: 'acme.studio',
+        externalKey: 'acme:proj-newline',
+        projectName: 'Alpha\nBeta\tControl'
+      })
+    ).rejects.toThrow('simulated disk flush failure')
+    expect(notifyCalls).toBe(0)
+
+    // Retry must complete the pending flush and notify before returning success.
+    const retried = await controller.trustedApp.ensure({
+      appId: 'acme.studio',
+      externalKey: 'acme:proj-newline',
+      projectName: 'Alpha\nBeta\tControl'
+    })
+    expect(flushCalls).toBe(2)
+    expect(notifyCalls).toBe(1)
+    expect(retried.bot.name).toBe('Alpha Beta Control')
+    expect(BotSchema.safeParse(retried.bot).success).toBe(true)
   })
 })
