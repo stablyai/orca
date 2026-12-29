@@ -210,7 +210,7 @@ export function resolveRunBackgroundWork(
         continue
       }
       // A silent follow-up must not turn an earlier failure's partial answer into a report.
-      const failure = outcome === 'success' ? null : failureOf(entry)
+      const failure = failureOf(entry)
       if (failure) {
         return failure
       }
