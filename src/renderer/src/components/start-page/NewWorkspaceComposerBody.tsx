@@ -93,6 +93,7 @@ function useComposerLaunch(
     cardProps,
     composerRef,
     submitQuick,
+    isSetupChanged,
     createDisabled: formDisabled,
     prompt,
     nameInputRef,
@@ -175,14 +176,25 @@ function useComposerLaunch(
     const createOptions = readCreateOptions()
     const resume = readResume()
     const openForm = (): void => {
-      const { projectHostSetups } = useAppStore.getState()
+      const { projectHostSetups, repos } = useAppStore.getState()
       const { projectHostSetupId, hostId } = resume.initialWorkspaceTarget ?? {}
       appStoreActions.openModal('new-workspace-composer', {
         ...resume,
-        // A setup entry removed since would leave the form without a project.
+        // A setup entry removed since would leave the form without its project. Once the project
+        // is gone too, that is right: another one must not take over its branches.
         ...(projectHostSetupId &&
+        repos.some(({ id }) => id === resume.initialRepoId) &&
         !canPinProjectHostSetup(projectHostSetups, projectHostSetupId, hostId)
           ? { initialWorkspaceTarget: undefined }
+          : {}),
+        // Run was meant for the script the form showed.
+        ...(resume.resumed && isSetupChanged()
+          ? {
+              resumed: {
+                ...resume.resumed,
+                choices: { ...resume.resumed.choices, setupDecision: undefined }
+              }
+            }
           : {}),
         reopened: true,
         startsWorkspace: true,
@@ -227,6 +239,7 @@ function useComposerLaunch(
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
+    isSetupChanged,
     readResume
   ])
   const submission = useCreateAfterEmojiShortcodes(
@@ -252,8 +265,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     preferRecentProject: renderPage !== undefined && isGenericStartPage(modalData),
     preparingWorkspace,
     initialName: modalData.prefilledName ?? '',
-    initialNote: modalData.initialNote ?? modalData.resumed?.choices?.note,
-    initialNoteIsAuto: modalData.initialNoteIsAuto ?? modalData.resumed?.choices?.autoNote,
+    initialNote: modalData.resumed?.choices?.note,
+    initialNoteIsAuto: modalData.resumed?.choices?.autoNote,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
     initialTaskSourceContext: modalData.taskSourceContext ?? null,
@@ -266,7 +279,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     initialChoices: modalData.resumed?.choices,
-    keepsSetupChoice: taskBox !== undefined,
+    keepsSetupChoice: taskBox !== undefined || modalData.resumed !== undefined,
     onCreated: onClose,
     isSubmissionCancelled,
     isInFront,

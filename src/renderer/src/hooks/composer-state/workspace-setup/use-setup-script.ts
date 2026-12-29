@@ -40,7 +40,7 @@ export function useSetupScript({
   enabled: boolean
   /** What a saved draft had chosen, for its own repo. */
   initialChoice: KeptChoice | null
-  /** The start page's Run/Skip stands until its user changes it, also after a new answer. */
+  /** A start page's or reopened form's Run/Skip stands until its user changes it, also after a new answer. */
   keepsChoice: boolean
 }) {
   // The newest answer of any repo; it counts only while that repo is the selected one.
@@ -145,11 +145,11 @@ export function useSetupScript({
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
-      if (keepsChoice || keptDecision) {
+      if (keepsChoice) {
         setKeptChoice({ repoId, decision: choice })
       }
     },
-    [keepsChoice, keptDecision, repoId]
+    [keepsChoice, repoId]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision

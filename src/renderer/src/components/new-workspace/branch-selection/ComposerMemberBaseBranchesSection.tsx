@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
@@ -18,7 +18,6 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  clearComposerMemberBaseBranches,
   getComposerMemberDraft,
   setComposerMemberBaseBranch,
   setComposerGitMembers,
@@ -107,11 +106,6 @@ export function ComposerMemberBaseBranchesSection({
     () => getComposerMemberDraft(form, null)
   )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
-  // A start page also hides this for a place that needs no picks, so it drops its own.
-  useEffect(
-    () => (form ? undefined : () => clearComposerMemberBaseBranches(form, activeProjectId)),
-    [form, activeProjectId]
-  )
 
   const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
   const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1

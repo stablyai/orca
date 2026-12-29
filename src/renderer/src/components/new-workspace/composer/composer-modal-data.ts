@@ -26,9 +26,6 @@ export type ComposerAgentPick = {
 
 export type ComposerModalData = {
   directSetup?: DirectWorkItemSetupRequest
-  initialNote?: string
-  /** The opening note was generated from the linked review, not typed. */
-  initialNoteIsAuto?: boolean
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
