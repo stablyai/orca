@@ -11,6 +11,7 @@ export const TRUNCATED_LINE_SUFFIX = '…'
 export const EXPAND_LINE_BUTTON_WIDTH = 28
 const TAB_COLUMNS = 8
 const ZERO_WIDTH_JOINER = 0x200d
+const EMOJI_PRESENTATION_SELECTOR = 0xfe0f
 // Combining marks start here; every character before it draws in one column.
 const FIRST_VARIABLE_WIDTH_CODE = 0x300
 // Kept per character: the shared width check is too slow to repeat across a large non-Latin file.
@@ -48,6 +49,7 @@ export function mobileCodeLinePrefixBudget(
   let budgetColumns = 0
   let columns = 0
   let joinsNext = false
+  let lastAdvance = 0
   let index = start
   while (index < charCap) {
     const code = text.charCodeAt(index)
@@ -65,6 +67,11 @@ export function mobileCodeLinePrefixBudget(
     if (code < FIRST_VARIABLE_WIDTH_CODE) {
       columns = code === 9 ? nextTabStop(columns) : columns + 1
       joinsNext = false
+      lastAdvance = 1
+    } else if (code === EMOJI_PRESENTATION_SELECTOR) {
+      // The selector draws a one-column symbol as a two-column emoji.
+      columns += lastAdvance === 1 ? 1 : 0
+      lastAdvance = 0
     } else if (code === ZERO_WIDTH_JOINER) {
       joinsNext = columns > 0
     } else {
@@ -73,6 +80,7 @@ export function mobileCodeLinePrefixBudget(
         // Emoji join into one glyph; letters around a joiner still draw side by side.
         columns += joinsNext && advance === 2 ? 0 : advance
         joinsNext = false
+        lastAdvance = advance
       }
     }
     index += isSurrogate ? 2 : 1
