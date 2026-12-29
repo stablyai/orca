@@ -31591,11 +31591,11 @@
       "moveToDrive": "Mover a tu unidad de Windows…",
       "workspaceMoveInSettings": "Orca ya no abre carpetas dentro de WSL desde Windows. Para seguir usando este espacio de trabajo, muévelo a tu unidad de Windows en la configuración del proyecto, en «Entorno de ejecución del proyecto». También puedes abrir la carpeta en un terminal WSL o quitar el espacio de trabajo de Orca (sus archivos permanecen en WSL).",
       "mainWindowWhy": "Orca ya no abre proyectos WSL desde Windows, y los traslados al host {{distro}} comienzan en la ventana principal. Elige primero «{{action}}». Tus archivos permanecen donde están.",
-      "notInstalledWhy": "WSL ya no muestra {{distro}} como instalado, así que Orca no puede abrir proyectos en él. Si lo vuelves a instalar con el mismo nombre, elige Comprobar de nuevo. De lo contrario, puedes eliminarlo de Orca.",
-      "driveProjectRefusalPaired": "Este espacio de trabajo está dentro de {{distro}} en otro equipo, donde Orca ya no lo abre desde Windows. En ese equipo, elimínalo de Orca (sus archivos permanecen en {{distro}}) o ábrelo desde una terminal WSL.",
-      "driveRefusalPaired": "Los proyectos de unidades de Windows abiertos a través de {{distro}} en otro equipo están sin conexión. En ese equipo, ábrelos en la ruta de su unidad de Windows o elimínalos de Orca.",
-      "refusalPaired": "Los proyectos en {{distro}} abiertos desde Windows en otro equipo están sin conexión. En ese equipo, muévelos al host {{distro}} o elimínalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero allí: {{command}}",
-      "removeNotInstalled": "Esto solo elimina {{name}} de Orca. Sus archivos estaban en {{distro}}, que WSL ya no muestra como instalado."
+      "notInstalledWhy": "WSL ya no muestra {{distro}} como instalado, así que Orca no puede abrir proyectos en él. Si lo vuelves a instalar con el mismo nombre, elige Volver a comprobar. De lo contrario, puedes quitarlo de Orca.",
+      "driveProjectRefusalPaired": "Este espacio de trabajo está dentro de {{distro}} en otro equipo, donde Orca ya no lo abre desde Windows. En ese equipo, quítalo de Orca (sus archivos permanecen en {{distro}}) o ábrelo desde una terminal WSL.",
+      "driveRefusalPaired": "Los proyectos de unidades de Windows abiertos a través de {{distro}} en otro equipo están sin conexión. En ese equipo, ábrelos en la ruta de su unidad de Windows o quítalos de Orca.",
+      "refusalPaired": "Los proyectos en {{distro}} abiertos desde Windows en otro equipo están sin conexión. En ese equipo, muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero allí: {{command}}",
+      "removeNotInstalled": "Esto solo quita {{name}} de Orca. Sus archivos estaban en {{distro}}, que WSL ya no muestra como instalado."
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",
