@@ -45,6 +45,9 @@ import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
 import { namedOrCallerBot } from '../bots/access/caller-bot'
 import { localTextOnlyRefusal } from './connector-act-error'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -64,7 +67,7 @@ export const CONNECTOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorReply,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['connector.reply']> => {
       const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
@@ -79,7 +82,9 @@ export const CONNECTOR_METHODS = [
       // A bot posts only into the conversation its chat is bound to, as that bot.
       const botRefusal = botReplyRefusal(
         target,
-        context.runtime.bots.enabled() ? context.runtime.bots.list() : []
+        context.runtime.parts.bots.records.enabled()
+          ? context.runtime.parts.bots.records.list()
+          : []
       )
       if (botRefusal) {
         throw new Error(botRefusal)
@@ -146,11 +151,11 @@ export const CONNECTOR_METHODS = [
         params.pagesAsFiles &&
         conversation.source === 'slack' &&
         'sessionId' in params &&
-        context.runtime.bots.enabled() &&
+        context.runtime.parts.bots.records.enabled() &&
         (['actions', 'files.direct', 'reply.files'] satisfies ConnectorCloudFeature[]).every(
           (feature) => features?.has(feature)
         ) &&
-        botOfSession(context.runtime.bots, params.sessionId) &&
+        botOfSession(context.runtime.parts.bots.records, params.sessionId) &&
         splitSlackHtmlReply(text) !== null
       ) {
         throw new Error(CONNECTOR_REPLY_HTML_PAGE_AS_FILE)
@@ -198,7 +203,10 @@ export const CONNECTOR_METHODS = [
           sent.error === 'not_this_hosts_thread' ? 'not_this_hosts_thread' : 'connector_unavailable'
         )
       }
-      return { ...sent.value, place: target.place }
+      return { ...sent.value, place: target.place } satisfies AddedReplyField<
+        ConnectorReplyAnswer,
+        'place'
+      >
     }
   }),
   // `orca orchestration worker-start`: the thread a later turn of its own may tell, if it wants to.
@@ -208,9 +216,14 @@ export const CONNECTOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorWakeReplyPlace,
-    handler: async ({ sessionId }, context) => {
+    handler: async (
+      { sessionId },
+      context
+    ): Promise<RpcResultByMethod['connector.wakeReplyPlace']> => {
       const { runtime } = context
-      const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+      const bot = runtime.parts.bots.records.enabled()
+        ? botOfSession(runtime.parts.bots.records, sessionId)
+        : null
       // Only the chat itself names where its own turn started.
       if (!bot || sessionCallerOf(context.orchestrationCaller)?.sessionId !== sessionId) {
         return { place: null }
@@ -226,7 +239,11 @@ export const CONNECTOR_METHODS = [
       const answered = (conversation: { source: string; externalId: string }) =>
         runningTurnAnswersConversation(runtime, sessionId, conversation).catch(() => false)
       const placed = await wakeReplyPlace(bot.id, target, answered, () =>
-        readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
+        readBotTurnOrigin(
+          runtime,
+          runtime.parts.orchestration.getOrchestrationDb(),
+          sessionId
+        ).catch(() => null)
       )
       return placed ?? { place: null }
     }
@@ -238,7 +255,7 @@ export const CONNECTOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorPostOwner,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['connector.postOwner']> => {
       const { bot, caller } = namedOrCallerBot(params, context)
       const posted = await postToOwner(context.runtime, {
         botId: bot.id,

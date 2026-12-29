@@ -122,7 +122,16 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held),
+    heldWithLocalEmptyGroups(
+      state,
+      keys,
+      holds.held,
+      (key) =>
+        key in cache &&
+        !built.groupsByWorktree[key]?.length &&
+        // Its tabs may sit in another window, in a main group with the root's id.
+        !holds.isShownInAnotherWindow?.(key)
+    ),
     holds.draftsOnArrivalOnly &&
       arrivingEditorFiles(
         state.unifiedTabsByWorktree,

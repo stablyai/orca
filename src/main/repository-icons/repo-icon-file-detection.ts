@@ -10,7 +10,7 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
-import { extractIconHref } from './repo-icon-source-href'
+import { extractIconHrefs } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
 import { joinWorktreeRelativePath } from '../filesystem/runtime-relative-paths'
 
@@ -148,24 +148,27 @@ async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> 
   if (conventionalIcon) {
     return conventionalIcon
   }
+  const triedPaths = new Set<string>(REPO_ICON_FILE_CANDIDATES)
   for (const sourceFile of REPO_ICON_SOURCE_FILE_CANDIDATES) {
     try {
       const source = await readLocalIconFile(repoPath, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
       if (!source) {
         continue
       }
-      const href = extractIconHref(source.toString('utf8'))
-      if (!href) {
-        continue
-      }
-      for (const relativePath of iconHrefCandidates(href, sourceFile)) {
-        try {
-          const icon = await readLocalImageIcon(repoPath, relativePath)
-          if (icon) {
-            return icon
+      for (const href of extractIconHrefs(source.toString('utf8'))) {
+        for (const relativePath of iconHrefCandidates(href, sourceFile)) {
+          if (triedPaths.has(relativePath)) {
+            continue
           }
-        } catch {
-          // Missing or unreadable icon; try the next href.
+          triedPaths.add(relativePath)
+          try {
+            const icon = await readLocalImageIcon(repoPath, relativePath)
+            if (icon) {
+              return icon
+            }
+          } catch {
+            // Missing or unreadable icon; try the next href.
+          }
         }
       }
     } catch {

@@ -82,52 +82,6 @@ export const multiline = defineFixture({
   )
 })
 
-const longDecision = (
-  <div className="native-chat-appearance bg-chat-canvas p-4" style={nativeChatAppearanceStyle({})}>
-    <NativeChatQuestionCard
-      prompt={{
-        questions: [
-          {
-            question:
-              'Accept this consequence of the narrower coverage? If you clear a card and its reminder is missed after a restart, it can stay absent from Activity until the bot posts again. It remains available in Items, and the other review and merge gates are unchanged.',
-            multiSelect: false,
-            options: [
-              {
-                label:
-                  'Accept this consequence within the approved coverage; continue through the existing gates.'
-              },
-              {
-                label:
-                  'Require cleared cards to reappear in Activity too; assess the smallest correction first.'
-              }
-            ]
-          }
-        ]
-      }}
-      onAnswer={() => {}}
-      onCancel={() => {}}
-      onCollapse={() => {}}
-    />
-  </div>
-)
-
-export const longQuestion = defineFixture({ width: 620, render: () => longDecision })
-
-export const longQuestionTyped = defineFixture({
-  width: 620,
-  render: () => longDecision,
-  interact: async (frame) => {
-    const field = frame.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')!
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
-      field,
-      'Accept it, but log every missed reminder.'
-    )
-    field.dispatchEvent(new Event('input', { bubbles: true }))
-    field.focus()
-    await new Promise(requestAnimationFrame)
-  }
-})
-
 export const multiStep = defineFixture({
   width: 560,
   render: () => (

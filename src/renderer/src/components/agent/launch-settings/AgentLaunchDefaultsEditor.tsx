@@ -15,6 +15,7 @@ import {
 } from './use-agent-launch-field-write'
 import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
 import type { AgentArgsChoice } from './agent-args-choice'
+import { joinArgumentLines } from '@/lib/text-input/arguments-line-breaks'
 
 export function AgentDefaultArgsInput({
   defaultArgs,
@@ -157,9 +158,7 @@ export function AgentDefaultArgsInput({
             disabled={disabled}
             readOnly={pending}
             aria-label={argumentsLabel}
-            onChange={(event) =>
-              (onDraftChange ?? setDraft)(event.target.value.replace(/[\r\n]/g, ''))
-            }
+            onChange={(event) => (onDraftChange ?? setDraft)(joinArgumentLines(event.target.value))}
             onKeyDown={(event) => {
               if (disabled || pending) {
                 return
@@ -183,6 +182,10 @@ export function AgentDefaultArgsInput({
                 event.currentTarget.blur()
               }
               if (event.key === 'Escape') {
+                if (argsDraft !== argsOverride || onDiscardArgs) {
+                  // Settings closes on an Escape nothing has handled.
+                  event.preventDefault()
+                }
                 setDraft(null)
                 onDiscardArgs?.()
               }
@@ -304,6 +307,9 @@ export function AgentDefaultEnvInput({
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {
+              if (envDraft !== draftSeed) {
+                event.preventDefault()
+              }
               setDraft(null)
               setEnvDraftError(null)
             }

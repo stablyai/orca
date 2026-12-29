@@ -163,6 +163,11 @@
   padding-right: var(--chat-lane-start);
 }
 
+/* Keep room even when the question scrolls into view so the viewport edge stays stable. */
+[data-transcript-controls]:has([data-native-chat-needs-you-island]) .native-chat-transcript-inset {
+  --native-chat-end-room: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+}
+
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
   .native-chat-transcript-inset {
@@ -390,80 +395,6 @@
   );
   animation: native-chat-scroll-fade linear both;
   animation-timeline: scroll(self);
-}
-
-/* Cards that wait on the reader. Read where they are drawn, so a chat's own palette and the security
-   surface's tokens apply: the theme's color in light, the question hue in dark. */
-.native-chat-needs-you-tone {
-  --needs-you: var(--primary);
-  /* Capped so a bright theme color still reads as text on a light card. */
-  --needs-you-text: oklch(from var(--primary) min(l, 0.5) c h);
-}
-
-.dark .native-chat-needs-you-tone:not([data-native-chat-scheme='light'] *),
-[data-native-chat-scheme='dark'] .native-chat-needs-you-tone {
-  --needs-you: var(--color-orange-500);
-  --needs-you-text: var(--color-orange-300);
-}
-
-/* A security surface follows the app's light or dark chrome, never the chat's own scheme or theme. */
-.native-chat-needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
-  --needs-you: var(--primary);
-  --needs-you-text: var(--primary);
-  --chat-foreground: color-mix(in srgb, var(--foreground) 88%, var(--card));
-  --chat-foreground-strong: var(--foreground);
-  --chat-foreground-faint: var(--muted-foreground);
-  --chat-code-foreground: color-mix(in srgb, var(--foreground) 85%, var(--card));
-  --chat-code-surface: color-mix(in srgb, var(--foreground) 3.5%, transparent);
-  --chat-code-border: color-mix(in srgb, var(--foreground) 7%, transparent);
-  color: var(--foreground);
-}
-
-.dark .native-chat-needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
-  --needs-you: var(--color-orange-500);
-  --needs-you-text: var(--color-orange-300);
-}
-
-.native-chat-needs-you-wash {
-  position: relative;
-  isolation: isolate;
-}
-
-.native-chat-needs-you-wash::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: -1;
-  height: calc(var(--spacing) * 20);
-  max-height: 100%;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--needs-you) 9%, transparent),
-    color-mix(in srgb, var(--needs-you) 3%, transparent) 55%,
-    transparent
-  );
-}
-
-@media (forced-colors: active) {
-  .native-chat-needs-you-wash::before {
-    display: none;
-  }
-}
-
-/* An approval's label takes its own row only in a pane tall enough to keep the answers in view. */
-@container (height >= 520px) {
-  .native-chat-approval-header:has(> [data-native-chat-approval-label]) {
-    > [data-native-chat-approval-label] {
-      display: block;
-    }
-
-    > [data-native-chat-approval-request] {
-      grid-area: 2 / 1 / auto / -1;
-      margin-top: var(--spacing);
-    }
-  }
 }
 
 .native-chat-question-card-scroll {

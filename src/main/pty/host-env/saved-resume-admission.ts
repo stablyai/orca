@@ -6,11 +6,9 @@ import {
   type SleepingAgentSessionRecord
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type {
-  AgentStatusIpcPayload,
-  RefusedPaneResume
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RefusedPaneResume } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import {
@@ -42,9 +40,10 @@ type AdmissionStore = Pick<
 >
 
 type AdmissionRuntime = {
-  getAgentProviderSessionRows?(): AgentStatusIpcPayload[]
-  openAgentSessionRecordStore(): Promise<AdmissionStore>
-  parts: { chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'> }
+  parts: {
+    host: { openAgentSessionRecordStore(): Promise<AdmissionStore> }
+    chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'>
+  }
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
@@ -90,7 +89,9 @@ export async function admitResumeSpawn(
  *  pane's saved facts; this decides that resume before the window can deliver it. */
 export async function admitColdRestoreReattach(
   runtime:
-    | (AdmissionRuntime & { getAgentProviderSessionRows(): AgentStatusIpcPayload[] })
+    | (AdmissionRuntime & {
+        parts: { agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'> }
+      })
     | undefined,
   result: { coldRestore?: unknown; isReattach?: boolean },
   pane: { paneKey: string | null; saved: SleepingAgentSessionRecord | undefined },
@@ -101,7 +102,7 @@ export async function admitColdRestoreReattach(
     return null
   }
   const resumes = [
-    ...runtime
+    ...runtime.parts.agents
       .getAgentProviderSessionRows()
       .flatMap((row) =>
         row.paneKey === paneKey &&
@@ -135,7 +136,7 @@ async function judgeResumes(
     )
   let store: AdmissionStore
   try {
-    store = await runtime.openAgentSessionRecordStore()
+    store = await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     console.warn(
       "[pty] native chat records unreadable; cannot tell whether a resume is a chat's",
@@ -261,7 +262,7 @@ export function savedResumeResult(admission: ResumeSpawnAdmission | null) {
 
 /** Capture before spawn; later same-conversation status and saved versions belong to later work. */
 export async function captureSavedResumeCleanup(
-  runtime: Pick<AdmissionRuntime, 'getAgentProviderSessionRows'> | undefined,
+  agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'> | undefined,
   resume: Pick<AgentResumePart, 'readSavedResumeSource'> | undefined,
   store: Parameters<typeof savedResumeRecord>[0],
   paneKey: string | null,
@@ -289,8 +290,8 @@ export async function captureSavedResumeCleanup(
     )
       ? candidate
       : undefined
-  const row = runtime
-    ?.getAgentProviderSessionRows?.()
+  const row = agents
+    ?.getAgentProviderSessionRows()
     .find(
       (entry) =>
         entry.paneKey === paneKey &&
