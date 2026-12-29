@@ -2,6 +2,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { CheckoutIdentityRefusal } from '#shared/worktree/removal/removal'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -354,7 +355,11 @@ async function removeKeptCompanions(
       hostId,
       discardSubmoduleWork,
       true
-    )
+    ).catch((refusal: unknown) => {
+      if (!(refusal instanceof CheckoutIdentityRefusal)) {
+        throw refusal
+      }
+    })
     console.warn(`[worktrees] kept other checkouts of ${worktreePath}`, error)
   }
 }

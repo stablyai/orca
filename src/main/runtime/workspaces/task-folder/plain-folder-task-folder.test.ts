@@ -551,14 +551,27 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(git(sourcePath, 'branch', '--format=%(objectname)', '--contains', head)).toBe(head)
   })
 
-  it("a phone's delete retry finishes without touching a companion it cannot verify", async () => {
-    const { taskRoot, member } = await materializeApiCompanion()
-    const purge = vi.fn()
-    const retry = await phoneDeleteRetry(taskRoot, { ...member, gitMarkerInode: '1:1' }, purge)
-    await retry()
-    expect(purge).toHaveBeenCalledOnce()
-    expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
-  })
+  it.each([
+    { name: 'a different identity', gitMarkerInode: '1:1', breakLink: false },
+    { name: 'a broken Git link', gitMarkerInode: undefined, breakLink: true }
+  ])(
+    "a phone's delete retry finishes and keeps a companion with $name",
+    async ({ gitMarkerInode, breakLink }) => {
+      const { taskRoot, member } = await materializeApiCompanion()
+      if (breakLink) {
+        await fs.writeFile(
+          path.join(member.checkoutPath, '.git'),
+          `gitdir: ${path.join(taskRoot, 'missing')}\n`
+        )
+      }
+      const kept = { ...member, gitMarkerInode: gitMarkerInode ?? member.gitMarkerInode }
+      const purge = vi.fn()
+      const retry = await phoneDeleteRetry(taskRoot, kept, purge)
+      await retry()
+      expect(purge).toHaveBeenCalledOnce()
+      expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
+    }
+  )
 
   it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
     const anchor = path.join(os.tmpdir(), 'orca-anchor')
