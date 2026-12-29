@@ -14,6 +14,8 @@ import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
+import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
@@ -206,6 +208,23 @@ describe('agent mail between paired Orca servers', () => {
     return notes
   }
 
+  /** What a call a chat makes on its own computer carries. */
+  function chatContext(side: Side, address: string): RpcContext {
+    const sessionId = address.slice('orca_session_id:'.length)
+    const context = {
+      runtime: side.runtime,
+      orchestrationCaller: {
+        address,
+        terminalHandle: null,
+        orcaSessionId: sessionId,
+        sessionId,
+        paneKey: null
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    return context as unknown as RpcContext
+  }
+
   async function botAsksAcross(
     opener: unknown,
     to = 'bot:Docs',
@@ -213,21 +232,9 @@ describe('agent mail between paired Orca servers', () => {
   ) {
     receivingBotHome(false, { opener })
     const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
-    const sessionId = CHAT_ON_A.slice('orca_session_id:'.length)
-    const context = {
-      runtime: a.runtime,
-      orchestrationCaller: {
-        address: CHAT_ON_A,
-        terminalHandle: null,
-        orcaSessionId: sessionId,
-        sessionId,
-        paneKey: null
-      }
-    }
     await send.handler(
       { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      context as unknown as RpcContext
+      chatContext(a, CHAT_ON_A)
     )
     const [message] = mailFor(b, CHAT_ON_B)
     return JSON.parse(b.db.botRequests.getBotRequest(message!.id)!.record)
@@ -240,6 +247,50 @@ describe('agent mail between paired Orca servers', () => {
       expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
       expect(record.askedBy).toEqual([{ kind: 'owner' }, DANA_ASKER])
       expect(turnActsForOwner({ askers: record.askers })).toBe(false)
+    }
+  )
+
+  it.each([
+    { place: 'a thread', asked: 'question', inThread: true },
+    { place: 'a thread', asked: 'handoff', inThread: true },
+    { place: 'the Home chat', asked: 'question', inThread: false }
+  ] as const)(
+    'sends the answer to a $asked from $place back to that place only',
+    async ({ asked, inThread }) => {
+      const asker = CHAT_ON_A.slice('orca_session_id:'.length)
+      const seam = {
+        replyTarget: () => null,
+        conversationTurn: (_: unknown, id: string) => inThread && id === asker
+      }
+      vi.spyOn(a.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a paired send reads only these two from the seam.
+        seam as unknown as ReturnType<typeof a.runtime.parts.bots.getExternalConversationSeam>
+      )
+      await botAsksAcross(DANA_OPENER, 'bot:Docs', asked)
+      const [request] = mailFor(b, CHAT_ON_B)
+      const reply = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.reply')!
+      await reply.handler({ id: request!.id, body: '4.7.1' }, chatContext(b, CHAT_ON_B))
+      // The thread's own turn is over by the time the answer comes.
+      seam.conversationTurn = () => false
+      a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
+      await vi.waitFor(() => expect(mailFor(a, CHAT_ON_A)).toHaveLength(1))
+
+      const goesToThreadOf = (sessionId: string) =>
+        isConversationReport({
+          kind: 'message',
+          role: 'user',
+          blocks: [],
+          from: structuredMailSource({
+            db: a.db,
+            mailboxHandle: CHAT_ON_A,
+            dispatchId: null,
+            batch: mailFor(a, CHAT_ON_A),
+            senderSnapshot: (sender) => ({ name: sender.address, agent: null }),
+            sessionId
+          })
+        })
+      expect(goesToThreadOf(asker)).toBe(inThread)
+      expect(goesToThreadOf(CHAT_ON_B.slice('orca_session_id:'.length))).toBe(false)
     }
   )
 
