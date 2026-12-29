@@ -49,6 +49,21 @@ describe('PowerShell typographic single quotes (#57253)', () => {
   })
 })
 
+describe('backslashes in POSIX double quotes', () => {
+  it.each([
+    [String.raw`"In German.\nShort."`, String.raw`In German.\nShort.`],
+    [String.raw`"\.env$"`, String.raw`\.env$`],
+    [String.raw`"\$5 \"x\" \\"`, '$5 "x" \\']
+  ])('%s', (typed, word) => {
+    const parsed = tokenizeStartupCommand(typed, 'posix')
+    expect(parsed).toMatchObject({
+      ok: true,
+      tokens: [word],
+      spans: [{ divergesFromShell: false }]
+    })
+  })
+})
+
 describe('argv reserved prompts', () => {
   // mcode 0.8.3 runs `mcode -- logout` as its logout command but opens the TUI for `mcode -- 'logout '`.
   it.each([
