@@ -8,6 +8,7 @@ import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-win
 import {
   cutFrameAtSnapshot,
   markYieldedQueriesDiscardedInFrames,
+  oweQueriesBehindImage,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
@@ -42,6 +43,9 @@ export function takeOutputAfterRecoveryImage(
     return frame
   }
   const isShown = frame.seq <= image.seq
+  if (isShown || frame.opcode === undefined) {
+    oweQueriesBehindImage(stream, frame.seq - frame.displayLength, Math.min(frame.seq, image.seq))
+  }
   if (isShown) {
     markYieldedQueriesDiscardedInFrames(stream, [frame])
   }

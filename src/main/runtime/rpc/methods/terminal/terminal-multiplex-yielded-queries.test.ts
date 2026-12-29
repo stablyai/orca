@@ -7,8 +7,11 @@ import {
 } from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
+import { takeOutputAfterRecoveryImage } from './terminal-multiplex-recovery-image'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
 
@@ -62,8 +65,11 @@ async function attachToHiddenPty() {
       }
       return true
     },
-    queueOrSendOutput: (_stream: unknown, chunk: { bytes: Uint8Array }) => {
-      live.push(decoder.decode(chunk.bytes))
+    queueOrSendOutput: (stream: TerminalMultiplexStream, arrived: TerminalOutputFrameChunk) => {
+      const chunk = takeOutputAfterRecoveryImage(connection, stream, arrived)
+      if (chunk) {
+        live.push(decoder.decode(chunk.bytes))
+      }
     }
   })
   const request = {
@@ -100,19 +106,38 @@ async function attachToHiddenPty() {
   }
 }
 
-it('has the viewer answer every query its initial snapshot covers once, in output order', async () => {
-  const view = await attachToHiddenPty()
-  view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
-  await view.publishSnapshot()
+it.each([
+  ['before', false],
+  ['only after', true]
+])(
+  'has the viewer answer every query its initial snapshot covers once, in output order, when they reach the server %s it',
+  async (_when, late) => {
+    const view = await attachToHiddenPty()
+    const output = '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c'
+    if (late) {
+      vi.spyOn(view.runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+        data: '$ ',
+        cols: 80,
+        rows: 24,
+        seq: output.length,
+        source: 'headless'
+      })
+      await view.publishSnapshot()
+    }
+    view.runtime.parts.ingestion.onPtyData(PTY_ID, output, NOW)
+    if (!late) {
+      await view.publishSnapshot()
+    }
 
-  expect(await view.viewerReplies()).toEqual([
-    '\x1b[1;3R',
-    '\x1b[?2004;2$y',
-    '\x1b[?0u',
-    '\x1b[?1;2c'
-  ])
-  expect(await view.hostRepliesSettled()).toEqual([])
-})
+    expect(await view.viewerReplies()).toEqual([
+      '\x1b[1;3R',
+      '\x1b[?2004;2$y',
+      '\x1b[?0u',
+      '\x1b[?1;2c'
+    ])
+    expect(await view.hostRepliesSettled()).toEqual([])
+  }
+)
 
 it('hands back only the stateless queries when the view leaves before its snapshot', async () => {
   const view = await attachToHiddenPty()

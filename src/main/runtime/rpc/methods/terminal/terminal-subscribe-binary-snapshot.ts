@@ -46,6 +46,8 @@ function pushOutputAfterImage(
       state.outputBatcher.push(output.data, output.meta)
     }
   }
+  // The limit is for one batch: too many queries behind this image must not silence later ones.
+  state.pendingQueryOverflowed = false
 }
 
 /** Sends live output, without the part that the first image already shows. */
