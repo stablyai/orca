@@ -455,4 +455,72 @@ describe('acpStructuredPermissionHandler external permission reviewer boundary',
     expect(await agy.handler(degraded!, context)).toEqual(PROMPTED)
     expect(review).not.toHaveBeenCalled()
   })
+
+  it('fast-paths provably read-only commands without LLM calls, deduplicates concurrent reviews, and resets denial streak on a new user turn', async () => {
+    const review = vi.fn<AcpExternalPermissionReviewer['review']>()
+    const reviewer: AcpExternalPermissionReviewer = {
+      readSettings: () => ({ enabled: true, scope: 'auto-and-fallback', agentId: 'codex' }),
+      review
+    }
+    const { child, handler, promptsStub, turnsStub } = makeHarness(
+      ANTIGRAVITY_LAUNCH_SPEC,
+      'auto',
+      'auto',
+      reviewer
+    )
+    const context = { id: 1, signal: new AbortController().signal }
+
+    // Safe read-only git fetch bypasses LLM review completely (zero latency).
+    expect(
+      await handler(
+        makeRequest({
+          toolCallId: 'call_ro',
+          kind: 'execute',
+          title: 'git fetch origin master',
+          rawInput: {
+            CommandLine: 'git fetch origin master',
+            Cwd: '/workspace/app',
+            BypassSandbox: true
+          }
+        }),
+        context
+      )
+    ).toEqual(ALLOW)
+    expect(review).not.toHaveBeenCalled()
+
+    // Concurrent identical requests share one in-flight review instead of spawning competing CLIs.
+    let resolveConcurrent!: (value: ExternalPermissionReviewResult) => void
+    review.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveConcurrent = resolve
+        })
+    )
+    const reqA = makeRequest({ toolCallId: 'call_par_1' })
+    const reqB = makeRequest({ toolCallId: 'call_par_2' })
+    const [pA, pB] = [handler(reqA, context), handler(reqB, context)]
+    await Promise.resolve()
+    resolveConcurrent({ decision: 'approve', reason: 'ok' })
+    expect(await pA).toEqual(ALLOW)
+    expect(await pB).toEqual(ALLOW)
+    expect(review).toHaveBeenCalledTimes(1)
+
+    // After 3 consecutive denials trip the circuit breaker, a fresh human prompt resets the streak.
+    review.mockResolvedValue({ decision: 'deny', reason: 'Blocked', guidance: 'Try safer path' })
+    for (let i = 0; i < MAX_CONSECUTIVE_REVIEWER_DENIALS - 1; i += 1) {
+      expect(await handler(makeRequest({ toolCallId: `call_d_${i}` }), context)).toEqual(DENY)
+    }
+    expect(await handler(makeRequest({ toolCallId: 'call_d_trip' }), context)).toEqual(PROMPTED)
+    expect(promptsStub.handle).toHaveBeenCalledTimes(1)
+
+    // New user prompt resets consecutiveDenials so the next turn is reviewed autonomously again.
+    child.reviewContext.recordUserMessage({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Go ahead with the safer alternative' }]
+    })
+    review.mockResolvedValueOnce({ decision: 'approve', reason: 'Authorized in new turn' })
+    expect(await handler(makeRequest({ toolCallId: 'call_after_reset' }), context)).toEqual(ALLOW)
+    expect(turnsStub.dispatch).toHaveBeenCalled()
+  })
 })

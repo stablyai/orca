@@ -16,6 +16,7 @@ export type ExternalPermissionReviewerDenialEntry = {
 type PendingDenialBatch = {
   entries: ExternalPermissionReviewerDenialEntry[]
   scheduled: boolean
+  activityAtLastDenial: number
 }
 
 const pendingDenialsByChild = new WeakMap<childState.AcpStructuredChild, PendingDenialBatch>()
@@ -67,12 +68,14 @@ export function scheduleAcpExternalReviewerDenialFollowUp(
   if (!turns) {
     return
   }
+  const activityNow = expectedChild.reviewContext?.activityGeneration ?? 0
   let batch = pendingDenialsByChild.get(expectedChild)
   if (!batch) {
-    batch = { entries: [], scheduled: false }
+    batch = { entries: [], scheduled: false, activityAtLastDenial: activityNow }
     pendingDenialsByChild.set(expectedChild, batch)
   }
   batch.entries.push(entry)
+  batch.activityAtLastDenial = activityNow
   if (batch.scheduled) {
     return
   }
@@ -97,6 +100,11 @@ export function scheduleAcpExternalReviewerDenialFollowUp(
       current.turns.withdrawnSince(withdrawalEpoch) !== null ||
       current.turns.holdsSteers()
     ) {
+      return
+    }
+    // Skip redundant follow-up if the agent already continued working or answered after the denial.
+    const currentActivity = current.reviewContext?.activityGeneration ?? 0
+    if (current.reviewContext && currentActivity > currentBatch.activityAtLastDenial) {
       return
     }
     const text = buildExternalPermissionReviewerDenialFollowUp(currentBatch.entries)

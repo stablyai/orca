@@ -10,15 +10,38 @@ import type { AgentSessionPrependedContext } from '../../native-chat/agent-sessi
 import type { AcpExternalPermissionReviewContextTracker } from './acp-external-permission-reviewer-context'
 import type { AcpExternalPermissionReviewer } from './acp-external-permission-reviewer-protocol'
 
-export const MAX_RECENT_USER_MESSAGES = 8
-const MAX_USER_MESSAGE_CHARS = 800
+export const MAX_RECENT_USER_MESSAGES = 16
+const MAX_USER_MESSAGE_CHARS = 1_200
+const MAX_USER_MESSAGE_HEAD_CHARS = 760
 const MAX_ASSISTANT_MESSAGE_CHARS = 1_200
-const MAX_TOTAL_USER_MESSAGES_CHARS = 4_000
+const MAX_TOTAL_USER_MESSAGES_CHARS = 8_000
 const SAVED_USER_MESSAGES_LOAD_TIMEOUT_MS = 2_000
+
+/** Keeps the tail of text within `limit` UTF-16 code units without splitting a surrogate pair. */
+export function sliceTailAtCodeUnitLimit(text: string, limit: number): string {
+  if (text.length <= limit) {
+    return text
+  }
+  let start = text.length - limit
+  const code = text.charCodeAt(start)
+  // Advance past a trailing low surrogate so slicing never produces an unpaired code unit.
+  if (code >= 0xdc00 && code <= 0xdfff && start + 1 < text.length) {
+    start += 1
+  }
+  return text.slice(start)
+}
 
 export function normalizeReviewUserText(raw: string): string | null {
   const collapsed = raw.replace(/\r\n/gu, '\n').trim()
-  return collapsed ? sliceAtCodeUnitLimit(collapsed, MAX_USER_MESSAGE_CHARS) : null
+  if (!collapsed) {
+    return null
+  }
+  if (collapsed.length <= MAX_USER_MESSAGE_CHARS) {
+    return collapsed
+  }
+  const ellipsis = '\n...\n'
+  const tailBudget = MAX_USER_MESSAGE_CHARS - MAX_USER_MESSAGE_HEAD_CHARS - ellipsis.length
+  return `${sliceAtCodeUnitLimit(collapsed, MAX_USER_MESSAGE_HEAD_CHARS)}${ellipsis}${sliceTailAtCodeUnitLimit(collapsed, tailBudget)}`
 }
 
 /** Extracts direct human composer text, stripping Orca-prepended context and rejecting agent-origin or idle messages. */
@@ -111,7 +134,7 @@ export async function readSavedUserMessagesFromJournal(
   let first: string | undefined
   const recent: string[] = []
   await reads.visitItems({ kinds: ['message'], signal }, (_itemId, _sequence, body) => {
-    if (body.kind !== 'message') {
+    if (body.kind !== 'message' || ('agentId' in body && body.agentId)) {
       return
     }
     const text = extractDirectUserMessageText(body)
@@ -132,14 +155,18 @@ export async function readSavedUserMessagesFromJournal(
     : recent
 }
 
-/** Reads the latest root assistant text excerpt from the persisted journal for untrusted plan-confirmation context. */
+/** Reads the latest root assistant text tail from the persisted journal for untrusted plan-confirmation context. */
 export async function readSavedLastAssistantMessageFromJournal(
   reads: MessageVisitReader,
   signal: AbortSignal
 ): Promise<string | null> {
   let latest: string | null = null
   await reads.visitItems({ kinds: ['message'], signal }, (_itemId, _sequence, body) => {
-    if (body.kind !== 'message' || body.role !== 'assistant') {
+    if (
+      body.kind !== 'message' ||
+      body.role !== 'assistant' ||
+      ('agentId' in body && body.agentId)
+    ) {
       return
     }
     const texts = body.blocks
@@ -148,7 +175,7 @@ export async function readSavedLastAssistantMessageFromJournal(
     if (texts.length > 0) {
       const joined = texts.join('\n').replace(/\r\n/gu, '\n').trim()
       if (joined) {
-        latest = sliceAtCodeUnitLimit(joined, MAX_ASSISTANT_MESSAGE_CHARS)
+        latest = sliceTailAtCodeUnitLimit(joined, MAX_ASSISTANT_MESSAGE_CHARS)
       }
     }
   })

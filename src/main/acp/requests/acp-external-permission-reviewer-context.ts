@@ -8,7 +8,8 @@ import {
   extractDirectUserMessageText,
   MAX_RECENT_USER_MESSAGES,
   mergeSavedAndLiveUserMessages,
-  normalizeReviewUserText
+  normalizeReviewUserText,
+  sliceTailAtCodeUnitLimit
 } from './acp-external-permission-reviewer-journal'
 
 const MAX_TRACKED_ACTIONS = 16
@@ -125,11 +126,22 @@ export class AcpExternalPermissionReviewContextTracker {
   private readonly actions = new Map<string, TrackedAction>()
   private readonly writtenPaths: string[] = []
   private savedLastAssistantMessage: string | undefined
+  private previousLiveAssistantText = ''
   private liveAssistantText = ''
   private liveAssistantStreaming = false
+  private _userMessageEpoch = 0
+  private _activityGeneration = 0
 
   get hasLoadedSavedUserMessages(): boolean {
     return this.savedLoaded
+  }
+
+  get userMessageEpoch(): number {
+    return this._userMessageEpoch
+  }
+
+  get activityGeneration(): number {
+    return this._activityGeneration
   }
 
   seedSavedUserMessages(messages: readonly string[]): void {
@@ -159,7 +171,10 @@ export class AcpExternalPermissionReviewContextTracker {
     }
     const trimmed = message.replace(/\r\n/gu, '\n').trim()
     if (trimmed) {
-      this.savedLastAssistantMessage = sliceAtCodeUnitLimit(trimmed, MAX_ASSISTANT_MESSAGE_CHARS)
+      this.savedLastAssistantMessage = sliceTailAtCodeUnitLimit(
+        trimmed,
+        MAX_ASSISTANT_MESSAGE_CHARS
+      )
     }
   }
 
@@ -167,16 +182,20 @@ export class AcpExternalPermissionReviewContextTracker {
     if (!text) {
       return
     }
+    this._activityGeneration += 1
     if (!this.liveAssistantStreaming) {
+      const previous = this.liveAssistantText.replace(/\r\n/gu, '\n').trim()
+      if (previous) {
+        this.previousLiveAssistantText = previous
+      }
       this.liveAssistantText = ''
       this.liveAssistantStreaming = true
     }
-    if (this.liveAssistantText.length < MAX_ASSISTANT_MESSAGE_CHARS) {
-      this.liveAssistantText = sliceAtCodeUnitLimit(
-        `${this.liveAssistantText}${text}`,
-        MAX_ASSISTANT_MESSAGE_CHARS
-      )
-    }
+    // Keep the tail of assistant prose, where concrete plans and upcoming commands live.
+    this.liveAssistantText = sliceTailAtCodeUnitLimit(
+      `${this.liveAssistantText}${text}`,
+      MAX_ASSISTANT_MESSAGE_CHARS
+    )
   }
 
   recordUserMessage(
@@ -187,6 +206,7 @@ export class AcpExternalPermissionReviewContextTracker {
     if (!text) {
       return
     }
+    this._userMessageEpoch += 1
     // Keep the previous assistant message visible to short confirmations until the next assistant reply streams.
     this.liveAssistantStreaming = false
     this.firstLiveUserMessage ??= text
@@ -197,6 +217,7 @@ export class AcpExternalPermissionReviewContextTracker {
   }
 
   observeToolUpdate(update: ToolCallUpdate, dialect?: Pick<AcpDialect, 'toolName'>): void {
+    this._activityGeneration += 1
     const callId = update.toolCallId
     const previous = this.actions.get(callId)
     const toolKind = update.kind ?? previous?.toolKind ?? 'other'
@@ -275,7 +296,11 @@ export class AcpExternalPermissionReviewContextTracker {
     }
     const scratchFolder = normalizeSingleLine(options?.scratchFolder, MAX_TARGET_PATH_CHARS)
     const liveAssistantTrimmed = this.liveAssistantText.replace(/\r\n/gu, '\n').trim()
-    const lastAssistantMessage = liveAssistantTrimmed || this.savedLastAssistantMessage
+    // Preserve the prior turn's plan if the current turn only streamed a brief status line before asking permission.
+    const lastAssistantMessage =
+      liveAssistantTrimmed.length >= 80
+        ? liveAssistantTrimmed
+        : this.previousLiveAssistantText || liveAssistantTrimmed || this.savedLastAssistantMessage
     return {
       ...(initialUserMessage ? { initialUserMessage } : {}),
       recentUserMessages,

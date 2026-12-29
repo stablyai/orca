@@ -16,7 +16,8 @@ const MCP_TOOL_KEYS = ['ToolName', 'tool_name', 'toolName'] as const
 /** Exact cache key for reviewer-approved `forSession` decisions; binds full arguments and fails closed. */
 export function externalPermissionReviewCacheKey(
   request: RequestPermissionRequest,
-  cwd: string
+  cwd: string,
+  scriptSha256?: string
 ): string | null {
   if (isDegradedAcpPermissionRequest(request) || hasSecurityWarningMetadata(request)) {
     return null
@@ -53,7 +54,8 @@ export function externalPermissionReviewCacheKey(
       command,
       effectiveCwd,
       bypassSandbox ?? false,
-      serializedInput
+      serializedInput,
+      ...(scriptSha256 ? [scriptSha256] : [])
     ])
   }
   const kind = toolCall.kind ?? ''

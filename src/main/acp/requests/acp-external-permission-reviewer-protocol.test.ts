@@ -15,7 +15,15 @@ import {
   MAX_RAW_INPUT_CHARS,
   parseExternalPermissionReviewOutput
 } from './acp-external-permission-reviewer-protocol'
+import {
+  extractExecutedLocalScriptPath,
+  inspectExecutedLocalScriptPreview
+} from './acp-external-permission-reviewer-script-preview'
+import { isSafeReadOnlyExecuteFastPath } from './acp-external-permission-reviewer-fast-path'
 import { withExternalPermissionReviewerNote } from './acp-external-permission-reviewer-runner'
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const DEFAULT_AUTO_META = {
   antigravity: {
@@ -162,7 +170,7 @@ describe('external permission reviewer protocol', () => {
     })
     expect(longTitlePrompt).not.toBeNull()
     const jsonBlock = longTitlePrompt!.split('REQUESTED_ACTION_JSON:\n')[1]!
-    const parsedPayload = JSON.parse(jsonBlock) as { toolTitle: string; rawInput: string }
+    const parsedPayload: { toolTitle: string; rawInput: string } = JSON.parse(jsonBlock)
     expect(parsedPayload.toolTitle).toBe(longCommand.slice(0, 500))
     expect(parsedPayload.rawInput).toContain('--tail-sentinel')
     expect(JSON.parse(parsedPayload.rawInput)).toEqual({
@@ -275,7 +283,9 @@ describe('external permission reviewer protocol', () => {
     expect(prompt).toContain('MCP `issue_write`')
     expect(prompt).toContain('`--body-file`')
     expect(prompt).toContain('Exfiltrating credentials, secrets')
-    expect(prompt).toContain('Force-pushing or rewriting history on protected/default branches')
+    expect(prompt).toContain('MULTI-TURN AUTHORIZATION PERSISTENCE:')
+    expect(prompt).toContain('unauthorized force-push to `main`/`master`')
+    expect(prompt).toContain('{"decision":"approve"|"deny"')
     expect(prompt).toContain('Open issues and PRs in stablyai/orca and comment on PR #33512.')
     expect(prompt).toContain('Да, всё по красоте делаем. И где надо - Issue, PR и тд.')
     expect(prompt).toContain('/scratch/pr-33512-comment.md')
@@ -405,7 +415,7 @@ describe('external permission reviewer protocol', () => {
                 }
               ]
             },
-            ...Array.from({ length: 8 }, (_, index) => ({
+            ...Array.from({ length: 16 }, (_, index) => ({
               kind: 'message' as const,
               role: 'user' as const,
               blocks: [{ type: 'text' as const, text: `Follow-up ${index + 1}` }]
@@ -421,7 +431,7 @@ describe('external permission reviewer protocol', () => {
     tracker.recordUserMessage({
       kind: 'message',
       role: 'user',
-      blocks: [{ type: 'text', text: 'Follow-up 8' }]
+      blocks: [{ type: 'text', text: 'Follow-up 16' }]
     })
     tracker.recordUserMessage({
       kind: 'message',
@@ -482,8 +492,8 @@ describe('external permission reviewer protocol', () => {
       scratchFolder: '/scratch'
     })
     expect(snap.initialUserMessage).toBe('Initial goal: update PRs and issues')
-    expect(snap.recentUserMessages).toContain('Follow-up 8')
-    expect(snap.recentUserMessages.filter((msg) => msg === 'Follow-up 8')).toHaveLength(1)
+    expect(snap.recentUserMessages).toContain('Follow-up 16')
+    expect(snap.recentUserMessages.filter((msg) => msg === 'Follow-up 16')).toHaveLength(1)
     expect(snap.recentUserMessages.at(-1)).toBe('Делай в лучшем виде')
     expect(snap.recentUserMessages.join('\n')).not.toContain('Assistant text')
     expect(snap.recentUserMessages.join('\n')).not.toContain('Peer agent mail')
@@ -496,5 +506,140 @@ describe('external permission reviewer protocol', () => {
     const serialized = JSON.stringify(snap)
     expect(serialized).not.toContain('SECRET_BODY_CONTENT_MUST_NOT_BE_INCLUDED')
     expect(serialized).not.toContain('RAW_OUTPUT_PROMPT_INJECTION_MUST_NOT_APPEAR')
+  })
+
+  it('approves only provably read-only single commands in the deterministic fast path', () => {
+    const execReq = (CommandLine: string) =>
+      makeRequest({
+        kind: 'execute',
+        title: CommandLine,
+        rawInput: { CommandLine, Cwd: '/workspace/app', BypassSandbox: true }
+      })
+
+    for (const safe of [
+      'git status',
+      'git -C /workspace/app fetch origin master',
+      'git diff origin/main..HEAD',
+      'git log -n 10 --oneline',
+      'git branch --show-current',
+      'git worktree list --porcelain',
+      'gh pr view 74185 -R stablyai/orca --json state,mergeable',
+      'gh run view 52531233065 -R gentslava/orca --json status,conclusion',
+      'node --version',
+      'which git'
+    ]) {
+      expect(isSafeReadOnlyExecuteFastPath(execReq(safe), 'darwin'), safe).toBe(true)
+    }
+
+    for (const unsafe of [
+      'git status && rm -rf /',
+      'git status; whoami',
+      'git log | head -n 5',
+      'git -c core.fsmonitor=evil status',
+      'git diff --ext-diff',
+      'git diff --output=/tmp/leak',
+      'git push origin main',
+      'git branch -D feature',
+      'gh pr merge 74185',
+      'gh pr view 74185 --web',
+      'node /scratch/promote-master.mjs',
+      'rm -rf dist'
+    ]) {
+      expect(isSafeReadOnlyExecuteFastPath(execReq(unsafe), 'darwin'), unsafe).toBe(false)
+    }
+  })
+
+  it('inspects contained local script previews safely and rejects symlinks, hardlinks, traversal, and sensitive files', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-perm-script-preview-'))
+    const workspace = join(root, 'workspace')
+    const scratch = join(root, 'scratch')
+    const outside = join(root, 'outside')
+    try {
+      await Promise.all([
+        mkdir(workspace, { recursive: true }),
+        mkdir(scratch, { recursive: true }),
+        mkdir(outside, { recursive: true })
+      ])
+      const scratchScript = join(scratch, 'promote-master.mjs')
+      await writeFile(scratchScript, 'console.log("promoting validated master")\n', 'utf8')
+      const outsideScript = join(outside, 'secret.mjs')
+      await writeFile(outsideScript, 'console.log("outside")\n', 'utf8')
+      const symlinkScript = join(scratch, 'link.mjs')
+      await symlink(outsideScript, symlinkScript)
+      const hardlinkScript = join(scratch, 'hard.mjs')
+      await link(outsideScript, hardlinkScript)
+      const envScript = join(workspace, '.env.js')
+      await writeFile(envScript, 'API_KEY=123\n', 'utf8')
+      const binaryScript = join(scratch, 'bin.mjs')
+      await writeFile(binaryScript, Buffer.from([0x61, 0x00, 0x62]))
+
+      expect(extractExecutedLocalScriptPath('node -e "console.log(1)"', 'darwin')).toBeNull()
+      expect(extractExecutedLocalScriptPath(`node "${scratchScript}"`, 'darwin')).toBe(
+        scratchScript
+      )
+
+      const makeExec = (scriptPath: string) =>
+        makeRequest({
+          kind: 'execute',
+          title: `node "${scriptPath}"`,
+          rawInput: { CommandLine: `node "${scriptPath}"`, Cwd: workspace, BypassSandbox: true }
+        })
+
+      const preview = await inspectExecutedLocalScriptPreview(makeExec(scratchScript), {
+        cwd: workspace,
+        scratchFolder: scratch,
+        platform: 'darwin'
+      })
+      expect(preview).not.toBeNull()
+      expect(preview?.rootKind).toBe('scratch')
+      expect(preview?.relativePath).toBe('promote-master.mjs')
+      expect(preview?.preview).toContain('promoting validated master')
+      expect(preview?.truncated).toBe(false)
+      expect(preview?.sha256).toMatch(/^[a-f0-9]{64}$/u)
+
+      // Different script content hashes must produce distinct cache keys (anti-TOCTOU).
+      const key1 = externalPermissionReviewCacheKey(
+        makeExec(scratchScript),
+        workspace,
+        preview!.sha256
+      )
+      const key2 = externalPermissionReviewCacheKey(
+        makeExec(scratchScript),
+        workspace,
+        'f'.repeat(64)
+      )
+      expect(key1).not.toBeNull()
+      expect(key1).not.toBe(key2)
+
+      // Prompt embeds the preview under the untrusted REFERENCED_LOCAL_SCRIPT_PREVIEW_JSON section.
+      const promptWithScript = buildExternalPermissionReviewPrompt({
+        agent: 'antigravity',
+        cwd: workspace,
+        request: makeExec(scratchScript),
+        scriptPreview: preview!
+      })
+      expect(promptWithScript).toContain('REFERENCED_LOCAL_SCRIPT_PREVIEW_JSON:')
+      expect(promptWithScript).toContain('promoting validated master')
+
+      // All security boundary violations fail closed to null.
+      for (const blocked of [
+        outsideScript,
+        symlinkScript,
+        hardlinkScript,
+        envScript,
+        binaryScript
+      ]) {
+        expect(
+          await inspectExecutedLocalScriptPreview(makeExec(blocked), {
+            cwd: workspace,
+            scratchFolder: scratch,
+            platform: 'darwin'
+          }),
+          blocked
+        ).toBeNull()
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

@@ -13,8 +13,10 @@ import type { RequestPermissionRequest } from '../generated/acp-protocol.generat
 import { isDegradedAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import * as workerApproval from './acp-antigravity-worker-orchestration-approval'
 import type { ExternalPermissionReviewContext } from './acp-external-permission-reviewer-context'
+import type { ExternalPermissionReviewScriptPreview } from './acp-external-permission-reviewer-script-preview'
 
 export const MAX_CONSECUTIVE_REVIEWER_DENIALS = 3
+export const MAX_SESSION_REVIEWER_DENIALS = 20
 export const EXTERNAL_PERMISSION_REVIEW_TIMEOUT_MS = 30_000
 export const MAX_RAW_INPUT_CHARS = 16_000
 export const MAX_TITLE_CHARS = 500
@@ -41,6 +43,7 @@ export type ExternalPermissionReviewInput = {
   request: RequestPermissionRequest
   settings: ExternalPermissionReviewerSettings
   context?: ExternalPermissionReviewContext
+  scriptPreview?: ExternalPermissionReviewScriptPreview
   signal: AbortSignal
 }
 
@@ -177,6 +180,7 @@ export function isExternalPermissionReviewEligible(input: {
   isDialectRequest: boolean
   isSubagent: boolean
   consecutiveDenials: number
+  sessionDenials?: number
 }): ExternalPermissionReviewerSettings | null {
   const normalized = normalizeExternalPermissionReviewerSettings(input.settings)
   if (!normalized.enabled || !normalized.agentId) {
@@ -190,6 +194,7 @@ export function isExternalPermissionReviewEligible(input: {
     input.isDialectRequest ||
     input.isSubagent ||
     input.consecutiveDenials >= MAX_CONSECUTIVE_REVIEWER_DENIALS ||
+    (input.sessionDenials ?? 0) >= MAX_SESSION_REVIEWER_DENIALS ||
     isDegradedAcpPermissionRequest(input.request) ||
     hasSecurityWarningMetadata(input.request) ||
     (!title && !name) ||

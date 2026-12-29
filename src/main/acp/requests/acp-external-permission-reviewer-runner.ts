@@ -162,7 +162,8 @@ export async function reviewAcpPermissionWithExternalAgent(
     cwd: input.cwd,
     request: input.request,
     policy: input.settings.policy,
-    ...(input.context ? { context: input.context } : {})
+    ...(input.context ? { context: input.context } : {}),
+    ...(input.scriptPreview ? { scriptPreview: input.scriptPreview } : {})
   })
   if (prompt === null) {
     return {

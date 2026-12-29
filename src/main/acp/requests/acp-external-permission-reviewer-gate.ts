@@ -9,6 +9,7 @@ import {
 } from '../options/acp-live-permission-mode'
 import * as childState from '../session/children/acp-structured-child'
 import { externalPermissionReviewCacheKey } from './acp-external-permission-reviewer-cache-key'
+import { isSafeReadOnlyExecuteFastPath } from './acp-external-permission-reviewer-fast-path'
 import {
   formatExternalPermissionReviewerDenialNotice,
   normalizeReviewerToolLabel,
@@ -18,8 +19,11 @@ import { loadSavedReviewContextMessages } from './acp-external-permission-review
 import {
   isExternalPermissionReviewEligible,
   MAX_CONSECUTIVE_REVIEWER_DENIALS,
-  type AcpExternalPermissionReviewer
+  MAX_SESSION_REVIEWER_DENIALS,
+  type AcpExternalPermissionReviewer,
+  type ExternalPermissionReviewResult
 } from './acp-external-permission-reviewer-protocol'
+import { inspectExecutedLocalScriptPreview } from './acp-external-permission-reviewer-script-preview'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
 export { externalPermissionReviewCacheKey } from './acp-external-permission-reviewer-cache-key'
@@ -54,7 +58,10 @@ function resetGateState(
     pickVersion,
     settingsSignature,
     approvedKeys: new Set<string>(),
-    consecutiveDenials: 0
+    inFlightReviews: new Map<string, Promise<ExternalPermissionReviewResult>>(),
+    consecutiveDenials: 0,
+    sessionDenials: 0,
+    lastUserMessageEpoch: child.reviewContext?.userMessageEpoch ?? 0
   }
 }
 
@@ -109,6 +116,12 @@ export function createAcpExternalPermissionReviewGate(
     ) {
       state = resetGateState(activeChild, modeSignature, pickVersion, initialSignature)
     }
+    // Reset the consecutive-denial streak whenever the user sends a fresh prompt.
+    const currentUserEpoch = activeChild.reviewContext?.userMessageEpoch ?? 0
+    if (currentUserEpoch !== state.lastUserMessageEpoch) {
+      state.lastUserMessageEpoch = currentUserEpoch
+      state.consecutiveDenials = 0
+    }
     const reviewerSettings = isExternalPermissionReviewEligible({
       settings: initialSettings,
       agent: activeChild.spec.agent,
@@ -119,7 +132,8 @@ export function createAcpExternalPermissionReviewGate(
       request: input.request,
       isDialectRequest: input.isDialectRequest(),
       isSubagent,
-      consecutiveDenials: state.consecutiveDenials
+      consecutiveDenials: state.consecutiveDenials,
+      sessionDenials: state.sessionDenials
     })
     if (!reviewerSettings) {
       if (!initialSettings?.enabled) {
@@ -135,8 +149,9 @@ export function createAcpExternalPermissionReviewGate(
     if (!allow) {
       return null
     }
-    const cacheKey = externalPermissionReviewCacheKey(input.request, activeChild.cwd)
-    if (cacheKey !== null && state.approvedKeys.has(cacheKey)) {
+    // Deterministic zero-latency fast path for provably read-only developer commands when no custom user policy overrides defaults.
+    if (!reviewerSettings.policy?.trim() && isSafeReadOnlyExecuteFastPath(input.request)) {
+      state.consecutiveDenials = 0
       return {
         kind: 'resolved',
         response: { outcome: { outcome: 'selected', optionId: allow.optionId } }
@@ -144,6 +159,34 @@ export function createAcpExternalPermissionReviewGate(
     }
     const reviewState = state
     const withdrawalGeneration = prompts.withdrawalGeneration
+    const scriptPreview =
+      input.request.toolCall.kind === 'execute'
+        ? await inspectExecutedLocalScriptPreview(input.request, {
+            cwd: activeChild.cwd,
+            ...(activeChild.visualsScratchFolder
+              ? { scratchFolder: activeChild.visualsScratchFolder }
+              : {})
+          })
+        : null
+    if (
+      input.request.toolCall.kind === 'execute' &&
+      (input.signal.aborted ||
+        prompts.withdrawalGeneration !== withdrawalGeneration ||
+        session() !== activeChild)
+    ) {
+      return { kind: 'resolved', response: { outcome: { outcome: 'cancelled' } } }
+    }
+    const cacheKey = externalPermissionReviewCacheKey(
+      input.request,
+      activeChild.cwd,
+      scriptPreview?.sha256
+    )
+    if (cacheKey !== null && state.approvedKeys.has(cacheKey)) {
+      return {
+        kind: 'resolved',
+        response: { outcome: { outcome: 'selected', optionId: allow.optionId } }
+      }
+    }
     const tracker = activeChild.reviewContext
     const savedLoader = externalReviewer.readSavedUserMessages
     if (tracker && savedLoader && !tracker.hasLoadedSavedUserMessages) {
@@ -166,19 +209,46 @@ export function createAcpExternalPermissionReviewGate(
       excludeToolCallId: input.request.toolCall.toolCallId,
       scratchFolder: activeChild.visualsScratchFolder
     })
-    const review = await externalReviewer
-      .review({
-        agent: activeChild.spec.agent,
-        cwd: activeChild.cwd,
-        request: input.request,
-        settings: reviewerSettings,
-        ...(context ? { context } : {}),
-        signal: input.signal
-      })
-      .catch(() => ({
-        decision: 'escalate' as const,
-        reason: 'External permission reviewer failed.'
-      }))
+    const runReview = (): Promise<ExternalPermissionReviewResult> =>
+      externalReviewer
+        .review({
+          agent: activeChild.spec.agent,
+          cwd: activeChild.cwd,
+          request: input.request,
+          settings: reviewerSettings,
+          ...(context ? { context } : {}),
+          ...(scriptPreview ? { scriptPreview } : {}),
+          signal: input.signal
+        })
+        .catch(() => ({
+          decision: 'escalate' as const,
+          reason: 'External permission reviewer failed.'
+        }))
+    // Deduplicate concurrent identical reviews so parallel tool calls do not spawn competing reviewer CLIs.
+    let reviewPromise = cacheKey !== null ? reviewState.inFlightReviews.get(cacheKey) : undefined
+    const ownsInFlight = reviewPromise === undefined
+    if (!reviewPromise) {
+      reviewPromise = runReview()
+      if (cacheKey !== null) {
+        reviewState.inFlightReviews.set(cacheKey, reviewPromise)
+      }
+    }
+    let review: ExternalPermissionReviewResult
+    try {
+      review = await reviewPromise
+      // If a shared in-flight leader was aborted/failed while this caller is still live, run an isolated review.
+      if (!ownsInFlight && review.decision === 'escalate' && !input.signal.aborted) {
+        review = await runReview()
+      }
+    } finally {
+      if (
+        ownsInFlight &&
+        cacheKey !== null &&
+        reviewState.inFlightReviews.get(cacheKey) === reviewPromise
+      ) {
+        reviewState.inFlightReviews.delete(cacheKey)
+      }
+    }
     const current = session()
     if (
       input.signal.aborted ||
@@ -210,7 +280,8 @@ export function createAcpExternalPermissionReviewGate(
       request: input.request,
       isDialectRequest: input.isDialectRequest(),
       isSubagent,
-      consecutiveDenials: state?.consecutiveDenials ?? 0
+      consecutiveDenials: state?.consecutiveDenials ?? 0,
+      sessionDenials: state?.sessionDenials ?? 0
     })
     if (
       afterSettings === null ||
@@ -238,10 +309,15 @@ export function createAcpExternalPermissionReviewGate(
     }
     if (review.decision === 'deny') {
       state.consecutiveDenials += 1
+      state.sessionDenials += 1
       const reject = input.request.options.find((option) => option.kind === 'reject_once')
-      // Below the circuit-breaker cap, deny autonomously like Claude Auto Mode: show a visible
-      // non-interactive notice and steer the agent with reason + guidance so it pivots and keeps working.
-      if (reject && state.consecutiveDenials < MAX_CONSECUTIVE_REVIEWER_DENIALS) {
+      // Below the Claude-Auto-Mode-style circuit-breaker caps (3 consecutive or 20 total/session),
+      // deny autonomously: show a visible non-interactive notice and steer the agent with reason + guidance.
+      if (
+        reject &&
+        state.consecutiveDenials < MAX_CONSECUTIVE_REVIEWER_DENIALS &&
+        state.sessionDenials < MAX_SESSION_REVIEWER_DENIALS
+      ) {
         const entry = {
           reviewerAgent: reviewerSettings.agentId,
           toolLabel: normalizeReviewerToolLabel(
