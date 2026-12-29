@@ -21,7 +21,7 @@ import { PLUGIN_AGENT_RESUME_HANDLERS } from './plugin-host-agent-resume-binding
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
-import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import {
   pluginPairedRuntimeRpc,
   resolvePluginRuntimeProject,
