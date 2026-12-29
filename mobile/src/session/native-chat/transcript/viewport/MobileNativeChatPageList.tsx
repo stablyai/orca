@@ -208,7 +208,7 @@ export function MobileNativeChatPageList({
     }
   }, [])
 
-  const { notePlace, keepPlace, forgetPlace } = useMobileNativeChatPlaceKeeper({
+  const { notePlace, noteReaderScroll, keepPlace, forgetPlace } = useMobileNativeChatPlaceKeeper({
     latest,
     roots,
     isFollowing,
@@ -403,7 +403,7 @@ export function MobileNativeChatPageList({
         hold()
       }
       if (byReader) {
-        notePlace(s, rowBox())
+        noteReaderScroll(s, rowBox())
       }
       drawAndFetch(s)
     },
@@ -414,7 +414,7 @@ export function MobileNativeChatPageList({
       isFollowing,
       hold,
       unhold,
-      notePlace,
+      noteReaderScroll,
       rowBox,
       drawAndFetch,
       sendPin,

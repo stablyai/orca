@@ -9,6 +9,7 @@ import {
   type MobileNativeChatReadingUnit,
   type MobileNativeChatScrollNode
 } from './mobile-native-chat-reading-place'
+import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 
@@ -74,6 +75,8 @@ type Committed = {
   heights?: ReadonlyMap<string, MeasuredRowHeight>
 }
 
+const minScrollTop = (s: MobileNativeChatScrollNode): number => s.clientHeight - s.scrollHeight
+
 /** Keeps the reader's place through list changes, and per chat, so returning to a chat puts it back. */
 export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollNode>(args: {
   latest: RefObject<Committed>
@@ -85,14 +88,18 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   onEndDistance: (fromEnd: number, byReader: boolean) => void
   onPlaceRestored: (scope: string) => void
 }): {
-  notePlace: (scroller: S, rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>) => void
+  notePlace: (scroller: S) => void
+  noteReaderScroll: (
+    scroller: S,
+    rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
+  ) => void
   keepPlace: (scroller: S, force?: boolean) => boolean
   forgetPlace: () => void
 } {
   const { latest, roots, isFollowing, resting, write, setDrawn } = args
   const { onEndDistance, onPlaceRestored } = args
   const place = useRef<MobileNativeChatReadingUnit[] | null>(null)
-  const notedTop = useRef(0)
+  const noted = useRef({ top: 0, min: 0 })
   // The chat whose place `place` holds; until its saved place is put back, nothing may overwrite it.
   const placedScope = useRef<string | null>(null)
   const placedLayout = useRef(latest.current.layoutKey)
@@ -112,7 +119,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       const view = s.getBoundingClientRect()
       place.current = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view)
-      notedTop.current = s.scrollTop
+      noted.current = { top: s.scrollTop, min: minScrollTop(s) }
       placedLayout.current = layoutKey
       // A return draws a bounded window around the place, not every row drawn while scrolling.
       const head = mobileNativeChatRowAbove(s, DRAW_AHEAD_SCREENS * s.clientHeight, rowBox, view)
@@ -161,7 +168,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       place.current = saved.place
       write(s, s.scrollTop + drift)
-      notedTop.current = s.scrollTop
+      noted.current = { top: s.scrollTop, min: minScrollTop(s) }
       setDrawn((was) => {
         if (was.scope === scope) {
           return was
@@ -193,9 +200,18 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         notePlace(s)
         return false
       }
-      if (!regrouped && !resting() && !force) {
+      // Layout can beat the scroll event. Exclude any clamp caused by a shorter scroll range.
+      const min = minScrollTop(s)
+      const readerDelta = s.scrollTop - Math.max(min, noted.current.top)
+      const moved = Math.abs(readerDelta) >= 0.5
+      // Let a pending scroll back to the tail resume following, even if the reply grew.
+      if (moved && s.scrollTop >= -1) {
+        notePlace(s)
+        return false
+      }
+      if (!regrouped && !force && !resting() && scrollWritesStopMomentum()) {
         // A prepend alone must not pick a new anchor. A layout write can absorb the last scroll event.
-        if (heldAt === 0 || Math.abs(s.scrollTop - notedTop.current) >= 0.5) {
+        if (heldAt === 0 || moved) {
           notePlace(s)
         }
         return false
@@ -205,16 +221,31 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         notePlace(s)
         return false
       }
-      if (Math.abs(drift) >= 0.5) {
-        write(s, s.scrollTop + drift)
+      // Scrolling moves the line by -readerDelta. Correct just the layout shift.
+      const shift = drift + readerDelta
+      if (Math.abs(shift) >= 0.5) {
+        write(s, s.scrollTop + shift)
       }
-      // A regroup draws other parts: the line is re-read from them.
-      if (regrouped) {
+      if (regrouped || moved) {
         notePlace(s)
+      } else {
+        noted.current = { top: s.scrollTop, min }
       }
       return false
     },
     [isFollowing, latest, notePlace, resting, restorePlace, roots, write]
+  )
+
+  const noteReaderScroll = useCallback<typeof notePlace>(
+    (s, rowBox) => {
+      // Scroll can also beat ResizeObserver. Reconcile the resize before replacing the anchor.
+      if (place.current?.length && minScrollTop(s) !== noted.current.min) {
+        keepPlace(s)
+      } else {
+        notePlace(s, rowBox)
+      }
+    },
+    [keepPlace, notePlace]
   )
 
   const forgetPlace = useCallback(() => {
@@ -225,5 +256,5 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
     savedPlaces.delete(scope)
   }, [latest])
 
-  return { notePlace, keepPlace, forgetPlace }
+  return { notePlace, noteReaderScroll, keepPlace, forgetPlace }
 }
