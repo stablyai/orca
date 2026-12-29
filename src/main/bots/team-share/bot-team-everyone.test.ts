@@ -16,6 +16,7 @@ import {
   answerBotShare,
   resolveBotShareInvite
 } from '../sharing/bot-team-share-deliveries'
+import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
@@ -419,11 +420,22 @@ describe('Everyone on the team', () => {
     name: string,
     accountId = `acct-${name}`
   ) => {
-    const email = `${name}@acme.example`
     const shareId = `hand-${++clock}`
     await host.records.update('scout', (bot: Bot) => ({
-      shares: withBotShareInvites(bot.shares ?? [], [email], () => ({ shareId, addedAt: clock }))
+      shares: withBotShareInvites(bot.shares ?? [], [`${name}@acme.example`], () => ({
+        shareId,
+        addedAt: clock
+      }))
     }))
+    return { shareId, ended: await resolve(host, name, shareId, accountId) }
+  }
+  const resolve = async (
+    host: ReturnType<ReturnType<typeof rig>['start']>,
+    name: string,
+    shareId: string,
+    accountId = `acct-${name}`,
+    ends = true
+  ) => {
     // What the person still has when their devices end.
     const ended: string[] = []
     await resolveBotShareInvite(
@@ -436,14 +448,15 @@ describe('Everyone on the team', () => {
         deliveryId: shareId,
         expiresAt: clock + HOUR,
         conversation: { source: 'orca', externalId: shareId },
-        email
+        email: `${name}@acme.example`,
+        name: 'Their Name'
       },
       async (_botId, whose) => {
         ended.push(`${whose} ${host.roles.accessOf({ botId: 'scout', accountId: whose })}`)
-        return true
+        return ends
       }
     )
-    return { shareId, ended }
+    return ended
   }
   const removeByHand = async (
     host: ReturnType<ReturnType<typeof rig>['start']>,
@@ -486,6 +499,42 @@ describe('Everyone on the team', () => {
     const [share, ...others] = r.state.bots[0]!.shares!
     expect([share, others]).toMatchObject([{ shareId, homeSessionId: 'leas-home' }, []])
     expect(share).not.toHaveProperty('acceptedAt')
+  })
+
+  it('leaves a Member a Member until their devices are ended, and ends none for a name', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('lea'))
+    await host.everyone.set('scout', SEEN, true)
+    await host.answer('lea', 'accepted')
+    const throughTeam = r.state.bots[0]!.shares![0]!.shareId
+    expect(await resolve(host, 'lea', throughTeam)).toEqual([])
+    expect(r.state.bots[0]!.shares).toMatchObject([{ name: 'Their Name' }])
+
+    await host.records.update('scout', (bot: Bot) => ({
+      shares: withBotShareInvites(bot.shares!, ['lea@acme.example'], () => ({
+        shareId: 'by-hand',
+        addedAt: clock
+      }))
+    }))
+    const before = r.state.bots
+    await expect(resolve(host, 'lea', 'by-hand', 'acct-lea', false)).rejects.toThrow(
+      DeliverAgainError
+    )
+    expect([r.state.bots, host.access('lea')]).toEqual([before, 'member'])
+    await resolve(host, 'lea', 'by-hand')
+    expect(r.state.bots[0]!.shares!.map((share) => share.shareId)).toEqual(['by-hand'])
+  })
+
+  it('takes nothing away when the offer that follows a removal can’t be saved', async () => {
+    const r = rig([byHand('zoe')])
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('zoe'))
+    await host.everyone.set('scout', SEEN, true)
+    vi.spyOn(host.roles, 'saveTeams').mockRejectedValueOnce(new Error('disk full'))
+    const { shareId } = r.state.bots[0]!.shares![0]!
+    await expect(removeByHand(host, shareId)).rejects.toThrow('disk full')
+    expect([r.people(), host.access('zoe')]).toEqual([['zoe'], 'full'])
   })
 
   it('asks afresh through the team after a removal by hand, and after a return to the team', async () => {

@@ -14,6 +14,7 @@ import type { Bot } from '#shared/bot-types'
 import * as z from 'zod'
 import { shareOfferPath, type ConnectorShareOfferRequest } from '#shared/connector-share-contract'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
+import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
 import {
   sealBotTeamShareOffer,
   type BotTeamShareOffer
@@ -49,16 +50,13 @@ export async function resolveBotShareInvite(
   if (next === shares) {
     return true
   }
-  // They had it through the team: nothing that lets them in outlasts that share. Ended before the write,
-  // so a crash between them leaves no more than they had.
-  const throughTeam = shares.some(
-    (share) =>
-      share.kind === 'account' &&
-      share.accountId === delivery.accountId &&
-      isTeamShareId(share.shareId)
+  // They had it through the team, and that share goes: nothing that lets them in outlasts it. Ended
+  // first, so a failure or crash leaves no more than they had, and the delivery comes again.
+  const endsTeamShare = shares.some(
+    ({ shareId }) => isTeamShareId(shareId) && !next.some((share) => share.shareId === shareId)
   )
-  if (throughTeam) {
-    await endDevices(bot.id, delivery.accountId)
+  if (endsTeamShare && !(await endDevices(bot.id, delivery.accountId))) {
+    throw new DeliverAgainError('A teammate’s devices could not be ended yet.')
   }
   let resolved = false
   // Applied again to the list as saved, so a removal that landed meanwhile wins.
