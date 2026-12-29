@@ -13,6 +13,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
+import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 export const MESSAGE_SOURCE_KEYS = workspaceOwnerKeys
@@ -44,6 +45,16 @@ export function selectMessageHostId(
       ? null
       : LOCAL_EXECUTION_HOST_ID)
   )
+}
+
+export function selectMessageWorkspaceHostId(
+  state: SourceState,
+  { host, message }: HostedOwnerMessage,
+  thread: AgentPaneThread | null
+): ExecutionHostId | null {
+  return message.worktreeId && host.hostId === LOCAL_EXECUTION_HOST_ID
+    ? selectMessageHostId(state, message.worktreeId, thread)
+    : host.hostId
 }
 
 function withGroup(state: SourceState, groupId: string | null | undefined, name: string): string {

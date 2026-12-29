@@ -10,7 +10,7 @@ import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { selectMessageHostId } from './activity-inbox-message-source'
+import { selectMessageWorkspaceHostId } from './activity-inbox-message-source'
 
 export type MessageEntry = Extract<ActivityInboxEntry, { kind: 'message' }>
 export type MessageEntryCache = WeakMap<OwnerMessage, MessageEntry>
@@ -21,21 +21,20 @@ const paneOnHost = (hostId: string | null | undefined, paneKey: string): string 
 }
 
 function messageEntryOf(
-  { host, message }: HostedOwnerMessage,
+  hosted: HostedOwnerMessage,
   thread: AgentPaneThread | null,
   bots: readonly Bot[]
 ): MessageEntry {
+  const { host, message } = hosted
   const { worktreeId } = message
-  const hostId =
-    worktreeId && host.hostId === LOCAL_EXECUTION_HOST_ID
-      ? selectMessageHostId(useAppStore.getState(), worktreeId, thread)
-      : host.hostId
+  const hostId = selectMessageWorkspaceHostId(useAppStore.getState(), hosted, thread)
   return {
     kind: 'message',
     key: `message:${host.hostId}:${message.id}`,
     at: message.createdAt,
     message,
     host,
+    workspaceHostId: hostId,
     thread,
     bot:
       worktreeId && hostId

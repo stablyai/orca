@@ -96,14 +96,17 @@ function subscribe(listener: () => void): () => void {
 }
 
 const readSnapshot = (): OwnerMessagesSnapshot => snapshot
-const readHasMessages = (): boolean => snapshot.messages.length > 0
 
 export function useOwnerMessages(): readonly HostedOwnerMessage[] {
   return useSyncExternalStore(subscribe, readSnapshot).messages
 }
 
-export function useHasOwnerMessages(): boolean {
-  return useSyncExternalStore(subscribe, readHasMessages)
+export function useHasOwnerMessages(
+  isShown: ((hosted: HostedOwnerMessage) => boolean) | null = null
+): boolean {
+  return useSyncExternalStore(subscribe, () =>
+    isShown ? snapshot.messages.some(isShown) : snapshot.messages.length > 0
+  )
 }
 
 export function useOwnerMessageReadGaps(): Pick<

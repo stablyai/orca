@@ -5,6 +5,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { useActivityInboxDayLabel } from './activity-inbox-day-label'
 import { groupActivityInboxRows, type ActivityInboxGroup } from './activity-inbox-grouping'
 import { activityEntryOrigin } from './activity-source-filter'
+import { namedActivityRow } from './activity-source-rows'
 import type { ActivitySourceFilter } from './use-activity-source-filter'
 
 export type ActivityInboxHeading = {
@@ -51,10 +52,11 @@ export function useActivityInboxGroups(
       groupBy,
       (entry) => {
         const origin = activityEntryOrigin(entry)
+        const keys = origin && read(origin)
         return {
           at: entry.at,
-          path: origin && read(origin).path,
-          sessionName: entry.kind === 'agent' ? entry.thread.paneTitle : undefined
+          path: keys?.path ?? null,
+          sessionName: keys ? namedActivityRow(keys, entry, t).name : undefined
         }
       },
       {

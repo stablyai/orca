@@ -4,6 +4,8 @@ import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-ent
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseActivitySourceKey } from '#shared/agent-status/presentation/activity-hidden-sources'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -47,6 +49,16 @@ export function namedActivityRow(
       }
     case 'access':
       return keys
+    case 'message':
+      return {
+        ...keys,
+        name: entry.thread
+          ? activityThreadRowCopy(entry.thread, t).taskTitle
+          : isTuiAgent(entry.message.agent)
+            ? TUI_AGENT_DISPLAY_NAMES[entry.message.agent]
+            : undefined,
+        at: entry.at
+      }
   }
 }
 

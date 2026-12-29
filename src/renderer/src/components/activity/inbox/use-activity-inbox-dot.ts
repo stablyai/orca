@@ -1,7 +1,8 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { readRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
@@ -30,7 +31,10 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { activityChatSessionHost } from './activity-source-keys'
-import { hiddenActivityRows, isHiddenBot } from './activity-source-hidden-rows'
+import { hiddenActivityRows, isHiddenBot, shownOwnerMessage } from './activity-source-hidden-rows'
+import { MESSAGE_SOURCE_KEYS } from './activity-inbox-message-source'
+
+const pickFields = <T>(fields: T): T => fields
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 function createAgentAttentionSelector() {
@@ -240,4 +244,22 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
     checkBotKeys: news.checkBotKeys,
     unreadMarkBotKeys: botsEnabled ? unreadMarkBotKeys : ''
   }
+}
+
+export function useShownOwnerMessage(): ((hosted: HostedOwnerMessage) => boolean) | null {
+  const hiddenSources = useAppStoreKey('activityInboxHiddenSources')
+  const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
+  const botsEnabled = useAppStore(selectBotsEnabled)
+  const catalog = useAppStoreFieldsWhen(
+    hiddenSources.length > 0,
+    MESSAGE_SOURCE_KEYS,
+    pickFields,
+    null
+  )
+  return useMemo(
+    () =>
+      catalog &&
+      shownOwnerMessage(useAppStore.getState(), botsEnabled ? allBots : [], hiddenSources),
+    [catalog, botsEnabled, allBots, hiddenSources]
+  )
 }

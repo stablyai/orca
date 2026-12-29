@@ -31,6 +31,7 @@ import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snaps
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -57,6 +58,7 @@ export type ActivityInboxEntry =
       at: number
       message: OwnerMessage
       host: OwnerMessageHost
+      workspaceHostId: ExecutionHostId | null
       thread: AgentPaneThread | null
       bot: Bot | null
       searchText: string
