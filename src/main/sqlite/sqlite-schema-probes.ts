@@ -1,4 +1,4 @@
-import type SyncDatabase from '../sqlite/sync-database'
+import type SyncDatabase from './sync-database'
 
 type Database = SyncDatabase.Database
 

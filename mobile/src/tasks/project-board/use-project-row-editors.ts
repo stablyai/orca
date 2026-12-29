@@ -17,6 +17,7 @@ export type ProjectRowEditorsScreen = Pick<
   | 'beginFileLoad'
   | 'captureTaskListRefresh'
   | 'claimPublication'
+  | 'clearItemFailure'
   | 'client'
   | 'clientRef'
   | 'expandedPrFilePath'
