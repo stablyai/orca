@@ -21,6 +21,10 @@ import {
   isClaudeApiErrorResult,
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
+import { track } from '../../../telemetry/client'
+import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
@@ -72,7 +76,8 @@ export class ClaudeAssistantFailures {
   constructor(
     private readonly account?: () => AgentSessionAccountKind | undefined,
     private readonly model?: () => string | undefined,
-    private readonly externalAuth?: () => boolean
+    private readonly externalAuth?: () => boolean,
+    private readonly cliVersion?: () => string | null
   ) {}
 
   private isExternalAuth(): boolean {
@@ -212,9 +217,18 @@ export class ClaudeAssistantFailures {
     if ((message.parent_tool_use_id ?? null) === null) {
       const providerFrame = claudeGatewayModelUnavailableFrame(message)
       if (message.error === 'model_not_found' || providerFrame) {
+        const model = this.model?.()
+        if (
+          model &&
+          !providerFrame &&
+          !this.isExternalAuth() &&
+          isAddedClaudeModel(model, this.cliVersion?.() ?? null)
+        ) {
+          track('claude_added_model_refused', { sample_rate: HEALTH_SAMPLE_RATE })
+        }
         const row = this.failureRow(
           'modelUnavailable',
-          providerDiagnostic(this.model?.() ?? 'this model', 'log')
+          providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')
         )
         return providerFrame ? { ...row, providerFrame } : row
       }

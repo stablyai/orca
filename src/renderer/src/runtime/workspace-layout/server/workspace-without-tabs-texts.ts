@@ -6,6 +6,7 @@ import { unseenMovedText } from '@/store/slices/editor/hydration/moved-project-e
 import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { isShownInAnotherWindow } from '../frames/layout-frame-source-holds'
 import { serverShowsNoTabs } from './awaited-server-frames'
@@ -30,7 +31,7 @@ export function strandTextsOfWorkspacesWithoutTabs(): void {
       runtimeEnvironmentId &&
       unseenMovedText(file, state.editorDrafts) !== undefined &&
       serverShowsNoTabs(runtimeEnvironmentId, worktreeId) &&
-      !isShownInAnotherWindow(worktreeId, runtimeEnvironmentId)
+      !isShownInAnotherWindow(worktreeId, toRuntimeExecutionHostId(runtimeEnvironmentId))
     ) {
       layouts[worktreeId] = withoutTabs(worktreeId)
     }

@@ -187,7 +187,7 @@ export class CheckMailReconciliation {
                   attempt,
                   observations[index] ?? UNKNOWN_MAIL,
                   () =>
-                    this.runtime.structuredSessionMail.owed(
+                    this.runtime.parts.mail.structuredSessionMail.owed(
                       attempt.session_id,
                       {
                         kind: 'agent',
@@ -218,7 +218,7 @@ export class CheckMailReconciliation {
         this.assertCurrent(args.revalidate)
         const taken = args.commit ? args.commit(take) : take()
         new Set(args.selected.map((message) => message.to_handle)).forEach((mailbox) =>
-          this.runtime.mailReadFrom(mailbox)
+          this.runtime.parts.mail.mailReadFrom(mailbox)
         )
         return taken
       } catch (error) {
@@ -352,8 +352,8 @@ export class CheckMailReconciliation {
         mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)?.id === id
       ) {
         mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailboxHandle)
-        this.runtime.withdrawStaleChatMail([mailboxHandle])
-        this.runtime.deliverPendingMessagesForHandle(mailboxHandle)
+        this.runtime.parts.mail.withdrawStaleChatMail([mailboxHandle])
+        this.runtime.parts.mail.deliverPendingMessagesForHandle(mailboxHandle)
       }
     }
   }

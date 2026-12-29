@@ -5,6 +5,7 @@ import {
   getCyclicProjectedWorktreeLineageIds,
   getLineageRenderInfo
 } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import { readInlineFolderLineage } from '#shared/worktree/lineage/folder-lineage-parents'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getEligibleWorktreeParents } from '../parenting/worktree-parent-candidates'
 import { useEligibleFolderParents } from '../parenting/use-eligible-folder-parents'
@@ -35,13 +36,15 @@ export function useMenuLineageParent(args: {
     botsEnabled &&
       Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
   )
-  const hasLineageLink = (item: Worktree): boolean =>
+  const hasLineageLink = (item: Worktree, matchOwner?: typeof matchBotOwner): boolean =>
     hasWorktreeParentLink(
       item,
       worktreeLineageById,
       workspaceLineageByChildKey,
-      crossStoreLineageByStoreKey
-    )
+      crossStoreLineageByStoreKey,
+      matchOwner
+    ) ||
+    (menuOpen && Boolean(readInlineFolderLineage(item)))
   const cyclicLineageIds = useMemo(
     () =>
       menuOpen
@@ -90,14 +93,8 @@ export function useMenuLineageParent(args: {
     ]
   )
   return {
-    hasParentLink: hasWorktreeParentLink(
-      worktree,
-      worktreeLineageById,
-      workspaceLineageByChildKey,
-      crossStoreLineageByStoreKey,
-      matchBotOwner
-    ),
-    hasAnyContextLineage: activeContextWorktrees.some(hasLineageLink),
+    hasParentLink: hasLineageLink(worktree, matchBotOwner),
+    hasAnyContextLineage: activeContextWorktrees.some((item) => hasLineageLink(item)),
     cyclicLineageIds,
     validParent,
     eligibleParentCount

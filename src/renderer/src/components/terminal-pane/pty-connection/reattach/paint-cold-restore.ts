@@ -4,6 +4,7 @@ import {
   RESET_GRAPHIC_RENDITION,
   RELEASE_SYNCHRONIZED_OUTPUT
 } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildFreshShellAfterHistorySequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 import type { PtyConnectResult } from '../../pty-transport/pty-transport-types'
 import { resolvePositiveTerminalDimensions } from '../../snapshots/terminal-snapshot-replay-paint'
 import { mainStartsPane } from '../spawn/main-starts-pane'
@@ -11,6 +12,7 @@ import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
+import { groundEndedPaneOutput, scrollEndedPaneOutputAway } from './kept-pane-output'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { readColdRestoreDestinationRows } from './reattach-grid-fit'
 import type { ReattachPayloadContext } from './reattach-payload-context'
@@ -23,9 +25,14 @@ export async function paintColdRestore(
   result: PtyConnectResult,
   coldRestore: NonNullable<PtyConnectResult['coldRestore']>
 ): Promise<boolean> {
+  if (session.mainStartAttach?.keepsOutput) {
+    return startBelowKeptOutput(session, ctx, result)
+  }
   const destinationRows = readColdRestoreDestinationRows(session.pane)
   // Why: shrinking first would promote clipped stale viewport rows into scrollback, beyond the reach of a later viewport-only clear.
-  session.writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
+  if (!scrollEndedPaneOutputAway(session)) {
+    session.writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
+  }
   await waitForTerminalReplayWritesParsed(session.pane.terminal)
   if (!ctx.isCurrentReattachPayload()) {
     return false
@@ -63,6 +70,28 @@ export async function paintColdRestore(
   if (preparedResume && !ctx.coldRestoreStartup) {
     session.schedulePendingStartupCommandDelivery()
   }
+  return true
+}
+
+/** The pane already shows all its ended terminal printed, so only that program's modes go. */
+async function startBelowKeptOutput(
+  session: ReattachPayloadSession,
+  ctx: ReattachPayloadContext,
+  result: PtyConnectResult
+): Promise<boolean> {
+  const { terminal } = session.pane
+  groundEndedPaneOutput(session)
+  await waitForTerminalReplayWritesParsed(terminal)
+  if (!ctx.isCurrentReattachPayload()) {
+    return false
+  }
+  applyColdRestoreResume(session, ctx, result)
+  if (result.coldRestore?.shellPositionAnsi !== undefined) {
+    session.writeReplayData(buildFreshShellAfterHistorySequence(terminal))
+  } else {
+    session.writeFreshShellViewport()
+  }
+  ackPaintedColdRestore(session, ctx.ptyId)
   return true
 }
 

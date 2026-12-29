@@ -11,7 +11,11 @@ import { accountTextStylesSheet } from './account-text-styles'
 const EMAIL_SLOT = '\uFFFC'
 
 /** Feed for a signed-in phone with no computer yet. */
-export function AccountNoComputer(props: { email: string; onScanCode: () => void }) {
+export function AccountNoComputer(props: {
+  email: string
+  unreachable: boolean
+  onScanCode: () => void
+}) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const text = useThemedStyles(accountTextStylesSheet)
@@ -39,6 +43,11 @@ export function AccountNoComputer(props: { email: string; onScanCode: () => void
           color={colors.textSecondary}
           style={styles.waiting}
         />
+        {props.unreachable ? (
+          <Text style={[text.message, styles.message]} accessibilityLiveRegion="polite">
+            {t('account.signIn.unreachable', 'Can’t reach Orca. Check your internet connection.')}
+          </Text>
+        ) : null}
       </ScrollView>
       <View style={styles.foot}>
         <SheetSecondaryButton

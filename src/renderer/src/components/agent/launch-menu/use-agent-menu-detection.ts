@@ -18,19 +18,18 @@ function useWslStoppedAgentListReason(
   detectionTarget: AgentDetectionTarget | undefined,
   open: boolean,
   /** The picker offers a terminal, which is what starts the distro. */
-  terminalOffered: boolean
+  terminalOffered: boolean,
+  /** An explicit refresh may start the distro, so it shows as loading; a passive re-ask keeps the line. */
+  refreshing: boolean
 ): string | null {
   const t = useTranslate()
   const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
   const local = detectionTarget?.kind === 'local'
   const stopped = useAppStateValue((state) => {
-    if (!local) {
-      return false
-    }
-    const outcome = state.readLocalAgentInventory(worktreeId)
     return (
-      outcome.state === 'failed' &&
-      outcome.ids?.length === 0 &&
+      local &&
+      !refreshing &&
+      state.readLocalAgentInventory(worktreeId).ids?.length === 0 &&
       state.readLocalAgentInventoryRefusal(worktreeId) === 'stopped'
     )
   })
@@ -40,7 +39,7 @@ function useWslStoppedAgentListReason(
     }
     const state = useAppStore.getState()
     if (state.readLocalAgentInventoryRefusal(worktreeId) !== null) {
-      // Not a wake: main answers from its leased running read and spawns nothing for a stopped distro.
+      // Not a wake: main lists the running distros again, which starts none.
       void state.ensureDetectedAgents(worktreeId)
     }
   }, [open, local, worktreeId])
@@ -76,7 +75,8 @@ export function useAgentMenuDetection(input: {
   const stoppedReason = useWslStoppedAgentListReason(
     detectionTarget,
     input.open,
-    input.terminalOffered
+    input.terminalOffered,
+    acquired.isRefreshing
   )
   const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
   const local = detectionTarget?.kind === 'local'
