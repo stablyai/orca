@@ -1,5 +1,5 @@
 import React from 'react'
-import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
 
 /** Emphasizes the parts of a text that matched a search. */
 export function HighlightedText({
