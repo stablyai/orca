@@ -217,6 +217,8 @@ const buttonVariants = cva(
         // The chat composer's round Send/Stop/Steer, and its compact form for one-line boxes.
         'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
+        // `icon-round` with words in it, for a Send that does something else first.
+        'round-label': 'h-8 gap-1.5 rounded-full px-3.5 text-[13px] pointer-coarse:h-10',
         'icon-lg': 'size-10',
         // Matches the tab strip's 26px pill height (--pill-height).
         'strip-pill':
