@@ -86,6 +86,10 @@ export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspa
   const { client, hostCapabilities, hostId, linearAccountBindingRef, loadLinearContext, setError } =
     model
   model.setSelectedLinearWorkspaceId(workspaceId)
+  if (workspaceId !== 'all') {
+    // A New issue team of the workspace left behind can't take an issue here.
+    model.setCreateTeamId(null)
+  }
   if (!client) {
     return
   }
