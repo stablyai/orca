@@ -1,0 +1,48 @@
+# SCRATCH, never merged.
+name: scratch v8 flags
+on:
+  push:
+    branches: [nwparker/scratch-v8-flags]
+permissions: { contents: read }
+env: { TAG: v1.4.327, GH_TOKEN: '${{ github.token }}' }
+jobs:
+  flags:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, windows-2025, ubuntu-24.04] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/flags }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - name: Fetch the released packages
+        run: |
+          set -euo pipefail
+          mkdir -p ~/rel ~/lab; cp lab/flags/check.mjs ~/lab/; cp lab/flags/gen.cjs.txt ~/lab/gen.cjs; cd ~/rel
+          get() { gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$1"; }
+          case "$RUNNER_OS" in
+          macOS)
+            get Orca-1.4.327-arm64-mac.zip; ditto -xk Orca-*.zip /Applications
+            ls /Applications/Orca.app/Contents/Resources/bin
+            echo ORCA_CLI=/Applications/Orca.app/Contents/Resources/bin/orca >> "$GITHUB_ENV" ;;
+          Windows)
+            get orca-windows-setup.exe
+            powershell -NoProfile -Command "Start-Process -Wait -FilePath .\\orca-windows-setup.exe -ArgumentList '/S'"
+            app=$(find "$LOCALAPPDATA/Programs" "/c/Program Files" -maxdepth 3 -iname 'orca.exe' -not -path '*resources*' | head -1); dir=$(dirname "$app"); ls "$dir" "$dir/resources/bin"
+            { echo "ORCA_APP=$(cygpath -w "$app")"; echo "ORCA_CLI=$(cygpath -w "$dir/resources/bin/orca.exe")"; } >> "$GITHUB_ENV" ;;
+          Linux)
+            get orca-ide_1.4.327_amd64.deb; get orca-server-linux-x64.tar.gz; get orca-linux.AppImage
+            sudo apt-get update -q; sudo apt-get install -yq ./orca-ide_*.deb libfuse2t64 xvfb
+            tar xzf orca-server-linux-x64.tar.gz; chmod +x orca-linux.AppImage
+            cli=$(command -v orca-ide || dpkg -L orca-ide | grep -E '/bin/orca(-ide)?$' | head -1)
+            app=$(dpkg -L orca-ide | grep -E '^/opt/[^/]+/orca(-ide)?$' | head -1); echo "app=$app cli=$cli"
+            { echo "ORCA_APP=$app"; echo "ORCA_CLI=$cli"; echo "ORCA_SERVER_ROOT=$PWD/orca-server-1.4.327-linux-x64"; echo "ORCA_APPIMAGE=$PWD/orca-linux.AppImage"; } >> "$GITHUB_ENV" ;;
+          esac
+      - run: cd ~/lab && $PREFIX node check.mjs flags.jsonl
+        env: { PREFIX: "${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }}" }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'flags-${{ matrix.os }}', path: ~/lab/flags.jsonl, retention-days: 14 }
