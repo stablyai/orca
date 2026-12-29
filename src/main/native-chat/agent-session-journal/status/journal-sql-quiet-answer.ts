@@ -32,7 +32,7 @@ import {
   type JournalStatusPosition
 } from './journal-status-items'
 
-/** The older reply a quiet answer still shows, and the turns after it whose newest prose is the quiet marker. */
+/** What unread is judged by: the newest words ahead of a quiet answer, and the quiet turns after them. */
 export type JournalQuietFallback = {
   reply: JournalStatusItem
   quietTurnItemIds: ReadonlySet<string>
@@ -62,16 +62,13 @@ type QuietSqlInput = {
   latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
 }
 
-/** Words the preview can show, and the row they came from. */
-type ShownReply = { text: string; row: JournalStatusItem }
-
 /** What one turn ending in a quiet marker holds. */
 type QuietTurn = {
   /** Its answer ahead of the marker; finding one means the turn was not quiet. */
-  answer?: ShownReply
-  newest?: ShownReply
+  answer?: string
+  newest?: string
   /** Its newest question asked without waiting. */
-  asked?: ShownReply
+  asked?: string
   /** The first row read past the turn. */
   next?: JournalStatusItem
 }
@@ -96,8 +93,8 @@ function readQuietTurn(
 ): QuietTurn {
   const { selects, floor, latestTurnOrdinal } = input
   const scope = marker.item.turnScope
-  let newest: ShownReply | undefined
-  let asked: ShownReply | undefined
+  let newest: string | undefined
+  let asked: string | undefined
   /** False once no earlier prose can be the answer. */
   let open = true
   let nextTurn: JournalStatusItem | undefined
@@ -122,10 +119,9 @@ function readQuietTurn(
     if (quiet) {
       continue
     }
-    const shown = { text: prose, row: row.value }
-    newest ??= shown
+    newest ??= prose
     if (questionAskedWithoutWaiting(item.body) !== undefined) {
-      asked ??= shown
+      asked ??= prose
     }
     if (!open || scope?.kind !== 'turn') {
       continue
@@ -147,7 +143,7 @@ function readQuietTurn(
         })
       )
       if (!blocked) {
-        return { answer: shown }
+        return { answer: prose }
       }
       boundaries = selects({
         kind: 'reply-boundaries',
@@ -181,7 +177,7 @@ function readQuietTurn(
         })
       )
     ) {
-      return { answer: shown }
+      return { answer: prose }
     }
     open = Boolean(boundary)
   }
@@ -193,7 +189,7 @@ function unansweredPreview(
   input: QuietSqlInput,
   marker: JournalStatusItem,
   { newest, asked }: QuietTurn
-): ShownReply | undefined {
+): string | undefined {
   const { selects, floor, bodyOf } = input
   const scope = marker.item.turnScope
   if (newest === undefined || scope?.kind !== 'turn') {
@@ -214,6 +210,25 @@ function unansweredPreview(
   const woken =
     lastBoundary && compareJournalStatusPositions(lastBoundary.position, marker.position) > 0
   return woken ? newest : asked
+}
+
+/** Passes `rows` on, noting the quiet turns ahead of their first other words, and that row. */
+function* noteQuietFallback(
+  input: QuietSqlInput,
+  rows: Iterable<JournalStatusItem>,
+  found: { reply?: JournalStatusItem; quietTurnItemIds: Set<string> }
+): Generator<JournalStatusItem> {
+  for (const row of rows) {
+    const prose = found.reply ? '' : quietProse(input, row.item)
+    if (prose.trim()) {
+      if (!isQuietAssistantRow(row.item, prose)) {
+        found.reply = row
+      } else if (row.item.turnScope?.kind === 'turn') {
+        found.quietTurnItemIds.add(row.item.turnScope.turnItemId)
+      }
+    }
+    yield row
+  }
 }
 
 export function resolveQuietSqlAssistant(input: QuietSqlInput): {
@@ -279,37 +294,38 @@ export function resolveQuietSqlAssistant(input: QuietSqlInput): {
   }
   // After a bot's quiet answer, its preview is its newest answer that said something.
   assistant = ''
-  const rows = selects({
-    kind: 'assistant-prose',
-    ...(keepAssistant ? {} : { turnItemId: latestTurnOrdinal?.itemId }),
-    floor
-  })[Symbol.iterator]()
-  let reply: JournalStatusItem | undefined
-  const quietTurnItemIds = new Set<string>()
+  const found: { reply?: JournalStatusItem; quietTurnItemIds: Set<string> } = {
+    quietTurnItemIds: new Set()
+  }
+  const rows = noteQuietFallback(
+    input,
+    selects({
+      kind: 'assistant-prose',
+      ...(keepAssistant ? {} : { turnItemId: latestTurnOrdinal?.itemId }),
+      floor
+    }),
+    found
+  )
   let marker = assistantRow
   while (marker) {
-    if (marker.item.turnScope?.kind === 'turn') {
-      quietTurnItemIds.add(marker.item.turnScope.turnItemId)
-    }
     const turn = readQuietTurn(input, marker, rows)
     // Only the newest marker's turn says whether this reply was quiet.
     if (marker === assistantRow) {
       quietAnswer = turn.answer === undefined
     }
     const shown = turn.answer ?? unansweredPreview(input, marker, turn)
-    if (shown || !turn.next) {
-      assistant = shown?.text ?? ''
-      reply = shown?.row
+    if (shown !== undefined || !turn.next) {
+      assistant = shown ?? ''
       break
     }
     const prose = quietProse(input, turn.next.item)
     if (!isQuietAssistantRow(turn.next.item, prose)) {
       assistant = prose
-      reply = turn.next
       break
     }
     marker = turn.next
   }
+  const { reply, quietTurnItemIds } = found
   return {
     assistant: keepAssistant ? assistant : '',
     quietAnswer,
