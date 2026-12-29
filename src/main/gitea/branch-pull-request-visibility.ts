@@ -85,7 +85,8 @@ export async function findVisibleBranchPullRequest(
     linkedPRNumber?: number | null
     connectionId?: string | null
     options: BranchLookupOptions
-    rejectUnverifiedFork?: boolean
+    /** Rejects a fork's PR while the push repository is unreadable, and reports it. */
+    onUnverifiedFork?: () => void
   }
 ): Promise<RawGiteaPullRequest | null | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
@@ -101,8 +102,12 @@ export async function findVisibleBranchPullRequest(
   if (!raw) {
     return undefined
   }
-  if (args.rejectUnverifiedFork && owned.isUnverifiedFork) {
-    return null
+  const acceptVisible = (): RawGiteaPullRequest | null => {
+    if (args.onUnverifiedFork && owned.isUnverifiedFork) {
+      args.onUnverifiedFork()
+      return null
+    }
+    return raw
   }
   const state = mapGiteaPullRequestState(raw)
   if (
@@ -120,7 +125,7 @@ export async function findVisibleBranchPullRequest(
     return null
   }
   if (state !== 'merged' || linkedPRNumber === raw.number) {
-    return raw
+    return acceptVisible()
   }
   const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`
   // Forgejo and older Gitea can list the live branch tip unless the branch was deleted.
@@ -138,5 +143,5 @@ export async function findVisibleBranchPullRequest(
     currentHeadOid: options.currentHeadOid,
     userRefresh: options.userRefresh
   })
-  return stale ? (newerClosed ?? null) : raw
+  return stale ? (newerClosed ?? null) : acceptVisible()
 }

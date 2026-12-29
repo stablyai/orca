@@ -128,9 +128,7 @@ async function readRunningRuntimeHooksEnabled(client: RuntimeClient): Promise<bo
   if (!(await client.getOfflineRuntimeAdmission()).reachable) {
     return null
   }
-  const response = await client.call<{
-    settings: Pick<GlobalSettings, 'agentStatusHooksEnabled'>
-  }>('settings.get')
+  const response = await client.call('settings.get')
   return response.result.settings.agentStatusHooksEnabled !== false
 }
 
@@ -190,7 +188,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote) {
       let response: RuntimeRpcSuccess<AgentHooksStatusResult>
       try {
-        response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        response = await client.call('agentHooks.status')
       } catch (error) {
         if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
           throw new RuntimeClientError(
@@ -216,7 +214,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     const settingsPath = await getSettingsPath()
     if ((await client.getOfflineRuntimeAdmission()).reachable) {
       try {
-        const response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        const response = await client.call('agentHooks.status')
         const result: AgentHookCommandResult = {
           enabled: response.result.enabled,
           settingsPath,

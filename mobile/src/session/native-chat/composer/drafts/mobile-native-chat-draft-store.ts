@@ -46,6 +46,10 @@ import {
   retainSavedMobileNativeChatDrafts,
   saveMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
+import {
+  isMobileNativeChatDraftUnsaved,
+  subscribeMobileNativeChatUnsavedDrafts
+} from './mobile-native-chat-unsaved-drafts'
 
 // Seeded launch-context text per scope; null marks a permanent decline so a
 // cleared composer never resurrects the prefill, even after leaving the screen.
@@ -290,8 +294,11 @@ export function useMobileNativeChatDraft(draftKey: string | null): string {
   return useSyncExternalStore(subscribe, read, read)
 }
 
-export function useMobileNativeChatBoxQuestion(draftKey: string): MobileNativeChatDraftQuestion {
-  const read = (): MobileNativeChatDraftQuestion => readMobileNativeChatBoxQuestion(draftKey)
+export function useMobileNativeChatBoxQuestion(
+  draftKey: string | null | undefined
+): MobileNativeChatDraftQuestion {
+  const read = (): MobileNativeChatDraftQuestion =>
+    draftKey ? readMobileNativeChatBoxQuestion(draftKey) : null
   return useSyncExternalStore(subscribe, read, read)
 }
 
@@ -299,6 +306,17 @@ export function useMobileNativeChatDraftHasText(draftKey: string | null): boolea
   const read = (): boolean =>
     draftKey ? /\S/.test(readMobileNativeChatDraftText(draftKey)) : false
   return useSyncExternalStore(subscribe, read, read)
+}
+
+export function useMobileNativeChatComposerDraftUnsaved(
+  draftKey: string | null | undefined,
+  enabled: boolean
+): boolean {
+  const scope = enabled ? draftKey : null
+  const answeringQuestion = useMobileNativeChatBoxQuestion(scope) !== null
+  const activeScope = answeringQuestion ? null : scope
+  const read = (): boolean => isMobileNativeChatDraftUnsaved(activeScope)
+  return useSyncExternalStore(subscribeMobileNativeChatUnsavedDrafts, read, read)
 }
 
 export type MobileComposerWriter = ((text: string) => boolean) & {

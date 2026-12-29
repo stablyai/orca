@@ -38,7 +38,7 @@ export async function ownerViews(
     includeLinks,
     includeDescriptionSnippet
   )
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   return views.map((view, index) => {
     const accounts = records[index]?.actsForAccounts
     return accounts?.length && bot
@@ -95,7 +95,7 @@ export async function listOwnerItems(
     botItemEventId(
       itemsSeenOf(
         context,
-        context.runtime.bots.list().find((bot) => bot.id === params.botId)
+        context.runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
       )
     )
   if (params.uids) {

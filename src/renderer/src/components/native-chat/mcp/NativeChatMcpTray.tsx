@@ -12,7 +12,6 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpOperation,
-  AgentSessionMcpResult,
   AgentSessionMcpServer
 } from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
@@ -73,7 +72,7 @@ export function NativeChatMcpTray({
   const hostId = getRuntimeTargetHostId(host)
   const call = useCallback(
     (operation: AgentSessionMcpOperation) =>
-      callStructuredAgentSession<AgentSessionMcpResult>(host, 'agentSession.mcp', {
+      callStructuredAgentSession(host, 'agentSession.mcp', {
         sessionId,
         operation
       }),

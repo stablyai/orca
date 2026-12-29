@@ -67,8 +67,8 @@ it('batches party reads while retaining the ordered rows and mailbox verdicts fo
     const statements = vi.spyOn(db.db, 'prepare')
     const index = createReferenceAgentIndex(
       {
-        getOrchestrationFleetAgentStatusSnapshot: () => [],
         parts: {
+          orchestration: { getOrchestrationFleetAgentStatusSnapshot: () => [] },
           agents: { getAgentProviderSessionRows: () => [] },
           registry: { getTerminalLivenessVerdict: () => null }
         }
