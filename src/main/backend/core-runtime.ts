@@ -71,6 +71,7 @@ export type BackendCoreHost = {
     connectorLifetime: AbortSignal
   ): Promise<void>
   helperRuntime?: {
+    macosLoginSessionWatch: boolean
     beforeDaemonSpawn(): Promise<void>
     prepare(store: Store): Promise<void>
     cancel(): void

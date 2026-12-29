@@ -8,6 +8,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { afterAgentHookDecision } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import {
+  codexHookHomes,
   reconcileStartupManagedAgentHooks,
   startDesktopAgentHooks
 } from '../../agent-hooks/installation/managed-agent-hook-startup'
@@ -23,9 +24,10 @@ import { startMcpAgentFileSync } from '../../mcp-servers/agent-files/mcp-agent-f
  *  first record its startup replay reads. */
 export function startOrcadAgentHookServer(
   server: AgentHookServer,
-  options: Parameters<AgentHookServer['start']>[0]
+  options: Parameters<AgentHookServer['start']>[0],
+  desktop = false
 ): Promise<void> {
-  installLocalHookRootEvidence(server)
+  installLocalHookRootEvidence(server, desktop)
   return server.start(options)
 }
 
@@ -43,7 +45,7 @@ export function startOrcadManagedAgentHooks(
   store: Store,
   onHookSettingsChanged: (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
-  options: { desktopProfile?: boolean } = {}
+  desktopHome?: Parameters<typeof codexHookHomes>[0]
 ): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
@@ -65,15 +67,14 @@ export function startOrcadManagedAgentHooks(
       console.warn('[orcad] could not refresh OpenCode status plugins:', error)
     }
   }
-  const stopManagedHooks = options.desktopProfile
+  const stopManagedHooks = desktopHome
     ? startDesktopAgentHooks({
         store,
         providerMaintenanceReady: published.promise,
         isPackaged: shouldHydrateShellPath,
         installManagedHooks: true,
         isQuitting: () => stopping,
-        resolveCodexAccountHomes: () => [],
-        resolveCodexLaunchHome: () => null
+        ...codexHookHomes(desktopHome)
       })
     : watchClaudePermissionHookSettings(store, () => stopping)
   registerCleanup(() => {
@@ -81,7 +82,7 @@ export function startOrcadManagedAgentHooks(
     removeSettingsListener()
     stopManagedHooks()
   })
-  if (options.desktopProfile) {
+  if (desktopHome) {
     void afterAgentHookDecision(store, refreshOpenCode)
   } else {
     startCodexHooks({

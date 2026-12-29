@@ -300,6 +300,14 @@ describe('STA-4823 — an unreadable pane registry must not erase every attribut
     paneRegistry._internals.resetCache()
   }
 
+  it('keeps both Codex accounts when daemon inventory is unknown', async () => {
+    seedTwoAttributedPanes()
+    const before = realFs.readFileSync(registryPath(), 'utf-8')
+    await paneRegistry.warmCodexPaneAccounts()
+    await paneRegistry.reconcileCodexPaneAccountsWithLivePtys(async () => null)
+    expect(realFs.readFileSync(registryPath(), 'utf-8')).toBe(before)
+  })
+
   it('reports unreadable attribution and preserves records for the queued spawn retry', () => {
     seedTwoAttributedPanes()
     const before = realFs.readFileSync(registryPath(), 'utf-8')

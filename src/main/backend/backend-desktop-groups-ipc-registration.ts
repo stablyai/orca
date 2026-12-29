@@ -1,6 +1,7 @@
 import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
+import { followMacTerminalHostIdentitySetting } from '../startup/pty-startup/mac-terminal-host-identity-setting'
 import { lstat, readdir } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -135,16 +136,27 @@ async function hasDaemonRuntimeCandidate(): Promise<boolean> {
 }
 
 export function createBackendBunRuntime(publish: (path: string | null, held: boolean) => void) {
+  const macosLoginSessionWatch = process.platform === 'darwin' && process.type === 'utility'
   const ready = Promise.withResolvers<void>()
   void ready.promise.catch(() => {})
   let gate: Promise<void> | undefined
   return {
+    macosLoginSessionWatch,
     beforeDaemonSpawn() {
+      // Even an empty runtime directory needs the saved terminal identity before a Mac launch.
+      if (macosLoginSessionWatch) {
+        return ready.promise
+      }
       gate ??= hasDaemonRuntimeCandidate().then((present) => (present ? ready.promise : undefined))
       return gate
     },
     async prepare(store: Store) {
-      ready.resolve(prepareBackendBunRuntime(store, publish))
+      const runtime = prepareBackendBunRuntime(store, publish)
+      ready.resolve(
+        macosLoginSessionWatch
+          ? Promise.all([runtime, followMacTerminalHostIdentitySetting(store)]).then(() => {})
+          : runtime
+      )
       await ready.promise
       gate = ready.promise
     },

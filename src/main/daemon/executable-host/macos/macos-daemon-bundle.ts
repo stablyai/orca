@@ -121,6 +121,14 @@ function appBundleForMainExecutable(executable: string): string {
   ) {
     throw new Error('The running macOS process is not an app bundle executable')
   }
+  if (process.type === 'utility') {
+    // Electron runs the core from a helper nested inside the signed app.
+    const app = resolve(bundle, '..', '..', '..')
+    if (!app.endsWith('.app') || dirname(bundle) !== join(app, 'Contents', 'Frameworks')) {
+      throw new Error('The running macOS helper is not inside an app bundle')
+    }
+    return app
+  }
   return bundle
 }
 

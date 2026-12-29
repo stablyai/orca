@@ -45,7 +45,6 @@ import {
   cleanupClosedWindowBrowserGuests,
   clearBrowserTabMutes
 } from './browser-window-close-cleanup'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { errorMessage } from '../../shared/errors/error-message'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
@@ -161,13 +160,8 @@ export async function attachMainWindowServices(
   }
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
   const hydrateLocalPty = (): Promise<void> =>
-    import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
-      hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
-        runtime.parts.window.windowOwnership.bindPty(
-          ptyId,
-          runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
-        )
-      )
+    import('../memory/hydrate-local-pty-registry').then(({ hydrateDesktopPtyRegistry }) =>
+      hydrateDesktopPtyRegistry(store, runtime)
     )
   if (localPtyProviderStartupReady) {
     void localPtyProviderStartupReady.then(hydrateLocalPty).catch((error) => {
