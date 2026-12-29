@@ -15,7 +15,8 @@ import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { isAddProjectView, type NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 import type { AddProjectPage } from '../../../project-admission/add-project-flow-types'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
-import { useNewWorkspaceGroupPick } from './use-new-workspace-group-target'
+import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { useNewWorkspaceGroupPick, type NoProjectOffer } from './use-new-workspace-group-target'
 
 const NO_CAPABILITIES: readonly string[] = []
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
@@ -133,7 +134,21 @@ export function useNewWorkspaceAddProject(args: {
         : [],
     [paired, serverClients, serverLabels]
   )
+  const { client, hostCapabilities } = args
+  const noProjectOffer = useMemo<NoProjectOffer>(
+    () =>
+      client && hostCapabilities
+        ? {
+            state: hostCapabilities.includes(MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY)
+              ? 'ready'
+              : 'update',
+            host: { key: 'paired', client, label }
+          }
+        : null,
+    [client, hostCapabilities, label]
+  )
   const groupPick = useNewWorkspaceGroupPick({
+    noProjectOffer,
     groupChoice: args.groupChoice,
     hosts: groupHosts,
     active: args.visible,

@@ -44,6 +44,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
   const [runHost, setRunHost] = useDurableDraftField(key, 'runHost', hostId)
   // Unsent text keeps the project it was written for.
   const [project, setProject] = useDurableDraftField(key, 'project', hostId)
+  // Set while the last pick was to have no project.
+  const [noProject, setNoProject] = useDurableDraftField(key, 'noProject', hostId)
   // How a create ended after the launcher closed.
   const [notice, setNotice] = useDurableDraftField(key, 'notice', hostId)
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
@@ -95,6 +97,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
     setRunHost,
     project,
     setProject,
+    noProject,
+    setNoProject,
     notice,
     clearNotice: () => {
       if (notice) {
@@ -145,6 +149,7 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
           'botChoice',
           'runHost',
           'project',
+          'noProject',
           'notice',
           'sending'
         ])

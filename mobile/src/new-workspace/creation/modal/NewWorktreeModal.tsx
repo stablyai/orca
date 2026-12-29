@@ -280,6 +280,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     >
       <LauncherDictationScope dictation={dictation} client={desktopClient}>
         <NewWorktreeFormSheet
+          hostId={hostId}
           visible={navigation.formSheetVisible}
           interactive={formInteractive}
           draft={draft}
@@ -289,6 +290,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           loadError={hasOtherTarget ? null : repoCatalog.loadError}
           onMessageBot={bots.bots.length > 0 ? () => views.openView('agent') : null}
           onRetryLoad={repoCatalog.retryLoad}
+          onWithoutProject={groupPick.startWithoutProject}
           addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
           onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
           ssh={

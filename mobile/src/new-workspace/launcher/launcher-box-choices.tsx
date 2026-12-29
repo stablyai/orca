@@ -3,7 +3,7 @@ import type {
   SourcePage
 } from '../source-selection/mobile-smart-source-modes'
 import type { useLauncherAttachments } from './use-launcher-attachments'
-import { FolderPlus, Plus, Search } from 'lucide-react-native'
+import { FolderPlus, MessageSquare, Plus, Search } from 'lucide-react-native'
 import type { Dispatch, SetStateAction } from 'react'
 import {
   getRepoExecutionHostId,
@@ -103,6 +103,16 @@ export function pickLauncherPlace(
   placement.choose(worktreeId)
 }
 
+/** What has no repo takes no source, so one picked for a repo goes. */
+export function pickLauncherGroup(
+  { composer, bots, groupPick }: Pick<LauncherBoxArgs, 'composer' | 'bots' | 'groupPick'>,
+  group: Parameters<LauncherBoxArgs['groupPick']['pick']>[0]
+): void {
+  composer.handleClearSmartNameSelection()
+  bots.pick(null)
+  groupPick.pick(group)
+}
+
 const menuExit = (act: () => void) => ({ closeBeforePress: true, onPress: act })
 
 export function launcherProjectChoice(args: LauncherBoxArgs): LauncherBoxModel['project'] {
@@ -112,6 +122,7 @@ export function launcherProjectChoice(args: LauncherBoxArgs): LauncherBoxModel['
     return null
   }
   const shownProjects = projectPickerItems.slice(0, MENU_PROJECTS)
+  const { noProject } = groupPick
   const allProjectsShown =
     projectPickerItems.length <= MENU_PROJECTS && groupPick.options.length === 0
   return {
@@ -124,6 +135,18 @@ export function launcherProjectChoice(args: LauncherBoxArgs): LauncherBoxModel['
         ? getMobileWorkspaceRepoBadgeColor(selectedRepo)
         : null,
     menu: () => [
+      noProject
+        ? [
+            {
+              id: noProject.id,
+              label: noProject.label,
+              status: noProject.detail || undefined,
+              checked: groupPick.withoutProject,
+              icon: MessageSquare,
+              onPress: args.lockWith(() => pickLauncherGroup(args, noProject.group))
+            }
+          ]
+        : [],
       shownProjects.map((item) => ({
         id: item.id,
         label: item.label,
@@ -165,7 +188,11 @@ export function launcherPlaceChoice(
 ): LauncherBoxModel['place'] {
   const { t, composer, placement, groupPick, selectedRepo, selectedRepoIsGit, lockWith, openView } =
     args
-  if (args.bots.recipient || (!selectedRepo && groupPick.pickedName == null)) {
+  if (
+    args.bots.recipient ||
+    groupPick.withoutProject ||
+    (!selectedRepo && groupPick.pickedName == null)
+  ) {
     return null
   }
   const { place } = placement

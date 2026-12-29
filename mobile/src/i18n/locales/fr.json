@@ -3914,7 +3914,12 @@
       "threadNeedsNewerOrca": "Le démarrage d’un agent dans un espace de travail existant nécessite une version plus récente.",
       "botGone": "Ce bot n'est plus disponible. Choisissez qui doit s'en charger.",
       "mayHaveOpened": "Le fil s'est peut-être ouvert. Vérifiez cet espace de travail avant de réessayer.",
-      "start": "Démarrer"
+      "start": "Démarrer",
+      "noProject": "Aucun projet",
+      "noProjectNeedsNewerOrca": "Démarrer sans projet nécessite une version plus récente.",
+      "noProjectNeedsUpdate": "Mettre à jour Orca",
+      "startWithoutProject": "Démarrer sans projet",
+      "updateForNoProject": "Mettez à jour Orca sur cet ordinateur pour démarrer sans projet."
     }
   },
   "notifications": {

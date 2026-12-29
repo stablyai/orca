@@ -3828,7 +3828,12 @@
       "threadNeedsNewerOrca": "Das Starten eines Agenten in einem vorhandenen Arbeitsbereich erfordert eine neuere Version.",
       "botGone": "Dieser Bot ist nicht mehr verfügbar. Wähle aus, wer das übernehmen soll.",
       "mayHaveOpened": "Der Thread wurde möglicherweise geöffnet. Prüfe den Arbeitsbereich, bevor du es erneut versuchst.",
-      "start": "Starten"
+      "start": "Starten",
+      "noProject": "Kein Projekt",
+      "noProjectNeedsNewerOrca": "Zum Starten ohne Projekt wird eine neuere Version benötigt.",
+      "noProjectNeedsUpdate": "Orca aktualisieren",
+      "startWithoutProject": "Ohne Projekt starten",
+      "updateForNoProject": "Aktualisiere Orca auf diesem Computer, um ohne Projekt zu starten."
     }
   },
   "notifications": {

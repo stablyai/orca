@@ -6180,7 +6180,12 @@
       "threadNeedsNewerOrca": "Starting an agent in an existing workspace needs a newer version.",
       "botGone": "That bot is no longer available. Choose who should do this.",
       "mayHaveOpened": "It may have opened. Check that workspace before trying again.",
-      "start": "Start"
+      "start": "Start",
+      "noProject": "No project",
+      "noProjectNeedsNewerOrca": "Starting without a project needs a newer version.",
+      "noProjectNeedsUpdate": "Update Orca",
+      "startWithoutProject": "Start without a project",
+      "updateForNoProject": "Update Orca on that computer to start without a project."
     }
   },
   "tasks": {

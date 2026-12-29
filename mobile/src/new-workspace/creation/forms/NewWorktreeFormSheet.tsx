@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
+import { NO_PROJECT_NEEDS_NEWER_HOST } from '../thread-without-project'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
@@ -34,6 +35,8 @@ export function NewWorktreeFormSheet(props: {
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
+  /** Null where the computer can't start without one. */
+  onWithoutProject: (() => void) | null
   /** Add project, shown in this drawer in place of the form (one drawer, never a sheet over it). */
   addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
@@ -42,6 +45,8 @@ export function NewWorktreeFormSheet(props: {
   onMessageBot: (() => void) | null
   /** Set while the picked project's SSH computer has to be connected first. */
   ssh: { repoName: string; gate: WorkspaceSshGate; onConnect: () => void } | null
+  /** The paired computer, for a notice that names it. */
+  hostId: string | undefined
   runTarget: { label: string; hostId: string } | null
   notice: string | null
   error: string
@@ -135,6 +140,16 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       ) : !props.hasRepos ? (
         <>
           <NoProjects onAddProject={props.onAddProject} />
+          {props.onWithoutProject ? (
+            <ListGroup style={styles.field}>
+              <ListRow
+                key="noProject"
+                title={t('newWorkspace.launcher.startWithoutProject', 'Start without a project')}
+                navigates
+                onPress={props.onWithoutProject}
+              />
+            </ListGroup>
+          ) : null}
           {messageBot}
         </>
       ) : (
@@ -151,20 +166,27 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
               <Text style={[styles.notice, styles.underTask]}>{props.notice}</Text>
             ) : null}
             {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ||
-            props.error === THREAD_NEEDS_NEWER_HOST ? (
+            props.error === THREAD_NEEDS_NEWER_HOST ||
+            props.error === NO_PROJECT_NEEDS_NEWER_HOST ? (
               <ListGroup style={styles.field}>
                 <HostUpdateNotice
                   variant="row"
+                  {...(props.hostId ? { hostId: props.hostId } : {})}
                   feature={
                     props.error === THREAD_NEEDS_NEWER_HOST
                       ? t(
                           'newWorkspace.launcher.threadNeedsNewerOrca',
                           'Starting an agent in an existing workspace needs a newer version.'
                         )
-                      : t(
-                          'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
-                          'Choosing a branch needs a newer version.'
-                        )
+                      : props.error === NO_PROJECT_NEEDS_NEWER_HOST
+                        ? t(
+                            'newWorkspace.launcher.noProjectNeedsNewerOrca',
+                            'Starting without a project needs a newer version.'
+                          )
+                        : t(
+                            'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
+                            'Choosing a branch needs a newer version.'
+                          )
                   }
                   {...(props.runTarget &&
                   parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'

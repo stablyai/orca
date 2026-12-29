@@ -35,6 +35,8 @@ import { useClientState } from '../../../query/host-mutation'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
 import { useRestoredSource } from '../../launcher/launcher-restored-source'
 import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
+import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { isNoProject, NO_PROJECT_DRAFT } from '../thread-without-project'
 import { readAgentChoice } from '../../launcher/launcher-last-choice'
 
 export function useLauncherRepositories(props: NewWorktreeModalProps) {
@@ -61,10 +63,14 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const restoredSource = useRestoredSource(saved.task.key)
   const unused = saved.knownEmpty && !restoredSource
   const draftProject = saved.status === 'loaded' && !unused ? saved.project : null
+  const takesNoProject = props.hostCapabilities?.includes(
+    MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY
+  )
+  // A project brought from another computer comes before the last pick here.
+  const shownFirst =
+    draftProject || project?.carried || (saved.noProject && takesNoProject ? NO_PROJECT_DRAFT : '')
   const group =
-    pickedGroup === undefined && !folderLaunch
-      ? readDraftGroup(draftProject ?? '')
-      : (pickedGroup ?? null)
+    pickedGroup === undefined && !folderLaunch ? readDraftGroup(shownFirst) : (pickedGroup ?? null)
   // Replacing all the text in a restored draft must not switch back to the underlying repo.
   useLayoutEffect(() => {
     if (pickedGroup === undefined && group) {
@@ -86,7 +92,13 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     }
   })
   const { selectedRepo } = repoCatalog
-  const shown = group ? null : selectedRepo ? getProjectIdentityKey(selectedRepo) : undefined
+  const shown = group
+    ? isNoProject(group)
+      ? NO_PROJECT_DRAFT
+      : null
+    : selectedRepo
+      ? getProjectIdentityKey(selectedRepo)
+      : undefined
   // A project this computer lacks goes on to the next one, unless another was picked here.
   const carried = project?.carried
   const standIn = !!carried && (saved.status !== 'loaded' || saved.project === carried)
@@ -96,7 +108,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
       onShown?.(shown)
     }
   }, [onShown, shown, standIn])
-  const { setProject, setPrompt, setNote, setAttachments } = saved
+  const { setProject, setNoProject, setPrompt, setNote, setAttachments } = saved
   const checkout = group ? draftGroup(group) : selectedRepo && draftCheckout(selectedRepo)
   // An upload or dictation can finish after the user picks another project.
   const currentCheckout = useRef(checkout)
@@ -107,6 +119,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     picked: group,
     setPicked: (next: DraftGroup | null) => {
       setPickedGroup(next)
+      setNoProject(isNoProject(next) ? '1' : '')
       if (next) {
         setProject(draftGroup(next))
       }

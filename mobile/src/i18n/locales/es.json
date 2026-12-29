@@ -3914,7 +3914,12 @@
       "threadNeedsNewerOrca": "Iniciar un agente en un espacio de trabajo existente requiere una versión más reciente.",
       "botGone": "Ese bot ya no está disponible. Elige quién debe hacerlo.",
       "mayHaveOpened": "Es posible que se haya abierto. Revisa ese espacio de trabajo antes de volver a intentarlo.",
-      "start": "Iniciar"
+      "start": "Iniciar",
+      "noProject": "Sin proyecto",
+      "noProjectNeedsNewerOrca": "Para empezar sin proyecto se necesita una versión más reciente.",
+      "noProjectNeedsUpdate": "Actualiza Orca",
+      "startWithoutProject": "Empezar sin proyecto",
+      "updateForNoProject": "Actualiza Orca en ese equipo para empezar sin proyecto."
     }
   },
   "notifications": {

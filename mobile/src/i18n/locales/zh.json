@@ -3753,7 +3753,12 @@
       "threadNeedsNewerOrca": "在现有工作区中启动智能体需要更新的版本。",
       "botGone": "该 bot 已不可用。请选择由谁来完成。",
       "mayHaveOpened": "它可能已经打开。重试前请先检查该工作区。",
-      "start": "开始"
+      "start": "开始",
+      "noProject": "没有项目",
+      "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
+      "noProjectNeedsUpdate": "请更新 Orca",
+      "startWithoutProject": "不选项目直接开始",
+      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
     }
   },
   "notifications": {

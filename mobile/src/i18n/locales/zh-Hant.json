@@ -3753,7 +3753,12 @@
       "threadNeedsNewerOrca": "在現有工作區中啟動代理程式需要更新的版本。",
       "botGone": "該 bot 已無法使用。請選擇由誰來處理。",
       "mayHaveOpened": "它可能已經開啟。重試前請先檢查該工作區。",
-      "start": "開始"
+      "start": "開始",
+      "noProject": "沒有專案",
+      "noProjectNeedsNewerOrca": "不選專案直接開始需要較新的版本。",
+      "noProjectNeedsUpdate": "請更新 Orca",
+      "startWithoutProject": "不選專案直接開始",
+      "updateForNoProject": "請更新那台電腦上的 Orca，才能不選專案直接開始。"
     }
   },
   "notifications": {
