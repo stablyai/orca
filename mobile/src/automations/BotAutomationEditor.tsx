@@ -41,7 +41,7 @@ import {
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
-import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
+import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 
 type Trigger = { id: string; source: AutomationEventSource; event?: string }
 
@@ -137,27 +137,12 @@ export function BotAutomationEditor(props: {
     onChanged?.(changed || busy)
   }, [changed, busy, onChanged])
   const askInChat = props.onAskInChat
+  const guard = useAutomationLeaveGuard(changed, props.leaveGuard, props.present)
   const leave = (then: () => void) => {
     // Stays until a save answers, so its failure is seen.
-    if (busy || !open.current) {
-      return
+    if (!busy && open.current) {
+      guard(then)
     }
-    if (!changed) {
-      then()
-      return
-    }
-    props.present({
-      kind: 'confirm',
-      title: t('automations.mobile.discardChangesTitle', 'Discard changes?'),
-      message: t(
-        'automations.mobile.discardChangesMessage',
-        'Unsaved edits to this automation will be lost.'
-      ),
-      confirmLabel: t('automations.mobile.discard', 'Discard'),
-      cancelLabel: t('automations.mobile.keepEditing', 'Keep editing'),
-      destructive: true,
-      onConfirm: then
-    })
   }
   const back = () =>
     leave(() => {
@@ -173,16 +158,6 @@ export function BotAutomationEditor(props: {
         }
       : null
   )
-  useEffect(() => {
-    const slot = props.leaveGuard
-    if (!slot) {
-      return
-    }
-    slot.current = leave
-    return () => {
-      slot.current = null
-    }
-  })
 
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
