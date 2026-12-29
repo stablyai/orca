@@ -1,3 +1,4 @@
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
 import { openWorkspaceHttpLink } from '@/lib/browser/workspace/open-workspace-http-link'
@@ -8,6 +9,8 @@ import {
 } from '@/lib/browser/navigation/http-link-routing'
 import { registerAppHttpLinkStateAccessor } from '@/lib/browser/navigation/app-http-link-open'
 import { registerServerPortForwardStateAccessor } from '@/lib/workspace-ports/server-port-forward-support'
+import { registerBotItemLinkOpener } from '@/lib/bot-item-link-opener'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { attachEditorBufferIdentityEvents } from './slices/editor/buffers/editor-buffer-identity-events'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
 import type { StoreObserverHost } from './store-observer-installers'
@@ -27,4 +30,13 @@ export function registerStoreReaders(store: StoreObserverHost): void {
   attachEditorBufferIdentityEvents(() => store.getState())
   registerWindowsPathAccessEnvironments(() => store.getState().runtimeEnvironments)
   registerWorkspaceHttpLinkBrowserOpener(openWorkspaceHttpLink)
+  registerBotItemLinkOpener(
+    (link) =>
+      void loadChunkWithRetry(() => import('@/app-shell/ipc-events/bot-link-open'), {
+        reloadKey: 'bot-link-open'
+      }).then(
+        ({ openBotLinkItem }) => openBotLinkItem(link.botId, link.botItem, link),
+        showOpenRequestFailedToast
+      )
+  )
 }

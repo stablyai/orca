@@ -6,7 +6,16 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotLinkResolution } from '../../../shared/bots/links/bot-link-resolution'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  isRuntimeHostContactRevokedVerdict,
+  runtimeHostContactForEntry
+} from '#shared/remote-runtime/host-status/runtime-host-contact'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { botHostTarget } from '@/lib/bot-hosts'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 export type BotDeepLinkOutcomeLog = 'opened' | 'routed' | 'missing' | 'cancelled' | 'failed'
@@ -78,14 +87,61 @@ export function sayNotOpened(
   }
 }
 
+function sayBotItemRefused(hostId: ExecutionHostId): void {
+  toast.info(
+    translate(
+      'bots.deepLink.itemRefused',
+      "{{host}} doesn't give this Orca access to that item. Pair them again in Settings > Remote Orca Servers.",
+      { host: hostNames([hostId]) }
+    )
+  )
+}
+
+/** Why a link that names its computer opened nothing: that computer didn't answer or refuses this Orca. */
+export function sayBotItemHostAway(hostId: ExecutionHostId, number: number): void {
+  const environmentId = runtimeTargetEnvironmentId(botHostTarget(hostId))
+  const entry = environmentId
+    ? useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)
+    : undefined
+  if (entry && isRuntimeHostContactRevokedVerdict(runtimeHostContactForEntry(entry))) {
+    sayBotItemRefused(hostId)
+    return
+  }
+  toast.info(
+    translate(
+      'bots.deepLink.itemUnreachable',
+      "Couldn't reach {{host}}, which has item {{number}}. Open Orca there, then open the link again.",
+      { host: hostNames([hostId]), number }
+    )
+  )
+}
+
+export function sayBotItemHostUnpaired(number: number): void {
+  toast.info(
+    translate(
+      'bots.deepLink.itemUnpaired',
+      "Item {{number}} is on a computer this Orca isn't paired with. Pair it in Settings > Remote Orca Servers, then open the link again.",
+      { number }
+    )
+  )
+}
+
 /** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
- *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
-export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
+ *  answering that it has no such item; `refused` when it won't show it to this Orca; `cancelled` when a newer navigation took over meanwhile. */
+export type BotItemNumberOpen = 'opened' | 'missing' | 'refused' | 'unreachable' | 'cancelled'
 
 /** Why an item link opened nothing, when it didn't. */
 export function sayBotItemNotOpened(outcome: BotItemNumberOpen, hostId: ExecutionHostId): void {
   if (outcome === 'missing') {
-    toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
+    toast.info(
+      hostId === LOCAL_EXECUTION_HOST_ID
+        ? translate('bots.deepLink.itemMissing', "That item isn't on this computer.")
+        : translate('bots.deepLink.itemMissingOn', "That item isn't on {{host}}.", {
+            host: hostNames([hostId])
+          })
+    )
+  } else if (outcome === 'refused') {
+    sayBotItemRefused(hostId)
   } else if (outcome === 'unreachable') {
     sayUnreachable([hostId])
   }

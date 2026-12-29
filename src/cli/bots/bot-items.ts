@@ -26,6 +26,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callBots, findBot } from './bot-client'
+import { formatBotDeepLink } from '#shared/bot-deep-link'
+import { relayedWslRouteFor } from '../runtime/connection/relayed-wsl-route-id'
 import { botItemAskAdviceWithout } from '../../shared/bots/items/bot-item-ask-advice'
 import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
 import { BOT_ITEM_ASK_BOOLEAN_FLAGS } from '../specs/bot-items'
@@ -54,6 +56,23 @@ function print<T extends BotItemsView>(
     return
   }
   printResult(response, false, format)
+}
+
+/** An `item:<n>` link is read on the chat's own computer, so another computer's item names its own. */
+async function remoteItemUrl(
+  client: HandlerContext['client'],
+  item: { uid: string; number: number; owner: { botId: string } }
+): Promise<string> {
+  // A desktop knows a relayed WSL host by its relay, so that link names only the bot and the item.
+  const host = relayedWslRouteFor(client.environmentSelector)
+    ? undefined
+    : (await client.call('status.get').catch(() => null))?.result.peerFingerprint
+  return formatBotDeepLink({
+    botId: item.owner.botId,
+    botItem: item.number,
+    itemUid: item.uid,
+    ...(host ? { host } : {})
+  })
 }
 
 type BotItemWrite =
@@ -246,6 +265,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
-    print(result, json, formatBotItemShow)
+    const url =
+      client.isRemote && !json ? await remoteItemUrl(client, result.result.item) : undefined
+    print(result, json, (value) => formatBotItemShow(value, Date.now(), url))
   }
 }

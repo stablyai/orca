@@ -9,6 +9,7 @@ import {
   redeemOnFirstHost,
   resolveAccessRequestNotHere,
   resolveBotLink,
+  resolveBotLinkOnComputer,
   type BotLinkHostAnswer,
   type BotLinkResolution
 } from '../../../../shared/bots/links/bot-link-resolution'
@@ -19,6 +20,7 @@ import {
 import type { BotAccessRedeemOutcome } from '../../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
@@ -29,7 +31,7 @@ import {
   readLiveBotHostIds,
   readUpdateNeededBotHosts
 } from '@/lib/bot-catalog-snapshot'
-import { openBotHome, openBotHomeTab, refreshBots } from '@/lib/bot-catalog'
+import { openBotHome, openBotHomeTab, refreshBotHost, refreshBots } from '@/lib/bot-catalog'
 import { botHostTarget, botTarget } from '@/lib/bot-hosts'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import {
@@ -39,9 +41,10 @@ import {
 import { pairedBotThreadOpenDeps } from '@/lib/agent-session/open/open-existing-structured-session'
 import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { isHome } from '../../../../shared/bots/workspaces/bot-homes'
-import type { BotDeepLink } from '../../../../shared/bot-deep-link'
+import type { BotDeepLink, BotItemPin } from '../../../../shared/bot-deep-link'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { readLocalPeerFingerprint } from '@/lib/agent-session/open/remote-paired-server-redirect'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
@@ -58,6 +61,8 @@ import {
 
 import {
   logBotDeepLinkOutcome,
+  sayBotItemHostAway,
+  sayBotItemHostUnpaired,
   sayBotItemNotOpened,
   sayNotOpened,
   sayThreadMissing,
@@ -238,17 +243,70 @@ async function resolveBotLinkHome(
   }
 }
 
+/** This client's hosts for the one computer a link names: itself, else its pairings with it. */
+async function linkedComputerHostIds(
+  fingerprint: string,
+  signal: AbortSignal
+): Promise<ExecutionHostId[]> {
+  const local = await readLocalPeerFingerprint(signal)
+  if (local === fingerprint) {
+    return [LOCAL_EXECUTION_HOST_ID]
+  }
+  return useAppStore
+    .getState()
+    .runtimeEnvironments.filter((environment) => environment.peerFingerprint === fingerprint)
+    .map((environment) => toRuntimeExecutionHostId(environment.id))
+}
+
+async function resolveOnLinkedComputer(
+  botId: string,
+  hostIds: readonly ExecutionHostId[]
+): Promise<ReturnType<typeof resolveBotLinkOnComputer<Bot, ExecutionHostId>>> {
+  const cached = resolveBotLinkOnComputer(botId, botLinkHostAnswers(), hostIds)
+  if (cached.kind === 'open' || cached.kind === 'unpaired') {
+    return cached
+  }
+  await Promise.all(hostIds.map(refreshBotHost))
+  return resolveBotLinkOnComputer(botId, botLinkHostAnswers(), hostIds)
+}
+
 /** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
- *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
-export function openBotLinkItem(botId: string, number: number): Promise<void> {
+ *  lists the bot, or only on the one `pin.host` names. Anyone else's Orca has no such bot: only its owner can open it. */
+export function openBotLinkItem(
+  botId: string,
+  number: number,
+  { itemUid: uid, host }: BotItemPin = {}
+): Promise<void> {
   const log = (outcome: BotDeepLinkOutcomeLog, error?: unknown): void =>
     logBotDeepLinkOutcome('bot-item', outcome, { botId, botItem: number }, error)
   return runBotItemLinkOpen(
-    [botId, 'item', number],
+    [botId, 'item', number, uid ?? '', host ?? ''],
     async (signal, openPage) => {
-      const resolution = await resolveBotLinkCachedOrRefresh(botId, signal)
+      const named = host ? await linkedComputerHostIds(host, signal) : null
+      const resolution = named
+        ? await resolveOnLinkedComputer(botId, named)
+        : await resolveBotLinkCachedOrRefresh(botId, signal)
       if (!resolution || signal.aborted) {
         return log('cancelled')
+      }
+      if (resolution.kind === 'unpaired') {
+        sayBotItemHostUnpaired(number)
+        return log('missing')
+      }
+      if (named && resolution.kind === 'unreachable') {
+        sayBotItemHostAway(resolution.hostIds[0]!, number)
+        return log('failed')
+      }
+      if (named && resolution.kind === 'missing') {
+        // The computer itself says whether it lacks the item or refuses it.
+        const outcome = await openBotItemNumber(
+          { bot: { hostId: named[0]!, id: botId }, group: false },
+          number,
+          openPage,
+          { signal, uid }
+        )
+        sayBotItemNotOpened(outcome, named[0]!)
+        return log(outcome === 'unreachable' || outcome === 'refused' ? 'failed' : outcome)
       }
       if (resolution.kind === 'missing') {
         toast.info(
@@ -264,7 +322,9 @@ export function openBotLinkItem(botId: string, number: number): Promise<void> {
         return log('failed')
       }
       const { bot } = resolution.match
+      // With a uid the item is read first, then shown in the window that owns its bot.
       if (
+        !uid &&
         routeBotOpen(bot, { kind: 'itemNumber', number }, (ok) => log(ok ? 'routed' : 'failed'))
       ) {
         return
@@ -275,10 +335,11 @@ export function openBotLinkItem(botId: string, number: number): Promise<void> {
       }
       const outcome = await openBotItemNumber({ bot, group: false }, number, openPage, {
         always: bot,
-        signal
+        signal,
+        uid
       })
       sayBotItemNotOpened(outcome, bot.hostId)
-      log(outcome === 'unreachable' ? 'failed' : outcome)
+      log(outcome === 'unreachable' || outcome === 'refused' ? 'failed' : outcome)
     },
     { supersede: true }
   ).catch((error: unknown) => log('failed', error))

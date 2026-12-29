@@ -59,7 +59,7 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
   } else if (outcome.kind === 'home') {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
   } else if (outcome.kind === 'bot-item') {
-    void openBotLinkItem(outcome.botId, outcome.botItem)
+    void openBotLinkItem(outcome.botId, outcome.botItem, outcome)
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {

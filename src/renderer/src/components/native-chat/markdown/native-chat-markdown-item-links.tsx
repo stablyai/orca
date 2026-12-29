@@ -1,5 +1,6 @@
 // An agent's `[words](item:<n>)` in a chat whose home is a bot's or a group's: the words open that
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
+// An `orca://bot/<id>?botItem=<n>` link names its own bot, so it opens from any chat.
 // Likewise the exact links Orca gives a bot to its owner's settings (bot-work-intro.ts).
 import {
   createContext,
@@ -20,12 +21,14 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
+import { openBotItemLink } from '@/lib/bot-item-link-opener'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
+import { formatBotDeepLink, parseBotDeepLink } from '#shared/bot-deep-link'
 import { botItemReferenceNumber } from '../../../../../shared/bots/items/bot-item-references'
 import {
   BOT_WORK_TOPICS,
@@ -47,12 +50,22 @@ type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
+function botItemLink(url: string | undefined) {
+  const link = url?.startsWith('orca://bot/') ? parseBotDeepLink(url) : null
+  return link?.botItem === undefined ? null : { ...link, botItem: link.botItem }
+}
+
 function markItemLinks(node: MarkdownNode): void {
   for (const child of node.children ?? []) {
     const number = child.type === 'link' ? botItemReferenceNumber(child.url) : null
     const topic = child.type === 'link' ? botWorkTopicOfLink(child.url) : null
     if (topic) {
       child.data = { hName: 'span', hProperties: { [WORK_SETTINGS_PROPERTY]: topic } }
+      continue
+    }
+    const link = number === null && child.type === 'link' ? botItemLink(child.url) : null
+    if (link) {
+      child.data = { hName: 'span', hProperties: { [ITEM_PROPERTY]: formatBotDeepLink(link) } }
       continue
     }
     if (number === null) {
@@ -135,6 +148,14 @@ function WorkSettingsLink({ topic, children }: { topic: BotWorkTopic; children: 
   )
 }
 
+function BotItemLink({ url, children }: { url: string; children: React.ReactNode }) {
+  const link = botItemLink(url)
+  if (!useBotsEnabled() || !link) {
+    return <>{children}</>
+  }
+  return <WordsLink onOpen={() => openBotItemLink(link)}>{children}</WordsLink>
+}
+
 type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
 
 /** Item links; `span` draws every other span (mentions, visuals). */
@@ -185,6 +206,9 @@ export function createNativeChatItemLinkExtension(
     const topic = BOT_WORK_TOPICS.find((entry) => entry === settings)
     if (topic) {
       return <WorkSettingsLink topic={topic}>{props.children}</WorkSettingsLink>
+    }
+    if (item?.startsWith('orca:')) {
+      return <BotItemLink url={item}>{props.children}</BotItemLink>
     }
     const number = item === undefined ? null : botItemReferenceNumber(`item:${item}`)
     return number === null ? (

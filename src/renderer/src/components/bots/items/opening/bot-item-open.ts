@@ -76,15 +76,17 @@ export type BotItemLinkHome = { bot: BotRef; group: false } | { bot: BotGroup; g
 /**
  * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
  * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
- * another bot's (`always`: every time, as a link opened from outside does).
+ * another bot's (`always`: every time, as a link opened from outside does). `uid`: only that item
+ * opens, whatever has the number now.
  */
 export async function openBotItemNumber(
   home: BotItemLinkHome,
   number: number,
   openPage: (bot: Bot) => boolean,
-  options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
+  options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean; uid?: string } = {}
 ): Promise<BotItemNumberOpen> {
-  if (!options.fromOwnerRouting && !home.group) {
+  const { uid } = options
+  if (!options.fromOwnerRouting && !home.group && !uid) {
     const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
     if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
       return 'opened'
@@ -94,19 +96,27 @@ export async function openBotItemNumber(
     home.bot,
     'bots.items.owner.show',
     {
-      item: String(number),
+      item: uid ?? String(number),
       newest: true
     }
-  ).catch((error: unknown) =>
-    error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
-  )
+  ).catch((error: unknown) => {
+    const code = error instanceof RuntimeRpcCallError ? error.code : null
+    return code === 'not_found'
+      ? null
+      : code === 'forbidden' || code === 'unauthorized'
+        ? 'refused'
+        : undefined
+  })
   if (options.signal?.aborted) {
     return 'cancelled'
   }
   if (shown === undefined) {
     return 'unreachable'
   }
-  if (!shown) {
+  if (shown === 'refused') {
+    return 'refused'
+  }
+  if (!shown || (uid && shown.item.uid !== uid)) {
     return 'missing'
   }
   const ownerId = shown.item.owner.botId

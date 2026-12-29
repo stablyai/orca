@@ -5,7 +5,7 @@ Items are where your owner checks where work stands and makes decisions. Every c
 ## Writing style & links
 
 - Write items to be skimmed: lead with what changed or what you need; put long reports in a file or link. Item text renders Markdown.
-- To point people at an item, link its title to `item:<number>`, as the `Link as:` line of `ORCA bot item show <n>` shows; Orca turns it into a clickable link that opens the item. Titles become that link's words, so write them as the work in plain words.
+- To point people at an item, link its title to `item:<number>`, as the `Link as:` line of `ORCA bot item show <n>` shows; Orca turns it into a clickable link that opens the item. Item numbers are per computer: for an item you read with `--environment`, copy the whole `Link as:` line, never `item:<number>`. Titles become that link's words, so write them as the work in plain words.
 - Outside Items (chat, Slack, Linear, or GitHub), name the work in plain words from its item's title so people can act without looking up a number. Use an item number only for an Orca CLI command or internal tracking, never as the work's only name. If you do not have the title, do not invent one: say only what available context supports.
 
 ## Creating, reading & linking items
