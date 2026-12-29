@@ -222,17 +222,19 @@ export async function prepareStagedBunAotHelpers(options: {
     }
     const role = roles.find((staged) => staged.helper === helper)?.role ?? 'daemon'
     if (breaker.isTripped()) {
-      setBunAotHelperSwitch(role, 'breaker')
+      setBunAotHelperSwitch(role, helper, 'breaker')
       return null
     }
     if (isAllKilled()) {
-      setBunAotHelperSwitch(role, 'all_killed')
+      setBunAotHelperSwitch(role, helper, 'all_killed')
       return null
     }
     const decision = decide(helper)
-    const helperPath = (helper === 'macos-daemon-v4' ? daemonJitPath : binaryPath) ?? null
+    const helperPath =
+      (process.platform === 'darwin' && helper === jitHelper ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
+      helper,
       decision.enabled
         ? helperPath
           ? 'on'

@@ -2,6 +2,7 @@
 // status filter menu, and expandable inline search. With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
 import React, { useEffect, useRef, useState } from 'react'
 import { MessageSquareDot, Search } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -186,16 +187,18 @@ export function ActivityInboxToolbar({
         )}
       </div>
 
-      {onSearchQueryChange && isSearchVisible && pickedCount === 0 ? (
-        <ActivityInboxSearchField
-          inputRef={searchInputRef}
-          query={searchQuery}
-          onQueryChange={onSearchQueryChange}
-          onEscape={handleSearchEscape}
-        />
-      ) : null}
+      <Collapse open={Boolean(onSearchQueryChange && isSearchVisible && pickedCount === 0)}>
+        {onSearchQueryChange ? (
+          <ActivityInboxSearchField
+            inputRef={searchInputRef}
+            query={searchQuery}
+            onQueryChange={onSearchQueryChange}
+            onEscape={handleSearchEscape}
+          />
+        ) : null}
+      </Collapse>
       {/* Names the status where its button can't: in a narrow sidebar, and while the bulk bar replaces the button. */}
-      {statusLabelShown ? (
+      <Collapse open={statusLabelShown}>
         <div
           aria-hidden={pickedCount === 0}
           className={cn(
@@ -207,7 +210,7 @@ export function ActivityInboxToolbar({
             status: statusLabels[statusFilter]
           })}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

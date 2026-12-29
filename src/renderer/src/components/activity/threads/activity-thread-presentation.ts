@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
   agentListStatusNeedsYou,
   type AgentListStatus as ActivityThreadStatusId
@@ -112,10 +113,14 @@ export function agentSummary(event: ActivityEvent): string {
     return prompt || 'The agent is working on the current turn.'
   }
   if (event.state === 'done') {
-    const message = event.entry.lastAssistantMessage?.trim()
+    const message = agentShownMessage(event.entry.lastAssistantMessage).trim()
     return message || prompt || 'Completed the current turn.'
   }
-  return prompt || event.entry.lastAssistantMessage?.trim() || 'The agent paused for user input.'
+  return (
+    prompt ||
+    agentShownMessage(event.entry.lastAssistantMessage).trim() ||
+    'The agent paused for user input.'
+  )
 }
 
 export function agentMeta(event: ActivityEvent): string {
@@ -204,8 +209,12 @@ function threadCurrentState(
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
+  return activityStatusLabel(activityThreadStatusId(thread), t)
+}
+
+export function activityStatusLabel(status: ActivityThreadStatusId, t: Translate): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
-  switch (activityThreadStatusId(thread)) {
+  switch (status) {
     case 'working':
       return t('auto.components.activity.ActivityPrototypePage.state.working', 'Working')
     case 'monitoring':
