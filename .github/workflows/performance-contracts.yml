@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure repeated imports during shared test cleanup
+run-name: Locate timers and listeners causing full module resets
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Profile import resets on ${{ matrix.os }}
+    name: Check reasons for module resets on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -124,16 +124,8 @@ jobs:
            text=re.sub(r'\x1B\[[0-9;]*m','',path.read_text())
            print(text[-900:])
            if proc.returncode:sys.exit(proc.returncode)
-           rows=[json.loads(r)for r in re.findall(r'DIAG_RESET (\[[^\]]*\])',text)]
-           print('Observed setup records',len(rows))
-           for kind in ('finish','file'):
-            samples=[r[1:] for r in rows if r[0]==kind]
-            for r in samples:print('Trace',kind,*r)
-           counts=collections.defaultdict(list)
-           for r in rows:
-            if r[0]=='mock':counts[r[1]].append(r[2:])
-           for name,items in counts.items():
-            print('Trace mock',name,len(items),'visits',sum(r[1]for r in items),'active',sum(r[2]for r in items),'ms',round(sum(r[3]for r in items),2))
+           for line in text.splitlines():
+            if 'TRACE_FILE ' in line or 'TRACE_LEAK ' in line: print('Found',line[:2048])
           finally:
            p.write_bytes(before)
           PROBE
@@ -147,35 +139,29 @@ jobs:
            global s
            assert s.count(a)==1,(a,s.count(a))
            s=s.replace(a,b)
-          edit("function resetImportersOf(modules, id) {","""function resetImportersOf(modules, id, recording) {
-            const began=performance.now()
-            let used=0""")
-          edit("      resetNode(node)\n      pending.push","""      if(node.evaluated||node.promise||node.exports)used++
-                if(recording)recording.add(importer)
-                resetNode(node)
-                pending.push""")
-          edit("  }\n}\n\nfunction resetAllModules","""  }
-            if(recording)return seen.size
-            const kind=['node:fs','node:os','node:fs/promises','fs','os','fs/promises'].includes(id)?id:'other'
-            console.error('DIAG_RESET '+JSON.stringify(['mock',kind,modules.idToModuleMap.size,seen.size,used,Math.round((performance.now()-began)*100)/100]))
+          edit('    pendingTimers: new Set(),','''    pendingTimers: new Set(),
+              origins: new Map(),''')
+          s=s.replace('    state.pendingTimers.add(handle)',"""    state.pendingTimers.add(handle)
+              state.origins.set(handle,[ms??null,new Error()])""",1)
+          s=s.replace('    const handle = real.setInterval(...args)',"""    const handle = real.setInterval(...args)
+              state.origins.set(handle,[args[1]??null,new Error()])""")
+          edit('const initialCwd = process.cwd()',"""const initialCwd = process.cwd()
+          const label=globalThis.__vitest_worker__?.filepath?.split('/').pop()??'test'
+          function listenerAdded(event,fn){ if(state)state.origins.set(fn,[String(event),new Error()]) }
+          function explain(kind,handle){
+           const [marker,origin]=state?.origins.get(handle)??['unknown',null]
+           const calls=origin?.stack?.split('\\n').slice(1,13).map(row=>row.replaceAll(initialCwd,'<root>').slice(-135))
+           console.error('TRACE_LEAK '+JSON.stringify([label,kind,marker,calls]))
           }
-
-          function resetAllModules""")
-          edit('  mocker.reset = () => {','''  mocker.reset = () => {
-              const began=performance.now()
-              const capture=new Set()
-              let visited=0, roots=0''')
-          edit('        resetImportersOf(mocker.evaluatedModules, registry.get(url).id)',"""        roots++
-                  visited+=resetImportersOf(mocker.evaluatedModules, registry.get(url).id,capture)""")
-          edit("    reset()\n  }","""    console.error('DIAG_RESET '+JSON.stringify(['finish',roots,mocker.evaluatedModules.idToModuleMap.size,visited,capture.size,Math.round((performance.now()-began)*100)/100]))
-              reset()
-            }""")
-          edit("  await vi.dynamicImportSettled()","""  const began=performance.now()
-            await vi.dynamicImportSettled()
-            const wait=performance.now()-began""")
-          edit("  const leaks = restoreProcessState()","""  const leaks = restoreProcessState()
-            const next=[...mocker.evaluatedModules.idToModuleMap.values()].filter(m=>m.evaluated).length
-            console.error('DIAG_RESET '+JSON.stringify(['file',leaks.process.length,leaks.globals.length,evaluatedBefore.size,next,Math.round(wait*100)/100]))""")
+          process.on('newListener',listenerAdded)""")
+          edit('        process.removeListener(event, listener)',"""        explain('listener-'+String(event),listener)
+                  process.removeListener(event, listener)""")
+          edit("    leaks.process.push('timer')","""    explain('timer',handle)
+              leaks.process.push('timer')""")
+          edit('  const leaks = restoreProcessState()',"""  process.removeListener('newListener',listenerAdded)
+            const leaks = restoreProcessState()
+            state?.origins.clear()
+            console.error('TRACE_FILE '+JSON.stringify([label,leaks.process.length,leaks.globals.length,evaluatedBefore.size]))""")
           output.write_text(s)
           PROBE
           cat > "$RUNDIR/targets" <<'PROBE'
