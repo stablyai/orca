@@ -1,5 +1,4 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ProjectBoard } from './use-project-board'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import {
@@ -23,17 +22,30 @@ import {
   githubProjectViewListRead,
   githubProjectViewTableRead
 } from './mobile-task-project-board-operations'
+import type { ProjectBoardRepositories } from './use-project-board-repositories'
+import type { ProjectBoardRows } from './use-project-board-rows'
+import type { ProjectBoardSettings } from './use-project-board-settings'
+import type { ProjectBoardState } from './use-project-board-state'
 
 export function useMobileTasksProjectLoadingActions(
-  model: TaskPaginationActionsModel,
-  board: ProjectBoard
+  model: Pick<
+    TaskPaginationActionsModel,
+    'client' | 'connState' | 'taskStateHydrated' | 'tasksSupported'
+  > &
+    ProjectBoardState &
+    Pick<ProjectBoardRepositories, 'activeGitHubProject' | 'activeGitHubProjectHost'> &
+    Pick<ProjectBoardRows, 'activeGitHubProjectViewId'> &
+    Pick<ProjectBoardSettings, 'persistGitHubProjectSettings'>
 ) {
   const {
     activeGitHubProject,
     activeGitHubProjectHost,
     activeGitHubProjectViewId,
+    client,
+    connState,
     githubProjectPasteInput,
     githubProjectSettings,
+    persistGitHubProjectSettings,
     setAppliedGithubProjectSearch,
     setGithubProjectError,
     setGithubProjectLoading,
@@ -47,14 +59,7 @@ export function useMobileTasksProjectLoadingActions(
     setGithubProjects,
     setPendingGitHubProjectViewSelection,
     setShowGitHubProjectPicker,
-    setShowGitHubProjectViewPicker
-  } = board
-  const {
-    client,
-    connState,
-    loadTasks,
-    persistGitHubProjectSettings,
-    repoListReload,
+    setShowGitHubProjectViewPicker,
     taskStateHydrated,
     tasksSupported
   } = model
@@ -351,21 +356,12 @@ export function useMobileTasksProjectLoadingActions(
     tasksSupported
   ])
 
-  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
-  const refreshTasks = useCallback(() => {
-    void repoListReload().catch(() => {})
-    void loadTasks({ silent: true, wakeWslDistro: true })
-  }, [loadTasks, repoListReload])
   return {
-    ...model,
     loadGitHubProjects,
     loadGitHubProjectViews,
     loadGitHubProjectTable,
     commitGitHubProjectView,
     selectGitHubProject,
-    resolveGitHubProjectFromInput,
-    refreshTasks
+    resolveGitHubProjectFromInput
   }
 }
-
-export type ProjectLoadingActionsModel = ReturnType<typeof useMobileTasksProjectLoadingActions>

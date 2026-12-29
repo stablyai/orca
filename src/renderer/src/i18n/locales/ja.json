@@ -2085,10 +2085,13 @@
       "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
       "retry": "再試行",
       "unlinkTitle": "{{service}} の {{name}} との連携を解除しますか？",
+      "unlinkNoteTeams": "共有されたボットはそこであなただと認識できなくなり、あなた自身のボットは Microsoft に再度サインインするまでそこで応答しなくなります。",
       "unlinkNoteWorkspace": "共有されたボットが、そのワークスペース内で本人を識別できなくなります。",
       "unlinkNote": "共有されたボットが、{{service}} 上で本人を識別できなくなります。",
       "slackOff": "Slack の連携はまだ利用できません。",
-      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？"
+      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？",
+      "linkedOn": "{{date}} に連携",
+      "unlinkTitleService": "{{service}} の連携を解除しますか？"
     },
     "deleteAccount": {
       "groupTitle": "Orca アカウント",
@@ -30590,6 +30593,8 @@
     "contactBot": "ボット",
     "reasoning": "推論",
     "openInTerminal": "ターミナルで開く",
+    "commandNotRunnable": "コマンドを実行できません",
+    "otherAgents": "その他の Agent",
     "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
     "bots": "ボット",
     "models": "モデル",
@@ -35274,7 +35279,7 @@
       "shareWithTeammates": "チームメイトと共有…",
       "addLabel": "メンバーを追加",
       "done": "完了",
-      "emailNotSent": "メールは未送信です",
+      "emailNotSent": "メールは送信されていません",
       "invite": "{{email}} を招待",
       "inviteActions": "{{name}} の招待操作",
       "invited": "招待済み",
