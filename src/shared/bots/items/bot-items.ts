@@ -1,6 +1,5 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
-import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
@@ -281,6 +280,14 @@ export type BotItemEvent = {
   actor: BotItemActor
   data: Record<string, unknown>
   at: number
+}
+
+/** The owner's newest comment as its chat has it: `sessionId`, the chat it was mailed to; `read` once the
+ *  agent took it in. Which reply has it, the chat's status says. */
+export type BotItemCommentMail = {
+  eventId: string
+  sessionId: string
+  read?: true
 }
 
 export type BotItem = BotItemDescriptionFields & {

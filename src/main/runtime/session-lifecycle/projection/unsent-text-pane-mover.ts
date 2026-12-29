@@ -19,6 +19,6 @@ export function createUnsentTextPaneMover(
       (composers.composerHoldsUnsentText(pty.ptyId) ? UNSENT_INPUT : null),
     readUnsentText: (ptyId) => composers.readUnsentText(ptyId),
     onHeldForUnsentText: (agent, { pty }) =>
-      notifier()?.agentHeldForUnsentText?.(pty.ptyId, { agent, worktreeId: pty.worktreeId })
+      notifier()?.agentHeldForUnsentText(pty.ptyId, { agent, worktreeId: pty.worktreeId })
   })
 }
