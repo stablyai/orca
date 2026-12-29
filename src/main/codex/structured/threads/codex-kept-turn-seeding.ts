@@ -10,7 +10,10 @@ import type {
 } from '../journal/codex-structured-journal-contracts'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   codexNonMessageIdentity,
@@ -23,9 +26,11 @@ import { codexItemRunState } from '../items/codex-item-run-state'
 import { appResourceUri } from '../mcp-apps/codex-mcp-apps'
 
 /** The chat's saved row for one of its turns: its start and opener, as the live run wrote them. */
-export type SavedTurnTiming = (
-  turnId: string
-) => Promise<Omit<CodexKeptTurnState, 'id' | 'running'>>
+export type SavedTurnTiming = (turnId: string) => Promise<
+  Omit<CodexKeptTurnState, 'id' | 'running'> & {
+    savedOutcome?: ReturnType<typeof readAgentJournalTurnOutcome>
+  }
+>
 
 /** A saved turn row's start and opener; none when unread (its end then writes Codex's facts). */
 export function savedTurnTiming(
@@ -40,6 +45,8 @@ export function savedTurnTiming(
     }
     const { startedAt, requestedAt, userItemId } = turn
     return {
+      savedOutcome:
+        turn.state === 'running' || turn.endInferred ? null : readAgentJournalTurnOutcome(turn),
       ...(startedAt !== undefined ? { startedAt } : {}),
       // Earliest: no opener read in this run can predate the one the live run saw.
       ...(requestedAt !== undefined && userItemId
