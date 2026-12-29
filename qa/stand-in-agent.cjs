@@ -279,6 +279,13 @@ function startTurn(frame) {
     startStreamLoadTurn()
     return
   }
+  // a bot in a group names another one in its answer: that wakes it
+  const hand = /hand-over-to (\w+)/.exec(prompt)
+  if (hand) {
+    turnLog(`hands over to ${hand[1]}`)
+    turnTimer = setTimeout(() => finishTurn(`@${hand[1]} please go on with it.`), 1500)
+    return
+  }
   const timed = /turn-(\d+)/.exec(prompt)
   if (timed) {
     turnLog(`start turn-${timed[1]}`)
