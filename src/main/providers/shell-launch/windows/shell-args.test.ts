@@ -32,7 +32,10 @@ describe('resolveWindowsShellLaunchArgs', () => {
         command
       )
       expect(resolved.startupCommandDeliveredInShellArgs).toBeUndefined()
-      expect(resolved.shellArgs).toEqual(['/K', 'chcp 65001 > nul'])
+      expect(resolved.shellArgs).toEqual([
+        '/K',
+        'chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul'
+      ])
     }
   )
 
@@ -55,6 +58,20 @@ describe('resolveWindowsShellLaunchArgs', () => {
       ])
     }
   )
+
+  it('clears the ConPTY viewport without erasing scrollback after chcp.com 65001 in Git Bash', () => {
+    const resolved = resolveWindowsShellLaunchArgs(
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+      'C:\\repo',
+      'C:\\Users\\alice'
+    )
+    expect(resolved.shellArgs[0]).toBe('-c')
+    const script = resolved.shellArgs[1]
+    expect(script).toMatch(
+      /^chcp\.com 65001 >\/dev\/null 2>&1; printf '\\033\[2J\\033\[H'; exec "\$BASH" /
+    )
+    expect(script).not.toContain('3J')
+  })
 
   // Wrapper growth once used up this budget unnoticed, so every PowerShell startup command was typed instead.
   it.each(['powershell.exe', 'pwsh.exe'])(
@@ -129,5 +146,51 @@ it.runIf(process.platform === 'linux')(
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  }
+)
+
+// Needs real cmd.exe parsing for <nul set /p, parentheses, and ERRORLEVEL reset.
+it.runIf(process.platform === 'win32')(
+  'clears the viewport without CSI 3 J, trailing space, or nonzero ERRORLEVEL in real cmd.exe',
+  () => {
+    const bare = resolveWindowsShellLaunchArgs(
+      'C:\\Windows\\System32\\cmd.exe',
+      'C:\\repo',
+      'C:\\Users\\alice'
+    )
+    const bareRun = spawnSync('C:\\Windows\\System32\\cmd.exe', ['/D', '/C', bare.shellArgs[1]], {
+      encoding: 'utf8'
+    })
+    expect({
+      status: bareRun.status,
+      stdout: bareRun.stdout,
+      stderr: bareRun.stderr
+    }).toEqual({
+      status: 0,
+      stdout: '\x1b[2J\x1b[H',
+      stderr: ''
+    })
+
+    const withCommand = resolveWindowsShellLaunchArgs(
+      'C:\\Windows\\System32\\cmd.exe',
+      'C:\\repo',
+      'C:\\Users\\alice',
+      undefined,
+      'echo READY'
+    )
+    const cmdRun = spawnSync(
+      'C:\\Windows\\System32\\cmd.exe',
+      ['/D', '/C', withCommand.shellArgs[1]],
+      { encoding: 'utf8' }
+    )
+    expect({
+      status: cmdRun.status,
+      stdout: cmdRun.stdout,
+      stderr: cmdRun.stderr
+    }).toEqual({
+      status: 0,
+      stdout: '\x1b[2J\x1b[HREADY\r\n',
+      stderr: ''
+    })
   }
 )
