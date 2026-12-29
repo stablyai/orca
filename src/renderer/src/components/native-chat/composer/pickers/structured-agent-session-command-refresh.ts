@@ -16,11 +16,7 @@ async function readMenuCommands(
 ): Promise<AgentSessionCommandsResult> {
   started()
   try {
-    return await callStructuredAgentSession<AgentSessionCommandsResult>(
-      target,
-      'agentSession.commands',
-      { sessionId }
-    )
+    return await callStructuredAgentSession(target, 'agentSession.commands', { sessionId })
   } finally {
     finished()
   }

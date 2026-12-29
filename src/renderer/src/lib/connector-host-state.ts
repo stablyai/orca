@@ -131,6 +131,16 @@ export function createConnectorHostState<View>({
     return asked
   }
 
+  /** What another of the host's answers says of it, kept as an answer of its own is. */
+  const learn = (hostId: ExecutionHostId, view: View): void => {
+    const host = hostOf(hostId)
+    host.latestRequest++
+    host.inFlight = null
+    host.view = view
+    host.answer = setupOf ? { ...connectionReadStamp(hostId), setup: setupOf(view, hostId) } : null
+    notify()
+  }
+
   const readOnShow = (hostId: ExecutionHostId): Promise<View> => {
     const { inFlight, answer, awaiting, unchanged, view } = hostOf(hostId)
     if (inFlight && isConnectionReadCurrent(inFlight.stamp)) {
@@ -309,6 +319,9 @@ export function createConnectorHostState<View>({
   return {
     read,
     refresh,
+    learn,
+    /** The answer still out or kept, else a new ask. */
+    readOnShow,
     subscribe,
     readAwait,
     isWaitRunning,

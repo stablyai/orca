@@ -14,7 +14,6 @@ import {
   isOrcadUpdateChatsDeferral
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -42,7 +41,7 @@ async function callManagedServer<TResult>(
   method: string,
   params: { selector: string } & Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<TResult>> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(MANAGED_SERVER_RUNTIME_CAPABILITY)) {
     throw unsupported()
   }

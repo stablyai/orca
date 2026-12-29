@@ -1,4 +1,5 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   createRuntimeGitLabApi,
@@ -24,7 +25,7 @@ export function createGitLabApi(): WebGitLabApi {
     if (existing) {
       return existing
     }
-    const status = callEnvironmentEnvelope<RuntimeStatus>(
+    const status = callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
       environmentId,
       'status.get',
       undefined,
