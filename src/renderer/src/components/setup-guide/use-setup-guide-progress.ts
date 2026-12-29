@@ -70,7 +70,10 @@ export function useSetupGuideProgress(
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const itsaplanStatus = useAppStoreKey('itsaplanStatus')
+  const itsaplanStatusContextKey = useAppStoreKey('itsaplanStatusContextKey')
   const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const repos = useAppStoreKey('repos')
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
@@ -106,6 +109,8 @@ export function useSetupGuideProgress(
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
+  const itsaplanStatusCurrent =
+    itsaplanStatus !== null && itsaplanStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
 
   useEffect(() => {
@@ -121,9 +126,13 @@ export function useSetupGuideProgress(
     if (!jiraStatusCurrent || !jiraStatusChecked) {
       void checkJiraConnection()
     }
+    if (!itsaplanStatusCurrent) {
+      void refreshItsaplanStatus()
+    }
   }, [
     checkJiraConnection,
     checkLinearConnection,
+    itsaplanStatusCurrent,
     jiraStatusCurrent,
     jiraStatusChecked,
     jiraStatusContextKey,
@@ -135,6 +144,7 @@ export function useSetupGuideProgress(
     preflightStatusCurrent,
     preflightStatusChecked,
     providerRuntimeContextKey,
+    refreshItsaplanStatus,
     refreshPreflightStatus,
     shouldRefreshCoreState
   ])
@@ -181,6 +191,8 @@ export function useSetupGuideProgress(
     jiraStatus,
     jiraStatusChecked,
     jiraStatusContextKey,
+    itsaplanStatus,
+    itsaplanStatusContextKey,
     providerRuntimeContextKey
   })
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected

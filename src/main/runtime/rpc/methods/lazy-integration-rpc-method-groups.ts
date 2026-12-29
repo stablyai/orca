@@ -98,6 +98,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
     { streamingNames: ['jira.attachmentImage', 'jira.getIssueStream', 'jira.issueCommentsStream'] }
   ),
   prefixRpcMethodGroup(
+    ['itsaplan.'],
+    async () => (await import('./integrations/itsaplan/itsaplan')).ITSAPLAN_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['computer.'],
     async () => (await import('./computer/computer')).COMPUTER_METHODS
   ),

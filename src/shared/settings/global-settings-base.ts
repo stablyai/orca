@@ -188,6 +188,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
+    /** Why: one-shot guard to show It's a Plan for existing profiles once, without re-adding after a later opt-out. */
+    visibleTaskProvidersDefaultedForItsaplan: boolean
     /** When true, Orca requests local awake assertions while hook-reported agents are working. */
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */

@@ -29,6 +29,7 @@ import {
   getLinearDisplayProperties
 } from '@/components/task-page/task-page-localized-options'
 import { toast } from 'sonner'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 
@@ -52,6 +53,7 @@ export function useTaskPageRepoSelection(
   const { repos } = groups.repoCatalog
   const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
     groups.providerStatus
+  const itsaplanConnected = useAppStoreKey('itsaplanStatus', (status) => status?.connected === true)
   const { updateSettings } = appStoreActions
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
@@ -142,12 +144,14 @@ export function useTaskPageRepoSelection(
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearConnected === true
+          linearConnected: linearConnected === true,
+          itsaplanConnected
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
+      itsaplanConnected,
       linearConnected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,

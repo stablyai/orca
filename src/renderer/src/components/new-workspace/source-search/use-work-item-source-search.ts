@@ -17,6 +17,7 @@ import { useSmartWorkspaceJiraSearch } from './use-smart-workspace-jira-search'
 import { useSmartWorkspaceGitlabSearch } from './use-smart-workspace-gitlab-search'
 import { useWorkItemSourcePresentation } from './use-work-item-source-presentation'
 import { useSmartWorkspaceSecondarySearches } from './use-smart-workspace-secondary-searches'
+import { useItsaplanComposerSource } from './use-itsaplan-composer-source'
 
 export function useWorkItemSourceSearch({
   jiraSourceContext = null,
@@ -151,11 +152,20 @@ export function useWorkItemSourceSearch({
     sourceQueryWithinLimit,
     shouldQueryGitlab
   })
+  const itsaplan = useItsaplanComposerSource({
+    selectedRepo: foundation.selectedRepo,
+    mode: foundation.mode,
+    debouncedQuery: foundation.debouncedQuery,
+    connection: foundation.itsaplanConnection,
+    enabled: !disabled && !textOnly && !repoBackedSourcesDisabled
+  })
   const presentation = useWorkItemSourcePresentation(foundation, {
     excludedBranchNames,
     linearUrlIntent,
     linearUrlIntentOwnsInput,
-    linearQuery
+    linearQuery,
+    itsaplanIssues: itsaplan.itsaplanIssues,
+    itsaplanLoading: itsaplan.itsaplanLoading
   })
   const jiraConnectionFailed = foundation.mode === 'jira' && foundation.jiraConnection.failed
   const queryChanged = foundation.value.trim() !== foundation.debouncedQuery.trim()
@@ -170,6 +180,14 @@ export function useWorkItemSourceSearch({
             mode: 'jira' as const,
             failed: jiraConnectionFailed || jiraRecovery.failed,
             retry: jiraConnectionFailed ? foundation.jiraConnection.retry : jiraRecovery.retry
+          },
+          {
+            mode: 'itsaplan' as const,
+            failed:
+              foundation.mode === 'itsaplan' &&
+              (foundation.itsaplanConnection.failed || itsaplan.itsaplanReadFailed),
+            // The status reread changes the read scope, so projects and issues are read again too.
+            retry: foundation.itsaplanConnection.retry
           }
         ].filter(({ failed }) => failed)
   const resolveRow = useCallback(
@@ -180,7 +198,8 @@ export function useWorkItemSourceSearch({
           github: foundation.githubSourceContext,
           gitlab: foundation.gitlabSourceContext ?? null,
           linear: foundation.linearSourceContext,
-          jira: foundation.jiraSource.boundSourceContext ?? foundation.jiraSourceContext
+          jira: foundation.jiraSource.boundSourceContext ?? foundation.jiraSourceContext,
+          itsaplan: itsaplan.itsaplanSourceContext
         },
         foundation.jiraConnectionStatus?.sites
       ),
@@ -190,7 +209,8 @@ export function useWorkItemSourceSearch({
       foundation.linearSourceContext,
       foundation.jiraSource.boundSourceContext,
       foundation.jiraSourceContext,
-      foundation.jiraConnectionStatus?.sites
+      foundation.jiraConnectionStatus?.sites,
+      itsaplan.itsaplanSourceContext
     ]
   )
   return {
@@ -198,7 +218,8 @@ export function useWorkItemSourceSearch({
     ...presentation,
     failedSources,
     resolveRow,
-    linearStatusId: foundation.linearStatusId
+    linearStatusId: foundation.linearStatusId,
+    itsaplanReadFailed: itsaplan.itsaplanReadFailed
   }
 }
 

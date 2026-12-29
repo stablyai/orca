@@ -12,6 +12,7 @@ import {
   GitLabIntegrationCard
 } from '../../integrations/source-control/cli-source-control-integration-cards'
 import { JiraIntegrationCard } from '../../integrations/task-trackers/jira-integration-card'
+import { ItsaplanIntegrationCard } from '../../integrations/task-trackers/itsaplan-integration-card'
 import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-integration-card'
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
 import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
@@ -139,6 +140,9 @@ export function IntegrationsPane({
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
             <JiraIntegrationCard hostScope={hostScope} />
+          </ProviderRow>
+          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.itsaplan}>
+            <ItsaplanIntegrationCard hostScope={hostScope} />
           </ProviderRow>
         </SettingsGroup>
       </div>

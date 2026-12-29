@@ -8,14 +8,15 @@ import {
 
 /** The source Tasks shows for a requested one: hidden providers fall back as the page resolves them. */
 export function taskPageShownSource(
-  state: Pick<AppState, 'settings' | 'preflightStatus' | 'linearStatus'>,
+  state: Pick<AppState, 'settings' | 'preflightStatus' | 'linearStatus' | 'itsaplanStatus'>,
   requested: TaskProvider | undefined
 ): TaskProvider {
   const visibleTaskProviders = restoreAvailableDefaultTaskProvider(
     normalizeVisibleTaskProviders(state.settings?.visibleTaskProviders),
     {
       gitlabInstalled: state.preflightStatus?.glab?.installed === true,
-      linearConnected: state.linearStatus?.connected === true
+      linearConnected: state.linearStatus?.connected === true,
+      itsaplanConnected: state.itsaplanStatus?.connected === true
     },
     state.settings?.defaultTaskSource
   )

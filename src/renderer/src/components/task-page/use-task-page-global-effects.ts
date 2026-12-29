@@ -36,6 +36,8 @@ export function useTaskPageGlobalEffects(
     | 'codeHostDetail'
     | 'newGitHubIssue'
     | 'jiraDetail'
+    | 'itsaplan'
+    | 'itsaplanDetail'
     | 'detailPage'
     | 'linearDetail'
     | 'newLinearIssue'
@@ -58,6 +60,8 @@ export function useTaskPageGlobalEffects(
   const { dialogWorkItem } = groups.codeHostDetail
   const { newIssueOpen } = groups.newGitHubIssue
   const { selectedJiraIssue } = groups.jiraDetail
+  const { newItsaplanIssueOpen } = groups.itsaplan
+  const { selectedItsaplanIssue } = groups.itsaplanDetail
   const { closeTaskDetailPage } = groups.detailPage
   const { selectedLinearIssue } = groups.linearDetail
   const { newLinearIssueOpen } = groups.newLinearIssue
@@ -66,10 +70,11 @@ export function useTaskPageGlobalEffects(
   const { closeTaskPage, checkLinearConnection, refreshPreflightStatus, checkJiraConnection } =
     appStoreActions
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
-  // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
+  // GitHub, Linear and It's a Plan details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||
-    (taskSource === 'linear' && Boolean(selectedLinearIssue))
+    (taskSource === 'linear' && Boolean(selectedLinearIssue)) ||
+    (taskSource === 'itsaplan' && Boolean(selectedItsaplanIssue))
   useEffect(() => {
     // Why: when a modal is open, let it own Esc dismissal.
     if (
@@ -77,6 +82,7 @@ export function useTaskPageGlobalEffects(
       newIssueOpen ||
       newLinearIssueOpen ||
       newJiraIssueOpen ||
+      newItsaplanIssueOpen ||
       activeModal !== 'none'
     ) {
       return
@@ -141,6 +147,7 @@ export function useTaskPageGlobalEffects(
     newIssueOpen,
     newLinearIssueOpen,
     newJiraIssueOpen,
+    newItsaplanIssueOpen,
     selectedJiraIssue
   ])
   useEffect(() => {

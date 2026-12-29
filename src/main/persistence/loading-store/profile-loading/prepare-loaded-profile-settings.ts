@@ -3,6 +3,7 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../../shared/execution-host/project-runtime-legacy-migration'
 import { normalizeTaskProviderSettings } from '../../../../shared/work-items/task-providers'
+import { migrateVisibleTaskProviders } from '#shared/work-items/task-provider-visibility-migration'
 import { normalizeAutoRenameBranchFromWorkDefaultOn } from '../../../../shared/source-control/ai/settings/auto-rename-branch-from-work-settings'
 import { normalizePluginSystemEnabledDefaultOn } from '../../../../shared/plugins/plugin-system-settings'
 import { migrateNestedWorkerMaxDepthDefault } from '../../../../shared/orchestration/workers/nested-worker-depth'
@@ -79,6 +80,7 @@ const ONE_SHOT_SETTING_STAMPS = [
   'terminalCursorStyleDefaultedToBlock',
   'terminalRightClickToPasteDefaultedForPlatform',
   'visibleTaskProvidersDefaultedForJira',
+  'visibleTaskProvidersDefaultedForItsaplan',
   'claudeAgentTeamsDefaultDisabledMigrated',
   'agentYoloDefaultsMigrated',
   'localAccountRuntimeDefaultedToAutoForAllUsers',
@@ -95,13 +97,9 @@ function migrateTaskProviders(
     visibleTaskProviders: settings?.visibleTaskProviders,
     defaultTaskSource: settings?.defaultTaskSource
   })
-  const addsJira =
-    settings?.visibleTaskProvidersDefaultedForJira !== true &&
-    !saved.visibleTaskProviders.includes('jira')
   return normalizeTaskProviderSettings({
-    visibleTaskProviders: addsJira
-      ? [...saved.visibleTaskProviders, 'jira' as const]
-      : saved.visibleTaskProviders,
+    visibleTaskProviders: migrateVisibleTaskProviders(saved.visibleTaskProviders, settings)
+      .providers,
     defaultTaskSource: saved.defaultTaskSource
   })
 }

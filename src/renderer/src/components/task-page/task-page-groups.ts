@@ -13,6 +13,7 @@ import type { useTaskPageLinearViewState } from './linear/use-task-page-linear-v
 import type { useTaskPageLinearContextState } from './linear/use-task-page-linear-context-state'
 import type { useTaskPageLinearContextActions } from './linear/use-task-page-linear-context-actions'
 import type { useTaskPageJiraListState } from './jira/use-task-page-jira-list-state'
+import type { useTaskPageItsaplanListState } from './itsaplan/use-task-page-itsaplan-list-state'
 import type { useTaskPageProviderMetadata } from './use-task-page-provider-metadata'
 import type { useTaskPageGitLabLoading } from './gitlab/use-task-page-gitlab-loading'
 import type { useTaskPageLinearListSelection } from './linear/issues/use-task-page-linear-list-selection'
@@ -63,6 +64,7 @@ export type TaskPageGroups = {
   githubSources: ReturnType<typeof useTaskPageGitHubCacheReconciliation>
   newGitHubIssue: ReturnType<typeof useTaskPageGitHubIssueDraft>
   jiraDetail: ReturnType<typeof useTaskPageDetailRouting>['jiraDetail']
+  itsaplanDetail: ReturnType<typeof useTaskPageDetailRouting>['itsaplanDetail']
   detailPage: ReturnType<typeof useTaskPageDetailRouting>['detailPage']
   linearDetail: ReturnType<typeof useTaskPageDetailRouting>['linearDetail']
   linearAttachments: ReturnType<typeof useTaskPageLinearViewState>['linearAttachments']
@@ -82,6 +84,7 @@ export type TaskPageGroups = {
   jiraSearch: ReturnType<typeof useTaskPageJiraListState>['jiraSearch']
   jiraView: ReturnType<typeof useTaskPageJiraListState>['jiraView']
   jiraLoad: ReturnType<typeof useTaskPageJiraListState>['jiraLoad']
+  itsaplan: ReturnType<typeof useTaskPageItsaplanListState>
   linearTeams: ReturnType<typeof useTaskPageProviderMetadata>['linearTeams']
   jiraProjectList: ReturnType<typeof useTaskPageProviderMetadata>['jiraProjectList']
   gitlabList: ReturnType<typeof useTaskPageGitLabLoading>

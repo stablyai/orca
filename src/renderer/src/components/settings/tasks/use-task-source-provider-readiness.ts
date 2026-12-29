@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkillNames
@@ -14,6 +14,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
@@ -33,6 +34,8 @@ export function useTaskSourceProviderReadiness(
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const itsaplanStatus = useAppStoreKey('itsaplanStatus')
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const linearConnected = useLinearProviderConnected()
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
@@ -67,6 +70,14 @@ export function useTaskSourceProviderReadiness(
     preflightStatus.glab.authenticated === true
   const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
   const jiraConnected = !jiraChecking && jiraStatus.connected === true
+  // Null until the first status read; the setup card treats that as still checking.
+  const itsaplanChecking = itsaplanStatus === null
+  const itsaplanConnected = itsaplanStatus?.connected === true
+  useEffect(() => {
+    if (itsaplanChecking) {
+      void refreshItsaplanStatus()
+    }
+  }, [itsaplanChecking, refreshItsaplanStatus])
   const linearChecking =
     linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
   // Normalization returns a new array, so memoize by provider contents.
@@ -99,6 +110,11 @@ export function useTaskSourceProviderReadiness(
         connected: jiraConnected,
         checking: jiraChecking,
         visible: visible.has('jira')
+      },
+      itsaplan: {
+        connected: itsaplanConnected,
+        checking: itsaplanChecking,
+        visible: visible.has('itsaplan')
       }
     }
   }, [
@@ -106,6 +122,8 @@ export function useTaskSourceProviderReadiness(
     gitlabConnected,
     jiraChecking,
     jiraConnected,
+    itsaplanChecking,
+    itsaplanConnected,
     linearChecking,
     linearConnected,
     linearSkillInstalled,

@@ -114,6 +114,12 @@ export function useTaskPageSourceSummary(
         sourceCount: 1,
         hostLabelById,
         hostAvailability: accountAvailability
+      }),
+      itsaplan: noticeFor({
+        providerLabel: labelFor('itsaplan'),
+        sourceCount: 1,
+        hostLabelById,
+        hostAvailability: accountAvailability
       })
     }
   }, [
@@ -136,11 +142,11 @@ export function useTaskPageSourceSummary(
       getTaskSourceAvailabilityNotice({
         providerLabel,
         sourceCount:
-          taskSource === 'linear' || taskSource === 'jira'
+          taskSource === 'linear' || taskSource === 'jira' || taskSource === 'itsaplan'
             ? 1
             : Math.max(1, taskSourceRepoContexts.length),
         hostAvailability:
-          taskSource === 'linear' || taskSource === 'jira'
+          taskSource === 'linear' || taskSource === 'jira' || taskSource === 'itsaplan'
             ? accountBackedTaskSourceHostAvailability
             : taskSourceHostAvailability,
         hostLabelById

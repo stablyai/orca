@@ -13,6 +13,7 @@ import { getWorkItemStateIcon } from '@/components/github/work-item-state-badge'
 import { cn } from '@/lib/class-names'
 import { getClosedIssueReason } from '../../../../../shared/github/work-items/work-item-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'
+import { ItsaplanIcon } from '@/components/icons/ItsaplanIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -64,7 +65,7 @@ function rowReference(row: RowEntry): { id: string; updatedAt: string } | null {
     const prefix = row.item.type === 'mr' ? '!' : '#'
     return { id: `${prefix}${row.item.number}`, updatedAt: row.item.updatedAt }
   }
-  if (row.kind === 'linear') {
+  if (row.kind === 'linear' || row.kind === 'itsaplan') {
     return { id: row.issue.identifier, updatedAt: row.issue.updatedAt }
   }
   return row.kind === 'jira' ? { id: row.issue.key, updatedAt: row.issue.updatedAt } : null
@@ -129,6 +130,9 @@ export function RowIcon({
   if (row.kind === 'jira' || row.kind === 'jira-account') {
     return <JiraIcon className="size-3.5 shrink-0 text-muted-foreground" />
   }
+  if (row.kind === 'itsaplan') {
+    return <ItsaplanIcon className="size-3.5 shrink-0 text-muted-foreground" />
+  }
   return <LinearIcon className="size-3.5 shrink-0 text-muted-foreground" />
 }
 
@@ -151,6 +155,9 @@ export function SelectionIcon({
   }
   if (kind === 'jira') {
     return <JiraIcon className="size-3.5 shrink-0 text-muted-foreground" />
+  }
+  if (kind === 'itsaplan') {
+    return <ItsaplanIcon className="size-3.5 shrink-0 text-muted-foreground" />
   }
   return <LinearIcon className="size-3.5 shrink-0 text-muted-foreground" />
 }

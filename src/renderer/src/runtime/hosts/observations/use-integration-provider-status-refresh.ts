@@ -25,6 +25,9 @@ export function useIntegrationProviderStatusRefresh(
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const itsaplanStatusChecked = useAppStoreKey('itsaplanStatus', (status) => status !== null)
+  const itsaplanStatusContextKey = useAppStoreKey('itsaplanStatusContextKey')
+  const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
@@ -50,6 +53,7 @@ export function useIntegrationProviderStatusRefresh(
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
+  const itsaplanStatusCurrent = itsaplanStatusContextKey === providerRuntimeContextKey
   const pickedIdentity = hostScope?.available
     ? getEnvironmentRuntimeIdentityKey(
         hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
@@ -81,10 +85,17 @@ export function useIntegrationProviderStatusRefresh(
     if (!skipTaskTrackers && (!jiraStatusCurrent || !jiraStatusChecked)) {
       void checkJiraConnection()
     }
+    if (!skipTaskTrackers && (!itsaplanStatusCurrent || !itsaplanStatusChecked)) {
+      void refreshItsaplanStatus()
+    }
     if (usesStorePreflight && (!preflightStatusCurrent || !preflightStatusChecked)) {
       void refreshPreflightStatus()
     }
   }, [
+    itsaplanStatusChecked,
+    itsaplanStatusContextKey,
+    itsaplanStatusCurrent,
+    refreshItsaplanStatus,
     skipTaskTrackers,
     usesStorePreflight,
     checkJiraConnection,

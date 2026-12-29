@@ -7,6 +7,7 @@ import type {
   LinearWorkspaceSelection
 } from '../../../../shared/linear/workspace-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
@@ -19,6 +20,7 @@ import { bindTaskPageJiraItemSourceContext } from './jira/task-page-jira-item-so
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { shouldHideTaskPageListChrome } from './task-page-list-chrome-visibility'
 import { getJiraIssueWorkspaceSeed } from './task-page-source-context'
+import { openItsaplanIssueComposer } from './itsaplan/task-page-itsaplan-workspace-launch'
 import { findJiraIssueDefaultRepo } from '../../../../shared/jira/jira-project-reference'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 export function useTaskPageComposerActions(
@@ -31,6 +33,8 @@ export function useTaskPageComposerActions(
     | 'gitlabPage'
     | 'codeHostDetail'
     | 'jiraDetail'
+    | 'itsaplan'
+    | 'itsaplanDetail'
     | 'linearDetail'
     | 'linearIssueList'
     | 'linearProjectList'
@@ -48,6 +52,8 @@ export function useTaskPageComposerActions(
   const { gitlabDialogItem } = groups.gitlabPage
   const { dialogWorkItem } = groups.codeHostDetail
   const { selectedJiraIssue } = groups.jiraDetail
+  const { itsaplanInstance, itsaplanTaskSourceContext } = groups.itsaplan
+  const { selectedItsaplanIssue } = groups.itsaplanDetail
   const { selectedLinearIssue, clearSelectedLinearIssue } = groups.linearDetail
   const { setLinearIssues, setLinearLoading, setLinearError } = groups.linearIssueList
   const { setLinearProjectsResult, setLinearProjectsError } = groups.linearProjectList
@@ -280,11 +286,22 @@ export function useTaskPageComposerActions(
     },
     [openComposerForJiraItem]
   )
+  const openComposerForItsaplanItem = useCallback(
+    (issue: ItsaplanIssue): void =>
+      openItsaplanIssueComposer({
+        issue,
+        instanceId: itsaplanInstance?.id ?? null,
+        sourceContext: itsaplanTaskSourceContext,
+        repos: groups.repoCatalog.repos
+      }),
+    [itsaplanInstance?.id, itsaplanTaskSourceContext, groups.repoCatalog.repos]
+  )
   const taskPageListChromeHidden = shouldHideTaskPageListChrome({
     taskSource,
     hasGitHubDetail: Boolean(dialogWorkItem),
     hasGitLabDetail: Boolean(gitlabDialogItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
+    hasItsaplanDetail: Boolean(selectedItsaplanIssue),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),
     hasLinearProjectContext: Boolean(selectedLinearProject),
     hasLinearViewContext: Boolean(selectedLinearCustomView)
@@ -298,7 +315,8 @@ export function useTaskPageComposerActions(
       handleLinearTeamSelectionChange,
       handleLinearScopeOpen,
       handleLinearAccessConnected,
-      handleUseJiraItem
+      handleUseJiraItem,
+      openComposerForItsaplanItem
     }
   }
 }

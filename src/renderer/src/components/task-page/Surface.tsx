@@ -3,6 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageFrame } from './Frame'
+import { ItsaplanConnectDialog } from '@/components/itsaplan-connect-dialog'
 
 const LazyGitHubIssueDialog = lazyWithRetry(
   () =>
@@ -60,6 +61,14 @@ const LazyJiraConnectDialog = lazyWithRetry(
   { reloadKey: 'task-page-jira-connect-dialog' }
 )
 
+const LazyItsaplanIssueDialog = lazyWithRetry(
+  () =>
+    import('./itsaplan/creation/IssueDialog').then((m) => ({
+      default: m.TaskPageItsaplanIssueDialog
+    })),
+  { reloadKey: 'task-page-itsaplan-issue-dialog' }
+)
+
 /** Mounts a lazy dialog on first open and keeps it mounted so Radix exit animations complete. */
 function DeferredTaskDialog({
   open,
@@ -109,6 +118,15 @@ export function TaskPageSurface({ groups }: { groups: TaskPageGroups }): React.J
       <DeferredTaskDialog open={groups.connectDialogs.jiraConnectOpen}>
         <LazyJiraConnectDialog groups={groups} />
       </DeferredTaskDialog>
+
+      <DeferredTaskDialog open={groups.itsaplan.newItsaplanIssueOpen}>
+        <LazyItsaplanIssueDialog groups={groups} />
+      </DeferredTaskDialog>
+
+      <ItsaplanConnectDialog
+        open={groups.itsaplan.itsaplanConnectOpen}
+        onOpenChange={groups.itsaplan.setItsaplanConnectOpen}
+      />
     </div>
   )
 }

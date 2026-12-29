@@ -3,6 +3,7 @@ import { errorMessage } from '../errors/error-message'
 export type IntegrationCredentialService =
   | 'Linear'
   | 'Jira'
+  | 'Itsaplan'
   | 'Bitbucket'
   | 'Google'
   | 'Telegram'
@@ -18,6 +19,7 @@ export function isIntegrationCredentialDecryptionError(error: unknown): boolean 
   return (
     message.includes(credentialDecryptionMessage('Linear')) ||
     message.includes(credentialDecryptionMessage('Jira')) ||
+    message.includes(credentialDecryptionMessage('Itsaplan')) ||
     message.includes(credentialDecryptionMessage('Bitbucket')) ||
     message.includes(credentialDecryptionMessage('Google')) ||
     message.includes(credentialDecryptionMessage('Telegram')) ||

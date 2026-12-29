@@ -10,6 +10,7 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
+import { useItsaplanDetailSelection } from './itsaplan/use-itsaplan-detail-selection'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -18,9 +19,13 @@ import {
   pickNewerJiraIssue
 } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
 export function useTaskPageDetailRouting(
-  groups: Pick<TaskPageGroups, 'taskPage' | 'sourceHosts' | 'codeHostDetail'>
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'sourceState' | 'sourceHosts' | 'codeHostDetail' | 'providerStatus'
+  >
 ) {
   const { pageData } = groups.taskPage
+  const { taskSource } = groups.sourceState
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
   const { setDialogWorkItem } = groups.codeHostDetail
   const { openTaskPage } = appStoreActions
@@ -171,7 +176,10 @@ export function useTaskPageDetailRouting(
     setSelectedJiraIssueKey(issue?.key ?? null)
     setSelectedJiraIssueFallback(issue)
   }, [])
-  const closeTaskDetailPage = useCallback(() => {
+  // It's a Plan detail is page-local, not a nav-history entry.
+  const { selectedItsaplanIssue, openItsaplanDetailPage, clearItsaplanDetailPage } =
+    useItsaplanDetailSelection(groups.providerStatus.providerRuntimeContextKey)
+  const closeTrackerDetailPage = useCallback(() => {
     setSelectedJiraIssue(null)
     const state = useAppStore.getState()
     const currentEntry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
@@ -200,6 +208,10 @@ export function useTaskPageDetailRouting(
       }
     }))
   }, [clearSelectedLinearIssue, setDialogWorkItem, setSelectedJiraIssue])
+  const closeTaskDetailPage =
+    taskSource === 'itsaplan' && selectedItsaplanIssue
+      ? clearItsaplanDetailPage
+      : closeTrackerDetailPage
   const selectedJiraIssueKey = pageData.openJiraIssue?.key ?? selectedJiraIssueKeyState
   const selectedJiraIssueFallback = pageData.openJiraIssue ?? selectedJiraIssueFallbackState
   const jiraCacheSnapshot = useAppStoreFields(
@@ -276,6 +288,7 @@ export function useTaskPageDetailRouting(
       setSelectedJiraIssue,
       openJiraDetailPage
     },
+    itsaplanDetail: { selectedItsaplanIssue, openItsaplanDetailPage },
     detailPage: { closeTaskDetailPage },
     linearDetail: {
       linearSelectionRequest: linearSelection.request,

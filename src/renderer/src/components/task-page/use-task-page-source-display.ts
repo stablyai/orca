@@ -15,12 +15,14 @@ export function useTaskPageSourceDisplay(
     | 'taskHosts'
     | 'sourceHosts'
     | 'githubModeState'
+    | 'itsaplan'
     | 'githubSources'
     | 'githubMutations'
   >
 ) {
   const { selectedRepos } = groups.repoScope
   const { selectedLinearWorkspace, selectedJiraSite } = groups.accountScope
+  const { itsaplanInstanceName } = groups.itsaplan
   const { sourceOptions } = groups.listOptions
   const { taskSource } = groups.sourceState
   const { taskSourceRepoContexts, hostRegistryById, hostLabelById } = groups.taskHosts
@@ -55,7 +57,7 @@ export function useTaskPageSourceDisplay(
         hostLabelById
       })
     }
-    if (taskSource === 'linear' || taskSource === 'jira') {
+    if (taskSource === 'linear' || taskSource === 'jira' || taskSource === 'itsaplan') {
       return getTaskSourceContextSummary({
         provider: taskSource,
         providerLabel,
@@ -63,7 +65,8 @@ export function useTaskPageSourceDisplay(
         accountHostId: accountBackedTaskSourceHostId,
         hostLabelById,
         linearWorkspaceName,
-        jiraSiteName
+        jiraSiteName,
+        itsaplanInstanceName
       })
     }
     return getTaskSourceContextSummary({
@@ -88,6 +91,7 @@ export function useTaskPageSourceDisplay(
     githubMode,
     hostLabelById,
     hostRegistryById,
+    itsaplanInstanceName,
     jiraSiteName,
     linearWorkspaceName,
     selectedRepos.length,

@@ -13,6 +13,7 @@ import { useTaskPageDetailRouting } from './use-task-page-detail-routing'
 import { useTaskPageLinearViewState } from './linear/use-task-page-linear-view-state'
 import { useTaskPageLinearContextActions } from './linear/use-task-page-linear-context-actions'
 import { useTaskPageJiraListState } from './jira/use-task-page-jira-list-state'
+import { useTaskPageItsaplanListState } from './itsaplan/use-task-page-itsaplan-list-state'
 import { useTaskPageResumeRestoration } from './use-task-page-resume-restoration'
 import { useTaskPageProviderMetadata } from './use-task-page-provider-metadata'
 import { useTaskPageGitLabLoading } from './gitlab/use-task-page-gitlab-loading'
@@ -105,7 +106,7 @@ function useTaskPageGroups(): TaskPageGroups {
     githubCache
   })
   const newGitHubIssue = useTaskPageGitHubIssueDraft(source)
-  const { jiraDetail, detailPage, linearDetail } = useTaskPageDetailRouting({
+  const { jiraDetail, itsaplanDetail, detailPage, linearDetail } = useTaskPageDetailRouting({
     ...source,
     codeHostDetail
   })
@@ -136,6 +137,7 @@ function useTaskPageGroups(): TaskPageGroups {
     jiraView,
     jiraLoad
   } = useTaskPageJiraListState(source)
+  const itsaplan = useTaskPageItsaplanListState(source)
   useTaskPageResumeRestoration({
     ...source,
     githubSearch,
@@ -208,7 +210,12 @@ function useTaskPageGroups(): TaskPageGroups {
     githubLoad,
     githubSources
   })
-  const sourceDisplay = useTaskPageSourceDisplay({ ...source, githubSources, githubMutations })
+  const sourceDisplay = useTaskPageSourceDisplay({
+    ...source,
+    itsaplan,
+    githubSources,
+    githubMutations
+  })
   const { jiraCreateOptions, newJiraIssue } = useTaskPageJiraCreationState({
     ...source,
     newLinearIssue
@@ -275,6 +282,8 @@ function useTaskPageGroups(): TaskPageGroups {
     codeHostDetail,
     newGitHubIssue,
     jiraDetail,
+    itsaplan,
+    itsaplanDetail,
     detailPage,
     linearDetail,
     newLinearIssue,
@@ -311,6 +320,8 @@ function useTaskPageGroups(): TaskPageGroups {
     ...source,
     codeHostDetail,
     jiraDetail,
+    itsaplan,
+    itsaplanDetail,
     linearDetail,
     linearIssueList,
     linearProjectList,
@@ -332,6 +343,8 @@ function useTaskPageGroups(): TaskPageGroups {
     githubSources,
     newGitHubIssue,
     jiraDetail,
+    itsaplan,
+    itsaplanDetail,
     detailPage,
     linearDetail,
     linearAttachments,
