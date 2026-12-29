@@ -21,9 +21,9 @@ import type { WhoCanAskConnector } from './who-can-ask-connectors'
 export type TeamsReads = {
   /** The bot's computer finds people in Teams for a phone (BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY). */
   canFind: boolean
-  /** Its Orca account has Teams. A company stays saved when Teams is switched off: its people can then
-   *  only be seen and removed. */
-  on: boolean
+  /** Its Orca account doesn't have Teams. A company stays saved when Teams is switched off: its people
+   *  can then only be seen and removed. */
+  off: boolean
 }
 
 export function teamsConnectors({
@@ -34,7 +34,7 @@ export function teamsConnectors({
   titled,
   separator,
   canFind,
-  on
+  off
 }: {
   client: RpcClient | null
   bot: PhoneBot
@@ -51,7 +51,6 @@ export function teamsConnectors({
     })),
     separator
   )
-  const off = canFind && !on
   const place = t('bots.teams.whoCanAsk.place', '{{name}}’s teams', { name: bot.name })
   const whoCanBeAdded = t(
     'bots.teams.whoCanAsk.noMatchDetail',
@@ -72,7 +71,7 @@ export function teamsConnectors({
       stamp: { source: 'teams', workspaceId: companyId },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
       search:
-        client && canFind && on && ready
+        client && canFind && !off && ready
           ? async (query) => {
               const found = await slackCall(
                 () =>
@@ -86,7 +85,8 @@ export function teamsConnectors({
               return found.ok ? { ok: true, value: teamsPeopleFound(found.value) } : found
             }
           : null,
-      ...(canFind || !ready ? {} : { needsUpdate: true as const }),
+      ...(canFind || off || !ready ? {} : { needsUpdate: true as const }),
+      ...(off ? { off: true as const } : {}),
       checking: false,
       notYet:
         ready || off

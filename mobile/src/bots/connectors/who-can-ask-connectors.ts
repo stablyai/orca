@@ -71,6 +71,8 @@ export type WhoCanAskConnector = {
   emptyHint?: { title: string; detail: string }
   /** The bot's computer is too old to find people here: no Add, and one line says so. */
   needsUpdate?: true
+  /** Switched off for the account: a pick made before is given up. */
+  off?: true
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
 }

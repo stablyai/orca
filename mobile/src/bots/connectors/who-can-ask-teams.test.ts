@@ -18,10 +18,10 @@ const listsOf = (
   canFind: boolean,
   {
     state = 'installed',
-    on = true,
+    off = false,
     listedIn = OTHER,
     domain
-  }: { state?: 'installed' | 'review'; on?: boolean; listedIn?: string; domain?: string } = {}
+  }: { state?: 'installed' | 'review'; off?: boolean; listedIn?: string; domain?: string } = {}
 ) => {
   const client = rpc.createFakeRpcClient()
   const none = { value: null, checking: false }
@@ -42,7 +42,7 @@ const listsOf = (
     linear: none,
     github: none,
     chatApps: { canFind: true, discordOwnerIds: [] },
-    teams: { canFind, on }
+    teams: { canFind, off }
   }).filter(({ kind }) => kind === 'teams')
   return { client, bot, lists }
 }
@@ -86,11 +86,17 @@ it('asks nobody on an older computer, or before the company has the assistant', 
   expect(ready?.search).not.toBeNull()
 })
 
-it.each(['installed', 'review'] as const)(
-  'only lists who is already there while Teams is off for the account: %s',
-  (state) => {
-    const { lists } = listsOf(true, { on: false, state, listedIn: COMPANY })
+it.each([
+  ['installed', true],
+  ['review', true],
+  ['installed', false],
+  ['review', false]
+] as const)(
+  'only lists who is already there while Teams is off for the account: %s, relayed whole: %s',
+  (state, canFind) => {
+    const { lists } = listsOf(canFind, { off: true, state, listedIn: COMPANY })
     expect(lists).toHaveLength(1)
+    expect(lists[0]).toHaveProperty('off')
     expect(lists[0]).toMatchObject({ key: `teams:${COMPANY}`, search: null, notYet: '' })
     expect(lists[0]).not.toHaveProperty('needsUpdate')
   }
