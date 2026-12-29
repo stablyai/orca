@@ -108,16 +108,11 @@ function runProbe(
 
   function attempt(): void {
     retryTimer = null
+    // A cutover retry reads the replacement connection, so the answer is recorded under its epoch.
     const epoch = hostConnectionEpoch(client)
     void sendHostStatusRead(client).then(
       (reply) => {
         if (cancelled) {
-          return
-        }
-        // A correlated reply from the retired socket is definitive for that request,
-        // not for the capability or identity gates of the current connection.
-        if (epoch !== hostConnectionEpoch(client)) {
-          retryTimer = setTimeout(attempt, CUTOVER_RETRY_DELAY_MS)
           return
         }
         const landed = decodeHostStatusReply(reply)
@@ -125,7 +120,9 @@ function runProbe(
           scheduleRetry(false)
           return
         }
-        observed.set(client, { epoch, status: landed.status })
+        if (epoch === hostConnectionEpoch(client)) {
+          observed.set(client, { epoch, status: landed.status })
+        }
         listener.onStatus(landed.status)
       },
       (error: unknown) => {
