@@ -1,4 +1,7 @@
 import { codexAuthEpochForHome, advanceCodexAuthEpochForHome } from './codex-auth-epoch'
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 export { codexAuthEpochForHome } from './codex-auth-epoch'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
@@ -55,6 +58,7 @@ export function runWhileSettlingKeptCodexSession(
 
 export type CodexSessionAuthState = {
   epoch: number
+  configSignature?: string
   unverified?: boolean
   retired?: boolean
 }
@@ -66,7 +70,17 @@ export function recordCodexAttemptAuthLaunch(
   const key = homeKey(codexHome)
   attempt.auth = {
     epoch: key ? codexAuthEpochForHome(key) : 0,
+    configSignature: codexHomeConfigSignature(codexHome),
     ...(key !== null && signedOutHomes.has(key) ? { unverified: true } : {})
+  }
+}
+
+function codexHomeConfigSignature(codexHome: string | null | undefined): string {
+  try {
+    const file = statSync(join(codexHome || getSystemCodexHomePath(), 'config.toml'))
+    return [file.dev, file.ino, file.size, file.mtimeMs].join(':')
+  } catch {
+    return 'missing'
   }
 }
 
@@ -159,6 +173,8 @@ export function isCodexSessionAuthRetired(
   return (
     session.auth?.retired === true ||
     session.connection.authRetired === true ||
+    (session.auth?.configSignature !== undefined &&
+      session.auth.configSignature !== codexHomeConfigSignature(session.codexHome)) ||
     isCodexHomeAuthRetired(session.codexHome, session.auth?.epoch)
   )
 }

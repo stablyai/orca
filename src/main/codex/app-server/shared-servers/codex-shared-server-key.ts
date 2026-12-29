@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
@@ -163,6 +163,19 @@ async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
   return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
 }
 
+async function launchConfig(launch: CodexAppServerLaunch): Promise<string> {
+  const home =
+    launch.envToDelete?.includes('CODEX_HOME') || !launch.env?.CODEX_HOME
+      ? getSystemCodexHomePath()
+      : launch.env.CODEX_HOME
+  try {
+    const config = await stat(join(home, 'config.toml'))
+    return [config.dev, config.ino, config.size, config.mtimeMs].join(':')
+  } catch {
+    return 'missing'
+  }
+}
+
 /** Chats share a server only when the binary, flags, account home, base env and skill roots match,
  *  plus the login if Codex unloads a released thread at once: else the old server keeps its lock. */
 export async function codexSharedServerSpec(
@@ -178,9 +191,10 @@ export async function codexSharedServerSpec(
     compareAppVersions(version, '0.154.0') >= 0 &&
     launch.args.at(-1) === 'app-server' &&
     !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
-  const [generation, login] = await Promise.all([
+  const [generation, login, config] = await Promise.all([
     launchGeneration(launch, codexVersion),
-    unloadsAtOnce ? launchLogin(launch) : undefined
+    unloadsAtOnce ? launchLogin(launch) : undefined,
+    launchConfig(launch)
   ])
   // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
   const args = unloadsAtOnce
@@ -208,6 +222,7 @@ export async function codexSharedServerSpec(
         command: launch.command,
         generation,
         login,
+        config,
         args,
         env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         envToDelete,

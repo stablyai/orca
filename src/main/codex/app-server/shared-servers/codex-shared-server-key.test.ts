@@ -35,8 +35,11 @@ describe('shared Codex server key', () => {
       return (await codexSharedServerSpec({ ...launch('/repo', []), env }, [], version)).key
     }
     try {
+      await writeFile(join(home, 'config.toml'), 'model_provider = "direct-a"\n')
       const first = await keyFor('acct-a', 'a@example.com', 'plus', 'token-1')
       expect(await keyFor('acct-a', 'a@example.com', 'pro', 'token-2')).toBe(first)
+      await writeFile(join(home, 'config.toml'), 'model_provider = "different-provider"\n')
+      expect(await keyFor('acct-a', 'a@example.com', 'plus', 'token-1')).not.toBe(first)
       expect(await keyFor('acct-b', 'a@example.com', 'plus', 'token-3')).not.toBe(first)
       // Members of one team workspace share its account id.
       expect(await keyFor('acct-a', 'b@example.com', 'plus', 'token-4')).not.toBe(first)
