@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { catchUpCodexThread } from './codex-structured-thread-catch-up'
@@ -14,7 +14,7 @@ import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
 import type { KeptCodexHelperLeads } from './codex-kept-reopen'
 import { spawnOf } from './codex-kept-spawns'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
 
 const command = (id: string, status: string, output?: string) => ({
@@ -208,7 +208,7 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     relay: {
       reattached: false,
       ownServer: false,
-      releaseOutput: () => {},
+      releaseOutput: async () => {},
       endedWork: () => undefined,
       openWork: () => undefined,
       claimHelper: (threadId: string) => {

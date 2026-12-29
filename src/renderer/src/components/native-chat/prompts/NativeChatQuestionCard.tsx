@@ -13,7 +13,7 @@ import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
-import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
 import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step-height'
@@ -63,10 +63,13 @@ export function NativeChatQuestionCard({
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
+  const localAnswerRef = useRef<HTMLTextAreaElement>(null)
+  const answerRef = answerInputRef ?? localAnswerRef
   const surfaceRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<{ escape: () => boolean; returnToDraft: () => void } | null>(null)
+  const clickedStepRef = useRef<number | null>(null)
   const [showBack, setShowBack] = useState(false)
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
@@ -244,6 +247,15 @@ export function NativeChatQuestionCard({
     }
   }
 
+  // The rest of a double-click must not answer the question its first click advanced to.
+  const clickOption = (optionIndex: number, repeatClick: boolean): void => {
+    if (repeatClick && clickedStepRef.current !== index) {
+      return
+    }
+    clickedStepRef.current = index
+    pickOption(optionIndex)
+  }
+
   const confirm = (fromKeyboard = false): void => {
     autoAdvance.cancel()
     if (blocked) {
@@ -283,6 +295,7 @@ export function NativeChatQuestionCard({
     <NativeChatQuestionAnswerField
       step={index}
       multiline={freeTextInput?.multiline === true}
+      singleLine={freeTextInput !== undefined && freeTextInput.multiline !== true}
       compact={typedOnly}
       inline={inlineAnswerSubmit}
       value={otherText[index] ?? ''}
@@ -290,7 +303,7 @@ export function NativeChatQuestionCard({
       disabled={isSubmitting}
       takesFocus={q.options.length === 0}
       placeholder={answerPlaceholder}
-      inputRef={answerInputRef}
+      inputRef={answerRef}
       onChange={(value) => setOther(index, value)}
       onPointerChoose={() => {
         autoAdvance.cancel()
@@ -309,7 +322,14 @@ export function NativeChatQuestionCard({
         className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-4 mt-2')}
         files={attachments.list(index)}
         hostEnvironmentId={attachments.hostEnvironmentId}
-        onRemove={isSubmitting ? undefined : attachments.remove}
+        onRemove={
+          isSubmitting
+            ? undefined
+            : (id) => {
+                attachments.remove(id)
+                answerRef.current?.focus({ preventScroll: true })
+              }
+        }
       />
     ) : null
 
@@ -387,7 +407,7 @@ export function NativeChatQuestionCard({
                           preview={opt.preview}
                           selected={(selections[index] ?? []).includes(i)}
                           disabled={isSubmitting}
-                          onSelect={() => pickOption(i)}
+                          onSelect={(repeatClick) => clickOption(i, repeatClick)}
                           onEnter={() => pickOption(i, 'enter')}
                         />
                       ))}

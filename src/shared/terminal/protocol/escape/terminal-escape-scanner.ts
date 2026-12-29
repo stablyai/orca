@@ -8,6 +8,7 @@ const ESC = '\x1b'
 const MAX_CARRIED_ESCAPE_CHARS = 512
 
 /* oxlint-disable no-control-regex -- these match terminal escape sequences, which start with ESC */
+const NON_CSI_RE = /\x1b(?!\[)/
 const CSI_RE = /^\x1b\[([?>=<]?)([0-9:;]*)([ -/]*[@-~])/
 const UNFINISHED_CSI_RE = /^\x1b\[[?>=<]?[0-9:;]*[ -/]*$/
 // Terminal control strings (titles, graphics, queries) never paint their payload text.
@@ -22,11 +23,21 @@ type TerminalEscapeObserver = {
 
 /** Incremental painted-text/CSI reader; terminal string payloads are never painted text. */
 export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
+  canSkipTextAndCsi: (data: string) => boolean
   observe: (data: string) => void
 } {
   let carry = ''
   let stringPending = false
   return {
+    // An observer ignoring text and CSI must still track strings and split escapes.
+    canSkipTextAndCsi(data: string): boolean {
+      return (
+        !carry &&
+        !stringPending &&
+        (!data.includes(ESC) ||
+          (!NON_CSI_RE.test(data) && !UNFINISHED_CSI_RE.test(data.slice(data.lastIndexOf(ESC)))))
+      )
+    },
     observe(data: string): void {
       const input = carry + data
       carry = ''

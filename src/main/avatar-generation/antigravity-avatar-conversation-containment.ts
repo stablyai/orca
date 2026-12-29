@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { antigravityUserHome } from '../antigravity/antigravity-chat-user-skills'
+import { antigravityUserHome } from '../antigravity/chat/antigravity-chat-user-skills'
 import { createdAtOrAfterSnapshot, isDirectChildInRoot } from './avatar-image-file-read'
 import {
   antigravityConversationIds,

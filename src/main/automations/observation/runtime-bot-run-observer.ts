@@ -9,7 +9,7 @@ import { botAutomationSetup, botOnSetup } from '../../../shared/bots/settings/bo
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../../shared/connector-bot-linear-contract'
 import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
 import { runtimeBotRunResults } from '../../bots/runs/bot-run-results'
-import type { BotRunSend } from '../../bots/bot-run-turn-watch'
+import type { BotRunSend } from '../../bots/runs/bot-run-turn-watch'
 import {
   findConversationChat,
   type ExternalConversationLinkStore
@@ -122,13 +122,13 @@ export async function observeBotAutomationRun(
   if (!botTarget || !sessionId) {
     return null
   }
-  const rawBot = runtime.bots?.list().find((entry) => entry.id === botTarget.botId)
+  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botTarget.botId)
   if (!rawBot) {
     return null
   }
   const setup = botAutomationSetup(botTarget, rawBot)
   const bot = setup.own ? botOnSetup(rawBot, setup) : rawBot
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {
     throw new Error('Chat session unavailable')
@@ -141,7 +141,7 @@ export async function observeBotAutomationRun(
   if (!send) {
     return null
   }
-  const linkStore = typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+  const linkStore = runtime.parts.host.requireStore()
   const deliveryTarget = resolveReattachedBotRunDeliveryTarget(
     automation,
     run,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
@@ -21,7 +21,7 @@ describe('structured worker follow-up report', () => {
 
   function setupFollowUp() {
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     const first = db.tasks.createTask({ spec: 'first assignment' })
     const firstDispatch = createRootDispatch(db, first.id, HANDLE, PANE_KEY, undefined, INCARNATION)
     db.dispatchCompletion.completeDispatch(firstDispatch.id)

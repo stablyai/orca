@@ -12,7 +12,7 @@ import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   useBotRowOpen
-} from './bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import type { BotConnector } from './bot-connectors'
 import { botConnectorTitleText, type BotConnectorTitle } from './bot-connector-titles'
@@ -193,7 +193,7 @@ export function BotConnectorRow(props: {
       }}
       narrowSpans={props.body !== undefined}
     >
-      {props.lead ? <div className="mt-2">{props.lead}</div> : null}
+      {props.lead ? <div className="mt-2 empty:hidden">{props.lead}</div> : null}
       {props.body ?? (
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

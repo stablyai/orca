@@ -7,7 +7,10 @@ import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-sessio
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/thread-goals/agent-session-goal-check-display'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
+import {
+  AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION,
+  AGENT_SESSION_TURN_NOTICE_PRESENTATION
+} from '../../../agent-session/journal/agent-session-turn-notice'
 import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
 import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
@@ -48,7 +51,7 @@ export type NativeChatTurnFoldRow = {
   reportsFailure: boolean
   /** Plans and turn notices remain visible independently of the agent's answer. */
   explainsTurn: boolean
-  /** A person's steer or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
+  /** A person's steer, a delegated prompt or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
   /** A person's message inside a turn it did not open; the agent's next reply answers it. */
   steersTurn?: boolean
@@ -157,6 +160,7 @@ function deriveTurnFoldRow(
             block.presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION ||
             block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION ||
             block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
+            block.presentation === AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION ||
             block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION ||
             block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY ||
             reportsOnFinishedReply(block))
@@ -172,6 +176,7 @@ function deriveTurnFoldRow(
           isAgentSessionReplyBoundaryBlock(block) ||
           (block.type === 'text' &&
             (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
+              block.presentation === AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION ||
               block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION))
       ),
     endsWordsReply: message.blocks.some(
@@ -203,7 +208,8 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
 
 /** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
-  rows: readonly NativeChatTurnFoldRow[]
+  rows: readonly NativeChatTurnFoldRow[],
+  markerAnswers?: ReadonlyMap<number, number>
 ): ReadonlySet<number> {
   const answers = new Set<number>()
   const latest = new Map<string, number>()
@@ -225,6 +231,10 @@ export function nativeChatTurnAnswerRows(
     const row = rows[index]!
     if (row.goalCheckAnswer) {
       answers.add(index)
+    }
+    const markerAnswer = markerAnswers?.get(index)
+    if (markerAnswer !== undefined) {
+      answers.add(markerAnswer)
     }
     if (row.turnKey === undefined) {
       continue
@@ -293,14 +303,17 @@ export function nativeChatTurnAnswerRows(
 /** Fold settled, unexpanded turns when they gain a duration/status row. Running turns stay open; newly settled turns start collapsed without separate disclosure cleanup. */
 export function nativeChatTurnFold({
   rows,
+  markerAnswers,
   settledTurnKeys,
   expandedTurnKeys
 }: {
   rows: readonly NativeChatTurnFoldRow[]
+  /** The answer each hidden quiet marker follows (`nativeChatQuietAnswers`). */
+  markerAnswers?: ReadonlyMap<number, number>
   settledTurnKeys: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
 }): NativeChatTurnFold {
-  const answers = nativeChatTurnAnswerRows(rows)
+  const answers = nativeChatTurnAnswerRows(rows, markerAnswers)
   const lastWorkByTurn = new Map<string, number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!

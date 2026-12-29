@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
-import { openBotSession } from '../bots/bot-session-open'
+import { openBotSession } from '../bots/chats/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
@@ -62,7 +62,7 @@ function useOutcome(
       return
     }
     let live = true
-    void callBotRpc<BotRequestCardReading>({ hostId }, 'bots.request.outcome', {
+    void callBotRpc({ hostId }, 'bots.request.outcome', {
       messageId
     })
       .then((result) => {

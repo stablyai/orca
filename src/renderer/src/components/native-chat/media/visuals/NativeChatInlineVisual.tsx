@@ -30,7 +30,7 @@ import {
 } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
-import type { NativeChatVisualOwner } from './native-chat-visual-owner'
+import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 export function NativeChatVisualUnavailable(): React.JSX.Element {
   const t = useTranslate()
@@ -172,7 +172,7 @@ export function NativeChatInlineVisual({
               onOpenChange={setShareOpen}
             />
           </div>
-          {/* Pages carry no side padding; this keeps them off the border, in the page's own color. */}
+          {/* Keep content off the border even when the page has no padding. */}
           <div className="bg-chat-canvas p-3">
             <NativeChatVisualFrame
               document={state.document}

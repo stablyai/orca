@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
-import { buildWindowsDispatchBriefPointer } from '../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 import { sendAgentTurn, type TerminalTurn } from '../../orchestration/turn-delivery/send-agent-turn'
 
 const PTY = 'pty-claude'
@@ -43,18 +43,11 @@ async function sendBrief(
   vi.useFakeTimers()
   const runtime = new OrcaRuntimeService()
   const writes: string[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected registration a spawned worker terminal goes through; no public seam exists.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { launchAgent?: string }>
-    handles: Map<string, unknown>
-    headlessTerminals: Map<string, { writeChain: Promise<void> }>
-  }
+  const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
-    runtime.onPtyData(PTY, chunk, Date.now())
+    runtime.parts.ingestion.onPtyData(PTY, chunk, Date.now())
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data.includes('\x1b[200~')) {
@@ -66,23 +59,23 @@ async function sendBrief(
     getForegroundProcess: async () => 'claude',
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  internals.registerPty(PTY, 'wt-1')
-  const pty = internals.ptysById.get(PTY)!
+  runtime.parts.registry.registerPty(PTY, 'wt-1')
+  const pty = records.ptysById.get(PTY)!
   pty.launchAgent = 'claude'
-  internals.issuePtyHandle(pty)
-  const [handle = ''] = internals.handles.keys()
+  records.issuePtyHandle(pty)
+  const [handle = ''] = records.handles.keys()
   feed(`\x1b[?2004h${IDLE_TITLE}${composer([''])}`)
-  await internals.headlessTerminals.get(PTY)!.writeChain
+  await screens.headlessTerminals.get(PTY)!.writeChain
   const send = sendAgentTurn({
     kind: 'terminal',
-    runtime,
+    input: runtime.parts.input,
     handle,
     turn: { purpose, body, operationId: 'req-1' },
     withholdSubmitOnDialog,
     beforeWrite: () => {
       if (menuBeforeEnter && writes.length > 0) {
         // The last screen check runs before the model has applied this output.
-        const screen = internals.headlessTerminals.get(PTY)!
+        const screen = screens.headlessTerminals.get(PTY)!
         screen.writeChain = screen.writeChain.then(() => new Promise(() => {}))
         feed(UNKNOWN_MENU)
       }
@@ -94,7 +87,7 @@ async function sendBrief(
   )
   await vi.advanceTimersByTimeAsync(60_000)
   const refusal = await send
-  await runtime.onPtyExit(PTY, 0)
+  await runtime.parts.exits.onPtyExit(PTY, 0)
   return { entered: writes.includes('\r'), refusal }
 }
 

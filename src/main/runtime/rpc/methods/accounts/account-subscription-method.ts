@@ -19,7 +19,7 @@ type SwitchingSnapshot = { automaticAccountSwitching: true; pausedAccounts: Paus
 
 function getSwitchingStore(runtime: RpcContext['runtime']) {
   try {
-    return typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+    return runtime.parts.host.requireStore()
   } catch {
     return undefined
   }
@@ -44,6 +44,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
   name: 'accounts.subscribe',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
   params: null,
   handler: async (_params, { runtime, connectionId, signal, caller, clientCapabilities }, emit) => {
     if (signal?.aborted) {

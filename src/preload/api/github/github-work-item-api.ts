@@ -45,7 +45,8 @@ import type {
 import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
 import type {
   GitHubCreateIssueResult,
-  GitHubIssueUpdate
+  GitHubIssueUpdate,
+  GitHubIssueUpdateResult
 } from '../../../shared/work-items/issue-mutation-types'
 
 export type GitHubRepoSelectorArgs = {
@@ -59,6 +60,7 @@ export type GithubWorkItemApi = {
   issue: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
@@ -83,6 +85,7 @@ export type GithubWorkItemApi = {
     type: 'issue' | 'pr'
     preview?: boolean
     speculative?: boolean
+    omitMergeSettings?: boolean
     wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | GitHubPreviewRefused | null>
   workItemDetails: (
@@ -133,7 +136,7 @@ export type GithubWorkItemApi = {
       updates: GitHubIssueUpdate
       ownerRepo?: GitHubOwnerRepo
     }
-  ) => Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }>
+  ) => Promise<GitHubIssueUpdateResult>
   addIssueComment: (
     args: GitHubRepoSelectorArgs & {
       number: number

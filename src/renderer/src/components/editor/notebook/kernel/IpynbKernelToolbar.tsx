@@ -38,7 +38,7 @@ import {
   restartKernel,
   selectEnvironment
 } from './ipynb-kernel-session'
-import { useNotebookKernelState } from './ipynb-kernel-store'
+import { useNotebookKernelState } from '@/lib/editor/notebook/ipynb-kernel-store'
 
 type KernelState = ReturnType<typeof useNotebookKernelState>
 

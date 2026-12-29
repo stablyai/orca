@@ -2,7 +2,7 @@ import {
   agentMenuContextKeys,
   createAgentMenuTerminalPendingSelector,
   useAgentMenuLaunchFacts
-} from './agent-menu-launch-facts'
+} from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
   useAppViewExternalStore,
@@ -219,7 +219,7 @@ export function useAgentMenuObservation(
     includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
-  const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
+  const { acquisitionKey, contextKey, hostKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
         state: 'loading',
@@ -251,6 +251,7 @@ export function useAgentMenuObservation(
     preferencesInherited: hostPreferences.inherited,
     detection,
     contextKey,
+    hostKey,
     selectionFor: (
       agent: TuiAgent | null,
       surface?: AgentLaunchSurface,

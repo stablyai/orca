@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import SyncDatabase from '../../sqlite/sync-database'
-import { narrowGroupMailBatch } from '../bot-group-peer-requests'
+import { narrowGroupMailBatch } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -55,7 +55,10 @@ function room(queued: string, db?: OrchestrationDb) {
       members: [{ ...group.members[0]!, stoppedThroughSequence: line.sequence }]
     })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowing reads only the room store and orchestration database.
-  const groups = { store, runtime: { getOrchestrationDb: () => db } } as unknown as BotGroupRuntime
+  const groups = {
+    store,
+    runtime: { parts: { orchestration: { getOrchestrationDb: () => db } } }
+  } as unknown as BotGroupRuntime
   return { groups, stop }
 }
 

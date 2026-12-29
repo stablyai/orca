@@ -1,7 +1,7 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,
@@ -39,7 +39,9 @@ export async function readBotTurn(
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
 }> {
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const target = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.replyTarget(chatPaneKey(sessionId))
   const conversation: BotRequestConversation | null = target
     ? {
         source: target.key.source,
@@ -85,7 +87,7 @@ function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   return {
     bot,
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null

@@ -16,7 +16,14 @@ import {
 
 export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
 
-export const CHAT_APP_SOURCES = ['slack', 'discord', 'lark', 'telegram', 'imessage'] as const
+export const CHAT_APP_SOURCES = [
+  'slack',
+  'discord',
+  'lark',
+  'telegram',
+  'imessage',
+  'teams'
+] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
 export type ChatAppDescriptor = {
@@ -37,7 +44,12 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: 'slack',
     verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete']
   },
-  discord: { source: 'discord', label: CONNECTOR_SOURCE_NAMES.discord, command: null },
+  discord: {
+    source: 'discord',
+    label: CONNECTOR_SOURCE_NAMES.discord,
+    command: 'discord',
+    verbs: ['read']
+  },
   lark: {
     source: 'lark',
     label: CONNECTOR_SOURCE_NAMES.lark,
@@ -55,7 +67,9 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     label: CONNECTOR_SOURCE_NAMES.imessage,
     command: null,
     ownerOnly: true
-  }
+  },
+  // The bot answers where it was asked; it has no command of its own.
+  teams: { source: 'teams', label: CONNECTOR_SOURCE_NAMES.teams, command: null }
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
@@ -81,9 +95,11 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
-  [/^https?:\/\/github\.com\//i, 'github'],
-  [/^https?:\/\/linear\.app\//i, 'linear']
+  [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
+  [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
+// "teams:" also starts ordinary titles, so only a ref naming a company counts as Teams.
+const TEAMS_REF = /^teams:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?::|$)/
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
 /** Identifies a connector source only from an explicit `<source>:` prefix or URL (never bare names). */
@@ -96,7 +112,7 @@ export function explicitRefSourceOf(input: string): ConnectorSource | null {
   if (colon > 0) {
     const prefix = trimmed.slice(0, colon)
     const matched = CONNECTOR_SOURCES.find((source) => source === prefix)
-    if (matched) {
+    if (matched && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
       return matched
     }
   }
@@ -174,13 +190,22 @@ export function wrongSourceRefusal(
 }
 
 export type BotChatAppLinks = Partial<
-  Pick<Bot, 'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots'>
+  Pick<
+    Bot,
+    'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+  >
 >
+
+/** Whether people can ask the bot in Teams, as last saved here. */
+export const botIsInTeams = (bot: Partial<Pick<Bot, 'teamsCompanies'>>): boolean =>
+  (bot.teamsCompanies ?? []).some(({ state }) => state === 'installed' || state === 'published')
 
 /** Connected chat apps for one bot from synchronous trusted host metadata (zero network calls). */
 export function botConnectedChatApps(
   bot: BotChatAppLinks,
-  options?: { imessageBotId?: string | null }
+  /** What the host knows beside the record. A company stays saved when Teams is switched off again, so
+   *  it counts only while the cloud lists Teams. */
+  options?: { imessageBotId?: string | null; cloudHasTeams?: boolean }
 ): ChatAppSource[] {
   const connected: ChatAppSource[] = []
   if (botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0) {
@@ -194,6 +219,9 @@ export function botConnectedChatApps(
   }
   if (botTelegramBots({ telegramBots: bot.telegramBots }).length > 0) {
     connected.push('telegram')
+  }
+  if (options?.cloudHasTeams && botIsInTeams(bot)) {
+    connected.push('teams')
   }
   if (options?.imessageBotId && bot.id && options.imessageBotId === bot.id) {
     connected.push('imessage')

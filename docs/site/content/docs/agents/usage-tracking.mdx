@@ -5,9 +5,11 @@ description: Track live AI rate limits, reset timers, and credit balances across
 
 Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCode / OpenCode Go, Kimi Code, MiniMax, Grok, Cursor, DeepSeek, GitHub Copilot CLI, ZCode, and GLM Coding Plans and surfaces it in the status bar, so you know how close you are to a rate limit before an agent stalls.
 
-Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) and appears by default whenever `agy` is installed. To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
+The Antigravity meter appears by default whenever `agy` is installed and shows quota for the active CLI account. Orca runs `agy usage` on version 1.5.22 or later and `agy -p /usage` on versions 1.1.11 through 1.5.21. Unified sign-in requires `agy` 1.5.30 or later for quota checks.
 
-In a Claude or Antigravity structured chat, type `/usage` to see the account and its remaining quota in the conversation.
+To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
+
+In a Claude or Antigravity structured chat, type `/usage` to check which account the chat uses and how much quota remains. With Google sign-in, Antigravity chats use [the same `agy` account](/docs/agents/antigravity-accounts#antigravity-chats) as the CLI. Chats set to a Gemini API key, Google Agent Platform, or an Enterprise account show the quota as unavailable, as do chats for which Orca has no matching usage reading.
 
 ## What's shown
 
@@ -30,7 +32,7 @@ The source depends on the provider. For most providers, Orca fetches your usage 
 
 ### Claude usage polling
 
-**Settings → AI Provider Accounts → Claude → Claude usage polling** is on by default. Turn it off to stop Orca's requests to `https://api.anthropic.com/api/oauth/usage`, including manual refreshes, account switching, inactive-account previews, and refreshes from mobile or web clients. Turning it off cancels pending usage requests and removes their cached figures while retaining live terminal readings. A request already sent cannot be recalled.
+**Settings → AI Provider Accounts → Claude → Check Claude usage** is on by default. Turn it off to stop Orca's requests to `https://api.anthropic.com/api/oauth/usage`, including manual refreshes, account switching, inactive-account previews, and refreshes from mobile or web clients. Turning it off cancels pending usage requests and removes their cached figures while retaining live terminal readings. A request already sent cannot be recalled.
 
 With polling off, the meter uses Claude Code's [status-line data](https://code.claude.com/docs/en/statusline#rate-limit-usage): five-hour and weekly percentages and reset times. This requires a supported Claude Code version and Orca's status-line feed. Orca preserves a user-owned status line, so those sessions do not supply this feed. Without a reading, usage is unavailable until a terminal session reports it. Model-specific weekly windows, credits, and inactive-account readings require polling.
 
@@ -60,7 +62,7 @@ When an eligible account has a usage reset available, choose **Use reset** from 
 In a narrow window, the status bar keeps one line by hiding mini bars and labels, then showing one percentage per provider. If space is still tight, some provider chips become a **+N** chip. Click it to see every provider in the **Usage** popover. Providers at 80% usage or higher are collapsed last. When a provider reports a balance, it shows next to that provider's limits; in the narrow **Compact** segment, a provider that has hit a plan cap reveals its spendable balance.
 
 - **Detailed** — full bars, labels, and percentages for every window
-- **Compact** — only the tightest window per provider
+- **Compact** — only the tightest window per provider, named beside the number (`5h`, `wk`) when there is room
 
 Under [Settings → Appearance](/docs/settings), choose **% used** vs **% remaining** for how those numbers read.
 

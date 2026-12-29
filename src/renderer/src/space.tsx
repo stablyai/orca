@@ -13,6 +13,7 @@ import {
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
+import { markDocumentAnimationOffload } from './app-shell/appearance/animation-offload-document'
 import { applyDocumentTheme } from './app-shell/appearance/document-theme'
 import { useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
@@ -23,12 +24,13 @@ import { useAppStore } from './store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
-import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/native-app/background-worker-paused-ipc-bridge'
+import { registerBackgroundWorkerPausedIpcBridge } from '@/app-shell/ipc-events/native-app/background-worker-paused-ipc-bridge'
 
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Why before settings arrive: the window otherwise paints without a light or dark mode.
 applyDocumentTheme('system', { disableTransitions: false })
+markDocumentAnimationOffload()
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()

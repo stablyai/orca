@@ -2,7 +2,7 @@
 // (external-conversation-returned-carry). Its admission's transaction hands each card to it, as
 // Retry hands a card to its send, so none can run again.
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   journalDomainQueueRow,

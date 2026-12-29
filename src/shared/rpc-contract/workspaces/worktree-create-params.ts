@@ -141,6 +141,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
         )
         .pipe(z.union([z.enum(['run', 'skip', 'inherit']), z.undefined()]))
         .optional(),
+      // Whether the agent waits for setup in this workspace; absent uses the project's saved choice.
+      setupAgentStartupPolicy: z.enum(['start-immediately', 'wait-for-setup']).optional(),
       // A malformed hash never matches, so the host skips setup rather than running unapproved content.
       approvedSetupHash: z.string().max(128).optional(),
       // Lenient: a longer list from a newer client is trimmed instead of failing the create.
@@ -168,6 +170,11 @@ export const WorktreeCreate = lazyZodSchema(() =>
       // Task-driven mobile creation uses desktop-equivalent host defaults and linked issue/PR draft URLs.
       startupDraft: OptionalString,
       createdWithAgent: z
+        .unknown()
+        .transform((value) => (isTuiAgent(value) ? value : undefined))
+        .optional(),
+      // The agent the client starts after the create; only checked before it, so the host still opens the first terminal.
+      agentStartedLater: z
         .unknown()
         .transform((value) => (isTuiAgent(value) ? value : undefined))
         .optional(),

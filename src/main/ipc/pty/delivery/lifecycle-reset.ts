@@ -5,7 +5,7 @@ import {
   setDidFinishLoadHandler
 } from '../provider/listener-lifecycle'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { settleSerializeRequest } from '../ipc/serialize-buffer'
+import { settleSerializeRequest } from './serialize-requests'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { clearFlushTimerIfIdle, invalidatePendingPtyDrainClassification } from './flush'

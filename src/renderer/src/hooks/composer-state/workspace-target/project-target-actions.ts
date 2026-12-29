@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ComposerGroups } from '../composer-groups'
@@ -12,7 +13,10 @@ import {
 import { translate } from '@/i18n/i18n'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
-import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import {
+  canPinProjectHostSetup,
+  sameExecutionHostId
+} from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 
 export function useProjectTargetActions(
   groups: Pick<
@@ -23,6 +27,7 @@ export function useProjectTargetActions(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
+    | 'sparseCheckout'
     | 'targetChangeActions'
   >
 ) {
@@ -62,12 +67,8 @@ export function useProjectTargetActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const {
-    setSparseDirectories,
-    setSparseEnabled,
-    setSparseSelectedPresetId,
-    smartSourceSelectionRef
-  } = groups.asyncComposerState
+  const { smartSourceSelectionRef } = groups.asyncComposerState
+  const { reset: resetSparseCheckout } = groups.sparseCheckout
   const { handleRepoChange } = groups.targetChangeActions
 
   const applyProjectGroupSelection = useCallback(
@@ -89,9 +90,7 @@ export function useProjectTargetActions(
         setLinkedWorkItem(null)
         setLinkedTaskSourceContext(null)
       }
-      setSparseEnabled(false)
-      setSparseDirectories('')
-      setSparseSelectedPresetId(null)
+      resetSparseCheckout()
       setBaseBranch(undefined)
       setPushTarget(undefined)
       setBranchNameOverride(undefined)
@@ -113,9 +112,7 @@ export function useProjectTargetActions(
       setLinkedGitLabMR,
       setLinkedWorkItem,
       setLinkedTaskSourceContext,
-      setSparseEnabled,
-      setSparseDirectories,
-      setSparseSelectedPresetId,
+      resetSparseCheckout,
       setBaseBranch,
       setPushTarget,
       setBranchNameOverride,
@@ -171,18 +168,21 @@ export function useProjectTargetActions(
       }
 
       setSelectedProjectGroupId(null)
+      const currentHostId =
+        selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null
+      // Why: hosts can share a repo id, and sparse and start-from picks belong to one host.
+      const needsReset = (hostId: ExecutionHostId): boolean =>
+        isProjectGroupTarget || !sameExecutionHostId(hostId, currentHostId)
       const option = projectOptions.find((candidate) => candidate.id === projectId)
       const checkout = option?.kind === 'project' ? option.checkout : undefined
       if (checkout) {
         userSelectedHostRef.current = true
-        handleRepoChange(checkout.repoId, { forceResetStartFrom: isProjectGroupTarget })
+        handleRepoChange(checkout.repoId, { forceResetStartFrom: needsReset(checkout.hostId) })
         // After handleRepoChange, which clears the override; a same-host sibling checkout needs the exact setup.
         setSelectedProjectHostSetupOverrideId(checkout.projectHostSetupId)
         setSelectedProjectHostSetupOverrideHostId(checkout.hostId)
         return
       }
-      const currentHostId =
-        selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null
       // Respect an explicit in-session Run on pick first; otherwise keep using the saved default host across projects.
       const preferredHostId = userSelectedHostRef.current
         ? (currentHostId ?? defaultWorktreeHostId)
@@ -201,7 +201,9 @@ export function useProjectTargetActions(
       if (nextResolution.status !== 'ready') {
         return
       }
-      handleRepoChange(nextResolution.target.repoId, { forceResetStartFrom: isProjectGroupTarget })
+      handleRepoChange(nextResolution.target.repoId, {
+        forceResetStartFrom: needsReset(nextResolution.target.hostId)
+      })
       if (
         canPinProjectHostSetup(
           projectHostSetups,

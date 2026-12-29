@@ -29,7 +29,7 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
       if (!isCurrent()) {
         return
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       failedStarts.delete(db)
       const groups = loadedBotGroups(runtime)
       if (!groups) {
@@ -50,7 +50,7 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
             return
           }
           groups.resumePending(isCurrent)
-          void import('../bot-group-latest')
+          void import('./bot-group-latest')
             .then(({ resumeBotGroupReplies }) =>
               isCurrent() ? resumeBotGroupReplies(groups, isCurrent) : undefined
             )

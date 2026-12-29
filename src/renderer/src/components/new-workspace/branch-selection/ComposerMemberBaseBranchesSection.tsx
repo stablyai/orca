@@ -8,8 +8,10 @@ import { Button } from '@/components/ui/button'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +24,8 @@ import {
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
+  /** The start page's draft scope; null in the dialog. */
+  form: string | null
   projectId: string | null | undefined
   repoId: string
   executionHostId?: string | null
@@ -38,6 +42,7 @@ function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string
 }
 
 export function ComposerMemberBaseBranchesSection({
+  form,
   projectId,
   repoId,
   executionHostId,
@@ -96,22 +101,28 @@ export function ComposerMemberBaseBranchesSection({
   const [expanded, setExpanded] = useState(false)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
-    () => getComposerMemberDraft(activeProjectId),
-    () => getComposerMemberDraft(null)
+    () => getComposerMemberDraft(form, activeProjectId),
+    () => getComposerMemberDraft(form, null)
   )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
-  useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
+  // A start page also hides this for a place that needs no picks, so it drops its own.
+  useEffect(
+    () => (form ? undefined : () => clearComposerMemberBaseBranches(form, activeProjectId)),
+    [form, activeProjectId]
+  )
+
+  const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
+  const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
+  const runtimeSelectable = useRuntimeEnvironmentCapability(
+    offersSelection && host?.kind === 'runtime' ? host.environmentId : null,
+    WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY
+  )
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null
   }
 
-  const selectable =
-    !isVm &&
-    !isWebClientLocation() &&
-    anchorRepo &&
-    getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID &&
-    gitMembers.length > 1
+  const selectable = offersSelection && (host?.kind === 'local' || runtimeSelectable)
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
@@ -182,6 +193,7 @@ export function ComposerMemberBaseBranchesSection({
                           next.delete(member.id)
                         }
                         setComposerGitMembers(
+                          form,
                           activeProjectId,
                           gitMembers.filter((entry) => next.has(entry.id)).map((entry) => entry.id)
                         )
@@ -203,7 +215,12 @@ export function ComposerMemberBaseBranchesSection({
                   spellCheck={false}
                   value={drafts.memberBaseBranches?.[member.id] ?? ''}
                   onChange={(event) =>
-                    setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
+                    setComposerMemberBaseBranch(
+                      form,
+                      activeProjectId,
+                      member.id,
+                      event.target.value
+                    )
                   }
                   placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
                   className="w-2/5 max-w-48"

@@ -37,7 +37,7 @@ export function withTerminalCloseAttribution(
       kind: 'client',
       attributes: {
         attribution: 'terminal-close',
-        runtimeId: context.runtime.getRuntimeId(),
+        runtimeId: context.runtime.parts.host.getRuntimeId(),
         origin: context.clientKind ?? 'in-process',
         deviceId: context.pairedDeviceId ?? 'in-process',
         connectionGeneration: context.connectionId ?? 'in-process',

@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
-import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },

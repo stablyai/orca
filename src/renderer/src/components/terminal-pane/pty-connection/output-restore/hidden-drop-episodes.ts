@@ -2,6 +2,7 @@
 export class HiddenDropEpisodes {
   private latestEpisode: number | null = null
   private disclosed: { ptyId: string; episode: number } | null = null
+  private owesInlineImages = false
 
   get latest(): number | null {
     return this.latestEpisode
@@ -9,6 +10,19 @@ export class HiddenDropEpisodes {
 
   note(episode: number): void {
     this.latestEpisode = episode
+  }
+
+  /** Images drawn while hidden, which no snapshot carries; the program is still to be asked to redraw them. */
+  get lostInlineImages(): boolean {
+    return this.owesInlineImages
+  }
+
+  noteLostInlineImages(): void {
+    this.owesInlineImages = true
+  }
+
+  forgetLostInlineImages(): void {
+    this.owesInlineImages = false
   }
 
   /** The loss banner was shown, so repeat markers for the latest episode are ignored. */
@@ -25,5 +39,6 @@ export class HiddenDropEpisodes {
   reset(): void {
     this.latestEpisode = null
     this.disclosed = null
+    this.owesInlineImages = false
   }
 }

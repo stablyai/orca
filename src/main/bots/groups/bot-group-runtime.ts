@@ -9,13 +9,13 @@ import type {
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupUpdate
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import type {
   StructuredMailboxPointerHost,
   StructuredMailOwner
 } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -40,7 +40,7 @@ import {
   deliverTurn,
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
-} from '../bot-group-delivery'
+} from './bot-group-delivery'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../../shared/bots/groups/bot-group-transcript'
@@ -56,9 +56,10 @@ import {
   recordGroupWorker,
   reserveGroupMailTurn,
   type GroupPeerScope
-} from '../bot-group-peer-requests'
-import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
+} from './bot-group-peer-requests'
+import { groupAnswerTurn, saveGroupPeerAnswer, type GroupAnswerTurn } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import type { GroupTurnOperation } from './bot-group-turn-operation'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../../runtime/integrations/automations/runtime-automation-target'
@@ -78,11 +79,14 @@ export function withGroupRoomChats(
 export function listLocalBotGroupsForOwnership(
   runtime: OrcaRuntimeService
 ): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
-  if (!runtime.bots.enabled()) {
+  if (!runtime.parts.bots.records.enabled()) {
     return []
   }
   try {
-    if (!botGroupRuntimes.has(runtime) && !runtime.getExistingOrchestrationDb?.()) {
+    if (
+      !botGroupRuntimes.has(runtime) &&
+      !runtime.parts.orchestration.getExistingOrchestrationDb()
+    ) {
       return []
     }
     return runtimeBotGroups(runtime).ownershipGroupRefs()
@@ -173,17 +177,18 @@ export class BotGroupRuntime {
 
   constructor(
     readonly runtime: OrcaRuntimeService,
-    readonly db = runtime.getOrchestrationDb()
+    readonly db = runtime.parts.orchestration.getOrchestrationDb()
   ) {
     this.store = new BotGroupStore(db)
   }
 
-  readonly ownsDatabase = () => !this.db.isClosed && this.runtime.getOrchestrationDb() === this.db
+  readonly ownsDatabase = () =>
+    !this.db.isClosed && this.runtime.parts.orchestration.getOrchestrationDb() === this.db
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.ownershipGroupRefsCache = null
-    this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+    this.runtime.parts.bots.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
   }
 
   ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
@@ -212,7 +217,7 @@ export class BotGroupRuntime {
       members.find((member) => member.sessionId === sessionId)?.botId ??
       (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
       members[0]?.botId
-    const bot = this.runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = this.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
   }
 
@@ -282,7 +287,7 @@ export class BotGroupRuntime {
     stopBotGroup(this, groupId, botId, threadId)
   /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
   resumePending(isCurrent: () => boolean): void {
-    if (!isCurrent() || !this.runtime.bots.enabled()) {
+    if (!isCurrent() || !this.runtime.parts.bots.records.enabled()) {
       return
     }
     for (const { message, turn } of this.store.pending()) {
@@ -311,11 +316,16 @@ export class BotGroupRuntime {
     scope ? assertGroupPeerScope(this, scope) : undefined
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
-  captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
+  captureLiveOperation = async (sessionId: string) =>
+    (await liveGroupOperation(this, sessionId))?.operationId ?? null
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
-  noteMailed = (operationId: string | undefined, botId: string) =>
-    noteGroupTurnMailed(this, operationId, botId)
-  saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)
+  noteMailed = (sent: GroupTurnOperation | null | undefined, botId: string, messageId: string) => {
+    noteGroupTurnMailed(this, sent, botId)
+    if (sent) {
+      this.store.bindPeerMail(messageId, sent.operationId)
+    }
+  }
+  saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)
 }
