@@ -116,3 +116,10 @@ Round 4000 of the fix's sessions is a trial of the built apps and the new sessio
 Linux, all 168 of each (52479345596 and 52497666534): prev 26, upgrade 44, reverse 44, before 47, beforerev 49 with a repeat; no line missing;
 median 50 lines in all. upgrade - prev and reverse - prev are both +10.7 points (90% interval +3.4 to +17.9): BLOCKING by the rule.
 upgrade - before -1.8 (-9.7 to +6.2) and reverse - beforerev -3.0 (-10.9 to +5.0): no effect of #90505 shown. No more sessions on Linux.
+
+First counted lot, set before any of it ran. The rule above is unchanged.
+
+- Linux: rounds 4101-4421, t-mup and t-fup, 84 of each; rounds 4501-4610, tu-mup, tu-fup, t-frev and t-ffix, 20 of each.
+- Windows: rounds 4701-4810, t-mup, t-fup, t-frev and tu-fup, 20 of each.
+- Main moved 152 commits past the builds (eaefb224cf6). None changes a file the fix edits, the numbering, the reattach reply or the queue,
+  so the builds of cecfebbeed0 and 884d641db0b are used as they are.
