@@ -22,6 +22,7 @@ import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-s
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
+import { NEW_WORKSPACE_OVERLAY_PATH } from '../../src/new-workspace/new-workspace-overlay-route'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
@@ -50,12 +51,29 @@ function HostConnectionRecorder({ hostId }: { hostId: string | undefined }) {
   return null
 }
 
+// The launcher is see-through: the screens under it keep their route while it is on top.
+function useRouteUnderLauncher(): { hostId: string | undefined; pathname: string } {
+  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  const pathname = usePathname()
+  const [underHostId, setUnderHostId] = useState(hostId)
+  const [underPathname, setUnderPathname] = useState(pathname)
+  if (pathname === NEW_WORKSPACE_OVERLAY_PATH) {
+    return { hostId: underHostId, pathname: underPathname }
+  }
+  if (underHostId !== hostId) {
+    setUnderHostId(hostId)
+  }
+  if (underPathname !== pathname) {
+    setUnderPathname(pathname)
+  }
+  return { hostId, pathname }
+}
+
 export default function HostGroupLayout() {
   const styles = useThemedStyles(stylesSheet)
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
-  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
-  const pathname = usePathname()
+  const { hostId, pathname } = useRouteUnderLauncher()
   const overlayRoute = isOverlayPageRoute(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   // Keep the chosen width and clamp it per window, so a narrow pose (fold, rotation) never shrinks it for good.
