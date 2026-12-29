@@ -216,6 +216,53 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   expect(command).toBe(expected)
 })
 
+it.each<[string, string[], string]>([
+  [
+    'heading inside quotes',
+    ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
+    'claude "don\'t\n# Tests\nskip"; ls'
+  ],
+  [
+    'call that looks like a function header in an open string',
+    ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
+    'python3 -c "a=1\nprint()\n(b, c) = (1, 2)"; ls'
+  ],
+  ['array text in an open string', ['echo " a=(', 'b"', 'ls'], 'echo " a=(\nb"; ls'],
+  [
+    'JSON body in quotes',
+    ['curl localhost \\', "  -d '{", '    "name": "Ann",', '', '    "age": 3', "  }'", 'ls'],
+    'curl localhost   -d \'{\n    "name": "Ann",\n\n    "age": 3\n  }\'; ls'
+  ],
+  [
+    'quote inside a substitution inside quotes',
+    ["printf '%s' \"$(echo '\"')\"", 'echo "done"'],
+    'printf \'%s\' "$(echo \'"\')"; echo "done"'
+  ],
+  [
+    'apostrophes in quoted defaults',
+    ['echo "${x:-it\'s}"', 'echo "${y:-it\'s}"'],
+    'echo "${x:-it\'s}"; echo "${y:-it\'s}"'
+  ],
+  [
+    'default text of a variable',
+    ["printf '[%s]' \"${missing:-first", 'second}"', 'ls'],
+    'printf \'[%s]\' "${missing:-first\nsecond}"; ls'
+  ],
+  [
+    'escaped backslash before a closing quote',
+    ["printf '%s' 'first", "second' '\\\\'", 'ls'],
+    "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ]
+])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
+  const { command } = flattenTerminalQuickCommand(
+    { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
+    'linux',
+    undefined,
+    true
+  )
+  expect(command).toBe(expected)
+})
+
 it.each<[string, AgentStartupShell | undefined, string[], string]>([
   [
     'PowerShell trailing comments and backslash before closing quote',

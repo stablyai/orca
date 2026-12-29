@@ -1,13 +1,28 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as WindowsRetryFileOperations from '#shared/file-write/windows-retry-file-operations'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { HistoryReader } from '../../history/restoration/history-reader'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
+
+const failingRename = vi.hoisted((): { endsWith: string | null } => ({ endsWith: null }))
+vi.mock('#shared/file-write/windows-retry-file-operations', async (original) => {
+  const actual = await original<typeof WindowsRetryFileOperations>()
+  const rename: typeof actual.renameFileWithWindowsRetryAsync = async (from, to, ...rest) => {
+    if (failingRename.endsWith && to.endsWith(failingRename.endsWith)) {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+    }
+    return actual.renameFileWithWindowsRetryAsync(from, to, ...rest)
+  }
+  return { ...actual, renameFileWithWindowsRetryAsync: rename }
+})
 
 function controllableSubprocess(): {
   handle: SubprocessHandle
@@ -172,5 +187,56 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     rmSync(historyFolder, { recursive: true })
     expect((await adapter.spawn(pane)).isReattach).toBe(true)
     expect(existsSync(historyFolder)).toBe(false)
+  })
+
+  it('saves old and new output after a slept pane with damaged files wakes, and keeps the old while it cannot', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-damaged-wake-'))
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = join(dir, 'daemon.token')
+    const historyPath = join(dir, 'history')
+    const shells: ReturnType<typeof controllableSubprocess>[] = []
+    server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      spawnSubprocess: () => {
+        shells.push(controllableSubprocess())
+        return shells.at(-1)!.handle
+      },
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    })
+    await server.start()
+    adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath })
+    const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+    const printAndSleep = async (text: string): Promise<string> => {
+      shells.at(-1)!.emit(`${text}\r\n`)
+      await expect
+        .poll(async () => (await adapter!.getBufferSnapshot('pane'))?.data ?? '')
+        .toContain(text)
+      await adapter!.shutdown('pane', { keepHistory: true, immediate: true })
+      return JSON.stringify(await new HistoryReader(historyPath).detectColdRestoreState('pane'))
+    }
+    const files = join(historyPath, getHistorySessionDirName('pane'))
+    await adapter.spawn({ ...pane, isNewSession: true })
+    // More rows than the daemon keeps itself.
+    shells[0].emit(Array.from({ length: 3000 }, (_, i) => `ROW-${i}-\r\n`).join(''))
+    await printAndSleep('FIRST-OUTPUT')
+    writeFileSync(join(files, 'checkpoint.json'), '{"bad')
+
+    await adapter.spawn(pane)
+    const replaced = await printAndSleep('SECOND-OUTPUT')
+    expect(replaced).toMatch(/ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
+    expect(replaced).toContain('"hasUnreadableRecovery":false')
+
+    // The checkpoint stays readable here, and the save that would replace it fails at its last step.
+    appendFileSync(join(files, 'output.log'), Buffer.alloc(64, 7))
+    failingRename.endsWith = 'checkpoint.json'
+    await adapter.spawn(pane)
+    expect(await printAndSleep('LOST-OUTPUT')).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
+
+    failingRename.endsWith = null
+    await adapter.spawn(pane)
+    expect(await printAndSleep('THIRD-OUTPUT')).toMatch(
+      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/
+    )
   })
 })
