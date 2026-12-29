@@ -10,14 +10,15 @@ import {
   resetFirstWorkBranchRenameState,
   type FirstWorkBranchRenameDeps
 } from './first-work-branch-rename'
+import { firstWorkRenameDeps } from './first-work-rename-runtime'
 
+const duringGeneration = vi.hoisted(() => vi.fn<() => void>())
 vi.mock('../../text-generation/commit-message-text-generation', () => ({
   resolveCommitMessageSettings: () => ({ ok: true, params: { agentId: 'claude' } }),
-  generateBranchNameFromContext: async () => ({
-    success: true,
-    rawOutput: 'fix login redirect',
-    slug: 'fix-login-redirect'
-  })
+  generateBranchNameFromContext: async () => {
+    duringGeneration()
+    return { success: true, rawOutput: 'fix login redirect', slug: 'fix-login-redirect' }
+  }
 }))
 vi.mock('./first-work-generation-target', () => ({
   stoppedGenerationDistro: async () => null,
@@ -51,6 +52,15 @@ async function setUp(
   git(user, 'checkout', '-q', '--no-track', '-b', 'nautilus', 'origin/main')
   git(user, 'commit', '-q', '--allow-empty', '-m', 'my work')
   const worktreeId = `repo::${user}`
+  const saved = { displayName: 'nautilus', pendingFirstAgentMessageRename: true }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reading and writing the label uses only these store members.
+  const store = {
+    getRepos: () => [{ id: 'repo', path: user }],
+    getWorktreeMeta: () => saved,
+    setWorktreeMeta: (_target: unknown, updates: object) => Object.assign(saved, updates)
+  } as unknown as Parameters<typeof firstWorkRenameDeps>[0]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Git workspace's label never reaches the runtime.
+  const label = firstWorkRenameDeps(store, {} as Parameters<typeof firstWorkRenameDeps>[1])
   const deps: FirstWorkBranchRenameDeps = {
     readIncarnation: () => 'incarnation-1',
     getSettings: () => ({ autoRenameBranchFromWork: true, ...settings }),
@@ -63,9 +73,9 @@ async function setUp(
     }),
     getAgentEnvResolvers: () => undefined,
     getGenerationRuntime: () => ({ kind: 'host' }),
-    getCurrentDisplayName: () => undefined,
+    getCurrentDisplayName: label.getCurrentDisplayName,
     canRenameOrcaCreatedBranch: () => true,
-    setDisplayName: () => {},
+    setDisplayName: label.setDisplayName,
     setRenameError: () => {},
     resolveWorktreeIdForTab: () => undefined,
     onRenamed: () => {},
@@ -94,11 +104,18 @@ async function setUp(
     git(teammate, 'push', '-q', 'origin', branch)
     git(user, 'fetch', '-q', 'origin')
   }
-  return { user, rename, teammatePublishes, branch: () => git(user, 'branch', '--show-current') }
+  return {
+    user,
+    saved,
+    rename,
+    teammatePublishes,
+    branch: () => git(user, 'branch', '--show-current')
+  }
 }
 
 beforeEach(() => {
   resetFirstWorkBranchRenameState()
+  duringGeneration.mockReset()
   vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null')
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
 })
@@ -150,7 +167,20 @@ describe('first-work branch rename against fetched remote branches', () => {
     await repo.rename()
 
     expect(repo.branch()).toBe('fix-login-redirect')
+    expect(repo.saved.displayName).toBe('Fix login redirect')
     await expect(gitPush(repo.user)).resolves.toBeUndefined()
+  })
+
+  it('keeps a creature name the user picks while the branch name is generated', async () => {
+    const repo = await setUp()
+    duringGeneration.mockImplementation(() => {
+      Object.assign(repo.saved, { displayName: 'Clownfish', pendingFirstAgentMessageRename: false })
+    })
+
+    await repo.rename()
+
+    expect(repo.branch()).toBe('fix-login-redirect')
+    expect(repo.saved.displayName).toBe('Clownfish')
   })
 
   it('adds a suffix when a pushed branch uses the name as a folder', async () => {

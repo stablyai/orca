@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   AgentSkillShareOperation,
   AgentSkillShareResult
@@ -128,11 +129,11 @@ async function callShare(
   }
 ): Promise<RuntimeRpcSuccess<AgentSkillShareOperation>> {
   try {
-    return await ctx.client.call<AgentSkillShareOperation>('skills.share', params, {
+    return await ctx.client.call('skills.share', params, {
       timeoutMs: SHARE_TIMEOUT_MS
     })
   } catch (error) {
-    if (error instanceof RuntimeRpcFailureError && error.code === 'method_not_found') {
+    if (error instanceof RuntimeRpcFailureError && isMethodMissing(error, HOSTS_BEFORE.v1_4_187)) {
       throw new RuntimeClientError(
         'update_required',
         'The connected Orca runtime does not support agent skill sharing yet. Update Orca on that machine and try again.'

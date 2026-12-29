@@ -29,7 +29,6 @@ import type {
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
-import { NO_PROJECT_GROUP_KEY } from '../listing/no-project-rows'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { resolveUniqueWorktreeOwnerEntry } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 
@@ -109,7 +108,7 @@ export function getFolderWorkspaceRevealGroupKeys(
     return []
   }
   if (options?.unifiedSidebar && isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)) {
-    return [NO_PROJECT_GROUP_KEY, `host:${getFolderWorkspaceWorktreeHostId(folderWorkspace)}`]
+    return [`host:${getFolderWorkspaceWorktreeHostId(folderWorkspace)}`]
   }
 
   const groupsById = new Map(

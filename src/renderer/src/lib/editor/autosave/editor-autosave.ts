@@ -1,3 +1,4 @@
+import { fileMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { joinGitFilePath, joinPath } from '@/lib/path'
 import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
@@ -128,6 +129,7 @@ export function isAutosaveSuspendedForFile(
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
+    fileMemberReason(state, file) !== null ||
     file.pendingOwnerMigration === true ||
     isEditDroppedOnClose(file.id) ||
     isAutosavePausedForNonUtf8File(file, state)
