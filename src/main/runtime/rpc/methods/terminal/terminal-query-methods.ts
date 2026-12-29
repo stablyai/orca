@@ -191,6 +191,7 @@ export const TERMINAL_QUERY_METHODS = [
           ? { includeForegroundCommandLines: true }
           : {})
       }
+      const inspected = runtime.parts.records.getTerminalProcessIncarnation(params.terminal)
       const process = await runtime.parts.queries.inspectTerminalProcess(
         params.terminal,
         Object.keys(options).length > 0 ? options : undefined
@@ -204,7 +205,7 @@ export const TERMINAL_QUERY_METHODS = [
         return { process }
       }
       const codexAccount = await runtime.parts.queries
-        .readTerminalCodexAccount(params.terminal)
+        .readTerminalCodexAccount(params.terminal, inspected)
         // The terminal may be replaced meanwhile; the finished inspection still stands.
         .catch(() => null)
       return { process: codexAccount ? { ...process, codexAccount } : process }

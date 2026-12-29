@@ -86,8 +86,11 @@ export class TerminalQueriesPart implements TerminalQueries {
     return inspectTerminalProcess(this.deps, handle, options)
   }
 
-  readTerminalCodexAccount(handle: string): Promise<TerminalCodexAccount | null> {
-    return readTerminalCodexAccount(this.deps, handle)
+  readTerminalCodexAccount(
+    handle: string,
+    inspectedProcess: string | null
+  ): Promise<TerminalCodexAccount | null> {
+    return readTerminalCodexAccount(this.deps, handle, inspectedProcess)
   }
 
   resolveTerminalPane(paneKey: string, expectedWorktreeId?: string): RuntimeTerminalResolvePane {
