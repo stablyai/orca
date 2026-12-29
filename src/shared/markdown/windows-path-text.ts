@@ -1,3 +1,5 @@
+import { WINDOWS_ROUTE_GROUP } from './markdown-spaced-file-destination'
+
 // A line can hold many paths, so each reads only this far ahead, and this far back for its root.
 export const MAX_WINDOWS_PATH_LENGTH = 512
 export const MAX_WINDOWS_PATH_ROOT_LENGTH = 64
@@ -11,6 +13,8 @@ const BREAK = '(?: |(?![\\x00-\\x7f])[\\p{Po}\\p{Ps}\\p{Pd}\\p{S}])'
 const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?(?:(?!${BREAK})${CHAR})*`
 // A doubled backslash is one the author already escaped; `\|` is a pipe inside a table cell, `\(x\)` is math.
 const SEPARATOR = '(?:\\\\(?![\\\\|]|\\(.*\\\\\\))|/)'
+// A later escaped filename like `a\(1\).png` doesn't make `\(auth)/` an escape.
+const DESTINATION_SEPARATOR = String.raw`(?!\\\)(?:\\|\.\w))(?=(?<!\([^()\\/]*)${WINDOWS_ROUTE_GROUP.source}|${SEPARATOR})[\\/]`
 // Never a word of `_emphasis_`: that is Markdown's.
 const WORD = `(?!\\(?_)(?:(?!${BREAK})${CHAR})+`
 
@@ -35,10 +39,10 @@ export function startsRelativeWindowsPath(before: string): boolean {
 // `(x86)` is part of the name in `%ProgramFiles(x86)%`.
 const DRIVE_OR_VARIABLE_ROOT = /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+(?:\([Xx]86\))?%)$/
 
-function pathPatterns(words: string, segmentStart: string) {
+function pathPatterns(words: string, segmentStart: string, separator: string) {
   // `C:\Users\Ann Lee\.codex`: spaces stay inside when the words after them lead to another separator, not to `3\.50`.
   const spaced = `(?:(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+${WORD})${words}(?=\\\\(?:${segmentStart}|\\.[A-Za-z_]))`
-  const names = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${spaced})${NAME})*`
+  const names = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${separator}|${spaced})${NAME})*`
   return {
     share: new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${names}`, 'u'),
     rooted: [
@@ -54,8 +58,9 @@ function pathPatterns(words: string, segmentStart: string) {
 }
 
 // Only a few words, as a sentence can go on after its path; a link destination is all path.
-const IN_PROSE = pathPatterns('{1,4}', '[A-Za-z0-9]')
-const IN_DESTINATION = pathPatterns('+', '\\w')
+const IN_PROSE = pathPatterns('{1,4}', '[A-Za-z0-9]', SEPARATOR)
+const IN_DESTINATION = pathPatterns('+', '\\w', SEPARATOR)
+const IN_ROUTE = pathPatterns('+', '[\\w(]', DESTINATION_SEPARATOR)
 
 function pathAfterRoot(before: string, { rooted } = IN_PROSE): RegExp | undefined {
   return rooted.find(({ root }) => root.test(before))?.path
@@ -68,7 +73,11 @@ export function endsAtWindowsPathRoot(before: string): boolean {
 
 /** How much to keep literal from the first backslash of a rooted path or a relative file with underscored names. */
 export function windowsPathLength(before: string, text: string, inDestination = false): number {
-  const patterns = inDestination ? IN_DESTINATION : IN_PROSE
+  const patterns = !inDestination
+    ? IN_PROSE
+    : /[a-z]:$/i.test(before) && WINDOWS_ROUTE_GROUP.test(text)
+      ? IN_ROUTE
+      : IN_DESTINATION
   const path = (pathAfterRoot(before, patterns) ?? patterns.share).exec(text)?.[0] ?? ''
   if (!path && text.includes('\\_') && startsRelativeWindowsPath(before)) {
     const file = RELATIVE_FILE.exec(text)?.[0]
