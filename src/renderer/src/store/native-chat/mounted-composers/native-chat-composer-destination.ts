@@ -136,6 +136,8 @@ export function nativeChatPrimaryComposerDestinationIn(
 export function nativeChatComposerInFront(): {
   handle: NativeChatComposerHandle
   element: HTMLElement
+  /** The draft the box shows: another tab's chat in the same pane reuses `element`. */
+  scopeKey: string | undefined
 } | null {
   const shown = [...mounted].filter(
     ({ primary, root }) =>
@@ -151,7 +153,11 @@ export function nativeChatComposerInFront(): {
   const { entry, handle } = selected
   // A question card over the front chat's box never hands the text to another chat.
   return !entry.root.closest('[hidden], [inert]') && handle.acceptsText() && !handle.isComposing?.()
-    ? { handle, element: entry.root }
+    ? {
+        handle,
+        element: entry.root,
+        scopeKey: entry.scopeKey && currentDraftScope(entry.scopeKey)
+      }
     : null
 }
 

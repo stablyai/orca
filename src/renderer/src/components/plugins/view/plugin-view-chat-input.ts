@@ -3,6 +3,7 @@ import {
   type PluginViewReply,
   type PluginViewRequest
 } from '#shared/plugins/view/plugin-view-protocol'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { nativeChatComposerInFront } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 
 /** A frame's `chat.insertInput`: adds to the draft of the chat in front, and never sends it. */
@@ -26,7 +27,7 @@ export async function insertPluginChatInput(
   if (!front) {
     return noChat()
   }
-  const { handle, element } = front
+  const { handle, element, scopeKey } = front
   if ('text' in request) {
     if (!handle.insertAddedText?.(request.text)) {
       return fail('action_failed', 'The chat in front did not take the text.')
@@ -34,7 +35,11 @@ export async function insertPluginChatInput(
     handle.focus()
     return { requestId, ok: true, inserted: 'text' }
   }
-  const stillInFront = (): boolean => nativeChatComposerInFront()?.element === element
+  const stillInFront = (): boolean => {
+    const now = nativeChatComposerInFront()
+    // A new chat's draft can be renamed meanwhile; it is still the same chat.
+    return now?.element === element && now.scopeKey === (scopeKey && currentDraftScope(scopeKey))
+  }
   const inserted = await handle.insertSkill?.(request.skill, stillInFront)
   if (!inserted) {
     return stillInFront()
