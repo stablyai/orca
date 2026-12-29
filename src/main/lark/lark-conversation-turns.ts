@@ -38,7 +38,7 @@ export class LarkConversationTurns {
   private readonly running = new Map<string, number>()
   readonly work = new LarkBackgroundWork()
   // Conversations whose chat is being handed a request.
-  private readonly starting = new Set<{ externalId: string }>()
+  private readonly starting = new Set<{ externalId: string; id: string }>()
   readonly quiet: LarkQuietRequests
 
   constructor(
@@ -146,15 +146,18 @@ export class LarkConversationTurns {
       : this.openCard(run, [id], this.running.get(run.externalId)))
   }
 
-  whileStarting<T>(externalId: string, delivering: Promise<T>): Promise<T> {
-    const one = { externalId }
+  whileStarting<T>(externalId: string, id: string, delivering: Promise<T>): Promise<T> {
+    const one = { externalId, id }
     this.starting.add(one)
     return delivering.finally(() => this.starting.delete(one))
   }
 
-  async hasOpen(externalId: string): Promise<boolean> {
-    const open = await this.unanswered(externalId, { unfilledOnly: true })
-    return open.length > 0 || [...this.starting].some((one) => one.externalId === externalId)
+  /** Whether the conversation has an open request, or `request` is one. */
+  async hasOpen(externalId: string, request?: string): Promise<boolean> {
+    const open = idsOf(await this.unanswered(externalId, { unfilledOnly: true }))
+    const starting = [...this.starting].filter((one) => one.externalId === externalId)
+    const ids = [...open, ...starting.map(({ id }) => id)]
+    return request === undefined ? ids.length > 0 : ids.includes(request)
   }
 
   /** Follows a conversation's turn, open question and background work. */

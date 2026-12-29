@@ -88,7 +88,9 @@ export type LarkRouterDeps = {
     appId: string,
     externalId: string,
     openMessageId?: string,
-    turnId?: number
+    turnId?: number,
+    /** Stops only while this request is open. */
+    request?: string
   ) => Promise<boolean>
   now?: () => number
 }

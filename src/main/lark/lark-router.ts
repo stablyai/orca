@@ -130,14 +130,19 @@ export class LarkRouter {
     run: (onQueued?: () => void) => Promise<void>
   ): Promise<void> {
     const { appId, chatId, chatType, threadId, rootId, messageId } = event
-    // A chain of quotes goes by the message all its quotes name as their first.
-    const chain = (): string =>
-      findLarkGroupThread(this.deps.stateStore, event)?.rootMessageId ?? (rootId || messageId)
-    const key = threadId || (chatType === 'p2p' ? chatId : chain())
+    const known = chatType === 'p2p' ? null : findLarkGroupThread(this.deps.stateStore, event)
+    // A chain of quotes, with the thread on its question, goes by the message its quotes name as first.
+    const ownQueue = known ? known.threadId.startsWith('omt_') || known.openedByRun : true
+    const topicId = ownQueue ? threadId : undefined
+    const chain = known?.rootMessageId ?? (rootId || messageId)
+    const key = topicId || (chatType === 'p2p' ? chatId : chain)
+    // The question a new thread is on may still be loading, and its chat goes on in the thread.
+    const question = topicId && !known && this.topicQueues.get(`${appId}:${rootId}`)
     // A topic never releases early: its next message looks for the chat this one opens.
-    return runSerializedByKey(this.topicQueues, `${appId}:${key}`, (release) =>
-      run(threadId ? undefined : release)
-    )
+    return runSerializedByKey(this.topicQueues, `${appId}:${key}`, async (release) => {
+      await question
+      return run(topicId ? undefined : release)
+    })
   }
 
   /** The thread a group message continues; a run that failed to start leaves its thread to people. */
@@ -186,7 +191,10 @@ export class LarkRouter {
       return false
     }
     const id = larkConversationExternalId(appId, threadId)
-    return Boolean(await this.deps.onStopRequested?.(appId, id)) || !toAssistant
+    // Not to the assistant, it stops only the open request it quotes.
+    const request = toAssistant ? undefined : (asker.event.parentId ?? '')
+    const stop = this.deps.onStopRequested?.(appId, id, undefined, undefined, request)
+    return Boolean(await stop) || !toAssistant
   }
 
   private async routeAdmitted(

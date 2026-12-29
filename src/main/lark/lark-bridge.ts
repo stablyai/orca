@@ -236,7 +236,7 @@ export class LarkBridge {
       now: this.now
     })
     const { delivery, markAccepted } = await this.turns
-      .whileStarting(externalId, delivering)
+      .whileStarting(externalId, messageId, delivering)
       .finally(() => {
         if (turn) {
           this.admitting.delete(turn)
@@ -275,8 +275,14 @@ export class LarkBridge {
     })
 
   /** By its button, or without `msgId` by its word, which stops only what is still open. */
-  cancelConversation = async (appId: string, extId: string, msgId?: string, turnId?: number) =>
-    (msgId !== undefined || (await this.turns.hasOpen(extId))) &&
+  cancelConversation: NonNullable<LarkRouterDeps['onStopRequested']> = async (
+    appId,
+    extId,
+    msgId,
+    turnId,
+    request
+  ) =>
+    (msgId !== undefined || (await this.turns.hasOpen(extId, request))) &&
     cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {

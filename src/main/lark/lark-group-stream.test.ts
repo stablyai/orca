@@ -341,6 +341,27 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     expect(cancel).toHaveBeenCalledTimes(1)
   })
 
+  it('leaves work alone when "stop" quotes a colleague, and stops it on a quote of its request', async () => {
+    const g = await group({
+      quietMs: 60_000,
+      messagesById: {
+        om_post: messageBy('om_post', LIN, 'user', 'Party on Friday.'),
+        om_ada: messageBy('om_ada', 'ou_owner_ada', 'user', 'when?')
+      }
+    })
+    const cancel = vi.spyOn(g.fake.seam, 'cancel')
+    await g.ask('om_ada', { rootId: 'om_post', parentId: 'om_post' })
+    const stop = (id: string, parentId: string) =>
+      g.say({ id, text: 'stop', rootId: 'om_post', parentId, senderOpenId: SAM })
+    await stop('om_to_lin', 'om_post')
+    // The next message of the chain is handled after it.
+    await g.ask('om_next', { chain: 'om_ada', rootId: 'om_post', parentId: 'om_ada' })
+    expect(cancel).not.toHaveBeenCalled()
+    await stop('om_to_ada', 'om_ada')
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
+    expect(g.fake.turns.map((turn) => turn.deliveryId)).toEqual(['om_ada', 'om_next'])
+  })
+
   it('shows the card for work that goes on after a button was tapped', async () => {
     const g = await group()
     await g.ask('om_allow')
@@ -477,12 +498,14 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       parentId: 'om_picture',
       senderOpenId: SAM
     })
+    const inThread = { threadId: 'omt_picture', rootId: 'om_picture', parentId: 'om_picture' }
+    await g.say({ id: 'om_early', text: 'how big?', ...inThread })
     loaded()
-    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(2))
-    expect(g.fake.turns).toMatchObject([
-      { externalId: chatOf('om_picture'), deliveryId: 'om_picture' },
-      { externalId: chatOf('om_picture'), deliveryId: 'om_quoting' }
-    ])
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(3))
+    expect(new Set(g.fake.turns.map((turn) => turn.externalId))).toEqual(
+      new Set([chatOf('om_picture')])
+    )
+    expect(g.fake.turns[0]!.deliveryId).toBe('om_picture')
 
     // One of the next two quotes an answer that Lark sent without its quote.
     const chain = g.stateStore.findThread(APP_SCOUT, { threadId: 'om_picture' })!
@@ -497,9 +520,15 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     void g.server.pushEvent(APP_SCOUT, 'im.message.receive_v1', question)
     await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(2))
     await g.push(APP_SCOUT, { id: 'om_fourth', text: '@_user_1 and?', rootId: 'om_loose' })
+    // And one is written in the thread on the question.
+    await g.say({ id: 'om_fifth', text: 'so?', ...inThread })
     loaded()
-    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(4))
-    expect(g.fake.turns.slice(2).map((turn) => turn.deliveryId)).toEqual(['om_third', 'om_fourth'])
+    await vi.waitFor(() => expect(g.fake.turns).toHaveLength(6))
+    expect(g.fake.turns.slice(3).map((turn) => turn.deliveryId)).toEqual([
+      'om_third',
+      'om_fourth',
+      'om_fifth'
+    ])
   })
 
   it('leaves a thread on a post alone that a chain only quoted, not one on its question', async () => {
