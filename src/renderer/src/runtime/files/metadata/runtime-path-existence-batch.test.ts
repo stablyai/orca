@@ -10,7 +10,7 @@ import { clearRuntimeCompatibilityCache } from '../../rpc/compatibility/runtime-
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 import { runtimePathsExist } from './runtime-path-existence-batch'
 
-it('keeps interleaved workspace and scratch results when a scratch root times out', async () => {
+it('keeps interleaved workspace and scratch results when scratch roots fail', async () => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-path-existence-')))
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const environmentId = 'mixed-root-host'
@@ -19,6 +19,7 @@ it('keeps interleaved workspace and scratch results when a scratch root times ou
   const scratch = join(dir, 'state', 'chat-scratch', '0123456789abcdef0123456789abcdef')
   const unavailableScratch = join(dir, 'state', 'chat-scratch', 'fedcba9876543210fedcba9876543210')
   const timedOutScratch = join(dir, 'state', 'chat-scratch', '11111111111111111111111111111111')
+  const refusedScratch = join(dir, 'state', 'chat-scratch', '22222222222222222222222222222222')
   try {
     await mkdir(workspace)
     await mkdir(scratch, { recursive: true })
@@ -46,6 +47,15 @@ it('keeps interleaved workspace and scratch results when a scratch root times ou
             code: 'runtime_timeout',
             message: 'Timed out waiting for the remote Orca runtime to respond.'
           },
+          _meta
+        }
+      }
+      // A teammate limited to the agent's own folder is refused every other root.
+      if (worktree === `path:${refusedScratch}`) {
+        return {
+          id: method,
+          ok: false,
+          error: { code: 'not_found', message: 'path_not_found' },
           _meta
         }
       }
@@ -82,7 +92,8 @@ it('keeps interleaved workspace and scratch results when a scratch root times ou
         join(scratch, 'chart.html'),
         join(workspace, 'README.md'),
         join(scratch, 'README.md'),
-        join(unavailableScratch, 'chart.html')
+        join(unavailableScratch, 'chart.html'),
+        join(refusedScratch, 'chart.html')
       ],
       undefined,
       { codedAbsenceOnly: true }
@@ -94,6 +105,7 @@ it('keeps interleaved workspace and scratch results when a scratch root times ou
       { exists: true },
       { exists: true },
       { exists: false },
+      { error: 'unverifiable' },
       { error: 'unverifiable' }
     ])
   } finally {

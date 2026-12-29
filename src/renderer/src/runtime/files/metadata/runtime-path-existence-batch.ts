@@ -83,10 +83,11 @@ export async function runtimePathsExist(
           { worktree, relativePaths: indexes.map((index) => routes[index]!.relativePath) },
           { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
         ).catch((error: unknown) => {
-          // A missing or slow scratch root can fail while the workspace still answers.
+          // A missing, refused or slow scratch root can fail while the workspace still answers.
           if (
             groups.size > 1 &&
             (hasRuntimeRpcErrorCode(error, 'selector_not_found') ||
+              hasRuntimeRpcErrorCode(error, 'path_not_found') ||
               hasRuntimeRpcErrorCode(error, 'runtime_timeout'))
           ) {
             return indexes.map(() => ({ error: UNVERIFIABLE_PATH_EXISTENCE }))
