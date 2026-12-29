@@ -1,0 +1,80 @@
+// #93463: usage of a stopped distro keeps its value with the reason, never starts the distro, and is read again through the "this distro runs" hook. Made-up logins only: api.anthropic.com and chatgpt.com lead to this script, the real addresses are blocked before Orca starts; `gh` is a stand-in
+import { execFile, spawn } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:https'
+import { join } from 'node:path'
+import * as q from './lib.mjs'
+import { bash } from './account-switch.mjs'
+import { openIt } from './drafts.mjs'
+import { cases, verdict } from './mv.mjs'
+import { app } from './repoint.mjs'
+const { log, js, sleep, step } = q, D = 'qarun', J = (x, n = 1500) => String(JSON.stringify(x)).slice(0, n), TRACE = join(q.out, 'trace-usage.jsonl'), CALLS = join(q.bin, 'gh-calls.jsonl'), MODE = join(q.bin, 'gh-mode.txt'), NAMES = ['api.anthropic.com', 'chatgpt.com'], HOSTS = 'C:\\Windows\\System32\\drivers\\etc\\hosts'
+const clock = (t) => new Date(t).toISOString().slice(11, 23), asked = [], jsonl = (f) => existsSync(f) ? readFileSync(f, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : [] } catch { return [] } }) : []
+let used = 37
+const b64 = (x) => Buffer.from(JSON.stringify(x)).toString('base64url'), jwt = `${b64({ alg: 'none' })}.${b64({ exp: 4102444800, email: 'qa@example.invalid', 'https://api.openai.com/auth': { chatgpt_account_id: 'qa-codex', chatgpt_plan_type: 'plus' } })}.qa`
+async function standIn() {
+  if (!process.env.GITHUB_ACTIONS) throw new Error('only on a runner')
+  log('real addresses blocked: ' + q.ps(`$a=@('${NAMES.join("','")}' | % { Resolve-DnsName $_ -ErrorAction SilentlyContinue } | ? IPAddress | % IPAddress | sort -Unique); if($a.Count){ New-NetFirewallRule -DisplayName qa-usage-block -Direction Outbound -Action Block -RemoteAddress $a | Out-Null }; "$($a.Count) addresses"`)); appendFileSync(HOSTS, NAMES.map((n) => `\r\n127.0.0.2 ${n}`).join('') + '\r\n'); q.sh('ipconfig', ['/flushdns'])
+  const pfx = join(q.tmp, 'usage.pfx'); log('certificate ' + q.ps(`$c=New-SelfSignedCertificate -DnsName '${NAMES.join("','")}' -CertStoreLocation Cert:\\LocalMachine\\My -KeyExportPolicy Exportable; Export-PfxCertificate -Cert $c -FilePath '${pfx}' -Password (ConvertTo-SecureString qa -AsPlainText -Force) | Out-Null; $r=New-Object Security.Cryptography.X509Certificates.X509Store('Root','LocalMachine'); $r.Open('ReadWrite'); $r.Add($c); $r.Close(); $c.Subject`, 60000))
+  const s = createServer({ pfx: readFileSync(pfx), passphrase: 'qa' }, (r, a) => { const at = Date.now(), who = /\/wham\/usage/.test(r.url) ? 'codex' : /\/oauth\/usage/.test(r.url) ? 'claude' : 'other'; asked.push({ t: at, who, url: r.url, used }); a.setHeader('x-qa-stand-in', 'yes'); a.setHeader('content-type', 'application/json'); const h = (n) => at + n * 3600000
+    if (who === 'codex') a.end(J({ plan_type: 'plus', rate_limit: { primary_window: { used_percent: used, limit_window_seconds: 18000, reset_at: Math.round(h(4) / 1000) }, secondary_window: { used_percent: 12, limit_window_seconds: 604800, reset_at: Math.round(h(90) / 1000) } } }, 9e3))
+    else if (who === 'claude') a.end(J({ five_hour: { utilization: used, resets_at: new Date(h(4)).toISOString() }, seven_day: { utilization: 12, resets_at: new Date(h(90)).toISOString() } }, 9e3)); else { a.statusCode = r.url === '/qa-proof' ? 200 : 404; a.end('{}') } })
+  await new Promise((ok, no) => { s.once('error', no); s.listen(443, '127.0.0.2', ok) }); s.unref()
+  for (const n of NAMES) { const where = q.ps(`[Net.Dns]::GetHostAddresses('${n}') | % IPAddressToString`).split(/\s+/).filter(Boolean), c = await new Promise((ok) => execFile('curl.exe', ['--ssl-no-revoke', '--noproxy', '*', '-sS', '-m', '10', '-D', '-', `https://${n}/qa-proof`], (e, o, x) => ok(o + x))); log(`PROOF ${n} leads to ${J(where)}`); if (!where.length || where.some((x) => x !== '127.0.0.2') || !/x-qa-stand-in: yes/i.test(c)) throw new Error('SETUP: a usage name is not safely redirected; Orca not started: ' + c.slice(0, 200)) }
+}
+/** every change of "the distro runs", asked without holding this script up */
+const seen = []; let watching = false
+const ask = () => new Promise((ok) => execFile('wsl.exe', ['--list', '--running', '--quiet'], { encoding: 'utf8', timeout: 20000, windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }, (e, o) => ok(o.replaceAll('\0', '').split(/\r?\n/).map((x) => x.trim()).includes(D))))
+const watch = async () => { watching = true; while (watching) { const on = await ask(); if (seen.at(-1)?.on !== on) { seen.push({ t: Date.now(), on }); log(`distro ${on ? 'RUNS' : 'stopped'} at ${clock(Date.now())}`) } await sleep(400) } }
+const ranAfter = (t) => seen.filter((x) => x.on && x.t > t).map((x) => clock(x.t))
+const WIN = `const {BrowserWindow,app}=require('electron');const w=BrowserWindow.getAllWindows().find(x=>/index\\.html/.test(x.webContents.getURL()));if(!w)return 'NO WINDOW';`, focused = []
+/** the hidden window counts as visible and focused for Orca, so that it polls as it does for a user */
+const pretend = () => q.mainJs(`${WIN}w.isFocused=()=>true;w.isVisible=()=>true;w.isMinimized=()=>false;w.emit('focus');return 'window counts as in front'`)
+/** the user comes back to the window: all three things a real return triggers */
+const back = async () => { const t = Date.now(); focused.push(t); await q.mainJs(`${WIN}w.emit('focus');app.emit('browser-window-focus',{},w);return 1`); await js(`window.dispatchEvent(new Event('focus'));return 1`); return t }
+/** only what makes Orca list the running distros on a return, without the usage plan's own focus read */
+const listOnly = () => q.mainJs(`${WIN}app.emit('browser-window-focus',{},w);return 1`)
+const signals = () => js(`return window.__sig??[]`)
+const menus = () => js(`return [...document.querySelectorAll('[role=menu]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\s*\\n+\\s*/g,' | ').slice(0,1200))`)
+const row = (p) => `[...document.querySelectorAll('[data-usage-roster-body] [role=menuitem]')].filter(e=>e.getClientRects().length).find(e=>/^\\W*${p}/i.test(e.innerText.trim()))`
+/** the row of a provider in the open usage panel and what its details say */
+async function shown(p) {
+  if (!(await menus()).length) { await q.click(q.rect(`document.querySelector('[data-usage-trigger]')`)); await sleep(2500) }
+  const text = await js(`const e=${row(p)};return e?e.innerText.replace(/\\s*\\n+\\s*/g,' | ')+' '+[...e.querySelectorAll('[title],[aria-label]')].map(x=>x.title||x.getAttribute('aria-label')).join(' ; '):null`); if (text === null) return { row: null, all: (await menus()).join(' || ').slice(0, 500) }
+  const before = await menus(); await q.hover(q.rect(row(p))); await sleep(1800); let m = await menus(); return { row: text.slice(0, 300), details: m.filter((x) => !before.includes(x)).join(' || ').slice(0, 700) || (m.length > 1 ? m.slice(1).join(' || ').slice(0, 700) : '') }
+}
+const REASON = /WSL distro .?qarun.? is not running/i, has = (s, n) => new RegExp(`(^|\\D)(${n}|${100 - n})\\s*%`).test(`${s?.row} ${s?.details}`), told = (s) => REASON.test(`${s?.row} ${s?.details}`)
+const own = async () => { const s = await js(`const s=await window.api.rateLimits.get();return {t:s.codexTarget,c:s.claudeTarget,codex:s.codex,claude:s.claude}`), f = (x) => x && { status: x.status, used: x.session?.usedPercent, error: x.error, read: x.updatedAt ? clock(x.updatedAt) : 0 }; return { target: s.t, codex: f(s.codex), claude: f(s.claude) } }
+const reads = (p, from) => p === 'Copilot' ? jsonl(CALLS).filter((x) => x.copilot && x.t >= from).map((x) => ({ t: x.t })) : asked.filter((x) => x.who === p.toLowerCase() && x.t >= from)
+const lists = (from) => jsonl(TRACE).filter((x) => x.t >= from && /^child/.test(x.k) && /--list/.test(x.a) && /--running/.test(x.a)), frames = (s) => [...new Set((s.match(/at (?:async )?([\w$.]+)/g) ?? []).map((x) => x.replace(/at (async )?/, '')))].filter((x) => !/^(Module|Function|Object|g|new|process|Array|Promise)\b/.test(x)).slice(0, 14).join(' < ')
+const WANT = { host: ['Codex', 'Copilot'], own: ['Codex', 'Claude'] }
+async function go(kind) {
+  app(); q.buildAgent(); await standIn(); log('stand-in gh ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(q.here, 'stand-in-gh.cjs'), '--outfile', join(q.bin, 'gh.exe')], 120000).slice(-150)); if (!existsSync(join(q.bin, 'gh.exe'))) throw new Error('SETUP: no stand-in gh'); writeFileSync(MODE, 'ok')
+  const w = 'ub' + Date.now().toString(36).slice(-4), P = `/home/u/${w}/cw`; q.hold(D)
+  const auth = J({ auth_mode: 'chatgpt', tokens: { id_token: jwt, access_token: jwt, refresh_token: 'qa-none', account_id: 'qa-codex' }, last_refresh: new Date().toISOString() }, 9e3), cl = J({ claudeAiOauth: { accessToken: 'qa-tok', refreshToken: 'qa-none', expiresAt: 4102444800000, scopes: ['user:inference', 'user:profile'], subscriptionType: 'max' } }, 9e3)
+  log('made-up logins and project: ' + bash('u', `rm -rf ~/.codex ~/.copilot ~/.cache/copilot; mkdir -p ~/.codex ~/.copilot ~/.claude ${P}; printf '%s' '${auth}' > ~/.codex/auth.json; printf '%s' '${cl}' > ~/.claude/.credentials.json; printf '%s' '{"oauthAccount":{"emailAddress":"qa@example.invalid","accountUuid":"qa-a","organizationUuid":"qa-o"}}' > ~/.claude.json; chmod 600 ~/.codex/auth.json ~/.claude/.credentials.json; printf '%s' '{"lastLoggedInUser":{"login":"qa-copilot","host":"https://ghe.example.invalid"}}' > ~/.copilot/config.json; cd ${P} && git init -q -b main . && git -c user.name=qa -c user.email=qa@example.invalid commit -q --allow-empty -m base && git log --oneline | head -1`))
+  await step('start app', () => q.startApp(w, { QA_PRELOAD: join(q.here, 'trace-wsl.cjs'), QA_TRACE: TRACE, QA_TRACE_LIST: '1' })); await step('settings', q.basics); await step('add host', () => q.addHost(D), 400); await q.leaveSettings().catch(() => '')
+  mkdirSync('C:\\qa-local', { recursive: true }); await js(`await g().addRepoPath(A.p,'folder');await zz(3000);return 1`, { p: 'C:\\qa-local' }); log('project on the host ' + J(await js(`const r=await g().addRepoPath(A.p,'git',{runtimeEnvironmentId:'wsl:qarun'});await zz(4000);return r&&[r.path,r.executionHostId]`, { p: P })))
+  await js(`await g().updateSettings(A.s);window.__sig=[];window.api.preflight.onWslDistroRunning(d=>window.__sig.push([Date.now(),d]));await zz(3000);return 1`, { s: kind === 'own' ? { localAccountRuntime: 'wsl', localAccountWslDistro: D } : { localAccountRuntime: 'host' } }); log(await pretend())
+  log('workspace on screen ' + J(await openIt(kind === 'own' ? 'C:/qa-local' : P)).slice(0, 200)); await sleep(12000); log('active ' + await js(`return g().activeWorktreeId`)); void watch().catch((e) => log('WATCH ' + e)); await back(); log('own usage ' + J(await own()))
+  const look = async (t) => { const o = {}; for (const p of WANT[kind]) o[p] = await shown(p); await q.shot(t.replace(/\W+/g, '-')).catch(() => ''); if (kind === 'own') log(`STATE ${t}: ${J(await own())}`); log(`SEEN ${t}: ${J(o, 3000)}`); return o }
+  let a; for (let i = 0; i < 6; i++) { a = await look('1 running'); if (WANT[kind].every((p) => has(a[p], 37))) break; if (kind === 'host' && i === 2) log('no value yet, WSL host picked by hand as the usage machine ' + J(await js(`g().setUsageMachine('runtime:wsl%3Aqarun');return g().usageMachine`))); await back(); await sleep(12000) }
+  const good = WANT[kind].filter((p) => has(a[p], 37)); for (const p of WANT[kind]) verdict(`${kind} ${p} 1: the value shows while the distro runs`, good.includes(p) ? true : null, a[p]); if (!good.length) { log('RAW ' + J(await js(`return await window.api.rateLimits.readUsageForRuntimeTarget({runtime:'wsl',wslDistro:'qarun'},['codex','copilot','claude'],true).catch(e=>'ERR '+e.message)`), 3000) + ' asked ' + J(asked)); throw new Error('SETUP: no usage value at all') }
+  const stop = Date.now(); log(`terminate at ${clock(stop)} ` + q.wsl('--terminate', D)); await sleep(30000); const quiet = Date.now(), early = ranAfter(stop + 1500); if (early.length) log(`it ran again within 30 s of the stop: ${early}`); if (await ask()) throw new Error('SETUP: the distro does not stay stopped after the terminate')
+  let b, at = null; for (let i = 0; i < 15; i++) { const t = await back(); await sleep(9000); b = await look('2 stopped'); if (good.every((p) => told(b[p]))) { at = t; break } await sleep(16000) }
+  log(`reason ${at ? `shown after the return at ${clock(at)}, ${Math.round((at - stop) / 1000)} s after the stop` : 'not shown by all'}`); for (const p of good) verdict(`${kind} ${p} 2: after the next read the value stays, with the reason`, has(b[p], 37) && told(b[p]), b[p])
+  const three = Date.now(); while (Date.now() - three < 155000) { await back(); await sleep(25000) } const c = await look('3 stopped, after 2.5 more minutes'); for (const p of good) verdict(`${kind} ${p} 3: value and reason still there after further returns`, has(c[p], 37) && told(c[p]), c[p])
+  const ran = ranAfter(stop + 1500), late = ranAfter(quiet); verdict(`${kind} 2 and 3: the distro stays stopped from the stop on, ${Math.round((Date.now() - stop) / 1000)} s`, !ran.length, { ranAt: ran, later30s: late })
+  used = 59; writeFileSync(MODE, 'later'); await sleep(6000); const last = await back(); await sleep(6000); log('signals before the start ' + J(await signals())); if (await ask()) throw new Error('SETUP: the distro runs before the start from outside')
+  const start = Date.now(); spawn('wsl.exe', ['-d', D, '--', 'sleep', 'infinity'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); log(`started from outside at ${clock(start)}; last return to the window ${clock(last)}`)
+  const sig = async () => (await signals()).filter(([t, d]) => t >= start && String(d).toLowerCase() === D)[0]?.[0] ?? null; let s = null, poked = []; for (; Date.now() - start < 40000 && !(s = await sig()); ) await sleep(1000); log(`without any focus: signal ${s ? clock(s) : 'none in 40 s'}`)
+  for (let i = 0; i < 6 && !s; i++) { poked.push(clock(Date.now())); await listOnly(); for (const t = Date.now(); Date.now() - t < 20000 && !(s = await sig()); ) await sleep(500) }
+  await sleep(15000); const d = await look('4 started from outside'), L = lists(start), full = focused.at(-1)
+  log(`TIMES start ${clock(start)}; the script saw it run ${ranAfter(start)[0]}; listing-only returns ${J(poked)}; signal ${s ? clock(s) : 'NONE'}; full returns after the start ${focused.filter((x) => x > start).length}; next regular poll not before ${clock(full + 900000)} (15 min after the last full read)`)
+  for (const x of L.slice(0, 12)) log(`LIST ${clock(x.t)} ${x.a.slice(0, 80)} | ${frames(x.s)}`)
+  for (const x of jsonl(TRACE).filter((x) => x.t >= start && !/--list/.test(x.a) && /\.codex.auth\.json|\.credentials\.json|copilot_login_fields/.test(x.a)).slice(0, 8)) log(`READ ${clock(x.t)} ${x.k} ${x.a.replace(/\s+/g, ' ').slice(0, 90)} | ${frames(x.s)}`)
+  for (const p of good) { const r = reads(p, start).map((x) => x.t); log(`USAGE READS ${p} after the start: ${J(r.map(clock))}`); verdict(`${kind} ${p} 4: the new value shows and the reason is gone, no click`, has(d[p], 59) && !told(d[p]), d[p]); const list = L.filter((x) => s && x.t <= s).at(-1)?.t; verdict(`${kind} ${p} 4: the read came through the hook`, !s || !r.length ? null : r[0] >= (list ?? s) && r[0] - s < 8000 && !focused.some((x) => x > start), { start: clock(start), list: list && clock(list), signal: s && clock(s), read: r[0] && clock(r[0]), msAfterSignal: s && r[0] ? r[0] - s : null, sinceLastReturnMs: r[0] ? r[0] - last : null }) }
+  if (!s) { log('no signal at all; now a full return'); await back(); await sleep(12000); await look('5 after a full return') }
+  log('signals ' + J((await signals()).map(([t, x]) => [clock(t), x]))); watching = false; await step('quit', () => q.quitApp())
+}
+export const run = (kind) => cases([`usage of a stopped distro, ${kind === 'own' ? "the desktop's own usage" : 'workspace of an open WSL host'}`, () => go(kind)])
