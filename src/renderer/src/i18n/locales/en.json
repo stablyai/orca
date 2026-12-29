@@ -28581,6 +28581,16 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
+    },
+    "member": {
+      "up": "Parent folder",
+      "refresh": "Refresh folder",
+      "openError": "Could not open this file. Refresh the folder and try again.",
+      "error": "Could not load this folder. Refresh to try again.",
+      "loading": "Loading files…",
+      "more": "Load more",
+      "empty": "Empty folder",
+      "reconnect": "Reconnect to browse this repository."
     }
   },
   "sparsePreset": {

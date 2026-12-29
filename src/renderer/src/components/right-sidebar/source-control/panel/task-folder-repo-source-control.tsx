@@ -52,6 +52,7 @@ type TaskFolderRepoSourceControlProps = {
   /** The active worktree's own checkout; null when the task folder is anchored on a plain folder. */
   anchorPath: string | null
   taskKey: string
+  renderFiles?: (owner: SourceControlScope) => ReactNode
   children: ReactNode
 }
 
@@ -61,6 +62,7 @@ export function TaskFolderRepoSourceControl({
   members: gitMembers,
   anchorPath,
   taskKey,
+  renderFiles,
   children
 }: TaskFolderRepoSourceControlProps): React.JSX.Element {
   const [picked, setPicked] = useState(() => selectedRepoByTask.get(taskKey) ?? null)
@@ -103,36 +105,43 @@ export function TaskFolderRepoSourceControl({
     setPicked(checkoutPath)
   }
 
+  const content =
+    selected === anchor ? (
+      children
+    ) : (
+      <TaskFolderCompanion
+        key={selected.checkoutPath}
+        activeRepo={activeRepo}
+        activeWorktree={activeWorktree}
+        selected={selected}
+        platform={platform}
+        renderFiles={renderFiles}
+      >
+        {children}
+      </TaskFolderCompanion>
+    )
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TaskFolderRepoPicker gitMembers={gitMembers} selected={selected} pick={pick} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <TaskFolderMemberReview
-          key={selected.checkoutPath}
-          task={activeWorktree}
-          isAnchor={selected === anchor}
-          platform={platform}
-          hostId={
-            environmentId
-              ? toRuntimeExecutionHostId(environmentId)
-              : (activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
-          }
-          member={selected}
-        >
-          {selected === anchor ? (
-            children
-          ) : (
-            <TaskFolderCompanion
-              key={selected.checkoutPath}
-              activeRepo={activeRepo}
-              activeWorktree={activeWorktree}
-              selected={selected}
-              platform={platform}
-            >
-              {children}
-            </TaskFolderCompanion>
-          )}
-        </TaskFolderMemberReview>
+        {renderFiles ? (
+          content
+        ) : (
+          <TaskFolderMemberReview
+            key={selected.checkoutPath}
+            task={activeWorktree}
+            isAnchor={selected === anchor}
+            platform={platform}
+            hostId={
+              environmentId
+                ? toRuntimeExecutionHostId(environmentId)
+                : (activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
+            }
+            member={selected}
+          >
+            {content}
+          </TaskFolderMemberReview>
+        )}
       </div>
     </div>
   )
@@ -143,8 +152,12 @@ function TaskFolderCompanion({
   activeWorktree,
   selected,
   platform,
+  renderFiles,
   children
-}: Pick<TaskFolderRepoSourceControlProps, 'activeRepo' | 'activeWorktree' | 'children'> & {
+}: Pick<
+  TaskFolderRepoSourceControlProps,
+  'activeRepo' | 'activeWorktree' | 'children' | 'renderFiles'
+> & {
   selected: TaskFolderMemberCheckout
   platform: NodeJS.Platform | undefined
 }) {
@@ -264,7 +277,8 @@ function TaskFolderCompanion({
     ],
     (state) =>
       selectRightSidebarPanelsShown(state) &&
-      (state.rightSidebarEffectiveTab ?? state.rightSidebarTab) === 'source-control'
+      (state.rightSidebarEffectiveTab ?? state.rightSidebarTab) ===
+        (renderFiles ? 'explorer' : 'source-control')
   )
   const ssh = useRepoSshGate(targetRepo ?? {})
   const targetConnected = !ssh.connectionId || ssh.status === 'connected'
@@ -315,10 +329,12 @@ function TaskFolderCompanion({
   if (!targetConnected) {
     return (
       <div className="px-4 py-2 text-xs text-muted-foreground">
-        {t(
-          'auto.components.rightSidebar.FolderWorkspaceSourceControl.reconnect',
-          'Reconnect to see this worktree’s changes.'
-        )}
+        {renderFiles
+          ? t('fileExplorer.member.reconnect', 'Reconnect to browse this repository.')
+          : t(
+              'auto.components.rightSidebar.FolderWorkspaceSourceControl.reconnect',
+              'Reconnect to see this worktree’s changes.'
+            )}
       </div>
     )
   }
@@ -333,6 +349,9 @@ function TaskFolderCompanion({
     )
   }
   if (owner) {
+    if (renderFiles) {
+      return renderFiles(owner)
+    }
     return (
       <CompanionRepoPanel key={attachedWorktreeOwnerKey(owner)} owner={owner} active={panelVisible}>
         {children}
