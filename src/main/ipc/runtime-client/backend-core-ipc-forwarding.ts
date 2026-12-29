@@ -156,9 +156,15 @@ export function createBackendCoreIpcForwarder(
       return sendInvoke(channel, event, args, UNINTERRUPTED_WRITE_CHANNELS.has(channel))
     }
     // A view belongs to the WebContents across navigations, including an outstanding reply.
-    const previous = threadViews.get(event.sender)
-    if (previous) {
-      return previous
+    let previous = threadViews.get(event.sender)
+    while (previous) {
+      if ((await previous.catch(() => false)) === true) {
+        return true
+      }
+      if (!isCurrentRenderer(event)) {
+        return false
+      }
+      previous = threadViews.get(event.sender)
     }
     const pending = sendInvoke(channel, event, args, true)
     threadViews.set(event.sender, pending)

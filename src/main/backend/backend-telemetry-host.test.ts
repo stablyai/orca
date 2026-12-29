@@ -8,8 +8,8 @@ import {
 } from '#shared/backend/desktop-http-contract'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../persistence/loading-store/store'
-import { createBackendCoreIpcHost } from '../backend/backend-core-ipc-host'
-import type { BackendServiceCleanup } from '../backend/service-composition'
+import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import type { BackendServiceCleanup } from './service-composition'
 
 type SentEvent = { event: string; uuid?: string; properties: Record<string, unknown> }
 
@@ -144,7 +144,7 @@ async function withHost(
 ) {
   const { installBackendTelemetry } = await import('../backend/backend-telemetry-host')
   const { registerBackendTelemetryIpcHandlers } =
-    await import('../backend/backend-telemetry-ipc-registration')
+    await import('./backend-telemetry-ipc-registration')
   const cleanups: BackendServiceCleanup[] = []
   const telemetry = installBackendTelemetry({
     config: { desktopLaunchId: LAUNCH_ID, backendRestarted: opts.backendRestarted },
@@ -189,7 +189,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  const { shutdownTelemetry } = await import('./client')
+  const { shutdownTelemetry } = await import('../telemetry/client')
   await shutdownTelemetry()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -198,7 +198,7 @@ afterEach(async () => {
 
 describe('backend telemetry host', () => {
   it('saves appOpenedLastLaunchId on real flush, reuses id before persistence, suppresses repeats after, and stays silent with consent off', async () => {
-    const { appOpenedEventIdForLaunch } = await import('./client')
+    const { appOpenedEventIdForLaunch } = await import('../telemetry/client')
     const expectedId = appOpenedEventIdForLaunch(LAUNCH_ID)
     const { store, readSettings } = makeStore()
     const relay = makeRelay()
@@ -299,7 +299,7 @@ describe('backend telemetry host', () => {
   })
 
   it('re-checks banner eligibility after async main lookup and keeps normal-mode sampling synchronous', async () => {
-    const { initTelemetry } = await import('./client')
+    const { initTelemetry } = await import('../telemetry/client')
     const { registerTelemetryHandlers } = await import('../ipc/telemetry')
     const signal = new AbortController().signal
 
