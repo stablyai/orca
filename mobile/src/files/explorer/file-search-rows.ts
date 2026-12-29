@@ -15,10 +15,6 @@ import {
   type TreeNode
 } from './file-tree'
 
-export function fileSearchCaseFold(_query: string): (text: string) => string {
-  return lowerFileNameFilterText
-}
-
 // Extending ΟΣ to ΟΣΚ changes the lowercased prefix from ος to οσ.
 export function continuesFileSearch(query: string, previous: string): boolean {
   return query.startsWith(previous) || foldFinalSigma(query).startsWith(foldFinalSigma(previous))
@@ -35,8 +31,7 @@ export function listedPathMatches(
   /** Paths already shown, which take none of the limit. */
   skip: ReadonlySet<string>
 ): string[] {
-  const fold = fileSearchCaseFold(query)
-  const needle = fold(query.trim())
+  const needle = lowerFileNameFilterText(query.trim())
   const matcher = createFileNameFilterMatcher([needle])
   const found: string[] = []
   const visit = (relativePath: string): void => {
@@ -48,7 +43,7 @@ export function listedPathMatches(
       if (found.length >= limit) {
         return
       }
-      const matches = matcher.matches(fold(entry.name))
+      const matches = matcher.matches(lowerFileNameFilterText(entry.name))
       if (!matches && !entry.isDirectory) {
         continue
       }
