@@ -54,6 +54,30 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('keeps a `:12-20` range in the link, but not other text after the line number', () => {
+    const links = (text: string) =>
+      extractTerminalFileLinks(text).map((link) => [
+        link.displayText,
+        link.pathText,
+        link.line,
+        link.column
+      ])
+    expect(links('see src/a.ts:12-20, b.ts:12:5-18:10')).toEqual([
+      ['src/a.ts:12-20', 'src/a.ts', 12, null],
+      ['b.ts:12:5-18:10', 'b.ts', 12, 5]
+    ])
+    expect(links('file:///tmp/test.md:11-13')).toEqual([
+      ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null]
+    ])
+    expect(
+      links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
+    ).toEqual([
+      ['logs/app.log:2026', 'logs/app.log', 2026, null],
+      ['src/a.ts:12:5', 'src/a.ts', 12, 5],
+      ['src/a.ts:12', 'src/a.ts', 12, null]
+    ])
+  })
+
   it('offers both the escaped and the Windows folder reading of a Markdown destination', () => {
     expect(readingsAt(String.raw`[a](src\.config\#file.md)`, 6)).toEqual([
       { pathText: 'src.config', line: null, column: null },

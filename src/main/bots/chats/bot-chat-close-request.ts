@@ -100,7 +100,10 @@ export async function closeBotChatOnRequest(
     if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
-    if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
+    if (
+      sideChatBoundAutomations(runtime.parts.commands.automations.list(), bot.id, matchIds).length >
+      0
+    ) {
       return 'An automation runs in it.'
     }
     if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
