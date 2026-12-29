@@ -176,7 +176,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
-            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
+            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )

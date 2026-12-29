@@ -105,21 +105,27 @@ function context(callerSessionId?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {
     runtime: {
-      bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      getConnectorCloud: () => ({
-        cloudFeatures: () => new Set(['actions']),
-        status: () => 'ready'
-      }),
-      getExternalConversationSeam: () => ({
-        replyTarget: () => ({
-          key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
-          turnId: 2
-        })
-      }),
-      getOrchestrationDb: () => actsForDb,
-      getExistingOrchestrationDb: () => actsForDb,
-      listAutomationRuns: () => []
+      parts: {
+        bots: {
+          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          getConnectorCloud: () => ({
+            cloudFeatures: () => new Set(['actions']),
+            status: () => 'ready'
+          }),
+          getExternalConversationSeam: () => ({
+            replyTarget: () => ({
+              key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
+              turnId: 2
+            })
+          }),
+          records: { enabled: () => true }
+        },
+        orchestration: {
+          getOrchestrationDb: () => actsForDb,
+          getExistingOrchestrationDb: () => actsForDb
+        },
+        commands: { automations: { listRuns: () => [] } }
+      }
     },
     ...(callerSessionId
       ? {

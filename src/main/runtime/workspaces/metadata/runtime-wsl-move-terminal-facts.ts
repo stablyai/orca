@@ -87,6 +87,7 @@ export class RuntimeWslMoveTerminalFacts {
           ptyId,
           workspaceId,
           paneKey: pty ? this.host.paneKeyOf(pty) : null,
+          shellPaneKey: pty?.spawnPaneKey ?? null,
           wslDistro: pty?.wslDistro ?? null,
           foregroundAgent: pty?.foregroundAgent ?? null
         })
