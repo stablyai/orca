@@ -16,7 +16,7 @@ export function BotSoulPreview({ content }: { content: string }): React.JSX.Elem
       content={content}
       variant="document"
       // As in chat: a tag such as `<rules>` and a path such as `src/__tests__/` are shown as written.
-      htmlAsText="unknown"
+      htmlAsText="unpaired"
       singleTildeStrikethrough={false}
       className="text-[13px] leading-[20px] text-foreground/90 [&_h1]:text-[16px] [&_h1]:font-semibold [&_h1]:tracking-tight [&_h2]:text-2xs [&_h2]:font-semibold [&_h2]:tracking-wider [&_h2]:text-muted-foreground [&_h2]:uppercase [&_h3]:text-[13px] [&_h3]:font-semibold"
     />
