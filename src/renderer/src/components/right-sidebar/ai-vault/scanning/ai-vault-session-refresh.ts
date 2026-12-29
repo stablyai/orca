@@ -49,6 +49,8 @@ export function useAiVaultSessionRefresh(
 ): {
   error: string | null
   loading: boolean
+  /** A foreground refresh is queued or running, even when a cached list hides its spinner. */
+  refreshing: boolean
   scopePending: boolean
   refresh: (args?: AiVaultRefreshArgs) => Promise<void>
   scanResult: AiVaultListResult | null
@@ -70,6 +72,8 @@ export function useAiVaultSessionRefresh(
   const associations = useAiVaultAssociationObservation(executionHostScope)
   const associationsRef = useRef(associations)
   const [loading, setLoading] = useState(false)
+  // Starts true: mounting always starts a foreground refresh.
+  const [refreshing, setRefreshing] = useState(true)
   const [failure, setFailure] = useState<{ scopeKey: string; cause: string } | null>(null)
   const [terminalScopeKey, setTerminalScopeKey] = useState<string | null>(null)
   const requestTokenRef = useRef<string>(undefined!)
@@ -125,6 +129,9 @@ export function useAiVaultSessionRefresh(
   )
   const refresh = useCallback(
     async (args: AiVaultRefreshArgs = {}): Promise<void> => {
+      if (args.background !== true) {
+        setRefreshing(true)
+      }
       const observation = associationsRef.current
       const associationRevision = observation.getSnapshot()
       const associationCurrent = () =>
@@ -246,6 +253,7 @@ export function useAiVaultSessionRefresh(
         if (mountedRef.current && refreshIdRef.current === refreshId) {
           setLoading(false)
           const queued = pending.take()
+          setRefreshing(queued?.foreground === true)
           if (queued) {
             void refresh(queued)
           }
@@ -343,6 +351,7 @@ export function useAiVaultSessionRefresh(
   return {
     error,
     loading: loading || scopePending,
+    refreshing: refreshing || scopePending,
     scopePending,
     refresh,
     scanResult: shown?.result ?? null,

@@ -142,6 +142,7 @@ function withFileDestinations(
       ...mentions?.sanitizeAttributes,
       a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY, 'dataGithubRef'],
       span: [
+        'dataNativeChatFileText',
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
         ...(items.sanitizeAttributes.span ?? [])
@@ -424,7 +425,7 @@ export function NativeChatMarkdown({
           fadeFrom={shown.fadeFrom}
           renderMermaid={!streaming}
           renderDrawnMermaidSource={renderNativeChatFindDrawnSource}
-          unknownHtmlAsText
+          htmlAsText="unpaired"
           singleTildeStrikethrough={false}
           data-word-fade={wordFadeArmed ? '' : undefined}
           data-block-fade={wordFadeArmed && streaming ? '' : undefined}
