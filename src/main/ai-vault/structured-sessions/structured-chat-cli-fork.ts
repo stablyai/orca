@@ -130,7 +130,7 @@ export async function prepareStructuredChatCliFork(
   if (!importer) {
     throw new Error('This chat cannot be opened in the CLI.')
   }
-  const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(agent)) }
+  const launchEnv = (await host.deps.resolveLaunchEnv?.(agent)) ?? process.env
   let filePath: string | null
   if (importer.handleNamesTranscript) {
     filePath = head.handle.nativeId
