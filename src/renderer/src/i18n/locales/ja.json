@@ -37341,7 +37341,7 @@
       "chat": "{{host}} のターミナルで開きます",
       "tooOld": "{{host}} の Orca が古すぎます",
       "dontSend": "送信しない",
-      "sendsAfter": "{{host}} が戻ったら送信するためにここに留まります",
+      "sendsAfter": "{{host}} が再接続すると送信されます。この画面を開いたままにしてください",
       "review": "更新…",
       "firstDisconnects_other": "{{host}} で {{count}} 個のターミナルが切断される可能性があります",
       "first": "先に {{host}} で Orca を更新します",
