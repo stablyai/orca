@@ -17,6 +17,7 @@ export type AddRepoDialogHostedController = {
   onOpenChange: (open: boolean) => void
   /** Direct step or pre-picked folder request initiated from AddProjectMenu. */
   entryRequest?: AddRepoDialogEntryRequest | null
+  linkedRepositoryNames?: string
   /** Contextual default host (e.g. the parent dialog's Runs-on host); wins over the focused host. */
   defaultHostId?: ExecutionHostId | null
   /** Select the added Git project instead of navigating to its default checkout. */

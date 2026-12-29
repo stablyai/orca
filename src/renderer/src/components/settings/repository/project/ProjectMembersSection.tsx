@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
@@ -17,11 +17,23 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import type { AddRepoDialogHostedController } from '@/components/sidebar/project-admission/host-selection/use-add-repo-hosted-controller'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import {
+  finishNewProjectFromRepositories,
+  linkedMemberForRepo,
+  useLinkableRepositories
+} from './new-project-from-repositories'
+
+const AddRepoDialog = lazyWithRetry(
+  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog')
+)
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -33,17 +45,6 @@ type ProjectMembersSectionProps = {
   forceVisible?: boolean
 }
 
-function defaultMemberForRepo(repo: Repo): ProjectMember {
-  return {
-    id: `member_${repo.id}`,
-    displayName: repo.displayName,
-    kind: isFolderRepo(repo) ? 'folder' : 'git',
-    repoId: repo.id,
-    sourcePath: repo.path,
-    ...(repo.gitRemoteIdentity ? { gitRemoteIdentity: repo.gitRemoteIdentity } : {})
-  }
-}
-
 export function ProjectMembersSection({
   repo,
   project,
@@ -51,15 +52,17 @@ export function ProjectMembersSection({
   forceVisible = false
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
+  const mounted = useMountedRef()
   const repos = useAppStoreKey('repos')
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const [createDialog, setCreateDialog] = useState<AddRepoDialogHostedController | null>(null)
 
   const members = useMemo<ProjectMember[]>(() => {
     if (project?.members && project.members.length > 0) {
       return project.members
     }
-    return [defaultMemberForRepo(repo)]
+    return [linkedMemberForRepo(repo, repo.path)]
   }, [project?.members, repo])
 
   const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
@@ -103,6 +106,29 @@ export function ProjectMembersSection({
       ),
     [hostRepos, linkedRepoIds, linkedPaths]
   )
+
+  const gitMembers = useLinkableRepositories(repo, members, hostRepos, hostRepoByPath)
+  const openCreateDialog = () => {
+    const existingRepoIds = new Set(hostRepos.map((candidate) => candidate.id))
+    const onProjectAdded = (repoId: string): Promise<void> => {
+      setSaving(true)
+      return finishNewProjectFromRepositories(
+        repoId,
+        repoHostId,
+        existingRepoIds,
+        gitMembers,
+        () => mounted.current
+      ).finally(() => setSaving(false))
+    }
+    setCreateDialog({
+      open: true,
+      entryRequest: { id: 1, kind: 'create', hostId: repoHostId },
+      linkedRepositoryNames: gitMembers.map((member) => member.displayName).join(', '),
+      onOpenChange: () => setCreateDialog(null),
+      onProjectAdded,
+      folderHandoff: { onPendingChange: () => {}, onProjectAdded }
+    })
+  }
 
   if (!project || !updateProject) {
     return null
@@ -216,14 +242,7 @@ export function ProjectMembersSection({
   }
 
   const handleLinkExistingRepo = (candidate: Repo): void => {
-    const nextMember: ProjectMember = {
-      id: `member_${candidate.id}`,
-      displayName: candidate.displayName,
-      kind: isFolderRepo(candidate) ? 'folder' : 'git',
-      repoId: candidate.id,
-      ...(candidate.gitRemoteIdentity ? { gitRemoteIdentity: candidate.gitRemoteIdentity } : {})
-    }
-    void persistMembers([...members, nextMember])
+    void persistMembers([...members, linkedMemberForRepo(candidate)])
   }
 
   const handleRemoveMember = (memberId: string): void => {
@@ -269,8 +288,14 @@ export function ProjectMembersSection({
             onBrowseFromDisk={handleBrowseFromDisk}
             onScanFolder={handleRefreshFolderRepositories}
             onLinkRepo={handleLinkExistingRepo}
+            onCreateProject={gitMembers.length ? openCreateDialog : undefined}
           />
         </div>
+        {createDialog && (
+          <Suspense fallback={null}>
+            <AddRepoDialog hosted={createDialog} />
+          </Suspense>
+        )}
 
         <div
           className={cn(

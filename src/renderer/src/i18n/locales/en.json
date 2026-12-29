@@ -3405,7 +3405,10 @@
         "refreshFolderRepos": "Scan folder for repositories…",
         "connectGitHubRepo": "Connect GitHub repository…",
         "connectGitHubRepoSoon": "GitHub App · Coming with Cloud",
-        "linkExistingSubmenu": "Link existing repository"
+        "linkExistingSubmenu": "Link existing repository",
+        "newProject": "New project from these repositories…",
+        "newProjectLinkFailed": "Project created, but its repositories weren’t linked. Add them in its settings.",
+        "repositoriesToLink": "Repositories to link: {{names}}"
       },
       "secrets": {
         "duplicateName": "{{name}} already exists",

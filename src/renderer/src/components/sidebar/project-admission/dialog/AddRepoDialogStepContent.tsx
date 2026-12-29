@@ -48,6 +48,7 @@ type AddRepoDialogStepContentProps = {
   createName: string
   createParent: string
   createKind: 'git' | 'folder'
+  linkedRepositoryNames?: string
   createError: string | null
   isCreating: boolean
   hostSelector?: ReactNode
@@ -119,6 +120,7 @@ export function AddRepoDialogStepContent({
   createName,
   createParent,
   createKind,
+  linkedRepositoryNames,
   createError,
   isCreating,
   hostSelector,
@@ -267,6 +269,7 @@ export function AddRepoDialogStepContent({
         createName={createName}
         createParent={createParent}
         createKind={createKind}
+        linkedRepositoryNames={linkedRepositoryNames}
         createError={createError}
         isCreating={isCreating}
         defaultParent={createDefaultParent}

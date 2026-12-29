@@ -99,9 +99,8 @@ export const createLongPathError = defineFixture({
   )
 })
 
-export const createFolderMode = defineFixture({
-  width: 560,
-  render: () => (
+function renderFolderCreation(linkedRepositoryNames?: string): React.JSX.Element {
+  return (
     <AddRepoDialogChrome
       isOpen
       step="create"
@@ -114,6 +113,7 @@ export const createFolderMode = defineFixture({
         createName="scratch-notes"
         createParent="/home/dev/projects"
         createKind="folder"
+        linkedRepositoryNames={linkedRepositoryNames}
         createError={null}
         gitAvailability="unavailable"
         runtimeEnvironmentId="env-1"
@@ -127,6 +127,16 @@ export const createFolderMode = defineFixture({
       />
     </AddRepoDialogChrome>
   )
+}
+
+export const createFolderMode = defineFixture({
+  width: 560,
+  render: () => renderFolderCreation()
+})
+
+export const createFolderFromRepositories = defineFixture({
+  width: 560,
+  render: () => renderFolderCreation('API, Web')
 })
 
 // The parent is a repository, so the note names it and points to the Folder type.

@@ -30,7 +30,8 @@ export function ProjectMembersAddMenu({
   availableRepos,
   onBrowseFromDisk,
   onScanFolder,
-  onLinkRepo
+  onLinkRepo,
+  onCreateProject
 }: {
   disabled: boolean
   isLocalHost: boolean
@@ -39,6 +40,7 @@ export function ProjectMembersAddMenu({
   onBrowseFromDisk: () => void
   onScanFolder: () => void
   onLinkRepo: (repo: Repo) => void
+  onCreateProject?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -63,6 +65,12 @@ export function ProjectMembersAddMenu({
             {t('settings.project.members.refreshFolderRepos', 'Scan folder for repositories…')}
           </DropdownMenuItem>
         ) : null}
+        {onCreateProject && (
+          <DropdownMenuItem onSelect={onCreateProject}>
+            <FolderPlus className="size-4" />
+            {t('settings.project.members.newProject', 'New project from these repositories…')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled>
           <Cloud className="size-4" />
           <div className="flex flex-col">

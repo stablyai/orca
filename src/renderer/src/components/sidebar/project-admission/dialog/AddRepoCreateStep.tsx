@@ -26,6 +26,7 @@ type CreateStepProps = {
   createName: string
   createParent: string
   createKind: 'git' | 'folder'
+  linkedRepositoryNames?: string
   createError: string | null
   isCreating: boolean
   defaultParent?: string
@@ -49,6 +50,7 @@ export function CreateStep({
   createName,
   createParent,
   createKind,
+  linkedRepositoryNames,
   createError,
   isCreating,
   defaultParent = '',
@@ -155,6 +157,13 @@ export function CreateStep({
             'auto.components.sidebar.AddRepoCreateStep.b100311784',
             'Name it and Orca will create a real project with sensible defaults.'
           )}
+          {linkedRepositoryNames && (
+            <span className="mt-1 block [overflow-wrap:anywhere]">
+              {t('settings.project.members.repositoriesToLink', 'Repositories to link: {{names}}', {
+                names: linkedRepositoryNames
+              })}
+            </span>
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -192,7 +201,7 @@ export function CreateStep({
           variant="segmented-card"
           size="xs"
           value={createKind}
-          disabled={isCreating}
+          disabled={isCreating || linkedRepositoryNames !== undefined}
           aria-label={t('auto.components.sidebar.AddRepoCreateStep.projectType', 'Project type')}
           onValueChange={(value) => {
             if (value === 'git' || value === 'folder') {
