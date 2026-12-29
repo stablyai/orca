@@ -105,7 +105,8 @@ export async function fetchMRFiles(
     const files: RawMRFile[] = []
     let extraFilesSignal: AbortSignal | undefined
     for (let page = 1; page <= MR_FILES_MAX_PAGES && files.length < MAX_MR_FILES; page += 1) {
-      if (files.length >= MR_FILES_PAGE_SIZE) {
+      // A host that clamps per_page=100 names more pages before 100 files are read.
+      if (page > 1 && (pageSize === MR_FILES_PAGE_SIZE || files.length >= MR_FILES_PAGE_SIZE)) {
         extraFilesSignal ??= AbortSignal.timeout(MR_EXTRA_FILES_BUDGET_MS)
       }
       let rows: RawMRFile[]
