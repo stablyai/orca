@@ -39,6 +39,7 @@ beforeEach(() => {
         until: now + HOUR,
         revision: 1,
         setAt: now - HOUR,
+        requests: ['terminal:earlier'],
         sentAt: now - 2 * HOUR,
         ...thread
       }
@@ -51,19 +52,19 @@ afterEach(() => {
 })
 
 describe('a snooze another computer set', () => {
-  it('outlasts questions that a hook answers at once, however many', () => {
-    for (const askedAt of [now, now + 2900]) {
-      vi.setSystemTime(askedAt)
-      expect(endThreadSnoozeOnNews(store, row({ stateStartedAt: askedAt }))).toBe(true)
-    }
-    vi.setSystemTime(now + 3000)
-    expect(endThreadSnoozeOnNews(store, row({ stateStartedAt: now + 2900 }))).toBe(true)
+  it('outlasts a question until it has stood, by when it was first seen', () => {
+    vi.setSystemTime(now + 2900)
+    // The agent already waited on something else when this was asked.
+    const asked = row({ stateStartedAt: now - 60_000 })
+    expect(endThreadSnoozeOnNews(store, { ...asked, interactivePrompt: 'Allow rm?' }, now)).toBe(
+      true
+    )
     expect(saved()).toMatchObject({ until: now + HOUR })
   })
 
   it('ends on a question that stands, and says when', () => {
     vi.setSystemTime(now + 3000)
-    expect(endThreadSnoozeOnNews(store, row({}))).toBe(false)
+    expect(endThreadSnoozeOnNews(store, row({}), now)).toBe(false)
     expect(saved()).toMatchObject({ cleared: true, returnedAt: now })
   })
 
@@ -75,8 +76,8 @@ describe('a snooze another computer set', () => {
   it('is left alone by another session in the pane, also one that has no name yet', () => {
     const other = { providerSession: { key: 'session_id' as const, id: 'session-2' } }
     vi.setSystemTime(now + 3000)
-    endThreadSnoozeOnNews(store, row(other))
-    endThreadSnoozeOnNews(store, row({ providerSession: undefined }))
+    endThreadSnoozeOnNews(store, row(other), now)
+    endThreadSnoozeOnNews(store, row({ providerSession: undefined }), now)
     expect(saved()).not.toHaveProperty('cleared')
   })
 })
