@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+import { terminalIgnoresEffort } from './agent-model-start-detail'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -118,7 +119,15 @@ export function agentLaunchSetupOptionRows(
     ...(currentModel ? { model: currentModel } : {}),
     ...argumentsView.choices.options
   }).descriptors.find((row) => row.id === 'effort')
-  const sharedEffort = agentPickerUsesComposerModelMenu(entry, draft.surface) ? effort : undefined
+  const sharedEffort =
+    agentPickerUsesComposerModelMenu(entry, draft.surface) &&
+    !(
+      draft.surface === 'terminal' &&
+      !entry.textGeneration &&
+      terminalIgnoresEffort(entry, currentModel)
+    )
+      ? effort
+      : undefined
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
     .map((option) => {

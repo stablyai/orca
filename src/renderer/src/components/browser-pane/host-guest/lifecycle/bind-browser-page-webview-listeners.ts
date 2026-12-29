@@ -201,15 +201,18 @@ export function bindBrowserPageWebviewListeners({
       !metadata.loadError &&
       !metadata.hasCertificateFailure &&
       !browserGuestPreservesRequestedDocument(webview, url, page.url)
+    let inPageVisit = false
     if (kind === 'navigation') {
       handleFullDidNavigate({ url })
     } else if (
       kind === 'in-page' ||
       (kind === 'snapshot' && loading && presentDocument && !activeLoadFailureRef.current)
     ) {
-      handleDidNavigateInPage({ url })
+      const urlChanged = handleDidNavigateInPage({ url })
+      inPageVisit = kind === 'in-page' && urlChanged && !metadata.replacedEntry
     }
-    if (kind === 'title' && presentDocument && !activeLoadFailureRef.current) {
+    // An in-page route change can keep the same title and never send a title event.
+    if ((kind === 'title' || inPageVisit) && presentDocument && !activeLoadFailureRef.current) {
       handleTitleUpdate({ title })
     }
     const settlement =
