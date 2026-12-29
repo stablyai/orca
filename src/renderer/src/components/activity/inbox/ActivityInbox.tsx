@@ -63,7 +63,7 @@ import {
   useActivityInboxPickedKeys
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
-import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
+import { useMessageEntries } from './activity-inbox-message-entries'
 import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { useActivityInboxView } from './use-activity-inbox-view'
 import { ActivityInboxViewHeader } from './ActivityInboxViewHeader'
@@ -145,14 +145,7 @@ export default function ActivityInbox({
     () => agentEntriesOf(allThreads, bots, agentEntryCache),
     [allThreads, bots, agentEntryCache]
   )
-  const messageEntryCache = useMemo<MessageEntryCache>(
-    () => recomputeOn([agentEntryCache], () => new WeakMap()),
-    [agentEntryCache]
-  )
-  const messageEntries = useMemo(
-    () => buildMessageEntries(ownerMessages, allThreads, bots, messageEntryCache),
-    [ownerMessages, allThreads, bots, messageEntryCache]
-  )
+  const messageEntries = useMessageEntries(ownerMessages, allThreads, bots, agentEntryCache)
   // Item rows only for bots the dot counts (live, unpaused, with items needing you).
   const countedBotsByKey = useMemo(
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),

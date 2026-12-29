@@ -1,16 +1,20 @@
+import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
 import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { selectMessageWorkspaceHostId } from './activity-inbox-message-source'
+import { MESSAGE_SOURCE_KEYS, selectMessageWorkspaceHostId } from './activity-inbox-message-source'
 
 export type MessageEntry = Extract<ActivityInboxEntry, { kind: 'message' }>
 export type MessageEntryCache = WeakMap<OwnerMessage, MessageEntry>
@@ -23,11 +27,11 @@ const paneOnHost = (hostId: string | null | undefined, paneKey: string): string 
 function messageEntryOf(
   hosted: HostedOwnerMessage,
   thread: AgentPaneThread | null,
+  hostId: ExecutionHostId | null,
   bots: readonly Bot[]
 ): MessageEntry {
   const { host, message } = hosted
   const { worktreeId } = message
-  const hostId = selectMessageWorkspaceHostId(useAppStore.getState(), hosted, thread)
   return {
     kind: 'message',
     key: `message:${host.hostId}:${message.id}`,
@@ -64,12 +68,37 @@ export function buildMessageEntries(
       message.paneKey === null
         ? null
         : (threadByPane.get(paneOnHost(host.hostId, message.paneKey)) ?? null)
+    const hostId = selectMessageWorkspaceHostId(useAppStore.getState(), hosted, thread)
     const cached = cache.get(message)
-    if (cached?.thread === thread && cached.host === host) {
+    if (cached?.thread === thread && cached.host === host && cached.workspaceHostId === hostId) {
       return cached
     }
-    const entry = messageEntryOf(hosted, thread, bots)
+    const entry = messageEntryOf(hosted, thread, hostId, bots)
     cache.set(message, entry)
     return entry
   })
+}
+
+const pickFields = <T>(fields: T): T => fields
+
+export function useMessageEntries(
+  messages: readonly HostedOwnerMessage[],
+  threads: readonly AgentPaneThread[],
+  bots: readonly Bot[],
+  resetOn: unknown
+): MessageEntry[] {
+  const cache = useMemo<MessageEntryCache>(
+    () => recomputeOn([resetOn], () => new WeakMap()),
+    [resetOn]
+  )
+  const ownership = useAppStoreFieldsWhen(
+    messages.length > 0,
+    MESSAGE_SOURCE_KEYS,
+    pickFields,
+    null
+  )
+  return useMemo(
+    () => recomputeOn([ownership], () => buildMessageEntries(messages, threads, bots, cache)),
+    [messages, threads, bots, cache, ownership]
+  )
 }
