@@ -1,25 +1,16 @@
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import { cn } from '@/lib/class-names'
 
-/** One line of muted words with a bright band sweeping over them, moved by the compositor alone. */
-export function TextSweep({
-  text,
-  className
-}: {
-  text: string
-  className?: string
-}): React.JSX.Element {
+/** One line of muted words, in the type around it, with a bright band sweeping over them.
+ *  Moved by the compositor alone. */
+export function TextSweep({ text }: { text: string }): React.JSX.Element {
   return (
     <span
       ref={observeOffscreenAnimation}
-      className={cn(
-        'relative block w-fit max-w-full overflow-hidden text-muted-foreground',
-        className
-      )}
+      className="relative block w-fit max-w-full overflow-hidden text-muted-foreground"
     >
       <span className="block truncate">{text}</span>
-      <span aria-hidden className="text-sweep-band">
-        <span className="text-sweep-words" data-text={text} />
+      <span aria-hidden className="sweep-band">
+        <span className="sweep-words" data-text={text} />
       </span>
     </span>
   )

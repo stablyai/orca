@@ -41,13 +41,14 @@ function HostCreationRow({
         LAYOUT_CLASS_NAMES[layout]
       )}
     >
-      <TextSweep
-        className="text-[13px] leading-5"
-        text={t(
-          'auto.components.sidebar.PendingWorktreeRow.creatingWorkspace',
-          'Creating workspace…'
-        )}
-      />
+      <span className={TITLE_CLASS_NAME}>
+        <TextSweep
+          text={t(
+            'auto.components.sidebar.PendingWorktreeRow.creatingWorkspace',
+            'Creating workspace…'
+          )}
+        />
+      </span>
       {repoName ? (
         <span className={cn(DETAIL_CLASS_NAME, 'text-muted-foreground')}>{repoName}</span>
       ) : null}
@@ -81,10 +82,14 @@ function CreationLines({ entry }: { entry: PendingWorktreeCreation }): React.JSX
   return hasPendingCreationName(entry) ? (
     <>
       {title}
-      <TextSweep className="text-[11px] leading-4 tabular-nums" text={progress} />
+      <span className={DETAIL_CLASS_NAME}>
+        <TextSweep text={progress} />
+      </span>
     </>
   ) : (
-    <TextSweep className="text-[13px] leading-5 tabular-nums" text={progress} />
+    <span className={cn(TITLE_CLASS_NAME, 'tabular-nums')}>
+      <TextSweep text={progress} />
+    </span>
   )
 }
 
