@@ -167,11 +167,12 @@ export async function searchWorkspaceSymbols(
       .catch(() => null)
   const declarationPattern = buildDeclarationPattern(anyCaseName)
   const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
-  let declarations = await searchDeclarations(
+  const declarations = await searchDeclarations(
     canBePythonName
       ? `${declarationPattern}|${buildPythonAssignmentPattern(anyCaseName)}`
       : declarationPattern
   )
+  let declarationFiles = declarations?.files ?? []
   // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
   if (
     canBePythonName &&
@@ -179,11 +180,14 @@ export async function searchWorkspaceSymbols(
     declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
     !request.signal?.aborted
   ) {
-    declarations = await searchDeclarations(declarationPattern)
+    const keywordFiles = (await searchDeclarations(declarationPattern))?.files ?? []
+    const keywordPaths = new Set(keywordFiles.map((file) => file.filePath))
+    declarationFiles = [
+      ...keywordFiles,
+      ...declarationFiles.filter((file) => !keywordPaths.has(file.filePath))
+    ]
   }
-  const laterHits = declarations
-    ? await findSymbolsInFiles(declarations.files, query, parsedFiles, request, host)
-    : []
+  const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
   return request.signal?.aborted ? [] : [...firstHits, ...laterHits].sort(compareHits)
 }
 
