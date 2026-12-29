@@ -268,11 +268,11 @@ export function useGitLabReviewActions(
             )
             useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
           }
-        } else if (ownsResult()) {
+        } else if (mountedRef.current) {
           toast.error(codeHostErrorText(res))
         }
       } catch (error) {
-        if (ownsResult()) {
+        if (mountedRef.current) {
           showGitLabMutationError(error)
         }
       } finally {
