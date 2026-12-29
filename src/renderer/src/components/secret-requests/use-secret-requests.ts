@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   SecretRequestsFrame,
@@ -39,8 +40,7 @@ function watchHost(
       close?.()
       close = undefined
       onCards([])
-      const code = errorCode(error)
-      if (code !== 'method_not_found' && code !== 'forbidden') {
+      if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_327) && errorCode(error) !== 'forbidden') {
         retry = setTimeout(open, RETRY_MS)
       }
     }

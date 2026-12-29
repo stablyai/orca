@@ -8,6 +8,7 @@ import {
   SecretRequestsFrame,
   type SecretRequestCard
 } from '../../../src/shared/secret-requests/secret-request-contract'
+import { HOSTS_BEFORE, isMethodMissing } from '../../../src/shared/older-versions/hosts-before'
 
 const NONE: readonly SecretRequestCard[] = []
 // Why 5 s: a host ends a stream rarely; reopen without hammering it.
@@ -50,8 +51,12 @@ function watchClient(
         return
       }
       onCards(NONE)
-      const code = streamError.success ? streamError.data.error?.code : undefined
-      if (code !== 'method_not_found' && code !== 'forbidden' && retry === undefined) {
+      const error = streamError.success ? streamError.data.error : undefined
+      if (
+        !isMethodMissing(error, HOSTS_BEFORE.v1_4_327) &&
+        error?.code !== 'forbidden' &&
+        retry === undefined
+      ) {
         stop?.()
         retry = setTimeout(open, RETRY_MS)
       }
