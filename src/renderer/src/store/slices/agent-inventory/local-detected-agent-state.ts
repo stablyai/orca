@@ -272,6 +272,22 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       set(createEmptyLocalDetectedAgentState())
     }
   }
+  let lastSearch = Promise.resolve()
+  let searchQueued = false
+  /** One search at a time; switches changed during it share the next one. */
+  const searchEnabledAgents = (): void => {
+    if (searchQueued) {
+      return
+    }
+    searchQueued = true
+    lastSearch = lastSearch.then(async () => {
+      searchQueued = false
+      const native = nativeInventoryRequested && actions.ensureNativeDetectedAgents()
+      // A settings change is no reason to run anything in a WSL distro.
+      const inDistro = isWslPreflightContext(getLocalAgentPreflightContext(get()))
+      await Promise.all([native, !inDistro && actions.ensureDetectedAgents()])
+    })
+  }
   store.subscribe((state, previous) => {
     // Settings hydration is not an edit; detection already ran with the persisted overrides.
     const overridesChanged =
@@ -294,12 +310,13 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         previous.settings?.disabledTuiAgents
       )
     ) {
-      const reacquireNativeInventory = nativeInventoryRequested
-      if (overridesChanged) {
-        actions.clearLocalDetectedAgents()
-      } else {
+      if (!overridesChanged) {
         dropEnabledLocalAgentInventories(set, get, lifecycle)
+        searchEnabledAgents()
+        return
       }
+      const reacquireNativeInventory = nativeInventoryRequested
+      actions.clearLocalDetectedAgents()
       // Native consumers can remain mounted while workspace consumers reacquire only WSL.
       if (reacquireNativeInventory) {
         void actions.ensureNativeDetectedAgents()
