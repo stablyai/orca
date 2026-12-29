@@ -13,9 +13,13 @@ import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
 import {
   bindPluginRuntime,
-  createPluginAgentStatusForwarder,
-  watchPluginWorkspaceContext
+  createPluginAgentStatusForwarder
 } from '../../plugins/runtime/plugin-runtime-binding'
+import { watchPluginChatRecords } from '../../plugins/runtime/plugin-active-agent-chat'
+import {
+  watchPluginHookRows,
+  watchPluginWorkspaceContext
+} from '../../plugins/runtime/plugin-workspace-watch'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
 import { mainWindow } from '../../window/app-window-registry'
@@ -79,12 +83,38 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginHookRunner(null)
     setAgentToolHookTerminalResolver(null)
   })
+  const { remoteServerLayouts } = runtime.parts.layout
   const pluginDelegate = bindPluginRuntime(
     pluginService,
     runtime,
     agentHookServer,
     undefined,
     undefined,
+    {
+      getWorkspaceSession: (hostId) => store.getWorkspaceSession(hostId),
+      getRemoteLayoutSnapshotWorkspace: (environmentId, worktreeId) =>
+        store.parts.remoteLayoutSnapshots.getRemoteLayoutSnapshotWorkspace(
+          environmentId,
+          worktreeId
+        ),
+      readPureClientRemoteFocus: (environmentId, worktreeId) => {
+        const isPureClient = remoteServerLayouts.isPureClientOrFrozen(environmentId)
+        if (!isPureClient) {
+          return { isPureClient: false }
+        }
+        const cache = remoteServerLayouts.cacheFor(environmentId)
+        return {
+          isPureClient: true,
+          layout: cache?.hadLiveSnapshot
+            ? cache.get(worktreeId)
+            : remoteServerLayouts.partitions.readLastSeenWorkspace(environmentId, worktreeId),
+          tabSelection:
+            remoteServerLayouts.partitions.readDesktopOverlay(environmentId)
+              ?.tabSelectionByWorktree?.[worktreeId],
+          tabFrame: remoteServerLayouts.tabFrames.get(environmentId, worktreeId)
+        }
+      }
+    },
     registerRollback
   )
   registerRollback(() => {
@@ -113,7 +143,37 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       delegate: pluginDelegate,
       events: pluginService,
       onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-      onStateWritten: (listener) => store.onStateWritten(listener)
+      onStateWritten: (listener) => store.onStateWritten(listener),
+      identityTriggers: [
+        // The live rows follow a click within a window-graph sync, ahead of the session write.
+        (notify) =>
+          runtime.parts.tabs.onActiveSessionTabChanged((worktreeId) => notify({ worktreeId })),
+        (notify) => watchPluginHookRows(agentHookServer, notify),
+        (notify) =>
+          store.parts.remoteLayoutSnapshots.onRemoteLayoutSnapshotChanged(
+            (environmentId, worktreeId) =>
+              notify({ environmentId, ...(worktreeId ? { worktreeId } : {}) })
+          ),
+        (notify) =>
+          remoteServerLayouts.tabFrames.onChanged((environmentId, worktreeId) =>
+            notify({ environmentId, ...(worktreeId ? { worktreeId } : {}) })
+          ),
+        (notify) =>
+          remoteServerLayouts.onLayoutCommitted((environmentId) => notify({ environmentId })),
+        (notify) =>
+          remoteServerLayouts.partitions.overlay.onTabSelectionChanged(
+            (environmentId, worktreeIds) => {
+              if (worktreeIds.length === 0) {
+                notify({ environmentId })
+                return
+              }
+              for (const worktreeId of worktreeIds) {
+                notify({ environmentId, worktreeId })
+              }
+            }
+          ),
+        watchPluginChatRecords
+      ]
     })
   )
   registerRollback(runtime.parts.events.onWorktreeLifecycle(emitPluginWorktreeLifecycle))

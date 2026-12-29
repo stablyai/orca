@@ -1,4 +1,4 @@
-import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
+import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '#shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
@@ -7,16 +7,19 @@ import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-
 import {
   pluginSettingValueIssue,
   type PluginSettingContribution
-} from '../../../../shared/plugins/contributions/plugin-settings-contribution'
-import { pluginSettingDefaults } from '../../../../shared/plugins/contributions/plugin-settings-values'
+} from '#shared/plugins/contributions/plugin-settings-contribution'
+import { pluginSettingDefaults } from '#shared/plugins/contributions/plugin-settings-values'
 import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugin-secrets-store'
 import { PluginKvStore } from '../../storage/plugin-storage-store'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   pluginWorkspaceTerminal,
   type PluginAgentStatusRow,
-  type PluginListedTerminal
+  type PluginListedTerminal,
+  type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginActiveAgentResolution } from './plugin-active-agent-projection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
@@ -24,6 +27,8 @@ export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
+    /** The host the workspace was resolved on; internal, never projected. */
+    executionHostId?: ExecutionHostId
     path: string
     branch: string
     displayName: string
@@ -49,6 +54,11 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
+  /** `activeAgent` of the focused workspace on the host it was resolved on; absent where unbound. */
+  resolveActiveAgent?(
+    context: { worktreeId: string; executionHostId?: ExecutionHostId },
+    terminals: readonly PluginWorkspaceTerminal[]
+  ): PluginActiveAgentResolution
 }
 
 export function bindPluginHostServices(input: {
@@ -88,6 +98,7 @@ export function bindPluginHostServices(input: {
       // the identity form instead when there is one.
       return {
         worktreeId: context.worktreeId,
+        ...(context.executionHostId ? { executionHostId: context.executionHostId } : {}),
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
         branch: context.branch,
         displayName: context.displayName
@@ -100,6 +111,19 @@ export function bindPluginHostServices(input: {
         { includeVisualLayouts: false }
       )
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
+    },
+    resolveActiveAgent: (context, terminals) => {
+      try {
+        return (
+          delegate.resolveActiveAgent?.(context, terminals) ?? {
+            activeAgent: undefined,
+            target: {}
+          }
+        )
+      } catch {
+        // `activeAgent` is optional: a failed read leaves the rest of the context intact.
+        return { activeAgent: undefined, target: {} }
+      }
     },
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {

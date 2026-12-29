@@ -46,6 +46,7 @@ import {
   syncActivatedSession
 } from './remote-server-pure-client-downgrade'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
+import { RemoteServerTabFrames } from './remote-server-tab-frames'
 
 export type {
   RemoteLayoutUpstreamCallbacks,
@@ -57,6 +58,7 @@ const NOOP_UNSUB = { unsubscribe: () => {} }
 
 export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   readonly partitions = new RemoteServerPureClientPartitions()
+  readonly tabFrames = new RemoteServerTabFrames()
   private readonly sessions = new Map<string, RemoteServerUpstreamSession>()
   private readonly pureClientEnvs = new Map<string, { pairingRevision: number; identity: string }>()
   private readonly refusedByEnv = new Map<string, { identity: string; code: string }>()
@@ -221,6 +223,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     this.refusedByEnv.delete(environmentId)
     this.sessions.get(environmentId)?.teardown()
     this.sessions.delete(environmentId)
+    this.tabFrames.forget(environmentId)
     if (options?.removeLastSeen) {
       this.partitions.onEnvironmentRemoved(environmentId)
     }

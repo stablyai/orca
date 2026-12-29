@@ -231,8 +231,14 @@ export async function registerCoreHandlers(
       store,
       () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization,
-      (environmentId) =>
-        runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
+      (environmentId, method, response) => {
+        const { remoteServerLayouts } = runtime.parts.layout
+        if (!remoteServerLayouts.isPureClientOrFrozen(environmentId)) {
+          return false
+        }
+        remoteServerLayouts.tabFrames.record(environmentId, method, response)
+        return true
+      }
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =

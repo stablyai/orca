@@ -108,6 +108,12 @@ export class RemoteServerDesktopOverlayStore {
     await Promise.all([this.file.ready(), this.tabSelection.ready()])
   }
 
+  onTabSelectionChanged(
+    listener: (environmentId: string, worktreeIds: readonly string[]) => void
+  ): () => void {
+    return this.tabSelection.onTabSelectionChanged(listener)
+  }
+
   /** Migrate pre-handover drafts and local webview pages from the frozen runtime:* partition ONCE. */
   migrateFromStoredSession(
     environmentId: string,

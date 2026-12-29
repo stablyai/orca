@@ -3,7 +3,10 @@ import type {
   ScopedTitleAuthorityObserver
 } from '../../construction/runtime-session-state-types'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
-import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
@@ -204,6 +207,18 @@ export class SessionTabListsPart implements Lists {
 
   notifyMobileSessionTabsRemoved(worktreeId: string): void {
     this.wired.removals.announce(worktreeId)
+  }
+
+  /** The row a workspace's live snapshot marks active: undefined when none is published, null when
+   *  it has no active row. Read straight from the published rows, so a click shows at once. */
+  readActiveSessionTab(worktreeId: string): RuntimeMobileSessionSnapshotTab | null | undefined {
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    return snapshot ? (snapshot.tabs.find((tab) => tab.isActive) ?? null) : undefined
+  }
+
+  /** Tells `listener` when a workspace's published rows or active row change. */
+  onActiveSessionTabChanged(listener: (worktreeId: string) => void): () => void {
+    return this.mobileSessionTabsByWorktree.onActiveTabChanged(listener)
   }
 
   emitMobileSessionTabsSnapshot(snapshot: RuntimeMobileSessionTabsSnapshot): void {

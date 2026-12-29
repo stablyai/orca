@@ -71,6 +71,7 @@ export class DesktopCore {
   pendingDisabledPluginAutomationPersistence: Promise<void> | null = null
   onPluginsInitialized: (() => void) | null = null
   stopTeamPluginPolicy: (() => void) | null = null
+  stopPluginWorkspaceWatch: (() => void) | null = null
   pluginKillListService: PluginKillListService | null = null
   pluginInstallStatsService: PluginInstallStatsService | null = null
   pluginMarketplaceService: PluginMarketplaceService | null = null

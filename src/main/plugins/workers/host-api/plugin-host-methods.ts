@@ -124,7 +124,8 @@ export async function executePluginHostCall(
       pluginId: input.pluginId,
       surface: input.surface,
       services,
-      scope
+      scope,
+      grantedCapabilities: input.grantedCapabilities ?? []
     })
     if (!validated) {
       await auditMutation('error').catch(() => undefined)

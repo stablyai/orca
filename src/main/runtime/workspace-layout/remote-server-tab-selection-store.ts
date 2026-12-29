@@ -60,6 +60,9 @@ function parsePersistedFile(raw: unknown): Map<string, ServerTabSelection> {
 
 export class RemoteServerTabSelectionStore {
   private readonly file: PerServerJsonFile<ServerTabSelection>
+  private readonly listeners = new Set<
+    (environmentId: string, worktreeIds: readonly string[]) => void
+  >()
 
   constructor(
     debounceMs?: number,
@@ -78,7 +81,11 @@ export class RemoteServerTabSelectionStore {
   }
 
   initialize(profileDirectory: string): void {
-    this.file.initialize(profileDirectory)
+    this.file.initialize(profileDirectory, (environmentIds) => {
+      for (const environmentId of environmentIds) {
+        this.notify(environmentId, [])
+      }
+    })
   }
 
   ready(): Promise<void> {
@@ -89,13 +96,23 @@ export class RemoteServerTabSelectionStore {
     return this.file.entries.get(environmentId)
   }
 
+  /** Observe tab-selection changes in memory; empty `worktreeIds` means the whole server cleared. */
+  onTabSelectionChanged(
+    listener: (environmentId: string, worktreeIds: readonly string[]) => void
+  ): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
   /** Merged by group, since two windows can each draw some groups of one workspace. */
   apply(
     environmentId: string,
     selections: NonNullable<PureClientDesktopOverlayPatch['tabSelectionSet']>
   ): boolean {
     const entry = this.file.entries.get(environmentId) ?? {}
-    let changed = false
+    const changedWorktrees: string[] = []
     for (const [worktreeId, selection] of Object.entries(selections)) {
       const previous = entry[worktreeId]
       const kept = Object.entries(previous?.groups ?? {}).filter(
@@ -104,13 +121,14 @@ export class RemoteServerTabSelectionStore {
       const next = { ...selection, groups: { ...Object.fromEntries(kept), ...selection.groups } }
       if (!structuralValuesEqual(previous, next)) {
         entry[worktreeId] = next
-        changed = true
+        changedWorktrees.push(worktreeId)
       }
     }
-    if (changed) {
+    if (changedWorktrees.length > 0) {
       this.save(environmentId, entry)
+      this.notify(environmentId, changedWorktrees)
     }
-    return changed
+    return changedWorktrees.length > 0
   }
 
   removeWorkspaces(environmentId: string, removedWorktreeIds: readonly string[]): boolean {
@@ -123,15 +141,31 @@ export class RemoteServerTabSelectionStore {
       delete entry[worktreeId]
     }
     this.save(environmentId, entry)
+    this.notify(environmentId, removed)
     return true
   }
 
   remove(environmentId: string): void {
+    const hadEntry = this.file.entries.has(environmentId)
     this.file.remove(environmentId)
+    if (hadEntry) {
+      this.notify(environmentId, [])
+    }
   }
 
   dispose(): void {
+    this.listeners.clear()
     this.file.dispose()
+  }
+
+  private notify(environmentId: string, worktreeIds: readonly string[]): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(environmentId, worktreeIds)
+      } catch {
+        // A failing observer must not disrupt tab-selection persistence.
+      }
+    }
   }
 
   private save(environmentId: string, entry: ServerTabSelection): void {

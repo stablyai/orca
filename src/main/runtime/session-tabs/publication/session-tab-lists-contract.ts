@@ -1,6 +1,9 @@
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
-import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionSnapshotTab,
+  RuntimeMobileSessionTerminalTab
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsResult,
@@ -186,6 +189,10 @@ export type SessionTabLists = {
   ): Set<string>
   notifyMobileSessionTabsRemoved(worktreeId: string): void
   notifyMobileSessionTabsChanged(worktreeId?: string, change?: 'metadata'): void
+  /** The row a workspace's live snapshot marks active: undefined when none is published, null when it has no active row. */
+  readActiveSessionTab(worktreeId: string): RuntimeMobileSessionSnapshotTab | null | undefined
+  /** Tells `listener` when a workspace's published rows or active row change. */
+  onActiveSessionTabChanged(listener: (worktreeId: string) => void): () => void
   refreshAgentSenderAssociations(): Promise<void>
   getMobileSessionTabsForWorktree(
     worktreeId: string,
