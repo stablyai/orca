@@ -23,6 +23,7 @@ import {
   type HistoryCatchUpJournalView
 } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
 
@@ -79,6 +80,60 @@ function resolveHermesHomePath(record: StructuredAgentSessionGoneRun['record']):
     return launched.path
   }
   return isLegacyAgentSessionAccountHome(record.accountHome) ? record.accountHome.path : null
+}
+
+/** Stored messages newer than the newest one the journal holds, oldest first. Reads newest page first. */
+async function readMessagesAfterOverlap(input: {
+  dbPath: string
+  sessionId: string
+  hasRows: boolean
+  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds'>
+  signal: AbortSignal
+  check: () => void
+}): Promise<NativeChatMessage[]> {
+  const { dbPath, sessionId, hasRows, reads, signal, check } = input
+  const newestPagesFirst: NativeChatMessage[][] = []
+  let bytes = 0
+  let overlapped = false
+  let olderThan: string | undefined
+  do {
+    const page = await readHermesChatTranscriptWithAliasesViaWorker(
+      {
+        dbPath,
+        sessionId,
+        limit: olderThan === undefined ? NEWEST_PAGE_MESSAGES : OLDER_PAGE_MESSAGES,
+        olderThan
+      },
+      signal
+    )
+    check()
+    if (!page) {
+      return []
+    }
+    const { messages, aliasIdsByMessageId } = page
+    bytes += page.bytes
+    if (bytes > MAX_READ_BYTES && olderThan !== undefined) {
+      break
+    }
+    const candidateKeys = messages.map(({ id }) =>
+      [id, ...(aliasIdsByMessageId[id] ?? [])].map((rowId) =>
+        agentJournalItemKey(hermesLegacyIdentity(sessionId, rowId))
+      )
+    )
+    const saved = new Set<string>()
+    for (const keyBatch of journalKeyBatches(candidateKeys.flat())) {
+      for (const key of await reads.savedItemIds(keyBatch)) {
+        saved.add(key)
+      }
+      check()
+    }
+    const lastSavedIndex = candidateKeys.findLastIndex((keys) => keys.some((key) => saved.has(key)))
+    newestPagesFirst.push(messages.slice(lastSavedIndex + 1))
+    overlapped = lastSavedIndex !== -1
+    olderThan = page.nextCursor ?? undefined
+  } while (!overlapped && olderThan !== undefined)
+  // Fail closed if the journal holds rows with no proven overlap in state.db.
+  return hasRows && !overlapped ? [] : newestPagesFirst.toReversed().flat()
 }
 
 export function forgetHermesAtRestHistory(sessionId: string): void {
@@ -214,52 +269,15 @@ export async function reconcileHermesAtRestHistory(
         cacheClean = true
         return null
       }
-      const newestPagesFirst: NativeChatMessage[][] = []
-      let bytes = 0
-      let overlapped = false
-      let olderThan: string | undefined
-      do {
-        const page = await readHermesChatTranscriptWithAliasesViaWorker(
-          {
-            dbPath,
-            sessionId: providerSessionId,
-            limit: olderThan === undefined ? NEWEST_PAGE_MESSAGES : OLDER_PAGE_MESSAGES,
-            olderThan
-          },
-          catchUpSignal
-        )
-        check()
-        if (!page) {
-          cacheClean = true
-          return null
-        }
-        const { messages, aliasIdsByMessageId } = page
-        bytes += page.bytes
-        if (bytes > MAX_READ_BYTES && olderThan !== undefined) {
-          break
-        }
-        const candidateKeys = messages.map(({ id }) =>
-          [id, ...(aliasIdsByMessageId[id] ?? [])].map((rowId) =>
-            agentJournalItemKey(hermesLegacyIdentity(providerSessionId, rowId))
-          )
-        )
-        const saved = new Set<string>()
-        for (const keyBatch of journalKeyBatches(candidateKeys.flat())) {
-          for (const key of await history.reads.savedItemIds(keyBatch)) {
-            saved.add(key)
-          }
-          check()
-        }
-        const lastSavedIndex = candidateKeys.findLastIndex((keys) =>
-          keys.some((key) => saved.has(key))
-        )
-        newestPagesFirst.push(messages.slice(lastSavedIndex + 1))
-        overlapped = lastSavedIndex !== -1
-        olderThan = page.nextCursor ?? undefined
-      } while (!overlapped && olderThan !== undefined)
-      const pendingMessages = newestPagesFirst.toReversed().flat()
-      // Fail closed if the journal holds rows with no proven overlap in state.db.
-      if ((baseline.hasRows && !overlapped) || pendingMessages.length === 0) {
+      const pendingMessages = await readMessagesAfterOverlap({
+        dbPath,
+        sessionId: providerSessionId,
+        hasRows: baseline.hasRows,
+        reads: history.reads,
+        signal: catchUpSignal,
+        check
+      })
+      if (pendingMessages.length === 0) {
         cacheClean = true
         return null
       }
