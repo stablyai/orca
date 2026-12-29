@@ -96,11 +96,6 @@ export function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQu
   return keys.filter((key) => key !== null)
 }
 
-function routeExecutionHost(route: URL) {
-  const raw = route.searchParams.get('executionHost')?.trim()
-  return raw ? normalizeExecutionHostId(raw) : 'local'
-}
-
 function workspaceScreenKeys(
   hostId: string,
   screen: string,
@@ -110,11 +105,8 @@ function workspaceScreenKeys(
   if (worktreeId === null) {
     return []
   }
-  // The same exec WorkspaceRoute gives the screen; absent means the paired desktop, invalid reads nothing.
-  const exec = routeExecutionHost(route)
-  if (exec === null) {
-    return []
-  }
+  // The same exec WorkspaceRoute gives the screen; absent means the paired desktop.
+  const exec = normalizeExecutionHostId(route.searchParams.get('executionHost')) ?? 'local'
   if (screen === 'session') {
     return [persistedHostQueryKey(sessionTabsFamily, sessionTabsKey(hostId, exec, worktreeId))]
   }
@@ -131,7 +123,7 @@ function workspaceScreenKeys(
 
 /**
  * The chat a session route opens on, named by its stored strip once the first read restored it: the boot's
- * second, dependent read. Pane-targeted routes return null when uncached or non-chat.
+ * second, dependent read. Null on other routes, and when the named pane, else the active tab, is no stored chat.
  */
 export function firstPaintChatTranscriptIdentity(
   queryClient: QueryClient,
@@ -143,10 +135,7 @@ export function firstPaintChatTranscriptIdentity(
   if (root !== 'h' || routeSegment(routeHost) !== hostId || screen !== 'session' || !worktreeId) {
     return null
   }
-  const exec = routeExecutionHost(route)
-  if (exec === null) {
-    return null
-  }
+  const exec = normalizeExecutionHostId(route.searchParams.get('executionHost')) ?? 'local'
   const tabs = queryClient.getQueryData<MobileSessionTab[]>(
     sessionTabsKey(hostId, exec, worktreeId)
   )

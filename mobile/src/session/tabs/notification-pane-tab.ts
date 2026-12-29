@@ -22,22 +22,17 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
   )
 }
 
-/** Cached tab to paint before the host's live snapshot lands: the named pane when routed to one
- *  (null if absent or a group member whose tap opens its room), else the strip's active tab. */
+/** The stored tab to paint before the host's snapshot: the named pane's, else the strip's active one.
+ *  Null for a pane the strip lacks, and for a group member, whose tap opens its room. */
 export function storedSessionTabForPane(
   tabs: readonly MobileSessionTab[],
   paneKey: string | null | undefined
 ): MobileSessionTab | null {
-  const requested = paneKey?.trim()
-  if (!requested) {
+  if (!paneKey) {
     return activeSessionTabOf(tabs)
   }
-  const target = notificationPaneTab(tabs, requested)
-  if (!target) {
-    return null
-  }
-  if (target.type === 'agent-session' && isBotGroupMemberSession(target.sessionId)) {
-    return null
-  }
-  return target
+  const tab = notificationPaneTab(tabs, paneKey)
+  return !tab || (tab.type === 'agent-session' && isBotGroupMemberSession(tab.sessionId))
+    ? null
+    : tab
 }

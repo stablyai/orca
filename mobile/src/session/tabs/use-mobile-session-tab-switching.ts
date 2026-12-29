@@ -235,12 +235,13 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
-            if (!samePick || !previous.confirmingReturn) {
+            const confirmingReturn = samePick && previous.confirmingReturn
+            if (!confirmingReturn) {
               tabSwitchSeqRef.current += 1
             }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
-            // A locally held notification tab still needs host activation when the snapshot had another tab active.
-            if (!tab.isActive) {
+            // A chat painted from the phone's copy is already shown, but the host never heard it was opened.
+            if (!confirmingReturn && !tab.isActive) {
               pendingSelectionRef.current = {
                 kind: 'terminal',
                 handle: tab.terminal,
