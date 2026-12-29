@@ -126,9 +126,11 @@ export function selectCurrentRailDestination(s: AppState): AppRailDestinationId 
  * Open a rail destination. From Settings this runs only after its discard check approves, and Settings closes first so
  * the destination's own Close returns to the view before Settings rather than into Settings. An already-current
  * destination is left as it is: re-opening would reset its page state.
+ *
+ * MCP servers is the exception: re-opening is how the rail returns from a server subpage to the server list.
  */
 export function activateRailDestination(id: AppRailDestinationId): void {
-  if (selectCurrentRailDestination(useAppStore.getState()) === id) {
+  if (id !== 'mcp-servers' && selectCurrentRailDestination(useAppStore.getState()) === id) {
     return
   }
   navigateFromRail(() => {
