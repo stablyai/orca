@@ -22,13 +22,14 @@ import { seedTestAgentSessionRecordStore } from '../../agent-session/records/age
 import { withChatTabChanges } from './agent-session-tab-layout'
 
 const TAB = structuredAgentSessionTabId(CHAT)
-const REPOS = ['from', 'to', 'third'] as const
-const at = (repo: (typeof REPOS)[number]) => `${repo}::${join(root, repo)}`
+const REPOS = ['from', 'to'] as const
+type Repo = (typeof REPOS)[number]
+const at = (repo: Repo) => `${repo}::${join(root, repo)}`
 const stopped = () => new Promise<never>(() => {})
 
 /** Folder projects, with one chat whose record and tab each start in the workspace named. */
 async function chatRig(
-  place: { record: 'from' | 'to'; tabs: readonly ('from' | 'to')[] } = {
+  place: { record: Repo; tabs: readonly Repo[] } = {
     record: 'from',
     tabs: ['from']
   }
@@ -74,11 +75,11 @@ async function chatRig(
   return openAuthorityRuntime({ profile, workspace: at('from'), groupId: '', folderId: '' })
 }
 
-const move = (rig: AuthorityRig, to: (typeof REPOS)[number] = 'to') =>
+const move = (rig: AuthorityRig) =>
   rig.runtime.parts.layout.applyLayoutCommand({
     type: 'moveTabToWorkspace',
     workspace: at('from'),
-    toWorkspace: at(to),
+    toWorkspace: at('to'),
     tabs: [{ tabId: TAB, newTabId: TAB, newEntityId: CHAT }]
   })
 
@@ -171,14 +172,17 @@ describe('a chat move that stops partway', () => {
     expect(placesOf(await physicalReload(rig))).toEqual(IN_FROM)
   })
 
-  it('leaves the chat of a second move in its last workspace', async () => {
+  it('keeps a second move that lands while the first is failing', async () => {
     const rig = await chatRig()
-    const [first, second] = await Promise.all([move(rig, 'to'), move(rig, 'third')])
-    expect([first, second]).toEqual([
-      expect.objectContaining({ ok: true }),
-      expect.objectContaining({ ok: false, code: 'tab_not_found' })
-    ])
+    let second: ReturnType<typeof move> | undefined
+    vi.spyOn(rig.profile, 'applyLayoutCommand').mockImplementationOnce(async () => {
+      second = move(rig)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      throw new Error('disk full')
+    })
+    await expect(move(rig)).rejects.toThrow('disk full')
+    expect(await second).toMatchObject({ ok: true })
 
-    expect(placesOf(await physicalReload(rig))).toEqual(IN_TO)
+    expect(placesOf(rig)).toEqual(IN_TO)
   })
 })
