@@ -14,7 +14,7 @@ import { isConnectionOutage } from '../../transport/connection/connection-health
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { clearMobileTasksSearch } from '../screen/mobile-tasks-search-control'
+import { clearMobileTasksListSearch } from '../screen/mobile-tasks-search-control'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 export function ignoreKeptRowPress(): void {}
@@ -91,7 +91,7 @@ export function renderMobileTasksListState(
     return (
       <MobileNoMatchState
         message={searchLoadMoreNotice ? model.error : model.emptyLabel}
-        onClear={() => clearMobileTasksSearch(model)}
+        onClear={() => clearMobileTasksListSearch(model)}
         secondaryAction={secondaryAction}
         bottomInset={bottomBarHeight}
       />

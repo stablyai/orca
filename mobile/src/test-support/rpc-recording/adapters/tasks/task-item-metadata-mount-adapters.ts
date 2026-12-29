@@ -195,7 +195,8 @@ export function taskItemMetadataMountAdapters(
       'mobile/src/tasks/task-list/use-mobile-tasks-list-and-detail-effects.tsx'
     ).useMobileTasksListAndDetailEffects
     return mountModelHook(modules, context, {
-      useHook: (model) => useEffects(model),
+      useHook: (model: Parameters<typeof useEffects>[0] & Parameters<typeof useEffects>[1]) =>
+        useEffects(model, model),
       fixture: {
         actionItem: null,
         activeGitHubProject: null,
