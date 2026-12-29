@@ -5,6 +5,8 @@ import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
+import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
+import { WSL_MOVE_MANIFEST_PART_VALUES } from '../../wsl-move/wsl-move-driver-types'
 import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
 
 // Why enum-only: these rows size how WSL moves end. A distro, repo or path name, a migration
@@ -139,6 +141,10 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
+      // Only with a `manifest_too_large` refusal.
+      manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
+      // Only with an `export_incomplete` refusal: which saved state, never its text.
+      export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
       left_out_reasons: leftOutReasonsSchema.optional()
     })
     .strict()
@@ -172,10 +178,16 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'notice_seen',
   // Its re-check could not tell whether the distro runs (once a day while that lasts).
   'host_unverified',
+  // Its own move waits as the distro is stopped, or as the user keeps its host disconnected (each
+  // once a day).
+  'distro_stopped',
+  'host_kept_disconnected',
   // Its own step could not set up or connect the host, so no move was tried (once a day).
   'host_failed',
   // A backoff that has failed for a day or more: at most once per distro per run while it lasts.
-  'backoff_over_24h'
+  'backoff_over_24h',
+  // A new build's one retry of a parked distro ended in a park again.
+  'still_parked'
 ] as const
 
 /**
@@ -218,6 +230,10 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // Only with a `manifest_too_large` refusal.
+      manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
+      // Only with an `export_incomplete` refusal: which saved state, never its text.
+      export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
       left_out_reasons: leftOutReasonsSchema.optional(),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),

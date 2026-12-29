@@ -172,6 +172,7 @@ export function StartPageComposer({
   draftScopeKey,
   host,
   projectErrorId,
+  onAddProject,
   disabledReason,
   ...props
 }: NewWorkspaceComposerCardProps &
@@ -342,7 +343,7 @@ export function StartPageComposer({
       <h1
         className={cn(
           'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          contact || props.projectLocked ? 'pb-7' : 'pb-3',
+          contact || props.projectLocked ? 'pb-7' : 'pb-8',
           // A one-line menu or the dictation pill would cut the headline in half.
           '[[data-dictation-open]_&]:opacity-0',
           source?.menu && 'opacity-0'
@@ -505,6 +506,7 @@ export function StartPageComposer({
         startsThread={startsThread}
         host={host}
         projectErrorId={projectErrorId}
+        onAddProject={onAddProject}
         disabledReason={disabledReason}
         disabledReasonId={disabledReasonId}
       />
