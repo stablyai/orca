@@ -187,7 +187,7 @@ describe('a team Member', () => {
     )
     expect(
       await mate.call('session.tabs.list', { worktree: 'id:folder:somewhere-else' })
-    ).toMatchObject({ ok: false, error: { code: 'not_found' } })
+    ).toMatchObject(refusedAsMember)
   })
 
   it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {

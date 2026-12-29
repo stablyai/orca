@@ -275,7 +275,7 @@ async function holdMemberCall(
     named === 'new' ||
     (named !== 'none' && !(home && namesHome(named.worktree, home.folderWorkspaceId)))
   ) {
-    return { refusal: 'method_not_found' }
+    return { refusal: 'member_refused' }
   }
   for (const sessionId of chats) {
     const chat = { kind: 'chat' as const, sessionId: () => sessionId }
@@ -292,7 +292,7 @@ async function holdMemberCall(
       return { refusal: 'member_refused' }
     }
   }
-  return named === 'none' && chats.length === 0 ? { refusal: 'method_not_found' } : { params }
+  return named === 'none' && chats.length === 0 ? { refusal: 'member_refused' } : { params }
 }
 
 export async function admitTeammateCall<A extends Admitted>(
