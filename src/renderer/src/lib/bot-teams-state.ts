@@ -157,8 +157,9 @@ function createTeamsState(bot: BotRef): TeamsState {
   const state: TeamsState = createConnectorHostState<BotTeamsView>({
     loading: LOADING,
     connector: 'teams',
-    // Deleted from its own settings, it is still shown when the list changes.
-    onUnused: dropDeletedBots,
+    // Deleted from its own settings, it is still shown when the list changes. Not at once: React may take
+    // the same state up again right away.
+    onUnused: () => queueMicrotask(dropDeletedBots),
     ask: async (hostId) => {
       const last = state.read(hostId)
       const next = await askTeams(bot)
