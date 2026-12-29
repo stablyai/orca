@@ -24,6 +24,7 @@ import { isMuseUsageNotReported } from '../../../../../shared/agent-usage/status
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
@@ -99,6 +100,12 @@ function ProviderRateLimitWindowSection({
       />
     </div>
   )
+}
+
+function UsageUpdatedAge({ updatedAt }: { updatedAt: number }): React.JSX.Element {
+  const t = useTranslate()
+  const time = useNowSnapshot(60_000, () => formatTimeAgo(updatedAt, t))
+  return <>{t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', { time })}</>
 }
 
 export function ProviderPanel({
@@ -197,13 +204,6 @@ export function ProviderPanel({
     p.usageMetadata?.refreshNeedsGhSetup ||
     isMuseUsageNotReported(p) ||
     (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
-  const updatedAt = p.updatedAt
-  // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
-  const updatedAgo = updatedAt
-    ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
-        time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
-      })
-    : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
   // Older hosts still report Claude resets.
   const rawResetCount =
     showResetCredits && p.provider !== 'claude' ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
@@ -233,7 +233,12 @@ export function ProviderPanel({
             {headerAction}
           </div>
           <div className={`flex items-center gap-1 ${faintClass}`}>
-            {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
+            {getEarlierReadingLabel(p, t, intlLocale) ??
+              (p.updatedAt ? (
+                <UsageUpdatedAge updatedAt={p.updatedAt} />
+              ) : (
+                t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
+              ))}
             {refreshButton}
           </div>
           {resetCreditCount !== null ? (
