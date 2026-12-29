@@ -15,9 +15,14 @@ export function viewStateAfterLineEdits(
   hunks: LinesHunk[]
 ): editor.ICodeEditorViewState {
   const rewrittenLines: RewrittenLines = new Map()
+  const followsWords = viewState.cursorState.length <= MAX_CARETS_FOLLOWING_WORDS
+  const afterEdits = (position: IPosition): IPosition =>
+    followsWords
+      ? positionAfterEdits(position, oldLines, hunks, rewrittenLines)
+      : { lineNumber: lineAfterEdits(position.lineNumber, hunks), column: position.column }
   const followText = (position: IPosition, other: IPosition): IPosition => {
     const { lineNumber, column } = position
-    const followed = positionAfterEdits(position, oldLines, hunks, rewrittenLines)
+    const followed = afterEdits(position)
     if (column > 1 || lineNumber <= other.lineNumber) {
       return followed
     }
@@ -27,7 +32,7 @@ export function viewStateAfterLineEdits(
       // A hidden tab's saved selection can lie past the end of the text.
       column: (oldLines.at(lineNumber - 2)?.length ?? 0) + 1
     }
-    const above = positionAfterEdits(endOfLineAbove, oldLines, hunks, rewrittenLines)
+    const above = afterEdits(endOfLineAbove)
     return { lineNumber: Math.min(followed.lineNumber, above.lineNumber + 1), column }
   }
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
@@ -120,7 +125,8 @@ function wordsOf(text: string): string {
   return text.replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
-// A minified or fully rewritten line must not stall the update.
+// Each caret may need its own diff; a minified or fully rewritten line must not stall the update.
+const MAX_CARETS_FOLLOWING_WORDS = 15
 const MAX_REWRITTEN_CHARACTERS = 10_000
 const MAX_CHANGED_WORDS = 100
 
