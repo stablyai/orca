@@ -31175,7 +31175,8 @@
       "title": "Antes de que estos proyectos puedan moverse",
       "inProjects": "En {{names}}",
       "skipOne": "Omitir {{name}}",
-      "skipMany": "Omitir {{n}} proyectos"
+      "skipMany": "Omitir {{n}} proyectos",
+      "usableUntilRestart": "Puedes usar estos proyectos hasta que Orca se reinicie. Cuando termine este trabajo, vuelve a elegir Mover."
     },
     "repair": {
       "action": "Reparar",

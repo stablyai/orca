@@ -29713,7 +29713,8 @@
       "title": "Bevor diese Projekte verschoben werden können",
       "inProjects": "In {{names}}",
       "skipOne": "{{name}} überspringen",
-      "skipMany": "{{n}} Projekte überspringen"
+      "skipMany": "{{n}} Projekte überspringen",
+      "usableUntilRestart": "Du kannst diese Projekte nutzen, bis Orca neu startet. Wähle erneut Verschieben, sobald diese Arbeit beendet ist."
     },
     "repair": {
       "action": "Reparieren",
