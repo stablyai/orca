@@ -2,6 +2,7 @@
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
@@ -69,7 +70,7 @@ export function matchesActivityInboxStatusFilter(
 }
 
 export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string): boolean {
-  const searchQuery = toComposedSearchQuery(rawQuery.trim())
+  const searchQuery = toComposedSearchQuery(foldSearchText(rawQuery.trim()))
   if (searchQuery.lower.length === 0) {
     return true
   }
@@ -91,7 +92,7 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
           thread.worktree.branch
         ]) ||
         includesComposedSearchText(
-          activityThreadPlainMessagePreview(thread).toLowerCase(),
+          foldSearchText(activityThreadPlainMessagePreview(thread)),
           searchQuery
         )
       )
@@ -123,7 +124,7 @@ function includesQuery(
   fields: readonly (string | null | undefined)[]
 ): boolean {
   for (const field of fields) {
-    if (field && includesComposedSearchText(field.toLowerCase(), searchQuery)) {
+    if (field && includesComposedSearchText(foldSearchText(field), searchQuery)) {
       return true
     }
   }
