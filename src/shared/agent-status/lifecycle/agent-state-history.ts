@@ -7,6 +7,8 @@ export type AgentStateHistoryEntry = {
   prompt: string
   /** When this state was first reported. */
   startedAt: number
+  /** The row's `attentionTurnAt` when this state was left; unread checks read it over `startedAt`. */
+  attentionTurnAt?: number
   /** The switching write's updatedAt orders/identifies this entry; startedAt may move backwards when an answered ask returns to its turn end. */
   observedAt?: number
   /** True when this `done` was a cancellation (agent hook like Claude `is_interrupt`,

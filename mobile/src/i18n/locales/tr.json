@@ -1116,7 +1116,6 @@
       "clear": "Hedefi temizle",
       "expand": "Hedefin tamamını göster",
       "collapse": "Hedefin tamamını gizle",
-      "attachmentsUnsupported": "Hedef belirlemeden önce ekleri kaldırın.",
       "pause": "Duraklat",
       "resume": "Devam et",
       "checks_one": "{{count}} denetim",
@@ -2174,20 +2173,14 @@
       "blankTerminal": "Boş Terminal"
     },
     "newWorktreeFormSheet": {
-      "agent": "Ajan",
-      "connectTarget": "Hedefe bağlan",
-      "connectTargetFirst": "Önce hedefe bağlanın",
       "noProjectsFound": "Proje bulunamadı",
       "note": "Not",
       "notePlaceholder": "Bir not yazın",
-      "workspaceName": "Çalışma alanı adı",
-      "options": "Seçenekler",
       "startFrom": "Başlangıç noktası",
       "loadingProjects": "Projeler yükleniyor…",
-      "newWorkspace": "Yeni çalışma alanı",
-      "create": "Oluştur",
       "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir.",
-      "noProjectsYet": "Henüz proje yok"
+      "noProjectsYet": "Henüz proje yok",
+      "connectTargetFirst": "Önce hedefe bağlanın"
     },
     "newWorktreeModal": {
       "remoteRepository": "Uzak repository",
@@ -2195,17 +2188,11 @@
       "agentDetectionPending": "Yüklü ajanlar kontrol ediliyor…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Ajan",
-      "project": "Proje",
       "runOn": "Çalıştırma yeri",
       "addProject": "Proje ekle…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Proje",
-      "runOn": "Çalıştırma yeri",
-      "selectProject": "Bir proje seçin",
-      "selectRunTarget": "Çalıştırma yerini seçin",
-      "where": "Nerede"
+      "selectProject": "Bir proje seçin"
     },
     "prSidebar": {
       "loading": "Pull request yükleniyor…",
@@ -2282,7 +2269,7 @@
       "branchName": "Branch adı",
       "derivedFromName": "Addan türetilir",
       "name": "Ad",
-      "workspaceName": "Çalışma alanı adı"
+      "automaticName": "Otomatik"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Kaynakları aramak için repository'yi bağlayın.",
@@ -2297,8 +2284,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Seçili kaynağı aç",
-      "searchPlaceholder": "Bir ad yazın veya kaynak arayın",
-      "optionalLabel": "İsteğe bağlı",
       "clearSelectedSource": "Seçili kaynağı temizle"
     },
     "smartWorkspaceSourceRow": {
@@ -2387,6 +2372,9 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "reasoning": "Akıl yürütme",
+      "thought": "Düşündü",
+      "thoughtForDuration": "{{duration}} boyunca düşündü",
       "botRuns": {
         "today": "Bugün",
         "yesterday": "Dün",
@@ -3002,7 +2990,6 @@
       "emptyState": "Dosya bulunamadı",
       "loadFailed": "Dosyalar yüklenemedi",
       "title": "Dosyalar",
-      "truncatedList": "{{worktreeLabel}} - İlk 5000 dosya gösteriliyor",
       "loading": "Dosyalar yükleniyor…",
       "searching": "Aranıyor…",
       "searchPlaceholder": "Dosyalarda ara",
@@ -3274,9 +3261,6 @@
       "addAccountsOnComputer": "Bilgisayarınızdaki Orca’da Ayarlar → AI Sağlayıcı Hesapları bölümünden hesap ekleyin.",
       "openComputerAccountsHint": "Bu bilgisayarın hesaplarını açar"
     },
-    "bottomBar": {
-      "newWorkspace": "Yeni çalışma alanı"
-    },
     "sections": {
       "tasks": "Görevler"
     },
@@ -3316,7 +3300,10 @@
       "pinsNotSaved": "Sabitlemeler kaydedilemedi",
       "unpinnedOne": "{{name}} sabitlemesi kaldırıldı",
       "cantReachMany": "{{count}} bilgisayar yanıt vermiyor. Yeniden bağlandıklarında botları görünür.",
-      "allBots": "Tüm botlar"
+      "allBots": "Tüm botlar",
+      "viewAll": "Tümünü görüntüle",
+      "viewAllNeedsYou": "{{title}}: tümünü görüntüle, {{asks}}, {{bots}}",
+      "searchNeedsYou": "Sizi bekleyenlerde ara"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -3330,19 +3317,20 @@
     "search": {
       "placeholder": "Ara veya yeni başlat",
       "start": "Başlat",
-      "newWorkspace": "Yeni çalışma alanı",
       "newBot": "Yeni bot",
       "workspaces": "Çalışma alanları",
       "agents": "Ajanlar",
       "noResults": "“{{query}}” ile eşleşen Bots, çalışma alanı veya ajan yok.",
-      "hint": "Tüm bilgisayarlarda Bots, çalışma alanları ve ajanlar arasında arama yapın."
+      "hint": "Tüm bilgisayarlarda Bots, çalışma alanları ve ajanlar arasında arama yapın.",
+      "newThreadOrWorkspace": "Yeni ileti dizisi veya çalışma alanı"
     },
     "start": {
       "title": "Başlat",
       "sideChatWith": "Yan sohbet başlat",
       "allBots": "Tüm Bots",
       "search": "Ara",
-      "noBots": "Bot yok"
+      "noBots": "Bot yok",
+      "hold": "Botlar için basılı tutun"
     },
     "more": {
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
@@ -3374,6 +3362,9 @@
         "useTool": "{{tool}} kullanmak istiyor"
       },
       "moreWaiting": "{{count}} tane daha bekliyor"
+    },
+    "bottomBar": {
+      "new": "Yeni"
     }
   },
   "hooks": {
@@ -3645,7 +3636,7 @@
       "activeFilters_one": "Çalışma alanı seçenekleri ({{count}} etkin filtre)",
       "activeFilters_other": "Çalışma alanı seçenekleri ({{count}} etkin filtre)",
       "search": "Ara",
-      "newWorkspace": "Yeni çalışma alanı"
+      "new": "Yeni"
     },
     "identity": {
       "hostNotFound": "Sunucu bulunamadı"
@@ -3686,8 +3677,9 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Çalışma Alanı İçin Sunucu"
+    "sent": {
+      "ready": "Hazır",
+      "unconfirmed": "Çalışma alanı doğrulanamadı"
     },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
@@ -3697,6 +3689,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
+      "changedAfterClose": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, onayladığınızdan farklı.",
       "runFailed": "Kurulum başlatılamadı."
     },
     "groupProjects_one": "Grup · {{count}} proje",
@@ -3714,6 +3707,61 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
+    },
+    "launcher": {
+      "draftLoadFailed": "Taslağınız yüklenemedi",
+      "taskUnconfirmed": "Orca görevin gönderildiğini doğrulayamadı. Yeniden göndermeden önce çalışma alanını kontrol edin.",
+      "draftSaveFailed": "Taslak değişiklikleri kaydedilemedi. Yeniden göndermeden önce çalışma alanını kontrol edin.",
+      "draftKept": "Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
+      "promptNeedsUpdate": "Başlatırken görev göndermek için o bilgisayardaki Orca’yı güncelleyin.",
+      "taskNotSent": "Görev gönderilmedi. Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
+      "newWorkspace": "Yeni çalışma alanı",
+      "messageBot": "{{name}} için mesaj yazın",
+      "terminalTakesNoTask": "Boş bir terminal açar",
+      "prompt": "Bir görev tanımlayın",
+      "promptOrBot": "Bir görev tanımlayın veya @ ile bot seçin",
+      "allProjects": "Tüm projeler",
+      "placeGone": "Bir çalışma alanı seçin",
+      "noteTag": "Not: {{note}}",
+      "placeGoneNotice": "Bu çalışma alanı artık yok. Nerede başlayacağınızı seçin.",
+      "searchProjects": "Proje ara",
+      "searchWorkspaces": "Çalışma alanlarında ara",
+      "projectLabel": "Proje: {{name}}",
+      "runsOn": "{{name}} üzerinde çalışır",
+      "startIn": "Başlangıç yeri: {{name}}",
+      "detailsChanged": "Çalışma alanı ayarları, değiştirildi",
+      "details": "Çalışma alanı ayarları",
+      "removeTag": "{{name}} öğesini kaldır",
+      "add": "Dosya, sorun ve daha fazlasını ekle",
+      "gitlab": "GitLab issue'ları ve MR'ları",
+      "branches": "Branch'ler",
+      "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
+      "filesStayed": "Dosyalar hâlâ {{name}} üzerinde.",
+      "machine": "Bilgisayar: {{name}}",
+      "agent": "Ajan ve model: {{name}}",
+      "setupAsk": "Kurulum betiği çalıştırılsın mı?",
+      "setupRun": "Çalıştır",
+      "setupSkip": "Atla",
+      "defaultBranch": "Varsayılan branch",
+      "bot": "Bot",
+      "searchModelsAndBots": "Model ve bot ara",
+      "searchModels": "Modelleri ara",
+      "bots": "Botlar",
+      "defaultModel": "Varsayılan model",
+      "noAgent": "Ajan yok",
+      "noMatches": "“{{query}}” ile eşleşen sonuç yok",
+      "mainCheckout": "Ana checkout",
+      "projectFolder": "Proje klasörü",
+      "messageABot": "Bir bota mesaj gönder",
+      "threadNeedsNewerOrca": "Mevcut bir çalışma alanında ajan başlatmak daha yeni bir sürüm gerektirir.",
+      "botGone": "Bu bot artık kullanılamıyor. Bunu kimin yapacağını seçin.",
+      "mayHaveOpened": "Açılmış olabilir. Yeniden denemeden önce o çalışma alanını kontrol edin.",
+      "start": "Başlat",
+      "noProject": "Proje yok",
+      "noProjectNeedsNewerOrca": "Projesiz başlamak için daha yeni bir sürüm gerekir.",
+      "noProjectNeedsUpdate": "Orca’yı güncelle",
+      "startWithoutProject": "Projesiz başla",
+      "updateForNoProject": "Projesiz başlamak için o bilgisayardaki Orca’yı güncelleyin."
     }
   },
   "notifications": {
@@ -4272,7 +4320,7 @@
     "failure": {
       "hostDiskFull": "{{agent}}, bu sohbeti çalıştıran bilgisayardaki disk dolduğu için durdu.",
       "accountSwitchInProgress": "Bu ana makinede {{agent}} yapılandırması değiştiriliyor. İşlem tamamlandıktan sonra yeniden deneyin.",
-      "agentCommandNotRunnable": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı, Orca'nın bulabileceği bir program yolu veya adı olmalı; argüman ya da değişken içermemelidir. Değiştirin veya sıfırlayın.",
+      "agentCommandNotRunnable": "Ayarlar → Ajanlar bölümünde {{agent}} için girilen Komut, Orca'nın bulabileceği bir programla başlamalıdır. Değişkenler, boru işleçleri (|) ve diğer kabuk sözdizimi öğeleri desteklenmez; değişkenler için Ortam ayarını kullanın. Komutu değiştirin veya sıfırlayın.",
       "agentCommandFailed": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı {{agent}} uygulamasını başlatmadı: {{detail}}. Değiştirin veya sıfırlayın.",
       "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
       "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
@@ -6933,6 +6981,7 @@
       "loadMoreWorkspaces": "Daha fazla çalışma alanı yükle",
       "installAndEnableAnAgentOnThisHostThenRetry": "Bu ana makineye bir ajan yükleyip etkinleştirin, sonra tekrar deneyin.",
       "loadingAutomations": "Otomasyonlar yükleniyor…",
+      "automationGone": "Bu otomasyon artık mevcut değil",
       "recentRuns": "Son çalıştırmalar",
       "outcome": "Sonuç",
       "allOutcomes": "Tüm sonuçlar",
@@ -6973,7 +7022,6 @@
       "actionFailed": "Bu işlem ana makinede tamamlanamadı. Yenileyip tekrar deneyin.",
       "dispatched": "Gönderildi",
       "skippedPrecheck": "Atlandı · ön kontrol",
-      "skippedMissedSchedule": "Atlandı · zamanlama kaçırıldı",
       "skippedHostUnavailable": "Atlandı · ana makine kullanılamıyor",
       "skippedSignInNeeded": "Atlandı · oturum açılması gerekiyor",
       "unknownResult": "Bilinmeyen sonuç",
@@ -7087,6 +7135,7 @@
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
+      "mailSenderNotConfirmed": "Yeni bir e-posta bu kuralla eşleşti ancak Orca, Gmail'in denetimlerinden göndereni doğrulayamadığı için atlandı.",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
@@ -7141,6 +7190,7 @@
       "resultsToLinear": "Bir Linear kaydı",
       "resultsToNone": "Hiçbir yere",
       "channelPlaceholder": "#kanal veya Slack bağlantısı",
+      "anyChannelPlaceholder": "Kanal veya grup adı",
       "channelLabel": "Kanal",
       "linearIssuePlaceholder": "İş kaydı anahtarı (ör. ENG-123) veya Linear bağlantısı",
       "linearIssueLabel": "Linear kaydı",
@@ -7746,6 +7796,9 @@
       "orca": {
         "only": "Yalnızca {{name}} botunu bağla",
         "already": "{{workspace}} için Slack’te Orca zaten var. {{name}} botunu eklemek için orada İzin Ver’e basın.",
+        "first": "{{name}} botunu eklemek için Slack’te Orca’yı onaylayın. Bunu yalnızca bir kez yaparsınız.",
+        "unopened": "{{name}} botunu eklemek için Slack’te Orca’yı onaylayın.",
+        "declined": "Orca Slack’te onaylanmadı.",
         "waitingDetail": "Kurulumu Slack’te tamamlayın. Orca’yı bir yöneticinin onaylaması gerekiyorsa onaydan sonra buraya dönün.",
         "continue": "Slack’te devam et",
         "adding": "{{name}} Slack’e ekleniyor…",
@@ -9255,6 +9308,7 @@
       "hostOffline": "{{bot}} botunun bilgisayarı çevrimdışı",
       "errors": {
         "notFound": "Bu webhook silindi.",
+        "goneOrNotShared": "Bu webhook silindi veya sizinle paylaşılmıyor.",
         "unavailable": "Webhook'lar şu anda kullanılamıyor."
       },
       "calls": {
@@ -10089,6 +10143,10 @@
       },
       "telegram": {
         "message": "Bir Telegram mesajı geldiğinde"
+      },
+      "teams": {
+        "mentioned": "Microsoft Teams’te sizden bahsedildiğinde",
+        "message": "Bir Microsoft Teams mesajı geldiğinde"
       }
     },
     "chatStartFailed": "Sohbet başlatılamadı",
@@ -10195,6 +10253,13 @@
         "groupsHeading": "{{service}} grupları",
         "peopleIn": "{{org}} içindeki kişiler",
         "noMatchWithGroups": "“{{query}}” ile eşleşen grup veya kişi bulunamadı"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} ekipleri",
+        "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
+        "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
     }
   },

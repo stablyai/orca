@@ -83,9 +83,12 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  setupNotChecked?: true | 'unreadable'
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
+    /** A retry keeps the setup answer it already has. */
+    keepsSetupAnswer?: boolean
     confirmVmRecipe?: boolean
     issueCommand?: {
       provider: FolderWorkspaceLinkedTask['provider'] | null
@@ -93,8 +96,10 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
-  /** What the prepared issue command was made from, to check it again. */
+  /** What the issue command is made from; a retry reads and checks it again. */
   issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
+  /** The command text allowed with Run once: a retry does not ask about this same text again. */
+  issueCommandAllowedOnce?: string
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
@@ -344,6 +349,25 @@ export function getVisibleCheckoutProgress(
   return entry.status === 'creating' && entry.phase === 'creating'
     ? (entry.checkoutProgress ?? null)
     : null
+}
+
+export function hasPendingCreationName({
+  request
+}: Pick<PendingWorktreeCreation, 'request'>): boolean {
+  return Boolean(request.displayName) || !request.nameWasGenerated
+}
+
+/** A generated name says nothing about the work, so creation surfaces never show it. */
+export function pendingCreationTitle(
+  { status, request }: Pick<PendingWorktreeCreation, 'status' | 'request'>,
+  t: Translate
+): string {
+  if (hasPendingCreationName({ request })) {
+    return request.displayName || request.name
+  }
+  return status === 'creating'
+    ? t('auto.lib.pendingWorktreeCreation.creatingNewWorkspace', 'Creating new workspace')
+    : t('startPage.newWorkspace', 'New workspace')
 }
 
 /** Share in-progress copy between panel/sidebar; callers handle errors. */

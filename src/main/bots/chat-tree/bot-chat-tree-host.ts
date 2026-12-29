@@ -301,10 +301,10 @@ export function runtimeBotChatTreeHost(
         await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
-    ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
-    workerCache: runtime.botChatTreeWorkers,
+    ...(runtime.parts.bots.botChatTreeIndex ? { index: runtime.parts.bots.botChatTreeIndex } : {}),
+    workerCache: runtime.parts.bots.botChatTreeWorkers,
     pairedServerCards: (botId) =>
       hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
@@ -324,9 +324,9 @@ export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTre
     bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
-    changed: (scope) => runtime.notifyBotsChanged(scope),
+    changed: (scope) => runtime.parts.bots.notifyBotsChanged(scope),
     // Full checks wait for a host with nothing working.
     idle: () =>
       !(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []).some(
