@@ -7,7 +7,7 @@ import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
-import { replaceJwts } from '../observability/jwt-redaction'
+import { holdsSecretKey, replaceSecretKeys } from '../observability/secret-key-shapes'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_STRING_DETAIL_LENGTH = 240
@@ -15,6 +15,7 @@ const MAX_STACK_DETAIL_LENGTH = 4_000
 const MAX_BREADCRUMB_NAME_LENGTH = 80
 const MAX_BREADCRUMBS = 30
 
+// Looser than the shared key list, which runs too.
 const SECRET_PATTERNS = [
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
@@ -22,10 +23,6 @@ const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
   /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
-  /(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])/g,
-  /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g,
-  /(?<![A-Za-z0-9_-])xai-[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g,
-  /(?<![A-Za-z0-9_-])lin_api_[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g,
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
 ]
 // Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
@@ -80,9 +77,10 @@ const LATE_PATH_PATTERNS = [
 /** Whether text holds a token, key or credentialed URL these patterns would redact. */
 export function containsSecretLike(value: string): boolean {
   return (
+    holdsSecretKey(value) ||
     [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
       new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
-    ) || replaceJwts(value, '[redacted-secret]') !== value
+    )
   )
 }
 
@@ -93,6 +91,7 @@ export function redactSecretLike(value: string): string {
   for (const pattern of PRIVATE_KEY_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
+  redacted = replaceSecretKeys(redacted, () => '[redacted-secret]')
   redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
@@ -101,7 +100,7 @@ export function redactSecretLike(value: string): string {
   for (const pattern of SECRET_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
-  return replaceJwts(redacted, '[redacted-secret]')
+  return redacted
 }
 
 export function sanitizeCrashReportString(
