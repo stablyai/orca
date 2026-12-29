@@ -132,3 +132,51 @@
   width: 1.25rem;
   height: 1.25rem;
 }
+
+/* The machine's old Orca: a dot on its icon, or the whole chip once the update failed. */
+[data-start-page-chips][data-host-update]
+  [data-run-target-combobox-root]:not(input)
+  > span:first-child {
+  position: relative;
+}
+
+[data-start-page-chips]:is([data-host-update='blocked'], [data-host-update='old'])
+  [data-run-target-combobox-root]:not(input)
+  > span:first-child::after {
+  position: absolute;
+  right: -0.125rem;
+  bottom: -0.0625rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--muted-foreground);
+  box-shadow: 0 0 0 1.5px var(--background);
+  content: '';
+}
+
+[data-start-page-chips][data-host-update='blocked']
+  [data-run-target-combobox-root]:not(input)
+  > span:first-child::after {
+  background-color: var(--agent-question);
+}
+
+[data-start-page-chips][data-host-update='failed'] [data-run-target-combobox-root]:not(input) {
+  background-color: color-mix(in srgb, var(--agent-question) 10%, transparent);
+  color: var(--agent-question-text);
+}
+
+/* `html` outranks the dark theme's own hover. */
+html
+  [data-start-page-chips][data-host-update='failed']
+  [data-run-target-combobox-root]:not(input):is(
+    :hover,
+    :focus-within,
+    :has([aria-expanded='true'])
+  ) {
+  background-color: color-mix(in srgb, var(--agent-question) 18%, transparent);
+  color: var(--agent-question-text);
+}
+
+[data-start-page-chips][data-host-update='failed'] [data-run-target-combobox-root]:not(input) svg {
+  color: inherit;
+}

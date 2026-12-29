@@ -10,6 +10,7 @@ import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-c
 import type { LinkedPromptSource } from './linked-prompt-source'
 import type { StartPageProjects } from './start-page-project-order'
 import type { StartPageContact } from './start-page-contact-pick'
+import type { StartPageHostUpdate } from './start-page-host-update'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type StartPageTaskBoxProps = {
@@ -75,6 +76,7 @@ export type StartPageWorkspaceOptions = {
 export type StartPageComposerProps = {
   /** The page's opening order stays put while a different project is selected. */
   projectChips?: StartPageProjects
+  readWorkspaceChoices?: () => string
   /** Tells this page's picks from another's. */
   draftScopeKey: string
   /** Create opens a thread where one can start already, so there is nothing to name. */
@@ -109,6 +111,8 @@ export type StartPageComposerProps = {
     onUploadingChange: (uploading: boolean) => void
     onUploadFailed?: () => void
   }
+  /** The picked machine's Orca is too old for what this would start. */
+  hostUpdate?: StartPageHostUpdate | null
   /** The chat's model pill; undefined where no chat would open. */
   modelPill:
     | {

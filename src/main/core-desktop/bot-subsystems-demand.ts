@@ -141,7 +141,7 @@ export function desktopAutomationService(
     return loaded.createRuntimeAutomationService(options)
   }
   const deferred = new DeferredAutomationService()
-  runtime.deferAutomationService(deferred)
+  runtime.parts.commands.automations.deferService(deferred)
   whenBotSubsystemsLoaded(({ createRuntimeAutomationService }) => {
     if (!deferred.isStopped) {
       deferred.attach(createRuntimeAutomationService(options))
