@@ -7,7 +7,10 @@ import {
   isHookRequestPayloadTooLargeError,
   readRequestBody
 } from '../../../shared/agent-hook-listener/request-body'
-import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
+import {
+  resolveCustomHookRoute,
+  resolveHookSource
+} from '../../../shared/agent-hook-listener/source-routing'
 import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
 import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
@@ -78,7 +81,8 @@ export async function handleRelayHookRequest(
       res.end(JSON.stringify(reply ?? {}))
       return
     }
-    const source = resolveHookSource(pathname)
+    const customRoute = resolveCustomHookRoute(pathname)
+    const source = resolveHookSource(pathname) ?? customRoute?.source ?? null
     if (!source) {
       res.writeHead(404)
       res.end()
@@ -106,7 +110,8 @@ export async function handleRelayHookRequest(
         options.applyEvent(event, source, hookBodyEnv(hookBody), hookBodyVersion(hookBody), {
           checkPresence: false
         })
-      )
+      ),
+      customRoute?.agentId
     )
     const antigravityPrefetch =
       source === 'antigravity'
@@ -128,6 +133,7 @@ export async function handleRelayHookRequest(
         options.providerNormalization.normalize(options.state, source, hookBody, options.env, {
           deferCompactOwnershipToClient: true,
           deferRowRestatementToClient: true,
+          ...(customRoute ? { agentTypeOverride: customRoute.agentId } : {}),
           admitOpenCodeTui: (identity) => {
             const admission = admitRelayOpenCodeTui(options, identity)
             admittedOpenCodeTuiOwner = admission === true
