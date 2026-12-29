@@ -1,0 +1,1837 @@
+diff --git a/package.json b/package.json
+index 7bae88627c2..ee75cf2e9f2 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "orca",
+-  "version": "1.4.214",
++  "version": "1.4.327",
+   "description": "Next-gen IDE for parallel agentic development",
+   "homepage": "https://github.com/stablyai/orca",
+   "author": "stablyai",
+diff --git a/src/main/ipc/wsl/wsl-host-launch-wiring.ts b/src/main/ipc/wsl/wsl-host-launch-wiring.ts
+index 6bd038c5a79..8ab3615cbe6 100644
+--- a/src/main/ipc/wsl/wsl-host-launch-wiring.ts
++++ b/src/main/ipc/wsl/wsl-host-launch-wiring.ts
+@@ -6,6 +6,8 @@ import { setWslHostConnectOnLaunch } from '#shared/remote-runtime/host-store/run
+ import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
+ import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
+ import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
++import { mainWindowWebContents } from '../../window/app-window-registry'
++import { checkEveryWslMoveDistro } from './wsl-move-orchestrator-start'
+ import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
+ import {
+   createWslFocusRecheck,
+@@ -70,9 +72,12 @@ export function startWslHostServiceThenLaunchConnect(
+     .catch(() => {})
+     .then(() =>
+       runAfterFirstAppWindowPaint(() => {
+-        void service.connectRunningHostsAtLaunch().catch((error: unknown) => {
+-          console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
+-        })
++        void service
++          .connectRunningHostsAtLaunch()
++          .catch((error: unknown) => {
++            console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
++          })
++          .finally(() => mainWindowWebContents() && checkEveryWslMoveDistro())
+       }, LAUNCH_CONNECT_FALLBACK_MS)
+     )
+ }
+diff --git a/src/main/ipc/wsl/wsl-move-handlers.ts b/src/main/ipc/wsl/wsl-move-handlers.ts
+index a01df16d06a..f07dce53e46 100644
+--- a/src/main/ipc/wsl/wsl-move-handlers.ts
++++ b/src/main/ipc/wsl/wsl-move-handlers.ts
+@@ -15,6 +15,8 @@ import type {
+   WslMoveResult,
+   WslMoveUnfinished
+ } from '#shared/wsl-move/wsl-move-driver-types'
++import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
++import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+ import { parseWslMoveRequest } from '#shared/wsl-move/wsl-move-request'
+ import {
+   listPendingWslMoveRendererRewrites,
+@@ -30,7 +32,7 @@ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/ex
+ import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
+ import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+ import { notingLeftBehind } from './wsl-move-left-behind-hold'
+-import { noteUserMoveResult } from './wsl-move-user-failed-hold'
++import { holdingForOpenWork, noteUserMoveResult } from './wsl-move-user-failed-hold'
+ import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
+ import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
+ import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
+@@ -143,7 +145,10 @@ function registerWslMoveDriverHandlers(
+       currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
+       notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
+       noteUserMoveResult(parsed.distro, preview, false)
+-      return offerReplacedDistro(parsed.distro, preview)
++      return offerReplacedDistro(
++        parsed.distro,
++        await holdingForOpenWork(parsed.distro, preview, recordOf(parsed.distro))
++      )
+     }
+   )
+   ipcMain.handle(
+@@ -163,7 +168,10 @@ function registerWslMoveDriverHandlers(
+       if (result.outcome === 'moved') {
+         currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, 'moved')
+       }
+-      return offerReplacedDistro(parsed.distro, result)
++      return offerReplacedDistro(
++        parsed.distro,
++        await holdingForOpenWork(parsed.distro, result, recordOf(parsed.distro))
++      )
+     }
+   )
+   ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
+@@ -193,6 +201,13 @@ function registerWslMoveDriverHandlers(
+   )
+ }
+ 
++function recordOf(distro: string): WslMoveOrchestratorRecord | undefined {
++  const key = wslMoveJournalKey(distro)
++  return currentWslMoveOrchestrator()
++    ?.list()
++    .find((record) => wslMoveJournalKey(record.distro) === key)
++}
++
+ /** The dialog says why it refused; the host's row must then show Move to host. */
+ function offerReplacedDistro<T extends WslMovePreview | WslMoveResult>(
+   distro: string,
+diff --git a/src/main/ipc/wsl/wsl-move-left-behind-hold.ts b/src/main/ipc/wsl/wsl-move-left-behind-hold.ts
+index c7134a1d8ec..092fef57213 100644
+--- a/src/main/ipc/wsl/wsl-move-left-behind-hold.ts
++++ b/src/main/ipc/wsl/wsl-move-left-behind-hold.ts
+@@ -10,6 +10,7 @@ import {
+   noteWslMoveFinished,
+   noteWslMoveGivenBack,
+   noteWslMoveLeftBehind,
++  noteWslMoveOpenWorkGone,
+   noteWslMoveReady
+ } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+ 
+@@ -44,6 +45,9 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
+     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
+   if (left.size > 0) {
+     void noteWslMoveLeftBehind(distro, [...left])
++    if (result.outcome === 'moved' && whole) {
++      void noteWslMoveOpenWorkGone(distro)
++    }
+   } else if (ended) {
+     void noteWslMoveFinished(distro, whole)
+   } else if (result.outcome === 'ready' && whole) {
+diff --git a/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts b/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts
+index 7113fc3bd91..d434f045262 100644
+--- a/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts
++++ b/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts
+@@ -86,14 +86,25 @@ export function wslMoveDistroMappedDrivesLastKnown(
+   distro: string,
+   check: WslMoveInUseCheck = {}
+ ): readonly WslMappedDrive[] | 'unverifiable' {
++  const { mapped, allKnown } = wslMoveDistroKnownMappedDrives(store, distro, check)
++  return allKnown ? mapped : 'unverifiable'
++}
++
++/** The drives known to map into the distro; `allKnown` is false when another one has no answer. */
++export function wslMoveDistroKnownMappedDrives(
++  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces'>,
++  distro: string,
++  check: WslMoveInUseCheck = {}
++): { mapped: readonly WslMappedDrive[]; allKnown: boolean } {
+   if (process.platform !== 'win32') {
+-    return []
++    return { mapped: [], allKnown: true }
+   }
+   const letters = wslMoveDriveLettersInUse({
+     repos: store.getRepos(),
+     folderWorkspaces: store.getFolderWorkspaces()
+   })
+   const mapped: WslMappedDrive[] = []
++  let allKnown = true
+   for (const letter of letters) {
+     if (letter === windowsSystemDriveLetter()) {
+       continue
+@@ -106,8 +117,8 @@ export function wslMoveDistroMappedDrivesLastKnown(
+       continue
+     }
+     if (!known || known.lookup === 'failed' || (!known.lookup && check.droppingLostHold)) {
+-      return 'unverifiable'
++      allKnown = false
+     }
+   }
+-  return mapped
++  return { mapped, allKnown }
+ }
+diff --git a/src/main/ipc/wsl/wsl-move-orchestrator-host.ts b/src/main/ipc/wsl/wsl-move-orchestrator-host.ts
+index 873ce34caaa..39819c6fede 100644
+--- a/src/main/ipc/wsl/wsl-move-orchestrator-host.ts
++++ b/src/main/ipc/wsl/wsl-move-orchestrator-host.ts
+@@ -6,6 +6,7 @@ import { prepareWslMoveHost } from '../../persistence/moving-wsl-projects/quiesc
+ import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
+ import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
+ import { wslHostLeftOff } from '../../wsl/host-lifecycle/wsl-host-launch-connect'
++import { readSettledConfirmedRunningWslDistros } from '../../wsl/discovery/wsl-background-distro-gate'
+ import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
+ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
+ import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
+@@ -14,6 +15,8 @@ import { wslHostRemovalPending } from './wsl-move-host-connect'
+ 
+ // The pairing is saved, under the store's lock, before the status shows ready.
+ const READY_STATUS_WAIT_MS = 30_000
++/** One running list answers all distros checked together. Every connect and add still refuses to boot. */
++const RUNNING_LIST_SHARED_MS = 30_000
+ 
+ function disconnectedByUser(distro: string): boolean {
+   return isRuntimeEnvironmentManuallyDisconnected(defaultWslOrcadEnvironmentId(distro))
+@@ -68,6 +71,15 @@ export function prepareWslMoveOrchestratorHost(
+   const environmentId = defaultWslOrcadEnvironmentId(distro)
+   return prepareWslMoveHost(
+     {
++      ...(nobodyActed
++        ? {
++            readRunningDistros: (target: string) =>
++              readSettledConfirmedRunningWslDistros(
++                target,
++                performance.now() - RUNNING_LIST_SHARED_MS
++              )
++          }
++        : {}),
+       isHostReady: isWslMoveHostReady,
+       removalPending: async () => await wslHostRemovalPending(userDataPath, distro),
+       hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
+diff --git a/src/main/ipc/wsl/wsl-move-orchestrator-start.ts b/src/main/ipc/wsl/wsl-move-orchestrator-start.ts
+index 098e7937b28..ff3b38297b3 100644
+--- a/src/main/ipc/wsl/wsl-move-orchestrator-start.ts
++++ b/src/main/ipc/wsl/wsl-move-orchestrator-start.ts
+@@ -29,6 +29,15 @@ export function noteWslMoveProjectOpened(distro: string, byUser: boolean): void
+   }
+ }
+ 
++/** Callers have an app window: without its answer about slept panes every preview would fail. */
++export function checkEveryWslMoveDistro(): void {
++  if (orchestrator) {
++    void orchestrator
++      .checkEveryDistro()
++      .catch((error: unknown) => console.warn('[wsl-move] Could not check every distro', error))
++  }
++}
++
+ /** At most once per run; `wire` attaches the caller's listeners to the new orchestrator. */
+ export function startWslMoveOrchestratorWithHostService(
+   build: () => WslMoveOrchestrator,
+diff --git a/src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts b/src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
+index 2b6048159ee..52c1962e027 100644
+--- a/src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
++++ b/src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
+@@ -23,7 +23,10 @@ import {
+   readUnsettledWslMove,
+   settleWslMoveOnly
+ } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
+-import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
++import {
++  wslMoveDistroKnownMappedDrives,
++  wslMoveDistroMappedDrivesLastKnown
++} from './wsl-move-mapped-drive-ports'
+ import { mayHaveLocalWslMoveWork } from './wsl-move-local-work'
+ import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+ import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
+@@ -48,7 +51,10 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
+ import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
+ import { mainWindowWebContents } from '../../window/app-window-registry'
+ import { sendToMainWindow } from '../../window/app-window-routing'
+-import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
++import {
++  hasUnmovedWslProject,
++  isDistroInUse
++} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
+ import {
+   answerWslMoveSleptPanes,
+   noteWslMoveSleptPanesAnswerer,
+@@ -66,6 +72,7 @@ import { checkWslMovedDistro } from './wsl-move-distro-identity'
+ import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
+ import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
+ import {
++  checkEveryWslMoveDistro,
+   currentWslMoveOrchestrator,
+   noteWslMoveProjectOpened,
+   startWslMoveOrchestratorWithHostService
+@@ -114,6 +121,8 @@ function createOrchestrator(
+       await isDistroInUse(store, userDataPath, distro, () =>
+         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
+       ),
++    hasUnmovedProject: (distro) =>
++      hasUnmovedWslProject(store, distro, wslMoveDistroKnownMappedDrives(store, distro).mapped),
+     mayHaveWork: async (distro) => {
+       const mayHaveWork = await mayHaveLocalWslMoveWork(store, userDataPath, distro)
+       if (!mayHaveWork) {
+@@ -293,6 +302,9 @@ export function registerWslMoveOrchestrator(
+       store.onSettingsChanged((updates) => {
+         if ('experimentalWslHosts' in updates && wslMoveAutoStartsEnabled(store.getSettings())) {
+           created.resumeWaits()
++          if (mainWindowWebContents()) {
++            checkEveryWslMoveDistro()
++          }
+         }
+       })
+       followWslMovedHostHealth(app.getPath('userData'))
+diff --git a/src/main/ipc/wsl/wsl-move-stopped-hold-online.ts b/src/main/ipc/wsl/wsl-move-stopped-hold-online.ts
+index c2466899dc4..596b682f379 100644
+--- a/src/main/ipc/wsl/wsl-move-stopped-hold-online.ts
++++ b/src/main/ipc/wsl/wsl-move-stopped-hold-online.ts
+@@ -1,15 +1,21 @@
+ /** A WSL host that is up but can't take its distro's move keeps the bridge online, as a failed setup does. */
+ import type { WslMoveStoppedReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+-import type { WslMoveBlockerKind } from '#shared/wsl-move/wsl-move-driver-types'
++import type { WslMoveBlocker, WslMoveBlockerKind } from '#shared/wsl-move/wsl-move-driver-types'
+ import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+ import type {
+   WslMoveOrchestratorRecord,
+   WslMoveOrchestratorState
+ } from '#shared/wsl-move/wsl-move-orchestrator-types'
++import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
++import {
++  WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS,
++  WSL_MOVE_WINDOW_UNAVAILABLE
++} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
+ import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
+ import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
+ import type { WslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+ import {
++  noteWslMoveLeftToUser,
+   noteWslMoveOpenWork,
+   noteWslMovesRead,
+   noteWslMoveStateLost,
+@@ -29,26 +35,56 @@ export function wslMoveStoppedReason(
+   return tries && wslMoveKeepsFailing(record) ? 'keeps_failing' : null
+ }
+ 
+-/** Open work the user can't end with a click. */
+-const LASTING_BLOCKERS: Partial<Record<WslMoveBlockerKind, WslMoveStoppedReason>> = {
++const BLOCKED: Record<WslMoveBlockerKind, WslMoveStoppedReason> = {
++  'agent-working': 'blocked_agent_working',
++  'process-running': 'blocked_process_running',
++  'automation-running': 'blocked_automation_running',
++  'dispatch-running': 'blocked_dispatch_running',
+   'agent-not-resumable': 'blocked_agent_not_resumable',
+   unverifiable: 'blocked_unverifiable',
+   'scrollback-too-large': 'blocked_scrollback_too_large'
+ }
+ 
+-function lastingOpenWork(state: WslMoveOrchestratorState): WslMoveStoppedReason | null {
+-  const blockers = state.kind === 'deferred' ? state.blockers : []
++function blockedReasons({ kind, ids, waitingIds = [] }: WslMoveBlocker): WslMoveStoppedReason[] {
++  return [
++    ...(kind === 'agent-working' && waitingIds.length > 0
++      ? ['blocked_agent_waiting' as const]
++      : []),
++    ...(waitingIds.length < ids.length ? [BLOCKED[kind]] : [])
++  ]
++}
++
++/** Why open work holds the bridge online; none for a terminal that is still starting. */
++export function wslMoveOpenWorkReasons(
++  blockers: readonly WslMoveBlocker[]
++): WslMoveStoppedReason[] {
++  // Only Wait is offered for that one.
++  const lasting = blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
++  return [...new Set(lasting.flatMap(blockedReasons))]
++}
++
++/**
++ * Orca doesn't try this distro until the user acts: they answered its prompt or removed its host, a
++ * Remove is unfinished, or another distro took its name.
++ */
++export function wslMoveIsLeftToUser(record: WslMoveOrchestratorRecord): boolean {
++  const { state } = record
+   return (
+-    blockers
+-      // Only Wait is offered for a terminal that is still starting.
+-      .filter(({ actions }) => actions.some((action) => action !== 'wait'))
+-      .flatMap(({ kind }) => LASTING_BLOCKERS[kind] ?? [])
+-      .at(0) ?? null
++    state.kind === 'distro-replaced' ||
++    (state.kind === 'parked' &&
++      (state.reason === 'declined' || state.reason === 'removal-pending')) ||
++    (!record.userAsked && wslMoveOrchestratorAnswerOf(record) !== undefined)
+   )
+ }
+ 
+ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReason | null {
+   if (state.kind === 'backoff') {
++    if (
++      state.reason === WSL_MOVE_WINDOW_UNAVAILABLE &&
++      (state.waits ?? 0) >= WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS
++    ) {
++      return 'window_unavailable'
++    }
+     // Never parks: tried again for good, though only a restart of the server as a WSL host helps.
+     return state.reason === HOST_NOT_WSL_LAUNCHED && (state.retries ?? 0) > 1
+       ? 'host_update_required'
+@@ -86,14 +122,19 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
+ 
+ function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord>): void {
+   for (const record of records.values()) {
++    const isLeftToUser = wslMoveIsLeftToUser(record)
+     const reason = wslMoveStoppedReason(record)
+-    if (reason) {
++    if (reason && !(isLeftToUser && reason === 'window_unavailable')) {
+       void noteWslMoveStopped(record.distro, reason)
+     }
+     const { distro, state } = record
+-    // A newer check of the same work: other states say nothing of it.
+-    if (state.kind === 'deferred' || state.kind === 'moving') {
+-      void noteWslMoveOpenWork(distro, lastingOpenWork(state))
++    if (isLeftToUser) {
++      void noteWslMoveLeftToUser(distro)
++    } else if (state.kind === 'deferred') {
++      const reasons = wslMoveOpenWorkReasons(state.blockers)
++      if (reasons.length > 0) {
++        void noteWslMoveOpenWork(distro, reasons)
++      }
+     }
+     if (state.kind === 'parked' && (state.stateLost || state.cause === 'not-asked')) {
+       void noteWslMoveStateLost(distro, state.stateLost === true)
+diff --git a/src/main/ipc/wsl/wsl-move-user-failed-hold.ts b/src/main/ipc/wsl/wsl-move-user-failed-hold.ts
+index ab3d5b1cdef..16aa3f8294a 100644
+--- a/src/main/ipc/wsl/wsl-move-user-failed-hold.ts
++++ b/src/main/ipc/wsl/wsl-move-user-failed-hold.ts
+@@ -1,10 +1,14 @@
+ /** A move the user started that fails keeps the bridge online: Orca may never try that distro itself. */
+ import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
++import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+ import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
+ import {
++  noteWslMoveOpenWork,
+   noteWslUserMoveFailed,
++  wslBridgeHeldThisRunOnly,
+   wslHostFailureHolds
+ } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
++import { wslMoveIsLeftToUser, wslMoveOpenWorkReasons } from './wsl-move-stopped-hold-online'
+ 
+ /** A click goes on, or the cause passes by itself. */
+ const NEVER_HOLDS: ReadonlySet<string> = new Set([
+@@ -48,3 +52,21 @@ export function noteUserMoveResult(
+     void noteWslUserMoveFailed(distro, ran)
+   }
+ }
++
++/** Work in the way of the user's move brings the projects back at once, so they can end it. */
++export async function holdingForOpenWork<T extends WslMovePreview | WslMoveResult>(
++  distro: string,
++  result: T,
++  record: WslMoveOrchestratorRecord | undefined
++): Promise<T> {
++  const blockers = 'blockers' in result ? (result.blockers ?? []) : []
++  const reasons = wslMoveOpenWorkReasons(blockers)
++  if (reasons.length === 0) {
++    return result
++  }
++  const thisRun = record !== undefined && wslMoveIsLeftToUser(record)
++  await noteWslMoveOpenWork(distro, reasons, thisRun)
++  return thisRun && (await wslBridgeHeldThisRunOnly())
++    ? { ...result, usableUntilRestart: true }
++    : result
++}
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-every-distro-check.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-every-distro-check.ts
+new file mode 100644
+index 00000000000..997c0324f3a
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-every-distro-check.ts
+@@ -0,0 +1,63 @@
++/**
++ * Finds every installed distro with an unmoved project. The window reports only the open project's
++ * distro, so without this another one is never checked until the user opens it.
++ */
++import { WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS } from './wsl-move-orchestrator-away'
++import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
++
++export class WslMoveEveryDistroCheck {
++  private cancelRetry: (() => void) | null = null
++  private stopped = false
++
++  constructor(
++    private readonly ports: Pick<
++      WslMoveOrchestratorPorts,
++      | 'autoMoveEnabled'
++      | 'autoMovesBridgeProjects'
++      | 'hasUnmovedProject'
++      | 'listKnownDistros'
++      | 'schedule'
++    >,
++    /** Reads the user's stored choices again if needed; false while they can't be read. */
++    private readonly readChoices: () => boolean,
++    /** Runs the distro's step, which arms its own re-checks. */
++    private readonly check: (distro: string) => Promise<void>
++  ) {}
++
++  async run(): Promise<void> {
++    this.cancel()
++    if (!this.ports.autoMoveEnabled() || !this.ports.autoMovesBridgeProjects()) {
++      return
++    }
++    // The registry, not wsl.exe: an uninstalled distro gets no check that would repeat for good.
++    const distros = this.readChoices()
++      ? await this.ports.listKnownDistros().catch(() => null)
++      : null
++    if (this.stopped) {
++      return
++    }
++    if (!distros) {
++      this.cancel()
++      this.cancelRetry = this.ports.schedule(
++        WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS,
++        () => void this.run()
++      )
++      return
++    }
++    await Promise.all(
++      distros
++        .filter((distro) => this.ports.hasUnmovedProject(distro))
++        .map((distro) => this.check(distro))
++    )
++  }
++
++  stop(): void {
++    this.stopped = true
++    this.cancel()
++  }
++
++  private cancel(): void {
++    this.cancelRetry?.()
++    this.cancelRetry = null
++  }
++}
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-one-at-a-time.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-one-at-a-time.ts
+new file mode 100644
+index 00000000000..69c0d8d54c7
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-one-at-a-time.ts
+@@ -0,0 +1,63 @@
++import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
++
++/** A move takes minutes; one that hangs, or waits this long, no longer holds up the other distros. */
++export const WSL_MOVE_TURN_LIMIT_MS = 15 * 60_000
++
++/**
++ * Orca's own moves run one distro at a time: each sets up a host and reloads the windows. The
++ * user's click never waits, but Orca's own wait for it.
++ */
++export class WslMoveOneAtATime {
++  /** The distros whose turn it is, each with the cancel of its limit. */
++  private readonly running = new Map<string, () => void>()
++  private readonly waiting = new Map<string, (mayGo: boolean) => void>()
++
++  constructor(private readonly schedule: WslMoveOrchestratorPorts['schedule']) {}
++
++  /** Resolves on this distro's turn; false when it gave the turn up. */
++  take(key: string): Promise<boolean> {
++    // Held from the step's start when the user's ask lapsed during it: never wait for itself.
++    this.release(key)
++    if (this.running.size === 0) {
++      this.takeAtOnce(key)
++      return Promise.resolve(true)
++    }
++    return new Promise((resolve) => this.waiting.set(key, resolve))
++  }
++
++  takeAtOnce(key: string): void {
++    this.running.get(key)?.()
++    this.running.set(
++      key,
++      this.schedule(WSL_MOVE_TURN_LIMIT_MS, () => this.release(key))
++    )
++  }
++
++  /** Ends the wait of a distro whose user now acts themselves. */
++  giveUp(key: string): void {
++    const resolve = this.waiting.get(key)
++    this.waiting.delete(key)
++    resolve?.(false)
++  }
++
++  giveUpAll(): void {
++    for (const key of this.waiting.keys()) {
++      this.giveUp(key)
++    }
++    for (const cancelLimit of this.running.values()) {
++      cancelLimit()
++    }
++  }
++
++  release(key: string): void {
++    this.running.get(key)?.()
++    this.running.delete(key)
++    const [next] = this.waiting
++    if (next && this.running.size === 0) {
++      const [nextKey, resolve] = next
++      this.waiting.delete(nextKey)
++      this.takeAtOnce(nextKey)
++      resolve(true)
++    }
++  }
++}
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-away.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-away.ts
+index 732840a5c94..e2f8da96d04 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-away.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-away.ts
+@@ -188,5 +188,5 @@ export function hostNotReady(
+   if (typeof readiness === 'object') {
+     return { hostFailed: readiness.failed }
+   }
+-  return awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined
++  return (own || awayRecheck) && readiness === 'unverifiable' ? { unverified: true } : undefined
+ }
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
+index 7a6e6a2f428..bfacd5c1b52 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
+@@ -32,11 +32,14 @@ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS = 5 * 60_000
+  */
+ export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_LIMIT =
+   (24 * 60 * 60_000) / WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
++/** Uncounted checks after which offline projects come back: about 2.5 hours of the app running. */
++export const WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS = 30
+ /**
+  * Refusals that say nothing about this move: the window could not be asked for its panes, or an
+  * earlier move of the distro is still finishing (desktop rewrite, retention, recovery).
+  */
+-const UNCOUNTED_FAILURES = new Set(['wsl_move_window_unavailable', 'wsl_move_already_in_flight'])
++export const WSL_MOVE_WINDOW_UNAVAILABLE = 'wsl_move_window_unavailable'
++const UNCOUNTED_FAILURES = new Set([WSL_MOVE_WINDOW_UNAVAILABLE, 'wsl_move_already_in_flight'])
+ 
+ /** The shortest a run of `retries` failures that paused nothing can have lasted. */
+ function leastBackoffMs(retries: number): number {
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-host-setup-wait.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-host-setup-wait.ts
+index 9b356907f02..952ddb7e00e 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-host-setup-wait.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-host-setup-wait.ts
+@@ -50,9 +50,9 @@ export function withHostSetupDisproved(
+   return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now) : record
+ }
+ 
+-/** Only its own timer, or a window showing the project again by itself, leaves the wait running. */
++/** Its own timer, Orca's launch check and a window restoring the project leave the wait running. */
+ export function endsHostSetupWait(trigger: WslMoveOrchestratorTrigger): boolean {
+-  return trigger !== 'timer' && trigger !== 'project-restored'
++  return trigger !== 'timer' && trigger !== 'project-restored' && trigger !== 'launch-check'
+ }
+ 
+ export function withHostSetupWaitEnded(
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports.ts
+index 3427453e998..5562805d5b3 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports.ts
+@@ -101,6 +101,8 @@ export type WslMoveOrchestratorPorts = {
+    * never contacts the distro. True when they can't say.
+    */
+   mayHaveWork: (distro: string) => Promise<boolean>
++  /** Whether a project here is known to be the distro's and unmoved; false when unsure. */
++  hasUnmovedProject: (distro: string) => boolean
+   /** Whether the distro still has a WSL host record; never connects. */
+   hasHost: (distro: string) => boolean | Promise<boolean>
+   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-step.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-step.ts
+index 8af657724cf..139ecc819b2 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-step.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-step.ts
+@@ -68,6 +68,8 @@ export type WslMoveOrchestratorStepContext = {
+   newHost?: WslMoveNewHostOffer
+   /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
+   awayRecheck?: boolean
++  /** Waits until no other distro moves; false when the user's own step takes over meanwhile. */
++  ownTurn: () => Promise<boolean>
+   /**
+    * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
+    * the re-take's automations it moves, so those it drops stay off.
+@@ -285,6 +287,14 @@ export async function runWslMoveOrchestratorStep(
+     // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
+     return { held: true }
+   }
++  if (own) {
++    if (!(await context.ownTurn())) {
++      return { held: true }
++    }
++    if (changedUnder(record) || !ports.autoMoveEnabled() || !ports.autoMovesBridgeProjects()) {
++      return
++    }
++  }
+   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
+   // host is touched or an attempt is spent; the caller checks again later.
+   const present = own ? userPresent(ports) : undefined
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-stopped-distro.test.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-stopped-distro.test.ts
+index 6016a90b6dc..2a1277620d1 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-stopped-distro.test.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-stopped-distro.test.ts
+@@ -1,6 +1,9 @@
+ // Nothing tells Orca that a stopped distro was started from outside: its own move keeps checking.
+-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+-import { stateOf } from './wsl-move-orchestrator.test-support'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
++import { WSL_MOVE_TURN_LIMIT_MS } from './wsl-move-one-at-a-time'
++import { WSL_MOVE_USER_ASK_LAPSE_MS } from './wsl-move-orchestrator-retake'
++import { blocker, fakePorts, moved, ready, stateOf } from './wsl-move-orchestrator.test-support'
+ import { stage2Harness, type Stage2Harness } from './wsl-move-orchestrator-stage2.test-support'
+ 
+ const FIVE_MINUTES = 5 * 60_000
+@@ -60,3 +63,152 @@ it('moves at once when the user sets the failed host up by hand', async () => {
+   await stage2.orchestrator().trigger('Ubuntu', 'connect')
+   expect(stage2.ports.start).toHaveBeenCalledTimes(1)
+ })
++
++describe('the check of every distro', () => {
++  let running: string[] | null
++  let turnedOn: boolean
++  const ports = fakePorts()
++  let orchestrator: WslMoveOrchestrator
++  const started = () => vi.mocked(ports.start).mock.calls.map(([distro]) => distro)
++  beforeEach(() => {
++    running = ['Ubuntu', 'Debian']
++    turnedOn = true
++    Object.assign(
++      ports,
++      fakePorts({
++        listKnownDistros: async () => ['Ubuntu', 'Debian', 'Fedora', 'NoProjects'],
++        autoMoveEnabled: () => turnedOn,
++        isHostReady: () => false,
++        hasUnmovedProject: (distro) => distro !== 'NoProjects',
++        prepareHost: vi.fn(async (distro: string) =>
++          !running ? 'unverifiable' : running.includes(distro) ? 'ready' : 'not-running'
++        )
++      })
++    )
++    orchestrator = new WslMoveOrchestrator(ports)
++  })
++  afterEach(async () => {
++    await orchestrator.whenIdle()
++    orchestrator.dispose()
++  })
++
++  it('moves the running ones, and a stopped one once it is started from outside', async () => {
++    await orchestrator.checkEveryDistro()
++    expect(started()).toEqual(['Ubuntu', 'Debian'])
++    running = ['Fedora']
++    await ports.advance(FIVE_MINUTES)
++    expect(started()).toEqual(['Ubuntu', 'Debian', 'Fedora'])
++  })
++
++  it('checks again when the first answer could not tell what runs', async () => {
++    running = null
++    await orchestrator.checkEveryDistro()
++    expect(started()).toEqual([])
++    running = ['Ubuntu']
++    await ports.advance(FIVE_MINUTES)
++    expect(started()).toEqual(['Ubuntu'])
++  })
++
++  it('comes back when the installed distros could not be listed', async () => {
++    const list = vi.spyOn(ports, 'listKnownDistros').mockResolvedValueOnce(null)
++    await orchestrator.checkEveryDistro()
++    expect(started()).toEqual([])
++    await ports.advance(FIVE_MINUTES)
++    expect(list).toHaveBeenCalledTimes(2)
++    expect(started()).toEqual(['Ubuntu', 'Debian'])
++  })
++
++  it('reads the stored choices again when they could not be read at launch', async () => {
++    orchestrator.dispose()
++    const readable = ports.load
++    ports.load = () => ({ kind: 'unreadable' })
++    orchestrator = new WslMoveOrchestrator(ports)
++    await orchestrator.checkEveryDistro()
++    expect(started()).toEqual([])
++    ports.load = readable
++    await ports.advance(FIVE_MINUTES)
++    expect(started()).toEqual(['Ubuntu', 'Debian'])
++  })
++
++  it('checks again when moves were off while a distro waited its turn', async () => {
++    let finishUbuntu = (): void => {}
++    vi.mocked(ports.start).mockImplementationOnce(async () => {
++      await new Promise<void>((resolve) => (finishUbuntu = resolve))
++      return moved
++    })
++    const checked = orchestrator.checkEveryDistro()
++    await ports.advance(0)
++    turnedOn = false
++    finishUbuntu()
++    await checked
++    expect(started()).toEqual(['Ubuntu'])
++    turnedOn = true
++    await orchestrator.checkEveryDistro()
++    expect(started()).toContain('Debian')
++  })
++
++  it('lets the next distro go when a move never ends', async () => {
++    let finishUbuntu = (): void => {}
++    vi.mocked(ports.start).mockImplementationOnce(async () => {
++      await new Promise<void>((resolve) => (finishUbuntu = resolve))
++      return moved
++    })
++    const checked = orchestrator.checkEveryDistro()
++    await ports.advance(0)
++    await ports.advance(WSL_MOVE_TURN_LIMIT_MS - 1)
++    expect(started()).toEqual(['Ubuntu'])
++    await ports.advance(1)
++    expect(started()).toEqual(['Ubuntu', 'Debian'])
++    finishUbuntu()
++    await checked
++  })
++
++  it('never moves two at once, and a waiting one lets the user go first', async () => {
++    let finishUbuntu = (): void => {}
++    vi.mocked(ports.start).mockImplementationOnce(async () => {
++      await new Promise<void>((resolve) => (finishUbuntu = resolve))
++      return moved
++    })
++    const checked = orchestrator.checkEveryDistro()
++    await ports.advance(0)
++    expect(started()).toEqual(['Ubuntu'])
++
++    await orchestrator.userAction('Debian', 'retry')
++    await ports.advance(0)
++    expect(started()).toEqual(['Ubuntu', 'Debian'])
++    finishUbuntu()
++    await checked
++    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'done' })
++  })
++
++  it('waits for a move the user asked for that resumes by itself', async () => {
++    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Debian', [blocker]))
++    await orchestrator.userAction('Debian', 'retry')
++    await orchestrator.whenIdle()
++    expect(stateOf(orchestrator, 'Debian')).toMatchObject({ kind: 'deferred' })
++
++    let finishDebian = (): void => {}
++    vi.mocked(ports.start).mockImplementationOnce(async () => {
++      await new Promise<void>((resolve) => (finishDebian = resolve))
++      return moved
++    })
++    void orchestrator.trigger('Debian', 'connect')
++    await ports.advance(0)
++    expect(started()).toEqual(['Debian'])
++    const checked = orchestrator.trigger('Ubuntu', 'launch-check')
++    await ports.advance(0)
++    expect(started()).toEqual(['Debian'])
++    finishDebian()
++    await checked
++    expect(started()).toEqual(['Debian', 'Ubuntu'])
++  })
++
++  it('never waits for itself when what the user asked for lapsed', async () => {
++    ports.isHostReady = () => true
++    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Debian', [blocker]))
++    await orchestrator.userAction('Debian', 'retry')
++    await orchestrator.whenIdle()
++    await ports.advance(WSL_MOVE_USER_ASK_LAPSE_MS)
++    expect(started()).toEqual(['Debian'])
++  })
++})
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
+index 88b9c58e185..06048dfe284 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
+@@ -38,7 +38,8 @@ const blockerSchema = lazyZodSchema(() =>
+       .array(
+         z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
+       )
+-      .optional()
++      .optional(),
++    waitingIds: z.array(z.string()).optional()
+   })
+ )
+ 
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support.ts
+index cc582d7c769..2ceefba2350 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support.ts
+@@ -66,6 +66,7 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
+     hasHost: vi.fn(() => true),
+     mayHaveWork: vi.fn(async () => true),
+     isDistroInUse: vi.fn(() => true),
++    hasUnmovedProject: vi.fn(() => true),
+     preview: vi.fn(async (distro: string) => ready(distro)),
+     start: vi.fn(
+       async (
+diff --git a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use.ts b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use.ts
+index 38633e9d40e..4e56344dc74 100644
+--- a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use.ts
++++ b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use.ts
+@@ -35,18 +35,24 @@ export async function isDistroInUse(
+     // A host file that cannot be read never makes a distro look gone.
+     return true
+   }
+-  const key = wslMoveJournalKey(distro)
+-  const hasBridgeProject = (mappedDrives: readonly WslMappedDrive[]): boolean =>
+-    hasUnmovedProjectIn(store, (path) => {
+-      const unc = parseWslUncPath(toWslDistroUncPath(path, mappedDrives))
+-      return unc !== null && wslMoveJournalKey(unc.distro) === key
+-    })
+-  const onUnc = hasBridgeProject([])
++  const onUnc = hasUnmovedWslProject(store, distro, [])
+   if (onUnc || !lastKnownMappedDrives) {
+     return onUnc
+   }
+   const mappedDrives = lastKnownMappedDrives()
+-  return mappedDrives === 'unverifiable' || hasBridgeProject(mappedDrives)
++  return mappedDrives === 'unverifiable' || hasUnmovedWslProject(store, distro, mappedDrives)
++}
++
++export function hasUnmovedWslProject(
++  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces'>,
++  distro: string,
++  mappedDrives: readonly WslMappedDrive[]
++): boolean {
++  const key = wslMoveJournalKey(distro)
++  return hasUnmovedProjectIn(store, (path) => {
++    const unc = parseWslUncPath(toWslDistroUncPath(path, mappedDrives))
++    return unc !== null && wslMoveJournalKey(unc.distro) === key
++  })
+ }
+ 
+ function hasUnmovedProjectIn(
+diff --git a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-terminal-gate.ts b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-terminal-gate.ts
+index f799ecc4158..7ec0035cfe2 100644
+--- a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-terminal-gate.ts
++++ b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-terminal-gate.ts
+@@ -41,6 +41,7 @@ export type WslMoveGateBlocker = {
+   ids: string[]
+   actions: WslMoveGateAction[]
+   chats?: WslMoveBlockingChat[]
++  waitingIds?: string[]
+ }
+ 
+ export type WslMoveGateVerdict =
+@@ -68,6 +69,10 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
+       block('unverifiable', pane.paneKey, ['wait', 'skip-project'])
+     } else if (agent && AGENT_BUSY_STATES.has(agent.state)) {
+       block('agent-working', pane.paneKey, ['wait', 'end', 'skip-project'])
++      const blocker = blockers.get('agent-working')
++      if (blocker && agent.state !== 'working') {
++        blocker.waitingIds = [...new Set([...(blocker.waitingIds ?? []), pane.paneKey])]
++      }
+     } else if (agent && !agent.resumable) {
+       block('agent-not-resumable', pane.paneKey, ['end', 'skip-project'])
+     } else if (pane.foreground === 'process-running' && !agent) {
+diff --git a/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts b/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts
+index 1866dfaec56..fcd19524af4 100644
+--- a/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts
++++ b/src/main/persistence/moving-wsl-projects/wsl-move-orchestrator.ts
+@@ -45,6 +45,8 @@ import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrato
+ import { pruneWslMoveOrchestratorRecords } from './orchestration/wsl-move-orchestrator-prune'
+ import { recheckWslMovedDistros } from './orchestration/wsl-move-orchestrator-r38-recheck'
+ import { WslMoveProjectOpenedThrottle } from './orchestration/wsl-move-project-opened-throttle'
++import { WslMoveOneAtATime } from './orchestration/wsl-move-one-at-a-time'
++import { WslMoveEveryDistroCheck } from './orchestration/wsl-move-every-distro-check'
+ 
+ type Take = (record: WslMoveOrchestratorRecord) => WslMoveOrchestratorRecord
+ 
+@@ -57,6 +59,8 @@ export class WslMoveOrchestrator {
+   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
+   /** A wake that arrived while the distro was busy, run once the current step ends. */
+   private readonly queued = new WslMoveOrchestratorQueuedWakes()
++  private readonly turns: WslMoveOneAtATime
++  private readonly everyDistro: WslMoveEveryDistroCheck
+   private readonly toldOverADay = new Set<string>()
+   private readonly inFlight = new Set<Promise<void>>()
+   private disposed = false
+@@ -64,6 +68,21 @@ export class WslMoveOrchestrator {
+   constructor(private readonly ports: WslMoveOrchestratorPorts) {
+     this.sidecar = new WslMoveOrchestratorSidecar(ports)
+     this.timers = new WslMoveOrchestratorTimers(ports, (distro) => this.trigger(distro, 'timer'))
++    this.turns = new WslMoveOneAtATime(ports.schedule)
++    this.everyDistro = new WslMoveEveryDistroCheck(
++      ports,
++      () => {
++        this.retryLoad()
++        this.holdListedDistros()
++        return this.choicesLoaded
++      },
++      // A step under way already checks its distro.
++      async (distro) => {
++        if (!this.busy.has(wslMoveJournalKey(distro))) {
++          await this.trigger(distro, 'launch-check')
++        }
++      }
++    )
+     this.adopt()
+     this.holdListedDistros()
+     void this.prune().catch((error: unknown) =>
+@@ -120,6 +139,9 @@ export class WslMoveOrchestrator {
+     }
+     if (this.busy.has(key)) {
+       this.queued.add(key, { distro, trigger, newHost })
++      if (trigger === 'user') {
++        this.turns.giveUp(key)
++      }
+       return
+     }
+     if (
+@@ -128,6 +150,10 @@ export class WslMoveOrchestrator {
+     ) {
+       return
+     }
++    if (trigger === 'launch-check') {
++      // Always runs; counted, so the window restoring the same project does not repeat it.
++      this.projectOpened.take(key, 'project-restored', this.ports.now())
++    }
+     await this.run(key, { distro, trigger, newHost })
+   }
+ 
+@@ -284,10 +310,19 @@ export class WslMoveOrchestrator {
+     this.timers.resume(this.records, this.disposed)
+   }
+ 
++  /** Once at launch, and when automatic moves come on: not only the open project's distro. */
++  async checkEveryDistro(): Promise<void> {
++    if (!this.disposed) {
++      await this.everyDistro.run()
++    }
++  }
++
+   dispose(): void {
+     this.disposed = true
+     this.sidecar.cancelRetryNow()
+     this.timers.cancelAll()
++    this.everyDistro.stop()
++    this.turns.giveUpAll()
+   }
+ 
+   private recordFor(key: string, distro: string): WslMoveOrchestratorRecord {
+@@ -307,12 +342,17 @@ export class WslMoveOrchestrator {
+ 
+   private step(key: string, wake: WslMoveOrchestratorWake): Promise<void> {
+     const { distro, trigger, newHost } = wake
++    // Also a wake that resumes the move they asked for.
++    if (trigger === 'user' || this.recordFor(key, distro).userAsked) {
++      this.turns.takeAtOnce(key)
++    }
+     // A step that waited for the user to step away checks again on its own timer (see away.ts).
+     return runWslMoveOrchestratorStep(
+       {
+         ports: this.queued.withoutOwnConnects(this.ports),
+         record: this.recordFor(key, distro),
+         newHost,
++        ownTurn: () => this.turns.take(key),
+         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
+         changedUnder: (seen) => this.changedUnder(key, seen),
+         current: () => this.records.get(key),
+@@ -321,7 +361,9 @@ export class WslMoveOrchestrator {
+       },
+       distro,
+       trigger
+-    ).then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
++    )
++      .finally(() => this.turns.release(key))
++      .then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
+   }
+ 
+   /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
+diff --git a/src/main/telemetry/wsl-move-orchestrator-telemetry.ts b/src/main/telemetry/wsl-move-orchestrator-telemetry.ts
+index 767196d5412..fc13fd4f671 100644
+--- a/src/main/telemetry/wsl-move-orchestrator-telemetry.ts
++++ b/src/main/telemetry/wsl-move-orchestrator-telemetry.ts
+@@ -116,7 +116,11 @@ export function wslMoveOrchestratorEventProps(
+         : 'none'
+   return {
+     trigger:
+-      trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
++      trigger === 'project-opened' || trigger === 'project-restored'
++        ? 'project_opened'
++        : trigger === 'launch-check'
++          ? 'launch_check'
++          : trigger,
+     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
+     ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
+     refusal,
+diff --git a/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts b/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts
+index 77a5b3ec506..6d5e473dcf6 100644
+--- a/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts
++++ b/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts
+@@ -24,12 +24,17 @@ import {
+   noteWslHostAddResult,
+   noteWslHostSetupError,
+   noteWslMoveOpenWork,
++  noteWslMoveOpenWorkGone,
+   noteWslMoveStopped,
+   wslBridgeHoldReasons,
+   type WslHostSetupAttempt
+ } from './wsl-host-setup-failures'
+-import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchestrator-types'
+ import type {
++  WslMoveOrchestratorRecord,
++  WslMoveOrchestratorState
++} from '#shared/wsl-move/wsl-move-orchestrator-types'
++import type {
++  WslMoveBlocker,
+   WslMoveBlockerAction,
+   WslMoveBlockerKind,
+   WslMoveRefusal
+@@ -40,7 +45,7 @@ import type {
+ } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
+ import { notingGivenBack, notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
+ import { noteDriveConversionResult } from '../../ipc/wsl/wsl-drive-conversion-refused-hold'
+-import { noteUserMoveResult } from '../../ipc/wsl/wsl-move-user-failed-hold'
++import { holdingForOpenWork, noteUserMoveResult } from '../../ipc/wsl/wsl-move-user-failed-hold'
+ import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
+ import {
+   fakePorts,
+@@ -307,8 +312,8 @@ it("ends every hold once the user's own moves or a removal leave no project", as
+ 
+   userMoves('a')
+   // Writes queue: once these two are saved, anything the move ended is too.
+-  await noteWslMoveOpenWork('Ubuntu', 'stuck')
+-  await noteWslMoveOpenWork('Ubuntu', null)
++  await noteWslMoveOpenWork('Ubuntu', ['stuck'])
++  await noteWslMoveOpenWorkGone('Ubuntu')
+   expect(savedFailures()).toContain('left:ubuntu')
+   await launch(100, roots)
+   expect(wslBridgeOfflineState()).toBe('setup_hold')
+@@ -364,8 +369,8 @@ it('stays online while Windows has not said where a project drive leads', async
+   await launch()
+   await noteWslMoveStopped('Ubuntu', 'stuck')
+   notingLeftBehind('Ubuntu', moved('a'), false)
+-  await noteWslMoveOpenWork('Ubuntu', 'stuck')
+-  await noteWslMoveOpenWork('Ubuntu', null)
++  await noteWslMoveOpenWork('Ubuntu', ['stuck'])
++  await noteWslMoveOpenWorkGone('Ubuntu')
+   expect(savedFailures()).toContain('move:ubuntu')
+ 
+   const stateWith = async (answer: () => unknown) => {
+@@ -481,6 +486,7 @@ it('stays online for a move Orca stopped trying, until one finishes', async () =
+ it.each<WslMoveOrchestratorState>([
+   { kind: 'parked', reason: 'path-conflict' },
+   { kind: 'parked', reason: 'stuck' },
++  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_window_unavailable', waits: 30 },
+   // An older build's record, which counted only its backoff.
+   { kind: 'backoff', nextAttemptAt: NOW, reason: 'broken', retries: 4 }
+ ])('comes back online for a move in %j', async (state) => {
+@@ -493,6 +499,8 @@ it.each<WslMoveOrchestratorState>([
+ it.each<WslMoveOrchestratorState>([
+   { kind: 'parked', reason: 'declined' },
+   { kind: 'parked', reason: 'not-now', until: NOW + DAY },
++  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_window_unavailable', waits: 29 },
++  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_already_in_flight', waits: 40 },
+   { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_host_update_required', retries: 1 }
+ ])('stays offline for a move in %j', async (state) => {
+   projects = [REPO]
+@@ -504,7 +512,7 @@ it.each<WslMoveOrchestratorState>([
+ })
+ 
+ // A lasting hold for a passing state would keep an install on the bridge for good.
+-it('holds for open work and for unreadable Git only until a newer check finds neither', async () => {
++it('holds for open work until the move finishes, and for unreadable Git until a newer check', async () => {
+   projects = [REPO]
+   await launch()
+   const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+@@ -520,7 +528,13 @@ it('holds for open work and for unreadable Git only until a newer check finds ne
+   work('unverifiable', 'wait', 'skip-project')
+   await reasons('blocked_unverifiable')
+   expect(wslBridgeOfflineState()).toBe('setup_hold')
+-  work('agent-working', 'wait', 'end', 'skip-project')
++  work('process-running', 'end', 'skip-project')
++  await reasons('blocked_process_running')
++  // The move starts, but nothing says yet that it gets through.
++  moves.save(moveIn({ kind: 'moving' }))
++  await launch()
++  expect(wslBridgeOfflineState()).toBe('setup_hold')
++  notingLeftBehind('Ubuntu', moved('a'))
+   await reasons()
+ 
+   const refused = ['git-unreadable', 'mixed-locations'].map((reason) => ({
+@@ -539,6 +553,56 @@ it('holds for open work and for unreadable Git only until a newer check finds ne
+   await reasons()
+ })
+ 
++// Orca never tries such a distro, so a saved hold would keep the install on the bridge for good.
++it.each<Partial<WslMoveOrchestratorRecord>>([
++  { answer: { choice: 'not-asked' } },
++  { answer: { choice: 'not-now', until: NOW + DAY } },
++  { state: { kind: 'parked', reason: 'declined', cause: 'removed' } },
++  { state: { kind: 'parked', reason: 'removal-pending' } },
++  { state: { kind: 'distro-replaced' } }
++])(
++  'holds for open work or a silent window only for this run once the move is left to the user: %j',
++  async (left) => {
++    projects = [REPO]
++    await launch()
++    const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
++    const blockers: WslMoveBlocker[] = [
++      { kind: 'process-running', ids: ['a'], actions: ['end', 'skip-project'] }
++    ]
++    const [[key, own]] = moveIn({ kind: 'deferred', rechecks: 0, blockers })
++    const record = { ...own, ...left }
++    const check = { ...ready('Ubuntu'), blockers }
++    expect(await holdingForOpenWork('Ubuntu', check, record)).toHaveProperty('usableUntilRestart')
++    expect(wslBridgeOfflineState()).toBe('setup_hold')
++    await launch()
++    expect(wslBridgeOfflineState()).toBe('on')
++
++    // Found by Orca's own check, before the user answered.
++    moves.save(new Map([[key, own]]))
++    await vi.waitFor(() => expect(savedFailures()).toContain('blocked_process_running'))
++    expect(await holdingForOpenWork('Ubuntu', check, own)).not.toHaveProperty('usableUntilRestart')
++    moves.save(new Map([[key, record]]))
++    await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
++    expect(wslBridgeOfflineState()).toBe('setup_hold')
++    await launch()
++    expect(wslBridgeOfflineState()).toBe('on')
++
++    const reason = 'wsl_move_window_unavailable'
++    moves.save(moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason, waits: 30 }))
++    await vi.waitFor(() => expect(savedFailures()).toContain('window_unavailable'))
++    moves.save(new Map([[key, record]]))
++    await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
++    await launch()
++    expect(wslBridgeOfflineState()).toBe('on')
++
++    // A move that fails for good leaves the user no way to bring the projects back.
++    moves.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
++    moves.save(new Map([[key, record]]))
++    await launch()
++    expect(wslBridgeOfflineState()).toBe('setup_hold')
++  }
++)
++
+ it('stays offline for a stopped move of a distro that is not installed', async () => {
+   projects = [REPO, REPO.replace('Ubuntu', 'Debian')]
+   wsl.registered = ['Debian']
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts b/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts
+index eb1dd488e46..66984eb4115 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts
+@@ -24,6 +24,7 @@ import {
+   driveKey,
+   heldProjectDistros,
+   isMoveKey,
++  isThisRun,
+   knownIn,
+   leftKey,
+   lostKey,
+@@ -31,12 +32,13 @@ import {
+   openWorkKey,
+   pathsOf,
+   reasonsOf,
++  type ThisRun,
+   UNREADABLE,
+   userCheckKey,
+   userMoveKey
+ } from './wsl-host-setup-hold-entries'
+ import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-setup-failures-file'
+-import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
++import { holdWslBridgeOnlineForSetup, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
+ 
+ const FILE_NAME = 'wsl-host-setup-failures.json'
+ 
+@@ -69,9 +71,11 @@ export function wslHostFailureHolds(reason: WslHostFailureReason): boolean {
+ }
+ 
+ /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
+-type Hold =
++type Hold = (
+   | { reason: WslBridgeHoldReason; paths?: readonly string[] }
+   | { reasons: readonly unknown[] }
++) &
++  ThisRun
+ 
+ export type WslHostSetupAttempt = {
+   /** An Add: no host is saved yet, even if its server came up. */
+@@ -182,7 +186,8 @@ class WslHostSetupFailures {
+       return
+     }
+     // Told again with every change to any distro's move: only news is written.
+-    const news = (entry: unknown): string => JSON.stringify([reasonsOf(entry), pathsOf(entry)])
++    const news = (entry: unknown): string =>
++      JSON.stringify([reasonsOf(entry), pathsOf(entry), isThisRun(entry)])
+     const told = news(this.failed.get(key)) === news(hold)
+     if (!told) {
+       this.failed.set(key, { at: Date.now(), ...hold })
+@@ -195,6 +200,32 @@ class WslHostSetupFailures {
+     await saved
+   }
+ 
++  /** Orca no longer tries this distro, so nothing would end the hold later. */
++  async endWithRun(distro: string): Promise<void> {
++    await this.loaded
++    const moveHold = reasonsOf(this.failed.get(moveKey(distro)))
++    // Any other reason there says the move itself fails, so a click couldn't bring the projects back.
++    const passes =
++      moveHold.length > 0 && moveHold.every((reason) => reason === 'window_unavailable')
++    const saved = [openWorkKey(distro), ...(passes ? [moveKey(distro)] : [])].flatMap((key) => {
++      const entry = this.failed.get(key)
++      return entry === undefined || isThisRun(entry) ? [] : [[key, entry] as const]
++    })
++    for (const [key, entry] of saved) {
++      this.failed.set(key, { ...entry, thisRun: true })
++    }
++    if (saved.length > 0) {
++      await this.save()
++    }
++  }
++
++  /** Whether the next launch goes offline again, as far as holds tell. */
++  async holdsThisRunOnly(): Promise<boolean> {
++    await this.loaded
++    const saved = [...this.failed].flatMap(([key, entry]) => (isThisRun(entry) ? [] : [key]))
++    return saved.length < this.failed.size && !(await this.holds(saved))
++  }
++
+   /** A result for the whole distro says anew what a damaged file no longer can. */
+   async noteKnown(distro: string): Promise<void> {
+     await this.loaded
+@@ -273,7 +304,12 @@ class WslHostSetupFailures {
+   }
+ 
+   private save(): Promise<void> {
+-    this.writing = this.writing.then(() => writeWslHostSetupFailures(this.path, this.failed))
++    this.writing = this.writing.then(() =>
++      writeWslHostSetupFailures(
++        this.path,
++        new Map([...this.failed].filter(([, entry]) => !isThisRun(entry)))
++      )
++    )
+     return this.writing
+   }
+ 
+@@ -340,13 +376,28 @@ export async function noteWslMoveFinished(distro: string, whole = true): Promise
+   await failures?.noteKnown(distro)
+ }
+ 
+-/** Null once a newer check finds none that only the user could end. */
++/** Until the move finishes. `thisRun`: until Orca restarts, for a distro it doesn't try itself. */
+ export async function noteWslMoveOpenWork(
+   distro: string,
+-  reason: WslMoveStoppedReason | null
++  reasons: readonly WslMoveStoppedReason[],
++  thisRun = false
+ ): Promise<void> {
+-  const key = openWorkKey(distro)
+-  await (reason ? failures?.keep(key, { reason }) : failures?.drop([key]))
++  const hold = { reasons: reasons.toSorted(), ...(thisRun ? { thisRun } : {}) }
++  await failures?.keep(openWorkKey(distro), hold)
++}
++
++export async function noteWslMoveOpenWorkGone(distro: string): Promise<void> {
++  await failures?.drop([openWorkKey(distro)])
++}
++
++/** Orca waits for the user with this distro: what only kept its own move waiting ends with the run. */
++export async function noteWslMoveLeftToUser(distro: string): Promise<void> {
++  await failures?.endWithRun(distro)
++}
++
++/** The bridge is back only until Orca restarts. */
++export async function wslBridgeHeldThisRunOnly(): Promise<boolean> {
++  return wslBridgeOfflineState() === 'setup_hold' && ((await failures?.holdsThisRunOnly()) ?? false)
+ }
+ 
+ /** Beside what an earlier move left, which a check alone may not end. */
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-setup-hold-entries.ts b/src/main/wsl/host-lifecycle/wsl-host-setup-hold-entries.ts
+index 28edf4f501b..8d04cf9eb71 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-setup-hold-entries.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-setup-hold-entries.ts
+@@ -27,6 +27,10 @@ export const UNREADABLE = 'unreadable'
+ export const reasonsOf = (entry: unknown): unknown[] =>
+   !isPlainRecord(entry) ? [] : Array.isArray(entry.reasons) ? entry.reasons : [entry.reason]
+ 
++/** Never saved: the next launch doesn't know of it. */
++export type ThisRun = { thisRun?: true }
++export const isThisRun = (entry: unknown): boolean => isPlainRecord(entry) && entry.thisRun === true
++
+ export const knownIn = (entry: unknown): unknown[] =>
+   isPlainRecord(entry) && Array.isArray(entry.known) ? entry.known : []
+ 
+diff --git a/src/renderer/src/components/wsl-move/WslMoveBlockerList.tsx b/src/renderer/src/components/wsl-move/WslMoveBlockerList.tsx
+index 0844bcbbcae..4d8b80b626c 100644
+--- a/src/renderer/src/components/wsl-move/WslMoveBlockerList.tsx
++++ b/src/renderer/src/components/wsl-move/WslMoveBlockerList.tsx
+@@ -2,10 +2,17 @@ import React from 'react'
+ import { CircleAlert } from 'lucide-react'
+ import { useTranslate } from '@/i18n/use-translate'
+ import { Button } from '@/components/ui/button'
+-import type {
+-  WslMoveBlocker,
+-  WslMoveRowRef
++import {
++  WSL_MOVE_UNREAD_CHATS_ID,
++  type WslMoveBlocker,
++  type WslMoveRowRef
+ } from '../../../../shared/wsl-move/wsl-move-driver-types'
++import { closeWslMoveDialog } from './wsl-move-dialog-close'
++import {
++  PANE_BLOCKERS,
++  showBlockingChat,
++  showBlockingTerminal
++} from './WslMoveOrchestratorStatusLine'
+ import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
+ 
+ /** One blocker kind, with the projects it names that the user can leave out of the move. */
+@@ -15,11 +22,28 @@ export type WslMoveBlockerView = {
+   projects: (WslMoveRowRef & { name: string })[]
+ }
+ 
++/** The terminal or chat the user can go to and end; null where there is none to show. */
++function blockingWork({
++  kind,
++  ids,
++  chats
++}: WslMoveBlocker): { shows: 'terminal' | 'chat'; show: () => void } | null {
++  if (!chats) {
++    return PANE_BLOCKERS.has(kind) && ids.length > 0
++      ? { shows: 'terminal', show: () => showBlockingTerminal(ids[0]) }
++      : null
++  }
++  const chat = chats.find(({ sessionId }) => sessionId !== WSL_MOVE_UNREAD_CHATS_ID)
++  return chat ? { shows: 'chat', show: () => showBlockingChat(chat) } : null
++}
++
+ export function WslMoveBlockerList({
+   blockers,
++  usableUntilRestart,
+   onSkip
+ }: {
+   blockers: WslMoveBlockerView[]
++  usableUntilRestart?: boolean
+   onSkip?: (refs: WslMoveRowRef[]) => void
+ }): React.JSX.Element {
+   const t = useTranslate()
+@@ -30,6 +54,7 @@ export function WslMoveBlockerList({
+       </div>
+       <ul className="space-y-2">
+         {blockers.map(({ blocker, projects }) => {
++          const work = blockingWork(blocker)
+           const canSkip = onSkip && blocker.actions.includes('skip-project') && projects.length > 0
+           return (
+             <li
+@@ -49,27 +74,54 @@ export function WslMoveBlockerList({
+                 <div className="text-xs text-muted-foreground">
+                   {wslMoveBlockerHint(blocker, t)}
+                 </div>
+-                {canSkip ? (
+-                  <Button
+-                    type="button"
+-                    variant="outline"
+-                    size="xs"
+-                    onClick={() => onSkip(projects)}
+-                  >
+-                    {projects.length === 1
+-                      ? t('wslMove.blockers.skipOne', 'Skip {{name}}', {
+-                          name: projects[0].name
+-                        })
+-                      : t('wslMove.blockers.skipMany', 'Skip {{n}} projects', {
+-                          n: projects.length
+-                        })}
+-                  </Button>
++                {canSkip || work ? (
++                  <div className="flex flex-wrap gap-1.5">
++                    {work ? (
++                      <Button
++                        type="button"
++                        variant="outline"
++                        size="xs"
++                        onClick={() => {
++                          closeWslMoveDialog()
++                          work.show()
++                        }}
++                      >
++                        {work.shows === 'chat'
++                          ? t('wslMove.orchestrator.showChat', 'Show chat')
++                          : t('wslMove.orchestrator.showTerminal', 'Show terminal')}
++                      </Button>
++                    ) : null}
++                    {canSkip ? (
++                      <Button
++                        type="button"
++                        variant="outline"
++                        size="xs"
++                        onClick={() => onSkip(projects)}
++                      >
++                        {projects.length === 1
++                          ? t('wslMove.blockers.skipOne', 'Skip {{name}}', {
++                              name: projects[0].name
++                            })
++                          : t('wslMove.blockers.skipMany', 'Skip {{n}} projects', {
++                              n: projects.length
++                            })}
++                      </Button>
++                    ) : null}
++                  </div>
+                 ) : null}
+               </div>
+             </li>
+           )
+         })}
+       </ul>
++      {usableUntilRestart ? (
++        <p className="text-xs text-muted-foreground" data-testid="wsl-move-usable-until-restart">
++          {t(
++            'wslMove.blockers.usableUntilRestart',
++            'You can use these projects until Orca restarts. Once this work has ended, choose Move again.'
++          )}
++        </p>
++      ) : null}
+     </div>
+   )
+ }
+diff --git a/src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx b/src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
+index b2bf9937956..1eeb767fe28 100644
+--- a/src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
++++ b/src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
+@@ -29,7 +29,7 @@ import {
+ } from './wsl-move-orchestrator-status'
+ 
+ /** Blockers that name terminal panes, which the user can go to and stop. */
+-const PANE_BLOCKERS = new Set<WslMoveBlocker['kind']>([
++export const PANE_BLOCKERS = new Set<WslMoveBlocker['kind']>([
+   'agent-working',
+   'process-running',
+   'agent-not-resumable'
+diff --git a/src/renderer/src/components/wsl-move/WslMovePreviewBody.fixture.tsx b/src/renderer/src/components/wsl-move/WslMovePreviewBody.fixture.tsx
+index 03323285d00..f93065eb7a8 100644
+--- a/src/renderer/src/components/wsl-move/WslMovePreviewBody.fixture.tsx
++++ b/src/renderer/src/components/wsl-move/WslMovePreviewBody.fixture.tsx
+@@ -6,6 +6,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
+ import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+ import type { Repo } from '../../../../shared/repository/repo-types'
+ import type { WslMovePreview } from '../../../../shared/wsl-move/wsl-move-driver-types'
++import type { WslMoveBlockerView } from './WslMoveBlockerList'
+ import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
+ 
+ const LONG_PATH =
+@@ -188,3 +189,56 @@ export const projectWithWorktreesOnDrive = defineFixture({
+     />
+   )
+ })
++
++const WORK_IN_THE_WAY: WslMoveBlockerView[] = [
++  {
++    blocker: {
++      kind: 'process-running',
++      ids: ['tab-1:leaf-1'],
++      actions: ['end', 'skip-project']
++    },
++    projects: [{ kind: 'repo', id: 'billing', name: 'billing' }]
++  },
++  {
++    blocker: {
++      kind: 'agent-working',
++      ids: ['chat-1'],
++      actions: ['wait', 'end', 'skip-project'],
++      chats: [{ sessionId: 'chat-1', workspaceId: 'billing', title: 'Fix the invoice export' }]
++    },
++    projects: [{ kind: 'repo', id: 'storefront', name: 'storefront' }]
++  }
++]
++
++export const workInTheWay = defineFixture({
++  width: DIALOG_CONTENT_WIDTH,
++  store: LEFT_OUT_STORE,
++  render: () => (
++    <WslMovePreviewBody
++      distro="Ubuntu"
++      rows={[
++        { kind: 'repo', id: 'billing', name: 'billing' },
++        { kind: 'repo', id: 'storefront', name: 'storefront' }
++      ]}
++      selected={[
++        { kind: 'repo', id: 'billing' },
++        { kind: 'repo', id: 'storefront' }
++      ]}
++      counts={{ projects: 2, workspaces: 2, terminals: 3, chats: 1 }}
++      preview={{
++        ...PREVIEW_LEAVING_TWO,
++        refused: [],
++        blockers: WORK_IN_THE_WAY.map(({ blocker }) => blocker),
++        usableUntilRestart: true
++      }}
++      notMoving={[]}
++      notMovingRefused={false}
++      blockers={WORK_IN_THE_WAY}
++      onToggle={() => undefined}
++      onSkip={() => undefined}
++      onRecheck={() => undefined}
++      onStart={() => undefined}
++      onClose={() => undefined}
++    />
++  )
++})
+diff --git a/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx b/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx
+index 867ec660c5b..307634f5061 100644
+--- a/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx
++++ b/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx
+@@ -173,7 +173,11 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
+         </Collapse>
+         <Collapse open={blockers.length > 0} className="-mt-3 flow-root">
+           <div className="pt-3">
+-            <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
++            <WslMoveBlockerList
++              blockers={blockers}
++              usableUntilRestart={preview?.outcome === 'ready' && preview.usableUntilRestart}
++              onSkip={props.onSkip}
++            />
+           </div>
+         </Collapse>
+       </div>
+diff --git a/src/renderer/src/components/wsl-move/WslMoveResultBody.tsx b/src/renderer/src/components/wsl-move/WslMoveResultBody.tsx
+index 2e8f2fe47c0..ce8abcbc3b8 100644
+--- a/src/renderer/src/components/wsl-move/WslMoveResultBody.tsx
++++ b/src/renderer/src/components/wsl-move/WslMoveResultBody.tsx
+@@ -158,7 +158,12 @@ export function WslMoveResultBody({
+             ) : null}
+           </div>
+         ) : null}
+-        {blockers.length > 0 ? <WslMoveBlockerList blockers={blockers} /> : null}
++        {blockers.length > 0 ? (
++          <WslMoveBlockerList
++            blockers={blockers}
++            usableUntilRestart={result.outcome === 'refused' && result.usableUntilRestart}
++          />
++        ) : null}
+         {failure ? (
+           <p className="text-destructive" role="alert">
+             {failure}
+diff --git a/src/renderer/src/i18n/locales/de.json b/src/renderer/src/i18n/locales/de.json
+index 20262fc8817..e6d33562890 100644
+--- a/src/renderer/src/i18n/locales/de.json
++++ b/src/renderer/src/i18n/locales/de.json
+@@ -29720,7 +29720,8 @@
+       "title": "Bevor diese Projekte verschoben werden können",
+       "inProjects": "In {{names}}",
+       "skipOne": "{{name}} überspringen",
+-      "skipMany": "{{n}} Projekte überspringen"
++      "skipMany": "{{n}} Projekte überspringen",
++      "usableUntilRestart": "Du kannst diese Projekte nutzen, bis Orca neu startet. Wähle erneut Verschieben, sobald diese Arbeit beendet ist."
+     },
+     "repair": {
+       "action": "Reparieren",
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 880d6a8fb5d..093dae07036 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -29759,7 +29759,8 @@
+       "title": "Before these projects can move",
+       "inProjects": "In {{names}}",
+       "skipOne": "Skip {{name}}",
+-      "skipMany": "Skip {{n}} projects"
++      "skipMany": "Skip {{n}} projects",
++      "usableUntilRestart": "You can use these projects until Orca restarts. Once this work has ended, choose Move again."
+     },
+     "repair": {
+       "action": "Repair",
+diff --git a/src/renderer/src/i18n/locales/es.json b/src/renderer/src/i18n/locales/es.json
+index eab0be137d0..40653478be1 100644
+--- a/src/renderer/src/i18n/locales/es.json
++++ b/src/renderer/src/i18n/locales/es.json
+@@ -31180,7 +31180,8 @@
+       "title": "Antes de que estos proyectos puedan moverse",
+       "inProjects": "En {{names}}",
+       "skipOne": "Omitir {{name}}",
+-      "skipMany": "Omitir {{n}} proyectos"
++      "skipMany": "Omitir {{n}} proyectos",
++      "usableUntilRestart": "Puedes usar estos proyectos hasta que Orca se reinicie. Cuando termine este trabajo, vuelve a elegir Mover."
+     },
+     "repair": {
+       "action": "Reparar",
+diff --git a/src/renderer/src/i18n/locales/fr.json b/src/renderer/src/i18n/locales/fr.json
+index 21f25ad0ff3..996f9cf514a 100644
+--- a/src/renderer/src/i18n/locales/fr.json
++++ b/src/renderer/src/i18n/locales/fr.json
+@@ -31179,7 +31179,8 @@
+       "title": "Avant que ces projets puissent être déplacés",
+       "inProjects": "Dans {{names}}",
+       "skipOne": "Ignorer {{name}}",
+-      "skipMany": "Ignorer {{n}} projets"
++      "skipMany": "Ignorer {{n}} projets",
++      "usableUntilRestart": "Vous pouvez utiliser ces projets jusqu’au redémarrage d’Orca. Une fois ce travail terminé, choisissez à nouveau Déplacer."
+     },
+     "repair": {
+       "action": "Réparer",
+diff --git a/src/renderer/src/i18n/locales/ja.json b/src/renderer/src/i18n/locales/ja.json
+index 420a7105a6a..5c9ed218096 100644
+--- a/src/renderer/src/i18n/locales/ja.json
++++ b/src/renderer/src/i18n/locales/ja.json
+@@ -30590,7 +30590,8 @@
+       "title": "これらのプロジェクトを移動する前に",
+       "inProjects": "{{names}} 内",
+       "skipOne": "{{name}}をスキップ",
+-      "skipMany": "{{n}}件のプロジェクトをスキップ"
++      "skipMany": "{{n}}件のプロジェクトをスキップ",
++      "usableUntilRestart": "これらのプロジェクトは Orca を再起動するまで使用できます。この作業が終わったら、もう一度「移動」を選択してください。"
+     },
+     "repair": {
+       "action": "修復",
+diff --git a/src/renderer/src/i18n/locales/ko.json b/src/renderer/src/i18n/locales/ko.json
+index a5bb9604c4b..7224c17ff8b 100644
+--- a/src/renderer/src/i18n/locales/ko.json
++++ b/src/renderer/src/i18n/locales/ko.json
+@@ -30606,7 +30606,8 @@
+       "title": "이 프로젝트를 이동하기 전에",
+       "inProjects": "{{names}}에서",
+       "skipOne": "{{name}} 건너뛰기",
+-      "skipMany": "프로젝트 {{n}}개 건너뛰기"
++      "skipMany": "프로젝트 {{n}}개 건너뛰기",
++      "usableUntilRestart": "Orca를 다시 시작할 때까지 이 프로젝트를 사용할 수 있습니다. 이 작업이 끝나면 이동을 다시 선택하세요."
+     },
+     "repair": {
+       "action": "복구",
+diff --git a/src/renderer/src/i18n/locales/pt.json b/src/renderer/src/i18n/locales/pt.json
+index d56747e28d7..57390926ccf 100644
+--- a/src/renderer/src/i18n/locales/pt.json
++++ b/src/renderer/src/i18n/locales/pt.json
+@@ -31100,7 +31100,8 @@
+       "title": "Antes que estes projetos possam ser movidos",
+       "inProjects": "Em {{names}}",
+       "skipOne": "Pular {{name}}",
+-      "skipMany": "Pular {{n}} projetos"
++      "skipMany": "Pular {{n}} projetos",
++      "usableUntilRestart": "Você pode usar estes projetos até o Orca ser reiniciado. Quando este trabalho terminar, escolha Mover novamente."
+     },
+     "repair": {
+       "action": "Reparar",
+diff --git a/src/renderer/src/i18n/locales/ru.json b/src/renderer/src/i18n/locales/ru.json
+index 5b23874f225..9bec362ebb7 100644
+--- a/src/renderer/src/i18n/locales/ru.json
++++ b/src/renderer/src/i18n/locales/ru.json
+@@ -31690,7 +31690,8 @@
+       "title": "Перед переносом этих проектов",
+       "inProjects": "В проектах: {{names}}",
+       "skipOne": "Пропустить {{name}}",
+-      "skipMany": "Пропустить проекты ({{n}})"
++      "skipMany": "Пропустить проекты ({{n}})",
++      "usableUntilRestart": "Эти проекты можно использовать до перезапуска Orca. Когда эта работа завершится, снова выберите «Перенести»."
+     },
+     "title": "Перенос проектов на хост {{distro}}",
+     "loading": "Проверка проектов в {{distro}}…",
+diff --git a/src/renderer/src/i18n/locales/tr.json b/src/renderer/src/i18n/locales/tr.json
+index e7d2e4233e9..a2227ce5c90 100644
+--- a/src/renderer/src/i18n/locales/tr.json
++++ b/src/renderer/src/i18n/locales/tr.json
+@@ -30444,7 +30444,8 @@
+       "title": "Bu projeler taşınmadan önce",
+       "inProjects": "Şu projelerde: {{names}}",
+       "skipOne": "{{name}} projesini atla",
+-      "skipMany": "{{n}} projeyi atla"
++      "skipMany": "{{n}} projeyi atla",
++      "usableUntilRestart": "Bu projeleri Orca yeniden başlayana kadar kullanabilirsiniz. Bu iş bittiğinde yeniden Taşı'yı seçin."
+     },
+     "repair": {
+       "action": "Onar",
+diff --git a/src/renderer/src/i18n/locales/zh-Hant.json b/src/renderer/src/i18n/locales/zh-Hant.json
+index 3dbaa8861a6..e0219771682 100644
+--- a/src/renderer/src/i18n/locales/zh-Hant.json
++++ b/src/renderer/src/i18n/locales/zh-Hant.json
+@@ -30540,7 +30540,8 @@
+       "title": "這些專案移動前需要處理",
+       "inProjects": "位於 {{names}}",
+       "skipOne": "略過 {{name}}",
+-      "skipMany": "略過 {{n}} 個專案"
++      "skipMany": "略過 {{n}} 個專案",
++      "usableUntilRestart": "在 Orca 重新啟動之前，你可以繼續使用這些專案。這些工作結束後，請再次選擇「移動」。"
+     },
+     "repair": {
+       "action": "修復",
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index 11d4c76d705..413fa0e2fec 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -30502,7 +30502,8 @@
+       "title": "这些项目移动前需要处理",
+       "inProjects": "位于 {{names}}",
+       "skipOne": "跳过 {{name}}",
+-      "skipMany": "跳过 {{n}} 个项目"
++      "skipMany": "跳过 {{n}} 个项目",
++      "usableUntilRestart": "在 Orca 重启之前，你可以继续使用这些项目。这些工作结束后，请再次选择“移动”。"
+     },
+     "repair": {
+       "action": "修复",
+diff --git a/src/shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason.ts b/src/shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason.ts
+index aeafb3b0839..528d91d44e9 100644
+--- a/src/shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason.ts
++++ b/src/shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason.ts
+@@ -15,6 +15,14 @@ export const WSL_MOVE_STOPPED_REASON_VALUES = [
+   'blocked_agent_not_resumable',
+   'blocked_unverifiable',
+   'blocked_scrollback_too_large',
++  /** Work still running: may never end by itself, and Orca never ends it. */
++  'blocked_process_running',
++  'blocked_agent_working',
++  'blocked_agent_waiting',
++  'blocked_automation_running',
++  'blocked_dispatch_running',
++  /** Orca's window didn't answer about its terminals, for hours. */
++  'window_unavailable',
+   /** The user's Move to a replaced distro's host failed. */
+   'replaced_distro_failed',
+   /** The saved moves can't be read, or a newer build wrote them: automatic steps wait. */
+diff --git a/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts b/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts
+index 5ee672660c7..2149e2762b9 100644
+--- a/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts
++++ b/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts
+@@ -148,6 +148,7 @@ export const wslMoveSchema = lazyZodSchema(() =>
+ export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
+   'connect',
+   'project_opened',
++  'launch_check',
+   'startup',
+   'user',
+   'timer'
+diff --git a/src/shared/wsl-move/wsl-move-driver-types.ts b/src/shared/wsl-move/wsl-move-driver-types.ts
+index aac0b550530..56ced9d6c1f 100644
+--- a/src/shared/wsl-move/wsl-move-driver-types.ts
++++ b/src/shared/wsl-move/wsl-move-driver-types.ts
+@@ -56,6 +56,8 @@ export type WslMoveBlocker = {
+   actions: WslMoveBlockerAction[]
+   /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
+   chats?: WslMoveBlockingChat[]
++  /** The `ids` of `agent-working` whose agent waits for the user; the rest work. */
++  waitingIds?: string[]
+ }
+ 
+ export type WslMoveRefusalCode =
+@@ -111,6 +113,7 @@ export type WslMovePreview =
+       refused: WslMoveRefusedProject[]
+       /** Empty when the move can start now. */
+       blockers: WslMoveBlocker[]
++      usableUntilRestart?: true
+       /** Set when the host's browser would start signed out; listed, never a blocker. */
+       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
+       /** A phone reaches this computer through another one, which won't show it the host. */
+@@ -130,6 +133,8 @@ export type WslMoveRefusal = {
+   /** User-facing, for `wsl_move_manifest_too_large` and `connect_failed`. */
+   message?: string
+   blockers?: WslMoveBlocker[]
++  /** With `blockers`: they brought offline projects back for this run, as Orca won't try the move itself. */
++  usableUntilRestart?: true
+   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
+   reasons?: string[]
+   detail?: string
+diff --git a/src/shared/wsl-move/wsl-move-orchestrator-types.ts b/src/shared/wsl-move/wsl-move-orchestrator-types.ts
+index f203471ed76..76d9c7fd4d5 100644
+--- a/src/shared/wsl-move/wsl-move-orchestrator-types.ts
++++ b/src/shared/wsl-move/wsl-move-orchestrator-types.ts
+@@ -13,6 +13,8 @@ export type WslMoveOrchestratorTrigger =
+   | 'project-opened'
+   /** The window showed such a project again without the user opening it (app start, a reload). */
+   | 'project-restored'
++  /** Orca's own check of every distro, at launch or when WSL hosts are turned on. */
++  | 'launch-check'
+   /** App start, for a distro whose host is already ready. */
+   | 'startup'
+   /** Retry or Move from the distro's status line. */
+diff --git a/src/shared/wsl-move/wsl-move-rollout-stage.ts b/src/shared/wsl-move/wsl-move-rollout-stage.ts
+index a135b0ba311..4e9b246d531 100644
+--- a/src/shared/wsl-move/wsl-move-rollout-stage.ts
++++ b/src/shared/wsl-move/wsl-move-rollout-stage.ts
+@@ -15,9 +15,9 @@ export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
+ /**
+  * The bridge's end state (local `\\wsl.localhost` projects offline), staged the same way and by the
+  * same bucket, so it only ever reaches installs Stage 2 already moves for. Its kill switch is a
+- * patch release setting 0. Raise it only once a failed host setup brings the projects back online.
++ * patch release setting 0. A failed host setup or move brings the projects back online.
+  */
+-export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 0
++export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 50
+ 
+ /**
+  * A finished move's retained local rows leave once their host holds the project and the
