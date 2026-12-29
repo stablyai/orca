@@ -100,6 +100,7 @@ export async function writeRuntimeTerminalArtifactFile(
     content: string
     precondition?: FileWriteDiskPrecondition
     beforeSend?: (provenRuntimeId?: string) => void
+    expectedEnvironmentRuntimeId?: string
     /** The tab keeps the renewed grant so later reads and saves skip renewal. */
     onGrantRenewed?: (grantId: string) => void
   }
@@ -157,7 +158,9 @@ export async function writeRuntimeTerminalArtifactFile(
       {
         timeoutMs: 15_000,
         beforeSend,
-        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+        expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+        pinCompatibilityRuntimeId: true
       }
     )
   }

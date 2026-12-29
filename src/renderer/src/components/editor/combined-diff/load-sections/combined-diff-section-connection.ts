@@ -15,16 +15,16 @@ export function acquireCombinedDiffSectionOperation(file: OpenFile, sectionPath:
   return { ...operation, context: { ...operation.context, worktreePath: file.filePath } }
 }
 
-/** A reopened tab has a new owner object. The original route, generations and child repo must still match. */
+/** A per-save operation against the loaded owner; reopened tabs must still match route, pairing, SSH and child repo. */
 export function combinedDiffSectionSaveOperation(
   file: OpenFile,
   sectionPath: string,
   loaded: ReturnType<typeof acquireEditorFileOperation>
 ) {
+  const base = loaded.forkForSave()
   if (loaded.file.operationProvenance === file.operationProvenance) {
-    return loaded
+    return { ...base, context: { ...base.context, worktreePath: file.filePath } }
   }
-  loaded.assertAuthorityCurrent()
   const reopened = acquireCombinedDiffSectionOperation(file, sectionPath)
   if (
     reopened.file.pendingOwnerMigration ||
@@ -34,7 +34,7 @@ export function combinedDiffSectionSaveOperation(
       { ...loaded.file, operationProvenance: undefined },
       reopened.file
     ) ||
-    JSON.stringify(loaded.provenance) !== JSON.stringify(reopened.provenance)
+    JSON.stringify(base.provenance) !== JSON.stringify(reopened.provenance)
   ) {
     throw new Error(getOwnerChangedMessage())
   }

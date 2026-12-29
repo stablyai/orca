@@ -16,7 +16,7 @@ import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
 import { callLocalRuntime } from './local-runtime-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
-import { RuntimeRpcCallError } from './runtime-rpc-result'
+import { RuntimeConnectionChangedBeforeSendError, RuntimeRpcCallError } from './runtime-rpc-result'
 import {
   hasRecentUserGestureFor,
   isBackgroundRuntimeCall,
@@ -51,6 +51,8 @@ export type RuntimeRpcCallOptions = {
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  /** Pin the wire request and `beforeSend` to the runtime proved by compatibility admission. */
+  pinCompatibilityRuntimeId?: boolean
   beforeSend?: (provenRuntimeId?: string) => void
   paramsForStatus?: (status: RuntimeStatus | null) => unknown
   /** A poll or refresh the user didn't ask for: no use of an idle WSL host (#46567). */
@@ -227,8 +229,20 @@ async function callRuntimeRpcResponseOnce<TResult>(
   const nextParams = options.suppressFeatureInteraction
     ? withBrowserPaneUiRuntimeRpcSource(selectedParams)
     : selectedParams
+  if (
+    options.expectedEnvironmentRuntimeId !== undefined &&
+    compatibilityStatus?.runtimeId !== undefined &&
+    options.expectedEnvironmentRuntimeId !== compatibilityStatus.runtimeId
+  ) {
+    throw new RuntimeConnectionChangedBeforeSendError('Runtime connection changed; try again.')
+  }
+  const pinnedRuntimeId =
+    options.expectedEnvironmentRuntimeId ??
+    (options.paramsForStatus || options.pinCompatibilityRuntimeId
+      ? compatibilityStatus?.runtimeId
+      : undefined)
   target[runtimeRequestGuard]?.assertCurrent()
-  options.beforeSend?.(options.expectedEnvironmentRuntimeId ?? compatibilityStatus?.runtimeId)
+  options.beforeSend?.(pinnedRuntimeId)
   const responseTimeoutMs = options.responseTimeoutMs ?? gitWriteRpcResponseTimeoutMs(method)
   const response =
     target.kind === 'local'
@@ -241,9 +255,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
           ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
-          expectedEnvironmentRuntimeId:
-            options.expectedEnvironmentRuntimeId ??
-            (options.paramsForStatus ? compatibilityStatus?.runtimeId : undefined),
+          expectedEnvironmentRuntimeId: pinnedRuntimeId,
           background,
           wake,
           personAsked: options.personAsked,

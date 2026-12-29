@@ -154,18 +154,17 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
         expectedEnvironmentRuntimeId: provenRuntimeId,
         wake,
         personAsked: false,
-        beforeSend: (rpcRuntimeId) => {
-          const effectiveRuntimeId = pinnedRuntimeId ?? rpcRuntimeId ?? status.runtimeId
+        beforeSend: () => {
           if (
             fencedRuntimeConnectionGeneration(
               target.environmentId,
               connectionGeneration,
-              effectiveRuntimeId
+              provenRuntimeId
             ) === null
           ) {
             throw new RuntimeConnectionChangedError()
           }
-          beforeSend?.(effectiveRuntimeId)
+          beforeSend?.(provenRuntimeId)
         }
       })
     } catch (error) {

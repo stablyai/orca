@@ -39,7 +39,10 @@ import {
   editorSavePrecondition,
   editorSaveGrant,
   hasUnreadableText,
+  isEditorSaveOwnerChangedError,
+  observeRemoteEditorSaveOutcome,
   writeEditorSave,
+  type EditorSaveOperation,
   type EditorSaveResult,
   type EditorSaveTrigger
 } from './editor-save-disk-precondition'
@@ -56,30 +59,75 @@ import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-droppe
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
-import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { RuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
 
-const recordRemoteSaveOwnerChanged = (error: unknown, isRemote: boolean): void => {
-  if (isRemote && error instanceof Error && error.message === getOwnerChangedMessage()) {
-    observeRemoteOutcome('editor_save_owner_changed')
+async function resolveSaveTransform(
+  store: AppStoreApi,
+  liveFile: OpenFile,
+  request: EditorSaveRequest,
+  buffered: string,
+  operation: EditorSaveOperation
+): Promise<{ content: string; provenRuntimeId?: string } | 'discarded'> {
+  let provenRuntimeId: string | undefined
+  const transformed = editorSaveTransform(
+    store,
+    liveFile,
+    request,
+    buffered,
+    operation,
+    (id) => (provenRuntimeId = id)
+  )
+  if (!transformed) {
+    return { content: buffered }
+  }
+  try {
+    return { content: await transformed, provenRuntimeId }
+  } catch (error) {
+    if (error instanceof EditorSaveDiscardedError) {
+      return 'discarded'
+    }
+    throw error
   }
 }
 
-const recordRemoteSaveWakeOk = (
-  operation: {
-    context: { target: { kind: string } }
-    provenance: { generation: { runtimeConnectionGeneration: number | null } }
-    activeConnectionGeneration: () => number | null
-  },
-  discarded: boolean
-): void => {
-  if (
-    operation.context.target.kind === 'environment' &&
-    !discarded &&
-    operation.activeConnectionGeneration() !==
-      operation.provenance.generation.runtimeConnectionGeneration
-  ) {
-    observeRemoteOutcome('editor_save_wake_ok')
+function handleFailedSaveInvocation(request: EditorSaveRequest): EditorSaveResult {
+  if ('operation' in request.invocation) {
+    return 'failed'
+  }
+  const { error } = request.invocation
+  if (isEditorSaveOwnerChangedError(error)) {
+    observeRemoteEditorSaveOutcome({ kind: 'error', error, isRemote: request.requestedRemote })
+  }
+  if (request.trigger === 'autosave') {
+    return 'failed'
+  }
+  throw error
+}
+
+function makeAssertWriterCurrent(
+  store: AppStoreApi,
+  operation: EditorSaveOperation,
+  fileId: string,
+  recordViewIds: readonly string[],
+  trigger: EditorSaveTrigger,
+  formatRuntimeId: string | undefined
+): (provenRuntimeId?: string) => OpenFile {
+  return (provenRuntimeId?: string) => {
+    if (formatRuntimeId !== undefined && provenRuntimeId !== formatRuntimeId) {
+      throw new RuntimeConnectionChangedError()
+    }
+    operation.assertAuthorityCurrent(provenRuntimeId ?? formatRuntimeId)
+    const current = liveEditorSaveWriter(
+      store.getState(),
+      fileId,
+      recordViewIds,
+      trigger,
+      operation.file
+    )
+    if (!current) {
+      throw new Error('This file is no longer open for saving.')
+    }
+    return current
   }
 }
 
@@ -105,7 +153,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!('operation' in request.invocation)) {
       throw request.invocation.error
     }
-    const { operation, access } = request.invocation
+    let { operation } = request.invocation
+    const { access } = request.invocation
     const state = store.getState()
     // A writer closed during the lock wait can leave siblings holding the record’s text.
     const liveFile = liveEditorSaveWriter(state, writerId, writerViewIds, trigger, operation.file)
@@ -174,8 +223,15 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (trigger === 'overwrite' && hasUnreadableText(buffered) && !hasEditorBytesDraft(fileId)) {
       return 'not-utf8'
     }
-    const transformed = editorSaveTransform(store, liveFile, request, buffered)
-    const transformedContent = transformed ? await transformed : buffered
+    if (trigger !== 'autosave') {
+      operation = operation.forkForSave()
+    }
+    const beforeConnectionGeneration = operation.activeConnectionGeneration()
+    const transformed = await resolveSaveTransform(store, liveFile, request, buffered, operation)
+    if (transformed === 'discarded') {
+      return nothingToWrite
+    }
+    const { content: transformedContent, provenRuntimeId: formatProvenRuntimeId } = transformed
     if (
       trigger === 'autosave' &&
       hasPendingEditorBufferChange(store.getState(), fileId) &&
@@ -183,34 +239,38 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     ) {
       return 'failed'
     }
-    operation.assertAuthorityCurrent()
+    operation.assertAuthorityCurrent(formatProvenRuntimeId)
     const fileContext = operation.mutationContext()
+    const writeContext = formatProvenRuntimeId
+      ? { ...fileContext, expectedEnvironmentRuntimeId: formatProvenRuntimeId }
+      : fileContext
     const connectionId = fileContext.connectionId
-    const assertWriterCurrent = (provenRuntimeId?: string): OpenFile => {
-      operation.assertAuthorityCurrent(provenRuntimeId)
-      const current = liveEditorSaveWriter(
-        store.getState(),
-        fileId,
-        recordViewIds,
-        trigger,
-        operation.file
-      )
-      if (!current) {
-        throw new Error('This file is no longer open for saving.')
-      }
-      return current
-    }
+    const assertWriterCurrent = makeAssertWriterCurrent(
+      store,
+      operation,
+      fileId,
+      recordViewIds,
+      trigger,
+      formatProvenRuntimeId
+    )
+    const recordWritten = () =>
+      observeRemoteEditorSaveOutcome({
+        kind: 'written',
+        operation,
+        beforeConnectionGeneration,
+        discarded: discarded()
+      })
     if (hasEditorBytesDraft(fileId)) {
       const bytesResult = await saveEditorBytesDraft(
         store.getState,
         liveFile,
-        fileContext,
+        writeContext,
         trigger,
         discarded,
         assertWriterCurrent
       )
       if (bytesResult === 'written') {
-        recordRemoteSaveWakeOk(operation, discarded())
+        recordWritten()
       }
       return bytesResult
     }
@@ -226,7 +286,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       }
       contentToSave = insertFinalNewlineBeforeSave(
         store.getState(),
-        assertWriterCurrent(),
+        assertWriterCurrent(formatProvenRuntimeId),
         transformedContent,
         buffered
       )
@@ -241,7 +301,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     let writeResult: FileWriteResult
     try {
       writeResult = await writeEditorSave(
-        fileContext,
+        writeContext,
         liveFile.filePath,
         contentToSave,
         access,
@@ -253,7 +313,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
             throw new EditorSaveDiscardedError()
           }
         },
-        editorSaveGrant(liveFile, fileContext, () => store.getState())
+        editorSaveGrant(liveFile, writeContext, () => store.getState())
       )
     } catch (error) {
       // Clear failed-write stamps so they cannot suppress real external changes.
@@ -283,7 +343,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return writeResult.diskConflict === 'not-utf8' ? 'failed' : 'blocked-stale'
     }
 
-    recordRemoteSaveWakeOk(operation, discarded())
+    recordWritten()
     if (writeResult.unchanged) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
     }
@@ -311,17 +371,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
 
   const slots = createEditorSaveSlots(async (request) => {
     if (!('operation' in request.invocation)) {
-      const isRemote = Boolean(
-        store
-          .getState()
-          .openFiles.find((f) => f.id === request.fileId)
-          ?.runtimeEnvironmentId?.trim()
-      )
-      recordRemoteSaveOwnerChanged(request.invocation.error, isRemote)
-      if (request.trigger === 'autosave') {
-        return 'failed'
-      }
-      throw request.invocation.error
+      return handleFailedSaveInvocation(request)
     }
     const { operation } = request.invocation
     // A queued save outlives its asking view while sibling views retain the record.
@@ -347,7 +397,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       editorPhysicalFileKey(store.getState(), view, view.filePath),
       () =>
         writeSave(view.id, viewIds, request).catch((error) => {
-          recordRemoteSaveOwnerChanged(error, operation.context.target.kind === 'environment')
+          observeRemoteEditorSaveOutcome({
+            kind: 'error',
+            error,
+            isRemote: operation.context.target.kind === 'environment'
+          })
           throw error
         })
     )

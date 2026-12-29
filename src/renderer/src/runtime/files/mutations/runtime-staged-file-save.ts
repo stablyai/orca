@@ -75,7 +75,8 @@ export async function writeRemoteFileStaged(
       beforeSend?.(provenRuntimeId)
       runtimeId = provenRuntimeId
       connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-    }
+    },
+    context.expectedEnvironmentRuntimeId
   )
   const send = <TResult>(
     method: RpcMethodName,

@@ -1,7 +1,7 @@
 // A worktree operation's fence holds to a moved connection only when the operation names the
 // runtime its own call proved and the connection now records that runtime. Every caller that names
 // none (a removal, any explorer operation but an import) keeps the strict check.
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   advanceRuntimeEnvironmentConnectionGeneration,
   clearRuntimeEnvironmentConnectionGenerations,
@@ -13,23 +13,39 @@ import {
   assertWorktreeOperationGenerationSnapshotCurrent,
   captureWorktreeOperationGenerationGuard,
   captureWorktreeOperationGenerationSnapshot,
-  holdWorktreeOperationGenerationSnapshot
+  captureWorktreeOperationMachineContinuity,
+  holdWorktreeOperationGenerationSnapshot,
+  type WorktreeOperationGenerationSnapshot
 } from './worktree-operation-generation'
+import type { WorktreeOperationRoute } from './worktree-operation-route'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 const ENV = 'relayed-wsl:windows:wsl%3AUbuntu'
-const route = { executionHostId: null, runtimeEnvironmentId: ENV }
-const guard = () =>
+const route: WorktreeOperationRoute = { executionHostId: null, runtimeEnvironmentId: ENV }
+const guard = (r: WorktreeOperationRoute = route) =>
   captureWorktreeOperationGenerationGuard(
     () => ({}),
     'wt',
-    route,
+    r,
     () => new Error('moved'),
-    () => route
+    () => r
   )
-// The woken host answers: a new connection, recording its runtime.
-const connectionMovesTo = (runtimeId: string): void => {
-  advanceRuntimeEnvironmentConnectionGeneration(ENV)
-  recordRuntimeEnvironmentRuntimeId(ENV, runtimeId)
+const assertSnap = (snap: WorktreeOperationGenerationSnapshot, r: WorktreeOperationRoute = route) =>
+  assertWorktreeOperationGenerationSnapshotCurrent(
+    () => ({}),
+    'wt',
+    snap,
+    () => new Error('moved'),
+    () => r
+  )
+const expectHeldRefused = (
+  snap: WorktreeOperationGenerationSnapshot,
+  rt: string,
+  r: WorktreeOperationRoute = route
+) => expect(() => assertSnap(holdWorktreeOperationGenerationSnapshot(snap, rt), r)).toThrow('moved')
+const connectionMovesTo = (runtimeId: string, env = ENV): void => {
+  advanceRuntimeEnvironmentConnectionGeneration(env)
+  recordRuntimeEnvironmentRuntimeId(env, runtimeId)
 }
 
 beforeEach(() => {
@@ -38,6 +54,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   replaceRuntimeEnvironmentRevisions([])
   clearRuntimeEnvironmentConnectionGenerations()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -47,7 +64,6 @@ it('holds to a connection that moved to the runtime the operation proved', () =>
   const fence = guard()
   connectionMovesTo('runtime-1')
   expect(fence.assertCurrent('runtime-1')).toEqual(route)
-  // Held from then on, as every later check of the same operation names the same runtime.
   expect(fence.assertCurrent('runtime-1')).toEqual(route)
 })
 
@@ -55,7 +71,6 @@ it('stays strict for a caller that names no runtime', () => {
   const fence = guard()
   connectionMovesTo('runtime-1')
   expect(() => fence.assertCurrent()).toThrow('moved')
-  // Nor does naming none match a connection that records none.
   const unrecorded = guard()
   advanceRuntimeEnvironmentConnectionGeneration(ENV)
   expect(() => unrecorded.assertCurrent()).toThrow('moved')
@@ -78,143 +93,84 @@ it('holds non-SSH snapshot across proven wake, stale runtimeSshGeneration, and s
     retired: [],
     sameHost: [{ id: ENV, fromRevision: 1, toRevision: 2 }]
   })
-  const held = holdWorktreeOperationGenerationSnapshot(snap, 'runtime-1')
-  expect(
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      held,
-      () => new Error('moved'),
-      () => route
-    )
-  ).toEqual(route)
+  expect(assertSnap(holdWorktreeOperationGenerationSnapshot(snap, 'runtime-1'))).toEqual(route)
 })
 
-it('fails closed for re-paired, pending, removed, or undefined-pairing environments', () => {
-  // Different-machine re-pair (retired)
-  const snap = captureWorktreeOperationGenerationSnapshot(route)
-  replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 2, pairingRevision: 2 }], {
-    retired: [ENV],
-    sameHost: []
-  })
-  connectionMovesTo('runtime-1')
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      holdWorktreeOperationGenerationSnapshot(snap, 'runtime-1'),
-      () => new Error('moved'),
-      () => route
-    )
-  ).toThrow('moved')
-
-  // Pending continuation (unproven identity)
-  replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 1, pairingRevision: 1 }])
-  const pendingSnap = captureWorktreeOperationGenerationSnapshot(route)
-  replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 1, pairingRevision: 2 }], {
-    retired: [],
-    sameHost: [],
-    pending: [{ id: ENV, fromRevision: 1 }]
-  })
-  connectionMovesTo('runtime-1')
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      holdWorktreeOperationGenerationSnapshot(pendingSnap, 'runtime-1'),
-      () => new Error('moved'),
-      () => route
-    )
-  ).toThrow('moved')
-
-  // Removed environment
-  replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 1, pairingRevision: 1 }])
-  const removedSnap = captureWorktreeOperationGenerationSnapshot(route)
-  replaceRuntimeEnvironmentRevisions([])
-  connectionMovesTo('runtime-1')
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      holdWorktreeOperationGenerationSnapshot(removedSnap, 'runtime-1'),
-      () => new Error('moved'),
-      () => route
-    )
-  ).toThrow('moved')
-
-  // Undefined initial pairing revision is never upgraded
-  replaceRuntimeEnvironmentRevisions([])
+it('fails closed for re-paired, pending, removed, undefined-pairing, and SSH generation bumps', () => {
+  const rev = (
+    r: number,
+    c: Parameters<typeof replaceRuntimeEnvironmentRevisions>[1] = { retired: [], sameHost: [] }
+  ) => replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: r, pairingRevision: r }], c)
+  const cases: (() => void)[] = [
+    () => rev(2, { retired: [ENV], sameHost: [] }),
+    () => rev(2, { retired: [], sameHost: [], pending: [{ id: ENV, fromRevision: 1 }] }),
+    () => replaceRuntimeEnvironmentRevisions([])
+  ]
+  for (const mutate of cases) {
+    rev(1)
+    const snap = captureWorktreeOperationGenerationSnapshot(route)
+    mutate()
+    connectionMovesTo('runtime-1')
+    expectHeldRefused(snap, 'runtime-1')
+  }
   const undefSnap = captureWorktreeOperationGenerationSnapshot(route)
   expect(undefSnap.runtimePairingRevision).toBeUndefined()
-  replaceRuntimeEnvironmentRevisions([{ id: ENV, createdAt: 1, pairingRevision: 5 }])
+  rev(5)
   connectionMovesTo('runtime-1')
-  const heldUndef = holdWorktreeOperationGenerationSnapshot(undefSnap, 'runtime-1')
-  expect(heldUndef.runtimePairingRevision).toBeUndefined()
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      heldUndef,
-      () => new Error('moved'),
-      () => route
-    )
-  ).toThrow('moved')
-})
+  expect(
+    holdWorktreeOperationGenerationSnapshot(undefSnap, 'runtime-1').runtimePairingRevision
+  ).toBeUndefined()
+  expectHeldRefused(undefSnap, 'runtime-1')
 
-it('never relaxes nested SSH runtimeSshGeneration, nestedSshGeneration, or directSshGeneration', () => {
   const nestedRoute = { executionHostId: 'ssh:box' as const, runtimeEnvironmentId: ENV }
   const nestedSnap = captureWorktreeOperationGenerationSnapshot(nestedRoute)
   connectionMovesTo('runtime-1')
   useAppStore.getState().markEnvironmentSshStateStale(ENV)
-  const heldNested = holdWorktreeOperationGenerationSnapshot(nestedSnap, 'runtime-1')
-  expect(heldNested.runtimeSshGeneration).toBe(nestedSnap.runtimeSshGeneration)
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      heldNested,
-      () => new Error('moved'),
-      () => nestedRoute
-    )
-  ).toThrow('moved')
+  expectHeldRefused(nestedSnap, 'runtime-1', nestedRoute)
 
-  const sshState = (status: 'connected' | 'disconnected') => ({
+  const ssh = (status: 'connected' | 'disconnected') => ({
     targetId: 'box',
     status,
     error: null,
     reconnectAttempt: 0
   })
-
-  // Nested SSH target connection generation bump
   const nestedTargetSnap = captureWorktreeOperationGenerationSnapshot(nestedRoute)
   connectionMovesTo('runtime-2')
-  useAppStore.getState().setEnvironmentSshConnectionState(ENV, 'box', sshState('connected'))
-  useAppStore.getState().setEnvironmentSshConnectionState(ENV, 'box', sshState('disconnected'))
-  const heldNestedTarget = holdWorktreeOperationGenerationSnapshot(nestedTargetSnap, 'runtime-2')
-  expect(heldNestedTarget.nestedSshGeneration).toBe(nestedTargetSnap.nestedSshGeneration)
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      heldNestedTarget,
-      () => new Error('moved'),
-      () => nestedRoute
-    )
-  ).toThrow('moved')
+  useAppStore.getState().setEnvironmentSshConnectionState(ENV, 'box', ssh('connected'))
+  useAppStore.getState().setEnvironmentSshConnectionState(ENV, 'box', ssh('disconnected'))
+  expectHeldRefused(nestedTargetSnap, 'runtime-2', nestedRoute)
 
-  // Direct SSH connection generation bump
   const directRoute = { executionHostId: 'ssh:box' as const, runtimeEnvironmentId: null }
   const directSnap = captureWorktreeOperationGenerationSnapshot(directRoute)
-  useAppStore.getState().setSshConnectionState('box', sshState('connected'))
-  useAppStore.getState().setSshConnectionState('box', sshState('disconnected'))
+  useAppStore.getState().setSshConnectionState('box', ssh('connected'))
+  useAppStore.getState().setSshConnectionState('box', ssh('disconnected'))
   expect(holdWorktreeOperationGenerationSnapshot(directSnap, 'runtime-2')).toBe(directSnap)
-  expect(() =>
-    assertWorktreeOperationGenerationSnapshotCurrent(
-      () => ({}),
-      'wt',
-      directSnap,
-      () => new Error('moved'),
-      () => directRoute
-    )
-  ).toThrow('moved')
+  expect(() => assertSnap(directSnap, directRoute)).toThrow('moved')
+})
+
+it('handles unregistered hosts strictly and holds shared bot hosts while active', () => {
+  replaceRuntimeEnvironmentRevisions([])
+  expect(captureWorktreeOperationMachineContinuity(ENV)?.isProven()).toBe(false)
+
+  const sharedEnv = 'shared-bot:env'
+  const host = {
+    environmentId: sharedEnv,
+    shareId: 's',
+    botId: 'b',
+    botName: 'S',
+    ownerName: 'O',
+    link: { kind: 'connected' as const }
+  }
+  const s = { sharing: true, hosts: [host], requests: [] }
+  const onChanged = (cb: (x: typeof s) => void) => (cb(s), () => {})
+  vi.stubGlobal('window', { api: { sharedBotHosts: { onChanged, list: async () => s } } })
+  const stop = installSharedBotHostCatalog()
+  try {
+    const sharedRoute = { executionHostId: null, runtimeEnvironmentId: sharedEnv }
+    const sharedFence = guard(sharedRoute)
+    connectionMovesTo('r-s', sharedEnv)
+    expect(sharedFence.assertCurrent('r-s')).toEqual(sharedRoute)
+  } finally {
+    stop()
+  }
 })

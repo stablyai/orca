@@ -18,6 +18,8 @@ export type EditorSaveRequest = {
   trigger: EditorSaveTrigger
   /** Dirty when asked: finding the tab clean later means its edits were saved or dropped. */
   requestedDirty: boolean
+  /** Whether the captured tab targeted a remote runtime environment (avoids scanning on failure). */
+  requestedRemote: boolean
   /** Preserve the saving view's kind if a different view takes over. */
   requestedFromCodeView: boolean
   /** The record the request was queued under; `discardGeneration` fences its pending work. */

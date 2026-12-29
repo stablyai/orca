@@ -112,7 +112,8 @@ export async function writeRuntimeFile(
       params,
       15_000,
       undefined,
-      beforeSend
+      beforeSend,
+      context.expectedEnvironmentRuntimeId
     )
     return FILE_WRITE_OK
   }

@@ -47,6 +47,7 @@ export type RuntimeFileOperationArgs = {
   /** The worktree owner's transport; never the focused server. */
   target: RuntimeClientTarget
   expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentRuntimeId?: string
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined
   connectionId?: string

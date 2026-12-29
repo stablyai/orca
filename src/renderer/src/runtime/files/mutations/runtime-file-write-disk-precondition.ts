@@ -119,7 +119,8 @@ export async function writeRemoteFileIfUnchanged(
         },
         15_000,
         pairingRevision,
-        beforeSend
+        beforeSend,
+        context.expectedEnvironmentRuntimeId
       )
     )
   } catch (error) {

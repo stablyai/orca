@@ -13,9 +13,12 @@ import {
   getRuntimeEnvironmentConnectionGeneration
 } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
+  captureRuntimeEnvironmentMachine,
+  getRuntimeEnvironmentRegistration,
   getRuntimeEnvironmentRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   resolveWorktreeOperationRoute,
   type WorktreeOperationRoute
@@ -106,34 +109,42 @@ export function assertWorktreeOperationGenerationSnapshotCurrent(
   return snapshot.route
 }
 
-export function holdWorktreeOperationGenerationSnapshot(
+export type WorktreeOperationMachineContinuity = {
+  registered: boolean
+  isProven: () => boolean
+}
+
+export function captureWorktreeOperationMachineContinuity(
+  environmentId: string | null
+): WorktreeOperationMachineContinuity | undefined {
+  if (!environmentId) {
+    return undefined
+  }
+  if (getRuntimeEnvironmentRegistration(environmentId)) {
+    const machine = captureRuntimeEnvironmentMachine(environmentId)
+    return { registered: true, isProven: machine.isProven }
+  }
+  if (sharedBotHostFor({ kind: 'environment', environmentId }) !== null) {
+    return {
+      registered: false,
+      isProven: () =>
+        sharedBotHostFor({ kind: 'environment', environmentId }) !== null &&
+        getRuntimeEnvironmentRegistration(environmentId) === undefined
+    }
+  }
+  return { registered: false, isProven: () => false }
+}
+
+function withUpdatedTransport(
   snapshot: WorktreeOperationGenerationSnapshot,
-  provenRuntimeId: string | undefined
+  environmentId: string,
+  runtimeConnectionGeneration: number
 ): WorktreeOperationGenerationSnapshot {
-  const environmentId = snapshot.route.runtimeEnvironmentId
-  // Only an operation that names the runtime it proved may hold to a connection that moved to
-  // it (a host its own call woke); every other caller keeps the strict snapshot unchanged.
-  if (
-    !environmentId ||
-    provenRuntimeId === undefined ||
-    snapshot.runtimeConnectionGeneration === null
-  ) {
-    return snapshot
-  }
-  const held = fencedRuntimeConnectionGeneration(
-    environmentId,
-    snapshot.runtimeConnectionGeneration,
-    provenRuntimeId
-  )
-  if (held === null) {
-    return snapshot
-  }
-  const executionHost = parseExecutionHostId(
-    snapshot.authority?.at ?? snapshot.route.executionHostId
-  )
+  const isSsh =
+    parseExecutionHostId(snapshot.authority?.at ?? snapshot.route.executionHostId)?.kind === 'ssh'
   return {
     ...snapshot,
-    runtimeConnectionGeneration: held,
+    runtimeConnectionGeneration,
     runtimePairingRevision:
       snapshot.runtimePairingRevision === undefined
         ? undefined
@@ -141,10 +152,61 @@ export function holdWorktreeOperationGenerationSnapshot(
             environmentId,
             snapshot.runtimePairingRevision
           ),
-    ...(executionHost?.kind === 'ssh'
-      ? {}
-      : { runtimeSshGeneration: getEnvironmentSshStateGeneration(environmentId) })
+    ...(isSsh ? {} : { runtimeSshGeneration: getEnvironmentSshStateGeneration(environmentId) })
   }
+}
+
+export function holdWorktreeOperationGenerationSnapshot(
+  snapshot: WorktreeOperationGenerationSnapshot,
+  provenRuntimeId: string | undefined,
+  machineContinuity?: WorktreeOperationMachineContinuity
+): WorktreeOperationGenerationSnapshot {
+  const environmentId = snapshot.route.runtimeEnvironmentId
+  if (
+    !environmentId ||
+    provenRuntimeId === undefined ||
+    snapshot.runtimeConnectionGeneration === null
+  ) {
+    return snapshot
+  }
+  const machineProven = machineContinuity
+    ? machineContinuity.isProven()
+    : getRuntimeEnvironmentRegistration(environmentId)
+      ? captureRuntimeEnvironmentMachine(environmentId).isProven()
+      : sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+  if (!machineProven) {
+    return snapshot
+  }
+  const held = fencedRuntimeConnectionGeneration(
+    environmentId,
+    snapshot.runtimeConnectionGeneration,
+    provenRuntimeId
+  )
+  return held === null ? snapshot : withUpdatedTransport(snapshot, environmentId, held)
+}
+
+/** Refreshes only non-SSH transport state for a new save once machine continuity is proven. */
+export function refreshWorktreeOperationTransportSnapshot(
+  snapshot: WorktreeOperationGenerationSnapshot,
+  machineContinuity?: WorktreeOperationMachineContinuity
+): WorktreeOperationGenerationSnapshot | null {
+  const environmentId = snapshot.route.runtimeEnvironmentId
+  if (!environmentId || snapshot.runtimeConnectionGeneration === null) {
+    return snapshot
+  }
+  const isSsh =
+    parseExecutionHostId(snapshot.authority?.at ?? snapshot.route.executionHostId)?.kind === 'ssh'
+  const currentGen = getRuntimeEnvironmentConnectionGeneration(environmentId)
+  const transportChanged =
+    currentGen !== snapshot.runtimeConnectionGeneration ||
+    getRuntimeEnvironmentRevision(environmentId) !== snapshot.runtimePairingRevision ||
+    (!isSsh && getEnvironmentSshStateGeneration(environmentId) !== snapshot.runtimeSshGeneration)
+  if (!transportChanged) {
+    return machineContinuity?.registered && !machineContinuity.isProven() ? null : snapshot
+  }
+  return machineContinuity?.isProven()
+    ? withUpdatedTransport(snapshot, environmentId, currentGen)
+    : null
 }
 
 export function captureWorktreeOperationGenerationGuard(
@@ -155,10 +217,17 @@ export function captureWorktreeOperationGenerationGuard(
   resolveCurrentRoute?: () => WorktreeOperationRoute | null
 ): WorktreeOperationGenerationGuard {
   let snapshot = captureWorktreeOperationGenerationSnapshot(expectedRoute)
+  const machineContinuity = captureWorktreeOperationMachineContinuity(
+    expectedRoute.runtimeEnvironmentId
+  )
 
   return {
     assertCurrent: (provenRuntimeId) => {
-      const candidate = holdWorktreeOperationGenerationSnapshot(snapshot, provenRuntimeId)
+      const candidate = holdWorktreeOperationGenerationSnapshot(
+        snapshot,
+        provenRuntimeId,
+        machineContinuity
+      )
       const route = assertWorktreeOperationGenerationSnapshotCurrent(
         getState,
         worktreeId,
