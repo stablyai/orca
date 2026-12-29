@@ -3,7 +3,7 @@ import type {
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { resolveWorkspaceAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
+import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useAppStore } from '../../../store/index'
