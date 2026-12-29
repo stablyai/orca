@@ -220,7 +220,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       }
 
       if (actionItem.provider === 'jira') {
-        const { issue, comments } = await fetchJiraIssueDetail(client, {
+        const { issue, comments, commentsLoaded } = await fetchJiraIssueDetail(client, {
           key: actionItem.source.key,
           siteId: actionItem.source.siteId
         })
@@ -229,6 +229,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             provider: 'jira',
             description: issue.description ?? '',
             comments,
+            commentsLoaded,
             labels: issue.labels ?? [],
             assignee: issue.assignee?.displayName,
             projectName: issue.project.name || issue.project.key,
