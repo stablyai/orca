@@ -35,6 +35,8 @@ import type { StructuredCommandDetailRecord } from '../../observations/structure
 import { eligibleStructuredCommandDetail } from '../../command-details/structured-command-detail-eligibility'
 import type { BackgroundTaskLaneRead } from './agent-session-subscriber-frame-fields'
 
+const FINISHED_AGENT_RETENTION_MS = 4 * 60 * 60_000
+
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
   constructor(
@@ -61,6 +63,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     this.stopRecordWakes = deps.store.onRecordsChanged?.(this.recordsChanged) ?? (() => {})
   }
 
+  private readonly expirations = new Map<string, { at: number; timer: NodeJS.Timeout }>()
   private readonly stopRecordWakes: () => void
 
   /** Owner, lease and handle commits can withdraw an open command's authority with no child or
@@ -73,6 +76,55 @@ export class StructuredAgentSessionBackgroundTaskChannel {
 
   dispose(): void {
     this.stopRecordWakes()
+    for (const { timer } of this.expirations.values()) {
+      clearTimeout(timer)
+    }
+    this.expirations.clear()
+  }
+
+  private finishedRuns(
+    sessionId: string,
+    all: readonly AgentChildWorkView[]
+  ): AgentChildWorkView[] {
+    const finished = finishedChildWork(all)
+    const scheduled = this.expirations.get(sessionId)
+    if (!finished.length && !scheduled) {
+      return finished
+    }
+    const now = this.deps.now?.() ?? Date.now()
+    let next = Infinity
+    const visible = finished.filter((view) => {
+      if (view.kind !== 'agent' || view.workflow) {
+        return true
+      }
+      const at = (view.settledAt ?? view.observedAt) + FINISHED_AGENT_RETENTION_MS
+      if (at <= now) {
+        return false
+      }
+      next = Math.min(next, at)
+      return true
+    })
+
+    // A quiet chat may never get another record change to refresh the strip.
+    if (scheduled?.at === next) {
+      return visible
+    }
+    if (scheduled) {
+      clearTimeout(scheduled.timer)
+      this.expirations.delete(sessionId)
+    }
+    if (Number.isFinite(next)) {
+      const timer = setTimeout(
+        () => {
+          this.expirations.delete(sessionId)
+          this.publish(sessionId)
+        },
+        Math.min(next - now, FINISHED_AGENT_RETENTION_MS)
+      )
+      timer.unref()
+      this.expirations.set(sessionId, { at: next, timer })
+    }
+    return visible
   }
 
   private readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
@@ -244,7 +296,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
     const all = (session && this.readChildWork(sessionId)) ?? []
     const views = structuredRunningChildWork(all)
-    const finishedRuns = finishedChildWork(all)
+    const finishedRuns = this.finishedRuns(sessionId, all)
     const lastSendAt = this.childWork.lastSendAt?.(sessionId)
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
