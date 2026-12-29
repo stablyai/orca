@@ -134,9 +134,9 @@ async function anchorBase(
       return first
     }
     try {
-      return (await fetchedRemoteBase(repoPath, remote, name, options)) ?? name
+      return (await fetchedRemoteBase(repoPath, remote, name, options)) ?? first
     } catch (error) {
-      // Offline, a local branch of this name must not silently stand in for the remote's.
+      // Unless the remote lacks it, a local branch of this name must not silently stand in for it.
       return isMissingRemoteRefGitError(error) ? name : first
     }
   }
