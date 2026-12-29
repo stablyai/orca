@@ -45,7 +45,7 @@ export function botGroupRoomOwnerWorkspaceId(
   sessionId: string,
   hasFolderWorkspace?: (folderWorkspaceId: string) => boolean
 ): string | null {
-  if (!isBotGroupMemberSession(sessionId) || !runtime.bots.enabled()) {
+  if (!isBotGroupMemberSession(sessionId) || !runtime.parts.bots.records.enabled()) {
     return null
   }
   const groups = loadedBotGroups(runtime)

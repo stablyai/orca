@@ -1,3 +1,4 @@
+import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AutomationService } from '../../../automations/automation-service'
@@ -227,6 +228,12 @@ export class RuntimeAutomationController {
     assertThreadReplies(this.takesThreadReplies, updates.bot, updates.on ?? current.on, current)
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
+    } else if (patch.agentId !== undefined) {
+      const { isTuiAgent } =
+        await import('../../../../shared/agent-launch/catalog/tui-agent-config')
+      if (!isTuiAgent(patch.agentId)) {
+        throw new Error('Custom ACP agents are currently supported only on bot automations.')
+      }
     }
     let resolvedRepo: Repo | undefined
     if (targetChanged) {
@@ -299,9 +306,11 @@ export class RuntimeAutomationController {
   async runNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: BeforeManualRun
   ): Promise<AutomationRun> {
     const service = this.requireService()
+    await beforeRun?.(service.manualRunPlaces(id))
     const { runAutomationNowFenced } =
       await import('../../../automations/dispatch/refused-manual-run')
     return await runAutomationNowFenced({

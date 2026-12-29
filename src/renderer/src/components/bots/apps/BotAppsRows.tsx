@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/bot-types'
 import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import type { BotConnector } from '../connectors/bot-connectors'
+import { connectorAddAccessLabel, type BotConnector } from '../connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { hasTeamsRoom } from '../teams/teams-setup-request'
@@ -151,10 +151,15 @@ export function DirectAppRow({
             label: t('bots.connectors.addOrg', 'Add org'),
             aria: t('bots.connectors.addAnotherOrg', 'Add another org')
           }
-        : {
-            label: t('bots.connectors.addWorkspace', 'Add workspace'),
-            aria: t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
-          }
+        : connector.id === 'teams'
+          ? {
+              label: t('bots.teams.connection.addCompanyShort', 'Add company'),
+              aria: connectorAddAccessLabel('teams')
+            }
+          : {
+              label: t('bots.connectors.addWorkspace', 'Add workspace'),
+              aria: t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
+            }
       : null
   const startupTag = startupError ? t('bots.apps.startupFailedTag', 'Failed') : undefined
   return (

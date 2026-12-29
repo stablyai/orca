@@ -87,6 +87,21 @@ function expandSearchGlob(glob: string): string[] {
   return trimmed === glob ? [pattern, `${pattern}/**`] : [`${pattern}/**`]
 }
 
+function isSearchRootGlob(glob: string): boolean {
+  return /^(?:\.\/+)*\.(?:\/+)?$/.test(glob)
+}
+
+export function normalizeRootSearchInclude(includePattern?: string): string | undefined {
+  if (!includePattern) {
+    return includePattern
+  }
+  const [first, ...rest] = splitSearchGlobPatterns(includePattern)
+  // A positive root glob would override ignore rules.
+  return first && isSearchRootGlob(first) && rest.every((glob) => glob.startsWith('!'))
+    ? rest.join(',') || undefined
+    : includePattern
+}
+
 // Why: `./src` names the top-level `src`; rg reads globs as gitignore lines, where that is `/src` and `./src` matches nothing.
 function rootDotSlashGlob(glob: string): string {
   const negation = glob.startsWith('!') ? '!' : ''
@@ -126,11 +141,16 @@ export function isFileExtensionGlob(glob: string): boolean {
   return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
 }
 
-/** Splits an include made only of file extensions from its trailing `!` globs, else null. */
+/** File extensions with trailing exclusions, or one recursive extension glob inside a plain folder. */
 export function fileExtensionIncludes(
   includePattern: string
-): { nameGlobs: string[]; negations: string } | null {
+): { nameGlobs: string[]; negations: string; folder?: string[] } | null {
   const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const scoped = patterns.length === 1 && /^(.+\/\*\*)\/([^/]+)$/s.exec(patterns[0])
+  if (scoped && isFileExtensionGlob(scoped[2])) {
+    const folder = singleIncludeFolderSegments(scoped[1])
+    return folder ? { folder, nameGlobs: [scoped[2]], negations: '' } : null
+  }
   const firstNegation = patterns.findIndex((glob) => glob.startsWith('!'))
   const end = firstNegation === -1 ? patterns.length : firstNegation
   const extensions = patterns.slice(0, end)

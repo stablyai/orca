@@ -4,6 +4,7 @@ import { basename, dirname } from 'node:path'
 import {
   aiVaultHistoryAgents,
   isAiVaultSessionResumableContent,
+  isBuiltInAiVaultAgent,
   type AiVaultSession,
   type AiVaultAgent,
   type AiVaultScanIssue
@@ -267,7 +268,7 @@ export async function orcaJournalDiscoveries(
         return false
       }
     }
-    const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
+    const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent) || !isBuiltInAiVaultAgent(row.agent)
     const historyAgents = aiVaultHistoryAgents(row.agent)
     const exhausted = historyAgents.every((agent) => exhaustiveByAgent.get(agent) ?? true)
     const cappedNativeId = !primary && !exhausted && !matchesScope ? row.nativeId : null

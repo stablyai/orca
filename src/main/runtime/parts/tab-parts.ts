@@ -62,7 +62,9 @@ export function createTabParts(
     launches: later.launches,
     resume: later.resume,
     restarts: later.restarts,
-    stops: later.stops
+    stops: later.stops,
+    registry: later.registry,
+    chats: later.chats
   })
   const tabs = new SessionTabListsPart({
     mainSurfaces,
@@ -147,7 +149,8 @@ export function createTabParts(
     launches: later.launches,
     mobileTerminals: later.mobileTerminals,
     commands: later.commands,
-    recovery: later.recovery
+    recovery: later.recovery,
+    layout: later.layout
   })
   const tabClose = new SessionTabClosingPart({
     mainSurfaces,

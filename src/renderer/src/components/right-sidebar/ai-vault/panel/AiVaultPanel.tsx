@@ -1,5 +1,7 @@
 import { useMemo, useRef } from 'react'
+import type { AiVaultSearchSort, AiVaultSort } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { useAiVaultSearchFilter, useResolvedAiVaultAgents } from './ai-vault-panel-agents'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -56,6 +58,50 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
+function AiVaultPanelSortBar({
+  searching,
+  counts,
+  loaded,
+  sessionKind,
+  onSessionKindChange,
+  sort,
+  searchSort,
+  onSortChange,
+  onSearchSortChange
+}: {
+  searching: boolean
+  counts: Parameters<typeof AiVaultSessionListBar>[0]['counts']
+  loaded: number
+  sessionKind: Parameters<typeof AiVaultSessionListBar>[0]['sessionKind']
+  onSessionKindChange: Parameters<typeof AiVaultSessionListBar>[0]['onSessionKindChange']
+  sort: AiVaultSort
+  searchSort: AiVaultSearchSort
+  onSortChange: (value: AiVaultSort) => void
+  onSearchSortChange: (value: AiVaultSearchSort) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return searching ? (
+    <AiVaultSessionListBar
+      counts={counts}
+      sessionKind={sessionKind}
+      onSessionKindChange={onSessionKindChange}
+      value={searchSort}
+      menu={aiVaultSearchSortMenu(t)}
+      onChange={onSearchSortChange}
+    />
+  ) : (
+    <AiVaultSessionListBar
+      counts={counts}
+      loaded={loaded}
+      sessionKind={sessionKind}
+      onSessionKindChange={onSessionKindChange}
+      value={sort}
+      menu={aiVaultBrowseSortMenu(t)}
+      onChange={onSortChange}
+    />
+  )
+}
+
 export default function AiVaultPanel({
   ref,
   workspace,
@@ -94,9 +140,16 @@ export default function AiVaultPanel({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
   const keyboardRows = onSessionOpened !== undefined
+  const configuredCustomAgents = useMemo(
+    () => (resumeTargetState.settings?.customAcpAgents ?? []).map((entry) => entry.id),
+    [resumeTargetState.settings?.customAcpAgents]
+  )
   // Why: scope depends on current workspace/project availability, so only stable view options persist.
   const {
     agents,
+    availableAgents,
+    allAgentsSelected,
+    disabledAgents,
     sort,
     searchSort,
     group,
@@ -112,7 +165,7 @@ export default function AiVaultPanel({
     setAgentEnabled,
     setAllAgentsEnabled,
     resetViewOptions
-  } = usePersistedAiVaultViewOptions(initialAgents)
+  } = usePersistedAiVaultViewOptions(initialAgents, configuredCustomAgents)
   const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
     useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
   useAiVaultResumeCatalogs(executionHostScope)
@@ -164,6 +217,7 @@ export default function AiVaultPanel({
   const {
     error,
     loading,
+    refreshing,
     scopePending,
     refresh,
     scanResult,
@@ -186,10 +240,25 @@ export default function AiVaultPanel({
       }),
     [activeProjectKey, activeWorktree?.id, scope]
   )
-  const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, {
-    sort: searchSort,
-    submitted: querySubmitted
-  })
+  const searchFilter = useAiVaultSearchFilter(
+    availableAgents,
+    history,
+    agents,
+    disabledAgents,
+    initialAgents,
+    allAgentsSelected
+  )
+  const search = useAiVaultPanelSearch(
+    query,
+    searchFilter.agents,
+    searchWithin,
+    executionHostScope,
+    {
+      sort: searchSort,
+      submitted: querySubmitted,
+      allAgentsSelected: searchFilter.allAgentsSelected
+    }
+  )
   const { searching, searchHits } = search
   const { listMode, stale, sessions, titleFallback, resolverSessions } =
     useAiVaultPanelSearchSessions(search, history)
@@ -233,10 +302,18 @@ export default function AiVaultPanel({
     targetState: resumeTargetState,
     agentCmdOverrides: resumeTargetState.settings?.agentCmdOverrides
   })
+  const { allAvailableAgents, effectiveAgents } = useResolvedAiVaultAgents({
+    availableAgents,
+    resolverSessions,
+    agents,
+    disabledAgents,
+    initialAgents
+  })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
   const viewAdjustmentCount = countAiVaultViewAdjustments({
-    agents,
+    agents: effectiveAgents,
+    availableAgents: allAvailableAgents,
     group,
     sessionKind,
     hideEmptySessions: alwaysHideEmptySessions
@@ -247,7 +324,7 @@ export default function AiVaultPanel({
 
   const { filteredSessions, counts, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
     query,
-    agents,
+    agents: effectiveAgents,
     scope,
     sort,
     activeWorktreePaths,
@@ -306,7 +383,8 @@ export default function AiVaultPanel({
         scope={scope}
         executionHostScope={executionHostScope}
         hostScopeOptions={hostScopeOptions}
-        agents={agents}
+        agents={effectiveAgents}
+        availableAgents={allAvailableAgents}
         group={group}
         hideEmptySessions={hideEmptySessions}
         sessionLimit={sessionLimit}
@@ -320,11 +398,11 @@ export default function AiVaultPanel({
         onScopeChange={handleScopeChange}
         onExecutionHostScopeChange={onExecutionHostScopeChange}
         onAgentEnabledChange={setAgentEnabled}
-        onAllAgentsEnabledChange={setAllAgentsEnabled}
+        onAllAgentsEnabledChange={(enabled) => setAllAgentsEnabled(enabled, allAvailableAgents)}
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
-        onReset={resetViewOptions}
+        onReset={() => resetViewOptions(allAvailableAgents)}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 
@@ -337,27 +415,23 @@ export default function AiVaultPanel({
       ) : null}
 
       {!searching && <AiVaultScanIssueBanners scanResult={scanResult} />}
-      {searching ? (
-        <AiVaultSessionListBar
-          counts={counts}
-          sessionKind={sessionKind}
-          onSessionKindChange={setSessionKind}
-          value={searchSort}
-          menu={aiVaultSearchSortMenu(t)}
-          onChange={setSearchSort}
-        />
-      ) : (
-        <AiVaultSessionListBar
-          counts={counts}
-          loaded={sessions.length}
-          sessionKind={sessionKind}
-          onSessionKindChange={setSessionKind}
-          value={sort}
-          menu={aiVaultBrowseSortMenu(t)}
-          onChange={setSort}
-        />
-      )}
-      <AiVaultPanelSearch search={search} noAgents={agents.length === 0} listed={counts.all > 0}>
+      <AiVaultPanelSortBar
+        searching={searching}
+        counts={counts}
+        loaded={sessions.length}
+        sessionKind={sessionKind}
+        onSessionKindChange={setSessionKind}
+        sort={sort}
+        searchSort={searchSort}
+        onSortChange={setSort}
+        onSearchSortChange={setSearchSort}
+      />
+      <AiVaultPanelSearch
+        search={search}
+        noAgents={effectiveAgents.length === 0}
+        listed={counts.all > 0}
+        listIncomplete={refreshing && !searching}
+      >
         {hiddenByKind ? (
           <EmptySessionKind sessionKind={sessionKind} onSessionKindChange={setSessionKind} />
         ) : (
@@ -380,7 +454,7 @@ export default function AiVaultPanel({
               scanProgressShown={!searching && scanProgress !== null}
               sessionsCount={searching ? filteredSessions.length : sessions.length}
               filteredSessionsCount={filteredSessions.length}
-              noAgentsSelected={agents.length === 0}
+              noAgentsSelected={effectiveAgents.length === 0}
               error={error}
               vaultScope={scope}
               buildResumeStartup={launchActions.buildResumeStartup}
