@@ -113,8 +113,10 @@ export function useMobileTasksRouteAndItemState() {
   const [linearTeamPropertyTouched, setLinearTeamPropertyTouched] = useState(false)
   const [linearWorkspaces, setLinearWorkspaces] = useState<LinearWorkspace[]>([])
   const [selectedLinearWorkspaceId, setLinearWorkspaceId] = useState<string | null>(null)
+  const [activeLinearWorkspaceId, setActiveLinearWorkspaceId] = useState<string | null>(null)
   const [linearTeams, setLinearTeams] = useState<LinearTeam[]>([])
   const [selectedLinearTeamIds, setSelectedLinearTeamIds] = useState<Set<string>>(new Set())
+  const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const linearWorkspaceIdRef = useRef<string | null>(null)
   // Teams belong to one workspace: another's would filter this one's tasks to nothing.
   const setSelectedLinearWorkspaceId = useCallback((workspaceId: string | null) => {
@@ -123,6 +125,7 @@ export function useMobileTasksRouteAndItemState() {
       setLinearWorkspaceId(workspaceId)
       setLinearTeams([])
       setSelectedLinearTeamIds(new Set())
+      setCreateTeamId(null)
     }
   }, [])
   const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
@@ -184,7 +187,6 @@ export function useMobileTasksRouteAndItemState() {
   const { createTitle, setCreateTitle, createBody, setCreateBody } =
     useTaskCreateDraft(showCreateTask)
   const [createRepoId, setCreateRepoId] = useState<string | null>(null)
-  const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
   // False until a list read settles, so an unread list is not shown as an empty one.
@@ -277,6 +279,8 @@ export function useMobileTasksRouteAndItemState() {
     setLinearWorkspaces,
     selectedLinearWorkspaceId,
     setSelectedLinearWorkspaceId,
+    activeLinearWorkspaceId,
+    setActiveLinearWorkspaceId,
     selectedLinearTeamIds,
     setSelectedLinearTeamIds,
     defaultLinearTeamSelectionRef,

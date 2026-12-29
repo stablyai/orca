@@ -15,6 +15,7 @@ export function useLinearWorkspaceContext({
   connState,
   defaultLinearTeamSelectionRef,
   hostId,
+  setActiveLinearWorkspaceId,
   setLinearConnected,
   setLinearTeams,
   setLinearWorkspaces,
@@ -28,6 +29,7 @@ export function useLinearWorkspaceContext({
   | 'connState'
   | 'defaultLinearTeamSelectionRef'
   | 'hostId'
+  | 'setActiveLinearWorkspaceId'
   | 'setLinearConnected'
   | 'setLinearTeams'
   | 'setLinearWorkspaces'
@@ -98,6 +100,7 @@ export function useLinearWorkspaceContext({
       const workspaces = status.workspaces ?? []
       const workspaceId = resolveLinearStatusWorkspaceId(status)
       setLinearWorkspaces(workspaces)
+      setActiveLinearWorkspaceId(status.activeWorkspaceId ?? null)
       setSelectedLinearWorkspaceId(workspaceId)
       syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
 

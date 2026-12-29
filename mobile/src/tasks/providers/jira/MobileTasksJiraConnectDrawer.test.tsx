@@ -123,6 +123,7 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
     jiraAccountBindingRef: binding,
     setJiraConnection: () => {},
     jiraStatusRequestIdRef: useRef(0),
+    setActiveLinearWorkspaceId: () => {},
     setLinearConnected: () => {},
     setLinearTeams: () => {},
     setLinearWorkspaces: () => {},

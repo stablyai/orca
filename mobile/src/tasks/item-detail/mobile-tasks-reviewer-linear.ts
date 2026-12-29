@@ -216,6 +216,18 @@ export function reconcileTeamSelection(teams: LinearTeam[], saved: unknown): Set
   return next.size === 0 ? new Set(teams.map((team) => team.id)) : next
 }
 
+/** A picked team stays picked: if it is gone, no other team may take its issue. */
+export function newIssueLinearTeam(
+  teams: LinearTeam[],
+  pickedId: string | null,
+  activeWorkspaceId: string | null
+): LinearTeam | null {
+  if (pickedId) {
+    return teams.find((team) => team.id === pickedId) ?? null
+  }
+  return teams.find((team) => team.workspaceId === activeWorkspaceId) ?? teams[0] ?? null
+}
+
 export function splitCommaList(value: string): string[] {
   return value
     .split(',')

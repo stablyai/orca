@@ -16,8 +16,8 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     createSource,
     hostedRepos,
     linearMetadataItem,
+    selectedLinearWorkspaceId,
     setCreateRepoId,
-    setCreateTeamId,
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
@@ -55,7 +55,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     let stale = false
     setCreateTeamsRead('loading')
     void linearComposerTeamListRead
-      .request(client)
+      .request(client, { workspaceId: selectedLinearWorkspaceId ?? undefined })
       .then((response) => {
         if (stale) {
           return
@@ -64,11 +64,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
         // A failed read keeps the teams the screen already has.
         setCreateTeamsRead(accepted.accepted ? 'done' : 'failed')
         if (accepted.accepted) {
-          const teams = accepted.value
-          setLinearTeams(teams)
-          setCreateTeamId((current) =>
-            current && teams.some((team) => team.id === current) ? current : (teams[0]?.id ?? null)
-          )
+          setLinearTeams(accepted.value)
         }
       })
       .catch(() => {
@@ -84,6 +80,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     createSource,
     createTeamsAttempt,
     hostedRepos,
+    selectedLinearWorkspaceId,
     showCreateTask,
     taskStateHydrated,
     tasksSupported

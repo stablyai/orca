@@ -24,7 +24,8 @@ import {
 import {
   gitHubOriginSource,
   hasGitHubIssueSourceChoice,
-  issueSourceSlug
+  issueSourceSlug,
+  newIssueLinearTeam
 } from '../item-detail/mobile-tasks-reviewer-linear'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
@@ -51,6 +52,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
   const {
+    activeLinearWorkspaceId,
     createRepoId,
     createSource,
     createTeamId,
@@ -100,11 +102,18 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const selectedCreateTeam =
     createSource !== 'linear'
       ? null
-      : (linearTeams.find((team) => team.id === createTeamId) ?? linearTeams[0] ?? null)
+      : newIssueLinearTeam(linearTeams, createTeamId, activeLinearWorkspaceId)
+  // Teams of two workspaces can share a name.
+  const teamWorkspaceCount = new Set(linearTeams.map((team) => team.workspaceId)).size
+  const selectedCreateTeamLabel =
+    selectedCreateTeam &&
+    [selectedCreateTeam.name, teamWorkspaceCount > 1 && selectedCreateTeam.workspaceName]
+      .filter(Boolean)
+      .join(' · ')
   const selectedCreateTarget = selectedCreateRepo ?? selectedCreateTeam
   const selectedCreateTargetLabel =
     selectedCreateRepo?.displayName ??
-    selectedCreateTeam?.name ??
+    selectedCreateTeamLabel ??
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
   // Jira issues are filed on its site.

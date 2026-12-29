@@ -16,6 +16,7 @@ import {
   gitlabIssueCreate,
   linearIssueCreate
 } from '../item-detail/mobile-task-item-state-operations'
+import { newIssueLinearTeam } from '../item-detail/mobile-tasks-reviewer-linear'
 import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { taskRepoPreferenceWrite } from './mobile-task-list-operations'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -23,6 +24,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
   const colors = useMobileColors()
   const {
+    activeLinearWorkspaceId,
     client,
     clientRef,
     createBody,
@@ -125,7 +127,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           }
         }
       } else {
-        const team = linearTeams.find((entry) => entry.id === createTeamId) ?? linearTeams[0]
+        const team = newIssueLinearTeam(linearTeams, createTeamId, activeLinearWorkspaceId)
         if (!team) {
           throw new Error('Select a Linear team first.')
         }
@@ -199,6 +201,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       setCreatingTask(false)
     }
   }, [
+    activeLinearWorkspaceId,
     client,
     clientRef,
     createBody,
