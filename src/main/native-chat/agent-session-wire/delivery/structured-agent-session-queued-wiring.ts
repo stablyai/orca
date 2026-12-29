@@ -17,7 +17,11 @@ import {
   captureQueuedLiveSelection,
   sendAllQueuedStructuredAgentMessages
 } from './structured-agent-session-queue-batch'
-import { holdMailForStoppedDistro } from '../../../runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
+import {
+  heldMailDistro,
+  holdMailForStoppedDistro
+} from '../../../runtime/orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
+import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
   holdQueuedStructuredAgentMessageEdit,
@@ -48,6 +52,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     )
   }
   let restartContinued = false
+  const mailWaiting = new WeakSet<object>()
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -100,8 +105,19 @@ export function wireStructuredAgentSessionQueuedMessages(
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
-    agentMailWaits: (sessionId, run) =>
-      holdMailForStoppedDistro(context().deps, sessionId, { name: 'queue', run }),
+    agentMailWaits: async (sessionId, run) => {
+      const waits = await holdMailForStoppedDistro(context().deps, sessionId, {
+        name: 'queue',
+        run
+      })
+      const journal = sessions.get(sessionId)?.journal
+      if (journal && waits !== mailWaiting.has(journal)) {
+        mailWaiting[waits ? 'add' : 'delete'](journal)
+        // Else clients still name the card as next and show the chat as working.
+        context().publish(sessionId, journal)
+      }
+      return waits
+    },
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
@@ -164,8 +180,12 @@ export function wireStructuredAgentSessionQueuedMessages(
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
         // Installed before anything reads the next card, so every reader applies the one custody rule.
-        journal.queuedMessages.messageOwed = (source) =>
-          context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+        journal.queuedMessages.messageOwed = (source) => {
+          const owed = context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+          return owed === 'owed' && isOrchestrationMessage(source) && heldMailDistro(sessionId)
+            ? 'unavailable'
+            : owed
+        }
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {
         void context()
