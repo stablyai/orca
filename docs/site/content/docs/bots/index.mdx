@@ -93,6 +93,24 @@ A bot group can include bots from this computer and paired computers. At least o
 
 An automation created from a group room can run in that room. Its member can mention other members in the room as it works; if that member leaves the room, the run is refused. See [Scheduled automations](/docs/cli/automations).
 
+## Coordinate a local team
+
+In desktop Settings → Bots, choose an existing CEO and enable each specialist who may join its task rooms. Give each bot a clear specialty in its own setup. Changing the CEO resets membership. Choose Off to restore the saved sidebar layout. Existing rooms, messages and running tasks survive that change.
+
+Open the CEO chat on this computer and describe a goal. For example, ask for a review of an installation guide covering both technical accuracy and readability. The CEO agent reads specialties, picks the smallest suitable team and tracks the goal in its chat. Expand Team to open a member directly, check its work or inspect a task room.
+
+### Delivery
+
+The agent uses ordinary question mail for one specialist. For several, it asks its own room seat to coordinate the work. The CLI form is `orca orchestration send --to bot:<ceo-id> --type question --chat team:<first-id>,<second-id> --subject 'Review' --body 'Scoped assignments'`. Only the CEO's direct desktop owner turn may start that room. A worker, another bot, incoming mail, a group turn, a remote device or an automation cannot trigger a new room through this route.
+
+Orca serializes creation per chat and originating message. Repeating the same request reuses the room and mail admission checks. A different roster, paused member or revoked selection stops delivery. If the room was created before a failure, retry the same send from that turn. Check held turns before resending work. A fresh goal starts a separate room.
+
+The CEO seat asks each specialist in the room, follows up and replies to the originating mail. The CEO brings the synthesis or a decision back to the original chat. Selection, item tracking, follow-up and synthesis depend on the agent following instructions. Inspect the room and item if an agent stops early. No background supervisor polls for stalled agents.
+
+### Scope
+
+Task rooms are shared with every selected member. Include only material they should all see. The room request omits the original goal field and carries the agent's brief. A single ID sends the brief to a new specialist chat without creating a room. Team selection controls these assignments and room creation. It does not restrict existing mail, change permissions, suppress native approval prompts, or move independent member items to the CEO. Remote bots and nested teams are outside this mode.
+
 ## Put it on a schedule
 
 Ask the bot in chat to do something on a schedule ("every weekday at 9") or when something happens ("when a pull request is opened in acme/web"). It sets up the automation and tells you where it runs and where the results go. The automation shows in the bot's panel, where you can pause or resume it.

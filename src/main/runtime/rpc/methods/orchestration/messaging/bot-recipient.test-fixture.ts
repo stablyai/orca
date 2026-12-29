@@ -1,3 +1,4 @@
+import { journalSubmission } from '../../../../../bots/chats/bot-journal-submission.test-fixture'
 // Shared by the bot mail tests: two bots on one host, their sessions and journals, and a send as one
 // of their chats. Each test file mocks the modules below with these factories.
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
@@ -64,7 +65,21 @@ export const botChatSessionMock = {
     journalReads: async (sessionId: string) => {
       const items = journals[sessionId] ?? []
       return {
-        operationWindow: async () => ({ complete: true, snapshot: { items, submissions: [] } }),
+        operationWindow: async () => ({
+          complete: true,
+          snapshot: {
+            items,
+            submissions: items
+              .filter((item) => item.body.kind === 'message' && item.body.typedBy?.by === 'host')
+              .map((item) =>
+                journalSubmission({
+                  clientMessageId: item.itemId,
+                  providerItemId: item.itemId,
+                  origin: 'client'
+                })
+              )
+          }
+        }),
         promptItem: async (end: 'first' | 'last') =>
           latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
       }

@@ -11,6 +11,7 @@ export type SendParamsInput = Pick<
 >
 
 export type SendBotRequestArgs = ActingMail & {
+  checkTeam?: () => void
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   params: SendParamsInput
