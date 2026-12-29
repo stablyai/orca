@@ -176,10 +176,7 @@ export function useMobileScreenDictation(
         sessionKey,
         shown: () => screenRef.current.shown,
         insert: (text) => screenRef.current.insert(text),
-        reportFailure: (err) => {
-          dictationRouteContextRef.current = null
-          screenRef.current.reportFailure(err)
-        },
+        reportFailure: (err) => screenRef.current.reportFailure(err),
         toast: (message) => screenRef.current.showToast(message),
         bringToFront: (paneKey) => {
           const current = navigationRef.current
@@ -195,7 +192,7 @@ export function useMobileScreenDictation(
           })
         }
       }),
-    [attach, dictationRouteContextRef, instance, routeName, sessionKey]
+    [attach, instance, routeName, sessionKey]
   )
   // The pill reads shown() on the host's render.
   useEffect(() => refresh(), [refresh, shown])
