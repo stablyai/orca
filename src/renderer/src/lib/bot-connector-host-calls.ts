@@ -1,6 +1,11 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  isSharedBotHost,
+  sharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -54,6 +59,7 @@ type CallScope = { requiredCapability?: string; expectedEnvironmentPairingRevisi
 const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
+const TEAMS_OWNER_UPDATES = 'owner_updates'
 
 export { call as connectorHostCall }
 
@@ -120,8 +126,8 @@ export function botSlackCalls(hostId: ExecutionHostId) {
         (error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
           ok: false,
           error:
-            error instanceof RuntimeRpcCallError &&
-            (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+            isMethodMissing(error, HOSTS_BEFORE.v1_4_291) ||
+            (error instanceof RuntimeRpcCallError && error.code === CONNECT_ACCOUNT_CHANGED)
               ? CONNECT_ACCOUNT_CHANGED
               : BOT_SLACK_DESKTOP_ERRORS.failed
         })
@@ -181,10 +187,9 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
       callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
         (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
           ok: false,
-          error:
-            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-              ? CONNECT_UPDATE_HOST
-              : BOT_SLACK_DESKTOP_ERRORS.failed
+          error: isMethodMissing(error, HOSTS_BEFORE.v1_4_299)
+            ? CONNECT_UPDATE_HOST
+            : BOT_SLACK_DESKTOP_ERRORS.failed
         })
       ),
     install: () => call(hostId, 'bots.discord.install'),
@@ -232,7 +237,19 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
 export function botTeamsCalls(hostId: ExecutionHostId) {
   return {
     /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */
-    offered: () => call(hostId, 'bots.teams.offered'),
+    offered: () =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.teams.offered').catch(
+        (error: unknown): RpcResultByMethod['bots.teams.offered'] => ({
+          ok: false,
+          // An owner's older Orca refuses a teammate every question about Teams but its state.
+          error:
+            isSharedBotHost(hostId) &&
+            (isMethodMissing(error, HOSTS_BEFORE.v1_4_327) ||
+              (error instanceof RuntimeRpcCallError && error.code === 'forbidden'))
+              ? TEAMS_OWNER_UPDATES
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
     state: async (args: { botId: string }): Promise<RpcResultByMethod['bots.teams.state']> => {
       const state = await call(hostId, 'bots.teams.state', args)
       return state.ok
@@ -355,6 +372,20 @@ export function connectorTripCalls(
     expectedEnvironmentPairingRevision === undefined
       ? undefined
       : { expectedEnvironmentPairingRevision }
+  // A teammate's own trip on a shared bot's host, which takes nothing else of theirs.
+  const shared = source === 'teams' ? sharedBotHostOf(hostId) : null
+  const own = shared && {
+    wait: (tripId: string) =>
+      callRuntimeRpc(
+        botHostTarget(hostId),
+        'bots.teams.wait',
+        { botId: shared.botId, tripId },
+        { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
+      ),
+    cancel: () => call(hostId, 'bots.teams.cancel', { botId: shared.botId }, undefined, scope),
+    redeem: (result: string) =>
+      call(hostId, 'bots.teams.redeem', { botId: shared.botId, result }, undefined, scope)
+  }
   return {
     start: (switchAccount, addAccess, returnTo, clientLoopback) =>
       call(
@@ -382,7 +413,8 @@ export function connectorTripCalls(
         ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
         : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
       ).catch(() => {}),
-    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope)
+    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
+    ...own
   }
 }
 

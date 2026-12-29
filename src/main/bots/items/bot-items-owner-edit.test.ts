@@ -42,15 +42,21 @@ function errorCode(run: () => unknown): string {
   return 'no error'
 }
 
+type BotItemsOfContext = RpcContext['runtime']['parts']['bots']['botItems']
+
 function editContext(
   store: BotItemsStore,
-  changed: RpcContext['runtime']['botItems']['changed'],
-  sendOwedMail: RpcContext['runtime']['botItems']['sendOwedMail']
+  changed: BotItemsOfContext['changed'],
+  sendOwedMail: BotItemsOfContext['sendOwedMail']
 ): RpcContext {
   return {
     runtime: asRuntime({
-      parts: { bots: { records: { assertEnabled: () => {}, list: () => [] } } },
-      botItems: { store: () => store, changed, sendOwedMail }
+      parts: {
+        bots: {
+          records: { assertEnabled: () => {}, list: () => [] },
+          botItems: { store: () => store, changed, sendOwedMail }
+        }
+      }
     })
   }
 }
