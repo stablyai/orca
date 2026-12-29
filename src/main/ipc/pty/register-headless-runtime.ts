@@ -1,4 +1,6 @@
 import type { RuntimeSystemAppearancePort } from '../../host/runtime-desktop-host-ports'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
+import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -41,7 +43,8 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop = false
+  desktop?: FirstWindowStartupServicesResult,
+  windowRestoresTerminals = false
 ): Promise<void> {
   const session = installPtyIpc({
     runtime,
@@ -53,7 +56,9 @@ export function registerHeadlessPtyRuntime(
       prepareCodexSessionResume,
       ...lifecycle,
       systemPrefersDark: lifecycle?.systemAppearance?.prefersDark,
-      onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated
+      onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated,
+      awaitLocalPtyStartup: desktop ? () => desktop.localPtyReady : undefined,
+      awaitLocalPtyProviderStartup: desktop ? () => desktop.localPtyProviderReady : undefined
     }
   })
   lifecycle?.onInstalled?.(session, {
@@ -63,5 +68,11 @@ export function registerHeadlessPtyRuntime(
   if (!store) {
     return Promise.resolve()
   }
-  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
+  if (!desktop) {
+    return hydrateLocalPtyRegistryAtBoot(store)
+  }
+  const hydrated = desktop.localPtyProviderReady.then(() =>
+    isHostShuttingDown() ? undefined : hydrateDesktopPtyRegistry(store, runtime)
+  )
+  return windowRestoresTerminals ? Promise.race([hydrated, desktop.firstWindowReady]) : hydrated
 }

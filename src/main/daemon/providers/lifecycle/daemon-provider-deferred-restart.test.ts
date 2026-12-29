@@ -35,6 +35,11 @@ import { DaemonServer } from '../../server/daemon-server'
 import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
+import { pendingLocalPtySpawns } from '../../../providers/local-pty/local-pty-provider-state'
+import {
+  desktopDaemonStartup,
+  startDesktopDaemonProvider
+} from '../../../startup/pty-startup/desktop-daemon-startup'
 import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
 import { createLocalPtyStartupPromises } from '../../../ipc/pty/provider/local-startup-promises'
 import { initDaemonPtyProvider } from './daemon-provider-init'
@@ -381,6 +386,34 @@ it.each(['failed', 'timed out'])(
     }
   }
 )
+
+it('refuses a late desktop daemon after an in-process shell has started spawning', async () => {
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  using _launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async ({ launchNonce }) => {
+      await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+      pendingLocalPtySpawns.set('local-shell', new Set([{ cancellation: new AbortController() }]))
+      return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
+    })
+  try {
+    const start = desktopDaemonStartup(
+      (options) => startDesktopDaemonProvider(options, {}),
+      async () => false,
+      () => {}
+    )
+    await start(new AbortController().signal)
+    expect(pendingLocalPtySpawns.has('local-shell')).toBe(true)
+    expect(getDaemonProvider()).toBeNull()
+    expect(getLocalPtyProvider()).toBe(fallback)
+  } finally {
+    pendingLocalPtySpawns.delete('local-shell')
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
 
 it('answers a restart asked for during the startup launch once that launch ended', async () => {
   const fallback = getLocalPtyProvider()

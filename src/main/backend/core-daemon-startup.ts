@@ -11,22 +11,37 @@ export async function prepareBackendDaemon(
   loginEnvironment: Promise<unknown>,
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
-  helperRuntime?: BackendCoreHost['helperRuntime'],
-  onProgress?: BackendCoreHost['onProgress']
+  host: BackendCoreHost
 ) {
+  if (host.desktopProfile) {
+    const { prepareDesktopDaemon } = await import('./core-desktop-daemon')
+    const { disconnectDaemon } = await import('../daemon/providers/lifecycle/daemon-provider-state')
+    registerCleanup(disconnectDaemon)
+    return (store: Store, startHooks: () => Promise<void>) =>
+      prepareDesktopDaemon(host, loginEnvironment, timed, store, startHooks)
+  }
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../orcad/daemon/orcad-daemon-supervision')
-  // Adoption overlaps profile loading. Only a new daemon needs the desktop runtime choice.
-  const daemonStartup = loginEnvironment.then(() =>
-    timed('daemon', () => startOrcadDaemon(process.platform, helperRuntime, onProgress))
-  )
+  const ready = loginEnvironment.then(async () => {
+    await timed('daemon', () =>
+      startOrcadDaemon(process.platform, host.helperRuntime, host.onProgress)
+    )
+  })
   // Observed now: an early abort may never reach the await below.
-  void daemonStartup.catch(() => {})
+  void ready.catch(() => {})
   // Registered first, so it runs last (cleanups run in reverse) and covers an import that throws
   // mid-spawn. It disconnects without killing daemon PTYs that must survive restart, after an
   // in-flight spawn settles; a failed one leaves only the disconnect to do.
-  registerCleanup(() => daemonStartup.catch(() => {}).then(() => stopOrcadDaemon()))
-  return { ready: daemonStartup }
+  registerCleanup(() => ready.catch(() => {}).then(() => stopOrcadDaemon()))
+  return async (_store: Store, startHooks: () => Promise<void>) => {
+    await startHooks()
+    return {
+      localPtyProviderReady: ready,
+      localPtyReady: ready,
+      firstWindowReady: ready,
+      beforeRestore: () => ready
+    }
+  }
 }
 
 export async function installBackendProviderRoutes(
@@ -38,15 +53,13 @@ export async function installBackendProviderRoutes(
     installOrcadDaemonProviderRelayRoute(startup, store)
     return
   }
-  const { installDesktopDaemonProviderRoutes, initializeDesktopProviderScope } =
+  const { installDesktopDaemonProviderRoutes } =
     await import('../startup/pty-startup/daemon-provider-relay-binding')
   trackManagedProviderRelayOwnership()
-  const ready = startup.catch(() => {})
   installDesktopDaemonProviderRoutes({
     appVersion: getAppEnvironment().getVersion(),
     store: () => store,
-    daemonReady: () => ready,
+    daemonReady: () => startup,
     admitSpawn: admitOrcadProviderRelaySpawn
   })
-  void ready.then(initializeDesktopProviderScope)
 }

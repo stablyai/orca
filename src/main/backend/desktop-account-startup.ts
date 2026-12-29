@@ -24,7 +24,7 @@ export function createDesktopAccountStartup(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): {
   options: ReturnType<typeof desktopAccountOptions>
-  start(home: CodexRuntimeHomeService): Promise<void>
+  start(home: CodexRuntimeHomeService, providerReady: Promise<void>): Promise<void>
   pty: {
     onCodexHomePtySpawned(args: CodexHomePtySpawnedLifecycleArgs): void
     onPtyExit(id: string, exitSequence: number): void
@@ -39,7 +39,7 @@ export function createDesktopAccountStartup(
   )
   return {
     options: desktopAccountOptions(migration),
-    async start(home) {
+    async start(home, providerReady) {
       runtimeHome = home
       const unwatch = watchCodexHistorySettings(store, home)
       registerCleanup(() => {
@@ -48,11 +48,13 @@ export function createDesktopAccountStartup(
         unwatch()
       })
       await Promise.all([startDesktopAccountTasks(store, migration), warmCodexPaneAccounts()])
-      if (getDaemonProvider()) {
-        void reconcileRetainedCodexPanes(home, () => store.getSettings(), 'backend').catch(
-          (error) => console.warn('[codex] retained pane reconciliation failed:', error)
-        )
-      }
+      void providerReady.then(() => {
+        if (!stopping && getDaemonProvider()) {
+          void reconcileRetainedCodexPanes(home, () => store.getSettings(), 'backend').catch(
+            (error) => console.warn('[codex] retained pane reconciliation failed:', error)
+          )
+        }
+      })
     },
     pty: {
       onCodexHomePtySpawned: (args) =>
