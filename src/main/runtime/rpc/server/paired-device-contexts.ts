@@ -17,7 +17,11 @@ import {
   type ChainedOfferServer
 } from './pairing/delegated-phone-server-offers'
 import type { DelegatedPhoneSync } from './pairing/delegated-phone-sync'
-import { isHeldByOneClient, type DeviceEntry } from './pairing/device-entry'
+import {
+  isHeldByOneClient,
+  type AuthenticatedPrincipalBinding,
+  type DeviceEntry
+} from './pairing/device-entry'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
 import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
 import type { PairedDeviceAdmin } from './pairing/paired-device-admin'
@@ -25,6 +29,16 @@ import type { PairingNotices } from './pairing/pairing-notices'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
 import { effectiveStagedReplyCapabilities } from './runtime-rpc-staged-replies'
+
+// Keep the credential binding independent of the socket and its connection state.
+function pairingCheck(
+  identity: Pick<HostPairingIdentity, 'deviceRegistry'>,
+  { deviceId, deviceToken, credentialRevision }: AuthenticatedPrincipalBinding
+): () => boolean {
+  const principal = { deviceId, deviceToken, credentialRevision }
+  return () =>
+    identity.deviceRegistry?.resolveAuthenticatedPrincipal(principal)?.scope === 'runtime'
+}
 
 export type PairedDeviceContext = Pick<
   RpcDispatchStreamingOptions,
@@ -83,6 +97,7 @@ export class PairedDeviceContexts {
       deviceSelf:
         authenticatedSocket && this.host.identity.deviceRegistry
           ? {
+              isStillPaired: pairingCheck(this.host.identity, authenticatedSocket.device),
               registerDeviceKey: (params) =>
                 registerSocketDeviceKey(
                   this.host.identity.deviceRegistry!,

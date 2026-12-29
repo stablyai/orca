@@ -1,50 +1,46 @@
 import { filePreviewForPath, streamsPreviewByRange } from '#shared/file-preview/file-preview-kind'
-import { MediaStreamFile } from '#shared/rpc-contract/filesystem/files-media-stream-params'
-import { runtimeMediaStreams, type RuntimeMediaSource } from '../../../files/runtime-media-streams'
+import { FileOpen } from '#shared/rpc-contract/filesystem/files-target-params'
+import { runtimeMediaStreams } from '../../../files/runtime-media-streams'
 import { defineMethod, notShared } from '../../core'
 
-/** Opens audio or video for HTTP range playback, under the same checks as `files.stat` and `files.readChunk`. */
+/** Opens workspace audio or video for HTTP range playback. */
 export const FILE_MEDIA_STREAM_METHOD = defineMethod({
   name: 'files.openMediaStream',
   ...notShared('workspace'),
-  // The URL outlives this call, so only the owner's own page may hold one; others keep chunk reads.
   callers: { phone: 'refused', teammate: 'refused' },
-  params: MediaStreamFile,
-  handler: async (params, { runtime, clientId, pairedDeviceId, signal }) => {
-    const { worktree } = params
-    const path = 'grantId' in params ? params.absolutePath : params.relativePath
+  params: FileOpen,
+  handler: async (params, { runtime, clientId, pairedDeviceId, deviceSelf, signal }) => {
+    const { worktree, relativePath: path } = params
     const preview = filePreviewForPath(path)
-    if (!clientId || !preview || !streamsPreviewByRange(preview)) {
+    const isStillPaired = deviceSelf?.isStillPaired
+    if (
+      !clientId ||
+      !pairedDeviceId ||
+      !isStillPaired ||
+      !preview ||
+      !streamsPreviewByRange(preview)
+    ) {
       throw new Error('media_stream_unavailable')
     }
-    const source: RuntimeMediaSource =
-      'grantId' in params
-        ? {
-            stat: () => runtime.statTerminalArtifact(worktree, params.grantId, path, clientId),
-            readChunk: (offset, length) =>
-              runtime.readTerminalArtifactChunk(
-                worktree,
-                params.grantId,
-                path,
-                offset,
-                length,
-                clientId
-              )
-          }
-        : {
-            stat: () => runtime.statRuntimeFile(worktree, path, { allowProjectFolderLinks: true }),
-            readChunk: (offset, length) =>
-              runtime.readFileExplorerChunk(worktree, path, offset, length, {
-                allowProjectFolderLinks: true
-              })
-          }
     return runtimeMediaStreams.open({
       clientId,
-      deviceId: pairedDeviceId ?? clientId,
+      deviceId: pairedDeviceId,
       signal,
       key: `${worktree}\0${path}`,
       mimeType: preview.mimeType,
-      source
+      source: {
+        stat: async () => {
+          // A player can keep reading without another RPC to pick up a registry edit.
+          if (!isStillPaired()) {
+            throw new Error('media_stream_revoked')
+          }
+          return runtime.statRuntimeFile(worktree, path, { allowProjectFolderLinks: true })
+        },
+        readChunk: (offset, length) =>
+          runtime.readFileExplorerChunk(worktree, path, offset, length, {
+            allowProjectFolderLinks: true
+          })
+      }
     })
   }
 })

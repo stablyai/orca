@@ -5,7 +5,7 @@ import {
   subscribeToNotesInFlight
 } from '@/store/slices/diff-comments/notes-send-in-flight'
 import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/native-chat-media-notes'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useActiveEditorTransientDraft } from '@/components/diff-comments/active-diff-comment-drafts'
@@ -48,6 +48,8 @@ export default function MediaViewer({
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
   const mediaRef = useRef<HTMLMediaElement>(null)
+  const errorProbe = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => errorProbe.current?.abort(), [src])
   const [failed, setFailed] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const audio = mimeType.startsWith('audio/')
@@ -157,10 +159,22 @@ export default function MediaViewer({
         return
       }
       // Why check: reloading a file that still answers would repeat its decode error forever.
-      void fetch(src, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).then(
-        (reply) => (reply.status === 404 ? onSourceExpired() : setFailed(true)),
-        () => setFailed(true)
-      )
+      errorProbe.current?.abort()
+      const probe = new AbortController()
+      errorProbe.current = probe
+      const signal = AbortSignal.any([probe.signal, AbortSignal.timeout(8000)])
+      void fetch(src, { method: 'HEAD', signal })
+        .catch(() => null)
+        .then((reply) => {
+          if (probe.signal.aborted) {
+            return
+          }
+          if (reply?.status === 404) {
+            onSourceExpired()
+          } else {
+            setFailed(true)
+          }
+        })
     }
   }
   return (

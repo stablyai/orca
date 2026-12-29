@@ -61,7 +61,14 @@ export function createPairingParts(host: PairingPartsHost) {
     userDataPath,
     enableWebSocket,
     runtime,
-    pairedDevicesChanged: (change) => notices.pairedDevicesChanged(change)
+    pairedDevicesChanged: (change) => {
+      // An edit to the registry on disk bypasses PairedDeviceRemoval.
+      for (const id of change.removedRuntimeDeviceIds) {
+        runtimeMediaStreams.revokeDevice(id)
+        sockets.terminateDevice(id)
+      }
+      notices.pairedDevicesChanged(change)
+    }
   })
   const desktopClients = new DeclaredDesktopClients()
   const serverRelay = new PairedServerRelay({
@@ -84,7 +91,6 @@ export function createPairingParts(host: PairingPartsHost) {
     sockets,
     forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     forgetPairedComputer: (device) => {
-      runtimeMediaStreams.revokeDevice(device.deviceId)
       settleRemovedClient(device)
       forgetPairedDeviceBrowserTabs(runtime, device.deviceId)
       forgetDesktopBrowserBridgeDevice(runtime, device.deviceId)

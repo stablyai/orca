@@ -99,7 +99,8 @@ export function createWebRuntimeFilePreviewGrant(): (args: RemoteFilePreviewAddr
           args.expectedEnvironmentPairingRevision
         )
       )
-    const streamBase = mediaStreamBase(args.environmentId)
+    // Terminal grants end with the socket. Finish downloading while the grant is live.
+    const streamBase = args.grantId === undefined ? mediaStreamBase(args.environmentId) : null
     if (streamBase) {
       try {
         const stream = await callPinned('files.openMediaStream', statReq.params)

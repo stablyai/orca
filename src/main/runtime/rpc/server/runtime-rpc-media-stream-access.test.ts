@@ -14,10 +14,12 @@ import {
 } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { DeviceRegistry } from './pairing/device-registry'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import { waitFor } from './runtime-rpc-test-harness'
 
 let userDataPath: string
+let runtime: OrcaRuntimeService
 let server: OrcaRuntimeRpcServer
 let deviceId: string
 let pairing: PairedRuntimeConnection
@@ -47,7 +49,7 @@ const statusOf = async (url: string): Promise<number> =>
 
 beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-media-stream-access-'))
-  const runtime = new OrcaRuntimeService()
+  runtime = new OrcaRuntimeService()
   vi.spyOn(runtime, 'statRuntimeFile').mockResolvedValue({
     size: 10,
     isDirectory: false,
@@ -92,4 +94,35 @@ it('keeps the URL of a computer that reconnects within the grace', async () => {
   expect(await connect().request('status.get', null, 5000)).toMatchObject({ ok: true })
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
   expect(await statusOf(url)).toBe(200)
+})
+
+it('cuts off the socket and saved URL when another process removes the pairing', async () => {
+  const url = await openUrl(connect())
+  expect(await statusOf(url)).toBe(200)
+  const registry = server.getDeviceRegistry()!
+  expect(new DeviceRegistry(userDataPath).removeDevice(deviceId)).toBe(true)
+  registry.listDevices({ fresh: true })
+  expect(registry.getDevice(deviceId)).toBeNull()
+  expect(await statusOf(url)).toBe(404)
+  await waitFor(() => server.getMobileSocketWiring()!.connectionCount === 0)
+})
+
+it('never turns a socket-bound terminal grant into a URL that outlives it', async () => {
+  vi.spyOn(runtime, 'statTerminalArtifact').mockResolvedValue({
+    size: 10,
+    isDirectory: false,
+    mtime: 1,
+    ctime: 1
+  })
+  const params = {
+    worktree: 'id:wt',
+    grantId: 'grant',
+    absolutePath: join(userDataPath, 'clip.mp4')
+  }
+  const client = connect()
+  expect(await client.request('files.statTerminalArtifact', params, 5000)).toMatchObject({
+    ok: true,
+    result: { size: 10 }
+  })
+  expect(await client.request('files.openMediaStream', params, 5000)).toMatchObject({ ok: false })
 })
