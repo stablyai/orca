@@ -17,9 +17,8 @@ const Name = lazyZodSchema(() => z.string().trim().min(1).max(1_024))
 const Markdown = lazyZodSchema(() => z.string().max(PAIRED_REQUEST_PARAMS_MAX_BYTES))
 // A file rides in one request as base64, beside its name and folder.
 export const DRIVE_UPLOAD_MAX_BYTES = pairedRequestFileBudget(4 * 1024)
-export const SHEETS_CELL_MAX_CHARS = 50_000
 const Cell = lazyZodSchema(() =>
-  z.union([z.string().max(SHEETS_CELL_MAX_CHARS), z.number(), z.boolean(), z.null()])
+  z.union([z.string().max(50_000), z.number(), z.boolean(), z.null()])
 )
 const Rows = lazyZodSchema(() => z.array(z.array(Cell).max(1_000)).min(1).max(20_000))
 const Tab = lazyZodSchema(() => z.string().trim().min(1).max(200).optional())
