@@ -2,7 +2,10 @@ import type { Terminal } from '@xterm/xterm'
 
 export type PaneCellMeasurement = 'dom' | 'webgl' | 'hidden-webgl' | 'prewarm'
 
-type CellSizeSource = Pick<Terminal, 'dimensions' | 'element'>
+type CellSizeSource = Pick<Terminal, 'dimensions' | 'element'> & {
+  _core?: { _charSizeService?: { width: number; height: number } }
+  options?: Pick<Terminal['options'], 'lineHeight'>
+}
 
 // xterm rounds css.canvas to the nearest pixel; the epsilon absorbs float error.
 const CSS_CANVAS_ROUNDING_SLACK = 0.5 + 1e-6
@@ -31,8 +34,7 @@ export function readTerminalStableCellSize(
   const { device, css } = dimensions
   const dpr = terminal.element?.ownerDocument.defaultView?.devicePixelRatio || 1
   const current = matchesRendererDpr(dimensions, dpr)
-  const core = (terminal as { _core?: { _charSizeService?: { width: number; height: number } } })
-    ._core
+  const core = terminal._core
   let deviceWidth = device.cell.width
   if (mode === 'webgl' || mode === 'hidden-webgl') {
     // A detached DOM renderer can have a third scale after a monitor change and eviction.
@@ -43,7 +45,7 @@ export function readTerminalStableCellSize(
         const prior = mode === 'hidden-webgl' ? (lastFitDpr ?? scale) : scale
         const spacing = Math.round(deviceWidth - device.char.width)
         const width = (Math.floor(measured.width * prior) + spacing) / prior
-        const lineHeight = (terminal as Terminal).options?.lineHeight
+        const lineHeight = terminal.options?.lineHeight
         const height =
           measured.height && lineHeight
             ? Math.floor(Math.ceil(measured.height * prior) * lineHeight) / prior
