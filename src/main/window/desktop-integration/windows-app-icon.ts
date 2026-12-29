@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto'
-import { access, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join, win32 as win32Path } from 'node:path'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { app, shell } from 'electron'
+import watercolorIco from '../../../../resources/app-icons/orca-watercolor.ico?asset'
+import blueIco from '../../../../resources/app-icons/orca-blue.ico?asset'
 import { CUSTOM_APP_ICON_ID, normalizeAppIconId } from '#shared/app-lifecycle/identity/app-icon'
 import { getWindowsNotificationAppUserModelId } from '../../notifications/windows-notification-app-user-model-id'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { getCustomAppIconPath } from './custom-app-icon'
+import { getCustomAppIconPath, getCustomAppIconRevision } from './custom-app-icon'
 
+const BUILT_IN_ICO_PATHS = { watercolor: watercolorIco, blue: blueIco }
 const WINDOWS_ICO_SIZES: readonly number[] = [256, 128, 64, 48, 32, 16]
 const WINDOWS_ICON_FILE_PREFIX = 'windows-icon-'
 const WINDOWS_ICON_FILE_EXTENSION = '.ico'
@@ -48,17 +52,8 @@ type PersistWindowsAppIconOptions = {
   iconDir?: string
   isDevApp?: boolean
   platform?: NodeJS.Platform
-  pngFrames?: readonly Uint8Array[]
   shortcutPaths?: readonly string[]
   shortcutStore?: WindowsShortcutStore
-}
-
-type ResolveWindowsShortcutPathsOptions = {
-  appDataDir?: string
-  desktopDir?: string
-  programDataDir?: string
-  publicDir?: string
-  shortcutName?: string
 }
 
 type ParsedPngFrame = {
@@ -137,7 +132,10 @@ export function encodePngsToIco(pngFrames: readonly Uint8Array[]): Buffer {
 }
 
 function normalizeWindowsPath(filePath: string): string {
-  const trimmed = filePath.trim()
+  // Explorer may store icon locations with variables such as %APPDATA%.
+  const trimmed = filePath
+    .trim()
+    .replace(/%([^%]+)%/g, (token, name: string) => process.env[name] ?? token)
   if (!trimmed) {
     return ''
   }
@@ -166,53 +164,29 @@ function safeGetAppPath(name: 'appData' | 'desktop' | 'exe'): string | undefined
   }
 }
 
-export function resolveWindowsAppShortcutPaths(
-  options: ResolveWindowsShortcutPathsOptions = {}
-): string[] {
-  const shortcutName = options.shortcutName ?? WINDOWS_SHORTCUT_FILE_NAME
-  const appDataDir = options.appDataDir ?? safeGetAppPath('appData') ?? process.env.APPDATA
-  const programDataDir =
-    options.programDataDir ?? process.env.ProgramData ?? process.env.ALLUSERSPROFILE
-  const desktopDir = options.desktopDir ?? safeGetAppPath('desktop')
-  const publicDir = options.publicDir ?? process.env.PUBLIC
-
-  const candidates: string[] = []
+/** Per-user shortcuts only: an .ico in this user's AppData is unreadable to others sharing a link. */
+function resolveWindowsAppShortcutPaths(): string[] {
+  const appDataDir = safeGetAppPath('appData')
+  const desktopDir = safeGetAppPath('desktop')
+  const paths: string[] = []
   if (appDataDir) {
-    candidates.push(
-      win32Path.join(appDataDir, 'Microsoft', 'Windows', 'Start Menu', 'Programs', shortcutName),
+    const microsoftDir = win32Path.join(appDataDir, 'Microsoft')
+    paths.push(
+      win32Path.join(microsoftDir, 'Windows', 'Start Menu', 'Programs', WINDOWS_SHORTCUT_FILE_NAME),
       win32Path.join(
-        appDataDir,
-        'Microsoft',
+        microsoftDir,
         'Internet Explorer',
         'Quick Launch',
         'User Pinned',
         'TaskBar',
-        shortcutName
+        WINDOWS_SHORTCUT_FILE_NAME
       )
     )
   }
-  if (programDataDir) {
-    candidates.push(
-      win32Path.join(programDataDir, 'Microsoft', 'Windows', 'Start Menu', 'Programs', shortcutName)
-    )
-  }
   if (desktopDir) {
-    candidates.push(win32Path.join(desktopDir, shortcutName))
+    paths.push(win32Path.join(desktopDir, WINDOWS_SHORTCUT_FILE_NAME))
   }
-  if (publicDir) {
-    candidates.push(win32Path.join(publicDir, 'Desktop', shortcutName))
-  }
-
-  const seen = new Set<string>()
-  const unique: string[] = []
-  for (const candidate of candidates) {
-    const key = normalizeWindowsPath(candidate)
-    if (key && !seen.has(key)) {
-      seen.add(key)
-      unique.push(candidate)
-    }
-  }
-  return unique
+  return paths
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -224,60 +198,40 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function hasMatchingIconFile(filePath: string, expectedBytes: number): Promise<boolean> {
-  try {
-    const info = await stat(filePath)
-    return info.isFile() && info.size === expectedBytes
-  } catch {
-    return false
-  }
+async function isNonEmptyFile(filePath: string): Promise<boolean> {
+  const info = await stat(filePath).catch(() => null)
+  return info !== null && info.isFile() && info.size > 0
 }
 
-async function writeWindowsIconFile(
+// Never pruned: renamed or copied shortcuts can still point at an older icon file.
+async function ensureWindowsIconFile(
   iconDir: string,
-  icoBuffer: Buffer,
-  generation: number
-): Promise<{ fileName: string; filePath: string }> {
-  const hash = createHash('sha256').update(icoBuffer).digest('hex').slice(0, 16)
-  const fileName = `${WINDOWS_ICON_FILE_PREFIX}${hash}${WINDOWS_ICON_FILE_EXTENSION}`
-  const filePath = join(iconDir, fileName)
-  if (await hasMatchingIconFile(filePath, icoBuffer.byteLength)) {
-    return { fileName, filePath }
+  iconKey: string,
+  createIco: () => Promise<Buffer | null>
+): Promise<string | null> {
+  const filePath = join(
+    iconDir,
+    `${WINDOWS_ICON_FILE_PREFIX}${iconKey}${WINDOWS_ICON_FILE_EXTENSION}`
+  )
+  if (await isNonEmptyFile(filePath)) {
+    return filePath
+  }
+  const ico = await createIco()
+  if (!ico) {
+    return null
   }
   await mkdir(iconDir, { recursive: true })
-  const stagingPath = `${filePath}.${process.pid}.${generation}.tmp`
+  const stagingPath = `${filePath}.${process.pid}.tmp`
   try {
-    await writeFile(stagingPath, icoBuffer)
+    await writeFile(stagingPath, ico)
     await rename(stagingPath, filePath)
   } catch (error) {
     await rm(stagingPath, { force: true }).catch(() => {})
-    if (!(await hasMatchingIconFile(filePath, icoBuffer.byteLength))) {
+    if (!(await isNonEmptyFile(filePath))) {
       throw error
     }
   }
-  return { fileName, filePath }
-}
-
-async function cleanupStaleWindowsIconFiles(
-  iconDir: string,
-  retainedLowerCaseNames: ReadonlySet<string>
-): Promise<void> {
-  let entries: string[]
-  try {
-    entries = await readdir(iconDir)
-  } catch {
-    return
-  }
-  for (const entry of entries) {
-    if (
-      retainedLowerCaseNames.has(entry.toLowerCase()) ||
-      !entry.startsWith(WINDOWS_ICON_FILE_PREFIX) ||
-      !entry.endsWith(WINDOWS_ICON_FILE_EXTENSION)
-    ) {
-      continue
-    }
-    await rm(join(iconDir, entry), { force: true }).catch(() => {})
-  }
+  return filePath
 }
 
 function matchesAppUserModelId(actual: string | undefined, expected: string): boolean {
@@ -286,20 +240,31 @@ function matchesAppUserModelId(actual: string | undefined, expected: string): bo
   return normalizedExpected.length > 0 && normalizedActual === normalizedExpected
 }
 
+function isOrcaManagedShortcutIcon(
+  details: Electron.ShortcutDetails,
+  exePath: string,
+  iconDir: string
+): boolean {
+  const icon = details.icon?.trim()
+  if (!icon) {
+    return true
+  }
+  return (
+    (pathsEqualWindows(icon, exePath) && (details.iconIndex ?? 0) === 0) ||
+    pathsEqualWindows(win32Path.dirname(icon), iconDir)
+  )
+}
+
 function isShortcutIconCurrent(
   details: Electron.ShortcutDetails,
   desiredIcon: string,
-  exePath: string,
-  isClassic: boolean
+  exePath: string
 ): boolean {
-  if ((details.iconIndex ?? 0) !== 0) {
-    return false
-  }
-  const currentIcon = details.icon?.trim() ?? ''
-  if (isClassic) {
-    return currentIcon.length === 0 || pathsEqualWindows(currentIcon, exePath)
-  }
-  return pathsEqualWindows(currentIcon, desiredIcon)
+  // A shortcut without its own icon shows the executable's.
+  return (
+    pathsEqualWindows(details.icon?.trim() || exePath, desiredIcon) &&
+    (details.iconIndex ?? 0) === 0
+  )
 }
 
 function buildUpdatedShortcutDetails(
@@ -318,25 +283,12 @@ function buildUpdatedShortcutDetails(
   return updated
 }
 
-function retainExistingIconIfManaged(
-  existingIcon: string | undefined,
-  iconDir: string,
-  retainedLowerCaseNames: Set<string>
-): void {
-  const trimmed = existingIcon?.trim()
-  if (trimmed && pathsEqualWindows(win32Path.dirname(trimmed), iconDir)) {
-    retainedLowerCaseNames.add(win32Path.basename(trimmed).toLowerCase())
-  }
-}
-
 type SyncShortcutsParams = {
   appUserModelId: string
   desiredIcon: string
   exePath: string
   iconDir: string
-  isClassic: boolean
   isCurrent: () => boolean
-  retainedLowerCaseNames: Set<string>
   shortcutPaths: readonly string[]
   shortcutStore: WindowsShortcutStore
 }
@@ -346,58 +298,53 @@ async function syncWindowsShortcuts({
   desiredIcon,
   exePath,
   iconDir,
-  isClassic,
   isCurrent,
-  retainedLowerCaseNames,
   shortcutPaths,
   shortcutStore
-}: SyncShortcutsParams): Promise<{ canCleanup: boolean }> {
-  let hadReadFailure = false
+}: SyncShortcutsParams): Promise<void> {
   for (const shortcutPath of shortcutPaths) {
+    const exists = await fileExists(shortcutPath)
     if (!isCurrent()) {
-      return { canCleanup: false }
+      return
     }
-    if (!(await fileExists(shortcutPath))) {
-      continue
-    }
-    let existing: Electron.ShortcutDetails
-    try {
-      existing = shortcutStore.readShortcutLink(shortcutPath)
-    } catch (error) {
-      hadReadFailure = true
-      console.warn('[app-icon] failed to read Windows shortcut:', shortcutPath, error)
-      continue
-    }
-    if (
-      !pathsEqualWindows(existing.target, exePath) ||
-      !matchesAppUserModelId(existing.appUserModelId, appUserModelId) ||
-      isShortcutIconCurrent(existing, desiredIcon, exePath, isClassic)
-    ) {
-      retainExistingIconIfManaged(existing.icon, iconDir, retainedLowerCaseNames)
+    if (!exists) {
       continue
     }
     try {
+      const existing = shortcutStore.readShortcutLink(shortcutPath)
+      if (
+        !pathsEqualWindows(existing.target, exePath) ||
+        !matchesAppUserModelId(existing.appUserModelId, appUserModelId) ||
+        !isOrcaManagedShortcutIcon(existing, exePath, iconDir) ||
+        isShortcutIconCurrent(existing, desiredIcon, exePath)
+      ) {
+        continue
+      }
       const updated = shortcutStore.writeShortcutLink(
         shortcutPath,
         'update',
         buildUpdatedShortcutDetails(existing, desiredIcon)
       )
       if (!updated) {
-        retainExistingIconIfManaged(existing.icon, iconDir, retainedLowerCaseNames)
         console.warn('[app-icon] failed to update Windows shortcut icon:', shortcutPath)
       }
     } catch (error) {
-      retainExistingIconIfManaged(existing.icon, iconDir, retainedLowerCaseNames)
       console.warn('[app-icon] failed to update Windows shortcut icon:', shortcutPath, error)
     }
   }
-  return { canCleanup: !hadReadFailure }
 }
 
-function renderPngFrames(image: IconImageSource): Buffer[] {
-  return WINDOWS_ICO_SIZES.map((size) =>
-    image.resize({ width: size, height: size, quality: 'best' }).toPNG()
-  )
+async function renderIco(image: IconImageSource, isCurrent: () => boolean): Promise<Buffer | null> {
+  const frames: Buffer[] = []
+  for (const size of WINDOWS_ICO_SIZES) {
+    // Resizing and PNG encoding block the main process, so other work runs between sizes.
+    await yieldToEventLoop()
+    if (!isCurrent()) {
+      return null
+    }
+    frames.push(image.resize({ width: size, height: size, quality: 'best' }).toPNG())
+  }
+  return encodePngsToIco(frames)
 }
 
 function enqueueWindowsAppIconPersistence(work: () => Promise<void>): Promise<void> {
@@ -411,7 +358,7 @@ function enqueueWindowsAppIconPersistence(work: () => Promise<void>): Promise<vo
   return next
 }
 
-/** Persists a content-hashed .ico in userData and syncs matching packaged Windows shortcuts. */
+/** Persists the icon as an .ico in userData and syncs matching packaged Windows shortcuts. */
 export function persistWindowsAppIcon(
   value: unknown,
   image?: IconImageSource,
@@ -430,57 +377,50 @@ export function persistWindowsAppIcon(
 
   const iconId = normalizeAppIconId(value)
   const iconDir = options.iconDir ?? join(getCanonicalUserDataPath(), 'app-icon')
-  const customIconPath =
-    iconId === CUSTOM_APP_ICON_ID ? (options.customIconPath ?? getCustomAppIconPath()) : undefined
   const shortcutPaths = options.shortcutPaths ?? resolveWindowsAppShortcutPaths()
   const shortcutStore = options.shortcutStore ?? defaultShortcutStore
   const generation = ++windowsAppIconPersistenceGeneration
+  const customIconRevision = getCustomAppIconRevision()
   const isCurrent = (): boolean => generation === windowsAppIconPersistenceGeneration
+
+  const resolveDesiredIcon = async (): Promise<string | null> => {
+    if (iconId === 'classic') {
+      return exePath
+    }
+    if (iconId !== CUSTOM_APP_ICON_ID) {
+      const ico = await readFile(BUILT_IN_ICO_PATHS[iconId])
+      const hash = createHash('sha256').update(ico).digest('hex').slice(0, 16)
+      return ensureWindowsIconFile(iconDir, hash, async () => ico)
+    }
+    const source = await stat(options.customIconPath ?? getCustomAppIconPath()).catch(() => null)
+    if (!source) {
+      return exePath
+    }
+    if (!image || image.isEmpty()) {
+      return null
+    }
+    // A replaced import must not be stored under the new file's key with the old image.
+    return ensureWindowsIconFile(iconDir, `custom-${source.mtimeMs}-${source.size}`, () =>
+      renderIco(image, () => isCurrent() && customIconRevision === getCustomAppIconRevision())
+    )
+  }
 
   return enqueueWindowsAppIconPersistence(async () => {
     if (!isCurrent()) {
       return
     }
-    const useClassicIcon =
-      iconId === 'classic' ||
-      (iconId === CUSTOM_APP_ICON_ID && (!customIconPath || !(await fileExists(customIconPath))))
-    if (!isCurrent()) {
+    const desiredIcon = await resolveDesiredIcon()
+    if (!desiredIcon || !isCurrent()) {
       return
     }
-
-    const retainedLowerCaseNames = new Set<string>()
-    let desiredIcon = exePath
-
-    if (!useClassicIcon) {
-      const frames =
-        options.pngFrames ?? (image && !image.isEmpty() ? renderPngFrames(image) : null)
-      if (!frames || frames.length === 0) {
-        return
-      }
-      const icoBuffer = encodePngsToIco(frames)
-      if (!isCurrent()) {
-        return
-      }
-      const { fileName, filePath } = await writeWindowsIconFile(iconDir, icoBuffer, generation)
-      retainedLowerCaseNames.add(fileName.toLowerCase())
-      desiredIcon = filePath
-    }
-
-    const { canCleanup } = await syncWindowsShortcuts({
+    await syncWindowsShortcuts({
       appUserModelId,
       desiredIcon,
       exePath,
       iconDir,
-      isClassic: useClassicIcon,
       isCurrent,
-      retainedLowerCaseNames,
       shortcutPaths,
       shortcutStore
     })
-
-    if (!isCurrent() || !canCleanup) {
-      return
-    }
-    await cleanupStaleWindowsIconFiles(iconDir, retainedLowerCaseNames)
   })
 }
