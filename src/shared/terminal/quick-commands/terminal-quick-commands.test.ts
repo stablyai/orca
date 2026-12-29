@@ -89,7 +89,7 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'heading inside quotes',
     'linux',
     ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
-    'claude "don\'t\n# Tests\nskip"; ls'
+    'claude "don\'t; # Tests; skip"; ls'
   ],
   [
     'case block',
@@ -193,27 +193,9 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'call that looks like a function header in an open string',
     'linux',
     ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
-    'python3 -c "a=1\nprint()\n(b, c) = (1, 2)"; ls'
+    'python3 -c "a=1; print(); (b, c) = (1, 2)"; ls'
   ],
-  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(\nb"; ls'],
-  [
-    'JSON body in quotes',
-    'darwin',
-    ['curl localhost \\', "  -d '{", '    "name": "Ann",', '', '    "age": 3', "  }'", 'ls'],
-    'curl localhost   -d \'{\n    "name": "Ann",\n\n    "age": 3\n  }\'; ls'
-  ],
-  [
-    'quote inside a substitution inside quotes',
-    'linux',
-    ["printf '%s' \"$(echo '\"')\"", 'echo "done"'],
-    'printf \'%s\' "$(echo \'"\')"; echo "done"'
-  ],
-  [
-    'apostrophes in quoted defaults',
-    'linux',
-    ['echo "${x:-it\'s}"', 'echo "${y:-it\'s}"'],
-    'echo "${x:-it\'s}"; echo "${y:-it\'s}"'
-  ],
+  ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
   [
     'fish blocks',
     'linux',
@@ -230,6 +212,43 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   const { command } = flattenTerminalQuickCommand(
     { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
     hostPlatform
+  )
+  expect(command).toBe(expected)
+})
+
+it.each<[string, string[], string]>([
+  [
+    'heading inside quotes',
+    ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
+    'claude "don\'t\n# Tests\nskip"; ls'
+  ],
+  [
+    'call that looks like a function header in an open string',
+    ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
+    'python3 -c "a=1\nprint()\n(b, c) = (1, 2)"; ls'
+  ],
+  ['array text in an open string', ['echo " a=(', 'b"', 'ls'], 'echo " a=(\nb"; ls'],
+  [
+    'JSON body in quotes',
+    ['curl localhost \\', "  -d '{", '    "name": "Ann",', '', '    "age": 3', "  }'", 'ls'],
+    'curl localhost   -d \'{\n    "name": "Ann",\n\n    "age": 3\n  }\'; ls'
+  ],
+  [
+    'quote inside a substitution inside quotes',
+    ["printf '%s' \"$(echo '\"')\"", 'echo "done"'],
+    'printf \'%s\' "$(echo \'"\')"; echo "done"'
+  ],
+  [
+    'apostrophes in quoted defaults',
+    ['echo "${x:-it\'s}"', 'echo "${y:-it\'s}"'],
+    'echo "${x:-it\'s}"; echo "${y:-it\'s}"'
+  ]
+])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
+  const { command } = flattenTerminalQuickCommand(
+    { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
+    'linux',
+    undefined,
+    true
   )
   expect(command).toBe(expected)
 })

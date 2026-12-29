@@ -2,10 +2,7 @@ import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-age
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../validation/plain-record'
-import {
-  normalizeTerminalPasteLineEndings,
-  wrapTerminalBracketedPasteText
-} from '../input/terminal-bracketed-paste-text'
+import { wrapTerminalBracketedPasteText } from '../input/terminal-bracketed-paste-text'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -263,15 +260,12 @@ export function applyTerminalQuickCommandMutation(
   return commands.map((command, index) => (index === existingIndex ? mutation.command : command))
 }
 
-export function buildTerminalQuickCommandInput(
-  { command, appendEnter }: TerminalCommandQuickCommand,
-  bracketedPasteMode: boolean
-): string {
-  // Typed as keys, a tab that indents quoted text would complete a file name.
-  const input =
-    bracketedPasteMode && LINE_BREAK_RE.test(command)
-      ? wrapTerminalBracketedPasteText(command)
-      : normalizeTerminalPasteLineEndings(command)
+export function buildTerminalQuickCommandInput({
+  command,
+  appendEnter
+}: TerminalCommandQuickCommand): string {
+  // `flattenTerminalQuickCommand` leaves a line break only when the terminal takes a bracketed paste.
+  const input = LINE_BREAK_RE.test(command) ? wrapTerminalBracketedPasteText(command) : command
   return appendEnter ? `${input}\r` : input
 }
 
@@ -282,13 +276,14 @@ const LINE_BREAK_RE = /\r\n|\r|\n/
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
   hostPlatform?: NodeJS.Platform,
-  shellFamily?: AgentStartupShell
+  shellFamily?: AgentStartupShell,
+  keepQuotedLineBreaks = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
-  const joined = joinShellLines(lines, hostPlatform, shellFamily)
+  const joined = joinShellLines(lines, hostPlatform, shellFamily, keepQuotedLineBreaks)
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter
   return {
