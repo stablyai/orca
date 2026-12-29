@@ -1,3 +1,4 @@
+import { announceHostSettingsChanged } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -129,6 +130,12 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
+    if (Array.isArray(message.keys)) {
+      announceHostSettingsChanged(
+        { environmentId, pairingRevision: getRuntimeEnvironmentRevision(environmentId) },
+        message.keys
+      )
+    }
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }

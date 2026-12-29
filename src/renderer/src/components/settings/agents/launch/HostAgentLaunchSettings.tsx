@@ -18,7 +18,7 @@ import {
   hostSupportsOwnChatPermissions,
   type AgentLaunchSettingsOwner
 } from '../../../../runtime/agent-launch-settings/agent-launch-settings-transport'
-import { Button } from '../../../ui/button'
+import { AgentLaunchSettingsUnread } from './AgentLaunchSettingsUnread'
 import {
   useAgentPermissionOverrideNotice,
   type SelectPermissionOverrides
@@ -157,29 +157,7 @@ export function HostAgentLaunchSettings({
     return <AgentLaunchSettingsLoading />
   }
   if (read.kind !== 'ready') {
-    return (
-      <div
-        data-agent-settings-state={read.kind}
-        className="space-y-2 text-sm text-muted-foreground"
-      >
-        <p>
-          {read.kind === 'unsupported'
-            ? t(
-                'settings.agents.updateHost',
-                'Update this server to edit its agent launch settings.'
-              )
-            : t(
-                'settings.agents.readFailed',
-                'Couldn’t read agent settings. Check the host connection and try again.'
-              )}
-        </p>
-        {read.kind === 'failed' ? (
-          <Button type="button" variant="ghost" size="xs" onClick={() => void refresh()}>
-            {t('auto.components.settings.AgentsPane.retryDetection', 'Retry')}
-          </Button>
-        ) : null}
-      </div>
-    )
+    return <AgentLaunchSettingsUnread kind={read.kind} onRetry={() => void refresh()} />
   }
   return (
     <div className="space-y-3">

@@ -11,6 +11,7 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
+import * as hostAgentLaunch from './web-host-agent-launch-settings'
 import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
 import {
   getRuntimeBackedStoredSettings,
@@ -49,8 +50,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         }
       },
       set: async (updates) => {
-        const sanitizedUpdates = stripRetiredWebChatSettings(updates)
         const runtimeEnvironment = requireActiveEnvironmentOrNull()
+        const sanitizedUpdates = await hostAgentLaunch.save(
+          stripRetiredWebChatSettings(updates),
+          runtimeEnvironment
+        )
         delete sanitizedUpdates.activeRuntimeEnvironmentId
         if (
           'worktreeVisibilityDefaults' in sanitizedUpdates &&

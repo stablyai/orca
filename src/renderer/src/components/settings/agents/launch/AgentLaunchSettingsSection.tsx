@@ -1,6 +1,10 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useChatSettingsOwnPermissions } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { toast } from 'sonner'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { wholeAgentEnvironmentUpdates } from '../../../../../../shared/agent-launch/choices/agent-launch-permission-updates'
@@ -16,6 +20,7 @@ import {
   AgentLaunchSettingsCatalog,
   type AgentPermissionsRenderer
 } from './AgentLaunchSettingsCatalog'
+import { AgentLaunchSettingsUnread } from './AgentLaunchSettingsUnread'
 import { AgentLaunchSettingsLoading } from './AgentLaunchSettingsLoading'
 import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
@@ -46,7 +51,16 @@ export function AgentLaunchSettingsSection({
   )
   return (
     <section className="space-y-10">
-      {!environmentId ? (
+      {!environmentId && settings.agentLaunchUnread ? (
+        <AgentLaunchSettingsUnread
+          kind={settings.agentLaunchUnread}
+          onRetry={() =>
+            void useAppStore
+              .getState()
+              .fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+          }
+        />
+      ) : !environmentId ? (
         <LocalAgentLaunchSettings
           settings={settings}
           updateSettings={updateSettings}
@@ -80,6 +94,13 @@ function LocalAgentLaunchSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const notify = useAgentPermissionOverrideNotice()
+  // Orca Web's launch settings are those of the host that serves it.
+  const onServingHost = isPairedWebClientWindow()
+  const hostPlatform = useAppStateValueWithHostStatuses((state, statuses) =>
+    onServingHost
+      ? lastVerifiedRuntimeStatus(statuses.get(state.runtimeEnvironments[0]?.id))?.hostPlatform
+      : undefined
+  )
   const chatOwnSupported = useChatSettingsOwnPermissions()
   const tail = useRef<Promise<void> | null>(null)
   const enqueue = (operation: () => Promise<void>): Promise<void> => {
@@ -153,18 +174,25 @@ function LocalAgentLaunchSettings({
   const mutate = (mutation: AgentLaunchSettingsMutation): Promise<void> =>
     enqueue(async () => {
       const before = permissions()
-      if (mutation.type === 'launch-choices') {
+      const agent = mutation.type !== 'default' && 'agent' in mutation ? mutation.agent : undefined
+      if (mutation.type === 'launch-choices' || onServingHost) {
         try {
-          await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
+          const saved = await callRuntimeRpc<RpcResultByMethod['settings.mutateAgentLaunch']>(
+            LOCAL_DETECTION_TARGET,
+            'settings.mutateAgentLaunch',
+            mutation
+          )
           await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+          if (onServingHost) {
+            notify(before, saved.settings.agentPermission, mutation, follow)
+          }
         } catch (error) {
-          failed(mutation.agent)(error)
+          failed(agent)(error)
         }
         return
       }
-      const after = await write(
-        mutation.type !== 'default' && 'agent' in mutation ? mutation.agent : undefined,
-        (latest, platform) => agentLaunchSettingsMutationUpdates(latest, mutation, platform)
+      const after = await write(agent, (latest, platform) =>
+        agentLaunchSettingsMutationUpdates(latest, mutation, platform)
       )
       notify(before, permissions(after), mutation, follow)
     })
@@ -175,14 +203,21 @@ function LocalAgentLaunchSettings({
 
   return (
     <AgentLaunchSettingsCatalog
-      settings={projectAgentLaunchSettings(settings, window.api.platform.get().platform)}
+      settings={projectAgentLaunchSettings(
+        settings,
+        hostPlatform ?? window.api.platform.get().platform
+      )}
       mutate={mutate}
       detectionTarget={LOCAL_DETECTION_TARGET}
       hostName={null}
       renderPermissions={renderPermissions}
       nativeChatPermissionsSupported
       chatOwnSupported={chatOwnSupported}
-      local={{ settings, updateSettings, saveEnvironment }}
+      local={{
+        settings,
+        updateSettings,
+        ...(onServingHost ? {} : { saveEnvironment })
+      }}
     />
   )
 }

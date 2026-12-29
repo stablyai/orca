@@ -1,5 +1,6 @@
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import * as chatSettings from './web-native-chat-settings'
+import * as hostAgentLaunch from './web-host-agent-launch-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
@@ -158,7 +159,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   }
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
-    const result = await callRuntimeResult('settings.get', undefined, 15_000)
+    const reply = callRuntimeResult('settings.get', undefined, 15_000)
+    const [result] = await Promise.all([reply, hostAgentLaunch.read(requestedEnvironment, reply)])
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
     if (currentEnvironment?.id === requestedEnvironment.id) {
@@ -197,7 +199,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
-  const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
+  const ownedSettings = hostAgentLaunch.project(
+    chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment)),
+    environment
+  )
   ownedSettings.skillsPageAvailable =
     skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
   if (!environment) {
@@ -307,9 +312,11 @@ export async function updateRuntimePRBotAuthorOverride(args: {
   if (requireActiveEnvironmentOrNull()) {
     // Why: don't report a successful mark the authoritative runtime failed to persist and will later overwrite.
     const result = await callRuntimeResult('settings.updatePRBotAuthorOverride', args, 15_000)
-    return settleRuntimeSettings({
-      prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
-    })
+    return settingsForActiveVisibilityOwner(
+      settleRuntimeSettings({
+        prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
+      })
+    )
   }
   const local = getStoredSettings()
   const next = prefNorm.mergeSettings(local, {

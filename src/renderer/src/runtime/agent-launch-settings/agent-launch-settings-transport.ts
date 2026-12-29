@@ -39,6 +39,27 @@ export function subscribeHostAgentLaunchSettings(listener: SettingsListener): ()
   }
 }
 
+const LAUNCH_SETTING_KEYS = new Set<string>([
+  'defaultTuiAgent',
+  'disabledTuiAgents',
+  'agentCmdOverrides',
+  'agentLaunchChoices',
+  'agentDefaultArgs',
+  'agentDefaultEnv',
+  'agentPermissionDefault',
+  'agentPermissionOverrides'
+] satisfies (keyof AgentLaunchSettingsSource)[])
+
+/** The host reported changed settings, from any client. */
+export function announceHostSettingsChanged(
+  owner: AgentLaunchSettingsOwner,
+  keys: readonly string[]
+): void {
+  if (keys.some((key) => LAUNCH_SETTING_KEYS.has(key))) {
+    settingsListeners.forEach((listener) => listener(owner))
+  }
+}
+
 type InFlightLaunchSettingsRead = {
   environmentId: string
   promise: Promise<AgentLaunchSettings | null>

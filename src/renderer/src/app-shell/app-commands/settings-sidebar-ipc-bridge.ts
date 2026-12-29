@@ -8,6 +8,9 @@ import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/flo
 import { subscribeToUnpairedDeviceAuthNotification } from '@/components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '@/components/mobile/pairing/desktop-pairing-notification-subscription'
 import { translate } from '@/i18n/i18n'
+import { subscribeHostAgentLaunchSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import { toast } from 'sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { reconcileAppRailPreview } from '@/store/slices/ui/app-rail-preview-preferences'
@@ -209,6 +212,17 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       }
     })
   )
+
+  // Orca Web shows its host's agent launch settings, which other clients can change.
+  const servingHost = getActiveWebEnvironmentOrNull()
+  if (servingHost) {
+    const reread = (): void =>
+      void useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+    unsubs.push(
+      subscribeHostAgentLaunchSettings(reread),
+      subscribeRuntimeHostContactRegained(servingHost.id, reread)
+    )
+  }
 
   // Why: UI view-state is shared with mobile via ui.set; re-hydrate so mobile changes reflect live in the desktop sidebar.
   unsubs.push(

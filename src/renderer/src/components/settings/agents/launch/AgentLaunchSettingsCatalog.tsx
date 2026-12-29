@@ -102,7 +102,8 @@ export function AgentLaunchSettingsCatalog({
   chatOwnSupported?: boolean
   local?: {
     settings: GlobalSettings
-    saveEnvironment: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
+    /** Absent when these settings live on another computer, which reports only names. */
+    saveEnvironment?: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
     updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   }
 }): React.JSX.Element {
@@ -245,7 +246,7 @@ export function AgentLaunchSettingsCatalog({
           ? (typed.userArgs[agent.id] ?? '')
           : resolveTuiAgentLaunchArgs(agent.id, settings),
     launchArgs: typed ? (settings.agentDefaultArgs[agent.id] ?? '') : undefined,
-    envOverride: !local
+    envOverride: !local?.saveEnvironment
       ? {}
       : typed
         ? resolveTuiAgentLaunchEnv(agent.id, local.settings, window.api.platform.get().platform)
@@ -288,8 +289,8 @@ export function AgentLaunchSettingsCatalog({
       typed
         ? saveUserArgs(agent.id, agent.label, value)
         : mutate({ type: 'arguments', agent: agent.id, value }),
-    onSaveEnv: (value) => local?.saveEnvironment(agent.id, value),
-    ...(!local
+    onSaveEnv: (value) => local?.saveEnvironment?.(agent.id, value),
+    ...(!local?.saveEnvironment
       ? {
           environmentNames: settings.environmentNames[agent.id] ?? [],
           environmentEditor: (
