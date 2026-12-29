@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
@@ -80,7 +81,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(bot ? { bot } : {}),
       chatIds
     }).catch((error: unknown) => {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_321)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'This Orca cannot close chats yet. Update Orca and try again.'

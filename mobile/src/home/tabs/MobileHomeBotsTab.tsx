@@ -26,6 +26,7 @@ import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
+import { useNeedsYouFullList } from '../bots/MobileHomeNeedsYouPage'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import {
   MobileSharedAgentRequestRows,
@@ -53,6 +54,8 @@ export function MobileHomeBotsTab(props: {
   bottomInset: number
   /** The tab is showing; a hidden tab keeps its list but drops its bar. */
   active: boolean
+  screenFocused?: boolean
+  onSubViewOpenChange?: (open: boolean) => void
   /** What the bar and keyboard cover, for Home's toasts. */
   onBarHeightChange: (height: number) => void
   onPairDesktop: () => void
@@ -191,12 +194,28 @@ export function MobileHomeBotsTab(props: {
     onOpenBot
   })
   const searchable = props.active && rows.length > 0
+  const allowed =
+    props.active &&
+    data.hostCatalogLoaded &&
+    data.hostCatalogAuthoritative &&
+    notice.kind === 'lines'
+  const needsYou = useNeedsYouFullList(props, {
+    allowed,
+    listedRows,
+    folders,
+    asks: askLines,
+    askCount,
+    askingBotIds,
+    pins,
+    barHeight,
+    onBarHeight
+  })
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
-    if (!searchable) {
+    if (!searchable && !needsYou.isOpen) {
       onBarHeight(0)
     }
-  }, [searchable, onBarHeight])
+  }, [searchable, needsYou.isOpen, onBarHeight])
   const waiting = props.onCancelOpening && (
     <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={0} />
   )
@@ -322,7 +341,7 @@ export function MobileHomeBotsTab(props: {
       alignSelf: 'center' as const
     }
   ]
-  return (
+  const main = (
     <>
       {header}
       {notice.kind === 'empty' ? (
@@ -385,6 +404,7 @@ export function MobileHomeBotsTab(props: {
             underInvites={requests.length > 0}
             holdOrder={orderHold.holding}
             onOpen={onOpenBot}
+            {...needsYou.listProps}
           />
           <View style={styles.content}>
             {narrowed ? null : (
@@ -398,13 +418,18 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
-      {searchable ? (
+      {searchable && !needsYou.isOpen ? (
         <MobileHomeBotsBottomBar
           query={query}
           onQueryChange={setQuery}
           onCoveredHeightChange={onBarHeight}
         />
       ) : null}
+    </>
+  )
+  return (
+    <>
+      {needsYou.wrap(main)}
       {chrome}
       {overlay}
     </>
