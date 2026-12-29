@@ -139,7 +139,8 @@ export function useMobileTasksLinearItemActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment')
+            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment'),
+          item
         )
       } finally {
         finish()
@@ -189,7 +190,8 @@ export function useMobileTasksLinearItemActions<
             : translate(
                 'tasks.itemActions.loadLinearSubIssueFailed',
                 'Failed to load Linear sub-issue'
-              )
+              ),
+          parent
         )
       } finally {
         finish()
@@ -268,7 +270,8 @@ export function useMobileTasksLinearItemActions<
             : translate(
                 'tasks.itemActions.createLinearSubIssueFailed',
                 'Failed to create Linear sub-issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()

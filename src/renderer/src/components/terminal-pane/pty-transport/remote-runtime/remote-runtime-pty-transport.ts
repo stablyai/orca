@@ -802,7 +802,7 @@ export function createRemoteRuntimePtyTransport(
     streamLink.close()
     const hostTabId = isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : tabId
     void hostCalls
-      .call<{ terminal: RuntimeTerminalResolvePane }>('terminal.recoverPane', {
+      .call('terminal.recoverPane', {
         paneKey: `${hostTabId}:${leafId}`,
         worktreeId,
         expectedTerminal: expiredHandle

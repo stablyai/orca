@@ -1240,7 +1240,6 @@
       "clear": "Limpar objetivo",
       "expand": "Mostrar objetivo completo",
       "collapse": "Ocultar objetivo completo",
-      "attachmentsUnsupported": "Remova os anexos antes de definir um objetivo.",
       "pause": "Pausar",
       "resume": "Retomar",
       "checks_many": "{{count}} verificações",
@@ -1283,9 +1282,10 @@
       "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
       "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco.",
       "folderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Nada foi alterado. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-      "folderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
+      "folderChanged": "O Orca não consegue confirmar se este caminho ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
       "unavailableFolderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
-      "unavailableFolderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito.",
+      "unavailableFolderChanged": "O Orca não consegue confirmar se este caminho ainda leva à pasta onde o snapshot foi feito.",
+      "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
       "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas parcialmente. Um backup dos seus arquivos anteriores foi mantido em {{backupDir}}."
     },
     "urlRequest": {
@@ -1766,10 +1766,10 @@
       "pasteHintCopyLink": "Não foi possível abrir o navegador automaticamente. Toque em “Copiar link”, abra-o no navegador e cole o endereço final aqui."
     },
     "lookAroundOff": {
-      "turnedOff_one": "Olhar ao redor desativado: a última {{count}} verificação falhou. Ative novamente em Configurações.",
-      "turnedOff_other": "Olhar ao redor desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
-      "turnedOff_many": "Olhar ao redor desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
-      "title": "Olhar ao redor está desativado",
+      "turnedOff_one": "“Dar uma olhada” desativado: a verificação mais recente falhou ({{count}}). Ative novamente em Configurações.",
+      "turnedOff_other": "“Dar uma olhada” desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
+      "turnedOff_many": "“Dar uma olhada” desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
+      "title": "“Dar uma olhada” está desativado",
       "meta_one": "A última verificação falhou",
       "meta_other": "As últimas {{count}} verificações falharam",
       "meta_many": "As últimas {{count}} verificações falharam"
@@ -2307,20 +2307,14 @@
       "blankTerminal": "Terminal em Branco"
     },
     "newWorktreeFormSheet": {
-      "agent": "Agente",
-      "connectTarget": "Conectar destino",
-      "connectTargetFirst": "Conecte o destino primeiro",
       "noProjectsFound": "Nenhum projeto encontrado",
       "note": "Nota",
       "notePlaceholder": "Escreva uma nota",
-      "workspaceName": "Nome do espaço de trabalho",
-      "options": "Opções",
       "startFrom": "Iniciar a partir de",
       "loadingProjects": "Carregando projetos…",
-      "newWorkspace": "Novo espaço de trabalho",
-      "create": "Criar",
       "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente.",
-      "noProjectsYet": "Ainda não há projetos"
+      "noProjectsYet": "Ainda não há projetos",
+      "connectTargetFirst": "Conecte o destino primeiro"
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositório remoto",
@@ -2328,17 +2322,11 @@
       "agentDetectionPending": "Verificando os agentes instalados…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Agente",
-      "project": "Projeto",
       "runOn": "Executar em",
       "addProject": "Adicionar projeto…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Projeto",
-      "runOn": "Executar em",
-      "selectProject": "Selecione um projeto",
-      "selectRunTarget": "Selecione um destino de execução",
-      "where": "Onde"
+      "selectProject": "Selecione um projeto"
     },
     "prSidebar": {
       "loading": "Carregando pull request…",
@@ -2415,7 +2403,7 @@
       "branchName": "Nome da branch",
       "derivedFromName": "Derivado do nome",
       "name": "Nome",
-      "workspaceName": "Nome do espaço de trabalho"
+      "automaticName": "Automático"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Conecte o repositório para buscar origens.",
@@ -2430,8 +2418,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Abrir origem selecionada",
-      "searchPlaceholder": "Digite um nome ou busque uma origem",
-      "optionalLabel": "Opcional",
       "clearSelectedSource": "Limpar origem selecionada"
     },
     "smartWorkspaceSourceRow": {
@@ -2521,6 +2507,9 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "reasoning": "Raciocínio",
+      "thought": "Pensou",
+      "thoughtForDuration": "Pensou por {{duration}}",
       "botRuns": {
         "today": "Hoje",
         "yesterday": "Ontem",
@@ -2541,7 +2530,7 @@
         "memoryUpdated": "Memória atualizada",
         "toolAdded": "Ferramenta adicionada",
         "importDone": "Importação concluída",
-        "ran": "Executado",
+        "ran": "Executada",
         "automationCreated": "Automação criada",
         "automationUpdated": "Automação atualizada",
         "waitOver": "Espera concluída"
@@ -3149,7 +3138,6 @@
       "emptyState": "Nenhum arquivo encontrado",
       "loadFailed": "Não foi possível carregar os arquivos",
       "title": "Arquivos",
-      "truncatedList": "{{worktreeLabel}} - Mostrando os primeiros 5000",
       "loading": "Carregando arquivos…",
       "searching": "Buscando…",
       "searchPlaceholder": "Buscar arquivos",
@@ -3466,9 +3454,6 @@
       "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
       "allBots": "Todos os bots"
     },
-    "bottomBar": {
-      "newWorkspace": "Novo espaço de trabalho"
-    },
     "sections": {
       "tasks": "Tarefas"
     },
@@ -3485,19 +3470,20 @@
     "search": {
       "placeholder": "Buscar ou começar algo novo",
       "start": "Começar",
-      "newWorkspace": "Novo espaço de trabalho",
       "newBot": "Novo bot",
       "workspaces": "Espaços de trabalho",
       "agents": "Agentes",
       "noResults": "Nenhum bot, espaço de trabalho ou agente corresponde a “{{query}}”.",
-      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores."
+      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores.",
+      "newThreadOrWorkspace": "Nova thread ou espaço de trabalho"
     },
     "start": {
       "title": "Começar",
       "sideChatWith": "Chat paralelo com",
       "allBots": "Todos os bots",
       "search": "Buscar",
-      "noBots": "Nenhum bot"
+      "noBots": "Nenhum bot",
+      "hold": "Mantenha pressionado para ver os bots"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
@@ -3529,6 +3515,9 @@
         "useTool": "Quer usar {{tool}}"
       },
       "moreWaiting": "Mais {{count}} aguardando"
+    },
+    "bottomBar": {
+      "new": "Novo"
     }
   },
   "hooks": {
@@ -3802,8 +3791,8 @@
       "activeFilters_one": "Opções do espaço de trabalho ({{count}} filtro ativo)",
       "activeFilters_other": "Opções do espaço de trabalho ({{count}} filtros ativos)",
       "search": "Buscar",
-      "newWorkspace": "Novo espaço de trabalho",
-      "activeFilters_many": "Opções do espaço de trabalho ({{count}} filtros ativos)"
+      "activeFilters_many": "Opções do espaço de trabalho ({{count}} filtros ativos)",
+      "new": "Novo"
     },
     "identity": {
       "hostNotFound": "Host não encontrado"
@@ -3844,8 +3833,9 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Criar Espaço de Trabalho em"
+    "sent": {
+      "ready": "Pronto",
+      "unconfirmed": "Não foi possível confirmar o espaço de trabalho"
     },
     "loadingDrawer": {
       "downloadProgress": "Baixando… {{progress}}",
@@ -3855,6 +3845,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou novamente desde a sua revisão.",
+      "changedAfterClose": "A configuração não foi executada: o orca.yaml deste espaço de trabalho é diferente do que você aprovou.",
       "runFailed": "Não foi possível iniciar a configuração."
     },
     "groupProjects_one": "Grupo · {{count}} projeto",
@@ -3873,6 +3864,61 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
+    },
+    "launcher": {
+      "draftLoadFailed": "Não foi possível carregar seu rascunho",
+      "taskUnconfirmed": "O Orca não conseguiu confirmar o envio da tarefa. Verifique o espaço de trabalho antes de enviá-la novamente.",
+      "draftSaveFailed": "Não foi possível salvar as alterações no rascunho. Confira o espaço de trabalho antes de reenviar.",
+      "draftKept": "Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
+      "promptNeedsUpdate": "Atualize o Orca nesse computador para enviar uma tarefa ao iniciar.",
+      "taskNotSent": "A tarefa não foi enviada. Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
+      "newWorkspace": "Novo espaço de trabalho",
+      "messageBot": "Envie mensagem para {{name}}",
+      "terminalTakesNoTask": "Abre um terminal em branco",
+      "prompt": "Descreva uma tarefa",
+      "promptOrBot": "Descreva uma tarefa ou use @ para um bot",
+      "allProjects": "Todos os projetos",
+      "placeGone": "Escolha um espaço de trabalho",
+      "noteTag": "Nota: {{note}}",
+      "placeGoneNotice": "Esse espaço de trabalho não existe mais. Escolha onde começar.",
+      "searchProjects": "Buscar projetos",
+      "searchWorkspaces": "Buscar espaços de trabalho",
+      "projectLabel": "Projeto: {{name}}",
+      "runsOn": "Executado em {{name}}",
+      "startIn": "Começar em: {{name}}",
+      "detailsChanged": "Configurações do espaço de trabalho, alteradas",
+      "details": "Configurações do espaço de trabalho",
+      "removeTag": "Remover {{name}}",
+      "add": "Adicionar arquivos, issues e mais",
+      "gitlab": "Issues e MRs do GitLab",
+      "branches": "Branches",
+      "attachmentHostChanged": "Estes arquivos estão em outro computador. Volte ao anterior ou remova os anexos e anexe-os novamente.",
+      "filesStayed": "Os arquivos continuam em {{name}}.",
+      "machine": "Computador: {{name}}",
+      "agent": "Agente e modelo: {{name}}",
+      "setupAsk": "Executar o script de configuração?",
+      "setupRun": "Executar",
+      "setupSkip": "Pular",
+      "defaultBranch": "Branch padrão",
+      "bot": "Bot",
+      "searchModelsAndBots": "Buscar modelos e bots",
+      "searchModels": "Buscar modelos",
+      "bots": "Bots",
+      "defaultModel": "Modelo padrão",
+      "noAgent": "Nenhum agente",
+      "noMatches": "Nenhum resultado para “{{query}}”",
+      "mainCheckout": "Checkout principal",
+      "projectFolder": "Pasta do projeto",
+      "messageABot": "Enviar mensagem a um bot",
+      "threadNeedsNewerOrca": "Iniciar um agente em um espaço de trabalho existente requer uma versão mais recente.",
+      "botGone": "Esse bot não está mais disponível. Escolha quem deve fazer isso.",
+      "mayHaveOpened": "Pode ter sido aberta. Verifique esse espaço de trabalho antes de tentar novamente.",
+      "start": "Iniciar",
+      "noProject": "Sem projeto",
+      "noProjectNeedsNewerOrca": "Para começar sem projeto, é necessária uma versão mais recente.",
+      "noProjectNeedsUpdate": "Atualize o Orca",
+      "startWithoutProject": "Começar sem projeto",
+      "updateForNoProject": "Atualize o Orca nesse computador para começar sem projeto."
     }
   },
   "notifications": {
@@ -4472,7 +4518,7 @@
       "forkOriginalLatestOnly": "{{agent}} só consegue fazer fork da resposta mais recente no chat original. Abra esse chat e faça o fork da resposta mais recente quando ela terminar.",
       "forkOriginalLatestOnlyNamed": "{{agent}} só consegue fazer fork da resposta mais recente em \"{{detail}}\". Abra esse chat e faça o fork da resposta mais recente quando ela terminar.",
       "accountSwitchInProgress": "A configuração de {{agent}} está sendo alterada neste host. Tente novamente quando terminar.",
-      "agentCommandNotRunnable": "O Comando de {{agent}} em Configurações → Agentes deve ser o caminho ou nome de um programa que o Orca possa encontrar, sem argumentos nem variáveis. Altere-o ou redefina-o.",
+      "agentCommandNotRunnable": "O Comando do {{agent}} em Configurações → Agentes deve começar com um programa que o Orca consiga encontrar. Variáveis, pipes e outras sintaxes de shell não são compatíveis; use a configuração Ambiente para variáveis. Altere ou redefina o comando.",
       "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
       "antigravityAccountTypeUnsupported": "O Antigravity não oferece suporte ao tipo de conta selecionado. Atualize o Antigravity ou altere o tipo de conta em Configurações.",
       "antigravityCloudProjectMissing": "O Google Agent Platform precisa de um projeto do Google Cloud. Execute `gcloud config set project <id>` ou informe um projeto em Configurações.",
@@ -4919,6 +4965,7 @@
       "closeFailedPinned": "Desafixe esta aba no computador antes de fechá-la aqui.",
       "chatNameEmpty": "O nome do chat não pode ficar vazio",
       "chatRenameChangedElsewhere": "O chat foi renomeado em outro lugar.",
+      "terminalRenameNotConfirmed": "Confira o nome atual do terminal antes de tentar novamente.",
       "chatRenameNotConfirmed": "Tente novamente."
     },
     "useContentCreateActions": {
@@ -6889,7 +6936,8 @@
       "closeIssueTitle": "Fechar Issue",
       "closeIssueConfirm": "Fechar Issue #{{number}}?",
       "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?"
+      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
     },
     "repositories": {
       "count_one": "{{count}} repositório",
@@ -7115,6 +7163,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está pausado",
     "mobile": {
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. No seu computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a lá primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. No seu computador, abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
@@ -7817,7 +7866,8 @@
       "itemMissing": "Esse item não está neste computador."
     },
     "activity": {
-      "loading": "Carregando atividade…"
+      "loading": "Carregando atividade…",
+      "waitsOnBackground": "Aguardando a tarefa em segundo plano"
     },
     "settings": {
       "remove": "Remover",
@@ -7836,6 +7886,11 @@
       "deleteTitle": "Excluir {{name}}?",
       "deleteDetail": "A pasta dele continua em {{path}}, com a alma e a memória.",
       "deleteConfirm": "Excluir bot",
+      "useWorkers": "Usar agentes worker",
+      "trackTasks": "Acompanhar tarefas e perguntas",
+      "onlyForBot": "Apenas para {{name}}",
+      "resetToDefault": "Restaurar padrão",
+      "default": "Padrão",
       "staleTitle": "Marcar itens como parados após",
       "staleDetail": "Sem atividade por esse tempo. Itens planejados têm o triplo do tempo.",
       "staleNever": "Nunca",
@@ -8143,7 +8198,7 @@
       },
       "workspace-cleanup": {
         "name": "Limpeza de espaços de trabalho",
-        "line": "Encontra espaços de trabalho concluídos ou abandonados e oferece removê-los.",
+        "line": "Encontra espaços de trabalho concluídos ou abandonados e se oferece para removê-los.",
         "firstChat": "Lista espaços de trabalho cujo pull request foi mesclado ou que não mudaram em duas semanas, com as alterações não commitadas que tiverem. Ele remove apenas os que você escolher.",
         "watches": "Seus espaços de trabalho do Orca e os pull requests deles",
         "does": "Lista espaços de trabalho concluídos ou abandonados, com alterações não commitadas; remove apenas os que você escolher.",
@@ -8760,7 +8815,9 @@
         "later": "Mais tarde hoje",
         "monday": "Segunda-feira",
         "week": "Em uma semana",
-        "inHours": "Em {{count}} horas"
+        "inHours_one": "Em {{count}} hora",
+        "inHours_other": "Em {{count}} horas",
+        "inHours_many": "Em {{count}} horas"
       },
       "readFailedTitle": "Não foi possível carregar os itens",
       "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
@@ -8926,6 +8983,7 @@
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "yourComputer": "seu computador",
       "reachDiscord": "Publicar no Discord como {{name}}",
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",
@@ -8957,7 +9015,7 @@
       "url": "URL",
       "copy": "Copiar",
       "copyUrl": "Copiar URL",
-      "checksLabel": "Checks",
+      "checksLabel": "Verificações",
       "starts": "Inicia",
       "onlyWhen": "Só quando",
       "editInChat": "Editar no chat",
@@ -9064,33 +9122,33 @@
         "run": "execução nº {{number}}",
         "chat": "Chat",
         "runIn": "execução nº {{number}} em {{place}}",
-        "refused": "Recusado ×{{count}}",
+        "refused": "Recusada ×{{count}}",
         "refusedDetail": "chave ou assinatura errada · nada guardado",
         "overBudget": "Acima do orçamento ×{{count}}",
         "overBudgetDetail": "chamadas demais · nada guardado",
-        "duplicate": "Duplicado ×{{count}}",
-        "duplicateDetail": "já recebido",
+        "duplicate": "Duplicada ×{{count}}",
+        "duplicateDetail": "já recebida",
         "sample": "amostra",
         "queued": "Na fila",
         "queuedDetail": "aguardando o computador de {{bot}}",
         "delivered": "Entregue",
         "deliveredDetail": "no computador de {{bot}}",
-        "ignored": "Ignorado",
+        "ignored": "Ignorada",
         "ignoredDetail": "não atendeu a Só quando",
-        "paused": "Pausado",
+        "paused": "Pausada",
         "pausedDetail": "nada iniciado",
-        "cancelled": "Cancelado",
+        "cancelled": "Cancelada",
         "cancelledDetail": "pausado, rotacionado ou excluído antes",
         "waiting": "Em espera",
         "waitingDetail": "pelo limite de execuções por hora",
-        "started": "Iniciado",
-        "folded": "Agrupado",
-        "foldedDetail": "contado, não mostrado à execução",
-        "refusedOne": "Recusado",
-        "missed": "Ignorado",
+        "started": "Iniciada",
+        "folded": "Agrupada",
+        "foldedDetail": "contada, não mostrada à execução",
+        "refusedOne": "Recusada",
+        "missed": "Pulada",
         "missedDetail": "fora da tolerância de execuções perdidas da automação",
         "unavailable": "Indisponível",
-        "completed": "Concluído",
+        "completed": "Concluída",
         "failed": "Falhou",
         "unverifiable": "Não verificável",
         "unverifiableDetail": "Não é possível acessar o computador de {{bot}}"
@@ -9335,13 +9393,22 @@
       "movedSince": "{{reason}} {{name}} fica onde você o moveu.",
       "leftMoved": "{{reason}} {{name}} agora está em {{bot}}; mova de volta pelo menu dele."
     },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que o bot deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir esta tarefa agora. Escolha outro bot."
+    },
     "import": {
       "oldBot": "Bot antigo",
       "importedAs": "importado antes como {{bot}}",
       "defaultProfile": "perfil padrão",
       "profile": "perfil",
       "agent": "agente",
-      "rowDetail": "{{app}} {{kind}}",
+      "rowDetail": "{{kind}} do {{app}}",
       "bringOver": "Trazer",
       "otherApp": "Outro app…",
       "noneFoundNote": "Nenhum bot encontrado no OpenClaw (~/.openclaw), no Hermes (~/.hermes) ou no OpenBot.",
@@ -9421,6 +9488,10 @@
       },
       "telegram": {
         "message": "Em uma mensagem do Telegram"
+      },
+      "teams": {
+        "mentioned": "Quando você for mencionado no Microsoft Teams",
+        "message": "Em uma mensagem do Microsoft Teams"
       }
     },
     "chatStartFailed": "Não foi possível iniciar o chat",
@@ -9461,6 +9532,7 @@
       "kindGithub": "Thread do GitHub",
       "kindAutomation": "Execução de automação",
       "kindSide": "Chat paralelo",
+      "personHome": "Home de {{name}}",
       "replyingState": "Respondendo",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
@@ -9542,7 +9614,7 @@
       "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
-      "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",
+      "toolSignInAddressWrong": "Esse endereço não corresponde a este login. Cole o último endereço que o navegador mostrou após o login ou faça login novamente.",
       "toolSignInEnded": "O login já tinha terminado ou expirado. Comece de novo com Conectar.",
       "toolNotFound": "Este bot não tem nenhuma ferramenta chamada {{name}}.",
       "toolNeedsNoSignIn": "{{name}} usa seus valores salvos e não precisa de login.",
@@ -9755,7 +9827,7 @@
       "view": "Ver",
       "nextUpdate": "Próxima atualização",
       "sameLink": "Vai para o mesmo link. Cópias já feitas permanecem como estão.",
-      "none": "Nenhum",
+      "none": "Nenhuma",
       "soul": "Alma",
       "skills": "Skills",
       "automations": "Automações",
@@ -9787,7 +9859,7 @@
         "reviewAgain": "Revisar de novo",
         "accounts": "Contas para conectar",
         "leftOut": "Deixado de fora",
-        "none": "Nenhum",
+        "none": "Nenhuma",
         "byline": "{{who}} · {{date}} · Não revisado",
         "someone": "Alguém",
         "oneNote": "1 nota",
@@ -9911,11 +9983,11 @@
       "needsUpdate": "Para adicionar pessoas do {{services}}"
     },
     "usageLimit": {
-      "continuesAt": "Continua às {{time}}",
+      "continuesAt": "Continua: {{time}}",
       "reachedTitle": "Limite de uso atingido",
       "resetsDetail": "Redefinição: {{time}}",
-      "continues": "Continua às {{time}}",
-      "hitLimit": "Limite atingido · reinicia às {{time}}"
+      "continues": "Continua: {{time}}",
+      "hitLimit": "Limite atingido · redefinição: {{time}}"
     },
     "new": {
       "failed": "Não foi possível criar o bot",
@@ -10100,6 +10172,9 @@
       "orca": {
         "only": "Conectar apenas {{name}}",
         "already": "{{workspace}} já tem o Orca no Slack. Clique em Permitir no Slack para adicionar {{name}}.",
+        "first": "Aprove o Orca no Slack para adicionar {{name}}. Você só precisa fazer isso uma vez.",
+        "unopened": "Aprove o Orca no Slack para adicionar {{name}}.",
+        "declined": "O Orca não foi aprovado no Slack.",
         "waitingDetail": "Conclua no Slack. Se um admin precisar aprovar o Orca, volte aqui depois da aprovação.",
         "continue": "Continuar no Slack",
         "adding": "Adicionando {{name}} ao Slack…",
@@ -10472,8 +10547,8 @@
       "showMoreBots_one": "Mostrar mais {{count}} bot",
       "showMoreBots_many": "Mostrar mais {{count}} bots",
       "showMoreBots_other": "Mostrar mais {{count}} bots",
-      "paused": "Pausado",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} precisam de você"
+      "paused": "Pausados",
+      "pausedSummary": "{{title}}. Bots: {{count}}. Aguardando você: {{attention}}"
     },
     "search": {
       "pausedMatches_many": "{{count}} resultados pausados",
@@ -10533,6 +10608,13 @@
         "groupsHeading": "Grupos de {{service}}",
         "peopleIn": "Pessoas em {{org}}",
         "noMatchWithGroups": "Nenhum grupo ou pessoa corresponde a “{{query}}”"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "as equipes de {{name}}",
+        "notYet": "Conclua a configuração primeiro para escolher quem pode pedir algo a {{name}} no Teams.",
+        "noMatchDetail": "Só é possível adicionar pessoas de uma equipe que você compartilha com {{name}}. As demais recebem uma mensagem privada para falar com você."
       }
     }
   },

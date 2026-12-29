@@ -145,7 +145,14 @@ async function runMove(
   if (starting.length > 0) {
     return refusal('wsl_move_terminals_blocked', {
       detail: 'terminals-starting',
-      blockers: [{ kind: 'unverifiable', ids: starting, actions: ['wait'] }]
+      blockers: [
+        {
+          kind: 'unverifiable',
+          ids: starting,
+          actions: ['wait'],
+          causes: Object.fromEntries(starting.map((id) => [id, 'starting' as const]))
+        }
+      ]
     })
   }
   // The wait can take 20 s.
@@ -257,7 +264,7 @@ async function moveQuiesced(
   deps.progress({ distro, step: 'copying', migrationId, phase: quiesced.phase })
   const staged = await stageWslMove(deps, host, quiesced)
   stopIfCancelled()
-  const blobs = await collectWslMoveBlobs(deps, quiesced, again.worktrees, slept)
+  const blobs = await collectWslMoveBlobs(deps, quiesced, again, slept)
   const { snapshotBytes, bytesTotal } = wslMoveCopyBytes(quiesced, blobs.descriptors)
   deps.progress({
     distro,

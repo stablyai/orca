@@ -33,6 +33,14 @@ export const EDITOR_STALE_SAVE_MESSAGE =
 
 export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it wasn't saved."
 
+export function editorSaveRefusalMessage(result: EditorSaveResult | undefined): string {
+  return result === 'blocked-stale'
+    ? EDITOR_STALE_SAVE_MESSAGE
+    : result === 'not-utf8'
+      ? EDITOR_NOT_UTF8_SAVE_MESSAGE
+      : EDITOR_NOT_SAVED_MESSAGE
+}
+
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
   | {

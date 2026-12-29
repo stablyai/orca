@@ -1,3 +1,4 @@
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { IssueInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   Worktree,
@@ -72,6 +73,8 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   children: React.ReactElement
   branchName?: string
   workspaceTitle?: string
+  /** The tab the card stands for, whose name is the title. */
+  titleTab?: Tab
   /** Lines between the title and the branch. */
   identityNotes?: readonly string[]
   /** The name a rename starts from, when the title shows something else. */
