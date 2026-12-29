@@ -33,7 +33,10 @@ function describeNotice(failedReload?: LazyChunkRecoveryReloadOutcome): string {
   }
 }
 
-function showNotice(failedReload?: LazyChunkRecoveryReloadOutcome): void {
+function showNotice(
+  reload: () => Promise<void>,
+  failedReload?: LazyChunkRecoveryReloadOutcome
+): void {
   toast(translate('app.webNewBuild.title', 'Orca was updated'), {
     id: NOTICE_ID,
     description: describeNotice(failedReload),
@@ -43,8 +46,7 @@ function showNotice(failedReload?: LazyChunkRecoveryReloadOutcome): void {
       label: translate('app.webNewBuild.reload', 'Reload'),
       onClick: (event) => {
         event.preventDefault()
-        // Resolves only when the page is still here: a browser can't back up unsaved text.
-        void requestLazyChunkRecoveryReload(window).then(showNotice)
+        void reload()
       }
     }
   })
@@ -56,6 +58,24 @@ export function startWebNewBuildNotice(): () => void {
   if (!running) {
     return () => {}
   }
+  // A reconnect can replace the toast while the editor is still preparing the reload.
+  let reloadPending = false
+  let updateAvailable = false
+  async function reload(): Promise<void> {
+    if (reloadPending || !updateAvailable) {
+      return
+    }
+    reloadPending = true
+    try {
+      const outcome = await requestLazyChunkRecoveryReload(window)
+      if (updateAvailable) {
+        showNotice(reload, outcome)
+      }
+    } finally {
+      reloadPending = false
+    }
+  }
+
   let checked: { client: unknown; epoch: number } | null = null
   const check = async (reconnect: typeof checked): Promise<void> => {
     const response = await fetch(window.location.pathname, {
@@ -67,10 +87,14 @@ export function startWebNewBuildNotice(): () => void {
       return
     }
     // A proxy's sign-in page names no build and changes nothing.
-    if (served === running) {
+    if (!served) {
+      return
+    }
+    updateAvailable = served !== running
+    if (updateAvailable) {
+      showNotice(reload)
+    } else {
       toast.dismiss(NOTICE_ID)
-    } else if (served) {
-      showNotice()
     }
   }
   return subscribeWebRuntimeStatus((host) => {
