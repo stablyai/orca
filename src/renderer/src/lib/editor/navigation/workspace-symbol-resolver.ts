@@ -152,22 +152,51 @@ export async function searchWorkspaceSymbols(
     (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
   )
   // Declarations of longer names could fill the cap too, so ask for the exact name.
-  const declarationSearch: SearchOptions = {
-    ...textSearch,
-    query: buildDeclarationPattern(anyCaseName),
-    useRegex: true,
-    caseSensitive: true,
-    maxResults: MAX_DECLARATION_RESULTS
+  const searchDeclarations = (pattern: string): Promise<SearchResult | null> =>
+    host
+      .searchFiles(
+        {
+          ...textSearch,
+          query: pattern,
+          useRegex: true,
+          caseSensitive: true,
+          maxResults: MAX_DECLARATION_RESULTS
+        },
+        request.signal
+      )
+      .catch(() => null)
+  const declarationPattern = buildDeclarationPattern(anyCaseName)
+  const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+  const declarations = await searchDeclarations(
+    canBePythonName
+      ? `${declarationPattern}|${buildPythonAssignmentPattern(anyCaseName)}`
+      : declarationPattern
+  )
+  let declarationFiles = declarations?.files ?? []
+  // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
+  if (
+    canBePythonName &&
+    declarations &&
+    declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
+    !request.signal?.aborted
+  ) {
+    const keywordFiles = (await searchDeclarations(declarationPattern))?.files ?? []
+    const keywordPaths = new Set(keywordFiles.map((file) => file.filePath))
+    declarationFiles = [
+      ...keywordFiles,
+      ...declarationFiles.filter((file) => !keywordPaths.has(file.filePath))
+    ]
   }
-  const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
-  const laterHits = declarations
-    ? await findSymbolsInFiles(declarations.files, query, parsedFiles, request, host)
-    : []
+  const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
   return request.signal?.aborted ? [] : [...firstHits, ...laterHits].sort(compareHits)
 }
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
   return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+}
+
+function buildPythonAssignmentPattern(name: string): string {
+  return `^(${name})[ \\t]*(?::[^=\\n]{1,160})?=(?:[^=\\n]|$)`
 }
 
 /** Regex source for the indented variables that parsing lists, which are not locals. */
@@ -191,16 +220,23 @@ async function findSymbolsInFiles(
   request: SearchWorkspaceSymbolsRequest,
   host: WorkspaceSymbolSearchHost
 ): Promise<ScoredSymbolHit[]> {
-  const name = `[\\w$]*${escapeRegex(query)}[\\w$]*`
+  const escapedQuery = escapeRegex(query)
+  const name = `[\\w$]*${escapedQuery}[\\w$]*`
+  const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
     if (!pattern) {
       const sources = [
+        family === 'python' && canMatchPythonAssignment
+          ? buildPythonAssignmentPattern(
+              `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
+            )
+          : null,
         buildIndentedVariablePattern(name, family),
         buildDeclarationPattern(name, family)
       ]
-      pattern = new RegExp(sources.filter(Boolean).join('|'), 'i')
+      pattern = new RegExp(sources.filter(Boolean).join('|'), family === 'python' ? 'iu' : 'i')
       patterns.set(family, pattern)
     }
     return pattern
@@ -220,7 +256,11 @@ async function findSymbolsInFiles(
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
-          fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(declaredName, query))
+          const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
+          const isPythonAssignment =
+            grammar.family === 'python' && canMatchPythonAssignment && declaration[1] !== undefined
+          // Repeated assignments like `router = APIRouter()` must not push keyword declarations out of the parse slots.
+          fileScore = Math.max(fileScore, isPythonAssignment ? matchScore / 10 : matchScore)
         } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
           fileScore = Math.max(fileScore, 20)
         }
