@@ -274,7 +274,7 @@ async function reopenOnServer(
   if (!request.current()) {
     return
   }
-  const result = await reopenServerClosedTab(environmentId, worktreeId)
+  const result = await reopenServerClosedTab(environmentId, worktreeId, request.current)
   if (result === 'reopened') {
     if (order !== undefined) {
       appStoreActions.dropServerClosedTabKinds(worktreeId, 'newest', order)

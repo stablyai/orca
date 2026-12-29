@@ -186,7 +186,11 @@ export type BrowserSlice = {
     options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
-  reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
+  reopenClosedBrowserTab: (
+    worktreeId: string,
+    browserTabId?: string,
+    activate?: boolean
+  ) => BrowserWorkspace | null
   /** Activation uses the tab's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
   setActiveBrowserTab: (tabId: string, targetWorktreeId?: string) => void

@@ -16,7 +16,7 @@ export function createBrowserTabFocusActions(
   get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
-    reopenClosedBrowserTab: (worktreeId, browserTabId) => {
+    reopenClosedBrowserTab: (worktreeId, browserTabId, activate = true) => {
       // Why: read and pop atomically inside set() so two rapid Cmd+Shift+T presses can't both restore the same entry (TOCTOU).
       let entryToRestore: ClosedBrowserWorkspaceSnapshot | undefined
 
@@ -54,7 +54,7 @@ export function createBrowserTabFocusActions(
       if (pages.length === 0) {
         const restored = get().createBrowserTab(worktreeId, snap.url, {
           title: snap.title,
-          activate: true,
+          activate,
           sessionProfileId,
           sessionPartition,
           ...(snap.docLocation ? { docLocation: snap.docLocation } : {}),
@@ -72,7 +72,7 @@ export function createBrowserTabFocusActions(
       const [firstPage, ...restPages] = pages
       const restored = get().createBrowserTab(worktreeId, firstPage.url, {
         title: firstPage.title,
-        activate: true,
+        activate,
         sessionProfileId,
         sessionPartition,
         targetGroupId: entryToRestore.position?.groupId,
