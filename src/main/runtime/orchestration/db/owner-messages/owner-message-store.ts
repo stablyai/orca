@@ -1,7 +1,6 @@
 import {
   OWNER_MESSAGE_KIND_STATES,
   type OwnerMessage,
-  type OwnerMessageAuthor,
   type OwnerMessageKind,
   type OwnerQuestionReplies
 } from '#shared/owner-messages/owner-message'
@@ -13,7 +12,6 @@ import {
   isSameAgent,
   parseAskerProcess,
   toOwnerMessage,
-  writtenFrom,
   type OwnerMessageAsker,
   type OwnerMessageRow,
   type OwnerMessageShownRow
@@ -96,23 +94,22 @@ function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | 
   return ['worktree_id IS ? AND closed_at <= ?', [which.worktreeId, which.closedAtMost]]
 }
 
-const authorArgs = (author: OwnerMessageAuthor): [string | null, string | null] => [
-  author.paneKey === null ? null : paneKeyMatchSuffix(author.paneKey),
-  author.orcaSessionId
-]
-
 export class OwnerMessageStore extends OrchestrationStore {
-  private openCountOf(author: OwnerMessageAuthor): number {
+  // The messages it can list and remove: a later agent in the same pane starts its own count.
+  private openCountOf(author: OwnerMessageAsker): number {
     const rows = this.db
       .prepare(
-        `SELECT pane_key, orca_session_id FROM owner_messages WHERE closed_at IS NULL
-           AND (${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ? OR orca_session_id = ?)`
+        `SELECT * FROM owner_messages WHERE closed_at IS NULL
+           AND (orca_session_id = ?
+             OR (asker_incarnation = ? AND ${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ?))`
       )
-      .all(...authorArgs(author))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exactly these two columns.
-    return (rows as Pick<OwnerMessageRow, 'pane_key' | 'orca_session_id'>[]).filter((row) =>
-      writtenFrom(row, author)
-    ).length
+      .all(
+        author.orcaSessionId,
+        author.processIncarnation,
+        author.paneKey === null ? null : paneKeyMatchSuffix(author.paneKey)
+      )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the table this file creates.
+    return (rows as OwnerMessageRow[]).filter((row) => isSameAgent(row, author)).length
   }
 
   add(
