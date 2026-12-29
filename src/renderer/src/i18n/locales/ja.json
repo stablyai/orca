@@ -23192,8 +23192,6 @@
         "chip": "目標",
         "exitMode": "目標モードを終了",
         "sentAsGoal": "目標として送信",
-        "collapse": "目標の全文を非表示",
-        "expand": "目標の全文を表示",
         "pause": "目標を一時停止",
         "resume": "目標を再開",
         "pursuing": "目標",
@@ -23201,9 +23199,10 @@
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
         "checks_other": "チェック {{count}} 回",
-        "last-check": "前回の目標チェック",
+        "last-check": "最新のチェック",
         "set": "目標",
-        "checks_one": "{{count}} 件のチェック"
+        "checks_one": "{{count}} 件のチェック",
+        "original": "元の目標"
       },
       "piGoal": {
         "label": "目標",

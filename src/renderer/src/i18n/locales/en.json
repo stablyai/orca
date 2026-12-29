@@ -24415,8 +24415,6 @@
         "chip": "Goal",
         "exitMode": "Exit goal mode",
         "sentAsGoal": "Sent as goal",
-        "collapse": "Hide full goal",
-        "expand": "Show full goal",
         "pause": "Pause goal",
         "resume": "Resume goal",
         "pursuing": "Goal",
@@ -24426,7 +24424,8 @@
         "limited": "Goal limited",
         "checks_one": "{{count}} check",
         "checks_other": "{{count}} checks",
-        "last-check": "Last goal check"
+        "last-check": "Latest check",
+        "original": "Original goal"
       },
       "piGoal": {
         "label": "Goal",

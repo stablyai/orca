@@ -23086,8 +23086,6 @@
         "chip": "目标",
         "exitMode": "退出目标模式",
         "sentAsGoal": "作为目标发送",
-        "collapse": "隐藏完整目标",
-        "expand": "显示完整目标",
         "pause": "暂停目标",
         "resume": "恢复目标",
         "pursuing": "目标",
@@ -23095,9 +23093,10 @@
         "blocked": "目标受阻",
         "limited": "目标受限",
         "checks_other": "{{count}} 次检查",
-        "last-check": "上次目标检查",
+        "last-check": "最新检查",
         "set": "目标",
-        "checks_one": "{{count}} 项检查"
+        "checks_one": "{{count}} 项检查",
+        "original": "原始目标"
       },
       "piGoal": {
         "label": "目标",

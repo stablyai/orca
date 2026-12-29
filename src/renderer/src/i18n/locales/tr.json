@@ -24397,8 +24397,6 @@
         "chip": "Hedef",
         "exitMode": "Hedef modundan çık",
         "sentAsGoal": "Hedef olarak gönderildi",
-        "collapse": "Hedefin tamamını gizle",
-        "expand": "Hedefin tamamını göster",
         "pause": "Hedefi duraklat",
         "resume": "Hedefe devam et",
         "pursuing": "Hedef",
@@ -24408,7 +24406,8 @@
         "limited": "Hedef sınırına ulaşıldı",
         "checks_one": "{{count}} kontrol",
         "checks_other": "{{count}} kontrol",
-        "last-check": "Son hedef kontrolü"
+        "last-check": "Son kontrol",
+        "original": "Asıl hedef"
       },
       "piGoal": {
         "label": "Hedef",

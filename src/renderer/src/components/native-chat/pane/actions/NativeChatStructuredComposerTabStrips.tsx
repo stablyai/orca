@@ -6,6 +6,7 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
+import { refocusAfterQueueAction } from '../../queue/native-chat-queue-refocus'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type QueuedMessagesProps = Parameters<typeof NativeChatQueuedMessageList>[0]
@@ -78,6 +79,7 @@ export function NativeChatStructuredComposerTabStrips(props: {
 
 function NativeChatStructuredGoalStrip(props: {
   sessionId: string
+  focusComposer: () => void
   runtimeContext: NativeChatImageRuntimeContext
   threadGoal: StructuredAgentSessionThreadGoal | null | undefined
   transport: NativeChatStructuredComposerTransport
@@ -122,7 +124,10 @@ function NativeChatStructuredGoalStrip(props: {
         if (!threadGoal.hostChanges) {
           transport.onSubmitted?.()
         }
-        void threadGoal.change(change)
+        const changed = threadGoal.change(change)
+        if (change.kind === 'clear') {
+          refocusAfterQueueAction(changed, document.activeElement, props.focusComposer)
+        }
       }}
     />
   )
