@@ -94,10 +94,11 @@ export class CoreService extends Disposable implements ICoreService {
     this._onData.fire(data);
   }
 
-  public triggerBinaryEvent(data: string): void {
+  public triggerBinaryEvent(data: string, keepsSelection: boolean): void {
     if (this._optionsService.rawOptions.disableStdin) {
       return;
     }
+    this._onUserInput.fire(keepsSelection);
     this._logService.debug(`sending binary "${data}"`);
     this._logService.trace(`sending binary (codes)`, () => data.split('').map(e => e.charCodeAt(0)));
     this._onBinary.fire(data);

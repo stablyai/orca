@@ -86,6 +86,19 @@ it('keeps a selection through hover, right-click and repeated mouse modes until 
   expect(terminal.hasSelection()).toBe(false)
 })
 
+it('clears on a binary mouse press after the app repeats button tracking', async () => {
+  const binary: string[] = []
+  terminal.onBinary((data) => binary.push(data))
+  await write('\x1b[?1002h')
+  terminal.select(0, 0, 11)
+  await write('\x1b[?1002h')
+  expect(terminal.getSelection()).toBe('hello world')
+
+  reportMouse(LEFT, PRESS)
+  expect(binary).toEqual(['\x1b[M $%'])
+  expect(terminal.hasSelection()).toBe(false)
+})
+
 it('clears a word picked by right-click on the next mouse report', async () => {
   await write('\x1b[?1003h\x1b[?1006h\r\x1b[Kalpha')
   rightClickWordAtRowStart()
