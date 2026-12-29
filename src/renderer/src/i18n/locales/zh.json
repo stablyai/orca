@@ -3504,7 +3504,8 @@
       "composerCreateHandoff": {
         "reopen": "重新打开",
         "preparationTimedOut": "工作树准备超时",
-        "needsInput": "需要更多输入，因此未创建工作树"
+        "needsInput": "需要更多输入，因此未创建工作树",
+        "needsSetupChoice": "未为 {{project}} 创建工作区。请重新选择该项目，并选择是否运行其设置。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "正在检出文件… {{percent}}%",
