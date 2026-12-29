@@ -173,7 +173,8 @@ export function useCodexResetAction(
   }
 
   const handleConfirmReset = async (): Promise<void> => {
-    if (resetBlocked || isRedeemingReset || !canRedeemCurrentReset()) {
+    // Why: a dialog closed by a changed offer still takes clicks while it fades out.
+    if (!resetConfirmOpen || resetBlocked || isRedeemingReset || !canRedeemCurrentReset()) {
       return
     }
     const revision = resetConfirmationRevision.current

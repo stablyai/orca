@@ -66,6 +66,7 @@ export class CodexResetCreditUse {
 
   async consume(options: {
     idempotencyKey: string
+    creditId?: string
     target: RateLimitRuntimeTarget
     codexHomePath: string | null
   }): Promise<CodexRateLimitResetResult> {
@@ -86,6 +87,7 @@ export class CodexResetCreditUse {
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
         idempotencyKey: options.idempotencyKey,
+        creditId: options.creditId,
         networkProxySettings: this.deps.networkProxySettings()
       })
       const state = await this.readAfterReset(

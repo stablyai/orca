@@ -280,12 +280,12 @@ export async function readCodexRateLimitsViaRpc(
 }
 
 export async function consumeCodexResetCreditViaRpc(
-  options: CodexAppServerBaseOptions & { idempotencyKey: string }
+  options: CodexAppServerBaseOptions & { idempotencyKey: string; creditId?: string }
 ): Promise<CodexRateLimitResetOutcome> {
   const response = await runCodexAppServerRequest({
     ...options,
     method: 'account/rateLimitResetCredit/consume',
-    params: { idempotencyKey: options.idempotencyKey }
+    params: { idempotencyKey: options.idempotencyKey, creditId: options.creditId }
   })
   if (response.kind === 'ok') {
     return mapRpcConsumeOutcome(response.result)
