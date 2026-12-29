@@ -178,7 +178,7 @@ export function useBotTeamShareList(
       void resendBotTeamShare(bot, person.key)
         .then(({ emailed }) => {
           if (!emailed) {
-            toast.message(t('bots.teamShare.emailNotSent', 'Email not sent yet'))
+            toast.message(t('bots.teamShare.emailNotSent', 'Email not sent'))
           }
         })
         .catch(failed),

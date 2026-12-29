@@ -32,6 +32,10 @@ import {
   endStoppedStructuredAgentSession,
   type StructuredAgentSessionStopWindDown
 } from '../termination/structured-agent-session-stop-wind-down'
+import {
+  keptAgentStillRuns,
+  stopKeptAgentTurn
+} from '../termination/structured-agent-session-kept-agent-stop'
 import { performCancel, type AcceptedChatStop } from './structured-agent-session-turns-cancel'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
@@ -96,6 +100,10 @@ export function mutateWithChatStop<TValue>(
     acceptedStop: AcceptedChatStop,
     endsSession: boolean
   ): Promise<ChatStopOutcome> => {
+    if (target.reach === 'kept') {
+      await stopKeptAgentTurn(context, sessionId)
+      return { ok: true, value: { ...named, cancelled: true } }
+    }
     // Turns may advance during acceptance; only a replacement child escapes this Stop.
     const current = context.sessions.get(ctx.sessionId)?.child
     if (target.reach === 'withdraw' || !target.child || current !== target.child) {
@@ -206,6 +214,7 @@ export function mutateWithChatStop<TValue>(
       endsSession,
       stoppedPrePrompt: reached || operations.length > 0 || flight !== undefined,
       stoppedSend: params.stoppedSend,
+      keptAgentRuns: keptAgentStillRuns(sessionId),
       withdrawsContinue: withdrawnCut !== undefined
     })
     if (!target) {
