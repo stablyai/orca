@@ -36,10 +36,12 @@ export function restartsMirroredPaneOnHost(
     },
     (reply) => {
       const state = useAppStore.getState()
-      if (reply?.ok) {
-        state.clearCodexRestartNotice(ptyId)
-      } else {
-        state.reopenCodexRestartPrompt(ptyId)
+      const settle = reply?.ok ? state.clearCodexRestartNotice : state.reopenCodexRestartPrompt
+      settle(ptyId)
+      // The notice follows the pane when it binds the new terminal before this reply.
+      const boundPtyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
+      if (boundPtyId && boundPtyId !== ptyId) {
+        settle(boundPtyId)
       }
     }
   )
