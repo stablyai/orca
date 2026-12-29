@@ -76,6 +76,18 @@ const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   'slackHandOff:redeem'
 ])
 
+function skipOutdatedMoveWrite(channel: BackendCoreIpcInvokeChannel, sender: WebContents): boolean {
+  return (
+    (channel === 'session:set' ||
+      channel === 'session:patch' ||
+      channel === 'session:patch-entries' ||
+      channel === 'ui:set' ||
+      channel === 'ui:patchActivityMarks' ||
+      channel === 'session:save-pure-client-desktop-overlay') &&
+    isOutdatedMovePage(sender.id)
+  )
+}
+
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
     return worktreeSenderWindow(sender)
@@ -118,14 +130,7 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    if (
-      (channel === 'session:set' ||
-        channel === 'session:patch' ||
-        channel === 'session:patch-entries' ||
-        channel === 'ui:set' ||
-        channel === 'ui:patchActivityMarks') &&
-      isOutdatedMovePage(event.sender.id)
-    ) {
+    if (skipOutdatedMoveWrite(channel, event.sender)) {
       return channel.startsWith('session:') ? { status: 'skipped' } : undefined
     }
     const resourceView =
