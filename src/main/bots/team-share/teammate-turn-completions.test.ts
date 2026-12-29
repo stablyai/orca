@@ -266,8 +266,8 @@ function setupHost() {
   })
 
   const runtime = {
-    bots: { list: () => [BOT_ALPHA, BOT_BETA] },
     parts: {
+      bots: { records: { list: () => [BOT_ALPHA, BOT_BETA] } },
       orchestration: { getExistingOrchestrationDb: () => db },
       catalog: {
         readAgentWorkspaceSet: async (botId: string) =>

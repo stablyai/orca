@@ -79,7 +79,7 @@ export function botMailSessionStillCurrent(
   chatId: string,
   sessionId: string
 ): boolean {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     return false
   }
@@ -125,7 +125,7 @@ export async function closeMemberChat(
     return
   }
   const finish = async () => {
-    const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === member.botId)
     if (!bot) {
       return
     }

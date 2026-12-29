@@ -101,8 +101,8 @@ describe('orca bot chats close', () => {
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
-      bots: { list: () => bots, assertEnabled: () => {} },
       parts: {
+        bots: { records: { list: () => bots, assertEnabled: () => {} } },
         records: {
           teammateOfTerminalHandle: (handle: string) =>
             handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
