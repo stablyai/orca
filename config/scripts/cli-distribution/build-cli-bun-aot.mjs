@@ -47,7 +47,7 @@ const recordOrder = argv.includes('--record-order')
 const disableAotOrder = argv.includes('--no-aot-order')
 const orderFilePath = join(ROOT, 'config/scripts/cli-distribution/orca-cli-aot.order')
 const isWindows = process.platform === 'win32'
-// macOS keeps automatic trim only: feature lists split __TEXT into more segments and start slower.
+// macOS takes no trim, startup order or strict eval ban: trimmed builds start slower there (more __TEXT segments).
 const isMac = process.platform === 'darwin'
 const exeSuffix = isWindows ? '.exe' : ''
 
@@ -58,7 +58,7 @@ if (helpRes.status !== 0 || !helpText.includes('--aot')) {
     `[build-cli-bun-aot] ${bunExecutable} does not support --aot; install Bun canary or set ORCAD_BUN_EXECUTABLE.`
   )
 }
-const supportsTrim = helpText.includes('--trim')
+const supportsTrim = !isMac && helpText.includes('--trim')
 const supportsNoSource = helpText.includes('--no-compile-function-source')
 const bunSupportsOrder = supportsBunAotOrder(bunExecutable, ROOT)
 if (recordOrder && process.platform !== 'linux') {
@@ -130,7 +130,7 @@ try {
             autoloadBunfig: false,
             ...(supportsNoSource ? { functionSource: false } : {}),
             ...(isMac ? {} : { disallowCodeGenerationFromStrings: 'strict' }),
-            ...(supportsTrim ? { trim: isMac ? true : { remove: BUN_AOT_CLI_TRIM_REMOVE } } : {})
+            ...(supportsTrim ? { trim: { remove: BUN_AOT_CLI_TRIM_REMOVE } } : {})
           }
         },
         ROOT
