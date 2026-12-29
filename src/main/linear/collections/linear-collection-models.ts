@@ -12,7 +12,7 @@ import type {
   LinearWorkspaceError,
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
-import { linearLabelColors } from '../issues/linear-label-colors'
+import { linearLabelColors } from '#shared/linear/label-colors'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import type {
   LinearCustomViewNode,

@@ -74,7 +74,11 @@ export function useTaskPageDetailRouting(
               Object.assign(
                 patch,
                 field === 'labels'
-                  ? { labels: publication.patch.labels, labelIds: publication.patch.labelIds }
+                  ? {
+                      labels: publication.patch.labels,
+                      labelIds: publication.patch.labelIds,
+                      labelColors: publication.patch.labelColors
+                    }
                   : { [field]: publication.patch[field] }
               )
             }

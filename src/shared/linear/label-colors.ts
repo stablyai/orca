@@ -1,7 +1,4 @@
-import {
-  normalizeGitHubLabelColor,
-  setGitHubLabelColor
-} from '#shared/github/work-items/label-colors'
+import { normalizeGitHubLabelColor, setGitHubLabelColor } from '../github/work-items/label-colors'
 
 export function linearLabelColors(
   labels: readonly { name: string; color?: string | null }[]

@@ -1,7 +1,7 @@
 import { sortByUpdatedAtDescending } from '../../../shared/collections/updated-at-order'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
-import { linearLabelColors } from './linear-label-colors'
+import { linearLabelColors } from '#shared/linear/label-colors'
 import { buildLinearListIssueFilter } from './issue-list-filter'
 import {
   ALL_ISSUES_QUERY,
