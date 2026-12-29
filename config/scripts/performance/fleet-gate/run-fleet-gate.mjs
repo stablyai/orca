@@ -53,6 +53,7 @@ import {
   readSeedReceipt,
   SEED_SHAPE
 } from './fleet-gate-synthetic-seed.mjs'
+import { detachedDesktopSession } from '../../test-runtime/environment/detached-desktop-session.mjs'
 
 const KEEP_SEEDS = 2
 // Idle agents spread over this many workspaces; the #42104 report had ~500 keyed statuses on ~1,900 workspaces.
@@ -125,6 +126,7 @@ function isolatedEnv(runDir, userDataDir) {
   )
   return {
     ...env,
+    ...detachedDesktopSession(env),
     ...(virtualDisplay
       ? { DISPLAY: virtualDisplay.display, ORCA_E2E_HEADFUL: '1' }
       : { ORCA_E2E_HEADLESS: '1' }),
