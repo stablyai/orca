@@ -24,6 +24,7 @@ import {
 import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { handUnsavedDiffTextsToEditTabs } from './unsaved-diff-text-handover'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
 export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
@@ -107,6 +108,7 @@ function collectPtyWorkspaceMap(
  */
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
+  scope: ReleaseScope,
   flushPendingSessionWrite: () => Promise<void>
 ): {
   readonly promise: Promise<void>
@@ -162,6 +164,21 @@ function flushDraftsAndSessionForWorkspaces(
         })
       )
     )
+  }
+
+  const diffTexts = handUnsavedDiffTextsToEditTabs(
+    workspaceKeys,
+    (tab) =>
+      !isGroupScopedRelease(scope) ||
+      scope.tabIds?.includes(tab.id) === true ||
+      scope.groupIds?.includes(tab.groupId) === true
+  )
+  if (diffTexts.length > 0) {
+    const handedOver = Promise.all(diffTexts).then(async (results) => {
+      await flushPendingSessionWrite()
+      return results.every(Boolean)
+    })
+    lanes.push(track('diff-texts', handedOver))
   }
 
   lanes.push(track('chat-drafts', nativeChatComposerDraftWritesSettled()))
@@ -234,7 +251,7 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, request, () => {
       void flushPureClientDesktopOverlays()
       return deps.flushPendingSessionWrite()
     })

@@ -27,7 +27,8 @@ vi.mock('@/store/index', () => ({
   }
 }))
 
-vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
+vi.mock('@/store/slices/editor/buffers/editor-pending-flush', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   flushClosingEditorBuffers: vi.fn(),
   flushEditorFrames: vi.fn(async () => true),
   hasEditorFrameFlush: vi.fn(() => false)
@@ -36,6 +37,17 @@ vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
 vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-timers', () => ({
   cancelPendingSimulatorPaneShutdown: vi.fn()
 }))
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 import {
   installNativeChatDraftRecord,
@@ -52,6 +64,10 @@ import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { useAppStore } from '@/store/index'
+import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
 describe('window ownership release listener draft flush budget', () => {
   let onReleaseHandler: ((request: OwnershipReleaseRequest) => void) | null = null
@@ -205,6 +221,54 @@ describe('window ownership release listener draft flush budget', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(sent).toEqual(['typed', 'released'])
     controller.close(true)
+  })
+
+  it('saves the unsaved text of a moving diff, and opens nothing for a clean one', async () => {
+    vi.useRealTimers()
+    const store = createTestStore()
+    const diff = (name: string, isDirty: boolean) => ({
+      id: `diff:${name}`,
+      filePath: `/w1/${name}`,
+      relativePath: name,
+      worktreeId: 'repo::/w1',
+      language: 'plaintext',
+      mode: 'diff' as const,
+      diffSource: 'unstaged' as const,
+      isDirty,
+      lastKnownDiskSignature: `disk-${name}`
+    })
+    store.setState({
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: 'repo::/w1', repoId: 'repo', path: '/w1', hostId: 'local' })]
+      },
+      openFiles: [diff('typed.txt', true), diff('clean.txt', false)],
+      editorDrafts: { 'diff:typed.txt': 'typed in the diff' }
+    })
+    const getState = vi.spyOn(useAppStore, 'getState').mockImplementation(store.getState)
+    const main = await drawTabsFromMain(store)
+    let saved: unknown
+    dispose = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: async () => {
+        saved = buildWorkspaceSessionPayload(store.getState()).openFilesByWorktree
+      }
+    })
+    onReleaseHandler?.({
+      transferId: 'tx-diff',
+      workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+    })
+    await vi.waitFor(() => expect(replies).toEqual([{ transferId: 'tx-diff', heldInput: {} }]))
+    main.close()
+    getState.mockRestore()
+
+    expect(saved).toEqual({
+      'repo::/w1': [
+        expect.objectContaining({
+          filePath: '/w1/typed.txt',
+          dirtyDraftContent: 'typed in the diff',
+          lastKnownDiskSignature: 'disk-typed.txt'
+        })
+      ]
+    })
   })
 
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {
