@@ -14,6 +14,84 @@ const h = pollClientHarness()
 const { startClient, poll } = h
 
 describe('ConnectorPollClient', () => {
+  it('says a share only once saved, and holds only what the cloud names, else what it took', async () => {
+    const { client, machine } = startClient()
+    h.fake.features = ['bots.shares']
+    await settle()
+    const share = (shareId: string) => {
+      machine.botList = [{ ...FAKE_BOT, sharedWith: [{ shareId, email: 'dora@example.com' }] }]
+      client.sayChanged()
+    }
+    const saved = Promise.withResolvers<void>()
+    machine.sharesSaved = () => saved.promise
+    const answered = vi.fn()
+    void client.sharesHeld(['s1']).then(answered)
+    share('s1')
+    await settle(1_000)
+    expect(JSON.stringify(h.fake.hellos)).not.toContain('s1')
+    expect(answered).not.toHaveBeenCalled()
+    saved.resolve()
+    await settle(1_000)
+    // An older cloud names none: taking the hello stands for it.
+    expect(answered).toHaveBeenCalledWith(['s1'])
+
+    // Kept for another computer: taken, but not held.
+    h.fake.sharesHeld = []
+    share('s2')
+    const refused = client.sharesHeld(['s2'])
+    await settle(1_000)
+    await expect(refused).resolves.toEqual([])
+    // The other computer let it go: the next press asks again, though the same is said.
+    h.fake.sharesHeld = ['s2']
+    const resent = client.sharesHeld(['s2'])
+    await settle(1_000)
+    await expect(resent).resolves.toEqual(['s2'])
+    // A cloud from before shares took the hello and dropped them.
+    h.fake.sharesHeld = undefined
+    h.fake.features = undefined
+    share('s4')
+    const dropped = client.sharesHeld(['s4'])
+    await settle(1_000)
+    await expect(dropped).resolves.toEqual([])
+    // Never listed: no wait outlives the press.
+    const late = client.sharesHeld(['s3'])
+    await settle(6_000)
+    await expect(late).resolves.toEqual([])
+    client.stop()
+  })
+
+  it('asks at once for a share pressed while it waits to retry, but not inside a Retry-After', async () => {
+    h.fake.features = ['bots.shares']
+    h.fake.online = false
+    const { client, machine } = startClient()
+    await settle(60_000)
+    h.fake.online = true
+    machine.botList = [{ ...FAKE_BOT, sharedWith: [{ shareId: 's1', email: 'dora@example.com' }] }]
+    const pressed = client.sharesHeld(['s1'])
+    await settle(500)
+    await expect(pressed).resolves.toEqual(['s1'])
+    client.stop()
+
+    // Connected, the share not held, and the cloud asks for 40 s: the press waits that out too.
+    h.fake.sharesHeld = []
+    const busy = startClient(undefined, undefined, (made) => (made.botList = machine.botList))
+    await settle(100)
+    h.fake.answerPoll({ status: 503, headers: { 'retry-after': '40' } })
+    await settle(100)
+    const said = h.fake.hellos.length
+    const waiting = busy.client.sharesHeld(['s1'])
+    // A new share says a changed hello of its own, which waits as well.
+    const sharedWith = [{ shareId: 's2', email: 'erin@example.com' }]
+    busy.machine.botList = [{ ...FAKE_BOT, sharedWith }]
+    busy.client.sayChanged()
+    await settle(35_000)
+    expect(h.fake.hellos).toHaveLength(said)
+    await settle(10_000)
+    expect(h.fake.hellos.length).toBeGreaterThan(said)
+    busy.client.stop()
+    await waiting
+  })
+
   it('refuses stale and unreadable deliveries without the seam, and still runs the rest', async () => {
     const { client, calls } = startClient()
     await settle()

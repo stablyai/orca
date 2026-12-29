@@ -9,6 +9,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 // Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
 const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
@@ -262,5 +263,6 @@ export async function listFilesChangedSinceCheckpoint(input: {
       diffRaw.stderr.trim() || 'Could not inspect the workspace for checkpoint restore.'
     )
   }
+  await listUnopenedFolders({ target, env, gitArgs: worktreeGitArgs, stderr: diffRaw.stderr })
   return parseDiffFilesRaw(diffRaw.stdout)
 }

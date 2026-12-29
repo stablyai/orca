@@ -35,8 +35,8 @@ const OWNER: TeamShareOwner = { name: 'Jinwoo Hong', email: 'jinwoo@stably.ai' }
 const PEOPLE = {
   alice: { kind: 'account', key: 'alice', name: 'Alice Chen', email: 'alice@stably.ai' },
   bo: { kind: 'account', key: 'bo', name: 'Bo Park', email: 'bo@stably.ai' },
-  dana: { kind: 'invite', key: 'dana', email: 'dana@acme.co' },
-  danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@acme.co' },
+  dana: { kind: 'invite', key: 'dana', email: 'dana@example.com', emailed: false },
+  danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@example.com' },
   mei: { kind: 'account', key: 'mei', name: 'Mei Tanaka', email: 'mei@stably.ai' },
   raj: { kind: 'account', key: 'raj', name: 'Raj Patel', email: 'raj@stably.ai' },
   lena: { kind: 'account', key: 'lena', name: 'Lena Fischer', email: 'lena@stably.ai' },
@@ -62,7 +62,7 @@ const invite = (email: string): TeamShareSuggestion => ({ kind: 'invite', key: e
 
 const STAGED = {
   priya: invite('priya@stably.ai'),
-  dana: invite('dana@acme.co'),
+  dana: invite('dana@example.com'),
   sam: invite('sam@stably.ai')
 } satisfies Record<string, TeamShareSuggestion>
 
@@ -132,7 +132,8 @@ function Scene({
             ...staged.map((entry): TeamSharePerson => ({
               kind: 'invite',
               key: entry.key,
-              email: entry.email
+              email: entry.email,
+              emailed: true
             }))
           ])
           setStaged([])
@@ -209,7 +210,7 @@ export const removeConfirm = scene(['alice', 'bo', 'dana'], {
 export const inviteMenu = scene(['alice', 'bo', 'dana'], {
   interact: () => {
     const trigger = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Invite actions for dana@acme.co"]'
+      'button[aria-label="Invite actions for dana@example.com"]'
     )
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   }
