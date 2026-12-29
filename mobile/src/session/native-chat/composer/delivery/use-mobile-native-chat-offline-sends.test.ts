@@ -322,6 +322,44 @@ describe('useMobileNativeChatOfflineQueue', () => {
     }
   })
 
+  it('sends a resumed message once a later message sent by hand is confirmed', async () => {
+    const sent: string[] = []
+    const StructuredQueue = structuredQueue(sent, () => Promise.resolve(true))
+    restoreMobileNativeChatOfflineSends(SCOPE, [
+      { text: 'first', images: [], files: [], skills: [], skillOrigin: null }
+    ])
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        renderer = create(createElement(StructuredQueue, { lock: null }))
+      })
+      await act(async () => {
+        await queue?.send('later')
+      })
+      const later = readMobileNativeChatOfflineSends(SCOPE).find(({ text }) => text === 'later')!
+      await act(async () => {
+        await queue?.sendNow(later.id)
+      })
+      await act(async () => {
+        await queue?.resume()
+      })
+      expect(sent).toEqual(['later'])
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS + 1000)
+      })
+      expect(sent).toEqual(['later', 'first'])
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNCONFIRMED_SEND_DEADLINE_MS + 1000)
+      })
+      expect(sent).toEqual(['later', 'first'])
+      expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps an edited offline message on its saved agent even if the queue resumes during the edit', async () => {
     const target = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
     const received: { text: string; target?: MobileNativeChatSendIntent['targetSelection'] }[] = []

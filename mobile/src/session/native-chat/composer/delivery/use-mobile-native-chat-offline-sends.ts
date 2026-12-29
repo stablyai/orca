@@ -116,12 +116,13 @@ export function useMobileNativeChatOfflineQueue(args: {
     []
   )
 
-  const head = sends[0]
+  // Watches the whole queue: a later message still on its way also holds the head back.
   useEffect(() => {
+    const head = sends[0]
     if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
       void dispatch(scope, head.id)
     }
-  }, [dispatch, draining, head, ready, scope])
+  }, [dispatch, draining, ready, scope, sends])
 
   const queueSend = useCallback<Send>(
     async (text, intent) => {
