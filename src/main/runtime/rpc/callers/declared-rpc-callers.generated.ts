@@ -731,6 +731,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'files.listMarkdownDocuments': CALLERS_9,
   'files.open': CALLERS_17,
   'files.openDiff': CALLERS_8,
+  'files.openMediaStream': CALLERS_0,
   'files.pathsExist': CALLERS_17,
   'files.read': CALLERS_17,
   'files.readChatImage': CALLERS_8,

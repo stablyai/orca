@@ -2,6 +2,7 @@ import { BotSharePhoneCredentialOutbox } from '../../../../bots/team-share/bot-s
 import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
 import { forgetPairedDeviceBrowserTabs } from '../../../browser/client-pages/client-hosted-browser-tab-records'
 import { forgetDesktopBrowserBridgeDevice } from '../../../desktop-browser-bridge/desktop-browser-bridge-routing-state'
+import { runtimeMediaStreams } from '../../../files/runtime-media-streams'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { settleRemovedPairedClient } from '../../../orchestration/federation/client-asks/client-ask-queue'
 import { isStructuredNativeChatDefaultFor } from '../../methods/structured-sessions/structured-agent-session-policy'
@@ -60,7 +61,14 @@ export function createPairingParts(host: PairingPartsHost) {
     userDataPath,
     enableWebSocket,
     runtime,
-    pairedDevicesChanged: (change) => notices.pairedDevicesChanged(change)
+    pairedDevicesChanged: (change) => {
+      // An edit to the registry on disk bypasses PairedDeviceRemoval.
+      for (const id of change.removedRuntimeDeviceIds) {
+        runtimeMediaStreams.revokeDevice(id)
+        sockets.terminateDevice(id)
+      }
+      notices.pairedDevicesChanged(change)
+    }
   })
   const desktopClients = new DeclaredDesktopClients()
   const serverRelay = new PairedServerRelay({

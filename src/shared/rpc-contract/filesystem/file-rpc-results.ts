@@ -11,6 +11,7 @@ import type { DirEntry } from '../../file-listing/directory-entry'
 import type { DirEntryPage } from '../../file-listing/file-dir-page'
 import type { MarkdownDocument } from '../../file-listing/file-document'
 import type { RuntimeFileListResult } from '../../file-listing/runtime-file-list'
+import type { RuntimeMediaStreamGrant } from '../../file-preview/runtime-media-stream'
 import type { SearchResult } from '../../file-search/code-search-types'
 import type { RuntimeTerminalPathResolution } from '../../terminal/runtime-terminal-file-path'
 
@@ -28,6 +29,7 @@ export type FileRpcResults = {
   'files.listMarkdownDocuments': MarkdownDocument[]
   'files.open': RuntimeFileOpenResult
   'files.openDiff': RuntimeFileOpenResult
+  'files.openMediaStream': RuntimeMediaStreamGrant
   'files.read': RuntimeFileReadResult
   'files.readChunk': RuntimeFileReadChunkResult
   'files.readDir': DirEntry[] | DirEntryPage

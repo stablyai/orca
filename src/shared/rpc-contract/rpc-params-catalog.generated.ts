@@ -1968,6 +1968,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.listMarkdownDocuments': WorktreeSelector,
   'files.open': FileOpenTab,
   'files.openDiff': FileOpenDiff,
+  'files.openMediaStream': FileOpen,
   'files.pathsExist': FilePathsExist,
   'files.read': FileRead,
   'files.readChatImage': ChatImageRead,
