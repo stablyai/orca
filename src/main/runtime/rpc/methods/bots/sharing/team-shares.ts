@@ -126,9 +126,9 @@ export const BOT_TEAM_SHARES_METHODS = [
           update: (id, edit) => context.runtime.parts.bots.records.update(id, edit),
           devices: context.runtime.parts.host.botShareDevices,
           automations: {
-            list: () => context.runtime.listAutomationsForScope().automations,
+            list: () => context.runtime.parts.commands.automations.listForScope().automations,
             pause: async (ids) => {
-              const results = await context.runtime.updateAutomations(
+              const results = await context.runtime.parts.commands.automations.updateMany(
                 ids.map((id) => ({ id, updates: { enabled: false } }))
               )
               for (const result of results) {

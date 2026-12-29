@@ -97,7 +97,7 @@ export function instanceOf(runtime: OrcaRuntimeService) {
       createIngress: (botId) => createComposioIngress(runtime, botOf(runtime, botId)),
       automations: () => webhooksOf(runtime).automations(),
       deleteAutomation: async (id) => {
-        await runtime.deleteAutomation(id)
+        await runtime.parts.commands.automations.delete(id)
       }
     })
     instance = { bots, setup, events }
