@@ -27100,6 +27100,18 @@
         "profilesIn_one": "{{browser}}의 프로필 {{count}}개"
       },
       "files": {
+        "failed": "파일을 가져올 수 없습니다. 형식을 확인하고 다시 시도하세요.",
+        "invalid": "{{file}}에 비밀번호나 쿠키가 없습니다.",
+        "large": "내보낸 파일이 너무 큽니다. 더 작은 파일을 선택하세요.",
+        "unavailable": "이 컴퓨터에서는 이 파일을 가져올 수 없습니다.",
+        "detail": "비밀번호는 CSV, 쿠키는 JSON 형식",
+        "passwords": "CSV 형식의 비밀번호",
+        "cookies": "JSON 형식의 쿠키",
+        "label": "내보낸 파일",
+        "deleteCsv": "지금 {{file}} 파일을 삭제하세요. 이 파일을 열면 누구나 비밀번호를 볼 수 있습니다.",
+        "warnCsv": "{{file}} 파일을 열면 누구나 비밀번호를 볼 수 있습니다. 가져온 후 삭제하세요.",
+        "deleteJson": "지금 {{file}} 파일을 삭제하세요. 이 파일을 열면 누구나 로그인 정보를 볼 수 있습니다.",
+        "warnJson": "{{file}} 파일을 열면 누구나 로그인 정보를 볼 수 있습니다. 가져온 후 삭제하세요.",
         "have": "내보낸 파일이 있나요?",
         "expired": "계속하려면 내보낸 파일을 다시 선택하세요."
       },
@@ -27119,6 +27131,7 @@
       "whichProfile": "어느 {{name}} 프로필인가요? 원하는 프로필에서",
       "profileMatch": "주소를 여세요. {{field}} 항목이 {{folders}} 중 하나로 끝납니다.",
       "back": "뒤로",
+      "failed": "데이터를 가져오지 못했습니다. 다시 시도하세요.",
       "profilesCount_other": "프로필 {{count}}개",
       "profilesCount_one": "프로필 {{count}}개"
     },

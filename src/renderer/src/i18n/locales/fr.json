@@ -647,6 +647,18 @@
         "profilesIn_many": "{{count}} profils dans {{browser}}"
       },
       "files": {
+        "failed": "Impossible d’importer ce fichier. Vérifiez le format et réessayez.",
+        "invalid": "{{file}} ne contient ni mot de passe ni cookie.",
+        "large": "Cet export est trop volumineux. Choisissez un fichier plus petit.",
+        "unavailable": "Impossible d’importer ce fichier sur cet ordinateur.",
+        "detail": "Mots de passe en CSV ou cookies en JSON",
+        "passwords": "Mots de passe en CSV",
+        "cookies": "Cookies en JSON",
+        "label": "Fichier exporté",
+        "deleteCsv": "Supprimez {{file}} maintenant. Toute personne qui l’ouvre peut lire vos mots de passe.",
+        "warnCsv": "Toute personne qui ouvre {{file}} peut lire vos mots de passe. Supprimez ce fichier après l’importation.",
+        "deleteJson": "Supprimez {{file}} maintenant. Toute personne qui l’ouvre peut lire vos données de connexion.",
+        "warnJson": "Toute personne qui ouvre {{file}} peut lire vos données de connexion. Supprimez ce fichier après l’importation.",
         "have": "Vous avez un fichier exporté ?",
         "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       },
@@ -666,6 +678,7 @@
       "whichProfile": "Quel profil « {{name}} » ? Ouvrez",
       "profileMatch": "dans le profil souhaité. Le champ « {{field}} » se termine par {{folders}}.",
       "back": "Retour",
+      "failed": "Impossible d’importer ces données. Réessayez.",
       "profilesCount_other": "{{count}} profils",
       "profilesCount_one": "{{count}} profil",
       "profilesCount_many": "{{count}} profils"

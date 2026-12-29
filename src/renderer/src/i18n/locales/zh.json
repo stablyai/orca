@@ -26931,6 +26931,18 @@
         "profilesIn_one": "{{browser}} 中的 {{count}} 个配置文件"
       },
       "files": {
+        "failed": "无法导入此文件。请检查格式后重试。",
+        "invalid": "{{file}} 中没有密码或 Cookie。",
+        "large": "导出的文件过大。请选择较小的文件。",
+        "unavailable": "此计算机无法导入这个文件。",
+        "detail": "CSV 格式的密码或 JSON 格式的 Cookie",
+        "passwords": "CSV 格式的密码",
+        "cookies": "JSON 格式的 Cookie",
+        "label": "已导出的文件",
+        "deleteCsv": "请立即删除 {{file}}。任何打开此文件的人都能看到你的密码。",
+        "warnCsv": "任何打开 {{file}} 的人都能看到你的密码。请在导入后删除此文件。",
+        "deleteJson": "请立即删除 {{file}}。任何打开此文件的人都能看到你的登录信息。",
+        "warnJson": "任何打开 {{file}} 的人都能看到你的登录信息。请在导入后删除此文件。",
         "have": "已有导出的文件？",
         "expired": "请重新选择导出的文件以继续。"
       },
@@ -26950,6 +26962,7 @@
       "whichProfile": "要选哪个“{{name}}”？在目标配置文件中打开",
       "profileMatch": "查看“{{field}}”，其末尾为 {{folders}}。",
       "back": "返回",
+      "failed": "无法导入这些数据。请重试。",
       "profilesCount_other": "{{count}} 个配置文件",
       "profilesCount_one": "{{count}} 个配置文件"
     },

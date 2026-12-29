@@ -48,6 +48,13 @@ export type BrowserImportGroup = {
   profiles: BrowserImportSourceOption[]
 }
 
+export const NO_CATEGORIES: BrowserDataImportSelection = {
+  passwords: false,
+  cookies: false,
+  history: false,
+  extensions: false
+}
+
 export const BROWSER_IMPORT_CATEGORY_ORDER: readonly BrowserImportCategory[] = [
   'passwords',
   'cookies',

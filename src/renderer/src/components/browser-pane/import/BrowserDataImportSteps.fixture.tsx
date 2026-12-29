@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { ExportedFileRow, ExportNote, useBrowserImportFiles } from './BrowserDataImportFiles'
+import { fileSource, useBrowserDataImport } from './use-browser-data-import'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import type {
@@ -30,6 +33,23 @@ function Picker({ many = false }: { many?: boolean }) {
   const sources = useBrowserImportSources(props)
   const folder = useBrowserImportFolder(sources.api, props.profileId)
   const [locating, setLocating] = useState(false)
+  const files = useBrowserImportFiles(props, sources)
+  const importer = useBrowserDataImport(props, sources, () => setSource(null))
+  const selectedFile = files.files.passwords ?? files.files.cookies
+  const file =
+    files.kinds.length > 0 ? (
+      <ExportedFileRow
+        files={files}
+        initial={initial === 'file'}
+        disabled={files.busy || Boolean(folder.pending)}
+        onChoose={() =>
+          void files.choose(files.kinds, (selected) => {
+            setInitial('file')
+            setSource(fileSource(selected))
+          })
+        }
+      />
+    ) : null
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     dialog.current
@@ -37,6 +57,11 @@ function Picker({ many = false }: { many?: boolean }) {
       ?.focus({ preventScroll: true })
   }, [source, group, locating])
   function back() {
+    if (importer.progress?.active || files.busy) {
+      return
+    }
+    files.reset()
+    importer.reset()
     if (source) {
       setSource(null)
     } else if (locating) {
@@ -66,18 +91,46 @@ function Picker({ many = false }: { many?: boolean }) {
         }}
       >
         {source ? (
-          <ImportHeader title={source.browserLabel} description={source.profileName} back={back} />
+          <>
+            <ImportHeader
+              title={source.browserLabel}
+              description={source.profileName}
+              back={back}
+            />
+            {selectedFile && (
+              <div className="px-5 pb-4">
+                <ExportNote
+                  file={selectedFile}
+                  done={Boolean(importer.progress && !importer.progress.active)}
+                />
+                <Button
+                  disabled={Boolean(importer.progress)}
+                  onClick={() =>
+                    void importer.start({
+                      categories: source.available,
+                      source,
+                      files: files.files,
+                      sites: undefined,
+                      extensionIds: []
+                    })
+                  }
+                >
+                  Import
+                </Button>
+              </div>
+            )}
+          </>
         ) : locating ? (
           <BrowserDataImportFolder
             folder={folder}
             first={false}
-            disabled={false}
+            disabled={files.busy}
             initial={initial}
             select={(profile) => {
               setInitial(profile.key)
               setSource(profile)
             }}
-            file={null}
+            file={file}
             back={back}
           />
         ) : group ? (
@@ -96,7 +149,7 @@ function Picker({ many = false }: { many?: boolean }) {
           <BrowserDataImportSourceSelect
             sources={sources}
             initial={initial}
-            disabled={false}
+            disabled={files.busy}
             choose={(choice) => {
               setScrollTop(0)
               setInitial(choice.profiles.length > 1 ? undefined : choice.family)
@@ -106,13 +159,13 @@ function Picker({ many = false }: { many?: boolean }) {
                 setSource(choice.profiles[0])
               }
             }}
-            error={null}
+            error={files.error}
             destination="Into your Default profile in Orca"
             locate={() => {
               setInitial(undefined)
               setLocating(true)
             }}
-            file={null}
+            file={file}
           />
         )}
       </DialogContent>
