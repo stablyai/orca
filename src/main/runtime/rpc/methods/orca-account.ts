@@ -82,7 +82,8 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountSignInFlowParams,
-    handler: async ({ flowId }, ctx) => (await server()).cancelSignIn(flowOwner(ctx), flowId)
+    handler: async ({ flowId }, ctx): Promise<RpcResultByMethod['orcaAccount.signIn.cancel']> =>
+      (await server()).cancelSignIn(flowOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'orcaAccount.selectOrg',

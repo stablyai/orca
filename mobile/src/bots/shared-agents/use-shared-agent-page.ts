@@ -22,8 +22,6 @@ export type SharedAgentPage =
       /** The host's capabilities, from its last read; null before one. */
       capabilities: readonly string[] | null
       live: boolean
-      /** Counts the link coming up, so the agent's reads read again. */
-      reads: number
     }
 
 export function useSharedAgentPage(hostId: string, environmentId: string): SharedAgentPage {
@@ -41,7 +39,6 @@ export function useSharedAgentPage(hostId: string, environmentId: string): Share
     [paired, environmentId]
   )
   const live = view?.link === 'live'
-  const [reads, setReads] = useState(0)
   const [bot, setBot] = useState<PhoneBot | undefined>(undefined)
   const [capabilities, setCapabilities] = useState<readonly string[] | null>(null)
   const known = view !== undefined
@@ -50,7 +47,6 @@ export function useSharedAgentPage(hostId: string, environmentId: string): Share
     if (!paired || !view) {
       return
     }
-    setReads((count) => count + 1)
     let current = true
     void readSharedAgentBot(paired, hostId, view).then((read) => current && read && setBot(read))
     void readHostStatusReply(sharedAgentClient(paired, environmentId))
@@ -68,5 +64,5 @@ export function useSharedAgentPage(hostId: string, environmentId: string): Share
   if (!view) {
     return { kind: 'removed', last, bot }
   }
-  return { kind: 'agent', view, client, bot, capabilities, live, reads }
+  return { kind: 'agent', view, client, bot, capabilities, live }
 }
