@@ -341,11 +341,19 @@ export class Buffer extends Disposable implements IBuffer {
 
   private _reflowLarger(newCols: number, newRows: number): void {
     const reflowCursorLine = this._optionsService.rawOptions.reflowCursorLine;
-    const toRemove: number[] = reflowLargerGetLinesToRemove(this.lines, this._cols, newCols, this.ybase + this.y, this.getNullCell(DEFAULT_ATTR_DATA), reflowCursorLine);
+    // Orca: ConPTY reflows a wrapped progress line even after CR returned to column zero.
+    const windowsPty = this._optionsService.rawOptions.windowsPty;
+    const cursor = !reflowCursorLine && this.x === 0 && windowsPty?.backend === 'conpty' && (windowsPty.buildNumber ?? 0) >= 21376
+      ? { column: 0, rowsAboveEnd: 0 } : undefined;
+    const toRemove: number[] = reflowLargerGetLinesToRemove(this.lines, this._cols, newCols, this.ybase + this.y, this.getNullCell(DEFAULT_ATTR_DATA), reflowCursorLine, cursor);
     if (toRemove.length > 0) {
       const newLayoutResult = reflowLargerCreateNewLayout(this.lines, toRemove);
       reflowLargerApplyNewLayout(this.lines, newLayoutResult.layout);
       this._reflowLargerAdjustViewport(newCols, newRows, newLayoutResult.countRemoved);
+    }
+    if (cursor) {
+      this.x = cursor.column;
+      this.y = Math.max(0, this.y - cursor.rowsAboveEnd);
     }
   }
 

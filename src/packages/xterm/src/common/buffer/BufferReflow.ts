@@ -22,7 +22,7 @@ export interface INewLayoutResult {
  * @param nullCell The cell data to use when filling in empty cells.
  * @param reflowCursorLine Whether to reflow the line containing the cursor.
  */
-export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, oldCols: number, newCols: number, bufferAbsoluteY: number, nullCell: ICellData, reflowCursorLine: boolean): number[] {
+export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, oldCols: number, newCols: number, bufferAbsoluteY: number, nullCell: ICellData, reflowCursorLine: boolean, conptyCursor?: { column: number, rowsAboveEnd: number }): number[] {
   // Gather all BufferLines that need to be removed from the Buffer here so that they can be
   // batched up and only committed once
   const toRemove: number[] = [];
@@ -42,7 +42,8 @@ export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, o
       nextLine = lines.get(++i) as BufferLine;
     }
 
-    if (!reflowCursorLine) {
+    const cursor = conptyCursor && bufferAbsoluteY === i - 1 && wrappedLines[wrappedLines.length - 1].getTrimmedLength() > 0 ? conptyCursor : undefined;
+    if (!reflowCursorLine && !cursor) {
       // If these lines contain the cursor don't touch them, the program will handle fixing up
       // wrapped lines with the cursor
       if (bufferAbsoluteY >= y && bufferAbsoluteY < i) {
@@ -56,7 +57,13 @@ export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, o
     let destCol = getWrappedLineTrimmedLength(wrappedLines, destLineIndex, oldCols);
     let srcLineIndex = 1;
     let srcCol = 0;
+    let cursorRow = 0;
     while (srcLineIndex < wrappedLines.length) {
+      // Orca: the start of the final source row can land partway through a destination row.
+      if (cursor && srcLineIndex === wrappedLines.length - 1 && srcCol === 0) {
+        cursor.column = destCol;
+        cursorRow = destLineIndex;
+      }
       const srcTrimmedTineLength = getWrappedLineTrimmedLength(wrappedLines, srcLineIndex, oldCols);
       const srcRemainingCells = srcTrimmedTineLength - srcCol;
       const destRemainingCells = newCols - destCol;
@@ -98,6 +105,9 @@ export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, o
       }
     }
 
+    if (cursor) {
+      cursor.rowsAboveEnd = wrappedLines.length - countToRemove - 1 - cursorRow;
+    }
     if (countToRemove > 0) {
       toRemove.push(y + wrappedLines.length - countToRemove); // index
       toRemove.push(countToRemove);

@@ -435,6 +435,26 @@ describe('Headless API Tests', function (): void {
   });
 
   describe('buffer', () => {
+    // Orca: PowerShell positions input absolutely after a wrapped progress update.
+    it('keeps ConPTY input on the prompt after widening at a carriage return', async () => {
+      term = new Terminal({ rows: 10, cols: 5, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      await writeSync('XXXXXXX\r'.repeat(3) + 'end\r');
+      term.resize(12, 10);
+      strictEqual(term.buffer.active.cursorY, 1);
+      strictEqual(term.buffer.active.cursorX, 3);
+      await writeSync('ok\r\ndone\r\nPS> \x1b[4;5Hcmd');
+      lineEquals(2, 'done');
+      lineEquals(3, 'PS> cmd');
+    });
+
+    it('keeps the ConPTY cursor before the part of a progress update that still wraps', async () => {
+      term = new Terminal({ rows: 10, cols: 5, windowsPty: { backend: 'conpty', buildNumber: 26100 }, allowProposedApi: true });
+      await writeSync('XXXXXXX\r'.repeat(3) + 'end\r');
+      term.resize(8, 10);
+      strictEqual(term.buffer.active.cursorY, 1);
+      strictEqual(term.buffer.active.cursorX, 7);
+    });
+
     it('cursorX, cursorY', async () => {
       term = new Terminal({ rows: 5, cols: 5, allowProposedApi: true });
       strictEqual(term.buffer.active.cursorX, 0);
