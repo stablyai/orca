@@ -1,10 +1,8 @@
 import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import {
-  BACKGROUND_WORKTREE_FS_PRIORITY,
-  withBackgroundWorktreeFsSlot
-} from '../lib/worktree-background-fs-semaphore'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 
 export function isUnavailablePathError(error: unknown): boolean {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
@@ -15,7 +13,6 @@ type Request = { ready: () => void; accepts: (stats: Stats) => boolean }
 type PendingPath = {
   path: string
   requests: Set<Request>
-  lifetime: AbortController
   checking: boolean
   nextProbe: number
 }
@@ -23,17 +20,49 @@ type PendingPath = {
 const PROBE_INTERVAL_MS = 5_000
 // Shorter than the interval, so a check a few ms after its round is not left out of the next one.
 const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
-// A dead network path can hold its stat for many seconds, so it is asked less often.
-const SLOW_PROBE_BACKOFF = 10
-const MAX_PATH_DELAY_MS = 60_000
-// Outstanding stats cannot be canceled.
-const MAX_OUTSTANDING_PROBES = 16
+// A hung look cannot be canceled: it keeps its thread until it answers.
+const MAX_OUTSTANDING_PROBES = 8
+const LOOK_HUNG_MS = 1_000
+// statSync blocks only the thread it runs on; an async stat would hold one of the app's four file threads.
+const LOOK_SOURCE = `const { parentPort } = require('node:worker_threads'), { statSync } = require('node:fs')
+parentPort.on('message', (path) => {
+  let found = true
+  try { statSync(path) } catch { found = false }
+  parentPort.postMessage(found)
+})`
 const MAX_QUEUE_VISITS = 32
 const pendingByPath = new Map<string, PendingPath>()
 const signaledPaths = new Set<PendingPath>()
 let backstop: ReturnType<typeof setTimeout> | undefined
 let immediateBackstop = false
 let checksInFlight = 0
+let idleLooker: ReturnType<typeof spawnWorkerThread> | undefined
+let lastLook: Promise<unknown> = Promise.resolve()
+
+/** One look at a time, on its own thread: a hung one keeps nothing that file reads or Git scans need. */
+function pathAnswers(path: string): Promise<boolean> {
+  const look = lastLook.then(() => {
+    const looker =
+      idleLooker ?? spawnWorkerThread(LOOK_SOURCE, { eval: true, name: 'orca-missing-path-look' })
+    idleLooker = undefined
+    looker.unref()
+    return new Promise<boolean>((resolve, reject) => {
+      looker.once('error', reject)
+      looker.once('message', (found: boolean) => {
+        looker.off('error', reject)
+        if (idleLooker) {
+          void looker.terminate()
+        } else {
+          idleLooker = looker
+        }
+        resolve(found)
+      })
+      looker.postMessage(path)
+    })
+  })
+  lastLook = withTimeout(look, LOOK_HUNG_MS, false)
+  return look
+}
 
 function enqueueProbe(entry: PendingPath): void {
   entry.nextProbe = 0
@@ -45,21 +74,8 @@ async function probe(entry: PendingPath): Promise<void> {
   entry.checking = true
   checksInFlight++
   try {
-    const stats = await withBackgroundWorktreeFsSlot(
-      async () => {
-        const startedAt = Date.now()
-        const found = await stat(entry.path).catch(() => null)
-        const endedAt = Date.now()
-        const slowDelay = Math.min(MAX_PATH_DELAY_MS, (endedAt - startedAt) * SLOW_PROBE_BACKOFF)
-        entry.nextProbe = endedAt + Math.max(MIN_PATH_DELAY_MS, slowDelay)
-        return found
-      },
-      {
-        signal: entry.lifetime.signal,
-        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-        scopeKey: entry.path
-      }
-    )
+    const stats = (await pathAnswers(entry.path)) ? await stat(entry.path).catch(() => null) : null
+    entry.nextProbe = Date.now() + MIN_PATH_DELAY_MS
     if (stats) {
       for (const request of entry.requests) {
         if (request.accepts(stats)) {
@@ -70,6 +86,7 @@ async function probe(entry: PendingPath): Promise<void> {
     }
   } finally {
     entry.checking = false
+    removeRequest(entry)
     const wasSaturated = checksInFlight === MAX_OUTSTANDING_PROBES
     checksInFlight--
     if (wasSaturated) {
@@ -94,9 +111,7 @@ function armBackstop(delay = PROBE_INTERVAL_MS): void {
       signaledPaths.delete(entry)
       if (!entry.checking && entry.nextProbe <= now) {
         void probe(entry).catch((error) => {
-          if (!entry.lifetime.signal.aborted) {
-            console.warn('[filesystem] path recovery failed', error)
-          }
+          console.warn('[filesystem] path recovery failed', error)
         })
       }
       pendingByPath.delete(entry.path)
@@ -118,17 +133,21 @@ function armBackstop(delay = PROBE_INTERVAL_MS): void {
   backstop.unref()
 }
 
-function removeRequest(entry: PendingPath, request: Request): void {
-  entry.requests.delete(request)
-  if (entry.requests.size > 0 || pendingByPath.get(entry.path) !== entry) {
+function removeRequest(entry: PendingPath, request?: Request): void {
+  if (request) {
+    entry.requests.delete(request)
+  }
+  // Kept while its look hangs, so asking for the same path again starts no second one.
+  if (entry.checking || entry.requests.size > 0 || pendingByPath.get(entry.path) !== entry) {
     return
   }
   pendingByPath.delete(entry.path)
   signaledPaths.delete(entry)
-  entry.lifetime.abort()
   if (pendingByPath.size === 0) {
     clearTimeout(backstop)
     backstop = undefined
+    void idleLooker?.terminate()
+    idleLooker = undefined
   }
 }
 
@@ -141,7 +160,6 @@ export function watchForPathAvailability(
   const entry = pendingByPath.get(path) ?? {
     path,
     requests: new Set<Request>(),
-    lifetime: new AbortController(),
     checking: false,
     nextProbe: 0
   }
