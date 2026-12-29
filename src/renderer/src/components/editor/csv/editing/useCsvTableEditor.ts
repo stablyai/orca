@@ -133,7 +133,9 @@ export function useCsvTableEditor({
       let source = typed
       if (mutation) {
         const next =
-          typed === document.source ? document : parseCsvTextDocument(typed, document.delimiter)
+          typed === document.source
+            ? document
+            : parseCsvTextDocument(typed, document.delimiter, document.filePath)
         source = mutateCsvTextDocument(next, mutation)
       }
       if (source !== document.source) {
@@ -240,7 +242,10 @@ export function useCsvTableEditor({
           )
         },
         commit,
-        save: () => void save(),
+        save: () => {
+          void save()
+          return editingRef.current === null
+        },
         cancel: () => {
           const previous = editingRef.current
           setCellEditing(null)

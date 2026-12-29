@@ -46,6 +46,10 @@ function titlePrefilter(term: string): { sql: string; value: string } {
     return { sql: `title LIKE ? ESCAPE '\\'`, value: `%${term.replace(/[\\%_]/g, '\\$&')}%` }
   }
   const glob = chars.map((char) => {
+    // Terms spell a final ς as σ; the stored title may hold either.
+    if (char === 'σ') {
+      return '[σςΣ]'
+    }
     const upper = char.toUpperCase()
     if (upper === char) {
       return '*?['.includes(char) ? `[${char}]` : char

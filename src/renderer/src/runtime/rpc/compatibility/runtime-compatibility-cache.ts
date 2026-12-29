@@ -34,6 +34,8 @@ export type RuntimeCompatibilityCacheEntry = {
   /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
    *  it, so its refusal is no verdict for a person's call, which may wake the host. */
   background?: true
+  /** Its probe could wake an idle WSL host, so its failure may be that wake's, not a joiner's. */
+  wslWake?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
