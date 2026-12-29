@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
+import { getBrowserWorktreeSelector } from './workspace-selector'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 
 function clientWith(paths: { worktrees: string[]; folders?: string[] }): RuntimeClient {
@@ -45,4 +46,28 @@ describe('resolveCallerDistroPathSelector from a WSL shell on a drive path', () 
       resolveCallerDistroPathSelector('path:/home/u/folder', 'C:\\Users\\u', client)
     ).resolves.toBe('path:\\\\wsl.localhost\\Ubuntu\\home\\u\\folder')
   })
+})
+
+// Unset means the workspace on screen: `terminal send` or `click` would reach another project.
+it("never leaves a Windows shell's unmatched distro folder to the workspace on screen", async () => {
+  for (const name of [
+    'ORCA_WORKTREE_ID',
+    'ORCA_WORKSPACE_ID',
+    'ORCA_AGENT_SESSION_ID',
+    'ORCA_CLI_WSL_DISTRO'
+  ]) {
+    vi.stubEnv(name, '')
+  }
+  try {
+    const client = clientWith({ worktrees: ['C:\\on-screen'] })
+    const moved = '\\\\wsl.localhost\\Ubuntu\\home\\u\\moved'
+    await expect(getBrowserWorktreeSelector(new Map(), moved, client)).rejects.toThrow(
+      'Pass --worktree'
+    )
+    await expect(getBrowserWorktreeSelector(new Map(), 'D:\\other', client)).resolves.toBe(
+      undefined
+    )
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

@@ -36,7 +36,10 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
   },
   'tab list': async ({ flags, client, cwd, json }) => {
-    const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+    // Unset lists every workspace's tabs.
+    const worktree = await getBrowserWorktreeSelector(flags, cwd, client, {
+      unmatchedWslFolder: 'unset'
+    })
     const result = await client.call('browser.tabList', { worktree })
     printBrowserResult(result, json, (value) =>
       formatTabList(value, {
@@ -103,8 +106,10 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         "--on-this-device uses Windows' network, not this WSL distro's. Run the command from a Windows shell."
       )
     }
-    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     // A moved project's workspace is on its WSL host, which only the window lists.
+    const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
+      unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse'
+    })
     const wslFolder = worktree === undefined && isWslUncPath(cwd) ? cwd : undefined
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.

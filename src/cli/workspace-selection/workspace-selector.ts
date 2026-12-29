@@ -1,4 +1,5 @@
 import { resolve as resolvePath } from 'node:path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveFolderWorkspaceSelector } from './folder-workspace-selector'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 import type { RuntimeClient } from '../runtime/client'
@@ -129,11 +130,13 @@ export async function getRequiredWorktreeSelector(
   return await normalizeWorktreeSelectorForCaller(value, cwd, client, selectorPurpose(name))
 }
 
-// Remote commands leave worktree unset to use server-side focus.
+/** Remote commands leave worktree unset to use server-side focus. `unmatchedWslFolder: 'unset'` is for
+ * a caller that does not then act on the workspace on screen. */
 export async function getBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  { unmatchedWslFolder = 'refuse' }: { unmatchedWslFolder?: 'refuse' | 'unset' } = {}
 ): Promise<string | undefined> {
   const value = getPresentStringFlag(flags, 'worktree')
   if (value === 'all') {
@@ -153,13 +156,29 @@ export async function getBrowserWorktreeSelector(
   const catalog = await readEnclosingWorkspaceCatalog(client, cwd)
   const hostId = getCallerExecutionHostId()
   const enclosing = await selectCallerEnclosingWorktree(catalog, cwd, hostId, client, 'worktree')
-  if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
-    return enclosing?.selector
+  if (enclosing) {
+    return enclosing.selector
   }
   // An Orca terminal or chat knows its workspace; without this an unmanaged cwd lands in the focused one.
-  return getCallerWorkspaceIds().length > 0
-    ? selectCallerTerminalWorkspace(catalog, hostId)
-    : await selectCallerChatWorkspace(catalog, hostId, client)
+  const own = isLaunchedByAnotherRuntime(process.env, client.userDataPath)
+    ? undefined
+    : getCallerWorkspaceIds().length > 0
+      ? selectCallerTerminalWorkspace(catalog, hostId)
+      : await selectCallerChatWorkspace(catalog, hostId, client)
+  if (own === undefined && unmatchedWslFolder === 'refuse' && isWslUncPath(cwd)) {
+    // A project that moved to its WSL host is not listed here under its old folder.
+    throw new RuntimeClientError(
+      'selector_not_found',
+      `Orca can't tell which workspace ${cwd} belongs to, so nothing was done. Pass --worktree <selector>.`,
+      {
+        nextSteps: [
+          'If the project now runs on its WSL host, run the command in a terminal of that workspace in Orca.',
+          'Browser page commands also take --page <browserPageId>, and terminal commands --terminal <handle>.'
+        ]
+      }
+    )
+  }
+  return own
 }
 
 /** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */
