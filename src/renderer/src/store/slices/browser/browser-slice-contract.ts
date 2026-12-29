@@ -34,6 +34,7 @@ import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contr
 import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
 export type CreateBrowserTabOptions = {
+  isCurrentRequest?: (browserTabId: string) => boolean
   /** Link-only guard, checked before records and again at the unified-tab mutation. */
   validateLinkPlacement?: (state: AppState) => void
   activate?: boolean
@@ -169,7 +170,12 @@ export type BrowserSlice = {
   ) => BrowserWorkspace
   openNewBrowserTabInActiveWorkspace: (
     groupId: string,
-    splitDirection?: TabSplitDirection
+    splitDirection?: TabSplitDirection,
+    options?: {
+      isCurrentRequest?: () => boolean
+      canActivateBrowser?: (browserTabId: string) => boolean
+      selectWorktree?: boolean
+    }
   ) => Promise<void>
   /** `profileId: null` uses the workspace default profile. */
   openBrowserProfileTabInActiveWorkspace: (
@@ -186,7 +192,11 @@ export type BrowserSlice = {
     options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
-  reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
+  reopenClosedBrowserTab: (
+    worktreeId: string,
+    browserTabId?: string,
+    activate?: boolean
+  ) => BrowserWorkspace | null
   /** Activation uses the tab's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
   setActiveBrowserTab: (tabId: string, targetWorktreeId?: string) => void
@@ -203,7 +213,11 @@ export type BrowserSlice = {
     options?: { leg?: BrowserPageConversionLeg }
   ) => BrowserPage | null
   reopenClosedBrowserPage: (workspaceId: string) => BrowserPage | null
-  setActiveBrowserPage: (workspaceId: string, pageId: string) => void
+  setActiveBrowserPage: (
+    workspaceId: string,
+    pageId: string,
+    options?: { notifyActivation?: boolean }
+  ) => void
   // Focus that never yanks the user across worktrees: per-worktree slots always update, globals only when targeting the active worktree.
   focusBrowserTabInWorktree: (
     worktreeId: string,
