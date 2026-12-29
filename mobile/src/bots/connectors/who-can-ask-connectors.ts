@@ -26,6 +26,7 @@ import {
   slackTeamState,
   type BotSlackResult
 } from '../../../../src/shared/connector-bot-slack-contract'
+import { botConnectorTitles } from '../../../../src/shared/bots/connectors/bot-connector-titles'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -276,10 +277,21 @@ export function whoCanAskConnectors({
     }
   }
   // Teams is set up on the computer; here each company's people can be seen and removed.
-  for (const { companyId, domain = null } of botTeamsCompanies(bot)) {
+  const companies = botTeamsCompanies(bot)
+  const companyTitles = botConnectorTitles(
+    companies.map(({ companyId: key, domain }) => ({
+      key,
+      service: CONNECTOR_SOURCE_NAMES.teams,
+      // One name for two companies tells neither apart; their ids do.
+      place: companies.filter((other) => other.domain === domain).length === 1 ? domain : null,
+      hints: [key]
+    })),
+    separator
+  )
+  for (const { companyId, domain = null } of companies) {
     const listed = teamsMembersOf(bot.members, companyId)
     if (listed.length > 0) {
-      const title = titled(CONNECTOR_SOURCE_NAMES.teams, domain)
+      const title = titled(CONNECTOR_SOURCE_NAMES.teams, companyTitles.get(companyId)?.name ?? null)
       const row = unreachable('teams', title, listed, '')
       lists.teams.push({ ...row, key: `teams:${companyId}`, workspace: domain })
     }

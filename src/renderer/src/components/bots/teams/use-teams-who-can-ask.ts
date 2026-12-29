@@ -15,7 +15,13 @@ export function useTeamsWhoCanAsk(bot: Bot, link: BotTeamsLink): BotWhoCanAskSer
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
   const view = useBotTeams(bot)
-  const { reachable, ready, problem, description } = teamsCardFace(bot, link, view, hostName)
+  const { reachable, ready, problem, description, company } = teamsCardFace(
+    bot,
+    link,
+    view,
+    hostName
+  )
+  const checked = ready && company.state !== 'unknown'
   const unsure = ready
     ? null
     : view.status === 'loading'
@@ -73,7 +79,7 @@ export function useTeamsWhoCanAsk(bot: Bot, link: BotTeamsLink): BotWhoCanAskSer
           'Finish setup first to pick the people who can ask {{name}} in Teams.',
           { name }
         ),
-      accessRequests: ready ? { source: 'teams', workspaceId: companyId } : null
+      accessRequests: checked ? { source: 'teams', workspaceId: companyId } : null
     }
-  }, [botId, hostId, name, companyId, domain, ready, reachable, unsure, hostName, t])
+  }, [botId, hostId, name, companyId, domain, checked, reachable, unsure, hostName, t])
 }
