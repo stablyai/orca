@@ -27,7 +27,7 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
-import { ProviderRelayFrontMovedError } from '../../../provider-relay/provider-relay-front-pins'
+import { readAgentSessionStartProblem } from '#shared/agent-session/failures/agent-session-start-problem'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
@@ -201,7 +201,7 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     argumentProblem: argumentProblemOf(cause),
     requestTimeout,
     startProblem: findInErrorChain(cause, (inner) =>
-      inner instanceof ProviderRelayFrontMovedError ? inner.startProblem : undefined
+      'startProblem' in inner ? readAgentSessionStartProblem(inner.startProblem) : undefined
     ),
     failedMcpServer: providerFailedMcpServerOf(cause)
   })
