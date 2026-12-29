@@ -213,6 +213,50 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
+const keyWorkspace = ({ key }: SavedThread): unknown => JSON.parse(key)[1]
+
+/** The record an open pane had in the workspace its tab was moved from: pane IDs are never reused. */
+export function movedRecordLookup(
+  saved: ReadonlyMap<string, SavedThread>,
+  recent: ReadonlyMap<string, SavedThread>
+): (row: SavedThread) => SavedThread | undefined {
+  let byPane: Map<string, SavedThread[]> | undefined
+  return (row) => {
+    byPane ??= Map.groupBy(new Map([...saved, ...recent]).values(), ({ pane }) => pane)
+    return byPane
+      .get(row.pane)
+      ?.findLast(
+        (old) =>
+          old.host === row.host &&
+          old.agent === row.agent &&
+          (!old.provider || !row.provider || old.provider === row.provider) &&
+          keyWorkspace(old) !== row.workspace
+      )
+  }
+}
+
+const paneTabId = ({ pane }: SavedThread): string =>
+  pane.startsWith('shell-') || pane.startsWith('launch-')
+    ? pane.slice(pane.indexOf('-') + 1)
+    : pane.slice(0, pane.lastIndexOf(':'))
+
+/** Records of tabs sent to a workspace another window shows, by the key each had here. */
+export function sentRecords(
+  saved: ReadonlyMap<string, SavedThread>,
+  recent: ReadonlyMap<string, SavedThread>,
+  sentTabs: ReadonlyMap<string, string>
+): Map<string, SavedThread> {
+  const records = new Map<string, SavedThread>()
+  for (const row of sentTabs.size > 0 ? new Map([...saved, ...recent]).values() : []) {
+    const workspace = sentTabs.get(paneTabId(row))
+    const key: unknown[] = JSON.parse(row.key)
+    if (workspace !== undefined && key[1] !== workspace) {
+      records.set(row.key, { ...row, workspace, key: JSON.stringify(key.with(1, workspace)) })
+    }
+  }
+  return records
+}
+
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 export function completionDeadline(row: SavedThread) {
