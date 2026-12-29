@@ -165,7 +165,9 @@ export async function appendDoc(
   api: GoogleApi,
   args: { ref: string; markdown: string }
 ): Promise<DocsWriteView> {
-  const linkedTabId = URL.parse(args.ref.trim().replace(/[\t\r\n].*/s, ''))?.searchParams.get('tab')
+  const linkedTab = URL.parse(args.ref.trim().replace(/[\t\r\n].*/s, ''))?.searchParams.get('tab')
+  // Like driveIdOf, stops at the end of an id pasted with the text after it.
+  const linkedTabId = /^[\w-]+(?:\.[\w-]+)*/.exec(linkedTab ?? '')?.[0]
   const doc = await getDocument(api, args.ref)
   const tab = linkedTabId
     ? flatTabs(doc).find((entry) => entry.tabProperties?.tabId === linkedTabId)
@@ -178,7 +180,7 @@ export async function appendDoc(
     (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
   // An unknown linked tab is still sent, so Google refuses it instead of the first tab taking the text.
-  const tabId = linkedTabId || tab?.tabProperties?.tabId
+  const tabId = linkedTabId ?? tab?.tabProperties?.tabId
   const appended = await appendRequests(args.markdown, endIndex - 1, hasContent)
   const requests = appended.map((request) => withTab(request, tabId))
   if (requests.length === 0) {

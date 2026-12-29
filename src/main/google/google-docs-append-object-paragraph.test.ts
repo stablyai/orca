@@ -109,9 +109,11 @@ it('uses the linked tab body and targets every append request at that tab', asyn
   const driveLink = `https://drive.google.com/open?id=${DOC_ID}&tab=t.release`
   await appendDoc(api, { ref: driveLink, markdown: '**Ready**' })
   expect(batches[1]).toEqual(batches[0])
+  await appendDoc(api, { ref: `${link}).`, markdown: '**Ready**' })
+  expect(batches[2]).toEqual(batches[0])
 
   await appendDoc(api, { ref: link.replace('t.release', 't.deleted'), markdown: 'Ready' })
-  expect(batches[2]).toMatchObject({
+  expect(batches[3]).toMatchObject({
     requests: expect.arrayContaining([
       { insertText: { location: { index: 1, tabId: 't.deleted' }, text: 'Ready' } }
     ])
