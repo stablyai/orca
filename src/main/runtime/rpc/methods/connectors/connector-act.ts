@@ -135,7 +135,9 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
   const { runtime } = context
-  const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+  const bot = runtime.parts.bots.records.enabled()
+    ? botOfSession(runtime.parts.bots.records, sessionId)
+    : null
   if (!bot) {
     throw new ConnectorActError(
       'not_a_bot_session',
