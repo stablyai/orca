@@ -178,7 +178,6 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     browserAlwaysShowFullUrl: false,
     setBrowserAlwaysShowFullUrl: (value) => {
       set({ browserAlwaysShowFullUrl: value })
-      void window.api.ui.set({ browserAlwaysShowFullUrl: value }).catch(console.error)
     },
     browserKagiSessionLink: null,
     setBrowserKagiSessionLink: (link) => {
