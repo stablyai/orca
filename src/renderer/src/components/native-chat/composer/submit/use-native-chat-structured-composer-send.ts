@@ -18,7 +18,7 @@ import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
@@ -46,7 +46,6 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { recordDeferredCompositionClear } from '@/lib/text-input/ime/ime-composed-segment'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
@@ -59,6 +58,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   structuredTransport?: NativeChatStructuredComposerTransport
   isComposing: () => boolean
+  composingSubmissionRef?: RefObject<string | null>
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
   classifySend: NativeChatPickerState['classifySend']
   clearSkillOrigin: () => void
@@ -79,6 +79,7 @@ export function useNativeChatStructuredComposerSend({
   imageAttachments,
   structuredTransport,
   isComposing,
+  composingSubmissionRef,
   classifySend,
   clearSkillOrigin,
   setDraft,
@@ -226,10 +227,10 @@ export function useNativeChatStructuredComposerSend({
           return
         }
         updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
-        // A live composition owns the field, which keeps only what it composed once cleared.
+        // A live composition owns the field, which drops the sent text once it settles.
         const composing = isComposing()
-        if (composing) {
-          recordDeferredCompositionClear(draftScopeKey, submitted.text)
+        if (composing && composingSubmissionRef) {
+          composingSubmissionRef.current = submitted.text
         }
         setDraft(composing ? '' : left.text)
         setCaret(composing ? 0 : left.text.length)
@@ -321,6 +322,7 @@ export function useNativeChatStructuredComposerSend({
       draftScopeKey,
       imageAttachments,
       isComposing,
+      composingSubmissionRef,
       setCaret,
       setDraft,
       structuredTransport

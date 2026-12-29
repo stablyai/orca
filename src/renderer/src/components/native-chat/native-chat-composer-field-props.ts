@@ -65,6 +65,8 @@ export type NativeChatComposerFieldProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   imeEnterGesture: ReturnType<typeof useImeEnterGestureOwnership>
+  /** Text an accepted send took while an IME composition owned the field. */
+  composingSubmissionRef?: React.RefObject<string | null>
   onDraftChange: (value: string, element: NativeChatComposerInput) => void
   onTextareaSelect: (element: NativeChatComposerInput) => void
   onKeyDown: React.KeyboardEventHandler<HTMLElement>
