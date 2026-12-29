@@ -26,8 +26,7 @@ export function createHostedBridge(
   ) => Promise<RemoteRuntimeTransportSubscription & { activate(): void }>,
   listen: (listener: ((event: HostedBridgeEvent) => void) | undefined) => void
 ) {
-  let targets = new Map<string, string>()
-  let generation = 0
+  const targets = new Map<string, string>()
   function check(environmentId: string) {
     const targetId = targets.get(environmentId)
     if (!targetId || isDesktopBrowserBridgeHostStopped(targetId)) {
@@ -39,7 +38,6 @@ export function createHostedBridge(
     'listCandidates' | 'supportsBridge' | 'subscribe'
   > = {
     async listCandidates() {
-      const attempt = ++generation
       const candidates = await queryHostedBridge<HostedBridgeCandidate[]>({
         op: 'candidates',
         ...desktopBrowserBridgeStops()
@@ -47,8 +45,9 @@ export function createHostedBridge(
       const current = candidates.filter(
         (candidate) => !isDesktopBrowserBridgeHostStopped(candidate.targetId)
       )
-      if (attempt === generation) {
-        targets = new Map(current.map(({ environmentId, targetId }) => [environmentId, targetId]))
+      // A retry for one server can omit another server that is still attached.
+      for (const { environmentId, targetId } of current) {
+        targets.set(environmentId, targetId)
       }
       return current
     },
@@ -82,14 +81,17 @@ export function createHostedBridge(
       reconcile: () => manager.reconcile(),
       resetEnvironment: (id) => manager.resetEnvironment(id),
       onStopped(targetId) {
+        let reset = false
         for (const [id, target] of targets) {
           if (target === targetId) {
             manager.resetEnvironment(id)
-            return
+            reset = true
           }
         }
         // A repeated Stop still advances the revision the core echoes on re-enable.
-        manager.reconcile()
+        if (!reset) {
+          manager.reconcile()
+        }
       },
       dispose() {
         listen(undefined)

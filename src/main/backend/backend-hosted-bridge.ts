@@ -15,6 +15,7 @@ import {
   areActiveTeamCapabilitiesKnown,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { isTeamBrowserUseBlocked } from '../browser/browser-team-policy'
 import { getSshTargetRegistryStore } from '../ssh/targets/ssh-target-registry'
 import { connectionManager, persistedStore } from '../ssh/application/ssh-application-context'
 import {
@@ -101,7 +102,15 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
         reconcile()
       }
     })
-    const offRules = onTeamCapabilitiesInvalidated(reconcile)
+    const rulesAllowBrowser = () => areActiveTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
+    let allowed = rulesAllowBrowser()
+    const offRules = onTeamCapabilitiesInvalidated(() => {
+      const next = rulesAllowBrowser()
+      if (next !== allowed) {
+        allowed = next
+        reconcile()
+      }
+    })
     reconcile()
     return () => {
       active = false
