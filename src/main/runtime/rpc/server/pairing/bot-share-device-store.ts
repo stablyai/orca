@@ -24,7 +24,7 @@ export type BotShareGrant = { botId: string; accountId: string }
 
 /** Whether the share a row stands on is still on the bot's list, and its phone's sign-in not ended; a row without one signs in as nothing. */
 export type BotShareGranted = (
-  device: BotShareGrant & Pick<BotShareDevice, 'accountPhone'>
+  device: BotShareGrant & Pick<BotShareDevice, 'accountPhone' | 'acceptedShareId'>
 ) => boolean
 
 export type BotShareDevice = BotShareGrant & {
@@ -38,6 +38,8 @@ export type BotShareDevice = BotShareGrant & {
   pairedAt: number
   relayBinding?: RelayDeviceBinding
   parentDeviceId?: string
+  /** The share its accept was for, and the only one it signs in with; a phone's is its computer's. */
+  acceptedShareId?: string
   /** A phone's: the share its credential was installed with Orca Cloud under, to remove it there. */
   shareId?: string
 }
@@ -67,6 +69,7 @@ const BotShareDeviceRow = lazyZodSchema(() =>
     pairedAt: z.number().finite(),
     relayBinding: z.unknown().optional(),
     parentDeviceId: NonEmpty.optional(),
+    acceptedShareId: NonEmpty.optional(),
     shareId: NonEmpty.optional()
   })
 )
@@ -149,7 +152,8 @@ export class BotShareDeviceStore {
   }
 
   /** The row `match` finds, else a new one from `input` (`added`), in one turn of the write queue,
-   *  so concurrent asks for the same device never make two rows. A phone found keeps its newest sign-in. */
+   *  so concurrent asks for the same device never make two rows. One found keeps its newest accept, and
+   *  a phone its newest sign-in. */
   async findOrAdd(
     match: (device: BotShareDevice) => boolean,
     input: Omit<BotShareDevice, 'deviceId' | 'pairedAt'>
@@ -159,11 +163,15 @@ export class BotShareDeviceStore {
     await this.save((devices) => {
       found = devices.find(match)
       if (found) {
-        const { accountPhone } = input
-        if (!accountPhone) {
+        const { accountPhone, acceptedShareId } = input
+        if (!accountPhone && (!acceptedShareId || acceptedShareId === found.acceptedShareId)) {
           return null
         }
-        const signedInAgain = (found = { ...found, accountPhone })
+        const signedInAgain = (found = {
+          ...found,
+          ...(accountPhone ? { accountPhone } : {}),
+          ...(acceptedShareId ? { acceptedShareId } : {})
+        })
         return devices.map((row) => (row.deviceId === signedInAgain.deviceId ? signedInAgain : row))
       }
       added = { ...input, deviceId: randomUUID(), pairedAt: Date.now() }
@@ -211,9 +219,10 @@ export class BotShareDeviceStore {
   /** Its parent row is still here and its share still on the bot's list: a removed teammate's
    *  leftover row (a revoke that failed or raced an accept) refuses every frame and reconnect. */
   private signsIn(device: BotShareDevice): boolean {
+    const { parentDeviceId } = device
+    const computer = parentDeviceId === undefined ? device : this.get(parentDeviceId)
     return (
-      (device.parentDeviceId === undefined || this.get(device.parentDeviceId) !== null) &&
-      this.granted(device)
+      computer !== null && this.granted({ ...device, acceptedShareId: computer.acceptedShareId })
     )
   }
 

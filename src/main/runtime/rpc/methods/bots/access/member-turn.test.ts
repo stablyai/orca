@@ -280,6 +280,10 @@ it('lets nobody who lost the bot change it from a chat that still runs', async (
   await saveTeam({ lea: 'member', ben: 'admin' })
   shares = []
   expect(await refused()).toEqual([true, true, true])
+  journals[RANGER_THREAD]!.push(message('m2', { origin: 'restart-continuation' }))
+  // An automation made as Orca goes on for them is no owner's.
+  expect((await withHome(RANGER_THREAD)).home).toBe('ben')
+  journals[RANGER_THREAD]!.pop()
   const line = await lines.line(RANGER_THREAD, asMessage(message('m2', typed('ben')).body), false)
   expect(line?.text).toContain('may use you but not change you')
 })
@@ -295,6 +299,8 @@ it('lets nobody from the team change the bot while the saved teams can’t be re
   Object.assign(records, { shareRoles })
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
   expect(await run('bots.memory.forget')).toMatch(/^forbidden/)
+  journals[RANGER_THREAD]!.push(message('m2', { origin: 'restart-continuation' }))
+  expect((await withHome(RANGER_THREAD)).home).toBe('lea')
   journals[RANGER_THREAD] = [message('m1', typed('ana'))]
   expect(await run('bots.memory.forget')).toBe('ran')
 })

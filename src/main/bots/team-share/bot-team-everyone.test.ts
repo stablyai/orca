@@ -16,7 +16,10 @@ import {
   answerBotShare,
   resolveBotShareInvite
 } from '../sharing/bot-team-share-deliveries'
-import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
+import nacl from 'tweetnacl'
+import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
+import { bindBotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-offer'
+import { shareDeviceGranted } from './bot-share-access'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
@@ -418,7 +421,8 @@ describe('Everyone on the team', () => {
   const addByHand = async (
     host: ReturnType<ReturnType<typeof rig>['start']>,
     name: string,
-    accountId = `acct-${name}`
+    accountId = `acct-${name}`,
+    ends = true
   ) => {
     const shareId = `hand-${++clock}`
     await host.records.update('scout', (bot: Bot) => ({
@@ -427,7 +431,7 @@ describe('Everyone on the team', () => {
         addedAt: clock
       }))
     }))
-    return { shareId, ended: await resolve(host, name, shareId, accountId) }
+    return { shareId, ended: await resolve(host, name, shareId, accountId, ends) }
   }
   const resolve = async (
     host: ReturnType<ReturnType<typeof rig>['start']>,
@@ -436,7 +440,7 @@ describe('Everyone on the team', () => {
     accountId = `acct-${name}`,
     ends = true
   ) => {
-    // What the person still has when their devices end.
+    // Whose devices are ended.
     const ended: string[] = []
     await resolveBotShareInvite(
       host.records,
@@ -452,7 +456,7 @@ describe('Everyone on the team', () => {
         name: 'Their Name'
       },
       async (_botId, whose) => {
-        ended.push(`${whose} ${host.roles.accessOf({ botId: 'scout', accountId: whose })}`)
+        ended.push(whose)
         return ends
       }
     )
@@ -494,36 +498,53 @@ describe('Everyone on the team', () => {
       shares: bot.shares!.map((share) => ({ ...share, homeSessionId: 'leas-home' }))
     }))
     const { shareId, ended } = await addByHand(host, 'lea')
-    expect(ended).toEqual(['acct-lea member'])
+    expect(ended).toEqual(['acct-lea'])
     // Asked, not in yet, and their Home chat is still theirs.
     const [share, ...others] = r.state.bots[0]!.shares!
     expect([share, others]).toMatchObject([{ shareId, homeSessionId: 'leas-home' }, []])
     expect(share).not.toHaveProperty('acceptedAt')
   })
 
-  it('leaves a Member a Member until their devices are ended, and ends none for a name', async () => {
+  it('lets a device in for the share it accepted alone, whether ending it worked or not', async () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('lea'))
     await host.everyone.set('scout', SEEN, true)
     await host.answer('lea', 'accepted')
     const throughTeam = r.state.bots[0]!.shares![0]!.shareId
-    expect(await resolve(host, 'lea', throughTeam)).toEqual([])
-    expect(r.state.bots[0]!.shares).toMatchObject([{ name: 'Their Name' }])
+    const open = () => new BotShareDeviceStore(folder, (d) => shareDeviceGranted(r.state.bots, d))
+    const store = open()
+    const lea = { botId: 'scout', accountId: 'acct-lea' }
+    const key = () => Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
+    const [computerKey, phoneKey] = [key(), key()]
+    const accept = async (acceptedShareId?: string) =>
+      (await bindBotShareDevice(store, { ...lea, devicePublicKey: computerKey, acceptedShareId }))
+        .device.deviceId
+    const computer = await accept()
+    const phone = await bindBotShareDevice(store, {
+      ...lea,
+      devicePublicKey: phoneKey,
+      phone: { parentDeviceId: computer, shareId: throughTeam }
+    })
+    const signIn = (devices = store) =>
+      [computer, phone.device.deviceId].map((id) => devices.lookupDeviceKey(id).kind)
+    // One from before devices kept their share never counts for the team's.
+    expect(signIn()).toEqual(['refused', 'refused'])
+    await accept(throughTeam)
+    expect(signIn()).toEqual(['found', 'found'])
 
-    await host.records.update('scout', (bot: Bot) => ({
-      shares: withBotShareInvites(bot.shares!, ['lea@acme.example'], () => ({
-        shareId: 'by-hand',
-        addedAt: clock
-      }))
-    }))
-    const before = r.state.bots
-    await expect(resolve(host, 'lea', 'by-hand', 'acct-lea', false)).rejects.toThrow(
-      DeliverAgainError
-    )
-    expect([r.state.bots, host.access('lea')]).toEqual([before, 'member'])
-    await resolve(host, 'lea', 'by-hand')
-    expect(r.state.bots[0]!.shares!.map((share) => share.shareId)).toEqual(['by-hand'])
+    // A name alone ends nothing.
+    expect(await resolve(host, 'lea', throughTeam)).toEqual([])
+    const { shareId, ended } = await addByHand(host, 'lea', 'acct-lea', false)
+    expect([ended, signIn()]).toEqual([['acct-lea'], ['refused', 'refused']])
+    // An accept of the ended share that was already on its way.
+    await accept(throughTeam)
+    expect(signIn()).toEqual(['refused', 'refused'])
+    expect(await accept(shareId)).toBe(computer)
+    expect([signIn(), signIn(open())]).toEqual([
+      ['found', 'found'],
+      ['found', 'found']
+    ])
   })
 
   it('takes nothing away when the offer that follows a removal can’t be saved', async () => {

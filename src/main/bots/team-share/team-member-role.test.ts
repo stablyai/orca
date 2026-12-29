@@ -110,6 +110,11 @@ async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
   const key = nacl.sign.keyPair()
   const { deviceId } = await server.getBotShareDevices()!.add({
     ...TEAMMATE,
+    acceptedShareId: r.runtime.parts.bots.records
+      .list()
+      .find((bot) => bot.id === TEAMMATE.botId)
+      ?.shares?.find((share) => share.kind === 'account' && share.accountId === TEAMMATE.accountId)
+      ?.shareId,
     scope: 'runtime',
     devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
   })
