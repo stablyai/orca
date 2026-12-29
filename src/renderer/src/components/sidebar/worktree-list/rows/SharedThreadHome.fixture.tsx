@@ -194,10 +194,10 @@ function list({
         actions: {
           open: () => {},
           archive: () => {},
-          restore: () => {},
-          remove: () => {},
           snooze: async () => true,
-          wake: () => {}
+          wake: () => {},
+          restore: () => {},
+          remove: () => {}
         },
         threadPanes: new Map([...statuses.keys()].map((key) => [key, 'open'])),
         terminalsByWorkspace: new Map(terminal ? [[homeIdentity, [shellThread]]] : [])
