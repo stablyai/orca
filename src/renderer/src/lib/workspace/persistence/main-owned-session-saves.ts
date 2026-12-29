@@ -71,11 +71,10 @@ export function withMainOwnedView<
   unsettledViewHosts.delete(hostId)
   emptiedViewHosts.delete(hostId)
   seededInitialViewHosts.delete(hostId)
-  const { window } = windowCopyWith(hostId, snapshot.state, true)
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
-    view: withoutWaitingDraftWorkspaces(windowViewRecordOf(hostId, window, null), window)
+    view: windowViewRecordOf(hostId, windowCopyWith(hostId, snapshot.state, true).window, null)
   }
 }
 
@@ -93,8 +92,7 @@ export function patchWithMainOwnedView(
     partitionSaveIndices.get(hostId)?.markDirty()
     unsettledViewHosts.delete(hostId)
     const { window } = windowCopyWith(hostId, slice)
-    const view = windowViewRecordOf(hostId, window, null, changed)
-    return { patch, view: withoutWaitingDraftWorkspaces(view, window) }
+    return { patch, view: windowViewRecordOf(hostId, window, null, changed) }
   }
   // A visit alone still goes as a record, so main keeps the visited workspaces' owner rows.
   const visited = Object.keys(slice.lastVisitedAtByWorktreeId ?? {})
@@ -185,7 +183,7 @@ function buildMainOwnedEntriesResult(
   if (!pruned) {
     return { patch: stripped }
   }
-  const view = withoutWaitingDraftWorkspaces(pruned, windowState)
+  const view = withoutWaitingDraftWorkspaces(pruned, windowState, patch)
   return { patch: stripped, view, ...(workspaces === null ? { isWholeView: true } : {}) }
 }
 

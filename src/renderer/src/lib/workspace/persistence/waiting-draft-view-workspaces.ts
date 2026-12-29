@@ -1,4 +1,5 @@
 import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 const WORKSPACE_MAPS = [
@@ -18,15 +19,23 @@ function hasOnlyWaitingDrafts(window: WorkspaceSessionState, key: string): boole
   )
 }
 
-/** Reporting tabs the window never drew would blank the names main keeps for them. */
+/**
+ * Reporting tabs the window never drew would blank the names main keeps for them. A workspace whose
+ * files this save changes stays in: main does not have that text yet.
+ */
 export function withoutWaitingDraftWorkspaces(
   view: WindowViewRecord,
-  window: WorkspaceSessionState
+  window: WorkspaceSessionState,
+  patch: WorkspaceSessionEntriesPatch
 ): WindowViewRecord {
-  if (!view.tabLabels) {
+  if (!view.tabLabels || patch.fields.openFilesByWorktree) {
     return view
   }
-  const waiting = new Set(view.workspaces.filter((key) => hasOnlyWaitingDrafts(window, key)))
+  const files = patch.entries.openFilesByWorktree
+  const changed = new Set([...Object.keys(files?.set ?? {}), ...(files?.remove ?? [])])
+  const waiting = new Set(
+    view.workspaces.filter((key) => !changed.has(key) && hasOnlyWaitingDrafts(window, key))
+  )
   if (waiting.size === 0) {
     return view
   }
