@@ -637,6 +637,10 @@
     },
     "request": {
       "pairedServerWorkspace": "此工作區在配對伺服器上執行。請使用該伺服器的瀏覽器分頁。",
+      "pairedServerWorkspaceCreate": "此工作區在配對伺服器上執行。請使用該伺服器的瀏覽器分頁，或加上 --on-this-device，透過這台電腦的網路開啟頁面。",
+      "wslHostNotRunning": "此工作區的 WSL 主機目前未執行。請在 Orca 中開啟此工作區以啟動主機。",
+      "notOnThisDevice": "此工作區無法在這台裝置上開啟分頁。請移除 --on-this-device，改用此工作區本身的瀏覽器設定。",
+      "noWorkspaceForWslFolder": "Orca 的清單中沒有任何工作區包含 {{folder}}。請加上 --worktree 來指定工作區。",
       "floatingWorkspaceDisabled": "這台電腦已停用浮動工作區。"
     },
     "newTab": {
@@ -2681,7 +2685,12 @@
       "signInFailedDetail": "瀏覽器仍已開啟該頁面。請在該處登入以繼續。"
     },
     "mobile": {
-      "teamDisabledRelay": "你的團隊已關閉 Orca Relay。請使用區域網路。"
+      "teamDisabledRelay": "你的團隊已關閉 Orca Relay。請使用區域網路。",
+      "viewsBanner": {
+        "title": "行動版即將推出討論串",
+        "body": "工作區和 Bots 目前已可在行動版使用。討論串將在下次應用程式更新時推出。",
+        "eta": "預計推出日期：{{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "你的團隊已關閉電腦控制。"
@@ -7061,7 +7070,8 @@
             "hostTerminalCap": "主機上執行的終端機數量已達到 Orca 允許的上限。請關閉一個不再需要的終端機，然後重試。",
             "copyErrorDetails": "複製錯誤詳細資訊",
             "wslBridgeDistroMissing": "此專案的檔案位於該發行版中。若已移除該發行版，請重新安裝或匯入，或從 Orca 移除此專案。",
-            "connectHost": "連線"
+            "connectHost": "連線",
+            "hostStoppedIdle": "此主機已因閒置而停止。開啟它的工作區或啟動終端機，即可重新啟動此主機。"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已達到 Git Bash 主控台上限",
@@ -10879,7 +10889,6 @@
         "AgentsPane": {
           "d83834f5e6": "正在偵測已安裝的代理程式…",
           "024bd95089": "代理程式",
-          "e8da2af684": "可安裝",
           "ed3e110e61": "已偵測",
           "03e1a5081a": "在 {{value0}} 上",
           "25a41a9aad": "重新偵測此伺服器上安裝的代理程式",
@@ -17705,7 +17714,6 @@
               "loadFailedOnMachine": "無法從 {{machine}} 載入：{{detail}}",
               "content": {
                 "755be805f6": "沒有留言",
-                "751f7c6e5c": "顯示每個來源的前 100 則留言",
                 "94557d68e2": "留言",
                 "3fff651d32": "新增 PR 留言",
                 "ea9fd5ed6a": "開始對話...",
@@ -17720,7 +17728,6 @@
                 "d3923d18fe": "前往留言",
                 "1abb17aac9": "更多",
                 "74c6885b8a": "更多留言動作",
-                "cbcc4ab3db": "顯示前 100 項檢查",
                 "0dca6bfab5": "開啟檢查詳細資訊",
                 "991f50c7e4": "尚未設定任何檢查",
                 "checksUnresolvedStripHint": "這些檢查完成後沒有得出通過或失敗的結論。",
@@ -25748,9 +25755,14 @@
       },
       "mcpApp": {
         "closed": "{{server}} 應用程式已關閉",
+        "hide": "隱藏應用程式",
+        "hideServer": "隱藏 {{server}} 應用程式",
+        "hideServerEverywhere": "在所有聊天中隱藏 {{server}} 應用程式",
         "loading": "正在載入 {{server}} 應用程式",
         "retry": "重試",
+        "serverHidden": "{{server}} 應用程式將保持隱藏",
         "show": "顯示應用程式",
+        "showServer": "顯示 {{server}} 應用程式",
         "stopped": "{{server}} 應用程式已停止",
         "title": "{{server}} 應用程式",
         "unavailable": "{{server}} 應用程式無法使用",
@@ -26229,6 +26241,13 @@
         "openedPullRequestsCopy": "列出每回合開啟的 PR、標題與行數。",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "PR 卡片",
+        "hiddenMcpApp": "{{server}} 應用程式已隱藏",
+        "mcpAppsCopy": "開啟部分工具傳回的互動式應用程式。關閉時，可在工具呼叫上選擇「顯示應用程式」來開啟。",
+        "mcpAppsSearchCard": "應用程式卡片",
+        "mcpAppsSearchMcp": "MCP Apps",
+        "mcpAppsTitle": "工具應用程式",
+        "showMcpApp": "顯示",
+        "showMcpAppLabel": "顯示 {{server}} 應用程式",
         "ciResultLinesTitle": "CI 結果",
         "ciResultLinesCopy": "顯示代理程式開啟或推送過提交之 PR 的 CI 結果。",
         "ciResultLinesSearchChecks": "檢查",
@@ -27203,6 +27222,9 @@
           "threads": "扁平的代理程式清單",
           "workspaces": "依 git worktree 分組的代理程式",
           "example": "範例",
+          "exampleRedirectTask": "修正重新導向迴圈",
+          "exampleTestsTask": "新增登入測試",
+          "exampleThemeTask": "更新佈景主題色彩",
           "done": "完成"
         }
       }
@@ -28310,6 +28332,10 @@
       "sharedWindowsHistory": "Orca 無法使用選取的帳戶安全地重新啟動 Codex。請再試一次「重新啟動」，或開啟新的 Codex 窗格。",
       "title": "已切換 Codex 帳戶",
       "keepOld": "保留舊帳戶",
+      "heldProgram": "{{program}} 正在 {{workspace}} 的終端機中執行。未停止任何內容。",
+      "heldShell": "{{workspace}} 的終端機中仍在執行其他程式或 Shell。未停止任何內容。",
+      "heldTitleMany": "{{count}} 個終端機未重新啟動",
+      "heldMany": "其中仍在執行其他程式或 Shell。未停止任何內容。",
       "cancel": "取消",
       "restarting": "正在重新啟動…",
       "restartAllCount": "全部重新啟動 ({{count}})",
@@ -28562,7 +28588,6 @@
     "pathInstructions": "從存放庫挑選資料夾，或輸入任何相對於存放庫的路徑。",
     "retryLoad": "重試載入預設集",
     "fullCheckout": "完整簽出",
-    "checkoutPreset": "簽出預設集",
     "search": "查詢預設集…",
     "noMatches": "沒有符合的預設集。",
     "allFiles": "存放庫中的所有檔案",
@@ -28583,7 +28608,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} 未切換到新帳戶",
-      "description": "它在 {{workspace}} 的輸入框可能有尚未傳送的文字。"
+      "description": "它在 {{workspace}} 的輸入框可能有尚未傳送的文字。",
+      "descriptionUnnamed": "它的輸入框可能有尚未傳送的文字。"
     },
     "wslAccountNotApplied": {
       "title": "未在 {{distro}} 中套用帳戶選擇",
@@ -29066,6 +29092,8 @@
       "createdBranchSkipped": "設定指令碼未執行：此工作區分支中的 orca.yaml 設定命令與你核准的命令不同。",
       "runFailed": "無法執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
+      "checkFailed": "設定指令碼未執行：Orca 無法檢查 {{repo}} 的設定指令碼。",
+      "unreadable": "{{repo}} 的 orca.yaml 設定指令碼未執行：檔案有誤或無法讀取。",
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "reviewAction": "審查設定指令碼",
       "branchDiffersTitle": "此工作區分支的設定命令不同",
@@ -30365,7 +30393,7 @@
     "compat": {
       "clientTooOld": "此 Orca 用戶端版本過舊，無法與所選伺服器搭配使用。請更新此電腦上的 Orca。用戶端通訊協定版本為 {{clientProtocol}}，伺服器要求的用戶端通訊協定版本為 {{requiredProtocol}}。",
       "compatible": "執行環境用戶端與伺服器相容。",
-      "serverTooOld": "所選 Orca 伺服器版本過舊，無法與此用戶端搭配使用。請更新伺服器上的 Orca。伺服器通訊協定版本為 {{serverProtocol}}，用戶端要求的伺服器通訊協定版本為 {{requiredProtocol}}。"
+      "serverTooOld": "此應用程式需要 {{host}} 上有更新版的 Orca。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本。在此之前，該電腦上正在執行的項目會繼續執行。"
     },
     "health": {
       "available": "已連線",
@@ -30702,7 +30730,8 @@
       "tooLargeRunHistoryStep": "請每次移動較少的專案，或刪除不再需要的自動化（其執行歷程也會一併刪除）。",
       "tooLargeDetailsStep": "其中大部分是工作區詳細資訊，例如筆記和審查留言。請每次移動較少的專案，或先刪除不再需要的工作區。",
       "tooLargeTabsStep": "請每次移動較少的專案，或先關閉未使用的分頁並清除舊的終端機歷史記錄。",
-      "tooLargeStep": "請每次移動較少的專案。"
+      "tooLargeStep": "請每次移動較少的專案。",
+      "notMainWindow": "移至 WSL 主機的操作須從 Orca 的主視窗開始。如果此專案是在獨立視窗中開啟，請先將其移回主視窗。"
     },
     "step": {
       "preparing": "準備中",
@@ -30735,9 +30764,13 @@
     "blockerHint": {
       "chatWorking": "等待其完成，或在聊天中將其停止，然後重新檢查。",
       "agentWorking": "等它完成，或在其終端機中停止它，然後重新檢查。",
+      "openCodeService": "OpenCode 仍在背景執行。請在此終端機中執行 `opencode service stop` 將其停止。這也會停止 OpenCode 在其他終端機中的工作。",
       "processRunning": "停止該程式（例如開發伺服器或編輯器），然後重新檢查。",
       "agentNotResumable": "在其終端機中結束該代理程式，然後重新檢查。",
       "unverifiable": "請稍候，然後重新檢查。Orca 不會為了移動而停止任何項目。",
+      "closeTerminal": "關閉此終端機，然後重新檢查。",
+      "closeTerminals": "關閉這些終端機，然後重新檢查。",
+      "endTerminalsNoTab": "在狀態列中開啟資源管理員，結束這些專案中沒有分頁的終端機，然後重新檢查。",
       "wait": "等待其完成，然後重新檢查。",
       "scrollbackTooLarge": "清除這些終端機中的輸出，然後重新檢查。"
     },
@@ -30835,7 +30868,8 @@
       "autoMovedNoticeChats_one": "你開啟的聊天仍在這台電腦上。可在側邊欄的「已移至 WSL 主機」下找到。",
       "showChats_one": "顯示聊天",
       "autoMovedNoticeChats_other": "你開啟的聊天仍在這台電腦上。可在側邊欄的「已移至 WSL 主機」下找到。",
-      "showChats_other": "顯示聊天"
+      "showChats_other": "顯示聊天",
+      "unlistedWorkspaces_other": "Git 已不再列出以下工作區，因此 {{distro}} 主機不會顯示：{{names}}。其資料夾仍在該發行版中。"
     },
     "bridgePrompt": {
       "label": "將專案移至 {{distro}} 主機",
@@ -30906,7 +30940,13 @@
       "cannotMoveWhy": "Orca 不再從 Windows 開啟 WSL 專案，而此專案目前無法移到 {{distro}} 主機。請查看原因和可行的做法，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "triesFailed": "最近幾次將專案移到 {{distro}} 主機的嘗試均未成功。",
       "moveToDrive": "移至你的 Windows 磁碟機…",
-      "workspaceMoveInSettings": "Orca 不再從 Windows 開啟 WSL 內的資料夾。若要繼續使用此工作區，請在專案設定的「專案執行環境」中，將它移至你的 Windows 磁碟機。你也可以在 WSL 終端機中開啟該資料夾，或將它從 Orca 中移除（其檔案會留在 WSL）。"
+      "workspaceMoveInSettings": "Orca 不再從 Windows 開啟 WSL 內的資料夾。若要繼續使用此工作區，請在專案設定的「專案執行環境」中，將它移至你的 Windows 磁碟機。你也可以在 WSL 終端機中開啟該資料夾，或將它從 Orca 中移除（其檔案會留在 WSL）。",
+      "mainWindowWhy": "Orca 不再從 Windows 開啟 WSL 專案，且移至 {{distro}} 主機的操作須從主視窗開始。請先選擇「{{action}}」。你的檔案會保留在原處。",
+      "notInstalledWhy": "{{distro}} 已不在 WSL 的已安裝清單中，因此 Orca 無法開啟該發行版中的專案。如果你以相同名稱重新安裝，請選擇「再次檢查」。否則，你可以將此項目從 Orca 中移除。",
+      "driveProjectRefusalPaired": "此工作區位於另一台電腦的 {{distro}} 內，那台電腦上的 Orca 不再從 Windows 開啟它。請在那台電腦上將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
+      "driveRefusalPaired": "在另一台電腦上透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在那台電腦上從其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
+      "refusalPaired": "在另一台電腦上從 Windows 開啟的 {{distro}} 專案已離線。請在那台電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在那台電腦上轉換：{{command}}",
+      "removeNotInstalled": "此操作僅將 {{name}} 從 Orca 中移除。其檔案原本位於 {{distro}} 中，但該發行版已不在 WSL 的已安裝清單中。"
     },
     "typingLock": {
       "title": "正在完成專案移動…",
@@ -37425,6 +37465,9 @@
     "unsaved": "請先儲存此檔案，再將其移到其他視窗。",
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
-    "otherHost": "分頁只能在同一主機上的工作區之間移動。"
+    "otherHost": "分頁只能在同一主機上的工作區之間移動。",
+    "menuItem": "移至工作區…",
+    "title": "將分頁移至工作區",
+    "description": "選擇同一主機上的工作區。"
   }
 }

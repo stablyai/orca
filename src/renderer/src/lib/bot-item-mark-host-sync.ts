@@ -9,6 +9,7 @@ import { isBotHostAway } from '@/lib/bot-host-views'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { Bot } from '../../../shared/bot-types'
 import {
   addBotItemMarkPrunes,
@@ -135,7 +136,7 @@ function flush(): void {
             if (sentIn !== generation) {
               return false
             }
-            if (error instanceof RuntimeRpcCallError) {
+            if (error instanceof RuntimeRpcCallError && !isIdleStopRefusal(error)) {
               // The host answered (no such method, a deleted bot, a rejected mark): resending can't change that.
               pruneRetries.answered(bot, call, null, queueOf)
               if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {

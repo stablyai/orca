@@ -87,6 +87,7 @@ function GitHubRichMarkdownComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut,
   layout = 'stacked',
   previewGithubRepo = null,
@@ -298,6 +299,8 @@ function GitHubRichMarkdownComposer({
     editorRef.current = editor
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
+
+  useImperativeHandle(focusRef, () => () => editorRef.current?.commands.focus('end'), [])
 
   useEffect(() => {
     if (editor) {
