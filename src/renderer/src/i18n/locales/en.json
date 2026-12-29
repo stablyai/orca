@@ -28605,7 +28605,6 @@
     "retryLoad": "Retry loading presets",
     "fullCheckout": "Full checkout",
     "fullShort": "Full",
-    "checkoutPreset": "Checkout preset",
     "search": "Find a preset…",
     "noMatches": "No matching presets.",
     "allFiles": "All repository files",
