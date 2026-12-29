@@ -48,25 +48,6 @@ const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
 const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
 
-/** Decodes escapes in styled text, leaving code spans inside it as written. */
-function decodeInlineText(inner: string): string {
-  const codeEnds = codeSpanEnds(inner)
-  let text = ''
-  let last = 0
-  for (const { 0: whole, 1: escaped, index } of inner.matchAll(ESCAPE_OR_BACKTICKS)) {
-    if (index < last) {
-      continue
-    }
-    const end = escaped === undefined ? codeEnds.get(index) : index + whole.length
-    if (end === undefined) {
-      continue
-    }
-    text += inner.slice(last, index) + (escaped ?? inner.slice(index, end))
-    last = end
-  }
-  return text + inner.slice(last)
-}
-
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
 function endsInsideCode(
   line: string,
@@ -83,11 +64,10 @@ function endsInsideCode(
   return last > end
 }
 
-/** One line's inline marks: the text without them, and where each style goes. */
-function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
+/** Removes inline marks and adds their styles at offsets in the resulting text. */
+function inline(line: string, offset: number, spans: Span[], marks = INLINE): string {
   const codeEnds = codeSpanEnds(line)
   let text = ''
-  const spans: Span[] = []
   let last = 0
   let failedLinkRunEnd = -1
   marks.lastIndex = 0
@@ -141,16 +121,15 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
       continue
     }
     if (link && linkText !== undefined) {
-      const label = inline(linkText, start, LABEL_INLINE)
-      text += label.text
+      text += inline(linkText, start, spans, LABEL_INLINE)
       const url = link.url.replace(
         LINK_ESCAPE,
         (_, punctuation: string | undefined) => punctuation ?? '&'
       )
-      spans.push(...label.spans, { start, end: offset + text.length, link: url })
+      spans.push({ start, end: offset + text.length, link: url })
       continue
     }
-    text += decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
+    text += inline(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '', start, spans, ESCAPE_OR_BACKTICKS)
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
@@ -158,7 +137,7 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
         : { start, end, italic: true }
     )
   }
-  return { text: text + line.slice(last), spans }
+  return text + line.slice(last)
 }
 
 const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
@@ -228,11 +207,10 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let inTable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
-    const shown = raw ? { text: line, spans: [] } : inline(line, start)
-    out.push(shown.text.replaceAll('\n', ' '))
-    length = start + shown.text.length
+    const shown = raw ? line : inline(line, start, spans)
+    out.push(shown.replaceAll('\n', ' '))
+    length = start + shown.length
     paragraphs.push({ start, end: length, ...style })
-    spans.push(...shown.spans)
     if (raw) {
       spans.push({ start, end: length, code: true })
     }

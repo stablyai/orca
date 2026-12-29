@@ -12,10 +12,10 @@ import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-s
 
 type PickedTarget = Pick<
   NonNullable<MobileStructuredHarnessSwitch['pendingSwitch']>,
-  'agent' | 'model' | 'modelLabel' | 'effort' | 'fastMode' | 'serviceTier'
+  'agent' | 'model' | 'modelLabel' | 'effort' | 'ultracode' | 'fastMode' | 'serviceTier'
 >
 
-export const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
+export const TARGET_IDS = new Set(['effort', 'ultracode', 'fastMode', 'serviceTier'])
 
 export const targetEntry = (agent: string, catalog: AgentSessionModelCatalogResult) =>
   isTuiAgent(agent)
@@ -74,7 +74,13 @@ export function buildTargetSessionOptions(args: {
     }
     const seeded = !p.model ? host?.seed?.[opt.id] : undefined
     const picked =
-      opt.id === 'fastMode' ? p.fastMode : opt.id === 'effort' ? p.effort : p.serviceTier
+      opt.id === 'fastMode'
+        ? p.fastMode
+        : opt.id === 'ultracode'
+          ? p.ultracode
+          : opt.id === 'effort'
+            ? p.effort
+            : p.serviceTier
     const base = {
       id: opt.id,
       label: opt.label,

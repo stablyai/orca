@@ -5,7 +5,6 @@ import {
   durableDraftRow,
   fitsDeviceStore,
   pageDraftRowBackend,
-  resetDurableDraftRowsForTests,
   type DurableDraftRow
 } from './durable-draft-rows'
 
@@ -184,9 +183,4 @@ export function useDurableDraftField(
     [field, key, hostId]
   )
   return [value, setValue] as const
-}
-
-export function resetDurableDraftFieldsForTests(): void {
-  slots.clear()
-  resetDurableDraftRowsForTests()
 }
