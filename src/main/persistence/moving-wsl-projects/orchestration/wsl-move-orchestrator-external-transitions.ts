@@ -190,8 +190,8 @@ export function applyWslMoveUserAction(
   }
   // Only the notice: it outlives every state, a move under way included.
   if (action === 'notice-seen') {
-    const { notice: _seen, ...seen } = record
-    return record.notice ? { ...seen, updatedAt: now } : record
+    const { notice: _seen, unlistedWorkspaces: _named, ...seen } = record
+    return record.notice || record.unlistedWorkspaces ? { ...seen, updatedAt: now } : record
   }
   if (record.state.kind === 'moving') {
     return record

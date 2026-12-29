@@ -37,6 +37,13 @@ export const githubPullRequestMergeSchema = z.looseObject({
   queued: prFlag('queued')
 })
 
+// `autoMerge` means only scheduled: GitLab merges once the pipeline succeeds.
+export const gitlabMergeRequestMergeSchema = z.looseObject({
+  ok: prFlag('ok'),
+  error: prText('error'),
+  autoMerge: prFlag('autoMerge')
+})
+
 // Drop rows without name/status, which both checks panels and the shared classifier read unguarded.
 export const githubPullRequestChecksSchema = detailCheckListSchema
 
