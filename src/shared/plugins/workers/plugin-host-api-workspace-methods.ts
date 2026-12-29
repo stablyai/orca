@@ -88,8 +88,8 @@ const workspaceListResult = lazyZodSchema(() =>
            *  null when it records none (older rows on this machine). A project-group folder gives
            *  its folder's recorded host, null for this machine. From host API 1.11 the list ends
            *  with the workspaces of this computer's running WSL hosts, whose host is
-           *  `runtime:<environment>`, whose `path` is a Linux path, whose `projectId` is null and
-           *  which never carry a `status`. Only `workspace.open` and `editor.open` take their id.
+           *  `runtime:<environment>`, whose `path` is a Linux path and which never carry a
+           *  `status`. Only `workspace.open` and `editor.open` take their id.
            *  Workspaces on other paired computers are not listed. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */

@@ -20,6 +20,8 @@ import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
 import { PLUGIN_AGENT_RESUME_HANDLERS } from './plugin-host-agent-resume-binding'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
+import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
 import {
   pluginPairedRuntimeRpc,
   resolvePluginRuntimeProject,
@@ -32,6 +34,7 @@ const api = PLUGIN_HOST_API
 const worktreeRecord = lazyZodSchema(() =>
   z.object({
     id: z.string(),
+    instanceId: z.string().optional(),
     identity: z.object({ key: z.string() }).optional()
   })
 )
@@ -65,9 +68,16 @@ function projectListedId(
   project: WorkspaceCreateProject,
   worktree: z.output<typeof worktreeRecord>
 ): string {
-  return 'environmentId' in project
-    ? composeWorktreeHostIdentity(project.hostId, worktree.id)
-    : listedId(worktree)
+  if (!('environmentId' in project)) {
+    return listedId(worktree)
+  }
+  const identityKey = isWslOrcadEnvironmentId(project.environmentId)
+    ? pluginWslHostIdentityKey(project.hostId, worktree)
+    : undefined
+  // Other paired computers are not in workspace.list, so retain their host-qualified locator.
+  return identityKey
+    ? pluginWorkspaceId({ id: worktree.id, identityKey })
+    : composeWorktreeHostIdentity(project.hostId, worktree.id)
 }
 
 /** Every worktree of the project on its host; the list is not paged, so none is missed. */
@@ -166,6 +176,12 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
     if ('environmentId' in project) {
       // A paired host's terminal handle is not a local terminal id. Returning it could let a
       // plugin address an unrelated local terminal with the same handle.
+      if (isWslOrcadEnvironmentId(project.environmentId)) {
+        const { worktree } = worktreeShowAnswer.parse(
+          await call('worktree.show', { worktree: `id:${launched.worktreeId}` })
+        )
+        return { workspaceId: projectListedId(project, worktree) }
+      }
       return {
         workspaceId: composeWorktreeHostIdentity(project.hostId, launched.worktreeId)
       }

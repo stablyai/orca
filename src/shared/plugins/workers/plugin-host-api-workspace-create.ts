@@ -52,7 +52,8 @@ const workspaceCreateParams = lazyZodSchema(() =>
 )
 const workspaceCreateResult = lazyZodSchema(() =>
   z.object({
-    /** The id `workspace.list` gives the new workspace. */
+    /** The id `workspace.list` gives the new workspace on this computer and WSL. A workspace on
+     *  another paired computer instead returns a host-qualified locator; it is not listed here. */
     workspaceId: pluginWorkspaceIdSchema,
     /** The agent's terminal, when `agent` was given. */
     terminalId: pluginTerminalIdSchema.optional()
@@ -83,7 +84,7 @@ const agentResumeResult = lazyZodSchema(() =>
 export const PLUGIN_WORKSPACE_CREATE_API = {
   'workspace.create': spec({
     summary:
-      "Creates a workspace (a new branch and worktree) in a Git project and returns its id; from host API 1.12, `hostId` may select a paired Orca server or WSL host. With `agent`, starts that agent there once setup has run, in the background unless `open`; a paired host omits `terminalId` because terminal methods do not address paired-host terminals. If the agent fails after the workspace exists, the error names its id. Orca's workspace-create and agent hooks run as for any create.",
+      "Creates a workspace (a new branch and worktree) in a Git project and returns its id; from host API 1.12, `hostId` may select a paired Orca server or WSL host. A WSL result is the same instance id `workspace.list` and `workspace.open` use. Workspaces on other paired computers are not listed, so their result remains a host-qualified locator. With `agent`, starts that agent there once setup has run, in the background unless `open`; a paired host omits `terminalId` because terminal methods do not address paired-host terminals. If the agent fails after the workspace exists, the error names its id. Orca's workspace-create and agent hooks run as for any create.",
     since: 8,
     extendedSince: { hostId: 12 },
     scope: 'any-workspace',

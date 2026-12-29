@@ -126,11 +126,19 @@ it('keeps the project limit and replaces a retained runtime twin in place', asyn
   expect(result.truncated).toBe(true)
 })
 
-it('routes creation to the selected runtime host without granting extra capabilities', async () => {
+it('creates, lists and opens one WSL workspace by its canonical instance identity', async () => {
   const effects: { environmentId: string; method: string; params: unknown }[] = []
+  const worktree = {
+    id: 'project::/worktrees/issue',
+    instanceId: 'instance-1',
+    repoId: 'project',
+    displayName: 'issue',
+    path: '/worktrees/issue'
+  }
+  let created = false
   const paired: PluginPairedRuntimeHosts = {
-    list: async () => [],
-    call: async () => ({ repos: [] }),
+    list: async () => [{ environmentId: 'wsl:orca-lab', offline: false }],
+    call: async () => ({ repos: [repo('project')] }),
     effect: async (environmentId, method, params, options) => {
       options.beforeEffect()
       effects.push({ environmentId, method, params })
@@ -138,18 +146,51 @@ it('routes creation to the selected runtime host without granting extra capabili
         return { repos: [repo('project')] }
       }
       if (method === 'worktree.list') {
-        return { worktrees: [] }
+        return { worktrees: created ? [worktree] : [] }
       }
       if (method === 'worktree.create') {
-        return { worktree: { id: 'project::/worktrees/issue' } }
+        created = true
+        return { worktree }
       }
       throw new Error(`unexpected ${method}`)
     }
   }
+  const opened: string[] = []
   const services = unusedServices({
     pairedRuntimes: paired,
-    runtimeRpc: async () => {
-      throw new Error('local runtime must not receive a paired-host create')
+    runtimeRpc: async (method) => {
+      if (method === 'worktree.list') {
+        return { worktrees: [] }
+      }
+      if (method === 'repo.list') {
+        return { repos: [] }
+      }
+      if (method === 'folderWorkspace.list') {
+        return { folderWorkspaces: [] }
+      }
+      throw new Error(`unexpected local ${method}`)
+    },
+    wslHosts: {
+      list: async () => [{ environmentId: 'wsl:orca-lab', running: true }],
+      movedTo: async () => null,
+      call: async (_environmentId, method) => {
+        if (method === 'worktree.list') {
+          return { worktrees: created ? [worktree] : [] }
+        }
+        if (method === 'repo.list') {
+          return { repos: [repo('project')] }
+        }
+        if (method === 'folderWorkspace.list') {
+          return { folderWorkspaces: [] }
+        }
+        throw new Error(`unexpected WSL ${method}`)
+      }
+    },
+    renderer: {
+      openFile: async () => {},
+      runAction: async () => {},
+      openFolderWorkspace: async () => {},
+      openWslHostWorkspace: async (workspaceId) => void opened.push(workspaceId)
     }
   })
   const input = {
@@ -183,12 +224,65 @@ it('routes creation to the selected runtime host without granting extra capabili
   )
   expect(effects).toEqual([])
 
-  await expect(
-    executePluginHostCall({ ...input, grantedCapabilities: ['workspace:create'] })
-  ).resolves.toEqual({
-    ok: true,
-    value: { workspaceId: 'runtime:wsl%3Aorca-lab|project::/worktrees/issue' }
+  const creation = await executePluginHostCall({
+    ...input,
+    grantedCapabilities: ['workspace:create']
   })
+  expect(creation).toEqual({
+    ok: true,
+    value: { workspaceId: 'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1' }
+  })
+
+  const listing = await executePluginHostCall({
+    pluginId: input.pluginId,
+    method: 'workspace.list',
+    params: {},
+    surface: input.surface,
+    grantedCapabilities: ['workspace:read'],
+    services,
+    audit: input.audit
+  })
+  expect(listing).toMatchObject({
+    ok: true,
+    value: {
+      workspaces: [
+        {
+          id: 'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1',
+          projectId: 'project',
+          hostId: 'runtime:wsl%3Aorca-lab'
+        }
+      ]
+    }
+  })
+  await expect(
+    executePluginHostCall({
+      pluginId: input.pluginId,
+      method: 'project.list',
+      params: {},
+      surface: input.surface,
+      grantedCapabilities: ['workspace:read'],
+      services,
+      audit: input.audit
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    value: {
+      projects: [{ id: 'project', hostId: 'runtime:wsl%3Aorca-lab' }]
+    }
+  })
+
+  await expect(
+    executePluginHostCall({
+      pluginId: input.pluginId,
+      method: 'workspace.open',
+      params: { workspaceId: 'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1' },
+      surface: input.surface,
+      grantedCapabilities: ['workspace:write'],
+      services,
+      audit: input.audit
+    })
+  ).resolves.toEqual({ ok: true, value: { opened: true } })
+  expect(opened).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'])
   expect(effects.map(({ environmentId, method }) => [environmentId, method])).toEqual([
     ['wsl:orca-lab', 'repo.list'],
     ['wsl:orca-lab', 'worktree.list'],
@@ -202,11 +296,12 @@ it('routes creation to the selected runtime host without granting extra capabili
   })
 })
 
-it('starts a paired-host agent but never exposes its unscoped terminal handle', async () => {
+it('returns a WSL agent workspace by instance without exposing its terminal handle', async () => {
+  let launchParams: unknown
   const paired: PluginPairedRuntimeHosts = {
     list: async () => [],
     call: async () => ({ repos: [] }),
-    effect: async (_environmentId, method, _params, options) => {
+    effect: async (_environmentId, method, params, options) => {
       options.beforeEffect()
       if (method === 'repo.list') {
         return { repos: [repo('project')] }
@@ -215,7 +310,13 @@ it('starts a paired-host agent but never exposes its unscoped terminal handle', 
         return { worktrees: [] }
       }
       if (method === 'agent.launch') {
+        launchParams = params
         return { worktreeId: 'project::/worktrees/agent', outcome: { handle: 'local-collision' } }
+      }
+      if (method === 'worktree.show') {
+        return {
+          worktree: { id: 'project::/worktrees/agent', instanceId: 'agent-instance' }
+        }
       }
       throw new Error(`unexpected ${method}`)
     }
@@ -225,9 +326,10 @@ it('starts a paired-host agent but never exposes its unscoped terminal handle', 
     method: 'workspace.create',
     params: {
       projectId: 'project',
-      hostId: 'runtime:server',
+      hostId: 'runtime:wsl%3Aorca-lab',
       name: 'agent',
-      agent: 'claude'
+      agent: 'claude',
+      open: true
     },
     surface: 'worker',
     grantedCapabilities: ['workspace:create', 'agent:launch'],
@@ -237,7 +339,13 @@ it('starts a paired-host agent but never exposes its unscoped terminal handle', 
 
   expect(outcome).toEqual({
     ok: true,
-    value: { workspaceId: 'runtime:server|project::/worktrees/agent' }
+    value: { workspaceId: 'identity:wt2:runtime%3Awsl%253Aorca-lab:agent-instance' }
+  })
+  expect(launchParams).toMatchObject({
+    target: {
+      create: { activate: true, navigation: 'caller' }
+    },
+    presentation: 'focused'
   })
   expect(JSON.stringify(outcome)).not.toContain('local-collision')
 })
