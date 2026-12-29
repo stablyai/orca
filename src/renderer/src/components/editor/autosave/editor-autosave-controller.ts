@@ -7,6 +7,7 @@ import {
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
 } from '@/lib/editor/autosave/editor-autosave'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
@@ -193,6 +194,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     syncAutoSave()
   })
   syncAutoSave()
+  const unsubscribeRole = subscribeToBotChanges(syncAutoSave)
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
@@ -209,6 +211,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   return () => {
     unsubscribe()
+    unsubscribeRole()
     window.removeEventListener(
       ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT,
       handleSaveDirtyFiles as EventListener
