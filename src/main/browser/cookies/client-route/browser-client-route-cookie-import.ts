@@ -1,3 +1,4 @@
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
 import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
@@ -33,6 +34,7 @@ type ClientRouteCookieImportTarget = {
   browserPageId?: string
   /** The computer Settings listed the chosen browser on. */
   sourceMachine?: 'client' | 'remote'
+  browserFamily?: string
 }
 
 export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
@@ -66,7 +68,10 @@ async function importIntoClientRoutePartition(
       : getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
   // Both computers can have the same browser and profile folder, so only this tells them apart.
   if (target.sourceMachine && target.sourceMachine !== (routeIdentity ? 'client' : 'remote')) {
-    return browserCookieImportFailure('sourceMachineChanged')
+    const family = target.browserFamily ?? ''
+    return browserCookieImportFailure('sourceMachineChanged', {
+      browser: BROWSER_FAMILY_LABELS[family] ?? family
+    })
   }
   if (!routeIdentity) {
     // A page's import never falls back to the server's own store.
