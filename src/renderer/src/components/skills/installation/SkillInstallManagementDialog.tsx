@@ -45,6 +45,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [installingKey, setInstallingKey] = useState('')
   const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
@@ -164,6 +165,7 @@ export function SkillInstallManagementDialog({
     setError(null)
     setNotice(null)
     const operationId = createBrowserUuid()
+    setInstallingKey(JSON.stringify([environmentId, selected.key]))
     installProgress.begin(operationId)
     try {
       const version = details?.versions.find((candidate) => candidate.versionId === versionId)
@@ -369,7 +371,10 @@ export function SkillInstallManagementDialog({
         error={error}
         groups={groups}
         installs={installs}
-        installActive={Boolean(installProgress.activeOperationId)}
+        installActive={
+          Boolean(installProgress.activeOperationId) &&
+          installingKey === JSON.stringify([environmentId, selectedKey])
+        }
         notice={notice}
         progressLabel={installProgress.phaseLabel}
         result={result}
