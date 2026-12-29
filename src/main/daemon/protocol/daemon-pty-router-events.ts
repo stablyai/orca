@@ -1,5 +1,5 @@
-import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export type DaemonPtyRouterDataEvent = {
   id: string
@@ -19,4 +19,6 @@ export type DaemonPtyRouterExitEvent = {
   replacedByRestart?: true
   /** The session's host went away (a WSL bridge pane's distro stopped); its pane and history stay to cold-restore. */
   hostLost?: true
+  /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+  hostStopping?: true
 }

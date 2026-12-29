@@ -5,9 +5,11 @@ import {
 } from './terminal-file-link-detection-ranges'
 
 const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
+// Why: relative paths starting with a language folder (`C#/Program.cs`, `F#\App.fs`) carry `#` in their first segment, matching `LOCAL_PATH_FOLDER_MARK`.
+const LANGUAGE_FOLDER_ROOT = String.raw`(?<![\p{L}\p{N}\p{M}._-])[CFJQ]#[\\/]`
 // Why an ASCII boundary: `psql:/a.sql:12` ends a word in `l:`, not drive L; CJK prose (`见C:\a.ts`) still starts a drive.
 const ASCII_WORD_CHAR = '[A-Za-z0-9_]'
-export const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|(?<!${ASCII_WORD_CHAR})[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
+export const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|(?<!${ASCII_WORD_CHAR})[A-Za-z]:[\\/]|${LANGUAGE_FOLDER_ROOT}|${RELATIVE_WORD_ROOT}`
 
 const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
 // Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.

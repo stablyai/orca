@@ -3,7 +3,7 @@
 import {
   takesOwnEvents,
   type AutomationConnectorEventTrigger
-} from '../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 const OWNER_WORD = 'me'

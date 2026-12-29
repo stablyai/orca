@@ -1,3 +1,5 @@
+import { isFiniteNumber } from '#shared/validation/finite-number'
+
 export const DEFAULT_PANEL_WIDTH = 920
 export const DEFAULT_PANEL_HEIGHT = 560
 export const MIN_PANEL_WIDTH = 420
@@ -41,10 +43,6 @@ function getViewport(): { width: number; height: number } {
     width: typeof window === 'undefined' ? 1200 : window.innerWidth,
     height: typeof window === 'undefined' ? 800 : window.innerHeight
   }
-}
-
-function isFiniteCoordinate(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function isAnchorX(value: unknown): value is FloatingTerminalPanelAnchorX {
@@ -215,12 +213,12 @@ export function parseFloatingTerminalPanelBounds(
       return null
     }
     const record = parsed as Record<string, unknown>
-    if (isFiniteCoordinate(record.width) && isFiniteCoordinate(record.height)) {
+    if (isFiniteNumber(record.width) && isFiniteNumber(record.height)) {
       if (
         isAnchorX(record.anchorX) &&
         isAnchorY(record.anchorY) &&
-        isFiniteCoordinate(record.offsetX) &&
-        isFiniteCoordinate(record.offsetY)
+        isFiniteNumber(record.offsetX) &&
+        isFiniteNumber(record.offsetY)
       ) {
         return {
           anchorX: record.anchorX,
@@ -231,7 +229,7 @@ export function parseFloatingTerminalPanelBounds(
           height: record.height
         }
       }
-      if (isFiniteCoordinate(record.left) && isFiniteCoordinate(record.top)) {
+      if (isFiniteNumber(record.left) && isFiniteNumber(record.top)) {
         return {
           left: record.left,
           top: record.top,

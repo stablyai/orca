@@ -11,6 +11,7 @@ export const WSL_MOVE_PAUSE_REASON_VALUES = [
   'exit_unknown_terminal',
   'exit_outside_daemon',
   'exit_daemon_silent',
+  'exit_other_daemon',
   'exit_unverifiable',
   'window',
   'other'

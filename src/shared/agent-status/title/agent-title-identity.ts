@@ -16,6 +16,7 @@ import {
   isPiAgentTitle
 } from './agent-title-core'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
+import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
   getPiCompatibleSyntheticAgentLabel,
@@ -37,6 +38,10 @@ function computeIsClaudeAgent(title: string): boolean {
   }
   if (title.startsWith('. ') || title.startsWith('* ')) {
     return true
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
+    return false
   }
   // Why: a working DeepSeek Build title uses Claude's braille frame.
   if (isDeepSeekBuildTerminalTitle(title)) {
@@ -82,6 +87,10 @@ function computeAgentLabel(title: string): string | null {
   if (piBrand) {
     return piBrand
   }
+  // Why before Gemini: see isDshTerminalTitle -- the two share the star glyph.
+  if (isDshTerminalTitle(title)) {
+    return 'DeepSeek Harness'
+  }
   if (isQoderTerminalTitle(title)) {
     return title.includes('Qoder CLI CN') ? 'Qoder CLI CN' : 'Qoder CLI'
   }
@@ -124,6 +133,9 @@ function computeAgentLabel(title: string): string | null {
   }
   if (titleHasAgentName(title, 'antigravity') || AGY_AGENT_NAME_RE.test(title)) {
     return 'Antigravity'
+  }
+  if (titleHasAgentName(title, 'opencode2')) {
+    return 'OpenCode 2'
   }
   if (titleHasAgentName(title, 'opencode')) {
     return 'OpenCode'

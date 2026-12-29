@@ -44,11 +44,7 @@ import {
   type SessionParseCachePersistenceOptions
 } from './session-parse-cache-options'
 
-export {
-  configureSessionParseCachePersistence,
-  getSessionParseCachePersistenceOptions,
-  type SessionParseCachePersistenceOptions
-}
+export type { SessionParseCachePersistenceOptions }
 
 let owner = false
 // Undefined is unopened; null disables persistence for this process.

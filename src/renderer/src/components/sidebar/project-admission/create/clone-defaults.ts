@@ -1,3 +1,5 @@
+import { readCloneParentFolder } from './clone-parent-memory'
+
 export function getDefaultCloneParent(workspaceDir: string): string {
   if (!workspaceDir) {
     return ''
@@ -42,8 +44,9 @@ export function getCloneDestinationAutoFill({
   if (step !== 'clone' || cloneStepAutoFilled || cloneDestination) {
     return null
   }
-  if (activeRuntimeEnvironmentId?.trim() || !workspaceDir) {
+  if (activeRuntimeEnvironmentId?.trim()) {
     return null
   }
-  return { destination: getDefaultCloneParent(workspaceDir) }
+  const destination = readCloneParentFolder() || getDefaultCloneParent(workspaceDir ?? '')
+  return destination ? { destination } : null
 }

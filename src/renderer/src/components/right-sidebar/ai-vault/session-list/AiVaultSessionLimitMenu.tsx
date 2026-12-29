@@ -12,7 +12,7 @@ import {
   AI_VAULT_SESSION_LIMITS,
   DEFAULT_AI_VAULT_SESSION_LIMIT,
   type AiVaultSessionLimit
-} from './ai-vault-session-limit'
+} from '@/lib/agent-session/history/ai-vault-session-limit'
 
 export function AiVaultSessionLimitMenu({
   sessionLimit,

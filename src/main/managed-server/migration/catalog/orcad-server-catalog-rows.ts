@@ -1,4 +1,4 @@
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import type { CatalogRequestOptions } from './orcad-migration-request'
 import { sendSupportedMigrationRequest } from './orcad-migration-request'
 

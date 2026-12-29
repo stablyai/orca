@@ -239,7 +239,8 @@ async function resolvePastedItem(args: {
   if (intent.kind === 'github-link') {
     const matchingRepo = await findRepoMatchingSlugForPaste(
       client,
-      repos,
+      // The picked repo first: another clone of it carries the same slug.
+      [...repos].sort((a, b) => Number(b.id === repoId) - Number(a.id === repoId)),
       intent.link.slug,
       repoSlugCache
     )

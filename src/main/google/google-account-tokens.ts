@@ -100,7 +100,10 @@ export async function refreshGoogleAccount(
       `${email} isn't connected on this computer. Connect it in Orca.`
     )
   }
-  if (outcome === 'offline' && (!record.accessToken || record.expiresAt <= deps.now())) {
+  if (
+    (outcome === 'offline' || outcome === 'refused') &&
+    (!record.accessToken || record.expiresAt <= deps.now())
+  ) {
     throw new GoogleAccountUnavailableError(
       `Couldn't reach Google to renew ${email}'s sign-in. Try again in a moment.`
     )

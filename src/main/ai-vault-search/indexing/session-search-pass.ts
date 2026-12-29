@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { physicalSessionCandidates } from '../../ai-vault/session-scanner-types'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -108,11 +109,17 @@ export async function runSessionSearchPass(
     const candidates = cohortAntigravityCandidatesByRoot(swept.candidates)
     const rows = new Map(store.files().map((row) => [row.path, row]))
     const overdue = args.readDeadline?.()
-    const recentPassCodexRoots = args.full
+    const recentPassCodexHomes = args.full
       ? undefined
-      : swept.discoveries.flatMap((discovery) =>
-          discovery.agent === 'codex' && !discovery.orcaJournal ? [discovery.rootDir] : []
-        )
+      : [
+          ...new Set(
+            swept.discoveries.flatMap((discovery) =>
+              discovery.agent === 'codex' && !discovery.orcaJournal
+                ? [dirname(discovery.rootDir)]
+                : []
+            )
+          )
+        ]
     let activeCandidateIndex = 0
     const createAdmittedPrefetchWindow = () => {
       const prefetchState = createAdmittedAntigravityPrefetchState()
@@ -147,7 +154,8 @@ export async function runSessionSearchPass(
             runSessionSearchIndexPass(store, candidates, {
               signal,
               rows,
-              recentPassCodexRoots,
+              recentPassCodexHomes,
+              listings: args.listings,
               overdue,
               onCandidateIndex: (index) => {
                 activeCandidateIndex = index

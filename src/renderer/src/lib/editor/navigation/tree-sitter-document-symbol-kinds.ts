@@ -3,10 +3,15 @@ import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 
 export function resolveDeclarationNode(captureNode: Node): Node {
   let current = captureNode.parent ?? captureNode
+  // TypeScript shorthand enum members (`enum E { A, B }`) hang their name directly off `enum_body`.
+  if (current.type === 'enum_body') {
+    return captureNode
+  }
   // Walk up from destructuring patterns (`const { a } = obj`) to the enclosing `variable_declarator`.
   while (
     current.parent &&
     (current.type === 'object_pattern' ||
+      current.type === 'object_assignment_pattern' ||
       current.type === 'array_pattern' ||
       current.type === 'pair_pattern' ||
       current.type === 'assignment_pattern' ||
@@ -18,12 +23,20 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
     current = current.parent
   }
+  // C typedefs (`typedef int (*callback_t)(int);`) nest their name inside function declarators.
+  while (
+    captureNode.type === 'type_identifier' &&
+    /^(?:function|parenthesized|pointer)_declarator$/.test(current.type) &&
+    current.parent
+  ) {
+    current = current.parent
+  }
   // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.
   if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
     current = current.parent
   }
-  // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
-  if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
+  // C++ out-of-line definitions (`void app::Widget::draw()`, `class Widget::Impl {}`) nest their name in `qualified_identifier`s.
+  while (current.type === 'qualified_identifier' && current.parent) {
     current = current.parent
   }
   // Go embedded fields (`pkg.Base`, `Base[T]`, `pkg.Gen[T]`) nest their name inside type wrappers.
@@ -59,6 +72,10 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (namespaceOwner?.type === 'internal_module' || namespaceOwner?.type === 'module') {
     current = namespaceOwner
   }
+  // CommonJS exports (`exports.find = ...`, `module.exports.find = ...`) name an assignment through its target.
+  if (current.type === 'member_expression' && current.parent?.type === 'assignment_expression') {
+    current = current.parent
+  }
   // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
   if (current.type === 'argument_list' && current.parent?.type === 'call') {
     current = current.parent
@@ -66,7 +83,20 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
+/** Enum members: Java, C#, C++ and Rust `Red`, PHP `case Red`, and TypeScript `A = 1` or the bare name of a shorthand `A`. */
+export function isEnumMember(decl: Node): boolean {
+  return (
+    decl.type === 'enum_constant' ||
+    decl.type === 'enum_member_declaration' ||
+    decl.type === 'enum_case' ||
+    decl.type === 'enum_variant' ||
+    decl.type === 'enumerator' ||
+    decl.type === 'enum_assignment' ||
+    decl.type === 'property_identifier'
+  )
+}
+
+/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and constructor parameter properties (the only parameters the definition query captures), JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'call') {
     return true
@@ -83,6 +113,8 @@ export function isClassFieldDeclarator(decl: Node): boolean {
     decl.type === 'public_field_definition' ||
     decl.type === 'field_definition' ||
     decl.type === 'property_promotion_parameter' ||
+    decl.type === 'required_parameter' ||
+    decl.type === 'optional_parameter' ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
         decl.parent?.type === 'constant_declaration' ||
@@ -130,10 +162,29 @@ const CPP_MEMBER_WRAPPER_TYPES = new Set([
 ])
 const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
 
+/** Container members: class fields and TypeScript interface/type-literal members. */
+export function isContainerMemberDeclarator(decl: Node): boolean {
+  return (
+    isClassFieldDeclarator(decl) ||
+    decl.type === 'method_signature' ||
+    decl.type === 'property_signature'
+  )
+}
+
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
-  if (parentType === 'variable_declarator') {
-    const valueType = declNode.childForFieldName('value')?.type ?? ''
+  if (isEnumMember(declNode)) {
+    return 'constant'
+  }
+  if (
+    parentType === 'variable_declarator' ||
+    parentType === 'assignment_expression' ||
+    parentType === 'pair'
+  ) {
+    const value = declNode.childForFieldName(
+      parentType === 'assignment_expression' ? 'right' : 'value'
+    )
+    const valueType = value?.type ?? ''
     if (/function|arrow/.test(valueType)) {
       return 'function'
     }

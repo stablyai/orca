@@ -1,4 +1,4 @@
-import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed, trackHostLaunch } from '../host/host-shutdown-state'
 import { isDaemonRestartInFlight } from '../daemon/providers/lifecycle/daemon-restart-state'
 import * as preparedLaunch from './provider-relay-prepared-no-write'
 import { connectedRelayClient } from './provider-relay-connected-client'
@@ -48,6 +48,7 @@ import {
   attached,
   carriedFor,
   handedBack,
+  HAND_BACK_READER_WAIT_MS,
   policyFor,
   providerRelayQuitting,
   reattachedChildren,
@@ -99,9 +100,6 @@ import { attachSharedProviderRelay } from './provider-relay-shared-attach'
 import type { ProviderRelayLaunch, RelayedProviderProcess } from './provider-relay-launch'
 export type { ProviderRelayLaunch, RelayedProviderProcess }
 
-/** How long one chat's hand-back waits for its paused reader, apart from quit's shared deadline. */
-const KEEP_READER_WAIT_MS = 2_000
-
 /**
  * The chat's agent kept from before this app started, attached from its last acked line. The
  * inventory row stays until the attach works or the daemon proves the agent gone; anything in
@@ -140,7 +138,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
         // as it would have; read after the final flush, since an ack meanwhile voids it.
         const policy = () =>
           policyFor(launch.markers, child.attachSnapshot.unopenedHandBackWork(child.attachResult))
-        await child.detach(policy, KEEP_READER_WAIT_MS).catch(() => {})
+        await child.detach(policy, HAND_BACK_READER_WAIT_MS).catch(() => {})
         child.dropHeldOutput()
         if (attached.get(launch.chatKey) === child) {
           attached.delete(launch.chatKey)

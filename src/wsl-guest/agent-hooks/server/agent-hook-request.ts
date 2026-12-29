@@ -25,6 +25,7 @@ import {
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { withPrefetchedAntigravityTranscriptReads } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
 import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export async function handleRelayHookRequest(
   req: IncomingMessage,
@@ -191,9 +192,7 @@ export async function handleRelayHookRequest(
       options.transportInterference.record({ source: null, error: err })
     }
     // Fail open with 204 so hook errors cannot block agents, but log failures for diagnosis.
-    process.stderr.write(
-      `[relay-hook-server] hook request failed: ${err instanceof Error ? err.message : String(err)}\n`
-    )
+    process.stderr.write(`[relay-hook-server] hook request failed: ${errorMessage(err)}\n`)
     res.writeHead(204)
     res.end()
   }

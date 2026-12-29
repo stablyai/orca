@@ -1,6 +1,5 @@
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { readUtf8CodePointAt } from '../../../../../../shared/text/utf8-byte-limits'
-import '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START,
@@ -8,13 +7,12 @@ import {
   wrapTerminalBracketedPasteText
 } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import {
-  AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES,
   AGENT_DRAFT_PASTE_MAX_BYTES,
   getSanitizedUtf8ByteLengthForCodePoint,
   iterateAgentDraftPasteContentChunks,
   measureSanitizedUtf8ByteLength
 } from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
-import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import {
   sendRuntimePtyInputBatchVerified,
@@ -141,13 +139,6 @@ async function writeAgentDraftPasteChunks(
     }
   }
   return true
-}
-
-export function chunkAgentDraftPasteContent(
-  content: string,
-  maxChunkBytes = AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES
-): string[] {
-  return [...iterateAgentDraftPasteContentChunks(content, maxChunkBytes)]
 }
 
 /** Sanitized UTF-8 bytes of `content`, or null once they pass `maxBytes`. */

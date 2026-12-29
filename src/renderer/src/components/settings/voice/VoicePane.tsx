@@ -39,7 +39,7 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profile
 
 type VoicePaneProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
 }
 
@@ -82,14 +82,13 @@ export function VoicePane({
   }, [])
 
   const updateVoiceSettings = useCallback(
-    (updates: Partial<VoiceSettings>): void => {
+    (updates: Partial<VoiceSettings>): void | Promise<void> =>
       updateSettings({
         voice: {
           ...voiceSettingsRef.current,
           ...updates
         }
-      })
-    },
+      }),
     [updateSettings]
   )
 
@@ -149,7 +148,9 @@ export function VoicePane({
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
 
-  const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
+  // Unfiltered: a saved provider stays removable while the team blocks cloud models.
+  const selectedProvider = loadedCatalog?.find((m) => m.id === voiceSettings.sttModel)?.provider
+  const compatibleModel = loadedCatalog?.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
     compatibleModel !== undefined &&
     modelStates.some((s) => s.id === compatibleModel.id && s.status === 'ready')
@@ -184,7 +185,7 @@ export function VoicePane({
   const removeCompatibleProvider = async (): Promise<void> => {
     try {
       await window.api.speech.clearOpenAiCompatibleProvider()
-      if (selectedModel?.provider === 'openai-compatible') {
+      if (selectedProvider === 'openai-compatible') {
         updateVoiceSettings({ sttModel: '' })
       }
       refreshModelStates()
@@ -230,7 +231,7 @@ export function VoicePane({
       await window.api.speech.clearOpenAiApiKey()
       updateVoiceSettings({
         openAiApiKeyConfigured: false,
-        sttModel: selectedModel?.provider === 'openai' ? '' : voiceSettings.sttModel
+        sttModel: selectedProvider === 'openai' ? '' : voiceSettings.sttModel
       })
       await refreshModelStates()
       setOpenAiDialogOpen(false)
@@ -328,7 +329,7 @@ export function VoicePane({
                   <OpenAiTranscriptionSettingsRow
                     configured
                     disabled={openAiKeyPending}
-                    onConfigure={() => openOpenAiDialog(null)}
+                    onConfigure={cloudBlocked ? undefined : () => openOpenAiDialog(null)}
                     onClear={() => void clearOpenAiApiKey()}
                   />
                 </>
@@ -338,7 +339,7 @@ export function VoicePane({
                   variant="compatible"
                   configured
                   disabled={false}
-                  onConfigure={() => openCompatibleDialog(null)}
+                  onConfigure={cloudBlocked ? undefined : () => openCompatibleDialog(null)}
                   onClear={() => void removeCompatibleProvider()}
                 />
               ) : null}

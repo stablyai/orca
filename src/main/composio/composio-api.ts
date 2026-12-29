@@ -4,7 +4,7 @@ import type {
   ComposioApp,
   ComposioAppPage,
   ComposioConnection
-} from '../../shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import {
   Account,
   AccountPage,
@@ -49,13 +49,7 @@ import {
   retryAfterMs
 } from './composio-api-errors'
 
-export {
-  ComposioKeyRejectedError,
-  ComposioKeyScopeError,
-  ComposioLimitError,
-  ComposioNeedsOwnSignInError,
-  ComposioUnavailableError
-} from './composio-api-errors'
+export { ComposioNeedsOwnSignInError } from './composio-api-errors'
 
 type Fetch = MainHttpClient['fetch']
 

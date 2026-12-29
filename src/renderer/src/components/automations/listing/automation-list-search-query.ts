@@ -8,13 +8,6 @@ export type AutomationListSearchQueryResolution =
   | { status: 'too_large' }
   | { status: 'active'; query: string }
 
-export function isAutomationListSearchQueryTooLarge(
-  rawQuery: string,
-  maxBytes = AUTOMATION_LIST_SEARCH_QUERY_MAX_BYTES
-): boolean {
-  return isClipboardTextByteLengthOverLimit(rawQuery, maxBytes)
-}
-
 /** Keep at most maxBytes+1 code units for the byte-limit check; discard the rest before storing a multi-MB paste. */
 export function clampAutomationListSearchQueryInput(
   rawQuery: string,
@@ -40,13 +33,4 @@ export function resolveAutomationListSearchQuery(
     return { status: 'inactive' }
   }
   return { status: 'active', query }
-}
-
-/** Active lowercase query, or null when search must not run. */
-export function getActiveAutomationListSearchQuery(
-  rawQuery: string,
-  maxBytes = AUTOMATION_LIST_SEARCH_QUERY_MAX_BYTES
-): string | null {
-  const resolved = resolveAutomationListSearchQuery(rawQuery, maxBytes)
-  return resolved.status === 'active' ? resolved.query : null
 }

@@ -1,6 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -27,7 +27,8 @@ export async function copyGitCheckpointRefIfUnchanged(
   target: CheckpointGitTarget,
   fromCheckpointRef: string,
   toCheckpointRef: string,
-  includeSubmodules = true
+  includeSubmodules = true,
+  onDiffersFromHead?: () => void
 ): Promise<boolean> {
   if (checkpointWslDistro(target.cwd, target.wslDistro)) {
     return false
@@ -76,7 +77,8 @@ export async function copyGitCheckpointRefIfUnchanged(
     topLevel,
     prefix,
     head,
-    tree
+    tree,
+    onDiffersFromHead
   })
   if (!unchanged) {
     return false
@@ -214,7 +216,8 @@ export async function deleteGitCheckpointRefs(
       if (!resolvedCommonDir) {
         return
       }
-      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir }
+      // A Linux folder does not name the distro, which so far only the cwd may have.
+      gitTarget = { ...cleanupTarget, cwd: resolvedCommonDir, wslDistro }
       gitDirArgs = ['--git-dir', resolvedCommonDir]
       const commonCheck = await runCheckpointGit(
         gitTarget,
@@ -276,6 +279,7 @@ export async function deleteGitCheckpointRefs(
   for (const subCwd of await listPopulatedSubmodules(cleanupTarget)) {
     await deleteGitCheckpointRefs({ ...cleanupTarget, cwd: subCwd }, [...refs], {
       ...(options.sweepScopePrefix ? { sweepScopePrefix: options.sweepScopePrefix } : {}),
+      removeScopeIndexes: options.removeScopeIndexes,
       includeSubmodules: false
     })
   }

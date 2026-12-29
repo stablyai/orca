@@ -3,14 +3,12 @@ import type {
   HostedReviewMergeMethod,
   PendingHostedMerge,
   PendingHostedStateChange,
-  PendingProjectGitHubMerge,
-  TaskItem
+  PendingProjectGitHubMerge
 } from '../mobile-tasks-project-workspace-types'
 import type {
   GitHubAssignableUser,
   GitHubPRReviewSummary,
-  GitHubPRReviewerRow,
-  GitHubWorkItem
+  GitHubPRReviewerRow
 } from '../mobile-tasks-provider-detail-types'
 import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -36,7 +34,7 @@ export function getLinearPriorityRank(priority: number): number {
   return priority === 0 ? 5 : priority
 }
 
-export function formatGitHubReviewState(
+function formatGitHubReviewState(
   state: string | null | undefined,
   t: Translate = translate
 ): string {
@@ -116,41 +114,6 @@ export function getGitHubReviewSummary(
   return `${rows[0]!.login} +${rows.length - 1}`
 }
 
-export function formatGitHubPRDelta(item: GitHubWorkItem, t: Translate = translate): string | null {
-  const parts: string[] = []
-  if (typeof item.additions === 'number') {
-    parts.push(`+${item.additions}`)
-  }
-  if (typeof item.deletions === 'number') {
-    parts.push(`-${item.deletions}`)
-  }
-  if (typeof item.changedFiles === 'number') {
-    parts.push(
-      t('sourceControl.commitDetail.files', '{{count}} files', {
-        count: item.changedFiles,
-        defaultValue_one: '{{count}} file'
-      })
-    )
-  }
-  return parts.length > 0 ? parts.join(' ') : null
-}
-
-export function hostedBranchSummary(
-  item: TaskItem,
-  t: Translate = translate
-): { head: string; base: string } | null {
-  if (
-    (item.provider === 'github' && item.source.type === 'pr') ||
-    (item.provider === 'gitlab' && item.source.type === 'mr')
-  ) {
-    return {
-      head: item.source.branchName?.trim() || t('tasks.hostedReview.unknownHead', 'unknown head'),
-      base: item.source.baseRefName?.trim() || t('tasks.hostedReview.base', 'base')
-    }
-  }
-  return null
-}
-
 export function getHostedReviewMergeMethodLabel(
   t: Translate,
   method: HostedReviewMergeMethod
@@ -201,6 +164,10 @@ function mergeConfirmMessage(
     })
   }
   return t('tasks.hostedMerge.confirmGitHubMerge', 'Merge PR #{{number}}?', { number })
+}
+
+export function getMergeWaitsHint(t: Translate): string {
+  return t('tasks.hostedReview.detailsNotLoaded', "Details haven't loaded yet.")
 }
 
 export function getHostedMergeConfirmMessage(t: Translate, pending: PendingHostedMerge): string {

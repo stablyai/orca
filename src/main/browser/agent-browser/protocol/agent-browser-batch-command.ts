@@ -1,5 +1,5 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // A dispatched command may have succeeded even if its reply is incomplete.
 export class UnreadableAgentBrowserReply extends BrowserError {
@@ -29,7 +29,7 @@ export type AgentBrowserRunOptions = {
   onFreshLaunch?: (step: number) => void
 }
 
-type OnBrowserLaunch = (relaunched: boolean) => void
+export type OnBrowserLaunch = (relaunched: boolean, step?: number) => void
 
 type AgentBrowserBatchEntry = { result?: unknown }
 
@@ -83,9 +83,9 @@ function withoutLifecycle(
     return data
   }
   const { lifecycle, ...rest } = data
-  if (isRecord(lifecycle) && lifecycle.launched === true) {
+  if (isPlainRecord(lifecycle) && lifecycle.launched === true) {
     const relaunched = lifecycle.relaunchedBrowser === true
-    onBrowserLaunch?.(relaunched)
+    onBrowserLaunch?.(relaunched, step)
     if (!relaunched && step !== undefined) {
       onFreshLaunch?.(step)
     }
@@ -108,9 +108,9 @@ export function agentBrowserResultMintsRefs(data: unknown): boolean {
   return 'snapshot' in data || ('annotations' in data && Array.isArray(data.annotations))
 }
 
-/** "Unknown ref" for a ref never issued; 0.39+ says "Stale ref for role=…" or "Could not locate element with role=…" once its element is gone. */
+/** "Unknown ref" for a ref never issued; 0.39+ says "Stale ref for role=…" or "Could not locate element with role=…" once its element is gone, and "Ref @eN is from a document that is no longer loaded" after navigation. */
 export function isAgentBrowserStaleRefError(message: string): boolean {
-  return /unknown ref|stale ref|ref not found|element not found: @e|could not locate element with role=/i.test(
+  return /unknown ref|stale ref|ref not found|element not found: @e|could not locate element with role=|is from a document that is no longer loaded/i.test(
     message
   )
 }

@@ -1,0 +1,142 @@
+import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
+import type { DurableProfileStateMutation } from '../store-runtime-state'
+import type { PendingProfileWork } from './pending-profile-work'
+
+export type AdmittedDurableMutation = {
+  persist: DurableProfileStateMutation<unknown>['persist']
+  rollback?: () => void
+  resolve: () => void
+}
+
+export type QueuedDurableMutationEntry = {
+  admit: (
+    run: <T>(mutate: () => DurableProfileStateMutation<T>) => DurableProfileStateMutation<T>
+  ) => AdmittedDurableMutation
+  reject: (error: unknown) => void
+}
+
+export type QueuedDurableMutationBatch = {
+  entries: QueuedDurableMutationEntry[]
+  keepOnWriteFailure: boolean
+  pendingSnapshotFileWork: Promise<void> | null
+}
+
+/** What a queued snapshot write must cover; flushes that join it before it starts widen it. */
+export type SnapshotCapture = {
+  skipIfClean: boolean
+  /** Save every domain, not just tracked ones. */
+  allDomains: boolean
+  pendingSnapshotFileWork: Promise<void> | null
+}
+
+/** Orders writes to the profile, and lets work that has not started yet join the write before it. */
+export class ProfileWriteQueue {
+  private snapshot: { completion: Promise<void>; capture: SnapshotCapture } | undefined
+  private batch: QueuedDurableMutationBatch | undefined
+  /** FIFO memory-admission tail serializing save-first and write-behind mutations without blocking on background snapshot flushes. */
+  private lastAdmission: Promise<void> | undefined
+  private retryDelayMs = 0
+
+  constructor(private readonly pendingWork: PendingProfileWork) {}
+
+  /** Settles once every mutation admitted so far has been applied in memory. */
+  get admissions(): Promise<void> | undefined {
+    return this.lastAdmission
+  }
+
+  /** The batch the next batchable mutation may join. */
+  get openBatch(): QueuedDurableMutationBatch | undefined {
+    return this.batch
+  }
+
+  /** Runs after every earlier write; work queued later cannot join a batch from before it. */
+  enqueue<T>(operation: () => Promise<T>, waitBefore?: Promise<void>): Promise<T> {
+    this.closeBatches()
+    const { pendingWork } = this
+    const previousWrite = Promise.all([
+      waitBefore ?? Promise.resolve(),
+      pendingWork.write,
+      pendingWork.snapshotFileWork ?? Promise.resolve()
+    ]).then(() => {})
+    const write = previousWrite.then(operation).finally(() => {
+      if (this.snapshot?.completion === write) {
+        this.snapshot = undefined
+      }
+    })
+    pendingWork.trackWrite(
+      write
+        .then(() => {})
+        .catch((err) => {
+          console.error('[persistence] Failed to write state:', err)
+        })
+    )
+    return write
+  }
+
+  enqueueSnapshot(
+    options: { joinable: boolean; skipIfClean: boolean; allDomains: boolean },
+    write: (capture: SnapshotCapture) => Promise<void>
+  ): Promise<void> {
+    const { joinable, ...captured } = options
+    const pendingSnapshotFileWork = this.pendingWork.snapshotFileWork
+    if (joinable && this.snapshot) {
+      const { capture, completion } = this.snapshot
+      capture.skipIfClean &&= captured.skipIfClean
+      // Explicit flushes must still save every domain for getter edits outside tracked domains.
+      capture.allDomains ||= !capture.skipIfClean
+      capture.pendingSnapshotFileWork = pendingSnapshotFileWork
+      return completion
+    }
+    const capture = { ...captured, pendingSnapshotFileWork }
+    const completion = this.enqueue(() => {
+      // Once batching starts, later flushes need fresh captures even without generation changes.
+      if (this.snapshot?.capture === capture) {
+        this.snapshot = undefined
+      }
+      return write(capture)
+    })
+    if (joinable) {
+      this.snapshot = { completion, capture }
+    }
+    return completion
+  }
+
+  offerBatch(batch: QueuedDurableMutationBatch): void {
+    this.batch = batch
+  }
+
+  closeBatch(batch: QueuedDurableMutationBatch): void {
+    if (this.batch === batch) {
+      this.batch = undefined
+    }
+  }
+
+  closeBatches(): void {
+    this.snapshot = undefined
+    this.batch = undefined
+  }
+
+  trackAdmission(operation: Promise<unknown>): void {
+    const tracked = operation
+      .then(
+        () => {},
+        () => {}
+      )
+      .finally(() => {
+        if (this.lastAdmission === tracked) {
+          this.lastAdmission = undefined
+        }
+      })
+    this.lastAdmission = tracked
+  }
+
+  /** Backs off further after each scheduled write that failed in a row. */
+  nextRetryDelayMs(limits: { minMs: number; maxMs: number }): number {
+    this.retryDelayMs = nextRetryDelayMs(this.retryDelayMs, limits)
+    return this.retryDelayMs
+  }
+
+  forgetFailures(): void {
+    this.retryDelayMs = 0
+  }
+}

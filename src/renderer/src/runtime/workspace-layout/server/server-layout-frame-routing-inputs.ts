@@ -1,3 +1,4 @@
+import { workspaceOwnerInputs } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -17,6 +18,7 @@ export function routingInputs(state: AppState, statuses: RuntimeStatuses): unkno
     state.projectGroups,
     state.restoredRuntimeHostIdByWorkspaceSessionKey,
     state.runtimeEnvironments,
+    state.wslMovedProjects,
     statuses
   ]
 }
@@ -24,4 +26,49 @@ export function routingInputs(state: AppState, statuses: RuntimeStatuses): unkno
 /** Compared by reference: store slices are replaced, never edited in place. */
 export function sameValues(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+export function createFrameFilter(
+  getState: () => AppState,
+  getGated: () => ReadonlySet<string>,
+  owns: (key: string) => boolean,
+  admit: (key: string) => boolean
+) {
+  let previousInputs: unknown[] | undefined
+  return (listed: readonly string[], liveFrame: boolean) => {
+    const gated = getGated()
+    if (listed.length === 0) {
+      previousInputs = undefined
+      return { keys: new Set<string>(), added: [] }
+    }
+    const state = getState()
+    const inputs = workspaceOwnerInputs(state)
+    // A live frame can reuse admitted owners. Routing and handover notifications always recheck.
+    const reuse = liveFrame && previousInputs && sameValues(previousInputs, inputs)
+    if (reuse && listed.length === gated.size && listed.every((key) => gated.has(key))) {
+      return { keys: gated, added: [] }
+    }
+    // Handover may re-enter before this selection is complete.
+    previousInputs = undefined
+    const keys = new Set<string>()
+    const added: string[] = []
+    for (const key of listed) {
+      const present = getGated().has(key)
+      const stillOwned = reuse && present && getState() === state
+      if (!stillOwned && !owns(key)) {
+        continue
+      }
+      if (!present) {
+        if (!admit(key)) {
+          continue
+        }
+        added.push(key)
+      }
+      keys.add(key)
+    }
+    previousInputs = keys.size > 0 && getState() === state ? inputs : undefined
+    // A nested handover can change which workspaces still need a redraw.
+    const current = getGated()
+    return { keys, added: current === gated ? added : [...keys].filter((key) => !current.has(key)) }
+  }
 }

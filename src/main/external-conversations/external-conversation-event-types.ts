@@ -32,7 +32,7 @@ export type ConversationEvent =
       actsFor?: ConnectorActsFor
     })
   // The linked chat was deleted, so its thread is free.
-  | (ConversationPane & { kind: 'unlinked' })
+  | (ConversationPane & { kind: 'unlinked'; account?: string })
   // answered: the agent worked past this prompt, so someone answered it in Orca.
   // closed: closed without a button answer (typed message, Skip, /clear, or superseded).
   | (ConversationPane & {
@@ -114,6 +114,8 @@ export type ConversationEventsDeps = {
     promptId: string,
     cursor?: AgentJournalCursor
   ) => StructuredAgentSessionPromptStanding
+  /** Whether the prompt is told again on its own, once the chat's agent is back. */
+  willAskAgain?: (link: ExternalConversationLink, promptId: string) => boolean
   promptCursor?: (link: ExternalConversationLink, id: string) => AgentJournalCursor | undefined
   /** Native chats' prompts and turn ends; returns the release. */
   onChatNews: (

@@ -1,9 +1,15 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
-import { openExternalLink } from '../../../platform/external-links/external-link'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import {
+  botWorkTopicOfLink,
+  type BotWorkTopic
+} from '../../../../../src/shared/bots/settings/bot-work-intro'
+import { openExternalLink } from '../../../platform/external-links/external-link'
+import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import {
+  detectedFilePathLinks,
   detectFilePathSegments,
   isFilePathCodeSpan,
   resolveFilePathCodeSpan
@@ -22,10 +28,16 @@ export type MarkdownInlineContext = {
   onOpenFile?: (pathText: string) => void
   // `item:<n>` links call this in a bot's chat; omit to keep them words.
   onOpenItem?: (number: number) => void
+  // Orca's own link to the chat's bot's settings calls this; omit to keep it words.
+  onOpenBotSettings?: (topic: BotWorkTopic) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
+  /** In-page links (`#install`) call this with the id; omit where the text cannot scroll to it. */
+  onOpenAnchor?: (anchor: string) => void
   /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
+  /** Whether a path the phone detects here exists; without it every detected path links. */
+  detectedFileExists?: FileLinkExists
   tone: MarkdownTone
   styles: MarkdownStyles
   textScale: number
@@ -40,9 +52,16 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink'>
+  ctx: Pick<
+    MarkdownInlineContext,
+    'onOpenFile' | 'onOpenItem' | 'onOpenBotSettings' | 'onOpenLink' | 'onOpenAnchor' | 'chatMath'
+  >
 ): void {
-  const route = routeMarkdownHref(href)
+  const route = routeMarkdownHref(href, ctx.chatMath)
+  if (route.kind === 'none' && href.startsWith('#')) {
+    ctx.onOpenAnchor?.(href.slice(1))
+    return
+  }
   if (route.kind === 'web') {
     // Mail links skip the screen's choices: the Orca browser can't open them.
     if (/^mailto:/i.test(route.url)) {
@@ -58,6 +77,9 @@ export function openMarkdownHref(
   }
   if (route.kind === 'item') {
     ctx.onOpenItem?.(route.number)
+  }
+  if (route.kind === 'bot-settings') {
+    ctx.onOpenBotSettings?.(route.topic)
   }
 }
 
@@ -117,7 +139,7 @@ function renderTextRun(
   /** Where the text starts in the drawing, when it reaches into the fade. */
   fadeStart: number | undefined
 ): ReactNode {
-  const { onOpenFile, filePathsLinkedInTree, fade } = ctx
+  const { onOpenFile, filePathsLinkedInTree, detectedFileExists, fade } = ctx
   const segments = onOpenFile && !filePathsLinkedInTree ? detectFilePathSegments(text) : null
   if (!segments || (segments.length === 1 && segments[0]!.type === 'text')) {
     return fade && fadeStart !== undefined ? fadingSteps(text, fadeStart, fade, key) : text
@@ -126,7 +148,10 @@ function renderTextRun(
   return segments.map((segment, segmentIndex) => {
     const start = end
     end += segment.value.length
-    if (segment.type === 'file') {
+    if (
+      segment.type === 'file' &&
+      detectedFilePathLinks(segment.value, segment.path, detectedFileExists)
+    ) {
       const link = (
         <MarkdownText
           key={`${key}:${segmentIndex}`}
@@ -235,14 +260,16 @@ function renderPhrasing(
       const fades = start !== undefined && start >= ctx.fade!.steps[0]!
       const target =
         ctx.onOpenFile && !ctx.filePathsLinkedInTree ? resolveFilePathCodeSpan(node.value) : null
-      return target
+      return target && detectedFilePathLinks(node.value, target, ctx.detectedFileExists)
         ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target), fades)
         : renderInlineCode(key, node.value, ctx, outer, undefined, fades)
     }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
       // `item:<n>` where nothing opens items stays words, as desktop draws it.
-      const inert = !ctx.onOpenItem && botItemReferenceNumber(node.url) !== null
+      const inert =
+        (!ctx.onOpenItem && botItemReferenceNumber(node.url) !== null) ||
+        (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null)
       if (only?.type === 'inlineCode') {
         return renderInlineCode(
           key,

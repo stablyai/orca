@@ -10,10 +10,11 @@ import {
 import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
+import type { FederatedDispatchObservationFence } from '../legacy-remote/federated-dispatch-observation-fence'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import { resolvePinnedFederatedServer } from './pinned-federated-server'
 import { applyConfirmedFederatedReleaseHomeProjection } from './federated-worker-release'
 
@@ -41,10 +42,14 @@ export type FederatedFleetHostError = {
 }
 
 /** What a snapshot read needs of the runtime: the paired servers and a call to one. */
-export type FederatedFleetRuntime = Pick<
-  OrcaRuntimeService,
-  'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
->
+export type FederatedFleetRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 export async function readFederatedFleetSnapshots(args: {
   runtime: FederatedFleetRuntime
@@ -63,7 +68,7 @@ export async function readFederatedFleetSnapshots(args: {
   const deadline = Date.now() + FLEET_TOTAL_TIMEOUT_MS
   const results = await mapWithConcurrency(groups, FLEET_HOST_CONCURRENCY, async (group) => {
     const dispatchIds = group.dispatches.map((dispatch) => dispatch.dispatch_id)
-    const observationFences = args.db.captureFederatedDispatchObservationFences(dispatchIds)
+    const fences = args.db.observationFences.captureFederatedDispatchObservationFences(dispatchIds)
     const error = (code: FederatedFleetHostError['code']): FederatedFleetHostError => ({
       environmentId: group.environmentId,
       name: group.name,
@@ -77,7 +82,7 @@ export async function readFederatedFleetSnapshots(args: {
     const timeoutMs = Math.min(FLEET_HOST_TIMEOUT_MS, remaining)
     const first = group.dispatches[0]
     // A queued row's epoch can predate the fence; the fence is what the projection is checked against.
-    const firstFence = observationFences.get(first.dispatch_id)
+    const firstFence = fences.get(first.dispatch_id)
     const captureEpoch = firstFence ? firstFence.remote_runtime_epoch : first.remote_runtime_epoch
     const cache = getOrchestrationPeerCapabilityCache(args.runtime)
     let observedCapabilityEpoch: string | null = null
@@ -92,7 +97,7 @@ export async function readFederatedFleetSnapshots(args: {
       observedCapabilityEpoch = known?.runtimeEpoch ?? captureEpoch
       if (known?.supported === false) {
         if (observedCapabilityEpoch) {
-          projectFleetRuntimeEpochs(args.db, observationFences, observedCapabilityEpoch)
+          projectFleetRuntimeEpochs(args.db, fences, observedCapabilityEpoch)
         }
         return { observations: [], error: error('capability_unsupported') }
       }
@@ -101,7 +106,7 @@ export async function readFederatedFleetSnapshots(args: {
         return { observations: [], error: error('home_budget_exhausted') }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationFleetSnapshot response shape.
-      const snapshot = (await args.runtime.callOrchestrationWorkerServer(
+      const snapshot = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationFleetSnapshot',
         { dispatchIds, ...(args.includeModelWait ? { includeModelWait: true } : {}) },
@@ -121,7 +126,7 @@ export async function readFederatedFleetSnapshots(args: {
       )
       const projectedDispatches = projectFleetRuntimeEpochs(
         args.db,
-        observationFences,
+        fences,
         snapshot.runtimeEpoch,
         new Set(
           snapshot.items.filter((item) => item.observation.released).map((item) => item.dispatchId)
@@ -152,7 +157,7 @@ export async function readFederatedFleetSnapshots(args: {
           false
         )
         if (observedCapabilityEpoch) {
-          projectFleetRuntimeEpochs(args.db, observationFences, observedCapabilityEpoch)
+          projectFleetRuntimeEpochs(args.db, fences, observedCapabilityEpoch)
         }
         return { observations: [], error: error('capability_unsupported') }
       }
@@ -192,18 +197,15 @@ export async function readFederatedFleetSnapshots(args: {
 
 function projectFleetRuntimeEpochs(
   db: OrchestrationDb,
-  fences: Map<
-    string,
-    NonNullable<ReturnType<OrchestrationDb['captureFederatedDispatchObservationFence']>>
-  >,
+  fences: Map<string, FederatedDispatchObservationFence>,
   runtimeEpoch: string,
   releasedDispatchIds: ReadonlySet<string> = new Set()
 ): Set<string> {
   const projectedDispatches = new Set<string>()
   for (const [dispatchId, fence] of fences) {
     if (
-      db.projectFederatedDispatchObservation(fence, () => {
-        db.updateFederatedDispatchRuntimeEpoch(dispatchId, runtimeEpoch)
+      db.observationFences.projectFederatedDispatchObservation(fence, () => {
+        db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(dispatchId, runtimeEpoch)
         if (releasedDispatchIds.has(dispatchId)) {
           applyConfirmedFederatedReleaseHomeProjection(db, dispatchId)
         }

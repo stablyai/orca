@@ -7,6 +7,7 @@ import {
 export {
   acpChatModel,
   acpConcreteModelId,
+  acpGroupedSelection,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'

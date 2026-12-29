@@ -8,7 +8,7 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type {
   BotOwnSkillsView,
   BotSkillProjectView
-} from '../../../../../shared/bots/bot-skill-projects'
+} from '../../../../../shared/bots/skills/bot-skill-projects'
 
 /** The projects the bot's host lists, the only ones it can resolve: its own, and those it reaches over SSH. */
 export function useBotHostRepos({ hostId }: BotOnHost): readonly Repo[] {
@@ -24,7 +24,7 @@ export function scanBotSkillProjects(
   bot: BotOnHost,
   repoIds: readonly string[]
 ): Promise<BotSkillProjectView[]> {
-  return callBotRpc<{ projects: BotSkillProjectView[] }>(bot, 'bots.skillProjects.scan', {
+  return callBotRpc(bot, 'bots.skillProjects.scan', {
     repoIds
   }).then((answer) => answer.projects)
 }
@@ -72,7 +72,7 @@ export function useBotOwnSkills(
   useEffect(() => {
     let current = true
     setOwn(undefined)
-    void callBotRpc<{ own?: BotOwnSkillsView }>({ hostId }, 'bots.skillProjects.scan', {
+    void callBotRpc({ hostId }, 'bots.skillProjects.scan', {
       repoIds: [],
       botId: id
     })

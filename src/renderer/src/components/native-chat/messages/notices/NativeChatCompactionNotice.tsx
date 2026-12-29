@@ -1,7 +1,7 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { nativeChatCompactionSizes } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { NativeChatCompactionRow } from './NativeChatCompactionRow'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import {

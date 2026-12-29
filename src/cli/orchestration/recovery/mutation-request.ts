@@ -1,21 +1,46 @@
 import { randomUUID } from 'node:crypto'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import { readRetryRequestFlag } from './retry-request-flag'
 import { orchestrationMutationRecoveryError } from './orchestration-mutation-recovery'
-import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
+import { isReplyLost, isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { replayOnlyRecipientCheck } from './replay-only-recipient'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod, UntypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 const MAX_RETRY_DELAY_MS = 15_000
-// The same request id replays a committed mutation or joins one still running, so these are safe to resend.
-const KEYED_RETRY_CODES = new Set(['runtime_unavailable', 'runtime_timeout'])
 
+type MutationOptions = Pick<
+  RuntimeCallOptions,
+  'timeoutMs' | 'orchestrationCapability' | 'requestSelection'
+>
+
+export async function callOrchestrationMutation<
+  Method extends Extract<TypedReplyMethod, `orchestration.${string}`>
+>(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  method: Method,
+  params: RpcSendParams<Method>,
+  options?: MutationOptions,
+  retryBudgetMs?: number
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+export async function callOrchestrationMutation<TResult, Method extends string = string>(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  method: UntypedReplyMethod<Method, string>,
+  params: unknown,
+  options?: MutationOptions,
+  retryBudgetMs?: number
+): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
 export async function callOrchestrationMutation<TResult>(
   client: RuntimeClient,
   flags: Map<string, string | boolean>,
   method: string,
   params: unknown,
-  options?: { timeoutMs?: number; orchestrationCapability?: string },
+  options?: MutationOptions,
   retryBudgetMs = 0
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.
@@ -24,13 +49,13 @@ export async function callOrchestrationMutation<TResult>(
   // A monotonic clock, so a wall-clock step neither stretches nor cuts the budget.
   const deadline = performance.now() + retryBudgetMs
   let sentError: RuntimeClientError | undefined
-  // A timeout after sending may have committed; until a reply settles it, it is the outcome to report.
-  let sentTimeout: RuntimeClientError | undefined
-  // Once a chain holding a possibly delivered attempt meets a timeout, only a replay is safe:
+  // A reply lost after sending may have committed; until a reply settles it, it is the outcome to report.
+  let sentWithoutReply: RuntimeClientError | undefined
+  // Once a chain holding a possibly delivered attempt loses a reply, only a replay is safe:
   // exactly one, replay-only, and only to a runtime that proves it enforces that.
-  let timedOut = false
+  let replyLost = false
   for (let delayMs = 1_000; ; delayMs = Math.min(delayMs * 2, MAX_RETRY_DELAY_MS)) {
-    const replayOnly = timedOut && sentError !== undefined
+    const replayOnly = replyLost && sentError !== undefined
     try {
       return requestId
         ? await client.call<TResult>(method, params, {
@@ -47,13 +72,20 @@ export async function callOrchestrationMutation<TResult>(
           ? await client.call<TResult>(method, params, options)
           : await client.call<TResult>(method, params)
     } catch (error) {
-      const retryable = error instanceof RuntimeClientError && KEYED_RETRY_CODES.has(error.code)
+      const lost = isReplyLost(error)
+      // The same request id replays a committed mutation or joins one still running, so a resend is safe.
+      const retryable =
+        lost ||
+        (error instanceof RuntimeClientError &&
+          (error.code === 'runtime_unavailable' ||
+            (isRequestUnsent(error) &&
+              (error.code === 'remote_runtime_unavailable' || error.code === 'runtime_timeout'))))
       const sent = !replayOnly && carriesRequestId(error) && !isRequestUnsent(error)
-      timedOut ||= error instanceof RuntimeClientError && error.code === 'runtime_timeout'
+      replyLost ||= lost
       if (sent) {
         sentError = error
-        if (error.code === 'runtime_timeout') {
-          sentTimeout ??= error
+        if (lost) {
+          sentWithoutReply ??= error
         }
       }
       // Callers without a budget never retry, even if the wall clock steps backward.
@@ -69,13 +101,14 @@ export async function callOrchestrationMutation<TResult>(
           continue
         }
       }
-      // A later refusal or failure covers only its own attempt, never the possibly committed timeout.
+      // A later refusal or failure covers only its own attempt, never the possibly committed one.
       throw orchestrationMutationRecoveryError(
-        sentTimeout ?? (sent ? error : (sentError ?? error)),
+        sentWithoutReply ?? (sent ? error : (sentError ?? error)),
         {
           // Only a fresh id that never got past the contract check is known not to have run.
           unsent: !retryRequest && !sentError && isRequestUnsent(error),
-          flags
+          flags,
+          method
         }
       )
     }

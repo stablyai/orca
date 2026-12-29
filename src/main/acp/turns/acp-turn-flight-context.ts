@@ -1,12 +1,14 @@
 import type { AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
+import { cancelledAcpPromptRefusal } from '../protocol/acp-prompt-request'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import type { AcpSteerCancel } from './acp-steer-cancel'
-import type {
-  AcpConfirmedAnswer,
-  AcpInFlightTurn,
-  AcpTurnSettlementSink
+import {
+  settleAcpActiveAgentFailure,
+  type AcpConfirmedAnswer,
+  type AcpInFlightTurn,
+  type AcpTurnSettlementSink
 } from './acp-structured-turn-settlement'
 import type { AcpWaitingSteers } from './acp-waiting-steers'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
@@ -82,6 +84,11 @@ export function settleAcpAnsweredPrompt(
   const { lane, keepSessionAfterLoss, withdrawPromptRequests } = ctx.deps
   const { clientMessageId } = send
   const retire = !!lost && !keepSessionAfterLoss?.(lost)
+  const refusal = answer.cancel === 'steer' && cancelledAcpPromptRefusal(answer.result)
+  if (refusal) {
+    settleAcpActiveAgentFailure(ctx.deps, ctx.sink, send, refusal)
+    return
+  }
   const nextTurn =
     !retire && !ctx.isEnded() && next ? acpPromptTurnId(next.clientMessageId) : undefined
   lane.apply(

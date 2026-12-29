@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
 </p>
 
-<h2 align="center">Des bots dans votre IDE d'agents.</h2>
+<h2 align="center">Des bots dans votre ADE</h2>
 
 <p align="center">
   Open source. Apportez tout ce qui est à vous : votre Claude Code ou Codex, vos machines locales ou distantes, vos outils. Demandez depuis Slack ou votre téléphone. Quand il a besoin de vous, il n'est qu'à un onglet.

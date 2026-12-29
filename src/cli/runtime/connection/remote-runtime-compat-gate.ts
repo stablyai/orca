@@ -57,6 +57,7 @@ export class RemoteRuntimeCompatGate {
     method: string
     params: unknown
     timeoutMs: number
+    responseTimeoutMs?: number
     signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
@@ -126,7 +127,8 @@ export class RemoteRuntimeCompatGate {
         args.params,
         args.timeoutMs,
         args.envelope,
-        args.signal
+        args.signal,
+        args.responseTimeoutMs
       )
     }
     return args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
@@ -143,7 +145,8 @@ export class RemoteRuntimeCompatGate {
       },
       args.envelope,
       args.requestSelection,
-      args.signal
+      args.signal,
+      args.responseTimeoutMs
     )
   }
 
@@ -177,6 +180,12 @@ export class RemoteRuntimeCompatGate {
   ): Promise<RuntimeRpcResponse<TResult>> {
     const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
     const selection = args.requestSelection
+    // The host's status and the call ride different sockets here, so neither vouches for the other.
+    if (selection?.separateSocketRefusal) {
+      throw new RuntimeClientError('invalid_argument', selection.separateSocketRefusal, {
+        requestSent: false
+      })
+    }
     const statusOnly = args.method === 'status.get' && !selection
     const call = { method: args.method, params: args.params, envelope: args.envelope }
     if (this.relayedHostStatus && !selection && !statusOnly) {
@@ -271,7 +280,9 @@ export class RemoteRuntimeCompatGate {
         ...(call.method === 'status.get' ? {} : { personAsked: true as const })
       },
       call.selection,
-      args.signal
+      args.signal,
+      // Status and wake reads reuse these args; only the call itself may wait longer.
+      call.method === args.method ? args.responseTimeoutMs : undefined
     )
     return relayedRefusalForCli(response, { name, runtimeId: machineRuntimeId })
   }

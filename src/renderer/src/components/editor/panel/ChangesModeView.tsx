@@ -7,8 +7,11 @@ import { ConflictBanner } from '../conflict-review/ConflictComponents'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { getChangesModeModifiedSide } from './changes-mode-modified-side'
 import { useTranslate } from '@/i18n/use-translate'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 
-const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
+const DiffViewer = lazy(() =>
+  loadAfterMonacoUiLocale(() => import('../diff/monaco-view/DiffViewer'))
+)
 
 // Render HEAD against the live edit draft so existing dirty tracking, autosave and close prompts keep working without a separate diff tab.
 export function ChangesModeView({

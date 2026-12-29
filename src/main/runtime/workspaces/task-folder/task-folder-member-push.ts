@@ -3,13 +3,17 @@ import path from 'node:path'
 import { PUSH_TRACKING_FAILURE_PREFIX } from '../../../../shared/git/remotes/git-remote-error'
 import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { prepareWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
+import { prepareWorktreePushTarget } from '../../../git/remotes/worktree-push-target-materialization'
 import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
 import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
-import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import {
+  LOCAL_PUSH_DESTINATION_MESSAGE,
+  resolveConfiguredGitPushTarget
+} from '../../../../shared/git/remotes/git-push-target-resolution'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { submodulePushMode } from './task-folder-submodule-push'
 import { buildComparePrUrl } from './companion-compare-url'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
@@ -23,9 +27,7 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
     const val = await readGitConfigValue(checkoutPath, key)
     if (val === '.') {
-      throw new Error(
-        'Push destination is configured to the local repository ("."); configure a remote to publish.'
-      )
+      throw new Error(LOCAL_PUSH_DESTINATION_MESSAGE)
     }
     if (val) {
       return val
@@ -280,7 +282,7 @@ export async function pushFoundCompanionMember(
       }
     } catch (error) {
       throw new Error(
-        `${PUSH_TRACKING_FAILURE_PREFIX} Check the tracking settings for "${branch}" before pushing again. ${error instanceof Error ? error.message : String(error)}`,
+        `${PUSH_TRACKING_FAILURE_PREFIX} Check the tracking settings for "${branch}" before pushing again. ${errorMessage(error)}`,
         { cause: error }
       )
     }

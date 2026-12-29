@@ -7,7 +7,7 @@ import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/que
 import {
   extractJournalQueueCardOwner,
   hydrateJournalQueueCardOwner
-} from './journal-item-owner-column'
+} from './items/journal-item-owner-column'
 
 type Target = { sessionId: string; epoch: string }
 

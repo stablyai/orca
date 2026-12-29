@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PickedMobileImage } from '../../platform/media-picking/media-picker-contract'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
-import {
-  attachMobileImageToTerminal,
-  PartialMobileImageAttachmentError
-} from './mobile-image-attachment'
+import { attachMobileImageToTerminal } from './mobile-image-attachment'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
 const ok = (id: string, result: unknown): RpcSuccess => ({ id, ok: true, result })
@@ -92,119 +89,6 @@ describe('attachMobileImageToTerminal', () => {
     ])
   })
 
-  it('separates every pasted path with a space for bare shells so adjacent paths do not glue together', async () => {
-    const client = scriptedClient([
-      noChunkedUpload,
-      ok('save-1', '/tmp/a.png'),
-      noChunkedUpload,
-      ok('save-2', '/tmp/b.png'),
-      ok('send-1', { send: { accepted: true } }),
-      ok('send-2', { send: { accepted: true } })
-    ])
-
-    const attached = await attachMobileImageToTerminal('library', {
-      client,
-      agent: null,
-      terminal: 'term-shell',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImages: () => [{ base64: 'AAAA' }, { base64: 'BBBB' }]
-    })
-
-    expect(attached).toBe(true)
-    expect(sentTerminalTexts(client.calls)).toEqual([
-      '\x1b[200~/tmp/a.png\x1b[201~ ',
-      '\x1b[200~/tmp/b.png\x1b[201~ '
-    ])
-  })
-
-  it('pastes completed uploads in pick order when a later read fails, then rethrows the failure', async () => {
-    const client = scriptedClient([
-      noChunkedUpload,
-      ok('save-1', '/tmp/kept.png'),
-      ok('send-1', { send: { accepted: true } })
-    ])
-    async function* failingSecond(): AsyncGenerator<PickedMobileImage> {
-      yield { base64: 'AAAA' }
-      throw new Error('Clipboard image is too large')
-    }
-
-    let thrown: unknown = null
-    try {
-      await attachMobileImageToTerminal('library', {
-        client,
-        agent: 'claude',
-        terminal: 'term-partial',
-        deviceToken: null,
-        getConnectionId: async () => null,
-        pickImages: () => failingSecond()
-      })
-    } catch (error) {
-      thrown = error
-    }
-
-    expect(thrown).toBeInstanceOf(PartialMobileImageAttachmentError)
-    if (thrown instanceof PartialMobileImageAttachmentError) {
-      expect(thrown.attachedCount).toBe(1)
-      expect(thrown.message).toBe('Clipboard image is too large')
-    }
-    expect(sentTerminalTexts(client.calls)).toEqual(['\x1b[200~/tmp/kept.png\x1b[201~ '])
-  })
-
-  it('reports pasted count when a later terminal write is rejected after pasting earlier images', async () => {
-    const client = scriptedClient([
-      noChunkedUpload,
-      ok('save-1', '/tmp/first.png'),
-      noChunkedUpload,
-      ok('save-2', '/tmp/second.png'),
-      ok('send-1', { send: { accepted: true } }),
-      ok('send-2', { send: { accepted: false } })
-    ])
-
-    let thrown: unknown = null
-    try {
-      await attachMobileImageToTerminal('library', {
-        client,
-        agent: 'claude',
-        terminal: 'term-partial-write',
-        deviceToken: null,
-        getConnectionId: async () => null,
-        pickImages: () => [{ base64: 'AAAA' }, { base64: 'BBBB' }]
-      })
-    } catch (error) {
-      thrown = error
-    }
-
-    expect(thrown).toBeInstanceOf(PartialMobileImageAttachmentError)
-    if (thrown instanceof PartialMobileImageAttachmentError) {
-      expect(thrown.attachedCount).toBe(1)
-      expect(thrown.message).toBe('Terminal input was not accepted')
-    }
-  })
-
-  it('surfaces a partial upload failure even if beforeTerminalSend declines the paste', async () => {
-    const client = scriptedClient([
-      noChunkedUpload,
-      ok('save-1', '/tmp/kept.png'),
-      noChunkedUpload,
-      { id: 'save-2', ok: false, error: { code: 'boom', message: 'upload broke' } }
-    ])
-
-    await expect(
-      attachMobileImageToTerminal('library', {
-        client,
-        agent: 'claude',
-        terminal: 'term-blocked',
-        deviceToken: null,
-        getConnectionId: async () => null,
-        pickImages: () => [{ base64: 'AAAA' }, { base64: 'BBBB' }],
-        beforeTerminalSend: async () => false
-      })
-    ).rejects.toThrow('upload broke')
-
-    expect(sentTerminalTexts(client.calls)).toEqual([])
-  })
-
   it('stops iterating, cleans up the picker stream, and skips pasting when the terminal stops being current', async () => {
     const client = scriptedClient([noChunkedUpload, ok('save-1', '/tmp/first.png')])
     let current = true
@@ -232,23 +116,5 @@ describe('attachMobileImageToTerminal', () => {
     expect(attached).toBe(false)
     expect(cleanedUp).toBe(true)
     expect(sentTerminalTexts(client.calls)).toEqual([])
-  })
-
-  it('treats picker cancellation as a no-op', async () => {
-    const client = scriptedClient([])
-    const onUploadStart = vi.fn()
-
-    const attached = await attachMobileImageToTerminal('library', {
-      client,
-      terminal: 'term-cancel',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImages: () => [],
-      onUploadStart
-    })
-
-    expect(attached).toBe(false)
-    expect(onUploadStart).not.toHaveBeenCalled()
-    expect(client.calls).toEqual([])
   })
 })

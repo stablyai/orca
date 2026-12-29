@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { registerPendingEditorFlush } from '../../save/flush/editor-pending-flush'
-import { ORCA_EDITOR_FILE_SAVED_EVENT } from '../../autosave/editor-autosave'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { isEditorSavedEventFor } from '../../save/commands/editor-saved-event-view'
-import type { CsvTextDocument } from '../document/csv-text-document'
-import { editCsvTextCells } from '../document/csv-text-cell-edits'
+import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import { editCsvTextCells } from '@/lib/editor/csv/csv-text-cell-edits'
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
 
 export function useCsvPendingCell({

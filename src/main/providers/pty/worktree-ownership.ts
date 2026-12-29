@@ -1,10 +1,10 @@
 import {
   parsePtySessionId,
   windowsDriveSeparatorKey
-} from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { splitWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { PtyProcessInfo } from './process-info'
 
 export function worktreePtyOwnership(worktreeId: string): (session: PtyProcessInfo) => boolean {

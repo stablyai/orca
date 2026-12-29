@@ -68,11 +68,3 @@ export function getPendingTerminalHandleRecoveryContextKey(
   }
   return JSON.stringify([active.id, active.parentTabId, active.leafId ?? null])
 }
-
-// Poll while the selected terminal lacks a handle: live streams can miss materialization and otherwise leave the spinner forever. Match the route’s spinner predicate.
-export function hasPendingTerminalHandleRecoveryNeed(
-  tabs: readonly MobileSessionTab[],
-  activeTabId: string | null
-): boolean {
-  return getPendingTerminalHandleRecoveryContextKey(tabs, activeTabId) !== null
-}

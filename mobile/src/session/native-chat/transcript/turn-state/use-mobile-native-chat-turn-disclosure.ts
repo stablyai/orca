@@ -6,7 +6,10 @@ import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
 import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import {
+  nativeChatReasoningDisclosureKey,
+  selectNativeChatLiveReasoning
+} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   mobileLiveLineGate,
   mobileNativeChatLiveLineView
@@ -25,6 +28,7 @@ import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
 import { useMobileNativeChatTurnEffects } from './use-mobile-native-chat-turn-effects'
+import { noteMobileNativeChatSetupRowsSubset } from '../bot-cards/mobile-native-chat-setup-run'
 import { structuredAgentTurnOpeningSendPending } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
 import type {
   MobileNativeChatLiveLine,
@@ -53,29 +57,28 @@ export function useMobileNativeChatTurnDisclosure({
   showsTurnDiffs = true
 }: MobileNativeChatTurnDisclosureInput): MobileNativeChatTurnDisclosureResult {
   const {
+    ordered,
     rows: sourceRows,
     turnKeys,
     liveTurnKey,
     unresolvedRowIds,
     partialTurnKey
   } = useMemo(() => {
-    if (!enabled) {
-      return {
-        rows: foldBotTurnNotes(messages, NO_TURN_KEYS),
-        turnKeys: NO_TURN_KEYS,
-        liveTurnKey: undefined,
-        unresolvedRowIds: undefined,
-        partialTurnKey: undefined
-      }
-    }
-    const membership = nativeChatTurnMembership(messages, turnJournal)
-    const turnKeys = nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
+    const membership = enabled ? nativeChatTurnMembership(messages, turnJournal) : null
+    const turnKeys = membership
+      ? nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
+      : NO_TURN_KEYS
+    const ordered = membership
+      ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
+      : messages
+    noteMobileNativeChatSetupRowsSubset(ordered, messages)
     return {
-      rows: foldBotTurnNotes(nativeChatRowsInDrawOrder(messages, membership.drawOrder), turnKeys),
+      ordered,
+      rows: foldBotTurnNotes(ordered, turnKeys),
       turnKeys,
-      liveTurnKey: membership.liveTurnKey,
-      partialTurnKey: membership.partialTurnKey,
-      unresolvedRowIds: membership.unresolvedRowIds
+      liveTurnKey: membership?.liveTurnKey,
+      partialTurnKey: membership?.partialTurnKey,
+      unresolvedRowIds: membership?.unresolvedRowIds
     }
   }, [enabled, messages, turnJournal])
   const turnStatuses = useMobileNativeChatTurnStatus({
@@ -97,14 +100,22 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     completedByTurn
   )
-  const summaries = useMobileNativeChatTurnDiffs(
+  const { turnDiffs, drawnDiffs } = useMobileNativeChatTurnDiffs(
     rows,
     enabled,
     showsTurnDiffs,
     turnKeys,
+    partialTurnKey,
+    { liveTurnKey, isWorking, hostWorking: turnJournal?.working }
+  )
+  const quiet = useMobileNativeChatQuietTurns(
+    enabled,
+    rows,
+    turnKeys,
+    completedByTurn,
+    turnDiffs,
     partialTurnKey
   )
-  const quiet = useMobileNativeChatQuietTurns(enabled, rows, turnKeys, completedByTurn, summaries)
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
     [enabled, quiet, rows, stopping, turnJournal]
@@ -114,17 +125,30 @@ export function useMobileNativeChatTurnDisclosure({
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => mobileNativeChatTurnBars(rows, turnKeys), [rows, turnKeys])
 
-  const inLiveWorkingTurn = useCallback(
+  const inLiveTurn = useCallback(
     (index: number) =>
       isNativeChatRowInLiveWorkingTurn(
         turnKeys[index],
         liveTurnKey,
-        enabled && isWorking,
+        enabled,
         unresolvedRowIds?.has(rows[index]!.id)
       ),
-    [enabled, isWorking, liveTurnKey, turnKeys, unresolvedRowIds, rows]
+    [enabled, liveTurnKey, turnKeys, unresolvedRowIds, rows]
   )
-  const answers = useMobileNativeChatQuietAnswers({ enabled, rows, turnKeys, inLiveWorkingTurn })
+  const inLiveWorkingTurn = useCallback(
+    (index: number) => isWorking && inLiveTurn(index),
+    [isWorking, inLiveTurn]
+  )
+  const answers = useMobileNativeChatQuietAnswers({
+    enabled,
+    rows,
+    turnKeys,
+    turnDiffs,
+    inLiveWorkingTurn,
+    receipts,
+    // The live bar remains for one render while local timing settles.
+    stepTurn: isWorking || active?.workedSeconds === null ? inLiveTurn : undefined
+  })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
   const activeRetry = enabled && isWorking ? (retry ?? null) : null
   const gate = mobileLiveLineGate(enabled, isWorking, active, rows, liveTurnKey, turnKeys)
@@ -136,8 +160,8 @@ export function useMobileNativeChatTurnDisclosure({
         stopping,
         activityText: activeActivityText,
         retry: activeRetry,
-        messages: rows,
-        inLiveWorkingTurn
+        reasoning: () =>
+          active?.thinking === true ? selectNativeChatLiveReasoning(rows, inLiveWorkingTurn) : null
       }),
     [
       active,
@@ -152,7 +176,7 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const liveReasoningId = line?.reasoning?.message.id
   const { effectProps, drawn } = useMobileNativeChatTurnEffects(
-    { rows, turnKeys, inLiveWorkingTurn, isWorking },
+    { rows, setupRows: ordered, turnKeys, inLiveWorkingTurn, isWorking },
     answers.undrawnRows,
     quiet?.ids,
     receipts
@@ -163,10 +187,11 @@ export function useMobileNativeChatTurnDisclosure({
       rows,
       turnKeys,
       receipts,
+      markerAnswers: answers.markerAnswers,
       completedByTurn,
       expandedTurnKeys: expandedTurnIds,
       liveReasoningId,
-      turnDiffs: summaries,
+      turnDiffs: drawnDiffs,
       turnBars: { bars, quiet, active, activeTurnKey },
       ...drawn
     })
@@ -177,6 +202,7 @@ export function useMobileNativeChatTurnDisclosure({
     quiet,
     rows,
     listMessages: waiting.listMessages,
+    undrawn: (row, at) => answers.undrawnContent.has(waiting.indexById?.get(row.id) ?? at),
     liveRun: { trailingRunIndex, inLiveWorkingTurn }
   })
   const liveLine = useMemo(
@@ -214,8 +240,9 @@ export function useMobileNativeChatTurnDisclosure({
           : null
       const turnSummary =
         turnStatus?.workedSeconds != null && turnKey ? turnSummaries.get(turnKey) : undefined
+      const turnDiff = drawnDiffs.get(message.id)
       return {
-        turnDiff: summaries.get(message.id),
+        turnDiff,
         ...effectProps(index, message.id),
         turnStatus,
         ...(turnSummary ? { turnSummary } : {}),
@@ -230,7 +257,8 @@ export function useMobileNativeChatTurnDisclosure({
         ...(turnKey !== undefined && answers.automationTurns.has(turnKey)
           ? { inAutomationTurn: true as const }
           : {}),
-        ...(turnKey !== undefined && answers.actingTurns.has(turnKey)
+        // A chat without turn records knows a changed file only by the card under the row.
+        ...(turnDiff !== undefined || (turnKey !== undefined && answers.actingTurns.has(turnKey))
           ? { inActingTurn: true as const }
           : {}),
         // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.
@@ -265,7 +293,7 @@ export function useMobileNativeChatTurnDisclosure({
       answers,
       drawn,
       effectProps,
-      summaries,
+      drawnDiffs,
       waiting,
       enabled,
       activeTurnKey,
@@ -303,6 +331,12 @@ export function useMobileNativeChatTurnDisclosure({
     waitingRows: waiting.waitingRows,
     liveLine,
     footerGap,
-    onToggleReasoning: toggleReasoning
+    onToggleReasoning: toggleReasoning,
+    foldedPartialTurnKey:
+      partialTurnKey !== undefined &&
+      fold.foldableTurnKeys.has(partialTurnKey) &&
+      !expandedTurnIds.has(partialTurnKey)
+        ? partialTurnKey
+        : undefined
   }
 }

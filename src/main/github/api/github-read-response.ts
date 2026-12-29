@@ -1,6 +1,6 @@
-import type { PRCheckDetail } from '../../../shared/github/checks/check-types'
-import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import { extractGitHubLabelData } from '../../../shared/github/work-items/label-colors'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { IssueInfo, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
 
 const conclusionMap: Record<string, PRCheckDetail['conclusion']> = {
   success: 'success',

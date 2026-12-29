@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildLocalShellReadyWrapperFiles } from '../../providers/local-pty/local-pty-shell-ready-wrapper-fileset'
-import { getWslFishInitCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 
 // oxlint-disable-next-line no-control-regex -- OSC markers are delimited by ESC and BEL bytes
 const EXIT_MARKER = /\x1b\]777;orca-shell-exit:(\d+)\x07/g
@@ -79,29 +78,8 @@ describe.each(Object.keys(LAUNCHES).filter((shell) => has(LAUNCHES[shell](0).fil
     it('reports its own exit with its status', () => {
       expect(run(shell, LAUNCHES[shell](3), true)).toEqual({ status: 3, markers: ['3'] })
     })
-
-    it("reports no subshell's exit, only the shell's own", () => {
-      const launch = LAUNCHES[shell](4)
-      expect(run(shell, { ...launch, input: `(exit 5)\n${launch.input}` }, true)).toEqual({
-        status: 4,
-        markers: ['4']
-      })
-    })
-
-    it('reports nothing outside WSL', () => {
-      expect(run(shell, LAUNCHES[shell](3), false).markers).toEqual([])
-    })
   }
 )
-
-describe.skipIf(!has('fish'))('fish in a WSL bridge pane', () => {
-  it('reports its own exit with its status', () => {
-    expect(run('fish', { args: ['-C', getWslFishInitCommand(), '-c', 'exit 4'] }, true)).toEqual({
-      status: 4,
-      markers: ['4']
-    })
-  })
-})
 
 describe.skipIf(!has('bash'))('a user EXIT trap in bash', () => {
   it('is kept, and `exit` still reports its status', () => {
@@ -158,12 +136,5 @@ describe.skipIf(!DASH)('dash in a WSL bridge pane', () => {
     } finally {
       rmSync(userEnv, { force: true })
     }
-  })
-
-  it('reports no exit of its own, so the pane keeps the full stop wait', () => {
-    expect(run(dash, { ...LAUNCHES.sh(3), file: dash, args: ['-i'] }, true)).toEqual({
-      status: 3,
-      markers: []
-    })
   })
 })

@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   SHARED_BOT_HOST_ERRORS,
   SHARED_BOT_UNSHARED_MESSAGE
-} from '../../../shared/bots/shared-bot-hosts'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { SharedBotHosts } from './shared-bot-hosts'
 import type { MineShare } from './shared-bot-pairing'
 import type { SharedBotsCloud } from './shared-bots-cloud'

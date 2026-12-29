@@ -14,9 +14,10 @@ import {
   publishSubscriberSnapshot,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import * as liveText from './agent-session-subscriber-live-text'
 import { rememberLatestPerSession } from './structured-agent-session-activity-retention'
+import { followSubscriberFrame } from './agent-session-subscriber-frame-capture'
 import { resumeSubscriber } from './agent-session-stop-note-refresh'
 import type { SubscriberDeliveryRetention } from './agent-session-subscriber-delivery-lane'
 import { SubscriberLanes } from './agent-session-subscriber-lane-runners'
@@ -26,8 +27,6 @@ import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
-
-export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
 
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
@@ -135,15 +134,14 @@ export class AgentSessionSubscribers {
     this.enqueue(subscriber, async () => {
       const hostNow = this.now()
       const port = this.deliveryPort(input.sessionId, journal)
-      if (input.cursor) {
-        await resumeSubscriber(port, subscriber, journal, hostNow, () =>
-          this.forkMarkers.refresh(subscriber, journal, true)
-        )
-      } else {
-        await publishSubscriberSnapshot(port, subscriber, journal, input.fence, hostNow)
-        subscriber.forkMarkerView = JSON.stringify(subscriber.readForkMarker?.())
-      }
-      await this.sendLiveTail(subscriber, journal, input.fence)
+      const opened = input.cursor
+        ? resumeSubscriber(port, subscriber, journal, hostNow, () =>
+            this.forkMarkers.refresh(subscriber, journal, true)
+          )
+        : publishSubscriberSnapshot(port, subscriber, journal, input.fence, hostNow).then(() => {
+            subscriber.forkMarkerView = JSON.stringify(subscriber.readForkMarker?.())
+          })
+      await followSubscriberFrame(opened, () => this.sendLiveTail(subscriber, journal, input.fence))
     })
     this.promptSuggestions.opened(subscriber)
     this.contextUsage.opened(subscriber)

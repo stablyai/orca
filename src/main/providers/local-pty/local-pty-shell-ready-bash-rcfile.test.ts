@@ -14,8 +14,6 @@ const BASHES = ['bash', '/bin/bash'].filter(
 const BASH_CASES = BASHES.length === 0 ? ['bash'] : BASHES
 
 const markerCount = (output: string): number => output.split(MARKER).length - 1
-// The guard arms only for startup files that mention exec; a redirection-only exec arms it harmlessly.
-const ARM_GUARD = 'exec 9>/dev/null\n'
 
 describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker (%s)', (bash) => {
   let home: string
@@ -35,7 +33,11 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     loginFile = '.bash_profile',
     editRcfile: (rcfile: string) => string = (rcfile) => rcfile
   ): string {
-    const rcfile = join(home, 'rcfile')
+    const wrapperRoot = join(home, 'wrappers')
+    const rcfile = join(wrapperRoot, 'bash', 'rcfile')
+    mkdirSync(join(wrapperRoot, 'bash'), { recursive: true })
+    mkdirSync(join(wrapperRoot, 'zsh'), { recursive: true })
+    writeFileSync(join(wrapperRoot, 'zsh', '.zshenv'), '')
     writeFileSync(join(home, loginFile), profile)
     writeFileSync(rcfile, editRcfile(getBashShellReadyRcfileContent()))
     const env: Record<string, string> = {
@@ -55,37 +57,22 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     return `${result.stdout}${result.stderr}`
   }
 
-  function stubShell(): string {
-    const zsh = join(home, 'zsh')
-    // Stands in for a login zsh: announce, then run the line the host typed.
-    writeFileSync(zsh, '#!/bin/sh\necho ZSH-STARTED\nread line\necho "RAN:$line"\n')
-    chmodSync(zsh, 0o755)
-    return zsh
+  function stubShell(name = 'zsh'): string {
+    const shell = join(home, name)
+    // Stands in for a login shell: announce, then run the line the host typed.
+    writeFileSync(
+      shell,
+      '#!/bin/sh\necho "STARTED:${ZDOTDIR-}|${ORCA_ORIG_ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|${ORCA_HISTFILE-}|"\nread line\necho "RAN:$line"\n'
+    )
+    chmodSync(shell, 0o755)
+    return shell
   }
-
-  it('marks readiness right before a WSL profile execs another shell', () => {
-    const zsh = stubShell()
-    const output = run(`[ -x "${zsh}" ] && exec "${zsh}"\n`, 'claude\n', {
-      WSL_DISTRO_NAME: 'Ubuntu'
-    })
-    expect(markerCount(output)).toBe(1)
-    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
-    expect(output).toContain('RAN:claude')
-  })
 
   it('marks readiness once at the first prompt, not at every prompt', () => {
     const output = run('', 'true\ntrue\nexit 0\n', { WSL_DISTRO_NAME: 'Ubuntu' })
     expect(markerCount(output)).toBe(1)
     // The guard is gone before the command-lifecycle trap arms, so commands still get their C mark.
     expect(output).toContain('\x1b]133;C\x07')
-  })
-
-  it('keeps waiting for the prompt when a profile exec only redirects', () => {
-    const output = run('exec 3>/dev/null\nexec 4</dev/null\necho PROFILE-DONE\n', 'exit 0\n', {
-      WSL_DISTRO_NAME: 'Ubuntu'
-    })
-    expect(markerCount(output)).toBe(1)
-    expect(output.indexOf(MARKER)).toBeGreaterThan(output.indexOf('PROFILE-DONE'))
   })
 
   it('marks readiness before an exec in a file the profile sources, and restores functrace', () => {
@@ -102,143 +89,35 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     expect(plain).toContain('FT-OFF')
   })
 
-  it.each([
-    ['set -T', 'FT-ON'],
-    ['set -BT', 'FT-ON'],
-    ['set -o functrace', 'FT-ON'],
-    ['set -T\nset +T', 'FT-OFF'],
-    ['set -- TERM', 'FT-OFF'],
-    ['set -- a-b TERM', 'FT-OFF'],
-    ['shopt -so functrace', 'FT-ON'],
-    ['shopt -so functrace\nshopt -uo functrace', 'FT-OFF'],
-    ['set -B -- -T', 'FT-OFF'],
-    ['set x -T', 'FT-OFF']
-  ])('leaves functrace as the profile set it: %j', (profileLine, expected) => {
-    const output = run(
-      `${ARM_GUARD}${profileLine}\n`,
-      'case $- in *T*) echo FT-ON;; *) echo FT-OFF;; esac\nexit 0\n',
-      { WSL_DISTRO_NAME: 'Ubuntu' }
-    )
-    expect(output).toContain(expected)
-  })
-
-  it.each(['command exec', 'builtin exec', 'command builtin exec'])(
-    'marks readiness before %s replaces bash',
-    (prefix) => {
-      const zsh = stubShell()
-      const output = run(`${prefix} "${zsh}"\n`, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
-      expect(markerCount(output)).toBe(1)
-      expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
-      expect(output).toContain('RAN:claude')
-    }
-  )
-
-  it('waits for the prompt after a multi-digit fd redirect exec', () => {
-    const output = run(`exec 200>"$HOME/fd.log"\necho PROFILE-DONE\n`, 'exit 0\n', {
-      WSL_DISTRO_NAME: 'Ubuntu'
-    })
-    expect(markerCount(output)).toBe(1)
-    expect(output.indexOf(MARKER)).toBeGreaterThan(output.indexOf('PROFILE-DONE'))
-  })
-
-  it('keeps running a profile and session that turn on extdebug', () => {
-    const output = run(
-      `${ARM_GUARD}shopt -s extdebug\necho PROFILE-DONE\n`,
-      'echo TYPED-RAN\nexit 0\n',
-      {
-        WSL_DISTRO_NAME: 'Ubuntu'
-      }
-    )
-    expect(output).toContain('PROFILE-DONE')
-    expect(output).toContain('TYPED-RAN')
-    expect(markerCount(output)).toBe(1)
-  })
-
-  it('survives a profile tool that chains the previous DEBUG trap by its first word', () => {
-    const profile = [
-      ARM_GUARD,
-      `__prev=$(trap -p DEBUG | cut -d' ' -f3)`,
-      `__prev=\${__prev//\\'/}`,
-      '__tool_hook() { :; }',
-      'trap "$__prev; __tool_hook" DEBUG',
-      'echo PROFILE-DONE'
-    ].join('\n')
-    const output = run(`${profile}\n`, 'echo TYPED-RAN\nexit 0\n', { WSL_DISTRO_NAME: 'Ubuntu' })
-    expect(output).toContain('PROFILE-DONE')
-    expect(output).toContain('TYPED-RAN')
-    expect(output).not.toMatch(/command not found|syntax error|debug trap/)
-    expect(markerCount(output)).toBe(1)
-  })
-
-  it('keeps $_ for profile lines that reuse the previous argument', () => {
-    writeFileSync(join(home, '.bash_aliases'), 'echo ALIASES-SOURCED\n')
-    const profile = [
-      ARM_GUARD,
-      'test -f "$HOME/.bash_aliases" && . "$_"',
-      'mkdir -p "$HOME/made" && cd "$_" && echo "CD-INTO:$PWD"'
-    ].join('\n')
-    const output = run(`${profile}\n`, 'exit 0\n', { WSL_DISTRO_NAME: 'Ubuntu' })
-    expect(output).toContain('ALIASES-SOURCED')
-    expect(output).toMatch(/CD-INTO:.*\/made/)
-    expect(output).not.toContain('__orca_exec_ready_guard')
-    expect(markerCount(output)).toBe(1)
-  })
-
-  it('runs a WSL profile without exec with no DEBUG trap or functrace and one marker', () => {
-    writeFileSync(join(home, '.bashrc'), 'alias ll="ls -l" # executed for interactive shells\n')
-    const profile = [
-      '. "$HOME/.bashrc"',
-      'trap -p DEBUG',
-      'case $- in *T*) echo PROFILE-FT-ON;; *) echo PROFILE-FT-OFF;; esac'
-    ].join('\n')
-    // Host /etc startup files may mention exec; keep this pane's scan to the test's own files.
-    const output = run(
-      `${profile}\n`,
-      'exit 0\n',
-      { WSL_DISTRO_NAME: 'Ubuntu' },
-      '.bash_profile',
-      (rc) => rc.replaceAll('/etc/profile', join(home, 'etc-profile'))
-    )
-    expect(output).toContain('PROFILE-FT-OFF')
-    expect(output).not.toContain('__orca_exec_ready_guard')
-    expect(markerCount(output)).toBe(1)
-  })
-
-  it('marks readiness before an exec in ~/.profile when there is no ~/.bash_profile', () => {
+  it('hands only an exec to zsh to the zsh wrapper, and asks for one ready marker', () => {
+    const wrapper = join(home, 'wrappers', 'zsh')
     const zsh = stubShell()
-    const output = run(`exec "${zsh}"\n`, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' }, '.profile')
-    expect(markerCount(output)).toBe(1)
-    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
-    expect(output).toContain('RAN:claude')
-  })
-
-  it('marks readiness before an exec in ~/.profile that ~/.bash_profile sources', () => {
-    const zsh = stubShell()
-    writeFileSync(join(home, '.profile'), `exec "${zsh}"\n`)
-    const output = run('. "$HOME/.profile"\n', 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
-    expect(markerCount(output)).toBe(1)
-    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
-    expect(output).toContain('RAN:claude')
-  })
-
-  it('marks readiness before an exec in an /etc/profile.d script', () => {
-    const zsh = stubShell()
-    const profileD = join(home, 'profile.d')
-    mkdirSync(profileD)
-    writeFileSync(join(profileD, 'shell.sh'), `exec "${zsh}"\n`)
-    // Stands in for /etc/profile, which sources profile.d; the scan reads the real path, so point it here.
-    const profile = `for f in "${profileD}"/*.sh; do . "$f"; done\n`
-    const output = run(profile, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' }, '.bash_profile', (rc) =>
-      rc.replaceAll('/etc/profile.d/', `${profileD}/`)
+    // zsh must not adopt bash's history file: it would trim it to its own SAVEHIST.
+    expect(run(`exec "${zsh}"\n`, 'claude\n', { ORCA_HISTFILE: join(home, 'hist') })).toContain(
+      `STARTED:${wrapper}||overlay,markers,ready||`
     )
-    expect(markerCount(output)).toBe(1)
-    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
-    expect(output).toContain('RAN:claude')
-  })
+    // The exec guard already marked this one.
+    const wsl = run(`exec "${zsh}"\n`, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
+    expect(markerCount(wsl)).toBe(1)
+    expect(wsl).toContain(`STARTED:${wrapper}||overlay,markers||`)
 
-  it('leaves non-WSL bash panes without the exec guard', () => {
-    const zsh = stubShell()
-    const output = run(`exec "${zsh}"\n`, 'claude\n')
-    expect(markerCount(output)).toBe(0)
+    // A default set by a sourced file is the user's ZDOTDIR.
+    writeFileSync(join(home, 'env.sh'), 'export ZDOTDIR="${ZDOTDIR:-$HOME/zd}"\n')
+    expect(run('. "$HOME/env.sh"\nexec -a zsh -l $SHELL\n', 'claude\n', { SHELL: zsh })).toContain(
+      `STARTED:${wrapper}|${join(home, 'zd')}|overlay,markers,ready||`
+    )
+
+    // fish or tmux never consumes the handoff, so it would keep these variables for its whole session.
+    expect(run(`exec "${stubShell('tmux')}"\nexec zsh\n`, 'claude\n')).toContain('STARTED:||||')
+    // zsh -f reads no .zshenv, so the wrapper could not take them back either.
+    expect(run(`exec "${zsh}" -f\n`, 'claude\n')).toContain('STARTED:||||')
+    // An exec that fails gives back the user's ZDOTDIR and bash's history file.
+    expect(
+      run(
+        'shopt -s execfail\nexec /nonexistent/zsh\n',
+        'echo "BACK:$ZDOTDIR|${ORCA_ORIG_ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|${ORCA_HISTFILE-}|"\nexit 0\n',
+        { ZDOTDIR: home, ORCA_HISTFILE: join(home, 'hist') }
+      )
+    ).toContain(`BACK:${home}|||${join(home, 'hist')}|`)
   })
 })

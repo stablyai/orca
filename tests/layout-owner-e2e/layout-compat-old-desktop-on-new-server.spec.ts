@@ -1,4 +1,4 @@
-// P3 baseline: pinned released desktop/CLI split and close server panes, then reconnect to current serve after restart.
+// Baseline: pinned released desktop/CLI split and close server panes, then reconnect to current serve after restart.
 // Requires ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE (the switch-on lane's servers job downloads the pinned release).
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'

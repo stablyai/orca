@@ -103,18 +103,13 @@ export function assertBrowserHubInLazyBrowserChunk(
       missing.delete(suffix)
     }
     if (
-      IDLE_CHUNKS.has(chunk.name) ||
-      ids.some((id) => IDLE_ROOTS.some((suffix) => id.endsWith(suffix)))
+      (IDLE_CHUNKS.has(chunk.name) ||
+        ids.some((id) => IDLE_ROOTS.some((suffix) => id.endsWith(suffix)))) &&
+      collectChunkClosure(chunk, byFileName, false).some((dep) => dep.name === 'main-lazy-browser')
     ) {
-      if (
-        collectChunkClosure(chunk, byFileName, false).some(
-          (dep) => dep.name === 'main-lazy-browser'
-        )
-      ) {
-        throw new Error(
-          `[main-chunk-budget-guard] Startup chunk "${chunk.fileName}" statically reaches main-lazy-browser. Use loadBrowserHub() on demand.`
-        )
-      }
+      throw new Error(
+        `[main-chunk-budget-guard] Startup chunk "${chunk.fileName}" statically reaches main-lazy-browser. Use loadBrowserHub() on demand.`
+      )
     }
   }
   if (missing.size > 0) {

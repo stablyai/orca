@@ -25,6 +25,7 @@ import type {
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
@@ -155,12 +156,13 @@ export function ShortcutsPane(): React.JSX.Element {
         setErrors((prev) => ({
           ...prev,
           [actionId]:
-            error instanceof Error
+            readIpcErrorDetail(error) ??
+            (error instanceof Error
               ? error.message
               : t(
                   'auto.components.settings.ShortcutsPane.errors.disableFailed',
                   'Failed to disable shortcut.'
-                )
+                ))
         }))
       }
     }

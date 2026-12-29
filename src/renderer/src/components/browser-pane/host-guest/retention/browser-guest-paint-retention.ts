@@ -7,6 +7,7 @@ import type { AppState } from '../../../../store/types'
 import { useBrowserMobileDriverForAny } from '../../../../runtime/browser/ownership/browser-mobile-driver-state'
 import { useBrowserRemoteViewerForAny } from '../../../../runtime/browser/ownership/browser-remote-viewer-state'
 import { useBrowserAutomationVisibilityForAny } from './browser-automation-visibility'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Every ancestor must avoid display:none for retained guests; a pane cannot override hidden parents to keep mobile/agent/paired screencasts producing frames.
 
@@ -18,8 +19,6 @@ type BrowserTabPageIdSource = {
 
 // Why: a stable identity keeps the disabled branch from re-running downstream shallow compares.
 const NO_BROWSER_PAGE_IDS: readonly string[] = []
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getNoBrowserPageIds = (): readonly string[] => NO_BROWSER_PAGE_IDS
 // Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
 const getAppStoreState = (): AppState => useAppStore.getState()

@@ -7,6 +7,8 @@ export type WorkspacePortProbe = {
   repoId: string
   displayName: string
   path: string
+  /** Git checkout inside a Task Folder `path`; clients, older CLIs included, match `owner.path` against it. */
+  checkoutPath?: string
 }
 
 export type WorkspacePortAttributionConfidence = 'cwd' | 'command' | 'none'
@@ -85,7 +87,9 @@ export type WorkspacePortKillResult =
   | { ok: true }
   | {
       ok: false
+      /** English for older readers; `reasonCode` lets newer ones translate it. */
       reason: string
+      reasonCode?: string
     }
 
 export type WorkspacePortScanResult = {
@@ -95,6 +99,8 @@ export type WorkspacePortScanResult = {
   /** No workspace probes remain and listeners were not queried. Preserve only non-workspace rows. */
   skipped?: boolean
   unavailableReason?: string
+  /** Client-side: the request failed, not the host's scan, so the host's next reply clears the failure. */
+  requestFailed?: true
 }
 
 /** A scan of one execution host, named endpoint-relative (`local` or `ssh:<target>` as the host sees it). */

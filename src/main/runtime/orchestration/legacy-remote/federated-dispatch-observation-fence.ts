@@ -1,4 +1,4 @@
-import type { OrchestrationDb } from '../db/orchestration-db'
+import { OrchestrationStore } from '../db/orchestration-store'
 import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
@@ -38,50 +38,6 @@ const OBSERVATION_FENCE_SQL = `SELECT fd.dispatch_id, fd.remote_runtime_epoch, f
        INNER JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id
        WHERE fd.dispatch_id`
 
-export function captureFederatedDispatchObservationFence(
-  this: OrchestrationDb,
-  dispatchId: string
-): FederatedDispatchObservationFence | undefined {
-  return this.db.prepare(`${OBSERVATION_FENCE_SQL} = ?`).get(dispatchId) as
-    | FederatedDispatchObservationFence
-    | undefined
-}
-
-/** One statement per host group; capturing a page's fences one row at a time was an N+1. */
-export function captureFederatedDispatchObservationFences(
-  this: OrchestrationDb,
-  dispatchIds: readonly string[]
-): Map<string, FederatedDispatchObservationFence> {
-  if (dispatchIds.length === 0) {
-    return new Map()
-  }
-  const rows = this.db
-    .prepare(`${OBSERVATION_FENCE_SQL} IN (SELECT value FROM json_each(?))`)
-    .all(JSON.stringify([...dispatchIds])) as FederatedDispatchObservationFence[]
-  return new Map(rows.map((row) => [row.dispatch_id, row]))
-}
-
-export function projectFederatedDispatchObservation(
-  this: OrchestrationDb,
-  fence: FederatedDispatchObservationFence,
-  projection: () => void
-): boolean {
-  const transaction = beginLifecycleWriteTransaction(this.db, 'federated_dispatch_observation')
-  try {
-    const current = this.captureFederatedDispatchObservationFence(fence.dispatch_id)
-    if (!current || !observationFenceMatches(current, fence)) {
-      commitLifecycleWriteTransaction(this.db, transaction)
-      return false
-    }
-    projection()
-    commitLifecycleWriteTransaction(this.db, transaction)
-    return true
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(this.db, transaction)
-    throw error
-  }
-}
-
 function observationFenceMatches(
   current: FederatedDispatchObservationFence,
   expected: FederatedDispatchObservationFence
@@ -93,16 +49,45 @@ function observationFenceMatches(
   )
 }
 
-export type FederatedDispatchObservationFenceMethods = {
-  captureFederatedDispatchObservationFence: typeof captureFederatedDispatchObservationFence
-  captureFederatedDispatchObservationFences: typeof captureFederatedDispatchObservationFences
-  projectFederatedDispatchObservation: typeof projectFederatedDispatchObservation
-}
+export class FederatedObservationFenceStore extends OrchestrationStore {
+  captureFederatedDispatchObservationFence(
+    dispatchId: string
+  ): FederatedDispatchObservationFence | undefined {
+    return this.db.prepare(`${OBSERVATION_FENCE_SQL} = ?`).get(dispatchId) as
+      | FederatedDispatchObservationFence
+      | undefined
+  }
 
-export function attachFederatedDispatchObservationFence(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    captureFederatedDispatchObservationFence,
-    captureFederatedDispatchObservationFences,
-    projectFederatedDispatchObservation
-  })
+  /** One statement per host group; capturing a page's fences one row at a time was an N+1. */
+  captureFederatedDispatchObservationFences(
+    dispatchIds: readonly string[]
+  ): Map<string, FederatedDispatchObservationFence> {
+    if (dispatchIds.length === 0) {
+      return new Map()
+    }
+    const rows = this.db
+      .prepare(`${OBSERVATION_FENCE_SQL} IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify([...dispatchIds])) as FederatedDispatchObservationFence[]
+    return new Map(rows.map((row) => [row.dispatch_id, row]))
+  }
+
+  projectFederatedDispatchObservation(
+    fence: FederatedDispatchObservationFence,
+    projection: () => void
+  ): boolean {
+    const transaction = beginLifecycleWriteTransaction(this.db, 'federated_dispatch_observation')
+    try {
+      const current = this.captureFederatedDispatchObservationFence(fence.dispatch_id)
+      if (!current || !observationFenceMatches(current, fence)) {
+        commitLifecycleWriteTransaction(this.db, transaction)
+        return false
+      }
+      projection()
+      commitLifecycleWriteTransaction(this.db, transaction)
+      return true
+    } catch (error) {
+      rollbackLifecycleWriteTransaction(this.db, transaction)
+      throw error
+    }
+  }
 }

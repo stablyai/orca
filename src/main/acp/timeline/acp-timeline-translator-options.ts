@@ -14,4 +14,5 @@ export type AcpTimelineTranslatorOptions = {
   probeLocalPid?: AcpLocalPidProbe
   /** Environment the provider child was launched with, for per-session on-disk lookups. */
   launchEnv?: Readonly<Record<string, string>>
+  workingContextWindow?: (reported: number) => number
 }

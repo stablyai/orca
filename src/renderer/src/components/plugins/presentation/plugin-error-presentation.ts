@@ -1,9 +1,11 @@
 // @protected-copy: install refusals and trust-event errors.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { isGitConnectionFailure } from '#shared/git/remotes/git-access-failure'
 
 function errorText(cause: unknown): string {
-  return (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+  return errorMessage(cause).toLowerCase()
 }
 
 export function pluginInstallErrorMessage(cause: unknown): string {
@@ -51,6 +53,13 @@ export function pluginInstallErrorMessage(cause: unknown): string {
     return translate(
       'auto.components.settings.pluginError.installReservedIdentity',
       'This plugin uses a name reserved for official Orca plugins, which install only from Orca’s catalog. For your own copy or fork, change "id" in orca-plugin.json so it doesn’t start with "orca-", and set "publisher" to your own name.'
+    )
+  }
+  // Why before the Git heuristic: SSH follows a failed connection with a line about access rights.
+  if (isGitConnectionFailure(detail)) {
+    return translate(
+      'auto.components.settings.pluginInstallAction.downloadFailed',
+      'Couldn’t download. Check your connection.'
     )
   }
   if (/(git|repository|fetch|clone|checkout|remote)/.test(detail)) {

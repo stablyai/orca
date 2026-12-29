@@ -2,8 +2,8 @@ import { ipcMain } from 'electron'
 import {
   typedEmailMatchesAccount,
   type AccountDeletionPreviewResult,
-  type AccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
+  type DesktopAccountDeletionStartResult
+} from '#shared/orca-profiles/account-deletion'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { isFullTrustUIRendererMainFrame } from '../ui'
@@ -34,7 +34,7 @@ export function registerOrcaProfileAccountDeletionHandlers(
 
   ipc.handle(
     'orcaProfiles:accountDeletionStart',
-    async (event, rawArgs: unknown): Promise<AccountDeletionStartResult> => {
+    async (event, rawArgs: unknown): Promise<DesktopAccountDeletionStartResult> => {
       if (!isFullTrustUIRendererMainFrame(event)) {
         return {
           status: 'failed',

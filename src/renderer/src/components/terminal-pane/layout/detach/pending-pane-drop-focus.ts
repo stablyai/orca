@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { pauseNativeChatRedirect } from '@/components/native-chat/composer/focus/native-chat-typing-redirect'
+import { pauseNativeChatRedirect } from '@/lib/text-input/focus/native-chat-typing-redirect'
 import { translate } from '@/i18n/i18n'
 
 /** A tab preview can focus its existing shell before the layout owner has moved the pane. */

@@ -1,10 +1,4 @@
-import { Easing } from 'react-native'
-import {
-  CONTENT_RESIZE_MS,
-  SHEET_CURVE,
-  SHEET_PRESENT_MS
-} from '../../../../components/motion/sheet-motion-values'
-import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
+import { scrollEase, scrollEaseMs } from '../../../../components/motion/scroll-ease.web'
 import {
   newestUserRow,
   rowElement,
@@ -12,9 +6,6 @@ import {
   type CommittedChatRows
 } from './mobile-native-chat-user-rows'
 
-let curve: ((t: number) => number) | null = null
-// Built on first use, so modules that only import this one don't need RN's Easing.
-const ease01 = (t: number): number => (curve ??= Easing.bezier(...SHEET_CURVE))(t)
 /** A sent row that has not drawn by then went elsewhere (a queue, a waiting row): follow as before. */
 const EXPECT_MS = 4_000
 
@@ -25,6 +16,14 @@ export type MobileNativeChatPinScroller = {
   getBoundingClientRect: () => { top: number; bottom: number }
 }
 type Box = HTMLElement
+type Room = { key: string; messageId?: string; content: Box; count: number; answered: boolean }
+type Expected = {
+  after: string | null
+  count: number
+  at: number
+  scope: string
+  settledIds?: Map<string, number>
+}
 type Ease =
   | { kind: 'row'; key: string; from: number; to: number; start: number; ms: number }
   | { kind: 'end'; from: number; start: number; ms: number }
@@ -36,12 +35,16 @@ export type MobileNativeChatSendPin<
   expect: () => void
   /** The send failed: no row is coming. */
   forget: () => void
+  /** The send was answered: if its row leaves the chat now, as for a queue, its room goes too. */
+  answered: (messageId?: string) => boolean
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
   /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
   interrupt: () => 'row' | 'end' | null
+  /** The sent row that has room below it for its reply. */
+  pinnedRow: () => string | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
@@ -49,17 +52,22 @@ export type MobileNativeChatSendPin<
   dispose: () => void
 }
 
-/** Longer moves take longer, from a content resize to a sheet's entrance. */
-export function mobileNativeChatScrollEaseMs(distance: number, viewHeight: number): number {
-  if (readReduceMotion() || distance < 1) {
-    return 0
-  }
-  const share = Math.min(1, distance / Math.max(1, viewHeight))
-  return Math.round(CONTENT_RESIZE_MS + (SHEET_PRESENT_MS - CONTENT_RESIZE_MS) * share)
-}
-
 const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
+
+function sentRoom(
+  key: string,
+  content: Box,
+  cur: CommittedChatRows,
+  expected: Expected | null
+): Room {
+  const row = cur.rows[cur.keys.lastIndexOf(key)]
+  // Terminal and held echoes carry pendingSend. A structured echo may still be sending.
+  const answered =
+    row?.pendingSend !== undefined ||
+    (row !== undefined && expected?.settledIds?.has(row.id) === true)
+  return { key, messageId: row?.id, content, count: userRowCount(cur), answered }
+}
 
 /** Pins a sent message under the top of the view and gives the reply room below it to stream into. */
 export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScroller>(deps: {
@@ -73,12 +81,14 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   onPinned: () => void
   /** The pin's ease finished: the place keeper takes the view from here. */
   onSettled: (s: S) => void
+  /** The sent row left the chat and its room went with it. */
+  onGone: (fromEnd: number) => void
   /** Hold the window's first row so a long turn never cuts rows above the pinned one. */
   anchorWindow: () => void
 }): MobileNativeChatSendPin<S> {
-  let expected: { after: string | null; count: number; at: number; scope: string } | null = null
+  let expected: Expected | null = null
   let ease: Ease | null = null
-  let room: { key: string; content: Box; count: number } | null = null
+  let room: Room | null = null
   let scope = ''
   let frame: number | null = null
   // How far the content reached past the view at the last layout, to undo this layout's push at the end.
@@ -100,10 +110,30 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     return newest && swapped ? { key: newest, el: swapped } : null
   }
 
+  const clearRoom = (): void => {
+    if (room) {
+      room.content.style.minHeight = ''
+      room = null
+    }
+  }
+
+  // The room keeps the key it was pinned under; a saved message has since taken a new one.
+  const pinnedRow = (): string | null =>
+    room && (deps.latest().rowKeys.current(room.key) ?? room.key)
+
   const fitRoom = (s: S): void => {
     const box = deps.rowBox()
-    const found = room && box ? find(box, room.key) : null
-    if (!room || !found) {
+    if (!room || !box) {
+      return
+    }
+    const found = find(box, room.key)
+    if (!found) {
+      // Cut from above the window: the room was measured with rows no longer drawn, and would show empty.
+      const { keys, first } = deps.latest()
+      const at = keys.indexOf(pinnedRow() ?? '')
+      if (at !== -1 && at < first) {
+        clearRoom()
+      }
       return
     }
     room.key = found.key
@@ -112,13 +142,6 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
     if (content.style.minHeight !== next) {
       content.style.minHeight = next
-    }
-  }
-
-  const clearRoom = (): void => {
-    if (room) {
-      room.content.style.minHeight = ''
-      room = null
     }
   }
 
@@ -135,7 +158,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       return
     }
     const p = ease.ms <= 0 ? 1 : Math.min(1, (performance.now() - ease.start) / ease.ms)
-    const at = ease01(p)
+    const at = scrollEase(p)
     if (ease.kind === 'end') {
       deps.write(s, ease.from * (1 - at))
     } else {
@@ -181,13 +204,13 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!content) {
       return
     }
-    expected = null
     const inset = topPadding(content)
     const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top
     // At the end, this layout's growth already pushed the chat up: start from the last painted place, so the row glides in.
     const pushed = s.scrollTop > -1 && extent !== null ? Math.max(0, reach(s) - extent) : 0
     const from = Math.min(Math.max(top + pushed, inset), s.clientHeight)
-    room = { key, content, count: userRowCount(deps.latest()) }
+    room = sentRoom(key, content, deps.latest(), expected)
+    expected = null
     fitRoom(s)
     ease = {
       kind: 'row',
@@ -195,7 +218,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       from,
       to: inset,
       start: performance.now(),
-      ms: mobileNativeChatScrollEaseMs(from - inset, s.clientHeight)
+      ms: scrollEaseMs(from - inset, s.clientHeight)
     }
     deps.onPinned()
     deps.anchorWindow()
@@ -210,6 +233,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     ease = null
     stopFrames()
     clearRoom()
+  }
+
+  const expireExpectation = (): void => {
+    if (expected && performance.now() - expected.at > EXPECT_MS) {
+      expected = null
+    }
   }
 
   /** The row this send drew, or null until it does. */
@@ -235,7 +264,29 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     return newest
   }
 
+  /** Room with no message to stand under would show as an empty screen. */
+  const dropGoneRoom = (s: S): boolean => {
+    const cur = deps.latest()
+    const answered = room?.answered && deps.resting() ? room : null
+    // Ask the list, not the page: a row far from the reader is not drawn, yet still in the chat.
+    if (!answered || userRowCount(cur) >= answered.count || cur.keys.includes(pinnedRow() ?? '')) {
+      return false
+    }
+    const gliding = ease?.kind === 'row'
+    if (gliding) {
+      ease = null
+      stopFrames()
+    }
+    clearRoom()
+    deps.write(s, gliding ? 0 : s.scrollTop)
+    deps.onGone(Math.max(0, -s.scrollTop))
+    return true
+  }
+
   const dropRoom = (s: S): boolean => {
+    if (dropGoneRoom(s)) {
+      return true
+    }
     const content = room?.content
     const end = content?.lastElementChild
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
@@ -251,15 +302,37 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   return {
     expect: () => {
       const cur = deps.latest()
+      const at = performance.now()
+      const settledIds = expected?.scope === cur.rowKeys.scope ? expected.settledIds : undefined
+      // A second send can start before the first echo draws. Carry only overlapping replies.
+      settledIds?.forEach((startedAt, id) => {
+        if (at - startedAt > EXPECT_MS) {
+          settledIds.delete(id)
+        }
+      })
       expected = {
         after: newestUserRow(cur),
         count: userRowCount(cur),
-        at: performance.now(),
+        at,
+        settledIds,
         scope: cur.rowKeys.scope
       }
     },
     forget: () => {
       expected = null
+    },
+    answered: (messageId) => {
+      // A card and a typed send can settle out of order before the jump draws either row.
+      expireExpectation()
+      if (expected && messageId) {
+        expected.settledIds ??= new Map()
+        expected.settledIds.set(messageId, expected.at)
+      }
+      if (!room || room.answered || (messageId !== undefined && messageId !== room.messageId)) {
+        return false
+      }
+      room.answered = true
+      return true
     },
     layout: (s) => {
       const cur = deps.latest()
@@ -269,9 +342,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         reset()
         expected = keep
       }
-      if (expected && performance.now() - expected.at > EXPECT_MS) {
-        expected = null
-      }
+      expireExpectation()
       const box = deps.rowBox()
       const sent = box ? sentRow(cur) : null
       if (box && sent) {
@@ -283,7 +354,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         }
       }
       fitRoom(s)
-      const owned = ease?.kind === 'row'
+      const owned = !dropGoneRoom(s) && ease?.kind === 'row'
       if (owned) {
         step(s)
       } else {
@@ -304,7 +375,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         kind: 'end',
         from,
         start: performance.now(),
-        ms: mobileNativeChatScrollEaseMs(-from, s.clientHeight)
+        ms: scrollEaseMs(-from, s.clientHeight)
       }
       step(s)
       if (ease) {
@@ -319,6 +390,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       }
       return stopped
     },
+    pinnedRow,
     easing: () => ease !== null,
     dropRoom,
     dispose: reset

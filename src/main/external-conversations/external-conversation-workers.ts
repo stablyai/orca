@@ -16,20 +16,16 @@ import {
 
 export {
   conversationWorkerActivities,
-  type ConversationWorkerActivity,
-  type ConversationWorkerAnswer,
-  type ConversationWorkerReadOptions,
   type ConversationWorkersHost,
-  type WorkersCounts,
   type WorkersSnapshot
 } from './external-conversation-worker-activities'
 
 // While some run, how often their end is looked for.
-export const CONVERSATION_WORKERS_POLL_MS = 10_000
+const CONVERSATION_WORKERS_POLL_MS = 10_000
 // A worker that never settles cannot keep a conversation working past this after the bot's last turn.
-export const CONVERSATION_WORKERS_MAX_RUNNING_MS = 6 * 60 * 60 * 1000
+const CONVERSATION_WORKERS_MAX_RUNNING_MS = 6 * 60 * 60 * 1000
 // Lost contact is no exit, but a host that never answers again cannot hold the conversation either.
-export const CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS = 15 * 60 * 1000
+const CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS = 15 * 60 * 1000
 
 type Tracked = {
   pane: ConversationPane
@@ -62,7 +58,7 @@ export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 
  * (whose first read is told even when none runs, since an earlier process may have told otherwise),
  * a poll while some run, or a tasks-only refresh on an idle status update.
  */
-export type ConversationWorkersRead = 'turn-ended' | 'watch' | 'poll' | 'tasks'
+type ConversationWorkersRead = 'turn-ended' | 'watch' | 'poll' | 'tasks'
 
 /** A pane's checks waiting for the next read; each resolves once a read begun after it applies. */
 type PendingCheck = { reasons: Set<ConversationWorkersRead>; settled: (() => void)[] }

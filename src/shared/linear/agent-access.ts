@@ -1,10 +1,10 @@
 import type { LinearWriteIssueRef } from './agent-result-types'
 
-export const LINEAR_SEARCH_DEFAULT_LIMIT = 20
+const LINEAR_SEARCH_DEFAULT_LIMIT = 20
 export const LINEAR_SEARCH_MAX_LIMIT = 50
 export const LINEAR_COMMENTS_CAP = 500
 export const LINEAR_COMMENT_BODY_CAP = 20_000
-export const LINEAR_CHILDREN_DEFAULT_DEPTH = 2
+const LINEAR_CHILDREN_DEFAULT_DEPTH = 2
 export const LINEAR_CHILDREN_MAX_DEPTH = 5
 export const LINEAR_CHILDREN_NODE_CAP = 200
 export const LINEAR_ATTACHMENTS_CAP = 100
@@ -69,43 +69,6 @@ export type LinearCurrentIssueContextHints = {
   cwd?: string
   remote?: boolean
 }
-
-export type {
-  LinearAttachResult,
-  LinearCollectionMeta,
-  LinearCommentAddResult,
-  LinearCreateResult,
-  LinearIssueAttachment,
-  LinearIssueChildNode,
-  LinearIssueCommentNode,
-  LinearIssueContextResult,
-  LinearIssueListResult,
-  LinearProjectListResult,
-  LinearIssueRelation,
-  LinearIssueSummary,
-  LinearNamedEntity,
-  LinearSearchIssueSummary,
-  LinearSearchResult,
-  LinearStatusSetResult,
-  LinearTeamLabelsResult,
-  LinearTeamListResult,
-  LinearTeamMembersResult,
-  LinearTeamStatesResult,
-  LinearTeamSummary,
-  LinearUserSummary,
-  LinearWorkspaceCandidate,
-  LinearWriteIssueRef,
-  LinearIssueTaskUpdateResult,
-  LinearSaveIssueResult
-} from './agent-result-types'
-export type { LinearIssueActivityEntry, LinearIssueActivityValue } from './issue-activity'
-export type { LinearInlineMedia } from './inline-media'
-export type { LinearMcpIssueListRequest, LinearMcpIssueListResult } from './mcp-issue-list'
-export type {
-  LinearIssueRelationship,
-  LinearIssueRelationWriteRequest,
-  LinearIssueRelationWriteResult
-} from './issue-relation-write'
 
 export type LinearWriteTargetRequest = {
   input?: string

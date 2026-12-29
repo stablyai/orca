@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { History, SlidersHorizontal } from 'lucide-react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import { History, ListFilter } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -16,12 +16,22 @@ import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SettingsEmptyRow, SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useNow } from '../hooks/use-now'
-import { createMobileUsageLimitClock } from '../bots/mobile-usage-limit-copy'
-import { spacing } from '../theme/mobile-theme'
+import { createMobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
-import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import {
+  automationRunScope,
+  type AutomationRunObservation,
+  type AutomationRunScope
+} from './use-automation-runs'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
 const AutomationRunRow = memo(function AutomationRunRow(props: {
@@ -31,6 +41,7 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
+  const runStyles = useThemedStyles(runStylesSheet)
   const { run, time } = props
   const status = automationRunStatusLabel(run.status, t)
   const trigger =
@@ -39,18 +50,28 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       : run.trigger === 'event'
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
+  const summary = props.ownPage ? trigger : `${status} · ${trigger}`
+  const precheck = automationRunPrecheckSkipText(run, t)
+  const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
+    title: run.title,
+    status,
+    date: time
+  })
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
+      subtitle={summary}
       subtitleLines={1}
+      detail={
+        precheck ? (
+          <Text style={runStyles.precheck} numberOfLines={1}>
+            {precheck}
+          </Text>
+        ) : undefined
+      }
       value={time}
       navigates
-      accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
-        title: run.title,
-        status,
-        date: time
-      })}
+      accessibilityLabel={precheck ? `${label}, ${precheck}` : label}
       onPress={() => props.onSelect(run)}
     />
   )
@@ -130,16 +151,15 @@ export function AutomationRunsView(props: {
 }) {
   const t = useMobileTranslation()
   const { history, outcome } = props
-  const query = props.query.trim().toLocaleLowerCase()
-  const visible = useMemo(
-    () =>
-      history.runs.filter(
-        (run) =>
-          runMatchesOutcome(run, outcome) &&
-          (!query || run.title.toLocaleLowerCase().includes(query))
-      ),
-    [history.runs, outcome, query]
-  )
+  const query = foldSearchText(props.query.trim())
+  const visible = useMemo(() => {
+    const composed = toComposedSearchQuery(query)
+    return history.runs.filter(
+      (run) =>
+        runMatchesOutcome(run, outcome) &&
+        includesComposedSearchText(foldSearchText(run.title), composed)
+    )
+  }, [history.runs, outcome, query])
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
     history.cursor && props.connected
@@ -210,13 +230,22 @@ export function useAutomationRunFilters(rows: readonly MobileAutomationRow[]) {
     if (!id) {
       setScope(null)
     } else if (selected) {
-      setScope({
-        automationId: id,
-        expectedOwner: toAutomationOwnerPrecondition(selected.item.selector)
-      })
+      setScope(automationRunScope(selected))
     }
   }
-  return { scope, selectAutomation, outcome, setOutcome, query, setQuery, barHeight, setBarHeight }
+  const automationName = rows.find(({ automation }) => automation.id === scope?.automationId)
+    ?.automation.name
+  return {
+    scope,
+    automationName,
+    selectAutomation,
+    outcome,
+    setOutcome,
+    query,
+    setQuery,
+    barHeight,
+    setBarHeight
+  }
 }
 type RunFilters = ReturnType<typeof useAutomationRunFilters>
 
@@ -238,8 +267,9 @@ export function AutomationRunsBar(props: {
         onChangeText={filters.setQuery}
         placeholder={t('automations.mobile.searchRuns', 'Search runs')}
         bottomInset={insets.bottom}
+        aboveNavigationBar
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('automations.mobile.filter', 'Filter')
@@ -322,3 +352,7 @@ function AutomationRunsFilterSheet(props: {
 }
 
 const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })
+
+const runStylesSheet = themedStyleSheet((colors) => ({
+  precheck: { ...type.rowSubtitle, color: colors.textSecondary }
+}))

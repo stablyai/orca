@@ -262,16 +262,15 @@ export function prepareTerminalPaneMount(
       if (!currentSettings) {
         return
       }
-      applyTerminalAppearance(
-        manager,
-        currentSettings,
-        refs.systemPrefersDarkRef.current,
-        deps.paneTransportsRef.current,
-        deps.effectiveMacOptionAsAltRef.current,
-        deps.paneMode2031Ref.current,
-        deps.paneLastThemeModeRef.current,
+      applyTerminalAppearance(manager, {
+        settings: currentSettings,
+        systemPrefersDark: refs.systemPrefersDarkRef.current,
+        paneTransports: deps.paneTransportsRef.current,
+        effectiveMacOptionAsAlt: deps.effectiveMacOptionAsAltRef.current,
+        paneMode2031: deps.paneMode2031Ref.current,
+        paneLastThemeMode: deps.paneLastThemeModeRef.current,
         targetPane
-      )
+      })
     },
     cancelResizeAll
   }

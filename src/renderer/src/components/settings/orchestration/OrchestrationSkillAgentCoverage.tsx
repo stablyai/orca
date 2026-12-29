@@ -12,6 +12,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import {
   type OrchestrationSkillAgentStatus,
+  codexHomeOrchestrationSkill,
   getOrchestrationSkillAgentStatuses,
   keptSkillReadableNow,
   sortOrchestrationAgents
@@ -114,6 +115,7 @@ export function OrchestrationSkillAgentCoverage(props: {
   skills: readonly DiscoveredSkill[]
   sources: readonly SkillDiscoverySource[]
   loading: boolean
+  scanFailed?: boolean
   embedded?: boolean
   className?: string
 }): React.JSX.Element {
@@ -122,7 +124,6 @@ export function OrchestrationSkillAgentCoverage(props: {
   const { detectedIds, isLoading: agentsLoading } = useDetectedAgents(
     props.plan ? undefined : { kind: 'local' }
   )
-  const loading = !props.plan && (skillsLoading || agentsLoading || detectedIds === null)
   const ops = props.plan?.skills.find((skill) => skill.name === ORCHESTRATION_SKILL_NAME)?.ops ?? []
   const plannedAgents = sortOrchestrationAgents([...new Set(ops.flatMap((op) => op.agents))])
   const sharedOp = ops.find((op) => op.role === 'shared')
@@ -131,32 +132,48 @@ export function OrchestrationSkillAgentCoverage(props: {
   const agentStatuses: AgentCoverageStatus[] = props.plan
     ? plannedAgents.map((agent) => {
         const agentOps = ops.filter((op) => op.agents.some((provider) => provider === agent))
-        const installed = agentOps.some(
+        const installedInPlan = agentOps.some(
           (op) =>
             keptSkillReadableNow(op, sharedOp) ||
             (op.observed.kind === 'folder' && op.observed.skillDigest !== null) ||
             (op.observed.kind === 'link' && op.reason === 'shared-not-current' && readableShared)
         )
+        const codexHome =
+          agent === 'codex' && !installedInPlan && props.plan?.scope === 'global'
+            ? codexHomeOrchestrationSkill(skills, sources)
+            : undefined
+        const installed = installedInPlan || codexHome === 'ready'
         return {
           agent,
           label: getAgentLabel(agent),
           installed,
           needsAttention:
             !installed &&
-            agentOps.some(
-              (op) =>
-                skillReadFailed(op.observed) ||
-                (op.observed.kind === 'link' &&
-                  op.reason === 'shared-not-current' &&
-                  skillReadFailed(shared))
-            )
+            (codexHome === 'unknown' ||
+              (codexHome === 'missing' && props.scanFailed) ||
+              agentOps.some(
+                (op) =>
+                  skillReadFailed(op.observed) ||
+                  (op.observed.kind === 'link' &&
+                    op.reason === 'shared-not-current' &&
+                    skillReadFailed(shared))
+              ))
         }
       })
     : getOrchestrationSkillAgentStatuses(skills, detectedIds ?? [], sources)
+  const loading = props.plan
+    ? props.plan.scope === 'global' &&
+      skillsLoading &&
+      agentStatuses.some((status) => status.agent === 'codex' && !status.installed)
+    : skillsLoading || agentsLoading || detectedIds === null
   const installedCount = agentStatuses.filter((status) => status.installed).length
   const totalCount = agentStatuses.length
   const fullCoverage = !loading && totalCount > 0 && installedCount === totalCount
-  const noCoverage = !loading && totalCount > 0 && installedCount === 0
+  const noCoverage =
+    !loading &&
+    totalCount > 0 &&
+    installedCount === 0 &&
+    !agentStatuses.some((status) => status.agent === 'codex' && status.needsAttention)
   const showAgentChips = !loading && totalCount > 0 && !fullCoverage
   const summary = getAgentCoverageSummary(
     {
