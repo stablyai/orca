@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { setTimeout as realTime } from 'node:timers/promises'
 import { expect, it } from 'vitest'
 import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
@@ -77,9 +78,7 @@ it('leaves no account behind when the window closes, however late', async () => 
   const first = begin()
   scan('one')
   // Nobody has asked since: the window may be gone without a word.
-  for (let turn = 0; turn < 100; turn++) {
-    await new Promise((resolve) => setImmediate(resolve))
-  }
+  await realTime(300)
   expect(world.plugin.tries).toHaveLength(0)
   signIns.read(first)
   await expect.poll(() => world.plugin.tries.length).toBe(1)
