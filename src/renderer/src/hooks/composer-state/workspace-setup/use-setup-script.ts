@@ -138,7 +138,7 @@ export function useSetupScript({
   ])
 
   // A reopened dialog's choice was made for the script its first answer shows.
-  const isSettled = support !== 'pending' && !isCheckPending
+  const isSettled = setupKey !== null && support !== 'pending' && !isCheckPending
   if (!keepsChoice && keptChoice && isSettled) {
     if (keptChoice.setupKey === undefined) {
       setKeptChoice({ ...keptChoice, setupKey })
