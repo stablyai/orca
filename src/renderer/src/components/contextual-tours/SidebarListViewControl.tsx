@@ -122,14 +122,14 @@ export function SidebarListViewControl(): JSX.Element {
       aria-label={t('sidebar.unified.show', 'Show')}
       value={workspaces ? 'workspaces' : 'threads'}
       onValueChange={(value) => showWorkspaces(value === 'workspaces')}
-      className="mt-3 grid-cols-2 gap-2.5"
+      className="mt-3 grid-cols-2"
     >
       {views.map(({ value, label, caption, picture }) => (
         <RadioGroupItem
           key={value}
           value={value}
           onClick={noteSidebarViewInteraction}
-          className="group flex size-auto min-w-0 flex-col rounded-lg border-0 text-left"
+          variant="thumbnail"
         >
           <span
             aria-hidden

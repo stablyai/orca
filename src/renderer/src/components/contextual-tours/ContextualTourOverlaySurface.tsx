@@ -111,6 +111,75 @@ const PANEL_DRIFT_CLASSES = {
   left: 'motion-safe:slide-in-from-right-2'
 } satisfies Record<ContextualTourPanelPlacement, string>
 
+function ContextualTourActions({
+  renderState,
+  onBack,
+  onNext,
+  onStepAction
+}: Pick<
+  ContextualTourOverlaySurfaceProps,
+  'renderState' | 'onBack' | 'onNext' | 'onStepAction'
+>): JSX.Element {
+  const t = useTranslate()
+  const pendingView = usePendingWorkspaceView()
+  const defaultPrimaryAction = {
+    kind: renderState.isLastStep ? 'complete' : 'next',
+    label: renderState.isLastStep
+      ? t('auto.components.contextual.tours.ContextualTourOverlaySurface.complete', 'Finish')
+      : t('auto.components.contextual.tours.contextual.tour.overlay.measurement.38b3155418', 'Next')
+  } satisfies ContextualTourStepAction
+  const primaryAction = renderState.primaryAction ?? defaultPrimaryAction
+  return (
+    <div className="mt-3.5 flex items-center justify-between gap-3">
+      <ContextualTourProgressDots
+        current={renderState.progress.current}
+        total={renderState.progress.total}
+      />
+      <div className="flex items-center gap-1.5">
+        {!renderState.isFirstStep ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={t(
+              'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
+              'Back'
+            )}
+            onClick={onBack}
+          >
+            <ArrowLeft />
+            {t('auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773', 'Back')}
+          </Button>
+        ) : null}
+        {renderState.secondaryAction ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => onStepAction(renderState.secondaryAction!)}
+          >
+            {renderState.secondaryAction.label}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="xs"
+          disabled={renderState.control?.kind === 'sidebar-list-view' && pendingView !== undefined}
+          onClick={
+            primaryAction.kind === defaultPrimaryAction.kind &&
+            primaryAction.label === defaultPrimaryAction.label
+              ? onNext
+              : () => onStepAction(primaryAction)
+          }
+        >
+          {primaryAction.label}
+          {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function ContextualTourOverlaySurface({
   activeTourId,
   renderState,
@@ -149,14 +218,6 @@ export function ContextualTourOverlaySurface({
   )
 
   const stepKey = `${activeTourId}-${renderState.progress.current}`
-  const pendingView = usePendingWorkspaceView()
-  const defaultPrimaryAction = {
-    kind: renderState.isLastStep ? 'complete' : 'next',
-    label: renderState.isLastStep
-      ? t('auto.components.contextual.tours.ContextualTourOverlaySurface.complete', 'Finish')
-      : t('auto.components.contextual.tours.contextual.tour.overlay.measurement.38b3155418', 'Next')
-  } satisfies ContextualTourStepAction
-  const primaryAction = renderState.primaryAction ?? defaultPrimaryAction
   const showTargetRings = renderState.targetPulse === true
   const targetRingStyle = showTargetRings
     ? ({
@@ -258,58 +319,12 @@ export function ContextualTourOverlaySurface({
           </p>
         ) : null}
         {renderState.control ? <ContextualTourControl control={renderState.control} /> : null}
-        <div className="mt-3.5 flex items-center justify-between gap-3">
-          <ContextualTourProgressDots
-            current={renderState.progress.current}
-            total={renderState.progress.total}
-          />
-          <div className="flex items-center gap-1.5">
-            {!renderState.isFirstStep ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label={t(
-                  'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
-                  'Back'
-                )}
-                onClick={onBack}
-              >
-                <ArrowLeft />
-                {t(
-                  'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
-                  'Back'
-                )}
-              </Button>
-            ) : null}
-            {renderState.secondaryAction ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onStepAction(renderState.secondaryAction!)}
-              >
-                {renderState.secondaryAction.label}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              size="xs"
-              disabled={
-                renderState.control?.kind === 'sidebar-list-view' && pendingView !== undefined
-              }
-              onClick={
-                primaryAction.kind === defaultPrimaryAction.kind &&
-                primaryAction.label === defaultPrimaryAction.label
-                  ? onNext
-                  : () => onStepAction(primaryAction)
-              }
-            >
-              {primaryAction.label}
-              {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
-            </Button>
-          </div>
-        </div>
+        <ContextualTourActions
+          renderState={renderState}
+          onBack={onBack}
+          onNext={onNext}
+          onStepAction={onStepAction}
+        />
       </div>
     </section>
   )

@@ -187,6 +187,21 @@ export function newProfileSeededState(): PersistedState {
   }
 }
 
+/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar out. */
+export function newOfflineProfileSeededState(): PersistedState {
+  const seeded = newProfileSeededState()
+  const {
+    experimentalUnifiedSidebar: _unifiedSidebar,
+    unifiedSidebarView: _unifiedSidebarView,
+    ...settings
+  } = seeded.settings
+  return {
+    ...seeded,
+    settings,
+    ui: { ...seeded.ui, groupBy: getDefaultPersistedState(homedir()).ui.groupBy }
+  }
+}
+
 /** Seeds a telemetry-only root as new; any other root keeps its bytes and loads as existing. */
 export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   let root: unknown

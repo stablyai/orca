@@ -1,10 +1,10 @@
-import { unifiedSidebarView } from '../../shared/settings/unified-sidebar-view'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   sidebarChoiceContextSchema,
   type SidebarChoiceContext
-} from '../../shared/telemetry/schemas/telemetry-worktree-card-event-schemas'
-import { TASK_WORKTREE_CARD_PROPERTIES } from '../../shared/worktree/row-display/card-properties'
+} from '#shared/telemetry/schemas/telemetry-worktree-card-event-schemas'
+import { TASK_WORKTREE_CARD_PROPERTIES } from '#shared/worktree/row-display/card-properties'
 import type { Store } from '../persistence/loading-store/store'
 
 const DAY = 86_400_000

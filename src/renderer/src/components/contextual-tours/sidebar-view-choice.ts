@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { noteSidebarViewSave } from '@/diagnostics/telemetry/feature-education-telemetry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'

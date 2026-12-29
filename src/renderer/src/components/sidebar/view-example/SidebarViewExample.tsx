@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useLayoutEffect, useState, type JSX } from 'react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { ThreadMarkState } from '@/components/sidebar/threads/unified/ThreadRowState'
@@ -16,7 +16,7 @@ import {
 import { MinimalWorktreeCardSample } from '@/components/sidebar/workspace-card/template/WorktreeCardStyleSample'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { EXAMPLE_PROJECT } from './sidebar-view-example-project'
+import { EXAMPLE_PROJECT } from '@/components/contextual-tours/sidebar-view-example-project'
 
 /** Half a minute over, as a row's clock may lag by that much and round down. */
 const minutesBefore = (now: number, minutes: number): number => now - (minutes + 0.5) * 60_000
@@ -126,10 +126,20 @@ function WorktreesExample({ now }: { now: number }): JSX.Element[] {
   ))
 }
 
-/** A new user's list holds only the Home folder, so the view step shows a busy one in its place. */
-export default function SidebarViewExample({ workspaces }: { workspaces: boolean }): JSX.Element {
+/** A new user's list is empty, so the view step shows a busy one in its place. */
+export default function SidebarViewExample({
+  workspaces,
+  onShownChange
+}: {
+  workspaces: boolean
+  onShownChange: (shown: boolean) => void
+}): JSX.Element {
   const t = useTranslate()
   const [now] = useState(Date.now)
+  useLayoutEffect(() => {
+    onShownChange(true)
+    return () => onShownChange(false)
+  }, [onShownChange])
   return (
     // Not inert itself, so clicks never reach the hidden list under it.
     <div
