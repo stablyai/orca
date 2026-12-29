@@ -4,15 +4,14 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
-import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { sidebarThreads, workerThread } from './sidebar-threads'
+import { isHomeThread } from './thread-groups'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
-import { ThreadDisplayMenu } from './ThreadDisplayMenu'
+import { ThreadDisplayMenu, useThreadGroupBy } from './ThreadDisplayMenu'
 import { useThreadHistory } from './thread-history'
 import { ThreadList } from './ThreadList'
 import { ThreadRow } from './ThreadRow'
@@ -44,6 +43,8 @@ export default function SidebarThreads({
     (groups) => projectsCollapsed && groups.has(BOTS_GROUP_KEY)
   )
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
+  const groupBy = useThreadGroupBy()
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const frontKeys = useFrontThreadKeys(visible && !folded)
   const isBotWorkspace = useBotWorkspaceCheck()
@@ -67,6 +68,10 @@ export default function SidebarThreads({
   const { threads, doneThreads } = history
   const { listRef, restoreFocusAfterMove } = useThreadMoveFocus(threads, doneThreads)
   const toggleFold = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
+  const toggleGroup = useCallback(
+    (collapseKey: string) => appStoreActions.toggleCollapsedGroup(collapseKey),
+    []
+  )
   const { busy, launch, open, cancelReopen } = useThreadOpening({
     visible,
     folded,
@@ -135,10 +140,12 @@ export default function SidebarThreads({
           threads={threads}
           doneThreads={doneThreads}
           selectedKey={selectedKey}
+          groupBy={groupBy}
+          collapsedGroups={groupBy === 'none' ? undefined : collapsedGroups}
+          onToggleGroup={toggleGroup}
           renderRow={(thread) => {
             const record = history.records.get(thread.paneKey)
-            const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
-            const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
+            const home = isHomeThread(thread)
             const editable = Boolean(
               record && history.canEdit(record.key) && deleting !== record.key
             )
@@ -146,7 +153,7 @@ export default function SidebarThreads({
               <ThreadRow
                 key={editable && record ? record.key : thread.paneKey}
                 thread={thread}
-                home={Boolean(home)}
+                home={home}
                 selected={selectedKey === thread.paneKey}
                 done={Boolean(record?.done || record?.archived)}
                 editable={editable}

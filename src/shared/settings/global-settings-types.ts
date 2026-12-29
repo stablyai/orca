@@ -1,4 +1,4 @@
-import type { ThreadRowDisplay } from './thread-row-display'
+import type { ThreadGroupBy, ThreadRowDisplay } from './thread-row-display'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
@@ -445,6 +445,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
   threadRowDisplay?: Partial<ThreadRowDisplay>
+  threadGroupBy?: ThreadGroupBy
   /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
   experimentalActivity: boolean
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */

@@ -18,7 +18,10 @@ export function useThreadMoveFocus(
       const target =
         listRef.current?.querySelector<HTMLButtonElement>(
           '[data-thread-target][aria-expanded]:enabled'
-        ) ?? listRef.current?.querySelector<HTMLButtonElement>('[data-thread-target]')
+        ) ??
+        listRef.current?.querySelector<HTMLButtonElement>(
+          '[data-thread-target]:enabled, [data-thread-group-header]:enabled'
+        )
       target?.focus()
     }
   }, [threads, doneThreads])

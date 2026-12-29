@@ -1,8 +1,13 @@
-import { memo, type ReactNode } from 'react'
-import { Check, RotateCcw, ChevronRight } from 'lucide-react'
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Check, ChevronRight, Folder, House, RotateCcw } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import { RepoMark } from '@/components/repo/RepoMark'
+import {
+  RepoMark,
+  RepoMarkView,
+  useRepoMarkAppearance,
+  type RepoMarkRepo
+} from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useThreadDisplay } from './ThreadDisplayMenu'
 import { Button } from '@/components/ui/button'
@@ -16,6 +21,7 @@ import {
   threadAgentStateLabel
 } from '../../activity/threads/activity-thread-presentation'
 import type { SidebarThread as AgentPaneThread } from './thread-history'
+import type { ThreadGroupDescriptor } from './thread-groups'
 import type { AgentListStatus as ActivityThreadStatusId } from '../../../../../shared/agent-status/presentation/agent-list-status'
 
 export function ThreadDoneButton({
@@ -223,6 +229,80 @@ export const ThreadCard = memo(function ThreadCard({
     </div>
   )
 })
+
+function ThreadGroupRepoMark({ repo }: { repo: RepoMarkRepo }) {
+  const appearance = useRepoMarkAppearance(repo)
+  // Mounting a collapsed group should never request a remote avatar or favicon.
+  if (appearance.icon.type === 'image' && !appearance.icon.src.startsWith('data:')) {
+    return <Folder aria-hidden className="size-3.5 shrink-0" />
+  }
+  return <RepoMarkView appearance={appearance} />
+}
+
+export function ThreadGroupHeader({
+  group,
+  collapseKey,
+  count,
+  collapsed,
+  containsSelected = false,
+  first = false,
+  onToggle,
+  onMount
+}: {
+  group: ThreadGroupDescriptor
+  collapseKey: string
+  count: number
+  collapsed: boolean
+  containsSelected?: boolean
+  first?: boolean
+  onToggle: (button: HTMLButtonElement) => void
+  onMount?: (collapseKey: string, button: HTMLButtonElement) => void
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const activeCollapsed = collapsed && containsSelected
+  useLayoutEffect(() => {
+    if (buttonRef.current) {
+      onMount?.(collapseKey, buttonRef.current)
+    }
+  }, [collapseKey, onMount])
+  return (
+    <div
+      className={cn('bg-worktree-sidebar', !collapsed && 'sticky top-0 z-10', !first && 'pt-1.5')}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        data-thread-group-header={collapseKey}
+        data-current={activeCollapsed || undefined}
+        aria-current={activeCollapsed || undefined}
+        aria-expanded={!collapsed}
+        onClick={(event) => onToggle(event.currentTarget)}
+        className={cn(
+          'hover:bg-worktree-sidebar-accent flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+          activeCollapsed && 'bg-worktree-sidebar-accent text-foreground'
+        )}
+      >
+        {group.kind === 'home' ? (
+          <House aria-hidden className="size-3.5 shrink-0" />
+        ) : group.repo ? (
+          <ThreadGroupRepoMark repo={group.repo} />
+        ) : (
+          <Folder aria-hidden className="size-3.5 shrink-0" />
+        )}
+        <span className="flex min-w-0 flex-1 items-baseline gap-1 text-left">
+          <span className="truncate">{group.label}</span>
+          {group.sublabel && (
+            <span className="truncate text-2xs font-normal text-muted-foreground/70">
+              {group.sublabel}
+            </span>
+          )}
+        </span>
+        <span className="shrink-0 text-2xs font-normal tabular-nums">{count}</span>
+        <ChevronRight className={cn('size-3.5 shrink-0', !collapsed && 'rotate-90')} />
+      </button>
+    </div>
+  )
+}
 
 export function DoneHeader({
   expanded,
