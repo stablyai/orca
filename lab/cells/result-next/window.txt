@@ -1,0 +1,29 @@
+COMPLETE
+flood, GPU: highest while it runs (223 MB): median difference {'same': -1.0, 'fix': 0.0} limit +10 MB, each {'same': [1, -1, 2, 1, -4, -4, -3, 1, 3, -1, -1, -14, -10, 2, 1, -2], 'fix': [1, -3, 0, 1, -3, -3, 1, 0, 14, 0, -3, -15, -7, 16, 2, 3]} passed
+flood, GPU: 10 s after (222 MB): median difference {'same': 0.0, 'fix': 0.5} limit +10 MB, each {'same': [1, 0, 3, 1, -3, -3, -3, 1, 3, -2, 0, -13, -10, 2, 1, -1], 'fix': [1, -3, 1, 1, -3, -3, 1, 0, 15, 0, -3, -14, -6, 15, 3, 3]} passed
+flood, GPU: 390 s after (222 MB): median difference {'same': -1.0, 'fix': 0.0} limit +10 MB, each {'same': [0, -1, -46, 1, -4, -4, -4, 1, 3, -2, 0, -14, -11, 2, 1, -1], 'fix': [1, -3, 0, 2, -3, -3, 1, 0, 11, -3, -3, -15, -7, 15, 2, 3]} passed
+flood, GPU: live (151 MB)                    PR  -0.62 MB [-1.56, +0.31] limit +5  control -0.12  passed
+flood, GPU: terminal process, 390 s after (26 MB) PR  +2.12 MB [-0.97, +5.22] limit +5  control +0.00  passed
+flood, GPU: terminal process, live (26 MB)   PR  +2.12 MB [-0.97, +5.22] limit +5  control +0.00  passed
+flood, GPU: time of 1,000,000 lines (4628 ms) PR  -0.80% [-2.59, +0.98] limit +5  control +0.80  passed
+flood, GPU: reported: window processor time (7.9 s) PR  +1.10% [-1.90, +4.10] limit +5  control +2.44  passed
+flood, GPU: reported: rest of the app (12.3 s) PR  -0.65% [-3.37, +2.07] limit +5  control +1.15  passed
+flood, no GPU: highest while it runs (351 MB): median difference {'same': 3.5, 'fix': 1.0} limit +25 MB, each {'same': [17, 225, -10, -1, -241, -3, 10, -47, -15, 16, 136, 7, 233, 7, 0, -16], 'fix': [5, 84, -4, 2, 0, -247, -203, 200, -4, -212, -136, 170, 215, 10, 213, -18]} passed
+flood, no GPU: 10 s after (264 MB): median difference {'same': 5.5, 'fix': 4.5} limit +25 MB, each {'same': [15, -76, -2, -3, 66, -1, 277, 68, -19, 9, -201, 10, 234, 18, 2, -17], 'fix': [4, 87, 0, -4, -2, 65, 67, 5, -1, -212, -140, 175, 218, 21, 219, -18]} passed
+flood, no GPU: 390 s after (201 MB): median difference {'same': -1.5, 'fix': 1.0} limit +10 MB, each {'same': [4, -72, 0, -2, 20, -1, -3, 63, -7, -3, 3, -37, -63, 4, 2, -17], 'fix': [49, -74, 0, -46, -2, 62, 62, 2, 4, 20, 62, -63, -62, 4, -66, -18]} passed
+flood, no GPU: live (158 MB)                 PR  -0.19 MB [-2.18, +1.81] limit +5  control -0.25  passed
+flood, no GPU: terminal process, 390 s after (28 MB) PR  -2.12 MB [-5.22, +0.97] limit +5  control -2.12  passed
+flood, no GPU: terminal process, live (28 MB) PR  -2.12 MB [-5.22, +0.97] limit +5  control -2.12  passed
+flood, no GPU: time of 1,000,000 lines (2250 ms) PR  -1.92% [-4.67, +0.82] limit +5  control -0.02  passed
+flood, no GPU: reported: window processor time (14.8 s) PR  -0.58% [-5.93, +4.78] limit +5  control -1.23  passed
+flood, no GPU: reported: rest of the app (16.0 s) PR  -1.15% [-3.34, +1.05] limit +5  control -0.22  passed
+normal use, GPU: highest while it runs (202 MB): median difference {'same': 1.5, 'fix': 0.5} limit +10 MB, each {'same': [-1, -4, 2, 4, 4, 5, -4, -1, 3, 2, 3, 3, -5, 0, -8, 1], 'fix': [2, 0, -1, 0, 2, 5, 0, -2, 2, -3, -5, 5, -1, 2, 1, 2]} passed
+normal use, GPU: in use (196 MB): median difference {'same': 1.0, 'fix': 1.0} limit +10 MB, each {'same': [0, -5, 1, 6, 4, 4, -1, 1, 2, 3, 4, -3, -5, 1, -4, 0], 'fix': [3, 0, 1, 1, 5, 5, 2, -2, 1, 0, -3, 4, -2, 2, 1, 3]} passed
+normal use, GPU: 390 s after (198 MB): median difference {'same': -1.0, 'fix': 0.5} limit +10 MB, each {'same': [-2, -2, -1, -3, 4, 5, -3, 5, 5, 4, -6, 0, -4, 2, -16, -1], 'fix': [-1, 1, -1, 0, 3, 4, 3, 3, 3, -1, -4, 6, 7, -6, 0, 0]} passed
+normal use, GPU: live (160 MB)               PR  -0.06 MB [-0.56, +0.43] limit +5  control +0.06  passed
+normal use, GPU: terminal process, 390 s after (26 MB) PR  +0.00 MB [+0.00, +0.00] limit +5  control +1.06  passed
+normal use, GPU: terminal process, live (26 MB) PR  +0.00 MB [+0.00, +0.00] limit +5  control +1.06  passed
+normal use, GPU: reported: window processor time (54.6 s) PR  -0.54% [-2.99, +1.91] limit +5  control +1.77  passed
+normal use, GPU: reported: rest of the app (64.0 s) PR  -0.28% [-2.59, +2.03] limit +5  control +1.36  passed
+{'passed': 20}
+=> window: passed

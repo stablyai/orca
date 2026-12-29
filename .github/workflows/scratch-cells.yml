@@ -3,7 +3,7 @@ name: scratch cells
 on:
   push:
     branches: [nwparker/scratch-cells]
-    paths: [lab/cells/run.json]
+    paths: [lab/cells/run.json, lab/cells/trace.json]
 permissions: { contents: read, actions: read }
 env:
   {
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab/cells, persist-credentials: false }
       - id: m
-        run: echo "j=$(jq -c . lab/cells/run.json)" >> "$GITHUB_OUTPUT"
+        run: F=$(git log -1 --format=%s | grep -q "traced run" && echo trace || echo run); echo "j=$(jq -c . lab/cells/$F.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
     if: fromJSON(needs.plan.outputs.j).from == ''
@@ -58,7 +58,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 6,
+        max-parallel: '${{ fromJSON(needs.plan.outputs.j).max.linux || 6 }}',
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).linux }}',
@@ -74,7 +74,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 2,
+        max-parallel: '${{ fromJSON(needs.plan.outputs.j).max.mac || 2 }}',
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).mac }}',
@@ -90,7 +90,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 3,
+        max-parallel: '${{ fromJSON(needs.plan.outputs.j).max.windows || 3 }}',
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).windows }}',

@@ -1,0 +1,165 @@
+COMPLETE
+macos-15 bun parse seq (37.6 ms)             PR  -2.85% [-3.69, -2.01] limit +2  control -0.15  better
+macos-15 bun snapshot seq (10.1 ms)          PR  -8.41% [-9.00, -7.82] limit +2  control +0.27  better
+macos-15 bun restore seq (15.7 ms)           PR -12.45% [-13.41, -11.49] limit +2  control -0.27  better
+macos-15 bun parse logs (12.8 ms)            PR  +0.10% [-0.53, +0.74] limit +2  control -0.23  passed
+macos-15 bun snapshot logs (14.9 ms)         PR  +3.29% [+2.47, +4.11] limit +2  control +0.25  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun restore logs (9.4 ms)           PR  -5.66% [-6.31, -5.01] limit +2  control +0.14  better
+macos-15 bun parse marks (27.3 ms)           PR  -0.82% [-1.77, +0.13] limit +2  control +0.38  passed
+macos-15 bun snapshot marks (20.3 ms)        PR  +3.89% [+2.81, +4.96] limit +2  control +0.19  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun restore marks (23.8 ms)         PR  -1.46% [-2.37, -0.55] limit +2  control -0.05  better
+macos-15 bun parse wide (25.7 ms)            PR  +0.18% [-0.66, +1.02] limit +2  control -0.67  passed
+macos-15 bun snapshot wide (13.7 ms)         PR  +0.68% [-0.54, +1.90] limit +2  control +0.02  passed
+macos-15 bun restore wide (6.4 ms)           PR  -4.92% [-6.48, -3.35] limit +2  control +0.01  better
+macos-15 bun parse tui (17.5 ms)             PR  -1.04% [-2.76, +0.68] limit +2  control +0.31  passed
+macos-15 bun snapshot tui (9.5 ms)           PR  +0.82% [-0.55, +2.19] limit +2  control -0.11  passed
+macos-15 bun restore tui (4.6 ms)            PR -38.55% [-39.19, -37.90] limit +2  control +0.19  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '19/320', 'same': '8/320', 'fix': '0/320'}
+macos-15 bun parse linkrow (63.3 ms)         PR  +0.37% [-0.57, +1.30] limit +2  control +0.00  passed
+macos-15 bun snapshot linkrow (143.7 ms)     PR  +1.83% [+1.07, +2.59] limit +2  control -0.11  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun restore linkrow (57.6 ms)       PR  +3.56% [+2.67, +4.45] limit +2  control +0.58  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun resize logs (7.4 ms)            PR  +1.86% [-1.26, +4.98] limit +2  control +1.10  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '1/320', 'same': '3/320', 'fix': '4/320'}
+macos-15 bun open (11.0 ms)                  PR -86.15% [-88.70, -83.60] limit +2  control -1.23  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '309/320', 'same': '306/320', 'fix': '7/320'}
+macos-15 bun memory idle heap (42 MB)        PR -42.64% [-42.64, -42.64] limit +1  control +0.00  better
+macos-15 bun memory idle rss (38 MB) reported PR -31.32% [-31.86, -30.78] limit +3  control +0.25  better
+macos-15 bun memory seq heap (154 MB)        PR -27.43% [-27.43, -27.43] limit +1  control +0.00  better
+macos-15 bun memory seq rss (175 MB) reported PR -25.70% [-27.18, -24.22] limit +3  control +0.74  better
+macos-15 bun memory logs heap (201 MB)       PR -21.00% [-21.00, -21.00] limit +1  control +0.00  better
+macos-15 bun memory logs rss (209 MB) reported PR -21.78% [-22.79, -20.76] limit +3  control -1.39  NO ANSWER, control too noisy
+macos-15 bun memory marks heap (444 MB)      PR  -2.38% [-2.38, -2.37] limit +1  control +0.00  better
+macos-15 bun memory marks rss (510 MB) reported PR  -2.25% [-4.75, +0.25] limit +3  control -1.62  NO ANSWER, control too noisy
+macos-15 bun memory read heap (201 MB)       PR -20.95% [-21.06, -20.83] limit +1  control +0.08  better
+macos-15 bun memory read rss (206 MB) reported PR -22.78% [-27.19, -18.37] limit +3  control -0.83  NO ANSWER, control too noisy
+macos-15 bun memory linkrow heap (1072 MB)   PR  -0.98% [-0.98, -0.98] limit +1  control -0.00  better
+macos-15 bun memory linkrow rss (1101 MB) reported PR  -3.12% [-5.64, -0.60] limit +3  control -0.08  NO ANSWER, control too noisy
+macos-15 bun memory accents heap (1432 MB)   PR  -0.74% [-0.74, -0.74] limit +1  control -0.00  better
+macos-15 bun memory accents rss (1490 MB) reported PR  -1.04% [-2.01, -0.06] limit +3  control -0.79  better
+macos-15 node parse seq (61.7 ms)            PR  -1.57% [-2.06, -1.07] limit +2  control -0.19  better
+macos-15 node snapshot seq (5.8 ms)          PR -26.60% [-37.12, -16.09] limit +2  control -4.11  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '96/320', 'same': '81/320', 'fix': '3/320'}
+macos-15 node restore seq (25.1 ms)          PR  -6.05% [-6.95, -5.16] limit +2  control -0.24  better
+macos-15 node parse logs (32.4 ms)           PR  +0.41% [-0.73, +1.55] limit +2  control +0.06  passed
+macos-15 node snapshot logs (10.9 ms)        PR  -3.96% [-5.44, -2.49] limit +2  control +0.51  better
+macos-15 node restore logs (23.8 ms)         PR  -5.49% [-6.46, -4.52] limit +2  control -0.21  better
+macos-15 node parse marks (48.7 ms)          PR +32.62% [+29.14, +36.10] limit +2  control +0.07  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '5/320', 'same': '6/320', 'fix': '72/320'}
+macos-15 node snapshot marks (9.9 ms)        PR  +2.09% [+0.16, +4.01] limit +2  control +0.41  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '1/320', 'fix': '0/320'}
+macos-15 node restore marks (34.3 ms)        PR  -5.74% [-7.04, -4.43] limit +2  control -0.36  better
+macos-15 node parse wide (575.3 ms)          PR -96.14% [-109.90, -82.39] limit +2  control +2.32  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '242/320', 'same': '250/320', 'fix': '63/320'}
+macos-15 node snapshot wide (36.7 ms)        PR -74.48% [-86.74, -62.23] limit +2  control +0.39  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '240/320', 'same': '247/320', 'fix': '66/320'}
+macos-15 node restore wide (92.9 ms)         PR +98.31% [+83.67, +112.95] limit +2  control -1.85  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '86/320', 'same': '83/320', 'fix': '276/320'}
+macos-15 node parse tui (70.9 ms)            PR +34.55% [+27.10, +41.99] limit +2  control -1.57  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '76/320', 'same': '77/320', 'fix': '212/320'}
+macos-15 node snapshot tui (5.5 ms)          PR  +2.24% [+1.42, +3.06] limit +2  control -1.43  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '1/320'}
+macos-15 node restore tui (7.2 ms)           PR -36.87% [-38.90, -34.83] limit +2  control -0.65  better
+macos-15 node parse linkrow (127.8 ms)       PR  -4.19% [-5.71, -2.67] limit +2  control +0.03  better
+macos-15 node snapshot linkrow (50.6 ms)     PR  +3.22% [+1.90, +4.54] limit +2  control +0.28  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 node restore linkrow (55.2 ms)      PR +13.89% [+11.13, +16.65] limit +2  control -0.80  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 node resize logs (9.9 ms)           PR  -1.90% [-2.82, -0.98] limit +2  control +0.58  better
+macos-15 node open (17.5 ms)                 PR -59.05% [-59.97, -58.14] limit +2  control +0.19  better
+macos-15 node memory idle heap (48 MB)       PR -37.40% [-37.41, -37.40] limit +1  control +0.00  better
+macos-15 node memory idle rss (84 MB) reported PR -46.10% [-47.79, -44.41] limit +3  control +2.96  NO ANSWER, control too noisy
+macos-15 node memory seq heap (226 MB)       PR -26.83% [-26.84, -26.83] limit +1  control +0.00  better
+macos-15 node memory seq rss (319 MB) reported PR -19.64% [-20.51, -18.77] limit +3  control +0.24  better
+macos-15 node memory logs heap (782 MB)      PR  -2.89% [-2.89, -2.89] limit +1  control -0.00  better
+macos-15 node memory logs rss (883 MB) reported PR  -2.66% [-3.47, -1.84] limit +3  control +0.13  better
+macos-15 node memory marks heap (766 MB)     PR  -1.98% [-1.99, -1.98] limit +1  control -0.00  better
+macos-15 node memory marks rss (957 MB) reported PR  -1.26% [-2.08, -0.43] limit +3  control +0.78  better
+macos-15 node memory read heap (782 MB)      PR  -2.88% [-2.89, -2.88] limit +1  control -0.00  better
+macos-15 node memory read rss (903 MB) reported PR  -2.52% [-3.71, -1.33] limit +3  control -0.14  better
+macos-15 node memory linkrow heap (1237 MB)  PR  -1.23% [-1.23, -1.23] limit +1  control +0.00  better
+macos-15 node memory linkrow rss (1401 MB) reported PR  -1.76% [-2.55, -0.97] limit +3  control +0.24  better
+macos-15 node memory accents heap (747 MB)   PR  -2.03% [-2.03, -2.03] limit +1  control +0.00  better
+macos-15 node memory accents rss (908 MB) reported PR  -2.58% [-3.33, -1.83] limit +3  control -0.43  better
+macos-15 nodeFast parse seq (37.8 ms)        PR  -0.49% [-1.15, +0.17] limit +2  control -0.30  passed
+macos-15 nodeFast snapshot seq (4.5 ms)      PR  -3.44% [-4.66, -2.21] limit +2  control +0.44  better
+macos-15 nodeFast restore seq (16.5 ms)      PR -14.00% [-15.21, -12.79] limit +2  control +0.17  better
+macos-15 nodeFast parse logs (16.2 ms)       PR  -0.61% [-1.49, +0.27] limit +2  control +0.53  passed
+macos-15 nodeFast snapshot logs (9.6 ms)     PR  -4.38% [-5.89, -2.86] limit +2  control +0.91  better
+macos-15 nodeFast restore logs (13.1 ms)     PR  +0.34% [-0.57, +1.26] limit +2  control +0.26  passed
+macos-15 nodeFast parse marks (45.8 ms)      PR  +0.27% [-0.91, +1.46] limit +2  control +0.61  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '14/320', 'same': '10/320', 'fix': '14/320'}
+macos-15 nodeFast snapshot marks (9.0 ms)    PR  +6.65% [+5.00, +8.31] limit +2  control +0.91  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '1/320', 'same': '0/320', 'fix': '5/320'}
+macos-15 nodeFast restore marks (33.9 ms)    PR -11.45% [-12.39, -10.51] limit +2  control -0.37  better
+macos-15 nodeFast parse wide (43.6 ms)       PR +29.62% [+26.54, +32.70] limit +2  control -0.11  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '9/320', 'same': '12/320', 'fix': '42/320'}
+macos-15 nodeFast snapshot wide (6.6 ms)     PR +63.48% [+61.14, +65.81] limit +2  control +2.76  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '192/320'}
+macos-15 nodeFast restore wide (614.5 ms)    PR -122.20% [-125.28, -119.13] limit +2  control -3.97  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '320/320', 'same': '320/320', 'fix': '53/320'}
+macos-15 nodeFast parse tui (131.0 ms)       PR -67.24% [-71.33, -63.16] limit +2  control -1.46  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '319/320', 'same': '319/320', 'fix': '30/320'}
+macos-15 nodeFast snapshot tui (7.9 ms)      PR -10.23% [-17.06, -3.40] limit +2  control +2.81  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '63/320', 'same': '71/320', 'fix': '13/320'}
+macos-15 nodeFast restore tui (7.0 ms)       PR -22.80% [-26.03, -19.57] limit +2  control +1.63  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '17/320', 'same': '24/320', 'fix': '7/320'}
+macos-15 nodeFast parse linkrow (128.4 ms)   PR  +5.75% [+3.08, +8.42] limit +2  control +0.58  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '4/320', 'same': '7/320', 'fix': '10/320'}
+macos-15 nodeFast snapshot linkrow (49.5 ms) PR +10.36% [+8.30, +12.42] limit +2  control +0.87  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '1/320', 'fix': '0/320'}
+macos-15 nodeFast restore linkrow (64.9 ms)  PR -19.92% [-20.76, -19.09] limit +2  control -0.22  better
+macos-15 nodeFast resize logs (7.6 ms)       PR  +1.54% [+0.25, +2.82] limit +2  control +0.38  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '1/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 nodeFast open (16.3 ms)             PR -53.18% [-54.11, -52.25] limit +2  control +0.25  better
+macos-15 nodeFast memory idle heap (48 MB)   PR -37.40% [-37.40, -37.40] limit +1  control -0.00  better
+macos-15 nodeFast memory idle rss (84 MB) reported PR -46.32% [-48.49, -44.16] limit +3  control -1.61  NO ANSWER, control too noisy
+macos-15 nodeFast memory seq heap (191 MB)   PR -31.85% [-31.85, -31.84] limit +1  control -0.00  better
+macos-15 nodeFast memory seq rss (262 MB) reported PR -20.79% [-23.28, -18.30] limit +3  control +1.96  NO ANSWER, control too noisy
+macos-15 nodeFast memory logs heap (216 MB)  PR -28.15% [-28.16, -28.14] limit +1  control +0.00  better
+macos-15 nodeFast memory logs rss (306 MB) reported PR -28.52% [-31.27, -25.76] limit +3  control +0.10  better
+macos-15 nodeFast memory marks heap (741 MB) PR  -2.05% [-2.05, -2.05] limit +1  control +0.00  better
+macos-15 nodeFast memory marks rss (941 MB) reported PR  -3.08% [-3.83, -2.33] limit +3  control -0.16  better
+macos-15 nodeFast memory read heap (216 MB)  PR -28.11% [-28.12, -28.10] limit +1  control -0.01  better
+macos-15 nodeFast memory read rss (323 MB) reported PR -18.93% [-21.38, -16.49] limit +3  control -0.39  better
+macos-15 nodeFast memory linkrow heap (1212 MB) PR  -1.25% [-1.26, -1.25] limit +1  control +0.00  better
+macos-15 nodeFast memory linkrow rss (1380 MB) reported PR  -2.00% [-2.34, -1.66] limit +3  control +0.08  better
+macos-15 nodeFast memory accents heap (722 MB) PR  -2.10% [-2.11, -2.10] limit +1  control -0.00  better
+macos-15 nodeFast memory accents rss (880 MB) reported PR  -1.69% [-2.20, -1.18] limit +3  control -0.03  better
+macos-15 page parse seq (83.3 ms)            PR  +0.67% [+0.21, +1.14] limit +2  control -0.19  passed
+macos-15 page read seq (3.4 ms)              PR  +0.76% [-0.26, +1.78] limit +2  control +0.24  passed
+macos-15 page parse logs (30.0 ms)           PR  +0.33% [-0.48, +1.14] limit +2  control -0.34  passed
+macos-15 page read logs (7.2 ms)             PR  -0.89% [-1.57, -0.20] limit +2  control +0.17  better
+macos-15 page parse marks (36.5 ms)          PR  +0.00% [-0.75, +0.75] limit +2  control -0.34  passed
+macos-15 page read marks (3.1 ms)            PR  +1.82% [+1.50, +2.14] limit +2  control +0.03  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/640', 'same': '0/640', 'fix': '0/640'}
+macos-15 page parse wide (49.7 ms)           PR  -1.45% [-1.86, -1.04] limit +2  control -0.10  better
+macos-15 page read wide (8.6 ms)             PR  -1.17% [-2.01, -0.32] limit +2  control +0.03  better
+macos-15 page parse tui (24.4 ms)            PR  -0.50% [-1.07, +0.07] limit +2  control +0.39  passed
+macos-15 page read tui (1.1 ms)              PR  -0.48% [-1.25, +0.29] limit +2  control +0.02  passed
+macos-15 page parse linkrow (88.4 ms)        PR  +0.82% [+0.44, +1.19] limit +2  control +0.08  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/640', 'same': '1/640', 'fix': '1/640'}
+macos-15 page read linkrow (15.0 ms)         PR  +3.49% [+2.20, +4.78] limit +2  control -0.01  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/640', 'same': '0/640', 'fix': '0/640'}
+macos-15 page resize logs (13.3 ms)          PR  +0.93% [-0.66, +2.52] limit +2  control +0.32  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '3/640', 'same': '2/640', 'fix': '11/640'}
+macos-15 page open (9.2 ms)                  PR  -3.86% [-5.75, -1.97] limit +2  control -0.18  better
+macos-15 page memory idle heap (16 MB)       PR  -1.77% [-1.81, -1.74] limit +1  control +0.01  better
+macos-15 page memory idle rss (28 MB) reported PR  -4.62% [-6.30, -2.93] limit +3  control -1.09  better
+macos-15 page memory seq heap (73 MB)        PR -16.15% [-16.15, -16.14] limit +1  control -0.00  better
+macos-15 page memory seq rss (129 MB) reported PR -19.17% [-21.95, -16.39] limit +3  control +0.73  NO ANSWER, control too noisy
+macos-15 page memory logs heap (258 MB)      PR  -0.84% [-0.85, -0.84] limit +1  control -0.00  better
+macos-15 page memory logs rss (317 MB) reported PR  -0.65% [-0.79, -0.51] limit +3  control -0.04  passed
+macos-15 page memory marks heap (218 MB)     PR  -1.34% [-1.34, -1.34] limit +1  control -0.00  better
+macos-15 page memory marks rss (315 MB) reported PR  -0.88% [-3.43, +1.67] limit +3  control +1.88  NO ANSWER, control too noisy
+macos-15 page memory read heap (258 MB)      PR  -0.84% [-0.85, -0.84] limit +1  control +0.00  better
+macos-15 page memory read rss (318 MB) reported PR  -0.91% [-1.28, -0.54] limit +3  control -0.24  better
+macos-15 page memory linkrow heap (406 MB)   PR  -0.72% [-0.72, -0.72] limit +1  control +0.00  better
+macos-15 page memory linkrow rss (492 MB) reported PR  -0.37% [-1.36, +0.63] limit +3  control +0.19  passed
+macos-15 page memory accents heap (474 MB)   PR  -0.62% [-0.62, -0.62] limit +1  control -0.00  passed
+macos-15 page memory accents rss (557 MB) reported PR  -0.51% [-0.78, -0.24] limit +3  control +0.22  passed
+{'NO ANSWER, control too noisy': 18, 'NOT SHOWN': 1, 'WORSE': 13, 'better': 52, 'passed': 18}
+=> macos-15: NOT PASSED

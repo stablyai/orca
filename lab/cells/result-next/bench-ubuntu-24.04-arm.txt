@@ -1,0 +1,154 @@
+COMPLETE
+ubuntu-24.04-arm bun parse seq (49.1 ms)     PR  +1.15% [+0.23, +2.08] limit +2  control +0.24  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun snapshot seq (13.5 ms)  PR  -8.75% [-10.01, -7.50] limit +2  control -0.00  better
+ubuntu-24.04-arm bun restore seq (21.3 ms)   PR -15.58% [-16.04, -15.12] limit +2  control +0.02  better
+ubuntu-24.04-arm bun parse logs (17.4 ms)    PR  -0.26% [-0.43, -0.08] limit +2  control -0.12  passed
+ubuntu-24.04-arm bun snapshot logs (18.9 ms) PR  +6.03% [+5.27, +6.80] limit +2  control +0.18  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun restore logs (13.2 ms)  PR  -7.27% [-7.48, -7.05] limit +2  control -0.01  better
+ubuntu-24.04-arm bun parse marks (54.4 ms)   PR  -5.12% [-6.44, -3.79] limit +2  control -0.03  better
+ubuntu-24.04-arm bun snapshot marks (23.7 ms) PR  -0.16% [-0.47, +0.16] limit +2  control +0.03  passed
+ubuntu-24.04-arm bun restore marks (32.7 ms) PR  -3.17% [-3.61, -2.73] limit +2  control +0.06  better
+ubuntu-24.04-arm bun parse wide (32.4 ms)    PR  +0.89% [-0.20, +1.97] limit +2  control -0.14  passed
+ubuntu-24.04-arm bun snapshot wide (18.0 ms) PR  -0.09% [-0.61, +0.44] limit +2  control +0.06  passed
+ubuntu-24.04-arm bun restore wide (8.7 ms)   PR  -6.86% [-7.50, -6.22] limit +2  control -0.37  better
+ubuntu-24.04-arm bun parse tui (21.3 ms)     PR  -2.14% [-2.82, -1.46] limit +2  control -0.07  better
+ubuntu-24.04-arm bun snapshot tui (11.2 ms)  PR  +0.22% [-0.51, +0.94] limit +2  control +0.06  passed
+ubuntu-24.04-arm bun restore tui (7.1 ms)    PR -44.35% [-46.67, -42.04] limit +2  control +0.23  better
+ubuntu-24.04-arm bun parse linkrow (105.8 ms) PR  +2.92% [+2.21, +3.62] limit +2  control +0.13  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '370/480', 'same': '358/480', 'fix': '397/480'}
+ubuntu-24.04-arm bun snapshot linkrow (163.4 ms) PR  -0.35% [-1.29, +0.59] limit +2  control +0.06  passed
+ubuntu-24.04-arm bun restore linkrow (74.6 ms) PR  +3.05% [+2.72, +3.38] limit +2  control -0.05  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun resize logs (8.2 ms)    PR  +0.90% [+0.01, +1.79] limit +2  control -0.36  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun open (14.8 ms)          PR -96.15% [-99.56, -92.74] limit +2  control -0.42  better
+ubuntu-24.04-arm bun memory idle heap (43 MB) PR -41.84% [-41.84, -41.84] limit +1  control +0.00  better
+ubuntu-24.04-arm bun memory idle rss (39 MB) reported PR -30.97% [-31.29, -30.65] limit +3  control -0.34  better
+ubuntu-24.04-arm bun memory seq heap (154 MB) PR -27.44% [-27.44, -27.44] limit +1  control -0.00  better
+ubuntu-24.04-arm bun memory seq rss (170 MB) reported PR -26.98% [-27.23, -26.73] limit +3  control +0.07  better
+ubuntu-24.04-arm bun memory logs heap (201 MB) PR -21.01% [-21.01, -21.01] limit +1  control +0.00  better
+ubuntu-24.04-arm bun memory logs rss (202 MB) reported PR -22.59% [-23.20, -21.97] limit +3  control +0.00  better
+ubuntu-24.04-arm bun memory marks heap (445 MB) PR  -2.37% [-2.37, -2.37] limit +1  control -0.00  better
+ubuntu-24.04-arm bun memory marks rss (510 MB) reported PR  -0.27% [-3.81, +3.27] limit +3  control -1.07  NO ANSWER, control too noisy
+ubuntu-24.04-arm bun memory read heap (201 MB) PR -21.01% [-21.01, -21.01] limit +1  control -0.00  better
+ubuntu-24.04-arm bun memory read rss (227 MB) reported PR -22.07% [-23.99, -20.14] limit +3  control -0.59  NO ANSWER, control too noisy
+ubuntu-24.04-arm bun memory linkrow heap (1123 MB) PR  -0.94% [-0.94, -0.94] limit +1  control +0.00  better
+ubuntu-24.04-arm bun memory linkrow rss (1202 MB) reported PR  -1.64% [-3.37, +0.09] limit +3  control +2.12  NO ANSWER, control too noisy
+ubuntu-24.04-arm bun memory accents heap (1459 MB) PR  -0.72% [-0.72, -0.72] limit +1  control -0.00  better
+ubuntu-24.04-arm bun memory accents rss (1506 MB) reported PR  -0.49% [-0.74, -0.25] limit +3  control -0.01  passed
+ubuntu-24.04-arm node parse seq (63.2 ms)    PR  -2.11% [-2.25, -1.98] limit +2  control +0.03  better
+ubuntu-24.04-arm node snapshot seq (5.5 ms)  PR  -2.10% [-3.74, -0.46] limit +2  control +0.43  better
+ubuntu-24.04-arm node restore seq (24.7 ms)  PR  -5.97% [-6.06, -5.88] limit +2  control +0.03  better
+ubuntu-24.04-arm node parse logs (34.3 ms)   PR  -5.57% [-6.02, -5.13] limit +2  control -0.09  better
+ubuntu-24.04-arm node snapshot logs (11.1 ms) PR  +1.40% [+0.68, +2.12] limit +2  control +0.10  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node restore logs (24.9 ms) PR  -6.11% [-6.51, -5.71] limit +2  control +0.03  better
+ubuntu-24.04-arm node parse marks (63.1 ms)  PR  -8.12% [-11.55, -4.68] limit +2  control +0.48  better
+ubuntu-24.04-arm node snapshot marks (11.4 ms) PR  +1.74% [+0.65, +2.82] limit +2  control +0.94  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node restore marks (37.4 ms) PR  -7.91% [-8.19, -7.63] limit +2  control -0.04  better
+ubuntu-24.04-arm node parse wide (636.6 ms)  PR  -6.53% [-10.88, -2.17] limit +2  control -0.18  better
+ubuntu-24.04-arm node snapshot wide (41.5 ms) PR  +1.21% [-5.19, +7.60] limit +2  control -0.06  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '433/480', 'same': '432/480', 'fix': '412/480'}
+ubuntu-24.04-arm node restore wide (41.7 ms) PR +34.12% [+26.71, +41.53] limit +2  control -0.19  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '99/480', 'same': '94/480', 'fix': '287/480'}
+ubuntu-24.04-arm node parse tui (34.1 ms)    PR  -4.16% [-12.72, +4.40] limit +2  control +0.73  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '20/480', 'same': '29/480', 'fix': '8/480'}
+ubuntu-24.04-arm node snapshot tui (5.6 ms)  PR  +2.17% [+1.06, +3.28] limit +2  control +0.45  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node restore tui (9.0 ms)   PR -37.01% [-37.59, -36.43] limit +2  control +0.04  better
+ubuntu-24.04-arm node parse linkrow (135.1 ms) PR  -4.29% [-5.11, -3.47] limit +2  control +0.08  better
+ubuntu-24.04-arm node snapshot linkrow (59.0 ms) PR +10.96% [+5.42, +16.49] limit +2  control +1.79  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '1/480', 'same': '0/480', 'fix': '3/480'}
+ubuntu-24.04-arm node restore linkrow (63.8 ms) PR  -8.05% [-9.18, -6.92] limit +2  control +0.03  better
+ubuntu-24.04-arm node resize logs (12.4 ms)  PR  -0.61% [-0.99, -0.22] limit +2  control -0.12  passed
+ubuntu-24.04-arm node open (21.2 ms)         PR -59.47% [-60.39, -58.55] limit +2  control +0.03  better
+ubuntu-24.04-arm node memory idle heap (48 MB) PR -37.41% [-37.41, -37.41] limit +1  control +0.00  better
+ubuntu-24.04-arm node memory idle rss (80 MB) reported PR -44.16% [-45.12, -43.20] limit +3  control -0.88  better
+ubuntu-24.04-arm node memory seq heap (226 MB) PR -26.84% [-26.84, -26.83] limit +1  control -0.00  better
+ubuntu-24.04-arm node memory seq rss (316 MB) reported PR -18.76% [-19.28, -18.25] limit +3  control +0.08  better
+ubuntu-24.04-arm node memory logs heap (782 MB) PR  -2.88% [-2.89, -2.88] limit +1  control +0.00  better
+ubuntu-24.04-arm node memory logs rss (891 MB) reported PR  -4.09% [-4.32, -3.86] limit +3  control -0.28  better
+ubuntu-24.04-arm node memory marks heap (766 MB) PR  -1.98% [-1.99, -1.98] limit +1  control +0.00  better
+ubuntu-24.04-arm node memory marks rss (943 MB) reported PR  -2.01% [-2.43, -1.59] limit +3  control -0.04  better
+ubuntu-24.04-arm node memory read heap (782 MB) PR  -2.88% [-2.89, -2.88] limit +1  control -0.00  better
+ubuntu-24.04-arm node memory read rss (930 MB) reported PR  -2.12% [-2.40, -1.85] limit +3  control +0.20  better
+ubuntu-24.04-arm node memory linkrow heap (1237 MB) PR  -1.23% [-1.23, -1.23] limit +1  control -0.00  better
+ubuntu-24.04-arm node memory linkrow rss (1389 MB) reported PR  -1.97% [-2.73, -1.21] limit +3  control +0.47  better
+ubuntu-24.04-arm node memory accents heap (747 MB) PR  -2.03% [-2.03, -2.03] limit +1  control -0.00  better
+ubuntu-24.04-arm node memory accents rss (885 MB) reported PR  -1.62% [-1.86, -1.38] limit +3  control -0.19  better
+ubuntu-24.04-arm nodeFast parse seq (46.2 ms) PR  +0.52% [+0.20, +0.84] limit +2  control +0.02  passed
+ubuntu-24.04-arm nodeFast snapshot seq (5.8 ms) PR  -0.61% [-1.66, +0.44] limit +2  control -1.50  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/240', 'same': '0/240', 'fix': '1/240'}
+ubuntu-24.04-arm nodeFast restore seq (18.9 ms) PR  -8.83% [-9.54, -8.12] limit +2  control -0.30  better
+ubuntu-24.04-arm nodeFast parse logs (19.0 ms) PR  -1.22% [-1.60, -0.83] limit +2  control +0.04  better
+ubuntu-24.04-arm nodeFast snapshot logs (10.6 ms) PR  -0.10% [-0.59, +0.40] limit +2  control -0.02  passed
+ubuntu-24.04-arm nodeFast restore logs (15.2 ms) PR  -1.81% [-2.30, -1.32] limit +2  control -0.04  better
+ubuntu-24.04-arm nodeFast parse marks (54.8 ms) PR  -1.75% [-3.21, -0.28] limit +2  control +0.81  better
+ubuntu-24.04-arm nodeFast snapshot marks (11.3 ms) PR  +4.32% [+3.41, +5.22] limit +2  control -0.26  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/240', 'same': '0/240', 'fix': '0/240'}
+ubuntu-24.04-arm nodeFast restore marks (37.9 ms) PR -11.57% [-12.02, -11.13] limit +2  control -0.30  better
+ubuntu-24.04-arm nodeFast parse wide (43.9 ms) PR +32.69% [+22.55, +42.83] limit +2  control -0.47  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/240', 'same': '1/240', 'fix': '59/240'}
+ubuntu-24.04-arm nodeFast snapshot wide (7.6 ms) PR +30.38% [+19.21, +41.54] limit +2  control -0.26  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/240', 'same': '0/240', 'fix': '59/240'}
+ubuntu-24.04-arm nodeFast restore wide (569.0 ms) PR -99.20% [-104.31, -94.09] limit +2  control -1.05  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '237/240', 'same': '235/240', 'fix': '54/240'}
+ubuntu-24.04-arm nodeFast parse tui (69.9 ms) PR -53.09% [-60.61, -45.57] limit +2  control -0.76  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '177/240', 'same': '175/240', 'fix': '0/240'}
+ubuntu-24.04-arm nodeFast snapshot tui (5.7 ms) PR  -0.54% [-8.82, +7.74] limit +2  control -0.42  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '2/240', 'same': '2/240', 'fix': '0/240'}
+ubuntu-24.04-arm nodeFast restore tui (8.3 ms) PR -36.14% [-37.00, -35.29] limit +2  control +0.11  better
+ubuntu-24.04-arm nodeFast parse linkrow (131.8 ms) PR  +1.00% [+0.10, +1.90] limit +2  control +0.21  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/240', 'same': '0/240', 'fix': '1/240'}
+ubuntu-24.04-arm nodeFast snapshot linkrow (58.0 ms) PR +13.67% [+8.90, +18.44] limit +2  control -1.41  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '10/240', 'same': '4/240', 'fix': '34/240'}
+ubuntu-24.04-arm nodeFast restore linkrow (74.7 ms) PR -14.52% [-15.07, -13.98] limit +2  control +0.02  better
+ubuntu-24.04-arm nodeFast resize logs (11.0 ms) PR  -2.32% [-2.89, -1.75] limit +2  control +0.14  better
+ubuntu-24.04-arm nodeFast open (18.9 ms)     PR -62.39% [-64.62, -60.16] limit +2  control -0.03  better
+ubuntu-24.04-arm nodeFast memory idle heap (48 MB) PR -37.40% [-37.41, -37.40] limit +1  control -0.00  better
+ubuntu-24.04-arm nodeFast memory idle rss (81 MB) reported PR -44.34% [-45.62, -43.06] limit +3  control -1.66  better
+ubuntu-24.04-arm nodeFast memory seq heap (191 MB) PR -31.86% [-31.86, -31.85] limit +1  control +0.00  better
+ubuntu-24.04-arm nodeFast memory seq rss (266 MB) reported PR -21.42% [-22.26, -20.58] limit +3  control -0.54  better
+ubuntu-24.04-arm nodeFast memory logs heap (216 MB) PR -28.14% [-28.15, -28.14] limit +1  control -0.00  better
+ubuntu-24.04-arm nodeFast memory logs rss (304 MB) reported PR -28.93% [-29.88, -27.98] limit +3  control -0.83  better
+ubuntu-24.04-arm nodeFast memory marks heap (741 MB) PR  -2.05% [-2.05, -2.05] limit +1  control +0.00  better
+ubuntu-24.04-arm nodeFast memory marks rss (940 MB) reported PR  -4.15% [-5.17, -3.13] limit +3  control -0.22  better
+ubuntu-24.04-arm nodeFast memory read heap (216 MB) PR -28.11% [-28.12, -28.10] limit +1  control -0.00  better
+ubuntu-24.04-arm nodeFast memory read rss (329 MB) reported PR -19.86% [-22.08, -17.64] limit +3  control -0.36  better
+ubuntu-24.04-arm nodeFast memory linkrow heap (1212 MB) PR  -1.26% [-1.26, -1.25] limit +1  control +0.00  better
+ubuntu-24.04-arm nodeFast memory linkrow rss (1359 MB) reported PR  -1.98% [-2.82, -1.14] limit +3  control -0.27  better
+ubuntu-24.04-arm nodeFast memory accents heap (722 MB) PR  -2.10% [-2.11, -2.10] limit +1  control +0.00  better
+ubuntu-24.04-arm nodeFast memory accents rss (857 MB) reported PR  -1.51% [-1.96, -1.06] limit +3  control -0.06  better
+ubuntu-24.04-arm page parse seq (80.0 ms)    PR  +0.52% [+0.22, +0.82] limit +2  control -0.02  passed
+ubuntu-24.04-arm page read seq (3.4 ms)      PR  -4.67% [-5.49, -3.85] limit +2  control -0.03  better
+ubuntu-24.04-arm page parse logs (31.5 ms)   PR  -2.43% [-2.96, -1.91] limit +2  control -0.05  better
+ubuntu-24.04-arm page read logs (7.1 ms)     PR  -5.17% [-5.95, -4.39] limit +2  control +0.05  better
+ubuntu-24.04-arm page parse marks (44.7 ms)  PR  +0.18% [-0.31, +0.67] limit +2  control -0.19  passed
+ubuntu-24.04-arm page read marks (3.6 ms)    PR  -1.14% [-1.56, -0.72] limit +2  control +0.08  better
+ubuntu-24.04-arm page parse wide (69.3 ms)   PR  +0.01% [-0.54, +0.57] limit +2  control +0.04  passed
+ubuntu-24.04-arm page read wide (8.3 ms)     PR  -2.79% [-3.65, -1.94] limit +2  control -0.07  better
+ubuntu-24.04-arm page parse tui (27.5 ms)    PR  -0.09% [-0.77, +0.60] limit +2  control -0.07  passed
+ubuntu-24.04-arm page read tui (1.0 ms)      PR  -7.87% [-9.62, -6.11] limit +2  control -0.08  better
+ubuntu-24.04-arm page parse linkrow (96.6 ms) PR  +0.36% [-0.10, +0.81] limit +2  control -0.13  passed
+ubuntu-24.04-arm page read linkrow (13.7 ms) PR  -5.95% [-7.18, -4.73] limit +2  control +0.01  better
+ubuntu-24.04-arm page resize logs (15.6 ms)  PR  +0.16% [-0.60, +0.91] limit +2  control -0.36  passed
+ubuntu-24.04-arm page open (13.2 ms)         PR  -3.40% [-5.14, -1.65] limit +2  control -0.12  better
+ubuntu-24.04-arm page memory idle heap (16 MB) PR  -1.76% [-1.76, -1.76] limit +1  control +0.00  better
+ubuntu-24.04-arm page memory idle rss (28 MB) reported PR  -2.72% [-3.18, -2.25] limit +3  control -0.09  better
+ubuntu-24.04-arm page memory seq heap (73 MB) PR -16.14% [-16.15, -16.14] limit +1  control +0.00  better
+ubuntu-24.04-arm page memory seq rss (129 MB) reported PR -20.25% [-22.02, -18.48] limit +3  control +0.64  better
+ubuntu-24.04-arm page memory logs heap (258 MB) PR  -0.85% [-0.85, -0.85] limit +1  control -0.00  better
+ubuntu-24.04-arm page memory logs rss (316 MB) reported PR  -0.74% [-1.21, -0.27] limit +3  control +0.02  better
+ubuntu-24.04-arm page memory marks heap (218 MB) PR  -1.34% [-1.34, -1.34] limit +1  control -0.00  better
+ubuntu-24.04-arm page memory marks rss (300 MB) reported PR  -1.34% [-2.34, -0.34] limit +3  control -0.80  better
+ubuntu-24.04-arm page memory read heap (258 MB) PR  -0.85% [-0.85, -0.84] limit +1  control +0.00  better
+ubuntu-24.04-arm page memory read rss (316 MB) reported PR  -0.51% [-0.66, -0.35] limit +3  control +0.03  passed
+ubuntu-24.04-arm page memory linkrow heap (406 MB) PR  -0.72% [-0.72, -0.72] limit +1  control +0.00  better
+ubuntu-24.04-arm page memory linkrow rss (489 MB) reported PR  -0.35% [-0.50, -0.19] limit +3  control +0.03  passed
+ubuntu-24.04-arm page memory accents heap (474 MB) PR  -0.62% [-0.62, -0.62] limit +1  control +0.00  passed
+ubuntu-24.04-arm page memory accents rss (558 MB) reported PR  -0.58% [-0.93, -0.23] limit +3  control -0.18  passed
+{'NO ANSWER, control too noisy': 8, 'NOT SHOWN': 2, 'WORSE': 11, 'better': 65, 'passed': 16}
+=> ubuntu-24.04-arm: NOT PASSED

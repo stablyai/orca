@@ -1,26 +1,6 @@
 {
-  "ubuntu-24.04": {
-    "bun": 60,
-    "node": 60,
-    "nodeFast": 30,
-    "page": 120
-  },
-  "ubuntu-24.04-arm": {
-    "bun": 60,
-    "node": 60,
-    "nodeFast": 30,
-    "page": 120
-  },
-  "windows-2025": {
-    "bun": 36,
-    "node": 36,
-    "nodeFast": 36,
-    "page": 72
-  },
-  "macos-15": {
-    "bun": 40,
-    "node": 40,
-    "nodeFast": 40,
-    "page": 80
-  }
+  "ubuntu-24.04": { "bun": 60, "node": 60, "nodeFast": 60, "page": 120 },
+  "ubuntu-24.04-arm": { "bun": 60, "node": 60, "nodeFast": 60, "page": 120 },
+  "windows-2025": { "bun": 36, "node": 36, "nodeFast": 36, "page": 72 },
+  "macos-15": { "bun": 40, "node": 40, "nodeFast": 40, "page": 80 }
 }

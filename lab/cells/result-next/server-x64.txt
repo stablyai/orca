@@ -1,0 +1,25 @@
+COMPLETE
+x64 Node output50 (6715 ms)                  PR  -0.65% [-1.23, -0.08] limit +2  control +0.48  passed
+   reported: daemon processor time (6444 ms) PR  -1.09% [-1.69, -0.50] limit +2  control +0.43  better
+x64 Node styled (2563 ms)                    PR  -2.23% [-2.89, -1.57] limit +2  control -0.16  better
+   reported: daemon processor time (1657 ms) PR  -1.53% [-2.40, -0.65] limit +2  control -0.43  better
+x64 Node typing beside a flood (28.7 ms)     PR  -0.72ms [-1.24, -0.20] limit +1  control -0.23  better
+x64 Node idleMemory total (389 MB)           PR  +0.00% [-0.43, +0.43] limit +3  control -0.18  passed
+x64 Node idleMemory daemon (62 MB)           PR  +0.42% [-0.19, +1.02] limit +3  control -0.18  passed
+x64 Node idleMemory server (288 MB)          PR  -0.02% [-0.49, +0.44] limit +3  control -0.11  passed
+x64 Node fullMemory total (392 MB)           PR  -0.89% [-1.35, -0.44] limit +3  control -0.04  better
+x64 Node fullMemory daemon (66 MB)           PR  -4.92% [-5.54, -4.30] limit +3  control +0.09  better
+x64 Node fullMemory server (287 MB)          PR  -0.18% [-0.69, +0.33] limit +3  control -0.22  passed
+x64 Bun output50 (6601 ms)                   PR  -1.14% [-1.40, -0.89] limit +2  control +0.29  better
+   reported: daemon processor time (6461 ms) PR  -1.15% [-1.47, -0.84] limit +2  control +0.43  better
+x64 Bun styled (1822 ms)                     PR  +0.70% [+0.36, +1.03] limit +2  control +0.05  passed
+   reported: daemon processor time (1614 ms) PR  -0.58% [-2.19, +1.03] limit +2  control +0.30  passed
+x64 Bun typing beside a flood (27.3 ms)      PR  -0.34ms [-0.57, -0.10] limit +1  control +0.04  better
+x64 Bun idleMemory total (308 MB)            PR  -0.08% [-0.41, +0.25] limit +3  control -0.02  passed
+x64 Bun idleMemory daemon (62 MB)            PR  +1.43% [+0.56, +2.31] limit +3  control +0.27  WORSE
+x64 Bun idleMemory server (51 MB)            PR  -2.92% [-4.27, -1.56] limit +3  control -1.01  better
+x64 Bun fullMemory total (318 MB)            PR  -1.20% [-1.32, -1.07] limit +3  control +0.04  better
+x64 Bun fullMemory daemon (65 MB)            PR  -3.32% [-3.87, -2.76] limit +3  control +0.03  better
+x64 Bun fullMemory server (57 MB)            PR  -3.11% [-3.81, -2.40] limit +3  control -0.30  better
+{'WORSE': 1, 'better': 10, 'passed': 7}
+=> server x64: NOT PASSED
