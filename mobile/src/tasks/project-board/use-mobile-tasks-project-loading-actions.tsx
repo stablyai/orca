@@ -55,6 +55,27 @@ function selectedProjectView(
   return view
 }
 
+function settingsWithProjectView(
+  settings: GitHubProjectSettings,
+  project: GitHubProjectRef,
+  viewId: string
+): GitHubProjectSettings {
+  const ref = toGitHubProjectIdentity(project)
+  const projectKey = githubProjectKey(ref)
+  return {
+    ...settings,
+    recent: [
+      { ...ref, lastOpenedAt: new Date().toISOString() },
+      ...settings.recent.filter((entry) => githubProjectKey(entry) !== projectKey)
+    ].slice(0, 10),
+    lastViewByProject: {
+      ...settings.lastViewByProject,
+      [projectKey]: { viewId }
+    },
+    activeProject: ref
+  }
+}
+
 export function useMobileTasksProjectLoadingActions(
   model: Pick<
     TaskPaginationActionsModel,
@@ -93,14 +114,13 @@ export function useMobileTasksProjectLoadingActions(
   } = model
   const [loadingTable, setLoadingTable] = useState(false)
   const [loadingViews, setLoadingViews] = useState(false)
-  // Each pick bumps this, so a late views reply for an earlier pick cannot overwrite a newer one.
-  const projectSelectionRef = useRef(0)
+  const projectSelectionRef = useRef<{ activeLookupKey?: string } | null>(null)
   const projectAddRef = useRef<symbol | null>(null)
-  // The same for table loads: only the latest load writes the table, search, views, error and spinner.
+  // Only the latest table load may write the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
   const clearActiveGitHubProject = useCallback(() => {
     projectTableLoadRef.current += 1
-    projectSelectionRef.current += 1
+    projectSelectionRef.current = null
     setGithubProjectTable(null)
     setLoadingTable(false)
     setLoadingViews(false)
@@ -255,75 +275,71 @@ export function useMobileTasksProjectLoadingActions(
 
   const commitGitHubProjectView = useCallback(
     (project: GitHubProjectRef, viewId: string, views?: GitHubProjectViewSummary[]): void => {
-      const ref = toGitHubProjectIdentity(project)
-      const projectKey = githubProjectKey(ref)
-      const { settings } = latest.current
-      const nextSettings: GitHubProjectSettings = {
-        ...settings,
-        recent: [
-          { ...ref, lastOpenedAt: new Date().toISOString() },
-          ...settings.recent.filter((entry) => githubProjectKey(entry) !== projectKey)
-        ].slice(0, 10),
-        lastViewByProject: {
-          ...settings.lastViewByProject,
-          [projectKey]: { viewId }
-        },
-        activeProject: ref
-      }
       if (views) {
         setGithubProjectViews(views)
       }
       // A reply for the old project or view must not land between this pick and its own load.
-      projectTableLoadRef.current += 1
-      setLoadingTable(false)
-      persistGitHubProjectSettings(nextSettings)
+      clearActiveGitHubProject()
+      persistGitHubProjectSettings(
+        settingsWithProjectView(latest.current.settings, project, viewId)
+      )
       setAppliedGithubProjectSearch(undefined)
       setGithubProjectSearch('')
-      setGithubProjectTable(null)
     },
-    [persistGitHubProjectSettings]
+    [clearActiveGitHubProject, persistGitHubProjectSettings]
   )
 
   const selectGitHubProject = useCallback(
     async (
       project: GitHubProjectRef,
-      paste?: { viewNumber?: number; request: symbol }
+      source?: 'active' | { viewNumber?: number; request: symbol }
     ): Promise<boolean> => {
       if (!tasksSupported || !taskStateHydrated) {
         return false
       }
-      const selection = paste?.request ?? ++projectSelectionRef.current
-      const pending = paste ? projectAddRef : projectSelectionRef
+      const key = githubProjectKey(project)
+      const paste = source === 'active' ? undefined : source
+      const selection = {
+        activeLookupKey: source === 'active' ? key : projectSelectionRef.current?.activeLookupKey
+      }
+      const isCurrent = () =>
+        latest.current.client === client &&
+        (paste
+          ? projectAddRef.current === paste.request
+          : projectSelectionRef.current === selection)
       if (!paste) {
+        projectSelectionRef.current = selection
         setLoadingViews(true)
       }
       const setError = paste ? setGithubProjectPasteError : setGithubProjectError
       setError('')
       try {
         const views = await loadGitHubProjectViews(project)
-        if (selection !== pending.current || latest.current.client !== client) {
+        if (!isCurrent()) {
           return false
         }
         const selectedView = selectedProjectView(
           views,
           paste?.viewNumber,
-          latest.current.settings.lastViewByProject[githubProjectKey(project)]?.viewId
+          latest.current.settings.lastViewByProject[key]?.viewId
         )
-        // A failed or abandoned Add must leave the active board's reload alone.
-        if (paste) {
-          projectSelectionRef.current += 1
-          setLoadingViews(false)
-        }
         if (selectedView) {
           commitGitHubProjectView(project, selectedView.id, views)
           return true
         }
-        // Ask for a view, matching desktop: never silently choose the first table.
-        setPendingGitHubProjectViewSelection({ project, views })
+        // Resume only an interrupted board lookup, never a superseded pick or a dismissed chooser.
+        const activeLookupKey = projectSelectionRef.current?.activeLookupKey
+        projectSelectionRef.current = null
+        setLoadingViews(false)
+        setPendingGitHubProjectViewSelection((previous) => ({
+          project,
+          views,
+          activeLookupKey: activeLookupKey ?? previous?.activeLookupKey
+        }))
         setShowGitHubProjectViewPicker(true)
         return true
       } catch (err) {
-        if (selection === pending.current && latest.current.client === client) {
+        if (isCurrent()) {
           setError(
             (err instanceof Error && err.message) ||
               translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
@@ -332,6 +348,7 @@ export function useMobileTasksProjectLoadingActions(
         return false
       } finally {
         if (!paste && selection === projectSelectionRef.current) {
+          projectSelectionRef.current = null
           setLoadingViews(false)
         }
       }

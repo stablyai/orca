@@ -49,6 +49,7 @@ export function useProjectBoardState() {
   const [pendingGitHubProjectViewSelection, setPendingGitHubProjectViewSelection] = useState<{
     project: GitHubProjectRef
     views: GitHubProjectViewSummary[]
+    activeLookupKey?: string
   } | null>(null)
   const closeBoardPickers = useCallback(() => {
     setShowGitHubProjectPicker(false)

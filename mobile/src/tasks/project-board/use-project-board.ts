@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react'
+import { githubProjectIdentityKey } from '../../../../src/shared/github/projects/project-identity'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import { dropFailedGitHubRepoSlugEntries } from './github-project-repo-match'
 import { useMobileTasksProjectLoadingActions } from './use-mobile-tasks-project-loading-actions'
@@ -59,9 +60,19 @@ export function useProjectBoard(
     loadGitHubProjectTable,
     selectGitHubProject
   } = loading
+  const pending = state.pendingGitHubProjectViewSelection
+  const lookupPaused = Boolean(
+    pending?.activeLookupKey &&
+    pending.activeLookupKey === rows.activeGitHubProjectKey &&
+    !activeGitHubProjectViewId &&
+    githubProjectIdentityKey(pending.project) !== pending.activeLookupKey
+  )
   const loadActiveGitHubProject = useCallback(() => {
+    if (lookupPaused) {
+      return
+    }
     if (activeGitHubProject && !activeGitHubProjectViewId) {
-      void selectGitHubProject(activeGitHubProject)
+      void selectGitHubProject(activeGitHubProject, 'active')
     } else {
       void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
     }
@@ -70,6 +81,7 @@ export function useProjectBoard(
     activeGitHubProjectViewId,
     appliedGithubProjectSearch,
     loadGitHubProjectTable,
+    lookupPaused,
     selectGitHubProject
   ])
 
