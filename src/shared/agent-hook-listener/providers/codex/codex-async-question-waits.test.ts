@@ -24,7 +24,7 @@ function codexPane() {
     if (!event) {
       throw new Error('Expected a Codex status')
     }
-    return event.payload
+    return { ...event.payload, hasExplicitPrompt: event.hasExplicitPrompt }
   }
 }
 
@@ -36,7 +36,8 @@ const QUESTION = {
 
 function workingBehindQuestion() {
   const report = codexPane()
-  report({ hook_event_name: 'UserPromptSubmit', prompt: 'Build the cache' })
+  const task = report({ hook_event_name: 'UserPromptSubmit', prompt: 'Build the cache' })
+  expect(task.hasExplicitPrompt).toBe(true)
   report({ hook_event_name: 'PreToolUse', ...QUESTION })
   const open = report({ hook_event_name: 'PostToolUse', ...QUESTION })
   expect(agentWorksBehindQuestion(open)).toBe(true)
@@ -63,7 +64,11 @@ it('keeps the task prompt when an async question is answered', () => {
     hook_event_name: 'UserPromptSubmit',
     prompt: `<send_user_message_question_reply>\n${JSON.stringify([answer])}\n</send_user_message_question_reply>`
   })
-  expect(resumed).toMatchObject({ state: 'working', prompt: 'Build the cache' })
+  expect(resumed).toMatchObject({
+    state: 'working',
+    prompt: 'Build the cache',
+    hasExplicitPrompt: false
+  })
 
   const done = report({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
   expect(done).toMatchObject({ state: 'done', prompt: 'Build the cache' })
