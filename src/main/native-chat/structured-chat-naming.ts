@@ -199,13 +199,12 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         request.refinement === true
       )
       const store = deps.getStore()
-      if (
-        name &&
-        (request.refinement || name !== request.record.conversationName) &&
-        store &&
-        applicable(request)
-      ) {
-        await setName(store, request.record, name, request.checkpoint)
+      if (name && store && applicable(request)) {
+        if (!request.refinement && name === request.record.conversationName) {
+          forget(request.record.sessionId)
+        } else {
+          await setName(store, request.record, name, request.checkpoint)
+        }
       }
     },
     settled: (record) => {
@@ -372,10 +371,13 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (record && turnEnded) {
         void providerNamer
           .adoptOwnTitle(record)
+          .then(() => {
+            const current = refinementCandidate(deps, record)
+            if (current) {
+              work.run(current, true, true)
+            }
+          })
           .catch((error: unknown) => warn(record.sessionId, error))
-        if (canAutoRefine(deps, record)) {
-          work.run(record, true, true)
-        }
         return
       }
       if (!record || attempted.get(summary.sessionId) === contextId(record)) {

@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
   agentListStatusNeedsYou,
@@ -152,7 +153,11 @@ export function paneTitleForEntry(
   tab: TerminalTab,
   generatedTitlesEnabled: boolean
 ): string {
-  return getActivityThreadTaskTitle({ entry, tab, generatedTitlesEnabled })
+  return getActivityThreadTaskTitle({
+    entry,
+    tab,
+    generatedTitlesEnabled: generatedTitlesEnabled || !!chatPaneKeySessionId(entry.paneKey)
+  })
 }
 
 export function paneTitleForEvent(event: ActivityEvent, generatedTitlesEnabled: boolean): string {

@@ -270,16 +270,21 @@ function namingContext(scope: JournalSqlScope, floor: number): StructuredChatNam
         INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
         AND kind='message' AND message_role='user' AND command_entry=0 AND sequence>?
         ORDER BY sequence,sequence_index,ordinal`)
+    let count = 0
     for (const row of users.iterate(...scope.prefix, floor)) {
       const first = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
-      if (items.some((item) => item.itemId === first.itemId)) {
-        break
+      if (!firstStructuredAgentSessionPrompt([first], 'title')) {
+        continue
       }
-      if (firstStructuredAgentSessionPrompt([first])) {
+      count += 1
+      if (count === 1 && !items.some((item) => item.itemId === first.itemId)) {
         items.unshift(first)
+      }
+      if (count === 5) {
         break
       }
     }
+    return { ...buildStructuredChatNamingContext(items), userMessageCount: count }
   }
   return buildStructuredChatNamingContext(items)
 }

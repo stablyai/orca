@@ -1,3 +1,4 @@
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
@@ -138,8 +139,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
               target.executionHostId === LOCAL_EXECUTION_HOST_ID
                 ? wslMovedChatFolder(store, workspaceId)
                 : null
+            const folderId = folderIdOfSelector(workspaceId)
             const displayName =
               store.getWorktreeMeta(workspaceId)?.displayName?.trim() ||
+              (folderId && store.getFolderWorkspace(folderId)?.name.trim()) ||
               target.worktree.path.split(/[\\/]/).findLast(Boolean)
             return {
               path: moved ?? target.worktree.path,

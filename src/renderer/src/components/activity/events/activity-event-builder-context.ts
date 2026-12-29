@@ -50,6 +50,7 @@ export function terminalTabFromAgentSessionTab(
     ptyId: null,
     worktreeId: tab.worktreeId,
     title: name ?? tab.generatedLabel ?? tab.label,
+    generatedTitle: tab.generatedLabel,
     customTitle: name,
     color: tab.color,
     isPinned: tab.isPinned,

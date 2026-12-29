@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   canGenerateChatName,
   keepsAutomaticGeneration
@@ -8,9 +8,9 @@ import {
 const location = {
   executionHostId: LOCAL_EXECUTION_HOST_ID,
   wslDistro: null,
-  workspaceKind: 'folder' as const,
+  workspaceKind: 'folder',
   workspaceId: 'workspace'
-}
+} as const
 
 describe('automatic title refinement with default settings', () => {
   it.each(['codex', 'claude', 'grok'])('allows %s to refine a provider title', (provider) => {
