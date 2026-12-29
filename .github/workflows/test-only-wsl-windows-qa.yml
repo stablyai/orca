@@ -188,6 +188,8 @@ jobs:
             src
             config
           persist-credentials: false
+      - name: Merge newer main into the PR, if asked
+        run: ./qa/merge-main.ps1 rewind
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -245,6 +247,8 @@ jobs:
             src
             config
           persist-credentials: false
+      - name: Merge newer main into the PR, if asked
+        run: ./qa/merge-main.ps1 cleanup
       - uses: actions/setup-node@v6
         with:
           node-version: 24
