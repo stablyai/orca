@@ -10,7 +10,8 @@ const windows = process.platform === 'win32'
 const mac = process.platform === 'darwin'
 const VERSION = '1.4.327'
 const NOISE = /check\.mjs|gen\.cjs|--type=(renderer|gpu-process|zygote)|crashpad/
-const OURS = /daemon-entry|daemon-relay-entry|orcad|orca-internal-child|semi-space|bin[\\/]node/
+const OURS =
+  /daemon-entry|daemon-relay-entry|orcad|orca-internal-child|semi-space|--serve|bin[\\/]node/
 const log = (row) => {
   console.log(JSON.stringify(row))
   appendFileSync(out, `${JSON.stringify(row)}\n`)
@@ -48,6 +49,26 @@ const started = () => processes().filter((p) => !before.has(p.pid))
 const orca = () => started().filter((p) => OURS.test(p.command) && !NOISE.test(p.command))
 const isDaemon = (p) => /daemon-entry/.test(p.command) && !/systemd-run/.test(p.command)
 
+/** The desktop starts its terminal service with the first terminal. */
+function openTerminal(data) {
+  const folder = join(data, 'project')
+  mkdirSync(folder, { recursive: true })
+  return [
+    ['repo', 'add', '--path', folder, '--kind', 'folder', '--json'],
+    ['terminal', 'create', '--worktree', `path:${folder}`, '--json']
+  ].map((args) => {
+    try {
+      return execFileSync(process.env.ORCA_CLI, args, {
+        encoding: 'utf8',
+        timeout: 60_000,
+        env: { ...process.env, ORCA_USER_DATA: data, ORCA_USER_DATA_PATH: data }
+      }).slice(0, 500)
+    } catch (error) {
+      return `${error.message} ${error.stdout} ${error.stderr}`.slice(0, 900)
+    }
+  })
+}
+
 async function step(name, program, args, env = {}, options = {}) {
   if (wanted.length > 0 && !wanted.includes(name)) {
     return
@@ -73,7 +94,11 @@ async function step(name, program, args, env = {}, options = {}) {
     stream.on('data', (d) => (text = (text + d).slice(-6000)))
   }
   child.on('error', (error) => (text += error.message))
-  const until = Date.now() + 240_000
+  if (options.terminal) {
+    await delay(25_000)
+    log({ step: name, terminal: openTerminal(data) })
+  }
+  const until = Date.now() + 120_000
   while (Date.now() < until && !orca().some(isDaemon)) {
     await delay(2000)
   }
@@ -176,8 +201,8 @@ const app = mac
     ? process.env.ORCA_APP
     : (process.env.ORCA_APP ?? '/opt/Orca/orca-ide')
 const cli = process.env.ORCA_CLI
-await step('desktop', app, mac || windows ? [] : ['--no-sandbox'], NODE_ONLY)
-await step('desktop-default', app, mac || windows ? [] : ['--no-sandbox'])
+await step('desktop', app, mac || windows ? [] : ['--no-sandbox'], NODE_ONLY, { terminal: true })
+await step('desktop-default', app, mac || windows ? [] : ['--no-sandbox'], {}, { terminal: true })
 await step('serve', cli, SERVE, NODE_ONLY)
 await step('serve-orcad', cli, SERVE, { ...NODE_ONLY, ORCA_SERVE_RUNTIME: 'orcad' })
 const server = process.env.ORCA_SERVER_ROOT
@@ -195,6 +220,6 @@ if (slot && node) {
   }
 }
 if (process.env.ORCA_APPIMAGE) {
-  await step('appimage', process.env.ORCA_APPIMAGE, ['--no-sandbox'], NODE_ONLY)
+  await step('appimage', process.env.ORCA_APPIMAGE, ['--no-sandbox'], NODE_ONLY, { terminal: true })
 }
 process.exit(0)
