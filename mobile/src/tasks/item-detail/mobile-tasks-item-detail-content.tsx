@@ -243,7 +243,12 @@ export function MobileTasksItemDetailContent({
         {detailPayload.comments.length === 0 ? (
           discussionUnread ? null : (
             <Text style={legacyStyles.detailMuted}>
-              {discussionSummary(t, detailPayload.comments.length)}
+              {detailPayload.provider === 'jira' && detailPayload.commentsLoaded === false
+                ? t(
+                    'pullRequest.commentsSection.commentsLoadFailedRetry',
+                    'Could not load comments.'
+                  )
+                : discussionSummary(t, detailPayload.comments.length)}
             </Text>
           )
         ) : (
