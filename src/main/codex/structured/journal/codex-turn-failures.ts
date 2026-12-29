@@ -232,6 +232,15 @@ export class CodexTurnFailures {
     })
   }
 
+  /** The service answered after its error, so a later disconnect is a different failure. */
+  observeOutput(threadId: string, turnId: string | null): void {
+    const key = scopeKey(threadId, turnId)
+    const previous = key ? this.evidence.get(key) : undefined
+    if (previous?.phase === 'retry') {
+      previous.serverDetail = undefined
+    }
+  }
+
   private failure(payload: unknown, threadId: string, failureAt: number | undefined) {
     let info = readCodexErrorInfo(payload)
     const reportedOther = info?.error === 'other'
