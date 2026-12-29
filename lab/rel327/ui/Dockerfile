@@ -8,6 +8,7 @@ COPY agents/ /usr/local/bin/
 COPY --from=node:22-bookworm /usr/local/bin/node /opt/labnode/node
 COPY claude-stub.cjs /opt/labnode/
 COPY strike.py /opt/labnode/
+COPY logsh /usr/local/bin/logsh
 RUN chmod 755 /entry.sh /seed.sh /usr/local/bin/*
 RUN printf 'LANG=en_US.UTF-8\nORCA_BROWSER_EXECUTABLE=/usr/bin/chromium\n' > /etc/environment && su tester -c 'sh /seed.sh'
 CMD ["/entry.sh"]

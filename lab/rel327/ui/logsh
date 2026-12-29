@@ -1,0 +1,4 @@
+#!/bin/bash
+# The host's login shell in the traffic measurement: writes down each command that comes over SSH, then runs it.
+if [ "$1" = -c ]; then printf '%s\t%s\t%s\n' "$(date +%s%3N)" "${#2}" "$(printf %s "$2" | tr '\n\t' '  ' | cut -c1-400)" >> /tmp/logsh.log 2>/dev/null; fi
+exec -a "$([ "${0#-}" != "$0" ] && echo -bash || echo bash)" /bin/bash "$@"

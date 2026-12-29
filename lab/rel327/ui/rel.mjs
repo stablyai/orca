@@ -155,6 +155,22 @@ export async function counter(n) {
   must(n.counter.last >= n.counter.wrote, `the counter stands at ${n.counter.last} of ${n.counter.wrote}`)
   must(n.counter.holes === 0, `the counter has ${n.counter.holes} holes`)
 }
+/** Every number that the counter's terminal holds, with the places where one does not follow the one before (rule-lines.txt). */
+export async function tickFaults() {
+  await open('counter')
+  await sleep(4000)
+  const read = async () => {
+    const t = (await rows()).map((l) => /^tick-(\d+)$/.exec(l.trimEnd())?.[1]).filter(Boolean).map(Number)
+    const faults = []
+    for (let i = 1; i < t.length; i++) if (t[i] !== t[i - 1] + 1) faults.push(`${t[i] <= t[i - 1] ? 'repeat' : 'gap'} ${t[i - 1]}>${t[i]}`)
+    return { rows: t.length, first: t[0], last: t.at(-1), faults }
+  }
+  const one = await read()
+  await sleep(10000)
+  const two = await read()
+  return { one, two, stays: one.faults.filter((x) => two.faults.includes(x)) }
+}
+export const showChat = () => open('chat')
 /** Starts a long answer, so that the change comes in the middle of it. */
 export async function longAnswer(label, n) {
   await open('chat')

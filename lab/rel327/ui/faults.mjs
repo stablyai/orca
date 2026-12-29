@@ -393,6 +393,74 @@ async function cardCases() {
     must(n.daemonPid === daemonPid, 'another daemon')
   })
 }
+/** rule-lines.txt: does a line come twice after a second loss and a manual reconnect? */
+async function lineRounds(withLoss) {
+  const known = new Set()
+  const judge = async (n, key) => {
+    const f = (n[key] = await r.tickFaults())
+    must(f.two.rows >= 500, `VOID: only ${f.two.rows} rows`)
+    f.fresh = f.stays.filter((x) => !known.has(x))
+    f.fresh.forEach((x) => known.add(x))
+    return f.fresh
+  }
+  const back = async (n) => {
+    const was = logins()
+    n.connectMs = await ui.connect('h1', 300000)
+    await settle(n, [], 300000, any)
+    must(!n.byHand, 'no server after the connect')
+    must(logins() > was, 'VOID: no new login')
+  }
+  for (let i = 1; i <= 10; i++)
+    await step(`line round ${i}`, async (n) => {
+      const { daemonPid } = r.facts()
+      if (withLoss) {
+        await fresh(n)
+        n.first = lose()
+        await settle(n.first, [n.first.pid], 300000, any)
+        measure(n.first)
+        must(!n.first.byHand && n.first.reinstalls === 1, `VOID: the first loss: by hand ${n.first.byHand}, ${n.first.reinstalls} reinstalls`)
+        n.auto = await judge(n, 'afterRepair')
+        await r.showChat()
+        const login = logins()
+        const s = (n.second = lose())
+        await sleep(300000)
+        measure(s)
+        s.server = r.facts().server
+        must(s.server === 'none' && !s.reinstalls && !s.names.length && logins() === login, `VOID: not without a server for 5 minutes: ${s.server}, ${s.reinstalls} reinstalls`)
+        await ui.disconnect('h1')
+      } else {
+        await judge(n, 'before')
+        await r.showChat()
+        await ui.disconnect('h1')
+        n.awayMs = i % 2 ? 3000 : 300000
+        await sleep(n.awayMs)
+      }
+      await back(n)
+      n.manual = await judge(n, 'afterReconnect')
+      await r.showChat()
+      n.end = r.facts()
+      must(n.end.daemonPid === daemonPid, 'another daemon')
+      log(`ROUND ${i}`, { auto: n.auto, manual: n.manual })
+    })
+  await step('traffic while the files are missing', async (n) => {
+    r.root('usermod -s /usr/local/bin/logsh tester')
+    await fresh(n)
+    if (withLoss) {
+      const l = lose()
+      await settle(l, [l.pid], 300000, any)
+      must(!l.byHand, 'VOID: the first loss was not repaired')
+    }
+    await sleep(20000)
+    r.root('rm -f /tmp/logsh.log; install -m 666 /dev/null /tmp/logsh.log')
+    const s = (n.loss = lose())
+    await sleep(300000)
+    measure(s)
+    n.server = r.facts().server
+    fs.writeFileSync(`${OUT}/ssh-commands.tsv`, r.root('cat /tmp/logsh.log'))
+    n.tries = lines('Could not start the managed Orca server')
+    n.card = await cardSays('traffic')
+  })
+}
 const LOOK = `
 import hashlib, json, os, re, sys
 RUN = re.compile(r'^(orcad\\.log|\\.orcad-(pid|pid-machine|readiness|launch-ssh-session)|\\.install-lock[^/]*|\\.orcad-compile-cache)(/|$)')
@@ -491,6 +559,7 @@ const unreadable = () =>
     await secondLoss('node')
   }
   if (!bunMode && part === '5') await cardCases()
+  if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode) return
   if (part === '4') await secondLoss('bun')
   for (const how of part === '1' ? ['idle', 'busy'] : [])
