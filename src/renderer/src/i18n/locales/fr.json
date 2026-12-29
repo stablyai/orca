@@ -17451,7 +17451,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Aucun commentaire",
-                "751f7c6e5c": "Affichage des 100 premiers commentaires par source",
                 "94557d68e2": "Commentaires",
                 "3fff651d32": "Ajouter un commentaire de PR",
                 "ea9fd5ed6a": "Démarrer une conversation...",
@@ -17466,7 +17465,6 @@
                 "d3923d18fe": "Aller au commentaire",
                 "1abb17aac9": "Plus",
                 "74c6885b8a": "Plus d'actions de commentaire",
-                "cbcc4ab3db": "Affichage des 100 premières vérifications",
                 "0dca6bfab5": "Ouvrir les détails de la vérification",
                 "991f50c7e4": "Aucune vérification configurée",
                 "checksUnresolvedStripHint": "Ces vérifications se sont terminées sans verdict de succès ni d'échec.",
@@ -27139,6 +27137,9 @@
           "threads": "Liste d'agents à plat",
           "workspaces": "Agents regroupés par worktree git",
           "example": "Exemple",
+          "exampleRedirectTask": "Corriger la boucle de redirection",
+          "exampleTestsTask": "Ajouter des tests de connexion",
+          "exampleThemeTask": "Mettre à jour les couleurs du thème",
           "done": "Terminé"
         }
       }
