@@ -12,9 +12,9 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   findOrchestrationPointerSpans,
   type ScreenRow
-} from '../../../../../shared/orchestration/mailbox/orchestration-pointer-screen-match'
+} from '#shared/orchestration/mailbox/orchestration-pointer-screen-match'
 import { viewportScreenRows } from './terminal-viewport-screen-rows'
-import { hexToRgb, rgbaToHex } from '../../../../../shared/color/rgba-contrast'
+import { hexToRgb, rgbaToHex } from '#shared/color/rgba-contrast'
 
 // Coalesce a TUI's redraw bursts into one viewport read.
 const SCAN_DELAY_MS = 60

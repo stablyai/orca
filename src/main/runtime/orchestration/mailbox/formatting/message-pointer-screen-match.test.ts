@@ -3,7 +3,7 @@ import { formatMessagePointer } from './message-formatting'
 import {
   findOrchestrationPointerSpans,
   type ScreenRow
-} from '../../../../../shared/orchestration/mailbox/orchestration-pointer-screen-match'
+} from '#shared/orchestration/mailbox/orchestration-pointer-screen-match'
 
 function row(text: string, wrapped = false): ScreenRow {
   return { text, columns: [...text].map((_, index) => index), wrapped }

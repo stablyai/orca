@@ -1,5 +1,5 @@
 import type { IBuffer } from '@xterm/xterm'
-import type { ScreenRow } from '../../../../../shared/orchestration/mailbox/orchestration-pointer-screen-match'
+import type { ScreenRow } from '#shared/orchestration/mailbox/orchestration-pointer-screen-match'
 
 /** The visible rows as text, with the cell column of each UTF-16 unit, or null when they cannot
  *  hold an orchestration pointer. */

@@ -20,7 +20,7 @@ import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { orchestrationMailNotice } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'

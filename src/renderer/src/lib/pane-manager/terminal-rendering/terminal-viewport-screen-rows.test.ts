@@ -1,6 +1,6 @@
 import { Terminal } from '@xterm/headless'
 import { describe, expect, it } from 'vitest'
-import { findOrchestrationPointerSpans } from '../../../../../shared/orchestration/mailbox/orchestration-pointer-screen-match'
+import { findOrchestrationPointerSpans } from '#shared/orchestration/mailbox/orchestration-pointer-screen-match'
 import { viewportScreenRows } from './terminal-viewport-screen-rows'
 
 const POINTER =
