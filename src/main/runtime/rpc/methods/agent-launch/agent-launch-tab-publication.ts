@@ -89,7 +89,7 @@ export function withPlacement(result: AgentLaunchResult, view: AgentLaunchView):
 }
 
 /** Recorded operations must replay/refuse without showing another tab or moving anyone's view. */
-function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): boolean {
+export function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): boolean {
   if (!params.operationId || !context.caller) {
     return false
   }

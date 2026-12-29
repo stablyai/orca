@@ -37,7 +37,7 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
-  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
 }
 
