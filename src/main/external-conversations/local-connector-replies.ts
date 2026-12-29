@@ -14,9 +14,19 @@ import { connectorFailureSentence } from '../../shared/connectors/connector-fail
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
-import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
+import { botLarkApps, botTelegramBots, type Bot } from '../../shared/bot-types'
+import { parseTelegramRef } from '../telegram/telegram-action-refs'
+import {
+  parseTelegramConversationExternalId,
+  telegramConversationExternalId
+} from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
-import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
+import { parseLarkRef } from '../lark/lark-action-refs'
+import {
+  larkConversationExternalId,
+  larkReplyAccount,
+  parseLarkConversationExternalId
+} from '../lark/lark-message-text'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -139,6 +149,24 @@ const queueing = new Map<string, Promise<void>>()
 export function localReplyAccount(key: ConversationKey): string | null {
   return Object.hasOwn(LOCAL_REPLY_ACCOUNTS, key.source)
     ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId)
+    : null
+}
+
+/** Where the outbox posts a new message in a saved group, while the bot still has that connection. */
+export function localGroupConversation(bot: Bot, ref: string) {
+  const telegram = parseTelegramRef(ref)
+  if (telegram?.kind === 'chat') {
+    const { telegramBotId, chatId } = telegram
+    return botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
+      ? {
+          source: 'telegram',
+          externalId: telegramConversationExternalId({ telegramBotId, chatId, kind: 'dm' })
+        }
+      : null
+  }
+  const lark = parseLarkRef(ref)
+  return lark?.kind === 'chat' && botLarkApps(bot).some(({ appId }) => appId === lark.appId)
+    ? { source: 'lark', externalId: larkConversationExternalId(lark.appId, lark.chatId) }
     : null
 }
 

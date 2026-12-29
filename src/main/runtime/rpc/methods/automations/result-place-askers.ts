@@ -1,5 +1,6 @@
 import type { PlaceAskers } from '../../../../bots/runs/bot-result-place'
 import { turnActsForOwner } from '../../../../bots/access/bot-request-asker'
+import { requestAskersOf } from '../../../../bots/access/bot-request-askers-of'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
@@ -22,11 +23,13 @@ export async function resultPlaceAskers(
     return {}
   }
   const acting = await actingIn(context, caller)
-  const { askers, carried = [] } = acting?.turn ?? { askers: [{ kind: 'unknown' as const }] }
+  const carried = acting?.turn.carried ?? []
   if (acting && turnActsForOwner(acting.turn) && (carried.length === 0 || actsForOwner(carried))) {
     return {}
   }
-  const all = [...askers, ...carried]
+  const all = acting
+    ? [...requestAskersOf(acting.turn), ...carried]
+    : [{ kind: 'unknown' as const }]
   if (chatId && !(acting && (await askedInThread(context, acting, all, chatId)))) {
     throw new InvalidArgumentError(
       "Orca can't tell that whoever asks for this is in that chat's thread, so nothing was saved. The bot's owner can choose it."

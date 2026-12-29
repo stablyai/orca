@@ -55,11 +55,7 @@ export type LocalChatActions = {
     written: string
   ): Promise<LocalTriggerRef>
   /** The group a name or ref means, once the bot may post there; throws, in words, when it may not. */
-  resultPlace?(
-    runtime: LocalChatActionRuntime,
-    bot: Bot,
-    written: string
-  ): Promise<LocalResultPlace>
+  resultPlace(runtime: LocalChatActionRuntime, bot: Bot, written: string): Promise<LocalResultPlace>
   /** Why the app may keep these places' messages from the bot, or null; no places means anywhere. */
   hearingNote?(
     runtime: LocalChatActionRuntime,
@@ -116,13 +112,7 @@ export function createLazyLocalChatActions(
       }
       return find(runtime, bot, role, written)
     },
-    resultPlace: async (runtime, bot, written) => {
-      const find = (await load()).resultPlace
-      if (!find) {
-        throw new Error(`Results can't go to a group in ${source}.`)
-      }
-      return find(runtime, bot, written)
-    }
+    resultPlace: async (...asked) => (await load()).resultPlace(...asked)
   }
 }
 

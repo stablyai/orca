@@ -297,7 +297,9 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
-      settled(mapTelegramActionError(error, 'that group').message)
+      const { message } = mapTelegramActionError(error, 'that group')
+      const partly = message.replace('Nothing sent.', 'Only its first part was posted.')
+      settled(progress.chunksSent > 0 ? partly : message)
       await ack().catch(() => p.onRetryAfter?.(15_000))
       clearAcks()
       return 'next'
