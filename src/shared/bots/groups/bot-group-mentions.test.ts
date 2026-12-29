@@ -68,6 +68,8 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
   const chip = '[Image](orca-image:map) '
   const reached: [draft: string, ids: string[]][] = [
     ['Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check', ['bot-bob']],
+    ['Example:\n\n    ```\n    // ```\n\n@Bob check', ['bot-bob']],
+    ['Example:\n\n    // ```\n\n```js\n@everyone\n```\n@Bob check', ['bot-bob']],
     ['Example:\r\n\r\n\t@everyone\r\n@Bob check', ['bot-bob']],
     ['# Title\n    @everyone\n@Bob check', ['bot-bob']],
     ['```\nx\n```\n    @everyone\n@Bob check', ['bot-bob']],

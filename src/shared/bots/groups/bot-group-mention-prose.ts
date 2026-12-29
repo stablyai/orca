@@ -98,6 +98,13 @@ function maskProse(source: string, pattern: RegExp): string {
         fence,
         start === code?.first ? '' : prefix
       )
+    } else if (match[0].startsWith('```')) {
+      code ??= indentedCode(source)
+      if (code.contains(start)) {
+        // A literal marker in code must not consume the next block's opening fence.
+        pattern.lastIndex = start + 3
+        continue
+      }
     } else if (match[0] === '\u201c') {
       if (start > lastClose) {
         continue
