@@ -93,6 +93,18 @@ export function findThreadRecord(
     .reduce((best, record) => (best && stamp(best) >= stamp(record) ? best : record), own)
 }
 
+/** Opened again, but nothing was said since: it still looks as it did when it closed. */
+export function closedLook(
+  record: ThreadRecord | undefined,
+  row: TurnClock & Pick<AgentStatusEntry, 'prompt'>
+): ThreadRecord['closed'] {
+  const closed = record?.closed
+  const turn = threadTurn(row)
+  return closed && !row.prompt && !(turn !== undefined && turn > (closed.turn ?? closed.at))
+    ? closed
+    : undefined
+}
+
 /** Saves a record under its final key, in place of the ones its pane had before. */
 export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): ThreadRecords {
   const kept = Object.entries(records).filter(([, old]) => !sameThread(old, record))

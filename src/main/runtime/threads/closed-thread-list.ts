@@ -2,7 +2,6 @@ import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
-import type { ThreadRecordStore } from './thread-record-store'
 
 function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
@@ -20,7 +19,7 @@ function listsThreads(summary: RuntimeWorktreePsSummary | undefined): boolean {
 }
 
 export function closedThreads(
-  store: ThreadRecordStore,
+  records: readonly ThreadRecord[],
   {
     summaryOf,
     isOpen,
@@ -33,7 +32,7 @@ export function closedThreads(
     now: number
   }
 ): ClosedThread[] {
-  return Object.values(store.records())
+  return records
     .flatMap((record): ClosedThread[] => {
       const { closed, workspace, chat, provider, agent } = record
       const summary = closed && summaryOf(workspace)
@@ -46,7 +45,7 @@ export function closedThreads(
           id: threadKey(record),
           state: doneAt === undefined ? 'closed' : 'done',
           ...(doneAt === undefined ? {} : { doneAt }),
-          worktreeId: workspace,
+          worktreeId: summary.worktreeId,
           workspaceName: summary.displayName,
           ...(summary.repo ? { projectName: summary.repo } : {}),
           agent,
