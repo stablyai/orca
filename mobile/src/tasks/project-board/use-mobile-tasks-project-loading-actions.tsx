@@ -27,6 +27,13 @@ import type { ProjectBoardRows } from './use-project-board-rows'
 import type { ProjectBoardSettings } from './use-project-board-settings'
 import type { ProjectBoardState } from './use-project-board-state'
 
+function addProjectFailureMessage(err?: unknown): string {
+  return (
+    (err instanceof Error && err.message) ||
+    translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
+  )
+}
+
 function selectedProjectView(
   views: readonly GitHubProjectViewSummary[],
   viewNumber: number | undefined,
@@ -129,12 +136,19 @@ export function useMobileTasksProjectLoadingActions(
 
   // A pin change during a views lookup belongs to the settings we save when the reply arrives.
   const latest = useRef({ client, settings: githubProjectSettings })
+  const projectListLoadRef = useRef({ started: 0, landed: 0 })
   useLayoutEffect(() => {
     latest.current = { client, settings: githubProjectSettings }
   }, [client, githubProjectSettings])
+  useLayoutEffect(() => {
+    return () => {
+      projectListLoadRef.current = { started: 0, landed: 0 }
+      latest.current.client = null
+      projectAddRef.current = null
+    }
+  }, [client])
 
   // Catalog replies may land in any order: only the newest load reports an error, and only a newer good list replaces a list.
-  const projectListLoadRef = useRef({ started: 0, landed: 0 })
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
@@ -150,7 +164,7 @@ export function useMobileTasksProjectLoadingActions(
         throw new Error(result.error.message)
       }
     } catch (err) {
-      if (load === loads.started) {
+      if (loads === projectListLoadRef.current && load === loads.started) {
         setGithubProjectsLoad({
           error:
             (err instanceof Error && err.message) ||
@@ -159,11 +173,11 @@ export function useMobileTasksProjectLoadingActions(
       }
       return
     }
+    if (loads !== projectListLoadRef.current || load < loads.landed) {
+      return
+    }
     if (load === loads.started) {
       setGithubProjectsLoad('idle')
-    }
-    if (load < loads.landed) {
-      return
     }
     loads.landed = load
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the owner/ownerType/number a project is keyed by plus the `title` the picker search lowercases, and types the rest; `id`, `url` and `source` are declared non-optional by GitHubProjectSummary but absent from the reply main records, so defaulting them here would put bytes in the picker's state the host never sent.
@@ -223,7 +237,7 @@ export function useMobileTasksProjectLoadingActions(
           },
           { timeoutMs: 60_000 }
         )
-        if (load !== projectTableLoadRef.current) {
+        if (load !== projectTableLoadRef.current || latest.current.client !== client) {
           return
         }
         const result = githubProjectViewTableRead.interpret(reply)
@@ -248,7 +262,7 @@ export function useMobileTasksProjectLoadingActions(
               ]
         )
       } catch (err) {
-        if (load !== projectTableLoadRef.current) {
+        if (load !== projectTableLoadRef.current || latest.current.client !== client) {
           return
         }
         setGithubProjectTable(null)
@@ -280,6 +294,8 @@ export function useMobileTasksProjectLoadingActions(
       }
       // A reply for the old project or view must not land between this pick and its own load.
       clearActiveGitHubProject()
+      setShowGitHubProjectViewPicker(false)
+      setPendingGitHubProjectViewSelection(null)
       persistGitHubProjectSettings(
         settingsWithProjectView(latest.current.settings, project, viewId)
       )
@@ -397,10 +413,7 @@ export function useMobileTasksProjectLoadingActions(
         return
       }
       if (!result.ok) {
-        setGithubProjectPasteError(
-          result.error.message ||
-            translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
-        )
+        setGithubProjectPasteError(result.error.message || addProjectFailureMessage())
         return
       }
       const selected = await selectGitHubProject(
@@ -423,10 +436,7 @@ export function useMobileTasksProjectLoadingActions(
         return
       }
       triggerError()
-      setGithubProjectPasteError(
-        (err instanceof Error && err.message) ||
-          translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
-      )
+      setGithubProjectPasteError(addProjectFailureMessage(err))
     } finally {
       if (add === projectAddRef.current) {
         projectAddRef.current = null

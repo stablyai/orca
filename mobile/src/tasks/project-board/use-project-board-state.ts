@@ -13,7 +13,7 @@ import type {
 } from './github-project-reference'
 
 /** The board's project, view and table, and its pickers. Apart from `useProjectBoard`, as hydration sets it first. */
-export function useProjectBoardState() {
+export function useProjectBoardState(hostId: string) {
   const [githubProjectSettings, setGithubProjectSettings] = useState<GitHubProjectSettings>(
     EMPTY_GITHUB_PROJECT_SETTINGS
   )
@@ -56,6 +56,22 @@ export function useProjectBoardState() {
     setShowGitHubProjectViewPicker(false)
     setPendingGitHubProjectViewSelection(null)
   }, [])
+
+  const [boardHostId, setBoardHostId] = useState(hostId)
+  if (boardHostId !== hostId) {
+    setBoardHostId(hostId)
+    setGithubProjects([])
+    setGithubProjectsLoad('idle')
+    setGithubProjectPartialFailures([])
+    setGithubProjectViews([])
+    setGithubProjectTable(null)
+    setGithubProjectError('')
+    setGithubProjectSearch('')
+    setGithubProjectPickerSearch('')
+    setAppliedGithubProjectSearch(undefined)
+    setGithubProjectSortOverride(null)
+    setCollapsedGitHubProjectGroups(new Set())
+  }
 
   return {
     closeBoardPickers,

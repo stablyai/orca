@@ -349,9 +349,9 @@ export function selectMobileTasksGitHubProjectView(model: ProjectBoardSheetModel
     )
     return
   }
+  model.cancelGitHubProjectAdd()
   if (pending) {
     model.commitGitHubProjectView(pending.project, viewId, pending.views)
-    model.setPendingGitHubProjectViewSelection(null)
     return
   }
   if (!model.activeGitHubProject || !model.activeGitHubProjectKey) {
