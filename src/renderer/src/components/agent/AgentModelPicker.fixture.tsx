@@ -286,12 +286,18 @@ async function clickRow(label: string): Promise<void> {
   await settle()
 }
 async function hoverRow(label: string, within?: string): Promise<void> {
-  const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
-    item.textContent?.startsWith(label)
-  )
-  const at = within ? row?.querySelector(within) : row
-  at?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
-  await settle(900)
+  // Entering an icon mounts its tooltip around it, so the move that opens it finds it again.
+  for (const [type, wait] of [
+    ['pointerover', 50],
+    ['pointermove', 900]
+  ] as const) {
+    const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+      item.textContent?.startsWith(label)
+    )
+    const at = within ? row?.querySelector(within) : row
+    at?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }))
+    await settle(wait)
+  }
 }
 export const hovered = defineFixture({
   width: 960,
