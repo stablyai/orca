@@ -126,3 +126,5 @@ First counted lot, set before any of it ran. The rule above is unchanged.
 
 arm64 Mac, 40 of each (52497555474): prev 18, upgrade 14, reverse 16, before 20 with a repeat; no line missing; median 300, 300, 250 and
 275 lines. upgrade - prev -10.0 points (-27.0 to +7.8), reverse - prev -5.0 (-22.4 to +12.8): not blocking, and no doubling is due.
+
+arm64 Mac lot, set before any of it ran: rounds 4901-5010, t-mup, t-fup and tu-fup, 20 of each, on the builds of the same two commits.
