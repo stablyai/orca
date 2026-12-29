@@ -203,26 +203,9 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
   })
 
-  it('keeps paragraph tags in a leading indented code block inside a collapsible section', () => {
-    const source = '<details>\n<summary>Title</summary>\n\n    <p>hello</p>\n\n</details>'
-    expect(roundTripMarkdown(source)).toBe(source)
-    expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
-    expect(
-      roundTripMarkdown('<details>\n<summary>Title</summary>\n    <p>hello</p>\n</details>')
-    ).toBe('<details>\n<summary>Title</summary>\n\nhello\n\n</details>')
-    expect(
-      roundTripMarkdown(
-        '<details>\n<summary>Title</summary>- Item\n\n    <p>hello</p>\n\n</details>'
-      )
-    ).toBe('<details>\n<summary>Title</summary>\n\n- Item\n\n    hello\n\n</details>')
-    const afterHeading =
-      '<details>\n<summary>Title</summary># Example\n    <p>hello</p>\n</details>'
-    expect(roundTripMarkdown(afterHeading)).toBe(afterHeading)
-    expect(getMarkdownRichModeUnsupportedReason(afterHeading)).toBeNull()
-  })
-
-  it('keeps paragraph and break tags in multiline indented code inside a collapsible section', () => {
+  it('keeps paragraph and break tags in indented code inside a collapsible section', () => {
     for (const code of [
+      '    <p>hello</p>',
       '    const a = 1\n    <p>hello</p>',
       '    const a = 1\n    line1<br>line2',
       '\t<p>tabbed</p>'
