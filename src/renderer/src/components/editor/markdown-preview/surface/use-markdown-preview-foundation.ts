@@ -7,7 +7,7 @@ import {
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
+import { getMarkdownDocumentIndex } from '#shared/markdown/markdown-doc-links'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import type { MarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'

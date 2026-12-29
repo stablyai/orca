@@ -166,7 +166,8 @@ function MobileMarkdownContent({
       fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
       slackMentions,
-      slackPeople
+      slackPeople,
+      docLinks: Boolean(links?.docLinks)
     },
     documentImages
   )
@@ -190,6 +191,7 @@ function MobileMarkdownContent({
     onOpenItem: links?.openItem ?? undefined,
     onOpenBotSettings: links?.openBotSettings ?? undefined,
     onOpenLink,
+    docLinks: links?.docLinks ?? undefined,
     filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
     detectedFileExists,
     tone,

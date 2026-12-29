@@ -54,6 +54,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     textDecorationLine: 'underline',
     textDecorationColor: colors.markdownRule
   },
+  // A wikilink to no document, or to several: muted and dotted, as on desktop.
+  brokenDocLink: {
+    color: colors.textMuted,
+    textDecorationStyle: 'dotted'
+  },
   // A faint tint in the text's own colour, a step smaller than the text around it; translucent so it
   // reads in your bubble, quotes and tables too.
   inlineCode: {

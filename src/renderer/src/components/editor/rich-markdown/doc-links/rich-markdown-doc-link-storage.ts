@@ -2,7 +2,7 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import {
   getMarkdownDocumentIndex,
   type MarkdownDocumentIndex
-} from '../../markdown/documents/markdown-doc-links'
+} from '#shared/markdown/markdown-doc-links'
 
 export type DocLinkStorage = {
   documents: MarkdownDocument[]

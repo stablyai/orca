@@ -7,7 +7,8 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
-import { getMarkdownDocumentIndex, resolveMarkdownDocLink } from './markdown-doc-links'
+import { getMarkdownDocumentIndex } from '#shared/markdown/markdown-doc-links'
+import { resolveMarkdownDocLink } from './markdown-doc-links'
 import { useMarkdownDocuments } from './useMarkdownDocuments'
 
 const ROOT = '/repo'

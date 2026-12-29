@@ -3245,6 +3245,10 @@
       "saveVideo": "動画を保存",
       "videoSaved": "動画を保存しました"
     },
+    "markdownDocLink": {
+      "ambiguous": "{{target}} に一致するドキュメントが複数あります",
+      "notFound": "ドキュメントが見つかりません: {{target}}"
+    },
     "markdownFileLink": {
       "openFailed": "{{path}} を開けませんでした",
       "timedOut": "{{path}} を開く処理がタイムアウトしました",

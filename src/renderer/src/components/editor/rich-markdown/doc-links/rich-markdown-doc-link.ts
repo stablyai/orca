@@ -1,13 +1,10 @@
 import { Node } from '@tiptap/core'
 import { type EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { MarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
+import type { MarkdownDocumentIndex } from '#shared/markdown/markdown-doc-links'
 import { getDocIndex, type DocLinkStorage } from './rich-markdown-doc-link-storage'
-import {
-  formatMarkdownDocLink,
-  parseMarkdownDocLink,
-  resolveMarkdownDocLink
-} from '../../markdown/documents/markdown-doc-links'
+import { formatMarkdownDocLink, parseMarkdownDocLink } from '#shared/markdown/markdown-doc-links'
+import { resolveMarkdownDocLink } from '../../markdown/documents/markdown-doc-links'
 import {
   isReservedRichMarkdownTransportBody,
   skipInlineTransportStartScan,

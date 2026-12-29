@@ -14,6 +14,8 @@ import {
   isFilePathCodeSpan,
   resolveFilePathCodeSpan
 } from '../links/markdown-file-path-detection'
+import { parseMarkdownDocLinkHref } from '../../../../../src/shared/markdown/markdown-doc-links'
+import type { MobileMarkdownDocLinks } from '../links/mobile-markdown-links-context'
 import { routeMarkdownHref } from '../links/markdown-href-routing'
 import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
@@ -32,6 +34,8 @@ export type MarkdownInlineContext = {
   onOpenBotSettings?: (topic: BotWorkTopic) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
+  /** Where `[[wikilinks]]` lead; omit where they stay text. */
+  docLinks?: MobileMarkdownDocLinks
   /** In-page links (`#install`) call this with the id; omit where the text cannot scroll to it. */
   onOpenAnchor?: (anchor: string) => void
   /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
@@ -269,6 +273,24 @@ function renderPhrasing(
         : renderInlineCode(key, node.value, ctx, outer, undefined, fades)
     }
     case 'link': {
+      const docLinks = ctx.docLinks
+      const docTarget = docLinks ? parseMarkdownDocLinkHref(node.url) : null
+      if (docLinks && docTarget !== null) {
+        return (
+          <MarkdownText
+            key={key}
+            style={[
+              outer,
+              ctx.styles.link,
+              LINK_UNDERLINE,
+              docLinks.opens(docTarget) ? ctx.tone.link : ctx.styles.brokenDocLink
+            ]}
+            onPress={() => docLinks.open(docTarget)}
+          >
+            {inlineLabel(node)}
+          </MarkdownText>
+        )
+      }
       const only = node.children.length === 1 ? node.children[0] : undefined
       // `item:<n>` where nothing opens items stays words, as desktop draws it.
       const inert =

@@ -1,5 +1,6 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
+import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
@@ -23,6 +24,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
+import { useMobileMarkdownDocLinks } from '../markdown/use-mobile-markdown-doc-links'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 import {
@@ -71,12 +73,22 @@ export function MobileFilePreviewBody({
     pushPreviewRoute: router.push,
     onOpenFailed: onOpenFileFailed
   })
-  const markdownLinks = useMobileMarkdownPreviewLinks(
+  const markdown = preview.status === 'ready' && preview.kind === 'markdown' ? preview.content : ''
+  const previewLinks = useMobileMarkdownPreviewLinks(
     options.client,
     linkParams,
     options.connected,
-    preview.status === 'ready' && preview.kind === 'markdown' ? preview.content : ''
+    markdown
   )
+  const docLinks = useMobileMarkdownDocLinks({
+    client: options.client,
+    linkParams,
+    connected: options.connected,
+    content: markdown,
+    pushPreviewRoute: router.push,
+    onOpenFailed: onOpenFileFailed
+  })
+  const markdownLinks = useMemo(() => ({ ...previewLinks, docLinks }), [previewLinks, docLinks])
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }

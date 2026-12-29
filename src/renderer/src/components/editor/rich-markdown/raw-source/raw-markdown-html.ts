@@ -3,7 +3,7 @@ import {
   formatMarkdownDocLinkBody,
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
-} from '../../markdown/documents/markdown-doc-links'
+} from '#shared/markdown/markdown-doc-links'
 import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'

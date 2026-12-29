@@ -3332,6 +3332,10 @@
       "saveVideo": "Enregistrer la vidéo",
       "videoSaved": "Vidéo enregistrée"
     },
+    "markdownDocLink": {
+      "ambiguous": "Plusieurs documents correspondent à {{target}}",
+      "notFound": "Document introuvable : {{target}}"
+    },
     "markdownFileLink": {
       "openFailed": "Impossible d’ouvrir {{path}}",
       "timedOut": "Délai dépassé lors de l’ouverture de {{path}}",

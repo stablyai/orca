@@ -759,7 +759,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'files.hostPathsExist': CALLERS_0,
   'files.list': CALLERS_22,
   'files.listAll': CALLERS_11,
-  'files.listMarkdownDocuments': CALLERS_11,
+  'files.listMarkdownDocuments': CALLERS_9,
   'files.open': CALLERS_21,
   'files.openDiff': CALLERS_8,
   'files.pathsExist': CALLERS_22,

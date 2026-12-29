@@ -11,11 +11,8 @@ import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
-import {
-  getMarkdownDocumentIndex,
-  getMarkdownDocLinkAnchor,
-  resolveMarkdownDocLink
-} from './markdown-doc-links'
+import { getMarkdownDocumentIndex } from '#shared/markdown/markdown-doc-links'
+import { getMarkdownDocLinkAnchor, resolveMarkdownDocLink } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
 import { requestSharedMarkdownDocumentList } from './markdown-document-list-request'
 import { useMarkdownDocumentListTracking } from './use-markdown-document-list-tracking'

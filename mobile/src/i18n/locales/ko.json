@@ -3245,6 +3245,10 @@
       "saveVideo": "동영상 저장",
       "videoSaved": "동영상을 저장했습니다"
     },
+    "markdownDocLink": {
+      "ambiguous": "{{target}}과(와) 일치하는 문서가 여러 개 있습니다",
+      "notFound": "문서를 찾을 수 없음: {{target}}"
+    },
     "markdownFileLink": {
       "openFailed": "{{path}}을(를) 열 수 없습니다",
       "timedOut": "{{path}} 열기 시간이 초과되었습니다",

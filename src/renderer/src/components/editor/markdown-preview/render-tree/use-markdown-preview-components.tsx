@@ -10,9 +10,11 @@ import {
 import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import {
-  getMarkdownDocLinkAnchor,
   getMarkdownDocumentIndex,
-  parseMarkdownDocLinkHref,
+  parseMarkdownDocLinkHref
+} from '#shared/markdown/markdown-doc-links'
+import {
+  getMarkdownDocLinkAnchor,
   resolveMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
 import {
