@@ -11,8 +11,6 @@ export type MobileNativeChatReadingMark = {
 }
 
 const ROW_PREFIX = mobileNativeChatRowId('')
-const TEXT_SAMPLE = 60
-const sampleOf = (element: Element): string => element.textContent?.slice(0, TEXT_SAMPLE) ?? ''
 
 /** What is above a line in a long message can come back at another height, so the row's top is not enough. */
 export function mobileNativeChatReadingMark(
@@ -32,7 +30,7 @@ export function mobileNativeChatReadingMark(
   return id?.startsWith(ROW_PREFIX)
     ? {
         key: id.slice(ROW_PREFIX.length),
-        line: { path, text: sampleOf(line.element) },
+        line: { path, text: line.element.textContent ?? '' },
         top: line.top
       }
     : null
@@ -63,5 +61,5 @@ export function mobileNativeChatMarkedLine(
   for (const index of line.path) {
     node = node?.children[index]
   }
-  return node && sampleOf(node) === line.text ? node : undefined
+  return node?.textContent === line.text ? node : undefined
 }
