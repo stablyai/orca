@@ -129,7 +129,7 @@ async function ask(
     const message = { text, chat: { id: 'room' }, sender: NOOR, ...more }
     return answered(seam, conversation, 'd1', {}, message, true)
   }
-  return { answer, say, edit, seam, news, press, type, presses, bot, reconnect, stop }
+  return { answer, say, edit, seam, news, press, type, presses, bot, reconnect, stop, questions }
 }
 
 it('answers with the pressed choice once, and shows whose it was', async () => {
@@ -145,10 +145,8 @@ it('answers with the pressed choice once, and shows whose it was', async () => {
   expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'b' }])
   // The chat app brings the press again, and somebody else presses the old post.
   expect(await press()).toEqual(said)
-  expect(await press({ id: 'k2' })).toEqual({
-    note: expect.stringContaining('no longer'),
-    post: { buttons: [] }
-  })
+  // Without a text for the post, which a plugin could take for an empty one.
+  expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('no longer') })
   expect(answer).toHaveBeenCalledOnce()
 })
 
@@ -292,8 +290,8 @@ it('takes only a button that it sent, and none after the app refused them', asyn
   for (const button of [`${token}-`, `${id}-1`, `${token}-2`]) {
     expect(await press({ button, id: button })).toEqual({ note: expect.any(String) })
   }
-  // One of before a restart loses its dead buttons, and keeps its words.
-  expect(await press({ button: 'abc-1', id: 'old' })).toMatchObject({ post: { buttons: [] } })
+  // Of one of before a restart Orca knows no words, so it leaves the post alone.
+  expect(await press({ button: 'abc-1', id: 'old' })).toEqual({ note: expect.any(String) })
   expect(answer).not.toHaveBeenCalled()
   const refuses = await ask((buttons) =>
     buttons ? { kind: 'never', why: 'refused' } : { kind: 'done', id: 'post-1' }
@@ -409,4 +407,42 @@ it('takes an answer in words after a press that did not count', async () => {
   expect(await type('Tea')).toBe(true)
   expect(await pressed).toEqual({ note: expect.any(String) })
   expect(answer).toHaveBeenCalledTimes(2)
+})
+
+// Else a lone "1", or somebody who may not, could allow a command.
+it('allows and denies in an app without buttons only by a reply to that very question', async () => {
+  const world = await ask(undefined, { prompt: APPROVAL, most: 0, longest: 400 })
+  const { questions, presses, answer, say } = world
+  expect(say.mock.calls[0]![2]).toMatch(
+    /1\. Allow\n2\. Deny\n\nReply to this message and mention me/
+  )
+  const typed = (text: string, more: object = {}, place = PLACE) =>
+    questions.typed(place, {
+      id: 'm1',
+      chat: { id: 'room', kind: 'group' },
+      sender: NOOR,
+      addressed: 'me',
+      text,
+      forwarded: [],
+      replyTo: { id: 'post-1' },
+      ...more
+    })
+  expect(typed('1', { replyTo: undefined })).toBeNull()
+  expect(typed('1', { replyTo: { id: 'post-2' } })).toBeNull()
+  expect(typed('1', { chat: { id: 'other', kind: 'group' } })).toBeNull()
+  expect(typed('1', {}, `${ACCOUNT}:room:thread/t2`)).toBeNull()
+  expect(typed('yes, allow it')).toContain('none of the choices')
+  expect(typed('1', { forwarded: [{ text: '1' }] })).toContain('Only your own words')
+  const by = (text: string, sender = NOOR) => {
+    const press = typed(text, { id: sender.id, sender })
+    return press && typeof press !== 'string' ? presses.pressed(account, press) : undefined
+  }
+  await by('1', { id: 'ben', name: 'Ben' })
+  expect(answer).not.toHaveBeenCalled()
+  expect(await by('deny')).toMatchObject({ post: { text: expect.stringContaining('✓ Deny by') } })
+  expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'no' }])
+  expect(typed('1')).toBeNull()
+  // Too long for one post: nobody decides on a part.
+  const long = await ask(undefined, { prompt: APPROVAL, most: 0, longest: 120 })
+  expect(long.say.mock.calls[0]![2]).toContain('Answer in Orca')
 })

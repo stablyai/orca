@@ -130,6 +130,7 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
       }
       events.push(`${from} is ${to}`)
     },
+    grew: async ({ id }) => void events.push(`${id} has grown`),
     pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),

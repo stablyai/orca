@@ -1,7 +1,12 @@
 import type { Bot } from '#shared/bot-types'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatIncoming,
+  ChatPress,
+  ChatPressed,
+  ChatSeen
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
@@ -53,6 +58,7 @@ export type ChatAppInboxDeps = {
   outbox: ChatAppOutbox
   questions: ChatAppQuestions
   working: ChatAppWorkingPosts
+  press: (account: ChatAppInboxAccount, press: ChatPress) => Promise<ChatPressed>
   now?: () => number
 }
 
@@ -115,6 +121,16 @@ export class ChatAppInbox {
       this.askAgain(() => questions.moved(account, home))
     }
     return home === state.homeOf(account, from)
+  }
+
+  /** Somebody joined a chat of two, and nobody wrote there since. */
+  async grew(account: string, chat: ChatIncoming['chat']): Promise<void> {
+    const { state } = this.deps
+    await state.ready()
+    if (state.isDirect(account, chat.id)) {
+      state.isGroup(account, chat)
+    }
+    await state.saved()
   }
 
   private async decide(
@@ -243,6 +259,9 @@ export class ChatAppInbox {
     const { questions, working } = this.deps
     const isNew = !seam.receipts.known(key, delivery)
     const input = this.startInput(asked, key)
+    if (isNew && (await this.typed(account, key.externalId, message))) {
+      return
+    }
     if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
       return
     }
@@ -266,6 +285,29 @@ export class ChatAppInbox {
     } finally {
       taken?.()
     }
+  }
+
+  /** Allow, Deny and Stop in an app without buttons: a reply to that very post, by the rules of a
+   *  press. */
+  private async typed(
+    account: ChatAppInboxAccount,
+    externalId: string,
+    message: ChatIncoming
+  ): Promise<boolean> {
+    const { outbox, questions, working, press } = this.deps
+    const typed = working.typed(externalId, message) ?? questions.typed(externalId, message)
+    if (typed === null) {
+      return false
+    }
+    const { note, post } = typeof typed === 'string' ? { note: typed } : await press(account, typed)
+    const live = outbox.connectionOf(account.id)
+    if (typeof typed !== 'string' && post && live?.can.includes('edit')) {
+      void live.edit(typed.at, post)
+    }
+    if (note) {
+      void outbox.say(account.id, externalId, note, { joins: true })
+    }
+    return true
   }
 
   private accessOf(
@@ -298,7 +340,12 @@ export class ChatAppInbox {
     const { state, outbox } = this.deps
     const live = outbox.connectionOf(account.id)
     const isCurrent = live && this.current.get(live)?.has(externalId)
-    if (!isGroup || (ongoing && (!message.thread || isCurrent))) {
+    if (
+      !isGroup ||
+      (ongoing && (!message.thread || isCurrent)) ||
+      // The app may still show the bot what only two people read.
+      state.hasGrown(account.id, state.homeOf(account.id, message.chat.id))
+    ) {
       return {}
     }
     const said = await readChatAppHistory(live, message, account.me, { since: ongoing, heard })

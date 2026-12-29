@@ -72,6 +72,8 @@ const accountSchema = lazyZodSchema(() =>
     members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
     directs: z.array(z.string()).optional(),
+    /** Were chats of two once. */
+    grown: z.array(z.string()).default([]),
     /** Of direct chats: who is there with the bot. */
     partners: z.array(z.tuple([z.string(), z.string()])).default([]),
     chatNames: z.array(z.tuple([z.string(), z.string()])).default([]),
@@ -104,6 +106,7 @@ class AccountState {
   readonly members: Map<string, string>
   readonly groups: Set<string>
   readonly directs: Set<string>
+  readonly grown: Set<string>
   readonly partners: Map<string, string>
   readonly chatNames: Map<string, string>
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
@@ -130,6 +133,7 @@ class AccountState {
     this.directs = new Set(
       saved?.directs ?? saved?.last.map(([chat]) => chat).filter((chat) => !this.groups.has(chat))
     )
+    this.grown = new Set(saved?.grown)
     this.partners = new Map(saved?.partners)
     this.chatNames = new Map(saved?.chatNames)
     this.threads = new Map(saved?.threads)
@@ -150,6 +154,7 @@ class AccountState {
       members: [...this.members],
       groups: [...this.groups],
       directs: [...this.directs],
+      grown: [...this.grown],
       partners: [...this.partners],
       chatNames: [...this.chatNames],
       threads: [...this.threads],
@@ -217,21 +222,27 @@ export class ChatAppStateStore {
     this.file.close()
   }
 
-  /** The kind of a chat never changes, so what it was first stays, whatever is said later. */
+  /** A chat of two that somebody joins is a group from then on. A group never becomes a chat of two:
+   *  others read what was said there. */
   isGroup(account: string, chat: ChatIncoming['chat']): boolean {
-    const { groups, directs } = this.of(account)
+    const { groups, directs, partners, grown } = this.of(account)
     this.called(account, chat)
-    if (groups.has(chat.id) || directs.has(chat.id)) {
-      return groups.has(chat.id)
+    const isGroup = groups.has(chat.id) || chat.kind === 'group'
+    if (isGroup && directs.delete(chat.id)) {
+      partners.delete(chat.id)
+      grown.add(chat.id)
     }
-    const isGroup = chat.kind === 'group'
-    if (groups.size + directs.size < MAX_CHATS) {
-      const known = isGroup ? groups : directs
+    const known = isGroup ? groups : directs
+    if (!known.has(chat.id) && groups.size + directs.size < MAX_CHATS) {
       known.add(chat.id)
       this.file.changed()
     }
     return isGroup
   }
+
+  /** Others read there now, so what was said between two must not go there any more. */
+  hasGrown = (account: string, chat: string): boolean =>
+    this.accounts.get(account)?.grown.has(chat) ?? false
 
   /** Its name, also of a group that only a search brought. */
   called(account: string, { id, name }: ChatIncoming['chat']): void {

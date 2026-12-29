@@ -746,3 +746,18 @@ it('gives up on a post whose group moves without end', async () => {
   await outbox.say(ID, `${ID}:room:thread/t1`, 'again')
   expect(asked).toHaveLength(22)
 })
+
+// Else a third person reads the answer to one, or a report for the owner.
+it('sends nothing private to a chat of two that somebody joined meanwhile', async () => {
+  const { outbox, state } = startOrca()
+  state.isGroup(ID, { id: 'dm', kind: 'direct' })
+  state.isWith(ID, 'dm', 'noor')
+  state.isGroup(ID, { id: 'dm', kind: 'group' })
+  expect(state.isGroup(ID, { id: 'dm', kind: 'direct' })).toBe(true)
+  expect(state.directWith(ID, 'noor')).toBeUndefined()
+  owe('the plan', { message: 'q1' })
+  outbox.repliesFilled()
+  await expect.poll(codes).toEqual(['answerRefused'])
+  expect(await outbox.say(ID, `${ID}:dm:direct`, 'Allow it?')).toMatchObject({ kind: 'never' })
+  expect(asked).toEqual([])
+})

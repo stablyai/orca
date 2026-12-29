@@ -147,7 +147,7 @@ async function startOrca() {
   }
   return { state, outbox, working, connection, connect, ask, answer }
 }
-const texts = () => [...shown.values()]
+const texts = () => [...shown.values()].map((text) => text.split('\n\nReply to')[0])
 const WORKING = 'Working on it…'
 
 it('shows one post for two questions, until both are answered', async () => {
@@ -529,6 +529,26 @@ it('shows the post without a button when the app has none or refuses it', async 
   plain.ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   expect(button).toBeUndefined()
+  // There a reply to this very post stops it.
+  const [[post, text] = []] = [...shown]
+  expect(text).toContain('Reply to this message with "stop"')
+  const typed = (words: string, to = post) =>
+    plain.working.typed(ROOM, {
+      id: 'r1',
+      chat: { id: 'room', kind: 'group' },
+      sender: { id: 'noor' },
+      text: words,
+      addressed: 'nobody',
+      forwarded: [],
+      replyTo: { id: to }
+    })
+  expect(typed('stop', 'q1')).toBeNull()
+  expect(typed('please do not stop')).toBeNull()
+  plain.working.handle(turn('turn-started', 7))
+  const { press, stopped } = await stopping(plain)
+  expect(await press(typed('Stop!') ?? {})).toEqual({ note: 'Stopping…' })
+  expect(stopped).toEqual([[ROOM, 7]])
+  await plain.working.leave(ID)
   shown.clear()
   hasButtons = true
   asWorking = ({ buttons }) => (buttons ? { kind: 'never', why: 'refused' } : undefined)

@@ -94,6 +94,11 @@ export async function writePluginTypeFiles(pluginDir: string): Promise<string[]>
     await mkdir(join(pluginDir, '.orca', 'types', dir), { recursive: true })
     files[`${PLUGIN_TYPES_DIR}/${dir}/index.d.ts`] = GENERATED_NOTE + text
   }
+  if (PLUGIN_CHAT_APPS_ENABLED) {
+    // Not packaged, so no release has it.
+    const guide = join(defaultTypingsRoot(), 'types', 'orca-chat.md')
+    files[`${PLUGIN_TYPES_DIR}/orca-chat/README.md`] = await readFile(guide, 'utf8')
+  }
   files[`${PLUGIN_TYPES_DIR}/tsconfig.json`] = `${JSON.stringify(TYPES_TSCONFIG, null, 2)}\n`
   for (const [file, content] of Object.entries(files)) {
     await writeFile(join(pluginDir, ...file.split('/')), content)

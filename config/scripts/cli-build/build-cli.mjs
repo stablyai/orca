@@ -1,4 +1,5 @@
 import { availableParallelism } from 'node:os'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +8,7 @@ import { relativizeSharedImports } from './relative-shared-imports.mjs'
 import { describeProcessFailure } from '../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 import { supportsTsrs } from '../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
+import { darkBuildMarkerFileNames, darkBuildMarkers } from '../../dark-build-switches.cjs'
 import {
   resolveProjectCompiler,
   resolveTypecheckBunExecutable,
@@ -16,6 +18,30 @@ import {
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CONFIG = 'config/tsconfig.build.cli.json'
+
+const CHAT_APPS = 'shared/plugins/contributions/plugin-chat-app-contribution.js'
+const CHAT_APPS_SWITCH =
+  /typeof ORCA_CHAT_APP_PLUGINS !== ['"]undefined['"] && ORCA_CHAT_APP_PLUGINS === ['"]main['"]/
+
+/** The compiler has no defines, so a dark test build gets its switch here, and the mark that keeps it
+ *  out of a release. */
+async function applyDarkBuildSwitches(outDir) {
+  for (const fileName of darkBuildMarkerFileNames()) {
+    await rm(join(outDir, 'cli', fileName), { force: true })
+  }
+  if (process.env.ORCA_CHAT_APP_PLUGINS !== 'main') {
+    return
+  }
+  const file = join(outDir, CHAT_APPS)
+  const code = await readFile(file, 'utf8')
+  if (!CHAT_APPS_SWITCH.test(code)) {
+    throw new Error(`${CHAT_APPS} has no switch to turn on`)
+  }
+  await writeFile(file, code.replace(CHAT_APPS_SWITCH, 'true'))
+  for (const { fileName, text } of darkBuildMarkers()) {
+    await writeFile(join(outDir, 'cli', fileName), text)
+  }
+}
 
 export async function buildCli({
   root = ROOT,
@@ -51,6 +77,7 @@ export async function buildCli({
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
     relativizeSharedImports(resolve(root, outDir))
+    await applyDarkBuildSwitches(resolve(root, outDir))
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -80,6 +107,7 @@ export async function buildCli({
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
   relativizeSharedImports(resolve(root, outDir))
+  await applyDarkBuildSwitches(resolve(root, outDir))
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

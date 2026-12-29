@@ -190,8 +190,8 @@ export const readChatPress = (press: unknown): ChatPress => pressSchema.parse(pr
 export const chatPressedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), press: pressSchema })
 )
-/** `note`: only for who pressed. `post`: the new look of the post; without a text it keeps its own. */
-export type ChatPressed = { note?: string; post?: Pick<ChatChange, 'buttons'> & { text?: string } }
+/** `note`: only for who pressed. `post`: the whole post from now on. */
+export type ChatPressed = { note?: string; post?: ChatChange }
 
 const chatChangedSchema = lazyZodSchema(() =>
   z.discriminatedUnion('what', [
@@ -200,10 +200,15 @@ const chatChangedSchema = lazyZodSchema(() =>
       chat: placeSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
       from: id()
     }),
+    z.object({
+      what: z.literal('grown'),
+      chat: placeSchema.refine(({ kind }) => kind === 'group', 'it is a group from now on')
+    }),
     z.object({ what: z.enum(['joined', 'left']), chat: placeSchema })
   ])
 )
-/** Of these Orca uses only `moved`: the group has a new id, and `from` is the old one. */
+/** `moved`: the group has a new id, and `from` is the old one. `grown`: somebody joined a chat of two.
+ *  Orca uses only these. */
 export type ChatPlaceChange = z.infer<typeof chatChangedSchema>
 export const readChatPlaceChange = (change: unknown): ChatPlaceChange =>
   chatChangedSchema.parse(change)

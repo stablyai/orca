@@ -43,9 +43,7 @@ export class ChatAppPresses {
     if (!soon && !known) {
       void answer.then(({ post }) => {
         const isOpen = live && this.deps.outbox.connectionOf(account.id) === live
-        return post?.text && isOpen && live.can.includes('edit')
-          ? live.edit(at, { ...post, text: post.text })
-          : undefined
+        return post && isOpen && live.can.includes('edit') ? live.edit(at, post) : undefined
       })
     }
     return soon ?? { note: 'This takes longer. Orca has not confirmed it yet.' }

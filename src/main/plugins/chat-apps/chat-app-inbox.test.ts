@@ -741,13 +741,6 @@ it('believes only the app about who was tagged, and only in a message it lets in
   expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
 })
 
-it('goes on treating a group as one when it is called a direct chat later', async () => {
-  await startOrca()
-  await write({ addressed: 'nobody' })
-  await write({ chat: { id: 'room:1', kind: 'direct' }, addressed: 'nobody' })
-  expect(taken).toEqual([])
-})
-
 it('takes nothing in, sends nothing and writes nothing while the switch is off', async () => {
   const { state } = await startOrca()
   await dm({ id: 'q1' })
@@ -869,6 +862,18 @@ it('starts something new for a message with the number of one from before the mo
   expect(reply).toBe(after)
 })
 
+// Else whoever joins reads what the bot tells one person, and can ask without being allowed there.
+it('takes a chat of two that somebody joined for a group, for good', async () => {
+  await startOrca()
+  await dm()
+  await world.plugin.last.input.listener.grew({ id: 'dm', kind: 'group' })
+  // An old message, or a plugin that counts people again.
+  await dm()
+  expect(taken).toHaveLength(1)
+  await write({ chat: { id: 'dm', kind: 'group' } })
+  expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
+})
+
 it('moves no chat of two, and nothing into a chat that is known', async () => {
   bot.members = [...bot.members, { ...member(MAYA), id: 'room:1', kind: 'group' }]
   await startOrca()
@@ -876,13 +881,11 @@ it('moves no chat of two, and nothing into a chat that is known', async () => {
   await write({ chat: { id: 'room:3', kind: 'group' } })
   await dm({ id: 'd1' })
   const { listener } = world.plugin.last.input
-  // Called a group later, it is still a chat of two.
-  await write({ id: 'd2', chat: { id: 'dm', kind: 'group' }, addressed: 'nobody' })
   await listener.moved('dm', 'room:9')
   await listener.moved('room:1', 'room:3')
   await write({ sender: BEN, chat: { id: 'room:3', kind: 'group' } })
   await write({ sender: BEN, chat: { id: 'room:9', kind: 'group' } })
-  expect(taken).toHaveLength(4)
+  expect(taken).toHaveLength(3)
   await write({ sender: BEN })
-  expect(taken).toHaveLength(5)
+  expect(taken).toHaveLength(4)
 })

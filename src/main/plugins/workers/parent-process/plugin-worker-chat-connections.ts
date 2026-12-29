@@ -55,6 +55,8 @@ export type PluginChatListener = {
   received(message: ChatIncoming): Promise<void>
   /** One after the other, before what comes later. Rejecting ends the connection. */
   moved(from: string, to: string): Promise<void>
+  /** As `moved`: somebody joined this chat of two. */
+  grew(chat: ChatIncoming['chat']): Promise<void>
   /** Beside the messages: the chat app waits only seconds for the answer. */
   pressed(press: ChatPress): Promise<ChatPressed>
   /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
@@ -360,8 +362,7 @@ export function createPluginWorkerChatConnections(
 /** False when it could not be saved: then nothing more may come in or go out. */
 function takeMove(
   live: Live,
-  from: string,
-  to: string,
+  tell: () => Promise<void>,
   end: (live: Live, reason: string) => void
 ): Promise<boolean> {
   const known = live.moves.then(async () => {
@@ -370,10 +371,10 @@ function takeMove(
       return false
     }
     try {
-      await live.input.listener.moved(from, to)
+      await tell()
       return true
     } catch (error) {
-      end(live, `the new id of a chat could not be saved: ${errorMessage(error)}`)
+      end(live, `what changed about a chat could not be saved: ${errorMessage(error)}`)
       return false
     }
   })
@@ -384,11 +385,14 @@ function takeMove(
 /** What people do beside writing. */
 function createEventCalls(end: (live: Live, reason: string) => void) {
   async function chatChanged(live: Live, change: ChatPlaceChange): Promise<PluginHostCallOutcome> {
-    if (change.what !== 'moved') {
-      return { ok: true, value: null }
-    }
-    const { from, chat } = change
-    return (await takeMove(live, from, chat.id, end)) ? { ok: true, value: null } : CLOSED
+    const { listener } = live.input
+    const tell =
+      change.what === 'moved'
+        ? () => listener.moved(change.from, change.chat.id)
+        : change.what === 'grown'
+          ? () => listener.grew(change.chat)
+          : undefined
+    return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED
   }
 
   async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {
@@ -465,7 +469,8 @@ function createPostCalls(deps: {
       // No update waits for a big file, and all answers with it: the assistant hears that it ended.
       const result = readChatSendResult(await (post.files ? said : posts.track(said)))
       if (result.kind === 'moved') {
-        await takeMove(live, post.chat, result.to, end)
+        const { to } = result
+        await takeMove(live, () => live.input.listener.moved(post.chat, to), end)
       }
       return result.kind === 'never' && result.text !== undefined
         ? { ...result, text: live.ownerText(result.text) }
@@ -511,7 +516,8 @@ function createPostCalls(deps: {
       if (chat === null) {
         return { kind: 'unknown' }
       }
-      await takeMove(live, chat, result.to, end)
+      const { to } = result
+      await takeMove(live, () => live.input.listener.moved(chat, to), end)
       // What is in the old chat is out of reach.
       return { kind: 'never', why: 'gone' }
     } catch (error) {
