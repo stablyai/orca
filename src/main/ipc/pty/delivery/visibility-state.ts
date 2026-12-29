@@ -21,6 +21,24 @@ export function isRendererViewShowingPty(id: string): boolean {
 let invalidatePendingPtyDrainPriorityImpl: ((id?: string, schedule?: boolean) => void) | null = null
 let invalidatePendingPtyDrainPolicyImpl: ((id?: string, schedule?: boolean) => void) | null = null
 
+type RenumberUnsentPtyOutput = (
+  id: string,
+  shift: number,
+  printedThrough: number
+) => number | undefined
+let renumberUnsentPtyOutputImpl: RenumberUnsentPtyOutput | null = null
+
+/** Moves queued output to new numbering; returns how far the old numbering was sent, if known. */
+export function renumberUnsentPtyOutput(
+  ...args: Parameters<RenumberUnsentPtyOutput>
+): number | undefined {
+  return renumberUnsentPtyOutputImpl?.(...args)
+}
+
+export function setRenumberUnsentPtyOutput(fn: RenumberUnsentPtyOutput): void {
+  renumberUnsentPtyOutputImpl = fn
+}
+
 export function invalidatePendingPtyDrainPriority(id?: string, schedule?: boolean): void {
   invalidatePendingPtyDrainPriorityImpl?.(id, schedule)
 }
