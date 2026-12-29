@@ -3,6 +3,7 @@ import {
   retireTerminalNoticeLifetime
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { useAppStore } from '@/store'
+import { noteUserClosedTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { closeWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
@@ -116,6 +117,13 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     return
   }
 
+  if (
+    options.reason === 'user' &&
+    !options.preserveWorktreeSelection &&
+    state.activeWorktreeId === worktreeId
+  ) {
+    noteUserClosedTab()
+  }
   const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null
   if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
     if (options.reason === 'pty-exit') {

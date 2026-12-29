@@ -5,7 +5,9 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installFocusedHostGestureWake } from '@/runtime/rpc/calls/focused-host-gesture-wake'
+import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '@/store/index'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '@/store/types'
 import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
 
@@ -21,9 +23,10 @@ const row = (name: string) => ({
   branch: name,
   linkedIssue: null
 })
+type InputStub = { isTrusted: boolean; repeat?: boolean }
 const reports: { environmentId: string | null; automatic?: boolean }[] = []
 const unsubs: (() => void)[] = []
-const inputListeners = new Map<string, (event: { isTrusted: boolean }) => void>()
+const inputListeners = new Map<string, (event: InputStub) => void>()
 const sent: { method: string; wake?: boolean }[] = []
 
 beforeEach(() => {
@@ -31,7 +34,7 @@ beforeEach(() => {
   sent.length = 0
   vi.stubGlobal('window', {
     dispatchEvent: () => true,
-    addEventListener: (type: string, listener: (event: { isTrusted: boolean }) => void) =>
+    addEventListener: (type: string, listener: (event: InputStub) => void) =>
       inputListeners.set(type, listener),
     removeEventListener: () => {},
     api: {
@@ -142,6 +145,22 @@ it("counts no click made before Orca's own switch as one on the stopped host it 
   switchByOrca('restored')
   expect(await wakes()).toBe(false)
   activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
+  expect(await wakes()).toBe(true)
+
+  // Closing a tab is no wish to start the next one, however long its key is held.
+  useAppStore.setState({
+    tabsByWorktree: {
+      'repo::/restored': [
+        makeTab({ id: 'closed', worktreeId: 'repo::/restored' }),
+        makeTab({ id: 'next', worktreeId: 'repo::/restored' })
+      ]
+    }
+  })
+  closeTerminalTab('closed', { reason: 'user', skipRunningProcessConfirm: true })
+  expect(await wakes()).toBe(false)
+  inputListeners.get('keydown')?.({ isTrusted: true, repeat: true })
+  expect(await wakes()).toBe(false)
+  inputListeners.get('keydown')?.({ isTrusted: true })
   expect(await wakes()).toBe(true)
 
   // A host that is no WSL host keeps counting the click.
