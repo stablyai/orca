@@ -1,5 +1,6 @@
 import { PLUGIN_STATUS_BAR_API } from './plugin-host-api-status-bar'
 import { PLUGIN_WORKSPACE_ACTIONS_API } from './plugin-host-api-workspace-methods'
+import { PLUGIN_WORKSPACE_UNREAD_API } from './plugin-host-api-workspace-unread'
 import { PLUGIN_APPEARANCE_API } from './plugin-host-api-appearance'
 import { PLUGIN_TERMINAL_ACTIONS_API } from './plugin-host-api-terminal-methods'
 import { PLUGIN_WORKSPACE_CREATE_API } from './plugin-host-api-workspace-create'
@@ -13,6 +14,7 @@ export const PLUGIN_WORKER_ACTIONS_API = {
   ...PLUGIN_STATUS_BAR_API,
   ...PLUGIN_APPEARANCE_API,
   ...PLUGIN_WORKSPACE_ACTIONS_API,
+  ...PLUGIN_WORKSPACE_UNREAD_API,
   ...PLUGIN_PROJECT_VISIBILITY_API,
   ...PLUGIN_TERMINAL_ACTIONS_API,
   ...PLUGIN_WORKSPACE_CREATE_API,
