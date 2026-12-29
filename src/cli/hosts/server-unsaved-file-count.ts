@@ -1,7 +1,4 @@
-import {
-  SERVER_UNSAVED_FILES_METHOD,
-  type ServerUnsavedFilesResult
-} from '../../shared/remote-runtime/host-catalog/server-unsaved-files'
+import { SERVER_UNSAVED_FILES_METHOD } from '../../shared/remote-runtime/host-catalog/server-unsaved-files'
 import type { EnvironmentRemoveResult } from '../runtime/pairing/environments'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -14,7 +11,7 @@ export async function countServerUnsavedFiles(
   environmentId: string
 ): Promise<ServerUnsavedFileCount> {
   try {
-    const { result } = await client.call<ServerUnsavedFilesResult>(
+    const { result } = await client.call(
       SERVER_UNSAVED_FILES_METHOD,
       { environmentId },
       { timeoutMs: 5_000 }
