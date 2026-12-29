@@ -8,6 +8,8 @@ type LinearIssueText = Record<LinearIssueTextField, string>
 export type LinearIssueTextDraftState = LinearIssueText & {
   draftKey: string
   source: LinearIssueText
+  /** The stored text each draft was typed over; `source` also holds saves Linear has not confirmed. */
+  base: LinearIssueText
   /** Refused text nobody edited since; it yields when the issue's own text changes. */
   refused: Partial<LinearIssueText>
 }
@@ -29,10 +31,11 @@ const refusedAfterClose = new Map<
   Partial<Record<LinearIssueTextField, RefusedLinearIssueText>>
 >()
 
-type LinearIssueTextSave = { draftKey: string; field: LinearIssueTextField }
+type LinearIssueTextSave = { draftKey: string; field: LinearIssueTextField; text: string }
 // Saves can settle out of order; only the last one started for a field may bring its text back.
 const latestSaves = new Map<string, LinearIssueTextSave>()
-const latestSaveKey = ({ draftKey, field }: LinearIssueTextSave): string => `${field}:${draftKey}`
+const latestSaveKey = ({ draftKey, field }: Omit<LinearIssueTextSave, 'text'>): string =>
+  `${field}:${draftKey}`
 
 function getLinearIssueText(issue: LinearIssueTextDraftSource): LinearIssueText {
   return { title: issue.title, description: issue.description ?? '' }
@@ -50,7 +53,7 @@ export function createLinearIssueTextDraftState(
       refused[field] = kept[field].text
     }
   }
-  return { draftKey, source, refused, ...source, ...refused }
+  return { draftKey, source, base: source, refused, ...source, ...refused }
 }
 
 export function resolveLinearIssueTextDraftState(
@@ -65,17 +68,29 @@ export function resolveLinearIssueTextDraftState(
   if (state.source.title === source.title && state.source.description === source.description) {
     return state
   }
-  const next = { ...state, source, refused: { ...state.refused } }
+  const next = { ...state, source, base: { ...state.base }, refused: { ...state.refused } }
   for (const field of textFields) {
     if (source[field] === state.source[field]) {
       continue
     }
     if (state[field] === state.source[field] || state[field] === state.refused[field]) {
       next[field] = source[field]
+      next.base[field] = source[field]
     }
     delete next.refused[field]
   }
   return next
+}
+
+/** A confirmed save is what the next edit starts from, unless newer stored text has replaced it. */
+export function confirmLinearIssueText(
+  state: LinearIssueTextDraftState,
+  draftKey: string,
+  { field, text }: LinearIssueTextSave
+): LinearIssueTextDraftState {
+  return state.draftKey === draftKey && state[field] === text
+    ? { ...state, base: { ...state.base, [field]: text } }
+    : state
 }
 
 /** The rollback of a refused save resets the draft, so the text goes back unless it was edited since. */
@@ -94,11 +109,16 @@ export function restoreRefusedLinearIssueText(
   return { ...state, source, refused: { ...state.refused, [field]: text }, [field]: text }
 }
 
+/** Null while the same text is on its way: closing the window saves it, and so does the blur that follows. */
 export function startLinearIssueTextSave(
   draftKey: string,
-  field: LinearIssueTextField
-): LinearIssueTextSave {
-  const save = { draftKey, field }
+  field: LinearIssueTextField,
+  text: string
+): LinearIssueTextSave | null {
+  const save = { draftKey, field, text }
+  if (latestSaves.get(latestSaveKey(save))?.text === text) {
+    return null
+  }
   latestSaves.set(latestSaveKey(save), save)
   delete refusedAfterClose.get(draftKey)?.[field]
   return save

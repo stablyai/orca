@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,9 @@ import { LoaderCircle } from 'lucide-react'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
 import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { getRichMarkdownRoundTripOutput } from '@/components/editor/markdown/render-mode/markdown-round-trip'
+import { reconcileSerializedMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-source-reconcile'
+import { replaceChangedRichMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-changed-ranges'
 import { keepLoadedCodeEmphasis } from '@/components/editor/rich-markdown/document/rich-markdown-code-emphasis'
 import {
   createRichMarkdownEditorCodec,
@@ -36,6 +39,8 @@ type LinearIssueMarkdownDescriptionEditorProps = {
   imageUrls?: Record<string, string>
   onChange: (value: string) => void
   onSave: (value: string) => void
+  /** Reads the text to save, with the lines nobody edited as they were loaded. */
+  readTextRef: React.Ref<() => string>
   density: 'page' | 'drawer'
   disabled: boolean
   submitShortcutLabel: string
@@ -73,6 +78,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   imageUrls,
   onChange,
   onSave,
+  readTextRef,
   density,
   disabled,
   submitShortcutLabel
@@ -157,6 +163,16 @@ export function LinearIssueMarkdownDescriptionEditor({
     return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
   }
 
+  const readTextToSave = (source: Editor): string => {
+    const loaded = loadedRef.current
+    return reconcileSerializedMarkdown({
+      originalSource: loaded.value,
+      baseCanonical: loaded.markdown.trimEnd(),
+      edited: source.getMarkdown().trimEnd(),
+      roundTrip: getRichMarkdownRoundTripOutput
+    })
+  }
+
   const editor = useEditor(
     {
       immediatelyRender: false,
@@ -170,7 +186,7 @@ export function LinearIssueMarkdownDescriptionEditor({
       },
       onBlur: ({ editor: nextEditor }) => {
         mirrorMarkdownEditorFocus(false)
-        const nextValue = toStoredMarkdown(nextEditor)
+        const nextValue = readTextToSave(nextEditor)
         lastEditorMarkdownRef.current = nextValue
         onChange(nextValue)
         onSave(nextValue)
@@ -189,6 +205,7 @@ export function LinearIssueMarkdownDescriptionEditor({
     [codec, language]
   )
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  useImperativeHandle(readTextRef, () => () => (editor ? readTextToSave(editor) : value))
 
   useEffect(() => {
     if (editor) {
@@ -219,8 +236,9 @@ export function LinearIssueMarkdownDescriptionEditor({
       return
     }
 
-    // Follow Linear’s value on issue changes and optimistic rollback.
-    loadedRef.current = loadDescription(editor, value, codec)
+    // Follow Linear’s value on a teammate's change and optimistic rollback; the caret stays where it is.
+    replaceChangedRichMarkdown(editor, encodeLoadedMarkdownForRichEditor(value, codec))
+    loadedRef.current = readLoadedDescription(editor, value)
     lastEditorMarkdownRef.current = value
   }, [codec, editor, value])
 

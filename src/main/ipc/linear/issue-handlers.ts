@@ -131,7 +131,11 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       if (u.title !== undefined && (typeof u.title !== 'string' || !u.title.trim())) {
         return { ok: false, error: 'Title is required' }
       }
-      if (u.description !== undefined && typeof u.description !== 'string') {
+      if (
+        [u.description, u.baseDescription].some(
+          (text) => text !== undefined && typeof text !== 'string'
+        )
+      ) {
         return { ok: false, error: 'Description must be a string' }
       }
       if (

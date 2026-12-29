@@ -2,6 +2,8 @@ import { taskProviderFailure } from '../../../shared/work-items/task-provider-fa
 import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { mergeDescriptionEdit } from '../../github/work-items/description-merge'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
@@ -177,11 +179,40 @@ function linearLabelChange({
     : { labelIds }
 }
 
-export async function updateIssue(
+/** The text to save for an edit that started from `baseBody`, with what others wrote since. */
+async function mergeIntoCurrentDescription(
+  { client }: LinearClient,
+  id: string,
+  edit: { body: string; baseBody: string }
+): Promise<string> {
+  const { data } = await client.rawRequest<LinearIssueByUuidResponse, LinearRawVariables>(
+    ISSUE_BY_UUID_QUERY,
+    { id }
+  )
+  // Text too different to merge is saved as typed; a refused save would drop the edit.
+  return (await mergeDescriptionEdit(edit, data?.issue?.description ?? '')) ?? edit.body
+}
+
+type LinearIssueUpdateResult = { ok: true } | { ok: false; error: string }
+const descriptionSaves = new Map<string, Promise<void>>()
+
+/** A description is read and merged before it is written, so the next save of it waits its turn. */
+export function updateIssue(
   id: string,
   updates: LinearIssueUpdate,
   workspaceId?: string | null
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<LinearIssueUpdateResult> {
+  const write = () => writeIssueUpdate(id, updates, workspaceId)
+  return updates.baseDescription === undefined
+    ? write()
+    : runKeyedSerializedOperation(descriptionSaves, id, write)
+}
+
+async function writeIssueUpdate(
+  id: string,
+  updates: LinearIssueUpdate,
+  workspaceId?: string | null
+): Promise<LinearIssueUpdateResult> {
   const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
@@ -196,8 +227,12 @@ export async function updateIssue(
     if (updates.title !== undefined) {
       payload.title = updates.title
     }
-    if (updates.description !== undefined) {
-      payload.description = updates.description
+    const { description: body, baseDescription: baseBody } = updates
+    if (body !== undefined) {
+      payload.description =
+        baseBody === undefined
+          ? body
+          : await mergeIntoCurrentDescription(entry.client, id, { body, baseBody })
     }
     if (updates.assigneeId !== undefined) {
       payload.assigneeId = updates.assigneeId

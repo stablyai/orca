@@ -35,3 +35,31 @@ it('sends only the changed label, which Linear applies without replacing the oth
     { labelIds: ['ui'] }
   ])
 })
+
+it('keeps what others wrote in a description, and an edit that is still being saved', async () => {
+  let onLinear = '* cart (ana: done)\n* total\n* tax\n\nCause (ana): rounding.'
+  setMainHttpClient({
+    fetch: async (_url, init) => {
+      const { query, variables } = JSON.parse(String(init?.body))
+      if (query.startsWith('mutation')) {
+        onLinear = variables.input.description
+        return Response.json({ data: { issueUpdate: { success: true } } })
+      }
+      return Response.json({ data: { issue: { id: 'issue-1', description: onLinear } } })
+    },
+    proxySession: () => null
+  })
+
+  await Promise.all([
+    updateIssue('issue-1', {
+      baseDescription: '* cart\n* total\n* tax',
+      description: '* cart\n* total twice\n* tax'
+    }),
+    updateIssue('issue-1', {
+      baseDescription: '* cart\n* total twice\n* tax',
+      description: '* cart\n* total twice\n* tax 19%'
+    })
+  ])
+
+  expect(onLinear).toBe('* cart (ana: done)\n* total twice\n* tax 19%\n\nCause (ana): rounding.')
+})

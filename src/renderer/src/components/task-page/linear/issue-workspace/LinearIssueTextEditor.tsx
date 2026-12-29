@@ -27,6 +27,7 @@ import {
   type LinearIssueTextField
 } from './linear-issue-text-save-plan'
 import {
+  confirmLinearIssueText,
   createLinearIssueTextDraftState,
   endLinearIssueTextSave,
   forgetRefusedLinearIssueText,
@@ -112,6 +113,8 @@ export function LinearIssueTextEditor({
     attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
   const descriptionDraft = resolvedDraftState.description
+  const baseDescription = resolvedDraftState.base.description
+  const readDescriptionRef = useRef<(() => string) | null>(null)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const updateTitleDraft = useCallback(
     (title: string): void => {
@@ -134,8 +137,12 @@ export function LinearIssueTextEditor({
 
   const saveField = useCallback(
     async (field: LinearIssueTextField, descriptionOverride?: string) => {
+      const text =
+        field === 'title'
+          ? titleDraft
+          : (descriptionOverride ?? readDescriptionRef.current?.() ?? descriptionDraft)
       const savePlan = getLinearIssueTextSavePlan({
-        descriptionDraft: descriptionOverride ?? descriptionDraft,
+        descriptionDraft: text,
         field,
         issue: { description: issue.description, title: issue.title },
         titleDraft
@@ -149,17 +156,25 @@ export function LinearIssueTextEditor({
       }
 
       const { patch } = savePlan
-      const save = startLinearIssueTextSave(draftKey, field)
+      const save = startLinearIssueTextSave(draftKey, field, text)
+      if (!save) {
+        return
+      }
       setSavingField(field)
       try {
         const result = await writeLinearIssue(issue, patch, providerSettings, () =>
-          linearUpdateIssue(providerSettings, issue.id, patch, issue.workspaceId)
+          linearUpdateIssue(
+            providerSettings,
+            issue.id,
+            field === 'description' ? { ...patch, baseDescription } : patch,
+            issue.workspaceId
+          )
         )
         if (!result.ok) {
           throw new Error(taskProviderErrorMessage(result))
         }
+        setDraftState((current) => confirmLinearIssueText(current, draftKey, save))
       } catch (error) {
-        const text = field === 'title' ? titleDraft : (descriptionOverride ?? descriptionDraft)
         if (isLatestLinearIssueTextSave(save)) {
           if (mountedRef.current && isShownDraft(draftKey)) {
             setDraftState((current) =>
@@ -186,6 +201,7 @@ export function LinearIssueTextEditor({
       }
     },
     [
+      baseDescription,
       descriptionDraft,
       draftKey,
       isShownDraft,
@@ -292,6 +308,7 @@ export function LinearIssueTextEditor({
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
             onSave={saveDescriptionValue}
+            readTextRef={readDescriptionRef}
             density={density}
             disabled={savingField === 'description'}
             submitShortcutLabel={submitShortcutLabel}

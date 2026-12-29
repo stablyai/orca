@@ -53,6 +53,8 @@ export type LinearIssueUpdate = {
   stateId?: string
   title?: string
   description?: string
+  /** The text the description edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseDescription?: string
   assigneeId?: string | null
   estimate?: number | null
   priority?: number
