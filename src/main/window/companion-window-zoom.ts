@@ -3,6 +3,11 @@ import {
   stepUIZoomLevel,
   type UIZoomDirection
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
+  ModifierDoubleTapDetector,
+  toModifierDoubleTapEvent
+} from '#shared/keybindings/modifier-double-tap-detector'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
 import { resolveZoomShortcutDirection as resolvePlatformZoomShortcutDirection } from '../../shared/keybindings/zoom-shortcut-direction'
 import type {
@@ -29,12 +34,29 @@ export function installCompanionWindowZoom(
   window: BrowserWindow,
   getKeybindings?: () => KeybindingOverrides | undefined
 ): void {
+  const doubleTapDetector = new ModifierDoubleTapDetector()
+  window.on('blur', () => doubleTapDetector.reset())
   window.webContents.on('before-input-event', (event, input) => {
-    // An earlier listener (the popout's Cmd+V paste) already took this input.
-    if (event.defaultPrevented || input.type !== 'keyDown') {
+    // A key consumed by paste or composition cannot count toward a zoom gesture.
+    if (event.defaultPrevented || textInputOwnsComposition(input)) {
+      doubleTapDetector.reset()
       return
     }
-    const direction = resolveZoomShortcutDirection(input, getKeybindings?.())
+    const { type } = input
+    if (type !== 'keyDown' && type !== 'keyUp') {
+      return
+    }
+    const detected = doubleTapDetector.process(
+      toModifierDoubleTapEvent({ ...input, type }),
+      Date.now()
+    )
+    if (type !== 'keyDown') {
+      return
+    }
+    const direction = resolveZoomShortcutDirection(
+      detected ? { doubleTapModifier: detected.modifier } : input,
+      getKeybindings?.()
+    )
     if (direction) {
       event.preventDefault()
       zoomCompanionWindow(window, direction)
