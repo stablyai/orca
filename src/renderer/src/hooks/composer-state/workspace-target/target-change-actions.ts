@@ -66,7 +66,6 @@ export function useTargetChangeActions(
       options: { preserveStartFrom?: boolean; forceResetStartFrom?: boolean } = {}
     ): void => {
       setProjectError(null)
-      setCreateError(null)
       if (value === repoId && !options.forceResetStartFrom) {
         if (!options.preserveStartFrom) {
           setSelectedProjectHostSetupOverrideId(null)
@@ -75,6 +74,7 @@ export function useTargetChangeActions(
         setRepoId(value)
         return
       }
+      setCreateError(null)
       // Retain the previous checkout-source label so repo switches can show what reset.
       let hint: string | null = null
       if (!options.preserveStartFrom) {
