@@ -104,7 +104,7 @@ export const larkChatActions: LocalChatActions = {
         result: { matches: found.matches.map(({ ref: r, label }) => ({ ref: r, label })), note }
       }
     }
-    const target = await resolveLarkTarget(host, context.bot, ref, args.workspace)
+    const target = await resolveLarkTarget(host, context.bot, ref, { workspaceRef: args.workspace })
     const abortedAfterTarget = abortedLarkAction(context.signal)
     if (abortedAfterTarget) {
       return abortedAfterTarget

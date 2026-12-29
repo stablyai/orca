@@ -24152,13 +24152,11 @@
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
-        "deferredNote": "Chargé à la demande. Non compté dans le total utilisé.",
+        "onDemand": "À la demande, non comptés",
         "categories": {
           "systemPrompt": "Prompt système",
           "systemTools": "Outils système",
-          "deferredSystemTools": "Outils système à la demande",
           "mcpTools": "Outils MCP",
-          "deferredMcpTools": "Outils MCP à la demande",
           "mcpInstructions": "Instructions MCP",
           "customAgents": "Agents personnalisés",
           "memoryFiles": "Fichiers de mémoire",
@@ -31159,7 +31157,6 @@
     "contactGroup": "Groupe de bots",
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
-    "openInTerminal": "Ouvrir dans le terminal",
     "commandNotRunnable": "Commande impossible à exécuter",
     "otherAgents": "Autres agents",
     "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
@@ -37468,8 +37465,7 @@
     "orcaFail": "Échec de la mise à jour d’Orca",
     "prep": "Préparation…",
     "ready": "Orca prêt",
-    "readyTitle": "Orca v{{v}} prêt",
-    "restart": "Redémarrer"
+    "readyTitle": "Orca v{{v}} prêt"
   },
   "window": {
     "workspaceHeader": {
@@ -37989,6 +37985,8 @@
     "noMatchesHelp": "Essayez moins de mots ou collez un lien.",
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
-    "noTypedSources": "Aucune issue ni pull request pour l’instant"
+    "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
+    "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?"
   }
 }
