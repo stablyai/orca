@@ -30,10 +30,12 @@ const terminalId = pluginTerminalIdSchema
 
 /**
  * The id `workspace.list` gives a workspace: its host-qualified identity when it has one (no path,
- * and it survives the folder moving), else the raw id. Folder workspaces keep their `folder:` key.
+ * and it survives the folder moving), else the raw id. Folder workspaces keep their `folder:` key,
+ * except on a WSL host: only the identity names that host.
  */
 export function pluginWorkspaceId(row: { id: string; identityKey?: string | null }): string {
-  return row.identityKey && parseWorkspaceKey(row.id)?.type !== 'folder'
+  return row.identityKey &&
+    (parseWorkspaceKey(row.id)?.type !== 'folder' || row.identityKey.startsWith('wt2:runtime%3A'))
     ? `identity:${row.identityKey}`
     : row.id
 }
@@ -298,7 +300,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (`folder:` ids name no host) is refused.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused.',
     since: 3,
     extendedSince: { workspaceId: 11 },
     scope: 'any-workspace',

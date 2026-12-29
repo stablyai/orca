@@ -7,7 +7,7 @@ import {
   pluginWorkspaceId
 } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
+import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type PluginWorkspaceRow = PluginHostResult<'workspace.list'>['workspaces'][number]
@@ -101,7 +101,7 @@ export function projectPluginWorkspaceListing(
     const repo = reposById.get(worktree.repoId)
     const folder = repo?.kind === 'folder'
     const identityKey = wslHostId
-      ? worktreeMetaIdentityKey(worktree.id, { ...worktree, hostId: wslHostId })
+      ? pluginWslHostIdentityKey(wslHostId, worktree)
       : worktree.identity?.key
     return {
       id: pluginWorkspaceId({ id: worktree.id, identityKey }),
@@ -116,8 +116,13 @@ export function projectPluginWorkspaceListing(
     }
   })
   // Project-group folders have no repo row; their key is what selectors take.
+  const folderId = (id: string): string =>
+    pluginWorkspaceId({
+      id,
+      identityKey: wslHostId && pluginWslHostIdentityKey(wslHostId, { id })
+    })
   const projectFolders = folderListAnswer.parse(answers.folders).folderWorkspaces.map((folder) => ({
-    id: folderWorkspaceKey(folder.id),
+    id: folderId(folderWorkspaceKey(folder.id)),
     kind: 'folder' as const,
     name: folder.name.slice(0, LABEL_MAX),
     project: null,

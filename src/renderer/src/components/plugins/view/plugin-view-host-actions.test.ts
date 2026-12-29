@@ -132,12 +132,34 @@ describe("a plugin's open on a WSL host", () => {
     const old = folder('C:\\group')
     useAppStore.setState({
       folderWorkspaces: [old, folder('/home/u/group', UBUNTU)],
+      runtimeEnvironments: [
+        {
+          id: 'wsl:Ubuntu',
+          name: 'Ubuntu',
+          createdAt: 1,
+          updatedAt: 1,
+          lastUsedAt: null,
+          runtimeId: null,
+          preferredEndpointId: 'e',
+          endpoints: [],
+          orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 1 }
+        }
+      ],
       wslMovedProjects: [
         { kind: 'folder', id: 'f1', displayName: 'group', path: old.folderPath, distro: 'Ubuntu' }
       ]
     })
     await openFile('folder:f1')
     expect(openedOn()).toEqual(['wsl:Ubuntu'])
+    // Another distro's copy is not where it moved, but the id that names the copy's host opens it.
+    useAppStore.setState({ folderWorkspaces: [old, folder('/home/u/group', COPY)] })
+    expect(await openFile('folder:f1')).toMatchObject({ code: 'workspace_not_found' })
+    expect(openedOn()).toEqual([])
+    await openFile('identity:wt2:runtime%3Awsl%253ACopy:folder%3Af1')
+    expect(openedOn()).toEqual(['wsl:Copy'])
+    expect(await openFile('identity:wt2:runtime%3Awsl%253AUbuntu:folder%3Af1')).toMatchObject({
+      code: 'workspace_not_found'
+    })
     // An SSH host's folder with the same id never moved.
     useAppStore.setState({ folderWorkspaces: [old, folder('/srv/group', 'ssh:box')] })
     await openFile('folder:f1')

@@ -172,7 +172,7 @@ declare module 'orca/host' {
       result: { projects: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (`folder:` ids name no host) is refused. Since host API 1.3; `workspaceId` extended in 1.11. */
+    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused. Since host API 1.3; `workspaceId` extended in 1.11. */
     "workspace.open": {
       params: { workspaceId: string }
       result: { opened: true }

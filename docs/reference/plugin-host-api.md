@@ -35,7 +35,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`appearance.apply`](#appearanceapply) | `appearance:write` | worker | yes | 1.4 | Publishes owned app/editor and terminal colors and selects them in the desktop. Returns publication, not renderer acknowledgement. |
 | [`workspace.list`](#workspacelist) | `workspace:read` | worker | no | 1.3 (`skippedHosts` extended: 1.11) | Lists every workspace, Git worktrees and folders, on this machine and its SSH hosts, then (host API 1.11) those of this computer's running WSL hosts; `skippedHosts` names the WSL hosts that are not running or did not answer. Listing never starts a WSL host. Workspaces on other paired computers are not listed. `includeStatus` (host API 1.7) adds each one's agent status, except on WSL hosts. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. |
 | [`project.list`](#projectlist) | `workspace:read` | worker | no | 1.7 | Lists your projects (repositories and folders) on this machine and its SSH hosts, not yet those on WSL hosts or other paired computers; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. |
-| [`workspace.open`](#workspaceopen) | `workspace:write` | worker | yes | 1.3 (`workspaceId` extended: 1.11) | Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (`folder:` ids name no host) is refused. |
+| [`workspace.open`](#workspaceopen) | `workspace:write` | worker | yes | 1.3 (`workspaceId` extended: 1.11) | Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused. |
 | [`workspace.rename`](#workspacerename) | `workspace:write` | worker | yes | 1.5 | Renames a workspace in Orca's sidebar, as renaming it by hand does; the name stays until it is renamed again. |
 | [`terminal.create`](#terminalcreate) | `terminal:send` | worker | yes | 1.3 | Opens a terminal in a workspace, optionally running a command, in the background. |
 | [`terminal.read`](#terminalread) | `terminal:read` | worker | no | 1.3 | Reads a terminal's newest output as plain text, at most 2000 lines. |
@@ -241,7 +241,7 @@ Lists your projects (repositories and folders) on this machine and its SSH hosts
 
 ### `workspace.open`
 
-Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (`folder:` ids name no host) is refused.
+Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused.
 
 ```ts
 (params: { workspaceId: string }) => { opened: true }

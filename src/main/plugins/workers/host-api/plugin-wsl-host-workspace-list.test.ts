@@ -48,7 +48,7 @@ it('lists running WSL hosts under their own host, and never asks a stopped one',
 
   expect(result.workspaces.map(({ id, hostId, path }) => [id, hostId, path])).toEqual([
     ['identity:wt2:runtime%3Awsl%253AUbuntu:i1', 'runtime:wsl%3AUbuntu', '/home/u/app'],
-    ['folder:f1', 'runtime:wsl%3AUbuntu', '/home/u/g']
+    ['identity:wt2:runtime%3Awsl%253AUbuntu:folder%3Af1', 'runtime:wsl%3AUbuntu', '/home/u/g']
   ])
   expect(result.skippedHosts).toEqual([
     { hostId: 'runtime:wsl%3AOld', reason: 'error' },

@@ -10,13 +10,16 @@ const OLD_ROW = { id: `r1::${OLD_PATH}`, path: OLD_PATH, hostId: 'local' }
 async function open(
   workspaceId: string,
   movedTo: { environmentId: string | null } | null,
-  row: { id: string; path: string; hostId: string } = OLD_ROW
+  row: { id: string; path: string; hostId: string } | null = OLD_ROW
 ) {
   const did: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspace.open reads only these three members.
   const services = {
     runtimeRpc: async (method: string, params: { worktree: string }) => {
       if (method === 'worktree.show') {
+        if (!row) {
+          throw new Error('runtime_unavailable')
+        }
         return { worktree: { ...row, repoId: 'r1', instanceId: 'i1' } }
       }
       did.push(`${method} ${params.worktree}`)
@@ -47,6 +50,10 @@ it('opens an id from before a recorded move on the host, never the row left on t
     expect.stringContaining('no workspace has this id')
   ])
   expect(await open(old, null)).toEqual([`worktree.activate ${old}`])
+  // A lookup that failed can't tell, so nothing opens.
+  expect(await open(old, { environmentId: 'wsl:Ubuntu' }, null)).toEqual([
+    expect.stringContaining('cannot run workspace actions now')
+  ])
 })
 
 it('leaves an SSH workspace alone when its project shares the id of a moved local one', async () => {

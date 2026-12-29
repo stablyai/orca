@@ -12,7 +12,7 @@ import {
 } from './mobile-relay-row-stamping'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
+import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
 import {
   announceRowChanges,
   hasWithdrawnChatIcons,
@@ -164,7 +164,7 @@ export class MobileRelayHostCatalog {
       if (row && (row.worktreeId === worktreeId || worktreeIdentityKey(row.worktreeId) === key)) {
         const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
         const identityKey = current?.wslDistro
-          ? worktreeMetaIdentityKey(row.worktreeId, { instanceId: row.instanceId, hostId })
+          ? pluginWslHostIdentityKey(hostId, { id: row.worktreeId, instanceId: row.instanceId })
           : undefined
         return {
           worktreeId: row.worktreeId,

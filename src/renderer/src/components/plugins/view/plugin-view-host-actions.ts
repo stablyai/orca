@@ -13,7 +13,10 @@ import {
 import { useAppStore } from '@/store'
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 import { resolvePluginHostWorkspace } from './plugin-view-host-workspace'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
@@ -83,7 +86,14 @@ export function openFolderWorkspace(
   if ('code' in workspace) {
     return fail(requestId, workspace.code, workspace.message)
   }
-  const { serverHostId } = workspace
+  return showFolderWorkspace(requestId, folderWorkspaceId, workspace.serverHostId)
+}
+
+function showFolderWorkspace(
+  requestId: string,
+  folderWorkspaceId: string,
+  serverHostId: ExecutionHostId | undefined
+): PluginViewReply {
   // A bot's Home opens as the bot's page, whose Home chat is its surface, never a seeded terminal.
   const bot = readBotsEnabled()
     ? findBotByWorkspace(readBots(), folderWorkspaceKey(folderWorkspaceId))
@@ -121,6 +131,10 @@ export function openWslHostWorkspace(
     return fail(requestId, workspace.code, workspace.message)
   }
   const { id, serverHostId } = workspace
+  const scope = parseWorkspaceKey(id)
+  if (scope?.type === 'folder') {
+    return showFolderWorkspace(requestId, scope.folderWorkspaceId, serverHostId)
+  }
   const activated = openOnServer(serverHostId, () =>
     activateAndRevealWorktree(id, {
       showWorkspaceList: true,

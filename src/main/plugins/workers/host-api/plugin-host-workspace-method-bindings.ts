@@ -97,17 +97,16 @@ async function wslHostWorkspaceId(
     return null
   }
   // The desktop keeps a moved project's rows, so opening the old id would report success and show nothing.
-  const shown = worktreeShowAnswer.safeParse(
-    await rpc(ctx.services)('worktree.show', { worktree: workspaceSelector(workspaceId) }).catch(
-      () => null
-    )
+  // A failed lookup refuses the open: it doesn't show that the project never moved.
+  const { worktree } = worktreeShowAnswer.parse(
+    await rpc(ctx.services)('worktree.show', { worktree: workspaceSelector(workspaceId) })
   )
   // Only this computer's projects move; an SSH host can have a project with the same id.
-  if (!shown.success || shown.data.worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
+  if (worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
     return null
   }
-  const { id, instanceId } = shown.data.worktree
-  const moved = await wslHosts.movedTo(shown.data.worktree)
+  const { id, instanceId } = worktree
+  const moved = await wslHosts.movedTo(worktree)
   if (!moved) {
     return null
   }
