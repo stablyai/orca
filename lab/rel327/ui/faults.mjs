@@ -131,27 +131,161 @@ export default async function faults(ctx) {
   const any = (s) => s.server !== 'none'
   const onNode = (s) => s.server === 'node'
 
+const HOSTS = '/home/tester/.orca-remote'
+const appLog = () => fs.readFileSync(`${OUT}/app-${app.launches}.log`, 'utf8')
+const lines = (t) => appLog().split(t).length - 1
+const installs = () => lines('installing them again')
+const logins = () => spawnSync('docker', ['logs', 'h1'], { encoding: 'utf8', maxBuffer: 1 << 28 }).stderr.split('\n').filter((l) => l.startsWith('Accepted')).length
+const received = () => +r.root('cat /sys/class/net/eth0/statistics/rx_bytes')
+const fresh = async (n) => {
+  const was = logins()
+  await ui.disconnect('h1')
+  await ui.connect('h1')
+  await r.hostBack()
+  await sleep(10000)
+  n.logins = [was, logins()]
+  must(n.logins[1] > was, 'VOID: no new login')
+}
+/** Deletes the folder and kills the server; lists the folder five times a second from then on. */
+const lose = (how = 'whole folder gone') => {
+  const n = { pid: r.facts().serverPid, slot: `${HOSTS}/orcad-${r.active()}`, installs: installs(), received: received() }
+  r.root(how === 'deleted' ? `rm -f '${n.slot}/orcad-server.js' '${n.slot}/orcad.js'` : `rm -rf '${n.slot}'`)
+  must(r.root(`ls '${n.slot}/orcad-server.js' '${n.slot}/orcad.js' '${n.slot}/orcad' 2>&1 | grep -c 'No such'`, { ok: false }) === '3', 'VOID: the files are still there')
+  r.root('touch /tmp/look.stop; sleep 1; rm -f /tmp/look.stop /tmp/look.log')
+  spawnSync('docker', ['exec', '-d', '-u', 'root', 'h1', 'bash', '-c', `while [ ! -e /tmp/look.stop ]; do echo look; ls -A '${n.slot}' 2>/dev/null; sleep 0.2; done > /tmp/look.log`])
+  r.root(`kill -9 ${n.pid}`)
+  return n
+}
+const measure = (n) => {
+  n.reinstalls = installs() - n.installs
+  n.mb = Math.round((received() - n.received) / 1e4) / 100
+  n.names = r.root('grep -vx look /tmp/look.log | sort -u | head -60', { ok: false }).split('\n').filter(Boolean)
+  n.looks = +r.root('grep -cx look /tmp/look.log')
+  must(!hx('h1', `ls -d /proc/${n.pid} 2>/dev/null`, { ok: false }), 'VOID: the server was not killed')
+}
+const born = (s) => r.root(`stat -c '%i %W' '${s}' 2>/dev/null`, { ok: false })
+const notAgain = async (n, s) => {
+  n.born = [born(s)]
+  await sleep(180000)
+  n.born.push(born(s))
+  must(n.born[0] === n.born[1], `the folder was made again: ${n.born}`)
+}
+const firstLoss = async (n, how, want, label, daemonPid) => {
+  Object.assign(n, lose(how))
+  await settle(n, [n.pid], 300000, any)
+  measure(n)
+  must(!n.byHand, 'no server came back by itself')
+  await ended(n, [want], label)
+  must(n.daemonPid === daemonPid, 'another daemon')
+  must(n.reinstalls === 1, `${n.reinstalls} reinstalls`)
+  must(n.names.length > 5 && n.mb >= 2 && n.looks > 20, `VOID: measures not proven: ${n.names.length} names, ${n.mb} MB, ${n.looks} looks`)
+}
+const cardSays = async (name) => {
+  await ui.hostsPage()
+  const text = (await ui.card('h1').innerText()).replace(/\s+/g, ' ')
+  await app.page.screenshot({ path: `${OUT}/card-${name}.png`, timeout: 8000 }).catch(() => {})
+  await ui.clear()
+  return text
+}
+const secondLoss = (want) =>
+  step(`second loss on one connection (${want})`, async (n) => {
+    const { daemonPid } = r.facts()
+    await fresh(n)
+    const [, login] = n.logins
+    n.first = {}
+    await firstLoss(n.first, 'whole folder gone', want, 'loss-one', daemonPid)
+    must(logins() === login, 'VOID: a new login before the second loss')
+    const s = (n.second = lose())
+    const wrong = []
+    if (want === 'bun') {
+      await settle(s, [s.pid], 300000, any)
+      if (s.byHand) wrong.push('no server came back by itself')
+      await sleep(180000)
+    } else {
+      s.seen = []
+      for (const t = Date.now(); Date.now() - t < 300000; await sleep(2000)) {
+        const now = r.facts().server
+        if (now !== s.seen.at(-1)?.[1]) s.seen.push([Date.now() - t, now])
+      }
+    }
+    measure(s)
+    s.logins = logins()
+    s.refused = lines('OrcadProgramMissingError]')
+    s.reason = appLog().split('\n').filter((l) => l.includes('cannot run; using the Node server')).at(-1) ?? ''
+    s.card = await cardSays(`second-loss-${want}`)
+    log('second loss', s)
+    must(s.logins === login || s.byHand, 'VOID: a new login during the watch')
+    if (s.reinstalls) wrong.push(`${s.reinstalls} reinstalls after the second loss`)
+    if (s.names.length) wrong.push(`files appeared: ${s.names}`)
+    if (s.mb >= n.first.mb / 2) wrong.push(`${s.mb} MB received after the second loss`)
+    if (want === 'bun') {
+      if (!/Its program is missing\. It was installed again and went missing again\./.test(s.reason)) wrong.push(`the reason is: ${s.reason}`)
+    } else {
+      n.back = {}
+      await ui.disconnect('h1')
+      n.back.connectMs = await ui.connect('h1', 300000)
+      await settle(n.back, [s.pid], 300000, any)
+      if (n.back.byHand) wrong.push('one connect by hand did not recover it')
+    }
+    n.end = {}
+    await ended(n.end, ['node'], 'loss-two').catch((e) => wrong.push(e.message))
+    if (n.end.daemonPid !== daemonPid) wrong.push('another daemon')
+    n.cardAtEnd = await cardSays(`after-${want}`)
+    if (want === 'node') await notAgain(n.end, s.slot).catch((e) => wrong.push(e.message))
+    must(!wrong.length, wrong.join(' | '))
+  })
+const LOOK = `
+import hashlib, json, os, re, sys
+RUN = re.compile(r'^(orcad\\.log|\\.orcad-(pid|pid-machine|readiness|launch-ssh-session)|\\.install-lock[^/]*|\\.orcad-compile-cache)(/|$)')
+def look(top, skip):
+    out = {}
+    for d, _, files in os.walk(top):
+        for f in files:
+            p = os.path.join(d, f); name = os.path.relpath(p, top)
+            if skip(name): continue
+            s = os.lstat(p)
+            h = os.readlink(p) if os.path.islink(p) else hashlib.sha256(open(p, 'rb').read()).hexdigest()
+            out[name] = [s.st_ino, s.st_mode, s.st_size, h]
+    return out
+slot, name, old = sys.argv[1:4]
+now = {'folder': os.stat(slot).st_ino, 'slot': look(slot, RUN.match), 'runtimes': look(os.path.join(os.path.dirname(slot), 'runtimes'), lambda n: any(x.startswith('.') for x in n.split('/')))}
+json.dump(now, open('/tmp/files-' + name, 'w'))
+was = json.load(open('/tmp/files-' + old))
+out = {'folder': now['folder'] == was['folder']}
+for k in ('slot', 'runtimes'):
+    out[k] = {'files': len(was[k]), 'missing': [f for f in was[k] if f not in now[k]][:20], 'changed': [f for f in was[k] if f in now[k] and now[k][f] != was[k][f]][:20], 'new': [f for f in now[k] if f not in was[k]][:20]}
+print(json.dumps(out))
+`
 /** The folder of all servers can't be read for a while; nothing is missing, so nothing may be repaired. */
-const unreadable = (want) =>
+const unreadable = () =>
   step('the folder on the host cannot be read for two minutes', async (n) => {
-    const { serverPid } = r.facts()
-    const all = '/home/tester/.orca-remote', s = `${all}/orcad-${r.active()}`, file = want === 'bun' ? 'orcad' : 'orcad-server.js'
-    n.pid = serverPid
-    const look = () => r.root(`stat -c '%i %Y %s' '${s}' '${s}/${file}'; ls '${all}' | grep -v -e lock -e tmp | sort | tr '\n' ' '`)
-    n.before = look()
-    r.root(`stat -c %a '${all}' > /tmp/mode; chown root:root '${all}'; chmod 700 '${all}'; kill -9 ${serverPid}`)
-    must(hx('h1', `ls '${all}' >/dev/null 2>&1; echo $?`) !== '0', 'the folder can still be read')
+    const { daemonPid } = r.facts()
+    await fresh(n)
+    const { serverPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
+    spawnSync('docker', ['exec', '-i', '-u', 'root', 'h1', 'bash', '-c', 'cat > /tmp/look.py'], { input: LOOK })
+    const look = (name) => JSON.parse(r.root(`python3 /tmp/look.py '${s}' ${name} before`))
+    n.before = look('before')
+    must(n.before.slot.files > 30 && n.before.runtimes.files > 0, 'VOID: no files to compare')
+    r.root(`stat -c %a '${HOSTS}' > /tmp/mode; chown root:root '${HOSTS}'; chmod 700 '${HOSTS}'; kill -9 ${serverPid}`)
+    must(hx('h1', `ls '${HOSTS}' >/dev/null 2>&1; echo $?`) !== '0', 'VOID: the folder can still be read')
     await sleep(120000)
     n.during = r.facts().server
-    n.inside = look()
-    r.root(`chown tester:tester '${all}'; chmod $(cat /tmp/mode) '${all}'`)
+    n.inside = look('during')
+    n.card = await cardSays('unreadable')
+    r.root(`chown tester:tester '${HOSTS}'; chmod $(cat /tmp/mode) '${HOSTS}'`)
     await settle(n, [serverPid], 300000, any)
-    n.after = look()
-    await ended(n, [want], 'unreadable')
-    must(n.inside === n.before, 'the folder changed while nobody could read it')
-    must(n.after.split('\n').slice(0, 2).join() === n.before.split('\n').slice(0, 2).join(), 'another file serves now')
-    if (want === 'bun') must(!n.record?.failed && !n.record?.crashes?.length, `held against Bun: ${JSON.stringify(n.record)}`)
-    await byItself(n)
+    must(!hx('h1', `ls -d /proc/${serverPid} 2>/dev/null`, { ok: false }), 'VOID: the server was not killed')
+    n.after = look('after')
+    n.reinstalls = installs() - was
+    n.held = r.record()
+    must(n.during === 'none', `VOID: a server ran meanwhile: ${n.during}`)
+    must(!n.byHand, 'no server came back by itself')
+    await ended(n, ['node'], 'unreadable')
+    must(n.daemonPid === daemonPid, 'another daemon')
+    must(n.reinstalls === 0, `${n.reinstalls} reinstalls`)
+    for (const l of [n.inside, n.after]) must(l.folder && [l.slot, l.runtimes].every((x) => !x.missing.length && !x.changed.length), `files differ: ${JSON.stringify(l)}`)
+    must(!n.inside.slot.new.length, `new files while unreadable: ${n.inside.slot.new}`)
+    must(!n.held?.failed && !n.held?.crashes?.length, `held against Bun: ${JSON.stringify(n.held)}`)
   })
   const part = process.env.PART ?? '1'
   if (part === '1') await step('one crash while idle', async (n) => {
@@ -186,22 +320,19 @@ const unreadable = (want) =>
     n.kills = old.length
     await ended(n, ['node'], 'crashes')
   })
-  if (!bunMode && part === '3') for (const how of ['deleted', 'whole folder gone'])
-    await step(`Node's own server files on the host: ${how}`, async (n) => {
-      const { serverPid } = r.facts()
-      const s = `/home/tester/.orca-remote/orcad-${r.active()}`
-      n.files = r.root(`ls -l '${s}'/*.js | head -60`, { ok: false }).split('\n').map((l) => l.split('/').at(-1))
-      n.pid = serverPid
-      r.root(how === 'deleted' ? `rm -f '${s}/orcad-server.js' '${s}/orcad.js'` : `rm -rf '${s}'`)
-      n.gone = r.root(`ls '${s}/orcad-server.js' '${s}/orcad.js' 2>&1 | grep -c 'No such'`, { ok: false })
-      must(n.gone === '2', `still there: ${n.gone}`)
-      r.root(`kill -9 ${serverPid}`)
-      await settle(n, [serverPid], 300000, any)
-      await ended(n, ['node'], `node-${how.replaceAll(' ', '-')}`)
-      await byItself(n, s)
-    })
-  if (!bunMode && part === '3') await unreadable('node')
+  if (!bunMode && part === '3') {
+    for (const how of ['deleted', 'whole folder gone'])
+      await step(`Node's own server files on the host: ${how}`, async (n) => {
+        const { daemonPid } = r.facts()
+        await fresh(n)
+        await firstLoss(n, how, 'node', `node-${how.replaceAll(' ', '-')}`, daemonPid)
+        await notAgain(n, n.slot)
+      })
+    await unreadable()
+    await secondLoss('node')
+  }
   if (!bunMode) return
+  if (part === '4') await secondLoss('bun')
   for (const how of part === '1' ? ['idle', 'busy'] : [])
     await step(`hang while serving (${how})`, async (n) => {
       await reset('bun', n)
@@ -272,7 +403,7 @@ const unreadable = (want) =>
     await settle(n, [], 300000, any)
     await ended(n, ['node', 'bun'], 'damaged-before')
   })
-  if (part === '3') { await step('back on Bun', (n) => reset('bun', n)); await unreadable('bun') }
+  if (part === '3') { await step('back on Bun', (n) => reset('bun', n)) }
   fs.writeFileSync(`${OUT}/host-record.json`, JSON.stringify(r.record(), null, 1))
   log('faults done')
 }
