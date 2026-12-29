@@ -29,6 +29,7 @@ import {
   readNativeChatVisualFile
 } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
+import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
@@ -76,13 +77,24 @@ async function readNativeChatVisualShareRequest(
   if (!outcome.ok) {
     throw new ArtifactPublishPreparationError('visual-unreadable')
   }
+  const name = basename(outcome.document.path)
+  const isImage = isNativeChatVisualImageFileName(name)
   const request: ArtifactWriteRequest = {
     sourceKey: nativeChatVisualShareKey(owner, outcome.document.path),
     content: outcome.document.html,
     contentType: 'text/html',
-    fileName: basename(outcome.document.path)
+    fileName: isImage ? `${name}.html` : name
   }
-  return withSharedVisualImages(request, { target, path: outcome.document.path, sessionId })
+  const prepared = await withSharedVisualImages(request, {
+    target,
+    path: outcome.document.path,
+    sessionId
+  })
+  // A missing sole image would publish only a placeholder.
+  if (isImage && ('notice' in prepared || prepared.content === request.content)) {
+    throw new ArtifactPublishPreparationError('visual-unreadable')
+  }
+  return prepared
 }
 
 /** Mount near the viewport, then keep the frame mounted so interactive state survives scrolling away. */
@@ -172,7 +184,7 @@ export function NativeChatInlineVisual({
               onOpenChange={setShareOpen}
             />
           </div>
-          {/* Pages carry no side padding; this keeps them off the border, in the page's own color. */}
+          {/* Keep content off the border even when the page has no padding. */}
           <div className="bg-chat-canvas p-3">
             <NativeChatVisualFrame
               document={state.document}

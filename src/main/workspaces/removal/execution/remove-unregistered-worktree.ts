@@ -270,7 +270,7 @@ async function forgetRemovedWorktree(
   ) {
     return { replacementCheckoutAtPath: true }
   }
-  runtime.clearOptimisticReconcileToken(args.worktreeId)
+  runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
   clearFailedWorktreeRemovalRecord(args.worktreeId)
   await removeWorktreeMetadataAndTransientState(
     { store, runtime },
