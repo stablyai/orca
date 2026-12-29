@@ -154,6 +154,7 @@ export function BotGroupChat({
     const typed = messages.filter((message) => message.memorySource === undefined)
     return {
       messages: typed.flatMap(({ id }) => ownerRows.get(id) ?? []),
+      groupPosts: true,
       withoutImageMarkers: true
     }
   }, [messages, ownerRows])
