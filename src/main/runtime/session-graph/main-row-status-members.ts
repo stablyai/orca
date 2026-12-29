@@ -16,7 +16,7 @@ import type {
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyMainRowStatusMembersScope } from '../terminal/surface/graph-sync-cache-oracle'
 
 export type MainRowStatusMembersContext = {
