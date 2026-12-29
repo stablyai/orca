@@ -93,6 +93,7 @@ export function TerminalAppearanceSection({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: TerminalAppearanceSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const pixelUnit = t('auto.components.settings.TerminalFontSizeSetting.9b5252c85a', 'px')
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const [previewFontFamily, setPreviewFontFamily] = useState<string | null>(null)
@@ -271,8 +272,8 @@ export function TerminalAppearanceSection({
                   value={settings.terminalFontZoomStep ?? 1}
                   onChange={(step) => updateSettings({ terminalFontZoomStep: step })}
                   options={[
-                    { value: 1, label: '1 px' },
-                    { value: 0.5, label: '0.5 px' }
+                    { value: 1, label: `1 ${pixelUnit}` },
+                    { value: 0.5, label: `0.5 ${pixelUnit}` }
                   ]}
                 />
               }
