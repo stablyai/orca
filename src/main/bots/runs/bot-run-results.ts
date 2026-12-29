@@ -35,7 +35,7 @@ import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-sta
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
 import { takesBotResultNote } from '#shared/automation-bot-target'
 import { hasAutomationSchedule } from '#shared/automation-event-triggers'
-import { AutomationLaunchWithdrawnError } from '../../automations/launch/automation-launch-gate'
+import { botRunWithdrawal } from '../../automations/bot-run-watch-delivery'
 import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import * as resultNote from './bot-run-result-note'
@@ -215,10 +215,9 @@ export async function deliverBotRunResult(
   if (takesBotResultNote(target)) {
     if (ended.markedBotReply && canSkipFinishedNote(result)) {
       const skip = await resultNote.markerInProse(ended.markedBotReply)
-      // A stopped observer leaves the run for restart. Only a withdrawn launch is final.
-      result.signal?.throwIfAborted()
-      if (result.isOpen && !result.isOpen()) {
-        return { status: 'dispatch_failed', error: new AutomationLaunchWithdrawnError().message }
+      const withdrawn = botRunWithdrawal(result)
+      if (withdrawn) {
+        return withdrawn
       }
       if (skip) {
         return completed
