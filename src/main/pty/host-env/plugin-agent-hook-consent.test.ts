@@ -128,6 +128,18 @@ describe('local plugin selection', () => {
     )
   }
 
+  it('distinguishes the system login from a redirected account with the same leaf name', () => {
+    const fileAuth = (selectedCodexHomePath: string | null) => {
+      const env = launch(selected(), { selectedCodexHomePath }, { ORCA_CODEX_FILE_AUTH: '1' })
+      return env.ORCA_CODEX_FILE_AUTH
+    }
+
+    expect(fileAuth(join(tempHome, '.codex'))).toBe('0')
+    expect(fileAuth(join(userData, 'logins', '.codex'))).toBe('1')
+    expect(fileAuth(join(userData, 'codex-runtime-home', 'home'))).toBe('1')
+    expect(fileAuth(null)).toBeUndefined()
+  })
+
   const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
   function waitingSettings(): GlobalSettings {
     return {
