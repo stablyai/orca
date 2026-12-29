@@ -9,6 +9,7 @@ MEASURES = ('unfinished', 'lasting', 'froze')
 floods = collections.Counter()
 still = collections.defaultdict(list)
 missing = collections.Counter()
+lost = {}
 total = collections.Counter()
 jobs = collections.defaultdict(list)
 for mode, want in SERVERS.items():
@@ -26,6 +27,7 @@ for mode, want in SERVERS.items():
             size = len(n['starts'])
             assert (TRIAL or size == 120) and size == len(n['meters']) == len(n['ms']) + len(dead), f'void: {d}'
             c = collections.Counter(unfinished=len(dead), lasting=sum(bool(b.get('later')) for b in n['bad']))
+            lost.setdefault(arm, [0, []]); lost[arm][0] += size; lost[arm][1] += [(m or {}).get('losses', []) for m in n['meters']]
             for i, m in enumerate(n['meters']):
                 got = bool(m) and bool(m.get('ready')) and 'seenGap' in m
                 missing[arm] += not got
@@ -69,6 +71,17 @@ for mode, want in SERVERS.items():
         jobs[mode].append(job)
 
 
+def holds(by):
+    """Rows without a limit: from the last output before a loss to the next picture, the next output, and the first newer number on the screen."""
+    for a, (size, v) in by.items():
+        hit = sum(bool(x) for x in v)
+        flat = [l for x in v for l in x]
+        print(f"{a}: losses that reached the app in {hit} of {size} floods, {len(flat)} in all, {sum(l[0] == 'gap' for l in flat)} without a picture")
+        for i, name in ((1, 'to the picture'), (2, 'longest hold, to the next output'), (3, 'to newer output on the screen')):
+            d = sorted(max(l[i] for l in x if l[i] is not None) for x in v if any(l[i] is not None for l in x))
+            if d: print(f"  {name}: median {d[len(d) // 2]} ms, 90th percentile {d[int(len(d) * 0.9)]} ms, 99th {d[int(len(d) * 0.99)]} ms, longest {d[-1]} ms; no end seen {sum(l[i] is None for l in flat)}")
+
+
 def ends(d):
     """Mean over the jobs and both one-sided 95% ends."""
     m, df = st.mean(d), len(d) - 1
@@ -98,9 +111,9 @@ for a in OTHERS:
             good.append(hi <= 0.05)
         print(f"{'' if MIXED else 'pass  ' if hi <= 0.05 else 'MISS  '}{a} output time {s}: {m:+.1%} ({lo:+.1%} to {hi:+.1%})")
     if KIND == 'drop':
-        lost = sum(total[s, a, 'floods with missing lines'] for s in SERVERS)
-        good.append(lost == 0)
-        print('pass ' if lost == 0 else 'MISS ', a, 'floods with missing lines', lost)
+        gone = sum(total[s, a, 'floods with missing lines'] for s in SERVERS)
+        good.append(gone == 0)
+        print('pass ' if gone == 0 else 'MISS ', a, 'floods with missing lines', gone)
         for k in ('floods with changed lines', 'floods with a jump after output that the app threw away'):
             here, there = (sum(total[s, x, k] for s in SERVERS) for x in (a, BASE))
             good.append(here == 0)
@@ -123,3 +136,4 @@ if TRIAL and KIND == 'drop':
     print(f"TRIAL freezes: {froze['new']} against {froze['old']}:", 'pass' if froze['new'] <= froze['old'] else f'MORE, chance alone gives as many in {chance:.1%}')
     for a in floods: print(f"TRIAL {a}: in 100 floods {100 * sum(total[s, a, 'pictures asked'] for s in SERVERS) / floods[a]:.1f} pictures asked, {100 * sum(total[s, a, 'pictures pushed'] for s in SERVERS) / floods[a]:.1f} pushed")
 for a, v in still.items(): v.sort(); print(f'{a}: longest still moment of a flood, median {v[len(v) // 2]} ms, 90th percentile {v[int(len(v) * 0.9)]} ms, 99th {v[int(len(v) * 0.99)]} ms')
+holds(lost)

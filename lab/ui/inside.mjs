@@ -298,8 +298,8 @@ export function inServer(container) {
 const METER = `function () {
   const s = this, t = s.pane.terminal, screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
   const m = (globalThis.__meter = { on: false })
-  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0, max: 0, setback: null, setbacks: [], ready: false, stale: undefined, first: null })
-  m.stop = () => { m.on = false; if (m.setback) m.setbacks.push([Math.round(performance.now() - m.setback.at), m.max - m.setback.low, 'open']); if (m.seenText !== m.first) m.ready = true; const { setbacks, ready, images, pushed, asked, back, blank, gap, gapFed, held, seenBack, seenBlank, seenGap } = m; return { setbacks, ready, images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed), held, seenBack, seenBlank, seenGap: Math.round(seenGap) } }
+  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0, max: 0, setback: null, setbacks: [], ready: false, stale: undefined, first: null, losses: [] })
+  m.stop = () => { m.on = false; if (m.setback) m.setbacks.push([Math.round(performance.now() - m.setback.at), m.max - m.setback.low, 'open']); if (m.seenText !== m.first) m.ready = true; const losses = m.losses.map((l) => [l.kind, l.picture, l.hold, l.visible, l.more]); const { setbacks, ready, images, pushed, asked, back, blank, gap, gapFed, held, seenBack, seenBlank, seenGap } = m; return { losses, setbacks, ready, images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed), held, seenBack, seenBlank, seenGap: Math.round(seenGap) } }
   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { if (m.on) f(...a); return was.apply(this, a) } }
   wrap(t, 'write', (d) => { m.fed++; if (typeof d === 'string' && d.includes('\\x1b[3J')) m.images++ })
   wrap(s, 'replayDataCallback', () => m.pushed++)
@@ -335,6 +335,7 @@ const METER = `function () {
       if (b.n === null || !m.ready) {}
       else if (b.n < m.max) { m.setback ??= { at: performance.now(), low: b.n }; m.setback.low = Math.min(m.setback.low, b.n) }
       else { if (m.setback) m.setbacks.push([Math.round(performance.now() - m.setback.at), m.max - m.setback.low]); m.setback = null; m.max = b.n }
+      for (const l of m.losses) if (l.visible === null && (b.n > l.number || text.includes('-42'))) l.visible = Math.round(performance.now() - l.t)
       if (text !== m.seenText) {
         const now = performance.now()
         if (m.seenTop && m.seenAt) m.seenGap = Math.max(m.seenGap, now - m.seenAt)
@@ -441,7 +442,17 @@ const METER = `function () {
       }
     }
   }
-  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; fresh = true; if (typeof x?.snapshotSeq === 'number') at = pic = x.snapshotSeq })
+  // A loss: what reaches the pane jumps ahead, by a pushed picture that shows more than was sent or by output that starts too late.
+  // Its clock starts at the last output before it; the next output ends the hold.
+  let last = null
+  const lose = (kind) => {
+    if (!m.on || !last) return
+    const open = m.losses.find((l) => l.hold === null)
+    if (open) open.more++
+    else m.losses.push({ kind, t: last[0], number: last[1], picture: null, hold: null, visible: null, more: 0 })
+  }
+  const since = (k) => { for (const l of m.losses ?? []) if (l.hold === null && l[k] === null) l[k] = Math.round(performance.now() - l.t) }
+  over(s, 'replayDataCallback', (d, x) => { if (at !== null && x?.snapshotSeq > at) lose('picture'); since('picture'); w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; fresh = true; if (typeof x?.snapshotSeq === 'number') at = pic = x.snapshotSeq })
   // The server goes on after a picture that the app asked for; the app can draw it later than the next output comes.
   over(s, 'applyMainBufferSnapshot', (x) => {
     note('asked picture', x?.seq ?? null); if (!(x?.seq > asked)) return
@@ -455,7 +466,8 @@ const METER = `function () {
     const from = x.seq - (x.rawLength ?? d.length)
     const kind = at === null || from === at || (from > at && from <= asked) ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
     if (kind) w[kind]++
-    if (kind === 'gaps') open.push(from)
+    if (kind === 'gaps') { open.push(from); lose('gap') }
+    if (kind !== 'shown') { since('hold'); last = [performance.now(), +(d.slice(-40).match(/\\d+(?=\\r?\\n)/g)?.at(-1) ?? last?.[1] ?? 0)] }
     if (kind === 'across') { const c = { seq: x.seq, at, mark: d.slice(Math.max(0, at - from - 40), at - from + 40) }; waiting.push(c); if (waiting.length > 8) waiting.shift(); if (hold.active) crossed.push(c) }
     if (hold.active) held.push([from, x.seq, d, w.pictures])
     else if (fresh) { fresh = false; evicted = false; behind = false; after = 3 }

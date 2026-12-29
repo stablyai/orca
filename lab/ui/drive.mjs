@@ -1302,6 +1302,7 @@ if (MODE.endsWith('-ab')) {
   })
   if (process.env.PAIR) await proof('still the same server')
   if (process.env.FORCED === 'true') await (await import('./events.mjs')).events({ p, step, brief, G, row })
+  if (process.env.FORCED === 'true' && REPEATS < 45 && MODE === 'node-ab' && /\/7-both$/.test(OUT)) await step('the app stands still during a flood', (n) => import('./deadclient.mjs').then((m) => m.deadClient(n)))
   await quit()
   process.exit(0)
 }

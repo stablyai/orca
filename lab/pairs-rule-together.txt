@@ -102,3 +102,13 @@ SIZE, LIMITS AND JUDGES as before, both judges with --five, and this is added:
   Shown: the median of the longest still moment of a flood. If the trial has both at or below main, the counted run gets the limit "median with both not above main's", written here before it starts. If not, no limit; it is stated as a cost.
 TRIAL as before, one only: natural 6 jobs, forced 3 jobs. Not clean: no counted run, report.
 BUILDS: main c78274c3cf4; both 96d2a023dd2 = that main with #91471 (10f2d1868c4) and #89021 (57d03b90e6f).
+
+
+TRIAL 4 (written before it starts). Builds of 292614505d5: app 52542142731, server 52542142728. Same limits as the second counted run.
+Added, shown only, no limit:
+- Holds, in every arm of both parts. A loss is a forward jump in what reaches the pane: a pushed picture that shows more than was sent, or output that starts too late.
+  Clock from the last output before it to the picture, to the next output (the hold) and to the first newer number on the screen. Seen in the app, so the server's own
+  moment of loss, which is a little later, is not in it. Per flood the longest counts.
+- The app stands still, once: Node server, arm "both", after the events of the last session. All processes of the app are stopped during a flood that goes on for 100 s.
+  Must hold: the stream's queue is never seen over 256 KB (64 KB allowed for a block under way), the server closes the connection by itself, the same server lives on.
+Trial: natural parts 1 and 2, forced part 1. The counted run waits for the other change in the same file and for new builds.

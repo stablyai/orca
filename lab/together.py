@@ -41,7 +41,19 @@ def proven_at_end(r, log, made_up=None):
     return n
 
 
+def holds(by):
+    """Rows without a limit: from the last output before a loss to the next picture, the next output, and the first newer number on the screen."""
+    for a, (size, v) in by.items():
+        hit = sum(bool(x) for x in v)
+        flat = [l for x in v for l in x]
+        print(f"{a}: losses that reached the app in {hit} of {size} floods, {len(flat)} in all, {sum(l[0] == 'gap' for l in flat)} without a picture")
+        for i, name in ((1, 'to the picture'), (2, 'longest hold, to the next output'), (3, 'to newer output on the screen')):
+            d = sorted(max(l[i] for l in x if l[i] is not None) for x in v if any(l[i] is not None for l in x))
+            if d: print(f"  {name}: median {d[len(d) // 2]} ms, 90th percentile {d[int(len(d) * 0.9)]} ms, 99th {d[int(len(d) * 0.99)]} ms, longest {d[-1]} ms; no end seen {sum(l[i] is None for l in flat)}")
+
+
 t = collections.Counter()
+lost = {}
 seen = collections.Counter()
 events = collections.defaultdict(list)
 asks, back = (collections.defaultdict(lambda: collections.defaultdict(list)) for _ in range(2))
@@ -101,6 +113,9 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                 print('  SELF-TEST', os.path.basename(job), os.path.basename(d), json.dumps(x)[:500], f'{own} of {more} repeats proven')
                 t[arm, 'repeats'] += more > own; t[arm, 'missing'] += r1['missing'] > (x['check'] == 'missing'); t[arm, 'changed'] += r1['changed'] > 0
                 t[arm, 'repeats in the self-test'] += more
+            lost.setdefault(arm, [0, []]); lost[arm][0] += size; lost[arm][1] += [(m or {}).get('losses', []) for m in n['meters']]
+            for x in r:
+                if 'stands still' in x['step']: print('  APP STANDS STILL', os.path.basename(job), os.path.basename(d), x['ok'], x.get('error'), json.dumps({k: v for k, v in x['notes'].items() if k != 'reads'}))
             for m in n['meters']:
                 t[arm, 'pictures that the app asked for'] += (m or {}).get('asked', 0); t[arm, 'pictures that the server pushed'] += (m or {}).get('pushed', 0)
                 t[arm, 'floods with a freeze over 1 s'] += (m or {}).get('seenGap', 0) > 1000
@@ -165,5 +180,6 @@ for a in ARMS:
     print(f"{a}: in 100 floods {100 * t[a, 'pictures that the app asked for'] / max(1, t[a, 'floods']):.1f} pictures asked and {100 * t[a, 'pictures that the server pushed'] / max(1, t[a, 'floods']):.1f} pushed; output time against main {st.mean(v):+.1%}")
 if '--five' in sys.argv:
     for a in FIXED: checks[f'{a}: no gap sent, not even one that a picture covered later'] = t[a, 'gaps, also when a picture covered them later'] == 0
+holds(lost)
 for k, v in checks.items(): print('pass' if v else 'MISS', k)
 print('PASS' if all(checks.values()) else 'MISSED')
