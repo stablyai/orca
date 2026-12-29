@@ -40,7 +40,7 @@ import { readStayingHandOver } from '../../persistence/moving-wsl-projects/deskt
 import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
-import { createClaudeUsageLimitNotices } from '../../claude-accounts/claude-usage-limit-notice'
+import { createClaudeUsageLimitNotices } from '../../runtime/push/notifications/claude-usage-limit-notice'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
 import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { bindTerminalPaneStatusLifecycle } from '../../ipc/pty/pane/terminal-pane-status-lifecycle'

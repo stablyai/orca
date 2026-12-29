@@ -11,8 +11,8 @@ import {
   getManagedAccountInlineLabel
 } from '#shared/agent-accounts/managed-account-display-names'
 import { englishTranslate } from '#shared/i18n/english-translate'
-import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
-import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import type { OwnerNotice } from './runtime-mobile-notification-controller'
 
 type NoticeSettings = Pick<
   GlobalSettings,
