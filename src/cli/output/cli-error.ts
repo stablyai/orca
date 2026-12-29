@@ -12,6 +12,7 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { isServerOnlyInstall } from '../runtime/app-launch/serve-app-launcher'
 import { browserTextForTerminal, escapeJsonControls } from '../browser/browser-text-for-terminal'
 import { readableCliErrorMessage } from './cli-error-explanations'
 import {
@@ -147,8 +148,9 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
   if (error instanceof RuntimeRpcFailureError) {
     return `${message}\nOrca is running but not ready for this yet. Wait a few seconds and retry; do not run '${command} open'. If it keeps failing and '${command} status --json' shows app.desktopWindowStatus "openable", Orca's window is closed: ask the user to reopen it.`
   }
+  const start = `${command} ${isServerOnlyInstall(process.env) ? 'serve' : 'open'}`
   // Agents read this; a quit is not a crash, and the CLI works again once Orca is back.
-  return `${message}\nOrca isn't running right now. Your terminal session is still running. Check '${command} status --json' and retry this command later. Run '${command} open' only if the user asks.`
+  return `${message}\nOrca isn't running right now. Your terminal session is still running. Check '${command} status --json' and retry this command later. Run '${start}' only if the user asks.`
 }
 
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
