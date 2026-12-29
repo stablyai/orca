@@ -15,7 +15,7 @@ import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { gitHubHowToAsk } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
-  gitHubLoginFor
+  gitHubUserFor
 } from '../../../../../shared/connector-bot-github-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
@@ -41,7 +41,7 @@ export function useGitHubCard(
   const view = useBotGitHub(bot.hostId)
   const login =
     view.status === 'ready' && installation
-      ? gitHubLoginFor(view.github, installation.installationId)
+      ? gitHubUserFor(view.github, installation.installationId)?.login
       : null
   const hostName = useBotHostLabel(bot.hostId)
   const face =

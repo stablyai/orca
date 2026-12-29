@@ -13,7 +13,7 @@ export const TERMINAL_SUBMIT_INPUT_METHODS = [
     handler: async (params, { runtime, caller }): Promise<{ input: string }> => {
       const ptyId =
         'terminal' in params
-          ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
+          ? runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
           : caller?.kind === 'desktop'
             ? params.ptyId
             : null

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
@@ -10,6 +9,8 @@ import {
   toGitHubProjectIdentity,
   type GitHubProjectIdentity as GitHubProjectRef
 } from '../../../../src/shared/github/projects/project-identity'
+import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { ListGroup, SectionHeader, ListRow } from '../../components/list/ListGroup'
 import {
@@ -17,7 +18,7 @@ import {
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from '../task-list/mobile-tasks-options'
 
-export function renderMobileTasksGitHubProjectPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksGitHubProjectPicker(model: ProjectBoardSheetModel) {
   const { setShowGitHubProjectPicker, showGitHubProjectPicker, styles, t, taskUiReady } = model
   return (
     <BottomDrawer
@@ -39,7 +40,7 @@ export function renderMobileTasksGitHubProjectPicker(model: ConnectionPresentati
 
 /** Search, add by URL, and the pinned, recent and browsable projects; `onPicked` leaves the picker. */
 export function renderMobileTasksGitHubProjectPickerBody(
-  model: ConnectionPresentationModel,
+  model: ProjectBoardSheetModel,
   onPicked: () => void
 ) {
   const {
@@ -291,12 +292,17 @@ export function renderMobileTasksGitHubProjectPickerBody(
   )
 }
 
-export function renderMobileTasksGitHubProjectViewPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksGitHubProjectViewPicker(
+  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'isGithubProjectSearch'>
+) {
   const { t } = model
   const pending = model.pendingGitHubProjectViewSelection
   return (
     <PickerModal
-      visible={model.taskUiReady && model.showGitHubProjectViewPicker}
+      // Views can arrive after the board was left; the choice then waits for the board.
+      visible={
+        model.taskUiReady && model.isGithubProjectSearch && model.showGitHubProjectViewPicker
+      }
       title={
         pending
           ? t('tasks.githubProjectPickers.chooseView', 'Choose Project View')
@@ -317,10 +323,7 @@ export function renderMobileTasksGitHubProjectViewPicker(model: ConnectionPresen
   )
 }
 
-export function selectMobileTasksGitHubProjectView(
-  model: ConnectionPresentationModel,
-  viewId: string
-) {
+export function selectMobileTasksGitHubProjectView(model: ProjectBoardSheetModel, viewId: string) {
   const pending = model.pendingGitHubProjectViewSelection
   const view = (pending?.views ?? model.githubProjectViews).find(
     (candidate) => candidate.id === viewId
@@ -346,10 +349,7 @@ export function selectMobileTasksGitHubProjectView(
 }
 
 // Picking the active field again flips it to descending, then back to the view's own order.
-export function cycleMobileTasksGitHubProjectSort(
-  model: ConnectionPresentationModel,
-  fieldId: string
-) {
+export function cycleMobileTasksGitHubProjectSort(model: ProjectBoardSheetModel, fieldId: string) {
   if (fieldId === PROJECT_VIEW_DEFAULT_SORT) {
     model.setGithubProjectSortOverride(null)
     return

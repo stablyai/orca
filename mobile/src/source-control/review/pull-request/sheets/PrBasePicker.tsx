@@ -33,9 +33,11 @@ export function PrBasePicker({
     const trimmed = query.trim()
     if (!client || !trimmed) {
       setResults(null)
+      setFailed(false)
       return
     }
     let stale = false
+    setFailed(false)
     // Same debounce as desktop's base search.
     const timer = setTimeout(() => {
       void searchMobilePrBaseRefs(client, worktreeId, trimmed)
@@ -47,7 +49,7 @@ export function PrBasePicker({
         })
         .catch(() => {
           if (!stale) {
-            setResults([])
+            setResults(null)
             setFailed(true)
           }
         })
@@ -58,7 +60,7 @@ export function PrBasePicker({
     }
   }, [client, query, worktreeId])
 
-  const options = results ?? [current]
+  const options = results ?? (current ? [current] : null)
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
@@ -77,7 +79,7 @@ export function PrBasePicker({
           <Text style={sheetStyles.error}>
             {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
           </Text>
-        ) : options.length === 0 ? (
+        ) : !options ? null : options.length === 0 ? (
           <Text style={sheetStyles.note}>
             {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>

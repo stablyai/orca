@@ -19,8 +19,8 @@ it.each([
   ['a phone', { ...paired, clientKind: 'mobile' }, true]
 ] as const)('bots.delete from %s', async (_caller, transport, allowed) => {
   const runtime = new OrcaRuntimeService(null)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-  const remove = vi.spyOn(runtime.bots, 'delete').mockResolvedValue({ deleted: true })
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
+  const remove = vi.spyOn(runtime.parts.bots.records, 'delete').mockResolvedValue({ deleted: true })
   const response = await new RpcDispatcher({ runtime, methods: BOT_METHODS }).dispatch(
     { id: 'r1', authToken: 't', method: 'bots.delete', params: { botId: 'bot-1' } },
     transport
