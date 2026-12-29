@@ -23,7 +23,7 @@ export type RemovedBrowserHistory = BrowserHistoryRows & { removalId: string }
 
 /** A removal or an Undo that the saved history and the other windows follow. */
 export type BrowserHistoryEdit =
-  | { removed: BrowserHistoryRemoval }
+  | { removed: BrowserHistoryRemoval; removedUrls?: string[] }
   | { restored: RemovedBrowserHistory }
 
 export type BrowserHistoryRow = BrowserHistoryEntry | WorkspaceDocHistoryEntry
