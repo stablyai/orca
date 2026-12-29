@@ -14,8 +14,8 @@ import { startRuntimeSubscriptions } from './parts/runtime-subscriptions'
 
 /**
  * The front door of the runtime: RPC handlers, IPC and the CLI call it. Each of its `parts` owns one job
- * and its state. The file, git, review, skill, repository, browser and automation commands are offered
- * here by `installCommandSurfaces`, and the Linear ones by `installRuntimeLinearCommandSurface`.
+ * and its state. The file, git, review, skill, repository and browser commands are offered here
+ * by `installCommandSurfaces`, and the Linear ones by `installRuntimeLinearCommandSurface`.
  */
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: the constructor installs every name of the merged interface.
 export class OrcaRuntimeService {
