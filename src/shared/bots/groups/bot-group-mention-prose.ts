@@ -9,7 +9,7 @@ const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 // A fence opens on a line of its own or in a list. Keep the single-line ~~~ ... ~~~ shorthand.
 const UNADDRESSED_PROSE =
-  /(?=```|~~~)(?<=(?<prefix>^ {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+)*))(?:~{3,}(?!~)[^\r\n]*?~~~|(?<fence>`{3,}(?!`)(?![^\r\n]*`)|~{3,}))|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"/gmu
+  /(?=```|~~~)(?<=(?<prefix>^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*))(?:~{3,}(?!~)[^\r\n]*?~~~|(?<fence>`{3,}(?!`)(?![^\r\n]*`)|~{3,}))|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"/gmu
 // A closing line may carry an explicit address, as in "``` @Alice please check".
 const FENCE_END = /^([ \t]*)(`{3,}|~{3,})(?=[ \t]*$|[ \t]+@)/gm
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
@@ -33,21 +33,27 @@ const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
 const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
 const blank = (span: string) => ' '.repeat(span.length)
 
-/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
- *  end there. The first words, also those after a reply's quote, are never code: a send trims its
- *  text, and the preview sees the draft without the quote. Run it before image markers go: the
- *  spaces they leave are no indent. */
-export function blankIndentedMentions(text: string): string {
+// A send trims leading spaces, including after a reply's quote. List continuations own their indent.
+function indentedCode(text: string) {
   const words = text.replace(LEADING_QUOTE, '')
   const first = text.length - words.length
   let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
-  return text.replace(INDENTED_LINE, (line, offset: number) => {
+  const contains = (offset: number) => {
     if (offset <= first) {
-      return line
+      return false
     }
     inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
-    return inCode(offset - first) ? line.replaceAll('@', ' ') : line
-  })
+    return inCode(offset - first)
+  }
+  return { first, contains }
+}
+
+// Run before image markers go: the spaces they leave are no indent.
+export function blankIndentedMentions(text: string): string {
+  const code = indentedCode(text)
+  return text.replace(INDENTED_LINE, (line, offset: number) =>
+    code.contains(offset) ? line.replaceAll('@', ' ') : line
+  )
 }
 
 export function maskGroupMentionData(text: string, reply: boolean): string {
@@ -59,7 +65,7 @@ export function maskGroupMentionData(text: string, reply: boolean): string {
 
 function fenceEnd(source: string, from: number, marker: string, prefix: string): number {
   // A list can indent its closing line beyond the three spaces allowed at top level.
-  const topLevel = prefix.trim() === ''
+  const topLevel = /^ {0,3}$/.test(prefix)
   FENCE_END.lastIndex = from
   for (let end = FENCE_END.exec(source); end; end = FENCE_END.exec(source)) {
     if (end[2].startsWith(marker) && (!topLevel || !INDENTED_CODE.test(end[1]))) {
@@ -72,17 +78,25 @@ function fenceEnd(source: string, from: number, marker: string, prefix: string):
 function maskProse(source: string, pattern: RegExp): string {
   // Repeated unmatched opening quotes must not scan the rest of a draft on every match.
   const lastClose = source.lastIndexOf('\u201d')
+  let code: ReturnType<typeof indentedCode> | undefined
   let visible = ''
   let from = 0
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
     if (match.groups?.fence) {
+      const { fence, prefix } = match.groups
+      if (INDENTED_CODE.test(prefix)) {
+        code ??= indentedCode(source)
+        if (code.contains(start - prefix.length)) {
+          continue
+        }
+      }
       pattern.lastIndex = fenceEnd(
         source,
         pattern.lastIndex,
-        match.groups.fence,
-        match.groups.prefix
+        fence,
+        start === code?.first ? '' : prefix
       )
     } else if (match[0] === '\u201c') {
       if (start > lastClose) {
