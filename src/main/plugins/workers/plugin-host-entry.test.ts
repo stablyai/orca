@@ -9,12 +9,12 @@ import {
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   WORKER_EVENTS
 } from '../../../shared/plugins/workers/plugin-host-protocol'
-import { pluginWorkerForkOptions } from './parent-process/plugin-worker-env'
+import { pluginWorkerLaunchOptions } from './parent-process/plugin-worker-env'
 
-// Stands in for Electron main: forks the worker as production does and relays to the test.
-const PARENT_SOURCE = `
+function parentSource(backend: boolean): string {
+  return `
 import { fork } from 'node:child_process'
-const options = ${JSON.stringify(pluginWorkerForkOptions({}, true))}
+const options = ${JSON.stringify(pluginWorkerLaunchOptions({}, true, backend))}
 const child = fork(process.argv[2], [], {
   ...options,
   execArgv: ['--import', 'tsx'],
@@ -26,6 +26,7 @@ child.stderr.resume()
 child.on('message', (message) => process.send({ workerPid: child.pid, event: message.event }))
 process.on('message', (message) => child.send(message))
 `
+}
 
 const RECORD_EXIT = `process.on('exit', (code) => writeFileSync(process.env.EXIT_MARKER, String(code)))`
 
@@ -98,10 +99,10 @@ describe('plugin host entry after its parent dies', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function startReadyWorker(pluginSource: string) {
+  async function startReadyWorker(pluginSource: string, backend = false) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
     await writeFile(join(dir, 'index.mjs'), pluginSource)
-    await writeFile(join(dir, 'parent.mjs'), PARENT_SOURCE)
+    await writeFile(join(dir, 'parent.mjs'), parentSource(backend))
     const markers = {
       blocked: join(dir, 'blocked-marker'),
       cleanup: join(dir, 'cleanup-marker'),
@@ -169,10 +170,13 @@ describe('plugin host entry after its parent dies', () => {
     expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
   })
 
-  it.runIf(process.platform === 'win32')(
-    'reaps a detached worker whose event loop is blocked after the parent dies',
-    async () => {
-      const { intermediate, markers } = await startReadyWorker(BLOCKED_EVENT_LOOP_PLUGIN)
+  it.each(process.platform === 'win32' ? ['main', 'backend'] : ['backend'])(
+    'reaps a blocked worker after its %s parent dies',
+    async (owner) => {
+      const { intermediate, markers } = await startReadyWorker(
+        BLOCKED_EVENT_LOOP_PLUGIN,
+        owner === 'backend'
+      )
       await vi.waitFor(
         async () => {
           const marker = await readFile(markers.blocked, 'utf8')
