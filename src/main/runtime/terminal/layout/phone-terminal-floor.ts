@@ -153,10 +153,8 @@ export class PhoneTerminalFloor {
     if (!sub) {
       return { updated: false, applied: false }
     }
-    if (claim) {
-      if (!displayModes.releaseDesktopRestoreHold(ptyId)) {
-        return { updated: true, applied: false }
-      }
+    // Backfill a desktop baseline only when releasing a Restore hold; Auto claims fit below and explicit Desktop stays passive.
+    if (claim && displayModes.releaseDesktopRestoreHold(ptyId)) {
       const sz = records.rendererSizes.get(ptyId) ?? this.host.getTerminalSize(ptyId)
       sub.previousCols ??= sz?.cols ?? null
       sub.previousRows ??= sz?.rows ?? null
