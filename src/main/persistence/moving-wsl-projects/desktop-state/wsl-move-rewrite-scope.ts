@@ -16,7 +16,6 @@ export type WslMoveRewriteScope = {
   /** A worktree id, workspace key or host-qualified identity of a moved project. */
   inScope: (owner: string) => boolean
   repoInScope: (repoId: string) => boolean
-  /** A project group the move copied to the host under its own id; the local one may stay too. */
   groupInScope: (groupId: string) => boolean
   /** Of a folder saved under several spellings, the one Orca lists. */
   isShownWorktree: (worktreeId: string) => boolean

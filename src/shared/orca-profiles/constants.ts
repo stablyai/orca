@@ -20,7 +20,9 @@ import { cloneDefaultWorkspaceStatuses } from '../workspace/status/workspace-sta
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../worktree/row-display/card-properties'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import {
+  DEFAULT_ACTIVITY_INBOX_GROUP_BY,
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+  DEFAULT_ACTIVITY_SOURCE_LEVEL,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../agent-status/presentation/agents-view-thread-filters'
@@ -172,8 +174,8 @@ export function getDefaultUIState(): PersistedUIState {
     agentsCollapsedGroups: [],
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
     activityInboxHiddenSources: [],
-    activityInboxSourceLevel: 'session',
-    activityInboxGroupBy: 'none',
+    activityInboxSourceLevel: DEFAULT_ACTIVITY_SOURCE_LEVEL,
+    activityInboxGroupBy: DEFAULT_ACTIVITY_INBOX_GROUP_BY,
     collapsedGroups: [],
     uiZoomLevel: 0,
     editorFontZoomLevel: 0,

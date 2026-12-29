@@ -311,9 +311,10 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       [ON_HOST]: true
     })
     expect(routed.activityInboxHiddenSources).toEqual([
-      ...ui.activityInboxHiddenSources,
       'repo:runtime:wsl%3AUbuntu\0app',
-      `workspace:runtime:wsl%3AUbuntu\0${ON_HOST}`
+      `workspace:runtime:wsl%3AUbuntu\0${ON_HOST}`,
+      'repo:win',
+      'session:leaf'
     ])
     expect(routed.explorerDisplayRootByWorktree).toEqual({
       ...ui.explorerDisplayRootByWorktree,

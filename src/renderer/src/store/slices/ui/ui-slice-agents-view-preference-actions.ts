@@ -1,14 +1,13 @@
 import type { UISlice } from './ui-slice-contract'
 import {
+  DEFAULT_ACTIVITY_INBOX_GROUP_BY,
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+  DEFAULT_ACTIVITY_SOURCE_LEVEL,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
-import {
-  DEFAULT_ACTIVITY_SOURCE_LEVEL,
-  normalizeActivityHiddenSources
-} from '#shared/agent-status/presentation/activity-hidden-sources'
+import { normalizeActivityHiddenSources } from '../../../../../shared/agent-status/presentation/activity-hidden-sources'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import type { AppStoreSet } from '../../types'
 
@@ -96,7 +95,7 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
       set({ activityInboxSourceLevel })
       window.api.ui.set({ activityInboxSourceLevel }).catch(console.error)
     },
-    activityInboxGroupBy: 'none',
+    activityInboxGroupBy: DEFAULT_ACTIVITY_INBOX_GROUP_BY,
     setActivityInboxGroupBy: (v) => {
       set({ activityInboxGroupBy: v })
       window.api.ui.set({ activityInboxGroupBy: v }).catch(console.error)

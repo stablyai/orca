@@ -1,4 +1,3 @@
-import { ACTIVITY_SOURCE_LEVELS } from '#shared/agent-status/presentation/activity-hidden-sources'
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -20,6 +19,7 @@ import {
   ACTIVITY_GROUP_BY_VALUES,
   ACTIVITY_INBOX_GROUP_BY_VALUES,
   ACTIVITY_INBOX_STATUS_FILTER_VALUES,
+  ACTIVITY_SOURCE_LEVELS,
   THREAD_READ_FILTER_VALUES
 } from '../../agent-status/presentation/agents-view-thread-filters'
 import { isReleaseChannel } from '../../updater/release-channel'

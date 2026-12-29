@@ -5,7 +5,11 @@
  * stay for a lossless downgrade; only the last-active worktree, a single value, moves. A second
  * run finds every copy present and changes nothing.
  */
-import { normalizeActivityHiddenSources } from '#shared/agent-status/presentation/activity-hidden-sources'
+import {
+  formatActivitySourceKey,
+  normalizeActivityHiddenSources,
+  parseActivitySourceKey
+} from '../../../../shared/agent-status/presentation/activity-hidden-sources'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
@@ -17,7 +21,7 @@ import type {
 import type { WorkspaceCleanupDismissal } from '../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupHostIdentity } from '../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { resolveVisibleWorkspaceHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -48,8 +52,6 @@ export type WslMoveUiRoutingState = Pick<
 const SETUP_SCRIPT_DISMISSAL_PREFIX = 'generation-v1:'
 const LINEAGE_GROUP_PREFIX = 'lineage:'
 const CLEANUP_IDENTITY_SEPARATOR = '\0'
-// Mirrors activity-source-keys.ts: `<kind>:<id>` here, `<kind>:<host>\0<id>` on another host.
-const ACTIVITY_SOURCE_KEY = /^(group|repo|workspace|folder):([^\0]+)$/
 
 /** Only the fields that change; empty when the UI already routes to the host. */
 export function rewriteWslMoveUiRouting(
@@ -132,7 +134,7 @@ export function rewriteWslMoveUiRouting(
   if (collapsed) {
     updates.collapsedGroups = collapsed
   }
-  const hiddenSources = addHostHiddenSources(ui.activityInboxHiddenSources, scope)
+  const hiddenSources = moveHostHiddenSources(ui.activityInboxHiddenSources, scope)
   if (hiddenSources) {
     updates.activityInboxHiddenSources = hiddenSources
   }
@@ -319,23 +321,40 @@ function addHostLineageGroups(
   return added.length > 0 ? [...groups, ...added] : null
 }
 
-/** A group, project, folder or workspace hidden in Activity stays hidden under the host. */
-function addHostHiddenSources(
+/** No older build reads the hidden sources, so a moved source's key moves; a project group may stay here too. */
+function moveHostHiddenSources(
   hidden: string[] | undefined,
   scope: WslMoveRewriteScope
 ): string[] | null {
-  const added = (hidden ?? []).flatMap((key) => {
-    const [, kind, id] = ACTIVITY_SOURCE_KEY.exec(key) ?? []
-    const moved =
+  if (!hidden) {
+    return null
+  }
+  const moved = hidden.flatMap((key) => {
+    const source = parseActivitySourceKey(key)
+    if (!source || source.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return [key]
+    }
+    const { kind, id } = source
+    const inScope =
       kind === 'group'
         ? scope.groupInScope(id)
         : kind === 'repo'
           ? scope.repoInScope(id)
-          : kind !== undefined && scope.inScope(kind === 'folder' ? folderWorkspaceKey(id) : id)
-    const hostKey = moved
-      ? `${kind}:${scope.destinationHostId}\0${kind === 'workspace' ? scope.worktreeId(id) : id}`
-      : null
-    return hostKey && !hidden?.includes(hostKey) ? [hostKey] : []
+          : kind === 'workspace'
+            ? scope.inScope(id)
+            : kind === 'folder' && scope.inScope(folderWorkspaceKey(id))
+    if (!inScope) {
+      return [key]
+    }
+    const hostKey = formatActivitySourceKey(
+      kind,
+      kind === 'workspace' ? scope.worktreeId(id) : id,
+      scope.destinationHostId
+    )
+    return kind === 'group' ? [key, hostKey] : [hostKey]
   })
-  return hidden && added.length > 0 ? normalizeActivityHiddenSources([...hidden, ...added]) : null
+  const next = normalizeActivityHiddenSources(moved)
+  return next.length !== hidden.length || next.some((key, index) => key !== hidden[index])
+    ? next
+    : null
 }

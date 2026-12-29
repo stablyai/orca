@@ -1,16 +1,45 @@
-// Which sources the owner lists and unticked in Activity, as source keys (`repo:…`, `session:…`).
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 
-/** Coarse to fine, as the Inbox grouped: a project group, a project, a workspace, one agent session. */
-export const ACTIVITY_SOURCE_LEVELS = ['group', 'project', 'workspace', 'session'] as const
-export type ActivitySourceLevel = (typeof ACTIVITY_SOURCE_LEVELS)[number]
-export const DEFAULT_ACTIVITY_SOURCE_LEVEL: ActivitySourceLevel = 'session'
+const ACTIVITY_SOURCE_KINDS = ['group', 'repo', 'folder', 'workspace', 'bot', 'session'] as const
+export type ActivitySourceKind = (typeof ACTIVITY_SOURCE_KINDS)[number]
+export type ActivitySourceRef = { kind: ActivitySourceKind; id: string; hostId: ExecutionHostId }
 
-export function normalizeActivitySourceLevel(value: unknown): ActivitySourceLevel {
-  return ACTIVITY_SOURCE_LEVELS.find((level) => level === value) ?? DEFAULT_ACTIVITY_SOURCE_LEVEL
+const isActivitySourceKind = (value: string): value is ActivitySourceKind =>
+  (ACTIVITY_SOURCE_KINDS as readonly string[]).includes(value)
+
+export function formatActivitySourceKey(
+  kind: ActivitySourceKind,
+  id: string,
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+): string {
+  return `${kind}:${hostId === LOCAL_EXECUTION_HOST_ID ? id : `${hostId}\0${id}`}`
 }
 
-/** The most hidden sources kept; older ones fall off first. */
-export const ACTIVITY_HIDDEN_SOURCES_LIMIT = 500
+export function activitySourceKindOf(key: string): ActivitySourceKind | null {
+  const kind = key.slice(0, Math.max(key.indexOf(':'), 0))
+  return isActivitySourceKind(kind) ? kind : null
+}
+
+export function parseActivitySourceKey(key: string): ActivitySourceRef | null {
+  const kind = activitySourceKindOf(key)
+  if (!kind) {
+    return null
+  }
+  const hosted = key.slice(kind.length + 1)
+  const nul = hosted.indexOf('\0')
+  if (nul === -1) {
+    return hosted ? { kind, id: hosted, hostId: LOCAL_EXECUTION_HOST_ID } : null
+  }
+  const hostId = parseExecutionHostId(hosted.slice(0, nul))?.id
+  const id = hosted.slice(nul + 1)
+  return hostId && id ? { kind, id, hostId } : null
+}
+
+const ACTIVITY_HIDDEN_SOURCES_LIMIT = 500
 
 export function normalizeActivityHiddenSources(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -22,11 +51,11 @@ export function normalizeActivityHiddenSources(value: unknown): string[] {
   return [...new Set(keys)].slice(-ACTIVITY_HIDDEN_SOURCES_LIMIT)
 }
 
-export function withActivitySourceShown(
+export function withActivitySourcesShown(
   hidden: readonly string[],
-  key: string,
+  keys: readonly string[],
   shown: boolean
 ): string[] {
-  const rest = hidden.filter((held) => held !== key)
-  return normalizeActivityHiddenSources(shown ? rest : [...rest, key])
+  const rest = hidden.filter((held) => !keys.includes(held))
+  return normalizeActivityHiddenSources(shown ? rest : [...rest, ...keys])
 }

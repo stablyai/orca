@@ -1,4 +1,3 @@
-import type { ActivitySourceLevel } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
@@ -8,6 +7,7 @@ import type {
   ActivityGroupBy,
   ActivityInboxGroupBy,
   ActivityInboxStatusFilter,
+  ActivitySourceLevel,
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type {

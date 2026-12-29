@@ -1,4 +1,3 @@
-import type { ActivitySourceLevel } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
@@ -36,6 +35,7 @@ import type {
   ActivityGroupBy,
   ActivityInboxGroupBy,
   ActivityInboxStatusFilter,
+  ActivitySourceLevel,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
