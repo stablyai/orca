@@ -44,8 +44,12 @@ it('refuses Jira credential changes from a CLI over a pairing while leaving read
     viewer: { accountId: '1', displayName: 'T', email: null }
   })
   const runtime = {
-    getRuntimeId: () => 'runtime-test',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'runtime-test'
+      },
+      browser: noClientBrowserPages
+    },
     jiraConnect: vi.fn(okViewer),
     jiraDisconnect: vi.fn(async () => undefined),
     jiraSelectSite: vi.fn(async () => ({ connected: true, viewer: null })),

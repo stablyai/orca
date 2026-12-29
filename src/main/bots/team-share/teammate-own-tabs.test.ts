@@ -250,7 +250,7 @@ describe('teammate own surfaces', () => {
 
     // It returns after a host restart still showing the page, as the host before the restart made it.
     const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -336,7 +336,7 @@ describe('teammate own surfaces', () => {
     placedBy = 'host-before-restart'
   ) {
     return r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,

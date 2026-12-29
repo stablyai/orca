@@ -176,7 +176,7 @@ export class JsonlRpcAgentConnection {
     return awaitProviderChildSpawn(this.managed.child)
   }
   get closed(): boolean {
-    return this.peer.closed
+    return this.peer.closed || this.peer.drainingRelay
   }
   get requestIdPrefix(): string {
     return this.peer.requestIdPrefix
