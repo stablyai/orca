@@ -1,4 +1,5 @@
 import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
@@ -83,6 +84,8 @@ export class OrcaAccountService {
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
   private readonly pendingSignOuts = new Set<Promise<SignOutCurrentOrcaProfileResult>>()
+  private readonly deletionRequests = new Set<Promise<DesktopAccountDeletionStartResult>>()
+  private deletionSignOut: { profileId: string; userId: string; generation: number } | null = null
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -190,11 +193,53 @@ export class OrcaAccountService {
     return previewCurrentOrcaAccountDeletion(this.userDataPath())
   }
 
-  accountDeletionStart(
+  async accountDeletionStart(
     email: string,
     expectedUserId: string
   ): Promise<DesktopAccountDeletionStartResult> {
-    return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
+    if (this.isShuttingDown()) {
+      return { status: 'failed', error: 'shutting_down' }
+    }
+    const auth = this.getAuthStatus()
+    const profileId = auth.activeProfileId
+    if (
+      auth.cloud?.userId !== expectedUserId ||
+      (this.accountBoundLinks && this.accountBoundLinks.profileId() !== profileId)
+    ) {
+      return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
+    }
+    const path = this.userDataPath()
+    const generation = accountSessionGeneration(profileId, path)
+    const request = startCurrentOrcaAccountDeletion(path, email, expectedUserId)
+    this.deletionRequests.add(request)
+    try {
+      const result = await request
+      if (
+        (result.status === 'deleting' || result.status === 'started_with_problem') &&
+        accountSessionGeneration(profileId, path) === generation
+      ) {
+        this.deletionSignOut = { profileId, userId: result.userId, generation }
+      }
+      return result
+    } finally {
+      this.deletionRequests.delete(request)
+    }
+  }
+
+  // A closing window can lose the deletion reply or the warning's dismiss handler.
+  async finishAccountDeletionOnQuit(timeoutMs: number): Promise<void> {
+    if (!this.isShuttingDown()) {
+      return
+    }
+    if (this.deletionRequests.size) {
+      await withTimeoutResult(Promise.allSettled(this.deletionRequests), timeoutMs)
+    }
+    const pending = this.deletionSignOut
+    if (pending) {
+      void this.startSignOut({ expectedUserId: pending.userId }).catch((error) => {
+        console.error('[orca-account] Could not sign out after deletion at quit', error)
+      })
+    }
   }
 
   async refreshAuth(options?: {
@@ -238,12 +283,24 @@ export class OrcaAccountService {
     if (this.isShuttingDown()) {
       throw new Error('Orca is shutting down. Retry sign-out after restarting Orca.')
     }
+    return this.startSignOut(args)
+  }
+
+  private async startSignOut(
+    args?: SignOutCurrentOrcaProfileArgs
+  ): Promise<SignOutCurrentOrcaProfileResult> {
     // The destination profile may already be on disk while the old window is still open.
     if (args || this.accountBoundLinks) {
       const auth = this.getAuthStatus()
+      const deletion = this.deletionSignOut
       if (
         (this.accountBoundLinks && this.accountBoundLinks.profileId() !== auth.activeProfileId) ||
-        (args && auth.cloud?.userId !== args.expectedUserId)
+        (args && auth.cloud?.userId !== args.expectedUserId) ||
+        (deletion &&
+          args?.expectedUserId === deletion.userId &&
+          (auth.activeProfileId !== deletion.profileId ||
+            accountSessionGeneration(deletion.profileId, this.userDataPath()) !==
+              deletion.generation))
       ) {
         return { status: 'account-changed', auth }
       }
@@ -256,6 +313,7 @@ export class OrcaAccountService {
     try {
       // Local unlink runs synchronously. Only the captured session's remote cleanup remains.
       pending = signOutCurrentOrcaProfile(this.userDataPath())
+      this.deletionSignOut = null
       this.pendingSignOuts.add(pending)
       const remove = (): boolean => this.pendingSignOuts.delete(pending)
       void pending.then(remove, remove)

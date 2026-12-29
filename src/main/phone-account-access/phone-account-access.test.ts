@@ -29,6 +29,7 @@ import { publishSystemResume } from '../power/system-power-lifecycle'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { AccountPhonesStore } from './account-phones-store'
+import { leaveAccount } from './leave-account'
 import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
@@ -319,6 +320,36 @@ afterEach(async () => {
 })
 
 describe('when a computer calls Orca Cloud', () => {
+  it('keeps the computer listed when a previous sign-out finishes after signing back in', async () => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const departing = leaveAccount(
+      root,
+      { apiBaseUrl: AUTH },
+      identity,
+      {
+        accessToken: 'departing',
+        refreshToken: 'previous',
+        expiresAt: NOW + HOUR_MS,
+        capabilities: { flags: { [ORCA_CLOUD_PHONE_SIGN_IN_FLAG]: true }, refreshedAt: NOW }
+      },
+      async () => {
+        started.resolve()
+        await release.promise
+        cloud.registered = []
+        return new Response(null, { status: 204 })
+      }
+    )
+    await started.promise
+    signIn()
+    access.start()
+    await settle()
+    release.resolve()
+    await departing
+    await settle()
+    expect(cloud.registered.map((computer) => computer.name)).toEqual(['Studio Mac'])
+  })
+
   it('makes no request signed out, switched off or on a server, and stops at once when turned off', async () => {
     access.start()
     await settle(2 * HOUR_MS)

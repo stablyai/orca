@@ -398,8 +398,9 @@ describe('commitExchangedCloudSession', () => {
     }
     expect(account.getAuthStatus().activeProfileId).toBe(profileId)
     expect(account.avatarWriteSession()).toBeNull()
-    await expect(account.signOut()).resolves.toMatchObject({ auth: { state: 'local' } })
-    expect(account.avatarWriteSession()).toBeNull()
+    cleanup.failBeforeIndex = true
+    await expect(account.signOut()).rejects.toThrow('EIO')
+    cleanup.failBeforeIndex = false
     expect(await store.begin(previous)).toBeNull()
     expect(await store.save(pending, png)).toBe(false)
     expect(await store.reset(previous)).toBe(false)
@@ -408,7 +409,6 @@ describe('commitExchangedCloudSession', () => {
     expect(storedRefreshToken()).toBeNull()
     expect(linkedUserId()).toBeUndefined()
     expect(await open().read()).toBeNull()
-    expect(await store.reset(previous)).toBe(false)
     await commit(exchangeFor('user-a', 'a-returned'))
     expect((await open().read())?.src).toBe(png)
     expect(await store.reset(await version())).toBe(true)

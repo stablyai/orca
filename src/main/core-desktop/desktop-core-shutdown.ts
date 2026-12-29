@@ -2,7 +2,7 @@ import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
-import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
+import { quitTeardownDeadlineMs, settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
@@ -157,6 +157,11 @@ export function beginDesktopCoreShutdown(
   markHostShuttingDown()
   runtime?.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
+  const account = core.orcaAccount
+  // Leave the other half of the quit budget for the final profile flush.
+  const deletionSignOut = account
+    ?.finishAccountDeletionOnQuit(quitTeardownDeadlineMs(trigger === 'update') / 2)
+    .catch((error) => console.error('[shutdown] Failed to finish account deletion:', error))
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
     () => true,
@@ -230,6 +235,7 @@ export function beginDesktopCoreShutdown(
     paintLedgerSave,
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
+    deletionSignOut,
     profileCheckpoint.catch(() => {}),
     finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
@@ -283,7 +289,7 @@ export function beginDesktopCoreShutdown(
     { name: 'runtime-rpc', promise: rpcStopAndClear },
     {
       name: 'account-sign-out',
-      promise: rpcStopAndClear.then(() => core.orcaAccount?.settleSignOuts())
+      promise: Promise.all([rpcStopAndClear, deletionSignOut]).then(() => account?.settleSignOuts())
     },
     { name: 'watchers', promise: watcherShutdown },
     { name: 'emulator', promise: emulatorShutdown },

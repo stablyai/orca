@@ -2,6 +2,8 @@
 // that runs no connector, so the share list is read when the cloud says it changed instead of polled.
 // It also routes each share-list read: as the sign-in itself while it may hold this socket.
 import type { z } from 'zod'
+import { THIS_COMPUTER_PATH } from '#shared/connector-computer-contract'
+import { pendingComputerDeparture } from '../phone-account-access/leave-account'
 import {
   CONNECTOR_WAKE_CLOSE_CODE,
   ConnectorWakeOfferSchema
@@ -43,6 +45,7 @@ export type ShareRead = <TSchema extends z.ZodType>(
 ) => Promise<ConnectorResult<z.infer<TSchema>>>
 
 export type InviteWakeDeps = {
+  userDataPath: string
   /** Absent on a host that reads shares only as a connector. */
   signIn?: InviteWakeSignIn
   /** The read with a connector token, as before. */
@@ -155,14 +158,30 @@ export class InviteWake {
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const { signIn } = this.deps
     const account = this.deps.account()
+    const released = this.computersReleased
     const machineId = signIn && account ? await signIn.machineId().catch(() => null) : null
-    if (!signIn || !machineId || this.deps.account() !== account) {
+    if (!signIn || !account || !machineId) {
+      return SIGNED_OUT
+    }
+    if (path === THIS_COMPUTER_PATH) {
+      let departure = pendingComputerDeparture(this.deps.userDataPath, account)
+      while (departure) {
+        await departure
+        departure = pendingComputerDeparture(this.deps.userDataPath, account)
+      }
+    }
+    const current = () =>
+      released === this.computersReleased &&
+      this.deps.account() === account &&
+      (path !== THIS_COMPUTER_PATH || !pendingComputerDeparture(this.deps.userDataPath, account))
+    if (!current()) {
       return SIGNED_OUT
     }
     const { result } = await requestWithSignIn({
       method: 'PUT',
       body,
       call: signIn.call,
+      current,
       url: `${this.deps.origin}${path}`,
       machineId,
       schema,
@@ -289,6 +308,7 @@ export type SignInCall = <T>(
 /** A request as the sign-in itself (no connector token), with the answer's wake URL. */
 export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
   call: SignInCall
+  current?: () => boolean
   url: string
   machineId?: string
   schema: TSchema
@@ -298,9 +318,12 @@ export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
   timeoutMs?: number
   signal?: AbortSignal
 }): Promise<{ result: ConnectorResult<z.infer<TSchema>>; wakeUrl: string | null }> {
-  const { call, schema, fetchImpl, machineId, ...rest } = request
+  const { call, schema, fetchImpl, machineId, current, ...rest } = request
   try {
     const outcome = await call(async (accessToken) => {
+      if (current && !current()) {
+        return { result: SIGNED_OUT, wakeUrl: null }
+      }
       let wakeUrl: string | null = null
       const result = await requestConnector(
         {

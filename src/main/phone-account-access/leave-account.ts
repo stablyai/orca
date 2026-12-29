@@ -13,6 +13,16 @@ import { AccountPhonesStore } from './account-phones-store'
 // Signing out waits for this, so not long.
 const TIMEOUT_MS = 3_000
 
+// A new login must not publish this computer before an old DELETE for the same row settles.
+const departures = new Map<string, Promise<void>>()
+
+export function pendingComputerDeparture(
+  userDataPath: string,
+  userId: string
+): Promise<void> | undefined {
+  return departures.get(JSON.stringify([userDataPath, userId]))
+}
+
 export const phoneSignOutUrl = (origin: string, sessionId: string): string =>
   `${origin}/v1/desktop/auth/sessions/${encodeURIComponent(sessionId)}/revoke`
 
@@ -30,22 +40,10 @@ export async function leaveAccount(
   if (session.capabilities?.flags?.[ORCA_CLOUD_PHONE_SIGN_IN_FLAG] !== true) {
     return
   }
-  const phones = new AccountPhonesStore(userDataPath)
-  const [machineId] = await Promise.all([
-    loadOrCreateHostInstallationId(userDataPath).catch(() => null),
-    phones.load()
-  ])
   const asked = { token: session.accessToken, fetchImpl, timeoutMs: TIMEOUT_MS }
-  const waiting = account ? phones.toSignOut(account.userId) : []
-  await Promise.all([
-    ...waiting.map((sessionId) =>
-      requestConnector(
-        { ...asked, method: 'POST', url: phoneSignOutUrl(apiBaseUrl, sessionId) },
-        z.unknown()
-      )
-    ),
-    machineId &&
-      requestConnector(
+  const departure = loadOrCreateHostInstallationId(userDataPath)
+    .then(async (machineId) => {
+      await requestConnector(
         {
           ...asked,
           method: 'DELETE',
@@ -54,5 +52,29 @@ export async function leaveAccount(
         },
         z.undefined()
       )
+    })
+    .catch(() => undefined)
+  const userId = session.identity?.userId ?? account?.userId
+  if (userId) {
+    const key = JSON.stringify([userDataPath, userId])
+    const settled = Promise.all([departures.get(key), departure]).then(() => {})
+    departures.set(key, settled)
+    void settled.then(() => {
+      if (departures.get(key) === settled) {
+        departures.delete(key)
+      }
+    })
+  }
+  const phones = new AccountPhonesStore(userDataPath)
+  await phones.load()
+  const waiting = account ? phones.toSignOut(account.userId) : []
+  await Promise.all([
+    departure,
+    ...waiting.map((sessionId) =>
+      requestConnector(
+        { ...asked, method: 'POST', url: phoneSignOutUrl(apiBaseUrl, sessionId) },
+        z.unknown()
+      )
+    )
   ])
 }
