@@ -11,8 +11,11 @@ import {
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 
-type RunSessionRuntime = Pick<OrcaRuntimeService, 'terminalRunFacts'> & {
-  parts: { agents: Pick<OrcaRuntimeService['parts']['agents'], 'getAgentStatusRowsForPane'> }
+type RunSessionRuntime = {
+  parts: {
+    agents: Pick<OrcaRuntimeService['parts']['agents'], 'getAgentStatusRowsForPane'>
+    records: Pick<OrcaRuntimeService['parts']['records'], 'terminalRunFacts'>
+  }
 }
 
 /** What the run's agent is doing now, and whether a person has typed into its terminal. */
@@ -27,7 +30,7 @@ export function observeRunSession(
         .toSorted((left, right) => right.receivedAt - left.receivedAt)[0]
     : undefined
   const typedAt = run.terminalPtyId
-    ? runtime.terminalRunFacts.readLastTypedInputAt(run.terminalPtyId)
+    ? runtime.parts.records.terminalRunFacts.readLastTypedInputAt(run.terminalPtyId)
     : null
   // Orca's own prompts go in as launch input, so any typed input is a person's, even in an earlier
   // run that reused this PTY.
