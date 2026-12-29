@@ -1,3 +1,5 @@
+import { isAgentCommand } from '../../callers/agent-command'
+import { folderArchivePlaces, refuseStartInStoppedDistro } from './agent-start-stopped-distro'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
@@ -17,6 +19,7 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: string) {
   if (clientKind !== 'mobile') {
@@ -33,7 +36,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: (_params, { runtime }) => ({
       folderWorkspaces: runtime.listVisibleFolderWorkspaces()
@@ -111,7 +114,12 @@ export const FOLDER_WORKSPACE_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       assertMobileCanChangeFolder(context, params.folderWorkspaceId)
-      assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
+      assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, params.folderWorkspaceId)
+      if (params.runHooks && (await isAgentCommand(context))) {
+        await refuseStartInStoppedDistro('This workspace is in', async () =>
+          folderArchivePlaces(runtime, params.folderWorkspaceId)
+        )
+      }
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,

@@ -6,6 +6,7 @@ import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/ra
 import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { withoutEndlessClaudeWait } from '../../../../../claude-accounts/runtime-auth/claude-saved-login-use'
 import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
@@ -40,7 +41,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   runtime,
   signal
 }) => {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -109,7 +110,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   } else {
     account = { kind: custom ? 'shared' : 'system', email: login?.email }
   }
-  const cache = runtime.getUsageRateLimits()?.cachedAccountUsage('claude')
+  const cache = runtime.parts.host.accounts.usageRateLimits()?.cachedAccountUsage('claude')
   const live =
     cache && authPreparation.readingAccount
       ? getObservedAccountUsage(cache, authPreparation.readingAccount)
@@ -148,5 +149,8 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   }
   const fallback =
     failure === 'rate-limited' || failure === 'stale-token' || failure === 'missing-scope'
-  return { status: 'ok', account, rateLimits: fallback && known ? known : limits }
+  const settled = withoutEndlessClaudeWait(limits)
+  const keepsKnown =
+    fallback && (settled === limits || known?.usageMetadata?.source === 'live-session')
+  return { status: 'ok', account, rateLimits: keepsKnown && known ? known : settled }
 }

@@ -133,7 +133,7 @@ export type UISliceContextual = {
   /** Set while what a page sent is on its way, so New opens another page. */
   markStartPageHandingOver: (id: number, handingOver: boolean) => void
   /** What a draft asked for is there, so the draft goes unless it was changed since. */
-  finishStartPageDraft: (link: StartPageDraftLink) => void
+  finishStartPageDraft: (link: StartPageDraftLink, delivery?: Promise<boolean>) => void
   showStartPage: (id: number) => void
   reportStartPageDraft: (id: number, draft: StartPageDraft) => void
   /** Adds an earlier run's drafts, each one asleep until it is opened. */
@@ -202,7 +202,6 @@ export type UISliceContextual = {
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean
-  setSetupGuideSidebarDismissed: (dismissed: boolean) => void
   setupGuideBrowserMilestoneMigrated: boolean
   setupGuideBrowserMilestoneLegacyComplete: boolean
   markSetupGuideBrowserMilestoneMigrated: (legacyComplete: boolean) => void

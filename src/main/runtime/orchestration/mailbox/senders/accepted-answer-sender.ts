@@ -10,7 +10,7 @@ export function acceptedAnswerSender(
   role: string,
   caller?: OrchestrationCallerIdentity
 ): () => string | undefined {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const binding = () => {
     try {
       if (role.startsWith('run:')) {
@@ -20,7 +20,7 @@ export function acceptedAnswerSender(
               ...runCoordinatorKey(run),
               generation: run.consumer_generation,
               incarnation: run.coordinator_handle
-                ? runtime.getTerminalProcessIncarnation(run.coordinator_handle)
+                ? runtime.parts.records.getTerminalProcessIncarnation(run.coordinator_handle)
                 : null
             }
           : null
@@ -43,8 +43,8 @@ export function acceptedAnswerSender(
   const actorObservation = () =>
     caller?.terminalHandle
       ? {
-          paneKey: runtime.getTerminalPaneKey(caller.terminalHandle),
-          incarnation: runtime.getTerminalProcessIncarnation(caller.terminalHandle)
+          paneKey: runtime.parts.records.getTerminalPaneKey(caller.terminalHandle),
+          incarnation: runtime.parts.records.getTerminalProcessIncarnation(caller.terminalHandle)
         }
       : null
   const expected = JSON.stringify(binding())
@@ -69,7 +69,7 @@ export function acceptedAnswerSender(
           caller.paneKey &&
           !isEquivalentPaneKey(
             caller.paneKey,
-            runtime.getTerminalPaneKey(caller.terminalHandle) ?? ''
+            runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ?? ''
           )
         ) {
           return
