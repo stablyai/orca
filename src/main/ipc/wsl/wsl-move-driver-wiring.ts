@@ -166,6 +166,8 @@ export function createWslMoveDriverDeps(
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
     liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
+    isStarting: (ptyId) => wslMoveTerminals.isStarting(ptyId),
+    hasNoTab: (ptyId, paneKey) => wslMoveTerminals.hasNoTab(ptyId, paneKey),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -184,6 +186,9 @@ export function createWslMoveDriverDeps(
             const rows = await readWslGuestProcessTable(distro)
             if (!rows) {
               console.warn('[wsl-move] Could not list processes in', distro)
+            }
+            // Empty means the distro still reads as stopped, not that a live terminal has no shell.
+            if (!rows?.length) {
               return new Map()
             }
             return new Map(paneKeys.map((key) => [key, classifyWslGuestPaneForeground(rows, key)]))

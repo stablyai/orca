@@ -28,6 +28,8 @@ import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 
+// Outlasts the host's 60 s wait for a stopped WSL distro.
+const SKILL_PREVIEW_TIMEOUT_MS = 90_000
 const environmentIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 const skillNameSchema = lazyZodSchema(() => z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/))
 const installPreviewSchema = lazyZodSchema(() =>
@@ -98,7 +100,7 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
             environmentId,
             'skills.previewInstall',
             request,
-            30_000
+            SKILL_PREVIEW_TIMEOUT_MS
           )
           if (response.ok !== true) {
             throw new Error(`skill-bundle-preview-remote-${response.error.code}`)
@@ -164,7 +166,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         },
         request
       ),
-      30_000
+      SKILL_PREVIEW_TIMEOUT_MS
     )
     if (response.ok !== true) {
       throw new Error(`skill-preview-remote-${response.error.code}`)
