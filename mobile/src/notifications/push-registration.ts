@@ -73,11 +73,34 @@ export async function waitForHostPushRegistration(
   if (!support || !state || state.connection.support !== support) {
     return
   }
+  const pending = new AbortController()
+  const cancel = () => pending.abort()
+  const signals = [signal, support.signal]
+  for (const source of signals) {
+    source.addEventListener('abort', cancel, { once: true })
+    if (source.aborted) {
+      cancel()
+    }
+  }
   try {
-    await waitForPromiseWithSignal(state.chain, signal)
+    while (
+      !pending.signal.aborted &&
+      hostsById.get(hostId) === state &&
+      state.connection.support === support
+    ) {
+      const chain = state.chain
+      await waitForPromiseWithSignal(chain, pending.signal)
+      if (state.chain === chain) {
+        return
+      }
+    }
   } catch (error) {
-    if (!signal.aborted) {
+    if (!pending.signal.aborted) {
       throw error
+    }
+  } finally {
+    for (const source of signals) {
+      source.removeEventListener('abort', cancel)
     }
   }
 }
