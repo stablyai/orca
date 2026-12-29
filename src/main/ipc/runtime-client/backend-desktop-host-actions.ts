@@ -330,10 +330,6 @@ export async function handleDesktopHostAction(
     onJiraGrants?.(parsed.grants)
     return null
   }
-  if (parsed.op === 'savedBrowserTabs') {
-    acceptSavedBrowserTabs(parsed)
-    return null
-  }
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
   }
@@ -370,6 +366,7 @@ function handleDesktopProfileAction(
     {
       op:
         | 'teamRules'
+        | 'savedBrowserTabs'
         | 'settingsSnapshot'
         | 'bunAotRuntime'
         | 'profileSaveDelay'
@@ -381,6 +378,10 @@ function handleDesktopProfileAction(
 ): unknown {
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
+    return null
+  }
+  if (parsed.op === 'savedBrowserTabs') {
+    acceptSavedBrowserTabs(parsed)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {

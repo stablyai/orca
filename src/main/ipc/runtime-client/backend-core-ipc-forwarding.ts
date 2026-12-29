@@ -232,7 +232,11 @@ export function createBackendCoreIpcForwarder(
         controller.signal,
         provision && { dispatch: provision }
       )
-      if (channel === 'session:patch' || channel === 'session:patch-entries') {
+      if (
+        channel === 'session:set' ||
+        channel === 'session:patch' ||
+        channel === 'session:patch-entries'
+      ) {
         const status =
           result && typeof result === 'object' && 'status' in result ? result.status : result
         if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
