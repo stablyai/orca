@@ -15,6 +15,7 @@ import {
 } from './windows-gpu-preference-plan'
 
 const USER_GPU_PREFERENCES_KEY = 'Software\\Microsoft\\DirectX\\UserGpuPreferences'
+const USER_GPU_PREFERENCES_PATH = `HKCU\\${USER_GPU_PREFERENCES_KEY}`
 const REG_EXE_TIMEOUT_MS = 5_000
 // HKCU is per Windows user, not per Orca profile, so ownership lives at install level.
 const STATE_FILE = 'gpu-preference-registry.json'
@@ -34,7 +35,7 @@ export function syncWindowsGpuPreferenceRegistry(options: SyncOptions): Promise<
 }
 
 async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Promise<void> {
-  const current = readCurrentValue(exePath)
+  const current = await readCurrentValue(exePath)
   if (current === undefined) {
     // Without the original value a later restore could not be honest, so change nothing.
     return
@@ -63,9 +64,15 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
 }
 
 /** undefined = unreadable; null = no value for this exe. */
-function readCurrentValue(exePath: string): string | null | undefined {
+async function readCurrentValue(exePath: string): Promise<string | null | undefined> {
   const registry = loadWindowsNativeRegistry()
-  const key = registry.getRegistryKey(registry.HK.CU, USER_GPU_PREFERENCES_KEY)
+  let key: ReturnType<typeof registry.getRegistryKey>
+  try {
+    key = registry.getRegistryKey(registry.HK.CU, USER_GPU_PREFERENCES_KEY)
+  } catch {
+    // Every app writes to this key, and one malformed value makes the addon refuse all of it.
+    return queryCurrentValue(exePath)
+  }
   if (!key) {
     return null
   }
@@ -75,6 +82,26 @@ function readCurrentValue(exePath: string): string | null | undefined {
     return null
   }
   return entry.type === WINDOWS_REG_SZ && typeof entry.value === 'string' ? entry.value : undefined
+}
+
+/** Reads only Orca's own value, whatever the other apps' values hold. */
+async function queryCurrentValue(exePath: string): Promise<string | null | undefined> {
+  const query = await runReg(['query', USER_GPU_PREFERENCES_PATH, '/v', exePath])
+  if (query.code === 0) {
+    // The flags are ASCII; anything else could be garbled by the console code page.
+    return /^ {4}.* {4}REG_SZ {4}([\x20-\x7e]*)\r?$/m.exec(query.stdout)?.[1]
+  }
+  // reg.exe exits 1 both for an absent value and for a failure; a readable key tells them apart.
+  const key = await runReg(['query', USER_GPU_PREFERENCES_PATH])
+  return key.code === 0 ? null : undefined
+}
+
+function runReg(args: string[]): ReturnType<typeof runProcess> {
+  return runProcess({
+    program: windowsSystem32Binary('reg.exe'),
+    args,
+    timeoutMs: REG_EXE_TIMEOUT_MS
+  })
 }
 
 /** Only a missing file means no ownership; a locked or corrupt one must not be overwritten. */
@@ -125,16 +152,11 @@ async function applyAction(
   if (action.kind === 'none') {
     return
   }
-  const keyPath = `HKCU\\${USER_GPU_PREFERENCES_KEY}`
   const args =
     action.kind === 'set'
-      ? ['add', keyPath, '/v', exePath, '/t', 'REG_SZ', '/d', action.data, '/f']
-      : ['delete', keyPath, '/v', exePath, '/f']
-  const result = await runProcess({
-    program: windowsSystem32Binary('reg.exe'),
-    args,
-    timeoutMs: REG_EXE_TIMEOUT_MS
-  })
+      ? ['add', USER_GPU_PREFERENCES_PATH, '/v', exePath, '/t', 'REG_SZ', '/d', action.data, '/f']
+      : ['delete', USER_GPU_PREFERENCES_PATH, '/v', exePath, '/f']
+  const result = await runReg(args)
   if (result.code !== 0) {
     throw new Error(`reg.exe ${args[0]} exited with ${result.code}: ${result.stderr.trim()}`)
   }

@@ -114,7 +114,7 @@ export function GpuPreferenceSetting({
               updateSettings({ gpuPreference: normalizeGpuPreference(value) })
             }
           >
-            <SelectTrigger size="sm" className="w-64 max-w-full" aria-label={entry.title}>
+            <SelectTrigger size="sm" className="w-72 max-w-full" aria-label={entry.title}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
