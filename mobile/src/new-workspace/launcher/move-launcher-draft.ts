@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import {
   loadDurableDraftFields,
   readDurableDraftFields,
@@ -7,6 +8,15 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
 import { forgetRestoredSource, hasRestoredSource } from './launcher-restored-source'
+
+/** The files line said of each computer, as worded then: the app's language can change. */
+function filesLines(saved: string | undefined): Record<string, string> {
+  try {
+    return z.record(z.string(), z.string()).parse(JSON.parse(saved || '{}'))
+  } catch {
+    return {}
+  }
+}
 
 const noticeLines = (notice: string | undefined) => (notice ?? '').split('\n').filter(Boolean)
 
@@ -45,6 +55,12 @@ export async function moveLauncherDraft(
         [before.notice, filesStayedOn(from)].filter(Boolean).join('\n'),
         to
       )
+      updateDurableDraftField(
+        target,
+        'filesOn',
+        JSON.stringify({ ...filesLines(before.filesOn), [from]: filesStayedOn(from) }),
+        to
+      )
       await persistDurableDraftFields(target)
     }
     return { project: null }
@@ -70,13 +86,25 @@ export async function moveLauncherDraft(
   }
   updateDurableDraftField(target, 'runHost', LOCAL_EXECUTION_HOST_ID, to)
   updateDurableDraftField(target, 'project', project ?? '', to)
+  const { [to]: saidOfTarget, ...saidOfOthers } = filesLines(origin.filesOn)
+  const files = {
+    ...filesLines(before.filesOn),
+    ...saidOfOthers,
+    ...(origin.attachments ? { [from]: filesStayedOn(from) } : {})
+  }
   const notices = new Set([
     ...noticeLines(before.notice),
     // Said of the computer it goes back to, it would be wrong there.
-    ...noticeLines(origin.notice).filter((line) => line !== filesStayedOn(to)),
+    ...noticeLines(origin.notice).filter((line) => line !== saidOfTarget),
     ...(origin.attachments ? [filesStayedOn(from)] : [])
   ])
   updateDurableDraftField(target, 'notice', [...notices].join('\n'), to)
+  updateDurableDraftField(
+    target,
+    'filesOn',
+    Object.keys(files).length ? JSON.stringify(files) : '',
+    to
+  )
   const after = readDurableDraftFields(target)
   if (
     !(await persistDurableDraftFields(target, [
@@ -84,7 +112,8 @@ export async function moveLauncherDraft(
       'botChoice',
       'runHost',
       'project',
-      'notice'
+      'notice',
+      'filesOn'
     ]))
   ) {
     for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {

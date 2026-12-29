@@ -107,7 +107,7 @@ function useCardWords(sent: SentWorkspace): { title: string; detail: string } {
   const title = state.uncertain
     ? t('newWorkspace.sent.unconfirmed', 'Couldn’t confirm the workspace')
     : t('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
-  return { title, detail: state.message === title ? place : state.message }
+  return { title, detail: state.message || place }
 }
 
 function SentWorkspaceCard({ sent, onOpen, onEdit }: CardActions & { sent: SentWorkspace }) {

@@ -6,7 +6,6 @@ import type { useLauncherAttachments } from './use-launcher-attachments'
 import { FolderPlus, MessageSquare, Plus, Search } from 'lucide-react-native'
 import type { Dispatch, SetStateAction } from 'react'
 import {
-  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
@@ -64,6 +63,8 @@ export type LauncherBoxArgs = {
   selectedProject: NewWorkspaceProjectOption<MobileWorkspaceRepo> | null
   selectedRepo: MobileWorkspaceRepo | null
   selectedRepoIsGit: boolean
+  /** A project on this computer, for going back to it. */
+  localRepo: MobileWorkspaceRepo | null
   runTarget: { label: string; hostId: ExecutionHostId } | null
   runTargets: readonly NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
   pickRunTarget: (repo: MobileWorkspaceRepo) => void
@@ -262,9 +263,7 @@ export function launcherRunTarget(args: LauncherBoxArgs): LauncherBoxModel['runT
     return null
   }
   // A project that isn't on this computer leaves it for one that is.
-  const onlyLocal = args.projectPickerItems.find(
-    ({ repo }) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-  )?.repo
+  const onlyLocal = args.localRepo
   const choices: {
     hostId: ExecutionHostId
     label: string

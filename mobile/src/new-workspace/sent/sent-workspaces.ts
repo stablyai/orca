@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { workspaceExecutionHostsMatch } from '../../navigation/route-param-reader'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { createWorkspaceErrorMessage } from '../creation/runtime/new-workspace-create-copy'
 import type { LauncherSend } from '../launcher/launcher-sent-drafts'
 
 /** Where a sent create is going, as the launcher named it. */
@@ -24,7 +25,11 @@ export type SentWorkspace = SentPlace & {
   state:
     | { kind: 'creating' }
     | ({ kind: 'ready' } & CreatedWorkspace)
-    | { kind: 'failed'; message: string; uncertain: boolean }
+    | {
+        kind: 'failed'
+        /** Empty when nothing more is known. */ message: string
+        uncertain: boolean
+      }
 }
 
 export type WorkspaceSendResult =
@@ -50,6 +55,10 @@ const subscribe = (listener: () => void) => {
 
 export const useSentWorkspaces = () => useSyncExternalStore(subscribe, () => sent)
 
+// Checked as it happens: the app's language can change while the card shows.
+const failureDetail = (message: string) =>
+  message === createWorkspaceErrorMessage(null) ? '' : message
+
 /** Shows a create that outlives its launcher until it is opened or dismissed. */
 export function trackSentWorkspace(
   hostId: string,
@@ -62,7 +71,7 @@ export function trackSentWorkspace(
     finish: async (result) => {
       const state: SentWorkspace['state'] =
         'failed' in result
-          ? { kind: 'failed', message: result.failed, uncertain: result.uncertain }
+          ? { kind: 'failed', message: failureDetail(result.failed), uncertain: result.uncertain }
           : { kind: 'ready', ...result.created }
       update(sent.map((entry) => (entry.id === id ? { ...entry, state } : entry)))
       await draft?.finish(draftResult(result))

@@ -170,6 +170,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedProject,
     runTargetPickerItems,
     shownRunTarget,
+    localRepo,
     needsSetupChoice,
     canCreate
   } = useNewWorkspaceAvailability({
@@ -221,6 +222,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedProject,
     selectedRepo,
     selectedRepoIsGit,
+    localRepo,
     runTarget: shownRunTarget,
     runTargets: runTargetPickerItems,
     pickRunTarget,
