@@ -164,10 +164,10 @@ export function installBrowserJavaScriptDialogs(
 
   events.on('-run-dialog', onRunDialog)
   events.on('-cancel-dialogs', forget)
-  // As Chromium does for its own dialogs, which don't include a prompt: a crash or a new page ends the old question.
   guest.on('render-process-gone', forget)
   events.on('-ready-to-commit-navigation', ({ isMainFrame }: { isMainFrame: boolean }) => {
-    if (isMainFrame) {
+    // Chromium knows of no prompt to cancel. It still waits on an alert here, and cancels that at the commit.
+    if (isMainFrame && openDialogs.get(guestId)?.dialog.type === 'prompt') {
       forget()
     }
   })
