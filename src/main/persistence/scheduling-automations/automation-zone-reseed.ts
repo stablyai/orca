@@ -9,8 +9,9 @@ import {
 
 /**
  * An automation read in a saved zone (a server's, or one its owner named) whose next run an older
- * Orca saved on the host clock: that run is not one of its occurrences. Re-seed it on the zone
- * instead of letting catch-up read it as a miss or a late run; no run is recorded.
+ * Orca saved on the host clock, or one that follows this computer's clock, saved before the
+ * computer changed zones: that run is not one of its occurrences. Re-seed it on the zone instead
+ * of letting catch-up read it as a miss or a late run; no run is recorded.
  */
 export function reseedOffZoneNextRuns(
   automations: readonly Automation[],
@@ -21,8 +22,9 @@ export function reseedOffZoneNextRuns(
   const next = automations.map((automation) => {
     const { rrule, dtstart, nextRunAt } = automation
     const timezone = automationScheduleZone(automation, authority)
-    // On the host's own clock (a desktop's default zone) nothing was saved on another clock.
-    if (timezone === undefined) {
+    // On the host's own clock (a desktop's default zone) only a run still ahead can be off: the
+    // computer was in another zone. Catch-up settles a past one; a wait keeps its exact time.
+    if (timezone === undefined && (automation.once || nextRunAt <= now)) {
       return automation
     }
     try {
