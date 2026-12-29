@@ -92,7 +92,7 @@ export function MobileBotGroupApprovalDock({
   }
   // As in the chat, a typed answer may take the whole conversation area.
   const answering = keyboardOpen && !composerFocused && !request.permission
-  // A browser page's window dimensions already leave the keyboard out.
+  // In a browser, useWindowDimensions already leaves the keyboard out; innerHeight still counts it.
   const windowHeight = Platform.OS === 'web' ? window.innerHeight : height
   const folded =
     composerFocused &&
