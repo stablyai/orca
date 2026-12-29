@@ -38,7 +38,8 @@ import type {
   ConnectorBotTeamsNameResponse,
   ConnectorBotTeamsPeopleResponse,
   ConnectorBotTeamsRemoveResponse,
-  ConnectorBotTeamsSetupResponse
+  ConnectorBotTeamsSetupResponse,
+  TeamsOffered
 } from '#shared/connector-bot-teams-contract'
 import type {
   ConnectorTelegramCheckPrivacyResult,
@@ -146,7 +147,9 @@ export type ConnectorRpcResults = {
   'bots.telegram.connectToken': BotSlackResult<ConnectorTelegramClaimResult>
   'bots.telegram.disconnect': BotSlackResult<undefined>
   'bots.telegram.exportDiagnostics': BotSlackResult<ConnectorTelegramDiagnosticsResult>
-  'bots.teams.offered': BotSlackResult<undefined>
+  'bots.teams.offered': BotSlackResult<TeamsOffered | undefined>
+  'bots.teams.redeem': BotSlackResult<ConnectorLinkedAccount>
+  'bots.teams.cancel': BotSlackResult<undefined>
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
   'bots.teams.disconnect': BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>

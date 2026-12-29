@@ -23,6 +23,8 @@ import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
+import type { TeamsOffered } from '#shared/connector-bot-teams-contract'
+import { CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE } from '#shared/connector-cloud-features'
 import {
   botShareComposioConnections,
   botShareComposioStatus,
@@ -69,6 +71,8 @@ export type BotShareScopedView = EveryScopedMethod<{
   /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
   'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
   'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
+  /** Whether the owner's cloud takes a teammate's Teams setup. */
+  'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
   /** By bot: the teammate's own Activity, built from their chats alone. */
@@ -128,6 +132,8 @@ export function botShareScopedView(
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
+    'bots.teams.offered': (features) =>
+      features.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.bots.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,

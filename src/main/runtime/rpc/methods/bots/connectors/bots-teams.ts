@@ -3,17 +3,22 @@ import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector
 import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
 import {
   BOT_TEAMS_OFF,
+  BOT_TEAMS_OWNER_SETS_UP,
   TeamsCompanyDomain,
   type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
-import { listsTeams } from '#shared/connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE,
+  listsTeams
+} from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   BotTeamsBot,
   BotTeamsCompany,
   BotTeamsLinkMe,
   BotTeamsPeople,
+  BotTeamsRedeem,
   BotTeamsSetUp
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import {
@@ -21,13 +26,17 @@ import {
   type BotsCloudClient
 } from '../../../../../connector-cloud/bots-cloud-client'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import {
   botShareLocalConnectorAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
+import {
+  cancelConnectorConnect,
+  redeemConnectorFallback
+} from '../../../../../connector-cloud/connector-connect'
 import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
@@ -38,7 +47,11 @@ import { recordTeams, savedOf, teamsDisconnects } from './teams-record'
  *  phone hears of a change. */
 async function withTeams<T>(
   context: RpcContext,
-  run: (client: BotsCloudClient, accountChanged: () => boolean) => Promise<BotSlackResult<T>>,
+  run: (
+    client: BotsCloudClient,
+    accountChanged: () => boolean,
+    features: ReadonlySet<string>
+  ) => Promise<BotSlackResult<T>>,
   {
     whenOff,
     onlyReads = false
@@ -67,8 +80,8 @@ async function withTeams<T>(
         return whenOff?.(accountChanged) ?? { ok: false, error: BOT_TEAMS_OFF }
       }
       return onlyReads
-        ? withBotsCloudClient(cloud, (client) => run(client, accountChanged))
-        : withHostCloudClient(context, (client) => run(client, accountChanged))
+        ? withBotsCloudClient(cloud, (client) => run(client, accountChanged, features))
+        : withHostCloudClient(context, (client) => run(client, accountChanged, features))
     },
     { temporary: true }
   )
@@ -80,8 +93,16 @@ async function lookUp<T>(
   context: RpcContext,
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
-  const answer = await withTeams(context, run, { onlyReads: true })
-  return botShareScopeOf(context) ? botShareLocalConnectorAnswer(answer) : answer
+  return asAsked(context, await withTeams(context, run, { onlyReads: true }))
+}
+
+const asAsked = <T>(context: RpcContext, answer: BotSlackResult<T>): BotSlackResult<T> =>
+  botShareScopeOf(context) ? botShareLocalConnectorAnswer(answer) : answer
+
+/** Whose sign-in a trip is: a teammate's in one shared bot, or none for the owner's. */
+const teammateOf = (context: RpcContext): string | undefined => {
+  const scope = botShareScopeOf(context)
+  return scope ? `${scope.accountId} ${scope.botId}` : undefined
 }
 
 const CHANGED = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
@@ -125,11 +146,18 @@ export const BOT_TEAMS_METHODS = [
   defineMethod({
     name: 'bots.teams.offered',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: null,
     handler: (_params, context): Promise<RpcResultByMethod['bots.teams.offered']> =>
-      withTeams(context, async () => ({ ok: true, value: undefined }), { onlyReads: true })
+      withTeams(
+        context,
+        async (_client, _accountChanged, features) => ({
+          ok: true,
+          value: botShareScopedView(context)?.['bots.teams.offered'](features)
+        }),
+        { onlyReads: true }
+      )
   }),
   defineMethod({
     name: 'bots.teams.state',
@@ -157,23 +185,29 @@ export const BOT_TEAMS_METHODS = [
   defineMethod({
     name: 'bots.teams.setUp',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    // A teammate can't start the setup yet.
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsSetUp,
-    // Waited for, cancelled and (without a loopback) redeemed as any trip, through `bots.connect.*`.
-    handler: (
+    // The owner's is waited for, cancelled and (without a loopback) redeemed as any trip, through
+    // `bots.connect.*`; a teammate's page is on their own computer, so it ends at `bots.teams.redeem`.
+    handler: async (
       { botId, switchAccount = false, returnTo, clientLoopback },
       context
-    ): Promise<RpcResultByMethod['bots.teams.setUp']> =>
-      withTeams(context, async (client, accountChanged) => {
+    ): Promise<RpcResultByMethod['bots.teams.setUp']> => {
+      const startedBy = teammateOf(context)
+      const answer = await withTeams(context, async (client, accountChanged, features) => {
+        if (startedBy && !features.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)) {
+          return { ok: false, error: BOT_TEAMS_OWNER_SETS_UP }
+        }
         const said: Partial<ConnectorBotTeamsSetupResponse> = {}
         const trip = await startConnectorTrip(
           'teams',
           {
             ...teamsRedeem(context, accountChanged),
             startConnect: async (_source, options) => {
-              const setUp = await client.setUpTeams(botId, options)
+              const setUp = startedBy
+                ? await client.setUpTeamsAsTeammate(botId, options)
+                : await client.setUpTeams(botId, options)
               if (accountChanged()) {
                 return CHANGED
               }
@@ -181,10 +215,49 @@ export const BOT_TEAMS_METHODS = [
               return setUp
             }
           },
-          { switchAccount, returnTo, clientLoopback }
+          { switchAccount, returnTo: startedBy ? 'client' : returnTo, clientLoopback, startedBy }
         )
         return trip.ok ? { ok: true, value: { ...said, ...trip.value } } : trip
       })
+      return asAsked(context, answer)
+    }
+  }),
+  // The two ways a teammate's own setup of the shared bot ends here.
+  defineMethod({
+    name: 'bots.teams.redeem',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsRedeem,
+    handler: async ({ result }, context): Promise<RpcResultByMethod['bots.teams.redeem']> => {
+      context.runtime.bots.assertEnabled()
+      const startedBy = teammateOf(context)
+      const redeemed = await redeemConnectorFallback(
+        'teams',
+        teamsRedeem(context),
+        result,
+        undefined,
+        startedBy
+      )
+      const setup = redeemed.ok ? redeemed.value.teamsSetup : undefined
+      const view = botShareScopedView(context)?.['bots.teams.state']
+      if (!redeemed.ok || !setup || !view) {
+        return asAsked(context, redeemed)
+      }
+      const [company] = view({ companies: [setup.company] }).companies
+      return { ok: true, value: { ...redeemed.value, teamsSetup: { ...setup, company } } }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teams.cancel',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsBot,
+    handler: (_params, context): RpcResultByMethod['bots.teams.cancel'] => {
+      cancelConnectorConnect('teams', teammateOf(context))
+      return { ok: true, value: undefined }
+    }
   }),
   defineMethod({
     name: 'bots.teams.disconnect',

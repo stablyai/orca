@@ -102,12 +102,12 @@ it('offers Teams only once the cloud lists it for this account', async () => {
   host.asked.length = 0
   vi.setSystemTime(Date.now() + 6 * 60_000)
 
-  // Whoever signs in counts as the owner in Teams, so a teammate can't add it.
-  const teammate = await offered('shared', {
-    shareViewer: { accountId: 'ada', ownerName: 'Ada', teammates: [] }
-  })
-  expect(teammate.listed).not.toContain('teams')
-  expect(teammate.teamsAsks).toEqual([])
+  // A teammate can add it only on a cloud that takes their setup.
+  const shared = { shareViewer: { accountId: 'bo', ownerName: 'Ada', teammates: [] } }
+  host.offered = { ok: true, value: { ownerSetsUp: true } }
+  expect((await offered('shared', shared)).listed).not.toContain('teams')
+  host.offered = { ok: true, value: {} }
+  expect((await offered('shared', shared)).addable).toContain('teams')
 
   // Switched off again: a saved company stays listed, to be disconnected.
   host.offered = { ok: false, error: 'teams_off' }

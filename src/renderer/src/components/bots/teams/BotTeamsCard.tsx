@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotTeams, useBotTeams } from '@/lib/bot-teams-state'
+import { refreshBotTeams, useBotTeams, useTeamsOffer } from '@/lib/bot-teams-state'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { Bot, BotTeamsLink } from '#shared/bot-types'
@@ -21,7 +21,6 @@ import { BotTeamsNotes } from './BotTeamsNotes'
 import { useTeamsName } from './use-teams-name'
 import {
   hasTeamsRoom,
-  maySetUpTeams,
   openTeamsLeftover,
   openTeamsSetup,
   openTeamsUpdate
@@ -94,7 +93,8 @@ export function BotTeamsCard({
   const { name } = bot
   const { actionUrl, state } = face.company
   const { shown, read } = useTeamsName(bot, link.companyId, face.reachable)
-  const maySetUp = face.ready && maySetUpTeams(bot)
+  const offer = useTeamsOffer(bot.hostId, false)
+  const maySetUp = face.ready && offer.status === 'on' && offer.setUp
   const openSetup = (): void => void openTeamsSetup(bot, link.companyId)
   const howToAsk = t(
     'bots.teams.howToAsk',
@@ -156,6 +156,15 @@ export function BotTeamsCard({
                         onClick: openSetup
                       }
                     : undefined
+                }
+              : null
+          }
+          ownerNote={
+            face.ownerNote
+              ? {
+                  text: face.ownerNote,
+                  // Over a problem's button, which opens the same setup, a second one is too many.
+                  button: maySetUp && !bot.shareViewer && !face.problem ? finish : undefined
                 }
               : null
           }

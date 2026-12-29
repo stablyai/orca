@@ -1,7 +1,11 @@
 // Whether a computer's Orca account has Microsoft Teams, asked once for all of its bots, and then each
 // bot's companies as Orca Cloud reports them. `off`: it doesn't, so no surface asks more or offers it.
 import { useEffect, useSyncExternalStore } from 'react'
-import { BOT_TEAMS_OFF, type ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
+import {
+  BOT_TEAMS_OFF,
+  BOT_TEAMS_OWNER_SETS_UP,
+  type ConnectorBotTeamsCompany
+} from '#shared/connector-bot-teams-contract'
 import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -19,10 +23,11 @@ export type BotTeamsView =
   | { status: 'ready'; companies: readonly ConnectorBotTeamsCompany[] }
   | { status: 'failed'; error: string }
 
-/** `failed`: nobody can say, which is not on. */
+/** `setUp`: this window may set a bot up there, which a teammate can't on every cloud.
+ *  `failed`: nobody can say, which is not on. */
 export type TeamsOffer =
   | { status: 'loading' }
-  | { status: 'on' }
+  | { status: 'on'; setUp: boolean }
   | { status: 'off' }
   | { status: 'failed'; error: string }
 
@@ -46,7 +51,8 @@ const PASSING_ERRORS: ReadonlySet<string> = new Set([
   'unanswered'
 ])
 
-const OFFERED: TeamsOffer = { status: 'on' }
+const OFFERED: TeamsOffer = { status: 'on', setUp: true }
+const OWNER_SETS_UP: TeamsOffer = { status: 'on', setUp: false }
 const REFUSED: TeamsOffer = { status: 'off' }
 // Every Teams question counts, so of two answers on one computer the later question's stands.
 let questions = 0
@@ -63,10 +69,17 @@ function noteAnswer(hostId: ExecutionHostId, question: number, view: TeamsOffer)
   }
 }
 
+/** On, as far as an answer about one bot tells: only the offer says whether a teammate may set one up. */
+function stillOn(hostId: ExecutionHostId): TeamsOffer {
+  const known = offer.read(hostId)
+  return known.status === 'on' ? known : isSharedBotHost(hostId) ? OWNER_SETS_UP : OFFERED
+}
+
 /** Asks, and lets the answer open or close the gate, unless another account signed in while it was out. */
 export async function askOfTeams<T>(
   hostId: ExecutionHostId,
-  ask: () => Promise<BotSlackResult<T>>
+  ask: () => Promise<BotSlackResult<T>>,
+  opensTo: (value: T) => TeamsOffer = () => stillOn(hostId)
 ): Promise<BotSlackResult<T>> {
   const question = ++questions
   const account = hostConnectorAccount(hostId)
@@ -75,7 +88,7 @@ export async function askOfTeams<T>(
     return result
   }
   if (result.ok || isOff(result.error)) {
-    noteAnswer(hostId, question, result.ok ? OFFERED : REFUSED)
+    noteAnswer(hostId, question, result.ok ? opensTo(result.value) : REFUSED)
   }
   return result
 }
@@ -83,7 +96,11 @@ export async function askOfTeams<T>(
 const offer = createConnectorHostState<TeamsOffer>({
   loading: { status: 'loading' },
   ask: async (hostId): Promise<TeamsOffer> => {
-    const result = await askOfTeams(hostId, () => botTeamsCalls(hostId).offered())
+    const result = await askOfTeams(
+      hostId,
+      () => botTeamsCalls(hostId).offered(),
+      (said) => (said?.ownerSetsUp ? OWNER_SETS_UP : OFFERED)
+    )
     // A yes or a no is in the gate by now.
     return result.ok || isOff(result.error)
       ? offer.read(hostId)
@@ -98,6 +115,8 @@ const offer = createConnectorHostState<TeamsOffer>({
 export function noteTeamsRefusal(hostId: ExecutionHostId, error: string): void {
   if (isOff(error)) {
     noteAnswer(hostId, ++questions, REFUSED)
+  } else if (error === BOT_TEAMS_OWNER_SETS_UP) {
+    noteAnswer(hostId, ++questions, OWNER_SETS_UP)
   }
 }
 
@@ -110,13 +129,8 @@ export const readTeamsOffer = (hostId: ExecutionHostId): Promise<TeamsOffer> =>
   offer.readOnShow(hostId)
 
 async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
-  // A teammate can't ask for the owner's account; the owner's computer refuses with the same code.
   const known = offer.read(hostId)
-  const offered: TeamsOffer = isSharedBotHost(hostId)
-    ? { status: 'on' }
-    : known.status === 'on'
-      ? known
-      : await offer.readOnShow(hostId)
+  const offered = known.status === 'on' ? known : await offer.readOnShow(hostId)
   if (offered.status === 'off' || offered.status === 'failed') {
     return offered
   }
@@ -156,12 +170,18 @@ function createTeamsState(bot: BotRef): TeamsState {
           ? 'unfinished'
           : view.companies.length === 0
             ? 'none'
-            : view.companies.every(({ state: at }) => at === 'installed')
+            : view.companies.every(({ state: at, needsOwner }) => at === 'installed' && !needsOwner)
               ? 'done'
               : 'unfinished',
     shape: (view) =>
       view.status === 'ready'
-        ? JSON.stringify(view.companies.map(({ companyId, state: at }) => [companyId, at]))
+        ? JSON.stringify(
+            view.companies.map(({ companyId, state: at, needsOwner }) => [
+              companyId,
+              at,
+              needsOwner
+            ])
+          )
         : null,
     returnUrl: () => null
   })

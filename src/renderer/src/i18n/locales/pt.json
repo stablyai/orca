@@ -36523,7 +36523,8 @@
         "signedOut": "Entre no Orca Cloud para conectar o Microsoft Teams.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
         "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
-        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
+        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá.",
+        "ownerSetsUp": "Por enquanto, só o proprietário deste assistente pode configurá-lo no Teams."
       },
       "status": {
         "attention": "Precisa de atenção",
@@ -36581,6 +36582,11 @@
       "unreadable": {
         "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
         "unnamed": "{{name}} não consegue ler mensagens anteriores em uma equipe. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo."
+      },
+      "owner": {
+        "signIn": "Entre na Microsoft uma vez para que {{name}} possa responder.",
+        "hasTo": "{{owner}} precisa entrar na Microsoft uma vez.",
+        "ask": "Peça a {{owner}} para entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams."
       }
     }
   },

@@ -1,6 +1,7 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -355,6 +356,15 @@ export function connectorTripCalls(
     expectedEnvironmentPairingRevision === undefined
       ? undefined
       : { expectedEnvironmentPairingRevision }
+  // A teammate's own trip on a shared bot's host, which takes nothing else of theirs. It ends at their
+  // browser, so that host has nothing to wait for.
+  const shared = source === 'teams' ? sharedBotHostOf(hostId) : null
+  const own = shared && {
+    wait: async () => ({ state: 'done' as const, result: { ok: true as const, value: null } }),
+    cancel: () => call(hostId, 'bots.teams.cancel', { botId: shared.botId }, undefined, scope),
+    redeem: (result: string) =>
+      call(hostId, 'bots.teams.redeem', { botId: shared.botId, result }, undefined, scope)
+  }
   return {
     start: (switchAccount, addAccess, returnTo, clientLoopback) =>
       call(
@@ -382,7 +392,8 @@ export function connectorTripCalls(
         ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
         : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
       ).catch(() => {}),
-    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope)
+    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
+    ...own
   }
 }
 

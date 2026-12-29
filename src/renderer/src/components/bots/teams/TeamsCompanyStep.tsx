@@ -9,7 +9,7 @@ import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
-import { TEAMS_ADMIN_APPS_URL, TEAMS_URL } from './bot-teams-copy'
+import { TEAMS_ADMIN_APPS_URL, TEAMS_URL, teamsNeedsOwnerNote } from './bot-teams-copy'
 import {
   TeamsAdminMessage,
   TeamsConsentMessage,
@@ -184,7 +184,57 @@ function TeamsPublished({
   )
 }
 
-export function TeamsCompanyStep({
+// Before these the owner's sign-in changes nothing yet, or is the step itself.
+const OWNER_COUNTS = new Set<ConnectorBotTeamsCompany['state']>(['review', 'upload', 'published'])
+
+/** Over a step: what the assistant's owner has to do too. The owner does it here; a teammate asks them. */
+function TeamsOwnerNote({
+  bot,
+  signInButton
+}: {
+  bot: Bot
+  signInButton: CompanyStepProps['signInButton']
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="space-y-2">
+      <p className="text-sm">{teamsNeedsOwnerNote(bot).full}</p>
+      {bot.shareViewer
+        ? null
+        : signInButton(t('bots.teams.setup.continue', 'Continue with Microsoft'), false, 'outline')}
+    </div>
+  )
+}
+
+type CompanyStepProps = Parameters<typeof TeamsCompanyWork>[0]
+
+export function TeamsCompanyStep(props: CompanyStepProps): React.JSX.Element {
+  const t = useTranslate()
+  const { bot, company, closeButton, signInButton } = props
+  const { state, needsOwner } = company
+  if (needsOwner && state === 'installed') {
+    return (
+      <>
+        <p className="text-sm">{teamsNeedsOwnerNote(bot).full}</p>
+        <DialogFooter>
+          {closeButton}
+          {bot.shareViewer
+            ? null
+            : signInButton(t('bots.teams.setup.continue', 'Continue with Microsoft'))}
+        </DialogFooter>
+      </>
+    )
+  }
+  const counts = OWNER_COUNTS.has(state) || (state === 'consent' && bot.shareViewer)
+  return (
+    <>
+      {needsOwner && counts ? <TeamsOwnerNote bot={bot} signInButton={signInButton} /> : null}
+      <TeamsCompanyWork {...props} />
+    </>
+  )
+}
+
+function TeamsCompanyWork({
   bot,
   company: { companyId, state, actionUrl },
   domain,
@@ -198,7 +248,11 @@ export function TeamsCompanyStep({
   /** What the company is called; unknown until somebody of it signed in here. */
   domain: string | undefined
   closeButton: React.JSX.Element
-  signInButton: (label: string) => React.JSX.Element
+  signInButton: (
+    label: string,
+    switchAccount?: boolean,
+    variant?: 'default' | 'outline'
+  ) => React.JSX.Element
   checkAgain: (message: string) => React.JSX.Element
   onClose: () => void
 }): React.JSX.Element {

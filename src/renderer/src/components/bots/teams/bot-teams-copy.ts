@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { Bot } from '#shared/bot-types'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** Where a company's Teams admin publishes, uploads and allows apps. */
@@ -12,6 +13,32 @@ export function botTeamsErrorMessage(code: string, hostName: string | null): str
     knownTeamsError(code, hostName) ??
     translate('bots.errors.generic', 'Something went wrong. Try again.')
   )
+}
+
+/** What a company waits for from the bot's owner, to the owner or to a teammate, who can only ask. */
+export function teamsNeedsOwnerNote({ name, shareViewer }: Pick<Bot, 'name' | 'shareViewer'>): {
+  short: string
+  full: string
+} {
+  if (!shareViewer) {
+    const text = translate(
+      'bots.teams.owner.signIn',
+      'Sign in to Microsoft once, so that {{name}} can answer.',
+      { name }
+    )
+    return { short: text, full: text }
+  }
+  const owner = shareViewer.ownerName ?? translate('bots.teamShare.owner', 'Owner')
+  return {
+    short: translate('bots.teams.owner.hasTo', '{{owner}} has to sign in to Microsoft once.', {
+      owner
+    }),
+    full: translate(
+      'bots.teams.owner.ask',
+      'Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.',
+      { owner, name }
+    )
+  }
 }
 
 /** What an update can cost, said before the file is saved and once Teams shows the new name. */
@@ -37,6 +64,11 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
       return translate(
         'bots.teams.errors.off',
         'Microsoft Teams isn’t available for this Orca account.'
+      )
+    case 'owner_sets_up':
+      return translate(
+        'bots.teams.errors.ownerSetsUp',
+        'Only the owner of this assistant can set it up in Teams for now.'
       )
     case 'rate_limited':
       return translate(
@@ -72,4 +104,7 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
 
 /** Whether asking again can't help, so only Close is offered. */
 export const isTeamsRefusalFinal = (code: string | undefined): boolean =>
-  code === 'teams_off' || code === 'teams_not_allowed' || code === 'other_host'
+  code === 'teams_off' ||
+  code === 'teams_not_allowed' ||
+  code === 'other_host' ||
+  code === 'owner_sets_up'

@@ -43,6 +43,7 @@ export async function startConnectorTrip(
     addAccess?: ConnectAddAccess
     returnTo?: ConnectReturnTo
     clientLoopback?: ClientLoopback
+    startedBy?: string
   }
 ): Promise<BotSlackResult<ConnectorTripStart>> {
   let opened: (url: string) => void = () => {}

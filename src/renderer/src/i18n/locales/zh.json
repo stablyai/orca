@@ -35880,7 +35880,8 @@
         "signedOut": "登录 Orca Cloud 以连接 Microsoft Teams",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "unknownBot": "Orca Cloud 不认识这个助手。请一分钟后重试。",
-        "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。"
+        "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。",
+        "ownerSetsUp": "目前只有这个助手的所有者可以在 Teams 中设置它。"
       },
       "status": {
         "attention": "需要处理",
@@ -35938,6 +35939,11 @@
       "unreadable": {
         "team": "{{name}} 无法读取 {{team}} 中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。",
         "unnamed": "{{name}} 无法读取某个团队中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。"
+      },
+      "owner": {
+        "signIn": "请登录一次 Microsoft，让 {{name}} 可以回答。",
+        "hasTo": "{{owner}} 需要登录一次 Microsoft。",
+        "ask": "请让 {{owner}} 登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。"
       }
     }
   },

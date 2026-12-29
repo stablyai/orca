@@ -38,10 +38,15 @@ export function teamsSetupStep(
   return company ? { kind: 'company', company } : { kind: 'prepare' }
 }
 
-/** Who ends the state, so an open setup keeps looking: Orca itself, or somebody at the company. */
-export const teamsStateMoves = ({ state }: ConnectorBotTeamsCompany): 'making' | 'admin' | null =>
+/** Who ends the state, so an open setup keeps looking: Orca itself, somebody at the company, or
+ *  the bot's owner. */
+export const teamsStateMoves = ({
+  state,
+  needsOwner
+}: ConnectorBotTeamsCompany): 'making' | 'admin' | null =>
   state === 'making'
     ? 'making'
-    : ['consent', 'review', 'upload', 'published'].includes(state)
+    : ['consent', 'review', 'upload', 'published'].includes(state) ||
+        (state === 'installed' && needsOwner)
       ? 'admin'
       : null

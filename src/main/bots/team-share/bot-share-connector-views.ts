@@ -47,6 +47,8 @@ import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../shared/google/google-connect-types'
+import { CONNECTOR_CONNECT_ERRORS } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import { isTeamsAllowPage } from '#shared/connectors/microsoft-page-url'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
@@ -278,6 +280,8 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   ...BOT_TEAMS_ERRORS,
+  ...CONNECTOR_CONNECT_ERRORS,
+  'cancelled',
   'app_already_linked',
   'app_id_mismatch',
   'app_not_found',
@@ -320,14 +324,21 @@ export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
 
 export function botShareTeamsState(state: TeamsState): TeamsState {
   return {
-    companies: state.companies.map(({ companyId, state, since, unreadableTeams }) => ({
-      companyId,
-      state,
-      since,
-      ...(unreadableTeams
-        ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
-        : {})
-    }))
+    companies: state.companies.map(
+      ({ companyId, state, since, actionUrl, unreadableTeams, needsOwner }) => ({
+        companyId,
+        state,
+        since,
+        // For the admin, whom a teammate setting it up has to ask.
+        ...(state === 'consent' && actionUrl && isTeamsAllowPage(actionUrl, companyId)
+          ? { actionUrl }
+          : {}),
+        ...(unreadableTeams
+          ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
+          : {}),
+        ...(needsOwner ? { needsOwner } : {})
+      })
+    )
   }
 }
 

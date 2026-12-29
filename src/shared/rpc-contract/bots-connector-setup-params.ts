@@ -154,6 +154,9 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
 export const BotTeamsSetUp = lazyZodSchema(() =>
   ConnectReturn.extend({ botId: Id, switchAccount: z.boolean().optional() })
 )
+export const BotTeamsRedeem = lazyZodSchema(() =>
+  BotTeamsBot.extend({ result: z.string().regex(CONNECTOR_CONNECT_CODE_PATTERN) })
+)
 /** `pressed`: what the link of "It's me" in Teams carries; the cloud checks it. */
 export const BotTeamsLinkMe = lazyZodSchema(() =>
   ConnectReturn.extend({ pressed: z.string().min(1).max(1_024) })
