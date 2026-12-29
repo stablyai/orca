@@ -17,6 +17,8 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
+import type { BackendTelemetryHost } from './backend-telemetry-host'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
@@ -43,6 +45,7 @@ export type RegisterBackendIpcRowsOptions = {
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  telemetry?: BackendTelemetryHost
   awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
@@ -62,6 +65,7 @@ export async function registerBackendIpcRows(
     notifyHost,
     setWindowSurface,
     registerCleanup,
+    telemetry,
     awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
@@ -140,6 +144,11 @@ export async function registerBackendIpcRows(
     }).dispose
   )
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  if (telemetry) {
+    registerCleanup(
+      registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })
+    )
+  }
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
