@@ -13,7 +13,7 @@ import {
   type LocalResultPlace
 } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
-import { isPrivateTelegramChatId, telegramConversationExternalId } from './telegram-addressing'
+import { isPrivateTelegramChatId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -327,24 +327,15 @@ async function telegramResultPlace(
   if (!host || typeof links === 'string') {
     throw new Error(String(links))
   }
-  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const known = resolveTarget(knownGroups(host, bot, links), ref)
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)
   if ('ok' in group) {
     throw new Error(group.message.replace(' Nothing sent.', ''))
   }
-  const { botId: telegramBotId, chatId, client, label } = group
-  return {
-    ref,
-    label,
-    // The plain chat: a post there answers no message and belongs to no topic.
-    conversation: {
-      source: 'telegram',
-      externalId: telegramConversationExternalId({ telegramBotId, chatId, kind: 'dm' })
-    },
-    // Telegram's user ids are the same in every connection.
-    hasPerson: ({ userId }) => isGroupMember(client, chatId, userId)
-  }
+  const { chatId, client, label } = group
+  // Telegram's user ids are the same in every connection.
+  return { ref, label, hasPerson: ({ userId }) => isGroupMember(client, chatId, userId) }
 }
 
 export const telegramChatActions: LocalChatActions = {

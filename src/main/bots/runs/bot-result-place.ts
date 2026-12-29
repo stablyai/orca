@@ -1,5 +1,4 @@
-// The one owner of a place in a chat app that a bot automation's results go to: which app it is in, whether
-// whoever asks may choose it, and the post there.
+// The one owner of a place in a chat app that a bot automation's results go to: its app, who may choose it, the post.
 import {
   CHAT_APPS,
   botResultApps,
@@ -12,25 +11,40 @@ import {
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import type { Bot } from '#shared/bot-types'
+import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import { errorMessage } from '#shared/errors/error-message'
 import {
+  ConnectorRefInexactError,
   ConnectorRefNotFoundError,
   type ConnectorRefResolver
 } from '../../connector-cloud/connector-ref-resolution'
 import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
-  AmbiguousLocalPlaceError,
   getLocalChatActions,
+  NoSuchLocalPlaceError,
   type LocalChatActionRuntime,
   type LocalResultPlace
 } from '../../local-connectors/chat-actions'
+import {
+  localPostDeliveryId,
+  localPostRefusal,
+  localPostsSettled,
+  localReplyAccount
+} from '../../external-conversations/local-connector-replies'
+import { parseLarkRef } from '../../lark/lark-action-refs'
+import { larkConversationExternalId } from '../../lark/lark-message-text'
+import { parseTelegramRef } from '../../telegram/telegram-action-refs'
+import { telegramConversationExternalId } from '../../telegram/telegram-addressing'
 import {
   enqueueLocalConversationPost,
   type PostToOwnerRuntime
 } from '../../local-connectors/post-to-owner'
 
-type ChannelResult = Extract<AutomationBotResultsTo, { channel: string }>
+type ResultPlace = Extract<AutomationBotResultsTo, object>
+type ChannelResult = Extract<ResultPlace, { channel: string }>
+
+// Any other failure leaves open whether the app has the place.
+const NO_SUCH_PLACE = [ConnectorRefNotFoundError, ConnectorRefInexactError, NoSuchLocalPlaceError]
 
 /** Whom a turn that names a place acts for, where that isn't the bot's owner alone. */
 export type PlaceAskers = readonly BotRequestAsker[]
@@ -54,74 +68,63 @@ export function resultPlaceLookup(
   cloudFeatures: () => ReadonlySet<string> | null
 ): ResultPlaceLookup {
   return async (bot, askers, written, inSlack) => {
-    const features = cloudFeatures() ?? new Set<string>()
-    const connected = botResultApps(bot, features)
+    const connected = botResultApps(bot)
     const findIn = async (app: ChatAppSource): Promise<ChannelResult> => {
       const { ref, label } = isLocalChatAppSource(app)
         ? await localPlace(runtime, app, bot, written, askers)
-        : await cloudPlace(cloud(), app, bot, written, askers)
+        : await cloudPlace(cloud(), cloudFeatures(), app, bot, written, askers)
       return { channel: ref, ref, label }
     }
-    const named = explicitRefSourceOf(written)
-    if (named === 'slack') {
+    const named = /^feishu:/i.test(written) ? 'lark' : explicitRefSourceOf(written)
+    const others = connected.filter((app) => app !== 'slack')
+    if (named === 'slack' || (!named && others.length === 0)) {
       return await inSlack()
     }
     if (named) {
-      const app = connected.find((each) => each === named)
+      const app = others.find((each) => each === named)
       if (!app) {
-        throw new Error(notAPlaceOf(bot, named, features))
+        throw new Error(notAPlaceOf(bot, named))
       }
       return await findIn(app)
     }
-    // A name alone says no app: Slack's first, as before there were others, then the one that has it.
-    const others = connected.filter((app) => app !== 'slack')
-    if (others.length === 0 || connected.includes('slack')) {
-      try {
-        return await inSlack()
-      } catch (error) {
-        if (others.length === 0 || !(error instanceof ConnectorRefNotFoundError)) {
-          throw error
-        }
-      }
+    // A name alone says no app: Slack's first, as before there were others. Another app has it only when
+    // all the rest say they don't.
+    const missed: string[] = []
+    const unsure: string[] = []
+    const look = (find: Promise<ResultPlace>) =>
+      find.catch((error: unknown) => {
+        const none = NO_SUCH_PLACE.some((kind) => error instanceof kind)
+        ;(none ? missed : unsure).push(errorMessage(error))
+        return null
+      })
+    const first = connected.includes('slack') && (await look(inSlack()))
+    if (first) {
+      return first
     }
-    const looks = await Promise.allSettled(others.map(findIn))
-    const several = looks.find(
-      (look) => look.status === 'rejected' && look.reason instanceof AmbiguousLocalPlaceError
-    )
-    if (several?.status === 'rejected') {
-      throw several.reason
-    }
-    const found = looks.flatMap((look) => (look.status === 'fulfilled' ? [look.value] : []))
-    if (found.length === 1 && found[0]) {
+    const looks = await Promise.all(others.map((app) => look(findIn(app))))
+    const found = looks.filter((place) => place !== null)
+    if (found[0] && found.length === 1 && unsure.length === 0) {
       return found[0]
     }
     throw new Error(
-      found.length > 1
-        ? [
-            `"${written}" is in more than one chat app. Pass one of these refs:`,
-            ...found.map(({ ref, label }) => `  ${ref}  ${label}`)
+      found.length === 0
+        ? [...unsure, ...missed].join('\n')
+        : [
+            `"${written}" is, or may be, in more than one chat app. Pass the ref of the one you mean:`,
+            ...found.map(({ ref, label }) => `  ${ref}  ${label}`),
+            ...unsure
           ].join('\n')
-        : looks
-            .flatMap((look) => (look.status === 'rejected' ? [errorMessage(look.reason)] : []))
-            .join('\n')
     )
   }
 }
 
-function notAPlaceOf(
-  bot: Bot,
-  source: keyof typeof CONNECTOR_SOURCE_NAMES,
-  features: ReadonlySet<string>
-): string {
+function notAPlaceOf(bot: Bot, source: keyof typeof CONNECTOR_SOURCE_NAMES): string {
   const name = CONNECTOR_SOURCE_NAMES[source]
   const app = isChatAppSource(source) ? CHAT_APPS[source] : null
   if (app?.ownerOnly) {
     return `Results go to no group in ${name}; --results-to owner sends them to your owner there.`
   }
-  if (app?.resultsFeature && !features.has(app.resultsFeature)) {
-    return `Results can't go to a channel in ${name} yet: this computer's Orca Cloud doesn't support it.`
-  }
-  return app?.resultsFeature || app?.verbs?.includes('post')
+  return isLocalChatAppSource(source) || app?.resultsFeature
     ? `${bot.name} isn't connected to ${name}, so its results can't go there.`
     : `Results can't go to a channel in ${name} yet.`
 }
@@ -134,14 +137,27 @@ function assertAskersMayChoose(app: ChatAppSource, askers: PlaceAskers | undefin
   }
 }
 
+/** Why Orca Cloud can't post results in this app, once it has said what it takes. */
+function notTakenByCloud(app: ChatAppSource, features: ReadonlySet<string>): string | null {
+  const { label, resultsFeature } = CHAT_APPS[app]
+  return resultsFeature && !features.has(resultsFeature)
+    ? `Results can't go to a channel in ${label} yet: this computer's Orca Cloud doesn't support it.`
+    : null
+}
+
 async function cloudPlace(
   resolve: ConnectorRefResolver | null,
+  features: ReadonlySet<string> | null,
   app: ChatAppSource,
   bot: Bot,
   written: string,
   askers: PlaceAskers | undefined
 ): Promise<{ ref: string; label: string }> {
-  if (!resolve) {
+  const notTaken = features && notTakenByCloud(app, features)
+  if (notTaken) {
+    throw new ConnectorRefNotFoundError(notTaken)
+  }
+  if (!features || !resolve) {
     throw new Error(
       "This computer's Orca Cloud can't look that up now. Try again once it's connected."
     )
@@ -155,7 +171,7 @@ async function localPlace(
   app: LocalChatAppSource,
   bot: Bot,
   written: string,
-  askers?: PlaceAskers
+  askers: PlaceAskers | undefined
 ): Promise<LocalResultPlace> {
   const find = getLocalChatActions(app)?.resultPlace
   if (!find) {
@@ -177,25 +193,49 @@ async function localPlace(
   return place
 }
 
+/** Where the outbox posts a new message in a saved group, while the bot still has that connection. */
+function localConversation(bot: Bot, ref: string) {
+  const telegram = parseTelegramRef(ref)
+  if (telegram?.kind === 'chat') {
+    const { telegramBotId, chatId } = telegram
+    return botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
+      ? {
+          source: 'telegram',
+          externalId: telegramConversationExternalId({ telegramBotId, chatId, kind: 'dm' })
+        }
+      : null
+  }
+  const lark = parseLarkRef(ref)
+  return lark?.kind === 'chat' && botLarkApps(bot).some(({ appId }) => appId === lark.appId)
+    ? { source: 'lark', externalId: larkConversationExternalId(lark.appId, lark.chatId) }
+    : null
+}
+
 /** Posts a run's result in an app on this computer, through the saved outbox: one postId posts once, also
- *  when a restart delivers the run again. Null: the place is in an app of Orca Cloud's. */
+ *  when a restart delivers the run again. Null: Orca Cloud posts it, or says itself why not. */
 export async function postToLocalResultPlace(
-  runtime: PostToOwnerRuntime & LocalChatActionRuntime,
+  runtime: PostToOwnerRuntime,
   bot: Bot,
   place: ChannelResult,
-  post: { postId: string; text: string; sessionId: string }
+  post: { postId: string; text: string; sessionId: string },
+  cloudFeatures: ReadonlySet<string> | null
 ): Promise<{ error?: string } | null> {
   const app = resultPlaceApp(place)
   if (!isLocalChatAppSource(app)) {
-    return null
+    // An older cloud would take the words and not know the app.
+    const error = cloudFeatures && notTakenByCloud(app, cloudFeatures)
+    return error ? { error } : null
   }
-  try {
-    // Checked again: the bot may have been taken out of the group since.
-    const { conversation } = await localPlace(runtime, app, bot, place.ref ?? place.channel)
-    return (await enqueueLocalConversationPost(runtime, { conversation, ...post }))
-      ? {}
-      : { error: 'Nothing was posted: the result could not be saved.' }
-  } catch (error) {
-    return { error: errorMessage(error) }
+  const conversation = localConversation(bot, place.ref ?? place.channel)
+  const account = conversation && localReplyAccount(conversation)
+  if (!account) {
+    return { error: notAPlaceOf(bot, app) }
   }
+  const deliveryId = localPostDeliveryId(post.postId, account, conversation.externalId)
+  const refusal = localPostRefusal(deliveryId)
+  if (!(await enqueueLocalConversationPost(runtime, { conversation, ...post }))) {
+    localPostsSettled([deliveryId], 'Nothing was posted: the result could not be saved.')
+  }
+  const error = await refusal
+  return error ? { error } : {}
 }

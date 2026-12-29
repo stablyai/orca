@@ -250,7 +250,11 @@ export async function deliverBotRunResult(
   }
   const local =
     'channel' in resultsTo
-      ? await deps.postToLocalPlace?.(bot, resultsTo, { postId, text, sessionId: result.sessionId })
+      ? await deps.postToLocalPlace?.(bot, resultsTo, {
+          postId,
+          text: message,
+          sessionId: result.sessionId
+        })
       : null
   if (local) {
     return local.error ? failNotDelivered(local.error) : completed
@@ -325,7 +329,15 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
           postToOwner: (input) => postToOwner(runtime, input),
-          postToLocalPlace: (bot, place, post) => postToLocalResultPlace(runtime, bot, place, post),
+          postToLocalPlace: (bot, place, post) =>
+            // As it is linked now: it may have been disconnected while it ran.
+            postToLocalResultPlace(
+              runtime,
+              runtime.parts.bots.records.list().find(({ id }) => id === bot.id) ?? bot,
+              place,
+              post,
+              runtime.parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
+            ),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           sessionProvider: (id) =>

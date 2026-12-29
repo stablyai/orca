@@ -6,7 +6,10 @@ import {
   botTelegramBots,
   type Bot
 } from '../bot-types'
-import { CONNECTOR_CLOUD_DISCORD_POST_FEATURE, listsTeams } from '../connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_DISCORD_POST_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_FEATURE
+} from '../connector-cloud-features'
 import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
 import {
@@ -80,6 +83,7 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     label: CONNECTOR_SOURCE_NAMES.teams,
     command: 'teams',
     verbs: ['post'],
+    resultsFeature: CONNECTOR_CLOUD_TEAMS_FEATURE,
     byAccount: true
   }
 }
@@ -246,17 +250,11 @@ export function botConnectedChatApps(
   return connected
 }
 
-/** The connected chat apps whose channels or groups a bot's results can go to. A window can't tell what the
- *  cloud lists, so it leaves that out and takes a saved link as enough; the host has the last word. */
-export function botResultApps(
-  bot: BotChatAppLinks,
-  cloudFeatures?: ReadonlySet<string>
-): ChatAppSource[] {
-  const cloudHasTeams = !cloudFeatures || listsTeams(cloudFeatures)
-  return botConnectedChatApps(bot, { cloudHasTeams }).filter((app) => {
+/** The connected chat apps whose channels or groups a bot's results can go to. One of Orca Cloud's counts by
+ *  its saved link, as only the host can tell whether the cloud takes posts there. */
+export function botResultApps(bot: BotChatAppLinks): ChatAppSource[] {
+  return botConnectedChatApps(bot, { cloudHasTeams: true }).filter((app) => {
     const { verbs, resultsFeature } = CHAT_APPS[app]
-    return resultsFeature
-      ? !cloudFeatures || cloudFeatures.has(resultsFeature)
-      : verbs?.includes('post')
+    return resultsFeature !== undefined || verbs?.includes('post')
   })
 }

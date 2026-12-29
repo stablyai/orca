@@ -277,8 +277,8 @@ export async function withCheckedBotChat(
   ) {
     // Clients can't send homeIfGone or toConversation, so the saved chat keeps the host's choice.
     const { toConversation, ...chat } = saved.chat
-    // A person who chose the chat's thread turns that off with none; a wait's own thread stays.
-    const answersThere = toConversation && (target.resultsTo !== 'none' || chat.homeIfGone)
+    // Another place for the results ends the answers in the thread.
+    const answersThere = toConversation && (toThread || target.resultsTo === saved.resultsTo)
     return {
       ...target,
       ...(toThread ? { resultsTo: 'chat' as const } : {}),

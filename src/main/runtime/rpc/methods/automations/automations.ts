@@ -29,7 +29,7 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import { resultPlaceAskers } from './result-place-askers'
+import { editedTarget, resultPlaceAskers } from './result-place-askers'
 import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -66,6 +66,9 @@ function chatOfCaller(
 ): string | undefined {
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
+
+const isPause = (updates: { enabled?: boolean }): boolean =>
+  updates.enabled === false && Object.keys(updates).length === 1
 
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
@@ -189,7 +192,12 @@ export const AUTOMATION_METHODS = [
         params.id,
         {
           ...params.updates,
-          ...(await resultPlaceAskers(context, caller, params.updates.bot))
+          ...(await resultPlaceAskers(
+            context,
+            caller,
+            // Anyone may pause it: that posts nothing.
+            isPause(params.updates) ? undefined : editedTarget(params.updates.bot, current.bot)
+          ))
         },
         {
           expectedOwner,

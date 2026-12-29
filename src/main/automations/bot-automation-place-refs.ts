@@ -5,7 +5,6 @@ import {
   type AutomationCloudEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
-import { explicitRefSourceOf } from '#shared/connectors/chat-app-registry'
 import { withTriggerNames } from '../../shared/automation-trigger-filters'
 import { assertWorkflowRepoRef, needsWorkflows } from '../../shared/automation-github-triggers'
 import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
@@ -242,23 +241,22 @@ async function resultRef(
   findChannel: ChannelLookup
 ): Promise<ResultPlace> {
   const channel = 'channel' in next
-  const value = resultPlaceValue(next)
   // An older client sends back only the id or key it shows, so the saved ref stays; a newer one, or
   // the refs pass, may send the ref with it.
   if (
     typeof saved === 'object' &&
     'channel' in saved === channel &&
-    resultPlaceValue(saved) === value
+    resultPlaceValue(saved) === resultPlaceValue(next) &&
+    (!channel || !next.ref || next.ref === saved.ref)
   ) {
-    const app = next.ref === saved.ref ? null : explicitRefSourceOf(next.ref ?? '')
-    if (!channel || !app || app === 'slack') {
-      return next.ref ? next : saved
-    }
-    // Another place under the same words is a new choice.
-    return await findChannel(next.ref ?? value, () => cloudResultRef(resolve, botId, next))
+    return next.ref ? next : saved
   }
-  const throughCloud = () => cloudResultRef(resolve, botId, next)
-  return channel ? await findChannel(value, throughCloud) : await throughCloud()
+  if (!channel) {
+    return await cloudResultRef(resolve, botId, next)
+  }
+  // Another ref is another place, whatever the words beside it.
+  const asked = next.ref ?? next.channel
+  return await findChannel(asked, () => cloudResultRef(resolve, botId, { channel: asked }))
 }
 
 /** A Slack channel or Linear issue as a ref; the id or key itself where no cloud can say. */

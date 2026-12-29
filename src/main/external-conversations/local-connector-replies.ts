@@ -81,6 +81,26 @@ export async function enqueueLocalPostRow(
   })
 }
 
+// Whoever waits on a post, by its delivery id.
+const awaited = new Map<string, (refusal: string | null) => void>()
+// Without an answer by then, the outbox goes on trying alone.
+const OUTCOME_WAIT_MS = 15_000
+
+/** Why its app refused a post for good, or null once it is posted or still waits for its app. */
+export const localPostRefusal = (deliveryId: string): Promise<string | null> =>
+  new Promise((resolve) => {
+    const settle = (refusal: string | null) => {
+      clearTimeout(timer)
+      awaited.delete(deliveryId)
+      resolve(refusal)
+    }
+    const timer = setTimeout(settle, OUTCOME_WAIT_MS, null)
+    awaited.set(deliveryId, settle)
+  })
+
+export const localPostsSettled = (deliveryIds: readonly string[], refusal: string | null): void =>
+  deliveryIds.forEach((id) => awaited.get(id)?.(refusal))
+
 // Led by a time, so report rows (not inbound answers) drain in delivery id order oldest first.
 function reportDeliveryId(at: number, ...parts: unknown[]): string {
   const hash = createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 24)
@@ -262,6 +282,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
+        localPostsSettled(ids, null)
       }
     } catch (error) {
       if (!onFailure) {
