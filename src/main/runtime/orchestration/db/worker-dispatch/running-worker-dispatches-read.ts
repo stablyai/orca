@@ -1,0 +1,74 @@
+// Read on the orchestration reader thread, off the event loop.
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
+import type { OrchestrationDbConnection } from '../orchestration-db'
+import { exposeUtcTimestamp } from '../utc-timestamp'
+
+export type RunningWorkerDispatchForCutoff = {
+  id: string
+  agent: string | null
+  worktreeId: string | null
+  orcaSessionId: string | null
+  startedAt: number
+}
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null
+
+function startOptionsAgent(startOptions: string | null): string | null {
+  if (!startOptions) {
+    return null
+  }
+  try {
+    const parsed = asRecord(JSON.parse(startOptions))
+    const effective = asRecord(parsed?.launch)?.effective
+    const agent = typeof effective === 'string' ? effective : parsed?.agent
+    return typeof agent === 'string' ? agent : null
+  } catch {
+    return null
+  }
+}
+
+/** Running local workers only: federated and remote-host workers keep their usage on that host. */
+export function readRunningWorkerDispatchesForUsageCutoff(
+  connection: OrchestrationDbConnection
+): RunningWorkerDispatchForCutoff[] {
+  const rows: Record<string, unknown>[] = connection.db
+    .prepare(
+      `SELECT d.id, d.dispatched_at, d.assignee_orca_session_id, d.host_scope,
+              w.worktree_id, w.start_options
+         FROM dispatch_contexts d
+         JOIN worker_dispatches w ON w.dispatch_id = d.id
+        WHERE d.status = 'dispatched' AND w.state = 'ready' AND w.worktree_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id)
+        ORDER BY d.rowid`
+    )
+    .all()
+  return rows.flatMap((row) => {
+    const id = typeof row.id === 'string' ? row.id : null
+    const dispatchedAt = typeof row.dispatched_at === 'string' ? row.dispatched_at : null
+    // datetime('now') has no zone; read it as UTC, not local time.
+    const startedAt = dispatchedAt
+      ? Date.parse(exposeUtcTimestamp(dispatchedAt) ?? dispatchedAt)
+      : Number.NaN
+    if (!id || !Number.isFinite(startedAt)) {
+      return []
+    }
+    const scope =
+      typeof row.host_scope === 'string' ? readWorkerTerminalHostScope(row.host_scope) : null
+    if (scope?.kind === 'remote' || scope?.kind === 'unreadable') {
+      return []
+    }
+    return [
+      {
+        id,
+        agent: startOptionsAgent(typeof row.start_options === 'string' ? row.start_options : null),
+        worktreeId: typeof row.worktree_id === 'string' ? row.worktree_id : null,
+        orcaSessionId:
+          typeof row.assignee_orca_session_id === 'string' ? row.assignee_orca_session_id : null,
+        startedAt
+      }
+    ]
+  })
+}

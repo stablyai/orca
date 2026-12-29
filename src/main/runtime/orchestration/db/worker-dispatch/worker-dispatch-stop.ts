@@ -21,6 +21,15 @@ import {
 } from '../lifecycle-transition'
 
 export class WorkerStopStore extends OrchestrationStore {
+  /** Names why Orca stopped a worker, e.g. the usage kill-switch, after its stop settles. */
+  recordWorkerStopReason(dispatchId: string, reason: string): void {
+    this.notifyCrewAfter('recordWorkerStopReason', dispatchId, () => {
+      this.db
+        .prepare('UPDATE worker_dispatches SET last_error = ? WHERE dispatch_id = ?')
+        .run(reason, dispatchId)
+    })
+  }
+
   isDispatchProcessCurrent(params: {
     dispatchId: string
     paneKey: string | null

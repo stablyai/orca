@@ -30,6 +30,7 @@ const DISPATCH_MUTATIONS = [
   'beginWorkerStop',
   'settleWorkerStop',
   'markWorkerStopUnknown',
+  'recordWorkerStopReason',
   'abandonWorkerDispatch',
   'completeDispatch',
   'failDispatch',
