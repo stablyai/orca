@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import fsp from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-const [, , BUILD, LIB, PHASE] = process.argv, out = process.env.QA_OUT, D = 'qarun', WIN = process.platform === 'win32'
+const [, , BUILD, LIB, PHASE] = process.argv, out = process.env.QA_OUT, D = process.env.QA_DISTRO || 'qarun', WIN = process.platform === 'win32'
 mkdirSync(out, { recursive: true })
 const log = (s) => { const l = `${new Date().toISOString().slice(11, 23)} [${BUILD}] ${s}`; console.log(l); appendFileSync(join(out, 'log.txt'), l + '\n') }
 const verdict = (what, ok, more) => log(`VERDICT ${ok === null ? 'NO RESULT' : ok === 'info' ? 'INFO' : ok ? 'PASS' : 'FAIL'} ${BUILD} ${what} | ${JSON.stringify(more)}`)
@@ -429,6 +429,36 @@ if (PHASE === 'modes') {
     const c = chat(p, 'one', null), denied = acl(u, '/deny', me + ':(OI)(CI)(R)'), read = readable(u), git = winSaid(p); await c.capture(); const row = (await c.row())?.status ?? 'missing'; if (!still) acl(u, '/remove:d', me); writeFileSync(join(p, 'a.txt'), 'agent\r\n'); const r = await c.restore(), closed = readable(u), undone = acl(u, '/remove:d', me), f = text(join(u, 'mine')), a = text(join(p, 'a.txt'))
     verdict(`modes: 7b untracked folder on C:, reading denied at the message${still ? ' and still at the rewind' : ', allowed later'}${lfs ? ', LFS filter' : ''}`, read === 'mine' || (still && closed === 'mine') ? null : f === 'of the user' && row === 'ready' && r.ok === true && /^tracked/.test(a) && (still || r.keptFilesOfUnknownAge === true), { userFile: f, a, readWhileDenied: read, atTheRewind: closed, denied, undone, row, restore: r, git, warnings: c.warnings })
   })
+}
+// Links made and read by the distro itself. The checks use only what BusyBox has.
+if (PHASE === 'dlinks') {
+  log('tools ' + sh('. /etc/os-release; echo "$ID $VERSION_ID"; readlink -f "$(command -v stat)"; readlink -f "$(command -v readlink)"; readlink -f "$(command -v xargs)"; readlink -f "$(command -v sh)"; git --version').trim().replaceAll('\n', ' | '))
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  const p = PLACES.home + '/dl', o = '/home/u/outside-dl', T = D + ': '
+  const see = (d) => sh(`cd ${d}; find . -name .git -prune -o -print | LC_ALL=C sort | while IFS= read -r f; do if [ -L "$f" ]; then echo "l $f -> $(readlink "$f")"; elif [ -d "$f" ]; then echo "d $f"; else echo "f $f $(sha256sum < "$f" | cut -c1-12)"; fi; done`).trim()
+  const KINDS = { 'folder in the repo': 'other', 'folder outside': o, 'file in the repo': 'other/a.txt', 'file outside': o + '/x.txt', nothing: 'nowhere', itself: 'SELF' }
+  const ln = (s, target) => s.replace(/LN (\S+)/g, (_, n) => `ln -s '${target === 'SELF' ? n.split('/').at(-1) : target}' ${n}`), all = (dir) => Object.values(KINDS).map((t, i) => ln(`LN ${dir}l${i}`, t)).join('; ')
+  /** before: the user's state (older than the checkpoint); act: the agent's work; fails: the filter of a changed file ends with an error */
+  async function one(name, before, act, { fails = false, stopIt = false, target } = {}) { await guarded(name, async () => {
+    make(p); sh(`rm -rf ${o}; mkdir ${o}; echo out > ${o}/x.txt; cd ${p}; mkdir other; echo a > other/a.txt; echo b > other/b.txt; printf '*.flt filter=qa\n' > .gitattributes; echo tracked > z.flt; git config filter.qa.clean cat; git config filter.qa.smudge cat; git add .; git commit -qm two; ${ln(before, target)}; echo mine > mine.txt; sleep 2.3`)
+    const c = chat(unc(p)), was = see(p), outside = see(o), cap = await c.capture(), ready = (await c.row())?.status
+    sh(`cd ${p}; echo agent > b.txt; echo agent > z.flt; echo agent > agent-new.txt; ${ln(act, target)}${fails ? "; echo 'exit 1' > /home/u/kinds.sh; git config filter.qa.smudge 'sh /home/u/kinds.sh'; git config filter.qa.required true" : ''}`)
+    const agent = see(p); let stopped = null; scratch = []
+    const watching = stopIt && (async () => { const t = Date.now(); while (Date.now() - t < 60000) { if (scratch.some((x) => /rewind-backup/.test(x))) { stopped = `${Date.now() - t} ms into the rewind, after ${scratch.length} calls on the backup`; spawnSync('wsl.exe', ['--terminate', D], { env, windowsHide: true, timeout: 30000 }); return } await new Promise((r) => setTimeout(r, 1)) } })()
+    const res = await c.restore(); await watching; const end = see(p), left = leftovers(p), want = fails ? agent : was, A = want.split('\n'), B = end.split('\n'), differ = [...A.filter((x) => !B.includes(x)).map((x) => 'missing ' + x), ...B.filter((x) => !A.includes(x)).map((x) => 'extra ' + x)]
+    const more = { restore: res, differ: differ.slice(0, 12), left, captureMs: cap.ms, warnings: c.warnings }
+    if (stopIt) { const dir = res.partlyRestored?.backupDir, inBackup = dir ? see(q(dir.replace(/^\\\\[^\\]+\\[^\\]+/, '').replaceAll('\\', '/'))) : '', hash = (l) => (l[0] === 'f' ? l.split(' ').at(-1) : l[0] === 'l' ? l.split(' -> ')[1] : null), lost = agent.split('\n').filter((l) => hash(l) && !B.includes(l) && !was.split('\n').includes(l) && !inBackup.includes(hash(l))); return verdict(T + name, !stopped ? null : res.ok ? 'info' : !lost.length && (B.join() === agent || !!dir), { stopped, notInPlaceNorBackup: lost, inBackup: inBackup.split('\n').slice(0, 20), ...more }) }
+    verdict(T + name, ready !== 'ready' ? null : see(o) === outside && res.ok === !fails && !differ.length && !left.length && !res.partlyRestored, { ...more, capture: ready })
+  }) }
+  const two = "mkdir older; echo 'old file of the user' > older/f; LN tl; git add tl; git commit -qm tl"
+  for (const [k, target] of Object.entries(KINDS)) await one(`1 committed link to ${k}, untouched, and an older untracked file`, two, 'true', { target })
+  await one('2 the agent adds links of all six kinds', 'true', `${all('')}; ln -s other "it's a link"; ln -s "o t'h/er" 'sp ace'`)
+  await one("3 the same, and the user's older ignored link", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', all(''))
+  await one("3 the same, and the agent empties .gitignore", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', `${all('')}; : > .gitignore`)
+  await one('4 the agent adds a folder with links of all six kinds', 'true', `mkdir -p nd/deep; ${all('nd/')}; ${all('nd/deep/')}`)
+  const FIVE = { 'a link in place of a tracked file': ['true', 'rm a.txt; LN a.txt'], 'a link in place of a tracked folder': ['true', 'rm -r sub; LN sub'], 'a tracked link changed': ['LN tl; git add tl; git commit -qm tl', 'ln -sfn other/b.txt tl'], 'a tracked link deleted': ['LN tl; git add tl; git commit -qm tl', 'rm tl'], 'a tracked link replaced by a file': ['LN tl; git add tl; git commit -qm tl', 'rm tl; echo agent-file > tl'], 'a new link and an untouched one of the user': ['LN ul', 'LN new-link'] }
+  for (const [w, [first, act]] of Object.entries(FIVE)) for (const [k, target] of Object.entries(KINDS)) for (const fails of [false, true]) { if (process.env.QA_NO_SELF && /tracked folder/.test(w) && k === 'itself') continue; await one(`5 ${w}, to ${k}${fails ? ', the rewind fails' : ''}`, first, act, { target, fails }) }
+  for (const i of [1, 2, 3]) await one(`6 the distro is stopped during the rewind, try ${i}`, 'LN tl; git add tl; git commit -qm tl', `${all('')}; rm tl; mkdir nd; ${all('nd/')}; for i in $(seq 1 300); do echo $i > nd/f$i; done`, { target: 'other', stopIt: true })
 }
 // #90821: a Windows project opened through a junction, which leads elsewhere before the rewind. Run main first: it saves the checkpoints for "saved by main".
 if (PHASE === 'jmove') {
