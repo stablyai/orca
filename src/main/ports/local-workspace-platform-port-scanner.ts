@@ -1,7 +1,5 @@
 import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import type { RegisteredPty } from '../memory/pty-registry'
-import { hasRegisteredPtyWithPid, listRegisteredPtys } from '../memory/pty-registry'
 import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
 import { getProcessOutputFields } from '#shared/process-observation/process-output-field-scanner'
 import { loadWindowsProcessMetadata } from './windows-listener-metadata'
@@ -21,12 +19,6 @@ import {
 import { dedupeRawPorts, parseAddressWithPort } from './local-workspace-port-address'
 import { parseProcNetTcp, type ProcNetListener } from './linux-proc-net-listeners'
 import { resolveLinuxSocketOwners } from './linux-socket-owners'
-import {
-  findOwningTerminalPty,
-  parseLinuxProcStatPpid,
-  terminalsByRootPid,
-  type AncestorProcessRow
-} from './listener-terminal-pty'
 
 export function parseLsofListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
@@ -240,14 +232,11 @@ async function scanLinuxProcPorts(
   )
   const metadata = new Map<number, ProcessMetadata>()
   const rawPorts: RawListeningPort[] = []
-  const terminalsByPid = hasRegisteredPtyWithPid()
-    ? terminalsByRootPid(listRegisteredPtys())
-    : undefined
 
   for (const socket of sockets) {
     const pid = inodeToPid.get(socket.inode)
     if (pid != null && !metadata.has(pid)) {
-      metadata.set(pid, await loadLinuxProcessMetadata(pid, terminalsByPid))
+      metadata.set(pid, await loadLinuxProcessMetadata(pid))
     }
     rawPorts.push({
       host: socket.host,
@@ -272,48 +261,17 @@ async function readProcNet(
   }
 }
 
-async function loadLinuxProcessMetadata(
-  pid: number,
-  terminalsByPid?: ReadonlyMap<number, RegisteredPty>
-): Promise<ProcessMetadata> {
+async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
   const [comm, cmdline, cwd] = await Promise.all([
     readTextIfAvailable(`/proc/${pid}/comm`),
     readTextIfAvailable(`/proc/${pid}/cmdline`),
     readlink(`/proc/${pid}/cwd`).catch(() => undefined)
   ])
-  const terminalPtyId = terminalsByPid ? await findLinuxOwningPtyId(pid, terminalsByPid) : undefined
   return {
     processName: comm?.trim() || undefined,
     commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
-    cwd,
-    ...(terminalPtyId !== undefined ? { terminalPtyId } : {})
+    cwd
   }
-}
-
-async function findLinuxOwningPtyId(
-  startPid: number,
-  terminalsByPid: ReadonlyMap<number, RegisteredPty>
-): Promise<string | undefined> {
-  const rowsByPid = new Map<number, AncestorProcessRow>()
-  let current: number | null = startPid
-  for (let depth = 0; depth < 64 && current !== null; depth++) {
-    const stat = await readTextIfAvailable(`/proc/${current}/stat`)
-    const ppid = stat ? parseLinuxProcStatPpid(stat) : null
-    if (ppid === null) {
-      break
-    }
-    rowsByPid.set(current, { pid: current, ppid })
-    if (terminalsByPid.has(current) || current === ppid) {
-      break
-    }
-    current = ppid
-  }
-  return findOwningTerminalPty({
-    startPid,
-    rowsByPid,
-    terminalsByPid,
-    requireStartTimes: false
-  })?.ptyId
 }
 
 async function readTextIfAvailable(filePath: string): Promise<string | undefined> {

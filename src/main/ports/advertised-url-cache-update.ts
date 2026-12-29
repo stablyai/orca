@@ -32,7 +32,8 @@ export function mayHavePrintedPendingReprint(
   return (
     entry.pendingReprintAt !== undefined &&
     listener?.terminalPtyId === entry.ptyId &&
-    (listener.creationTimeMs === undefined || listener.creationTimeMs <= entry.pendingReprintAt)
+    listener.creationTimeMs !== undefined &&
+    listener.creationTimeMs <= entry.pendingReprintAt
   )
 }
 

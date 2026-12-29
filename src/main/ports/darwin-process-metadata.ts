@@ -89,8 +89,7 @@ async function addOwningTerminalPtys(metadata: Map<number, ProcessMetadata>): Pr
     const terminal = findOwningTerminalPty({
       startPid: pid,
       rowsByPid,
-      terminalsByPid,
-      requireStartTimes: true
+      terminalsByPid
     })
     if (terminal) {
       metadata.set(pid, { ...entry, terminalPtyId: terminal.ptyId })

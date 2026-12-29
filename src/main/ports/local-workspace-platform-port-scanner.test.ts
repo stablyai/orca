@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerPty, unregisterPty } from '../memory/pty-registry'
 import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { AdvertisedUrlWatcher } from './advertised-url-watcher'
-import { parseLinuxProcStatPpid } from './listener-terminal-pty'
 import {
   attributePortsToWorkspaces,
   enrichPort,
@@ -425,7 +424,12 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     darwinTestHost.listeners = []
     await runLocalScan()
     await runLocalScan()
-    expect(watcher.lookup(worktreeId, 5173, 5002, { terminalPtyId: 'pty-a' })).toBeUndefined()
+    expect(
+      watcher.lookup(worktreeId, 5173, 5002, {
+        terminalPtyId: 'pty-a',
+        creationTimeMs: t0 + 29_000
+      })
+    ).toBeUndefined()
   })
 
   it('drops a reprinted origin immediately when another PTY silent listener takes the port', async () => {
@@ -451,6 +455,22 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(35) }])
     const rows = await scanRows(3000)
     expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it('drops a reprinted origin when the new listener has no known start time', () => {
+    const scan = (pid: number) => {
+      const listener = { port: 3000, pid, terminalPtyId: 'pty-a' }
+      watcher.reconcileWorkspaces(new Map([[worktreeId, [listener]]]))
+      return watcher.lookup(worktreeId, 3000, pid, listener)?.origin
+    }
+    watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+    expect(scan(5001)).toBe('https://localhost:3000')
+
+    watcher.ingest('pty-a', 'GET https://localhost:3000/\n', t0 + 30_000)
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 40_000)
+    expect(scan(5002)).toBeUndefined()
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 50_000)
+    expect(scan(5002)).toBe('http://localhost:3000')
   })
 
   it('re-pins an SSH reprint to the new listener after a scan without a PID', () => {
@@ -494,12 +514,5 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([
       ['http://localhost:3000', 'http']
     ])
-  })
-})
-
-describe('parseLinuxProcStatPpid', () => {
-  it('reads ppid past a comm name containing spaces and closing parentheses', () => {
-    expect(parseLinuxProcStatPpid('1234 (npm exec ) node) S 4000 1234 1234 34816 1')).toBe(4000)
-    expect(parseLinuxProcStatPpid('1 (systemd) S 0 1 1')).toBeNull()
   })
 })

@@ -27,8 +27,7 @@ export async function loadWindowsProcessMetadata(
         const terminal = findOwningTerminalPty({
           startPid: pid,
           rowsByPid,
-          terminalsByPid,
-          requireStartTimes: true
+          terminalsByPid
         })
         const worktreeTerminal = terminal?.worktreeId
           ? terminal
@@ -36,7 +35,6 @@ export async function loadWindowsProcessMetadata(
               startPid: pid,
               rowsByPid,
               terminalsByPid,
-              requireStartTimes: true,
               requireWorktreeId: true
             })
         result.set(pid, {
