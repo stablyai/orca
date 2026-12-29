@@ -19,6 +19,7 @@ import {
   journalSqlReaderPath,
   journalSqlWorkerPath
 } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
+import type { AgentSessionLaunchAccountProof } from '../ownership/agent-session-owner-proof'
 import type { ClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
 import type { ClaudeStructuredLaunch } from '../../../claude/structured/launch/claude-structured-launch-resolution'
@@ -74,7 +75,8 @@ async function seedLiveChat(
   store: AgentSessionRecordStore,
   sessionId: string,
   provider: 'claude' | 'pi',
-  handle: AgentSessionProviderHandle | null
+  handle: AgentSessionProviderHandle | null,
+  launchAccount: AgentSessionLaunchAccountProof = { kind: 'untracked' }
 ): Promise<number> {
   counter += 1
   const reserved = await store.reserveOwner({
@@ -114,7 +116,7 @@ async function seedLiveChat(
   await store.proveOwner({
     sessionId,
     fence,
-    launchAccount: { kind: 'untracked' },
+    launchAccount,
     ...(handle
       ? {
           link: {
@@ -209,6 +211,45 @@ function makeInstalledRuntime(input: {
     drainPendingWrites: createPendingWritesDrainer([adapter, ...extraAdapters], store, logger)
   }
 }
+
+it('remembers the Claude copy home from acquisition after reopening the session database', async () => {
+  const { journalDatabase, store } = await openRealStore(root)
+  const sessionId = 'claude-copy'
+  const home = join(root, 'copy')
+  const adapter = new ClaudeStructuredSessionAdapter({
+    resolveLaunch: async () => ({
+      ...makeFakeClaudeLaunch('provider-copy', null),
+      claudeConfigDir: home,
+      copyHome: true
+    }),
+    openConnection: async () => makeFakeClaudeConnection({ pid: 9000 }),
+    readProcessStartTime: async () => NOW
+  })
+  try {
+    const { launchAccount } = await adapter.acquire({
+      identity: {
+        sessionId,
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      },
+      fence: 1,
+      spawnToken: 'spawn-copy',
+      events: { appendItem: () => {}, appendTombstone: () => {}, publish: () => {} }
+    })
+    await seedLiveChat(store, sessionId, 'claude', null, launchAccount)
+  } finally {
+    await adapter.closeAll()
+  }
+  await journalDatabase.close()
+  openDatabases.delete(journalDatabase)
+  const reopened = await openRealStore(root, 'observe')
+  expect(reopened.store.getRecord(sessionId)?.launchedAccount).toMatchObject({
+    copyHome: true,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home }
+  })
+})
 
 describe('tearDownRuntime pending write drain', () => {
   it('drains async Claude close resume-point writes before closing the journal and skips idle writes', async () => {
