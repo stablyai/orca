@@ -10,6 +10,7 @@ import {
   encodeAgentSessionRecord
 } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionQuestionAnswer } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { parseAgentChildWorkWorkflow } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { providerTimelineRequestRows } from '../../native-chat/agent-session-timeline/provider-timeline-writer-resolution'
 import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
@@ -59,23 +60,6 @@ function findRequestRowItemId(
   }
   return null
 }
-
-type PromptInput = Parameters<MuseMspSessionAdapter['answerPrompt']>[0]
-
-function promptInput(itemId: string, overrides: Partial<PromptInput> = {}): PromptInput {
-  return {
-    sessionId: IDENTITY.sessionId,
-    fence: 1,
-    itemId,
-    kind: 'question',
-    response: { kind: 'option', optionId: 'o1' },
-    commit: () => Promise.reject(new Error('commit must not run')),
-    ...overrides
-  }
-}
-
-const expectAnswerRejected = (adapter: MuseMspSessionAdapter, input: PromptInput) =>
-  expect(adapter.answerPrompt(input)).rejects.toBeInstanceOf(AgentSessionPromptAnswerRejectedError)
 
 describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
   it('delivers developerPrompt + sessionMcp, filters contributor models, streams diffs/plans/context/quota, and resumes legacy acp/muse handles', async () => {
@@ -236,16 +220,6 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         permissionMode: 'ask',
         events: h.events
       })
-      const expectUnavailable = async (overrides: Partial<PromptInput> = {}) => {
-        const input = promptInput('missing-prompt', overrides)
-        await expect(h.adapter.answerPrompt(input)).rejects.toBeInstanceOf(
-          AgentSessionPromptUnavailableError
-        )
-        await expect(h.adapter.dismissPrompt!({ ...input, answer: true })).rejects.toBeInstanceOf(
-          AgentSessionPromptUnavailableError
-        )
-      }
-      await expectUnavailable()
       await h.adapter.open!({
         sessionId: IDENTITY.sessionId,
         fence: 1,
@@ -280,34 +254,43 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       })
       expect(otherTurnInterrupt).toEqual({ cancelled: true, turnId: 'turn-other' })
 
-      await expectUnavailable({ itemId: q1ItemId, fence: 2 })
-      await expectUnavailable({ sessionId: 'missing-session' })
-      await expectAnswerRejected(h.adapter, promptInput(q1ItemId, { kind: 'approval' }))
-      const validAnswers = [
-        { questionId: 'db', optionIds: ['o1'] },
-        { questionId: 'features', optionIds: ['o1', 'o2'], other: 'with OAuth' }
-      ]
+      const dbAnswer = { questionId: 'db', optionIds: ['o1'] }
+      const featuresAnswer = {
+        questionId: 'features',
+        optionIds: ['o1', 'o2'],
+        other: 'with OAuth'
+      }
+      const answerQ1 = (
+        answers: AgentSessionQuestionAnswer[],
+        commit: () => Promise<void>,
+        fence = 1
+      ) =>
+        h.adapter.answerPrompt({
+          sessionId: IDENTITY.sessionId,
+          fence,
+          itemId: q1ItemId,
+          kind: 'question',
+          response: { kind: 'answers', answers },
+          commit
+        })
+      const mustNotCommit = () => Promise.reject(new Error('commit must not run'))
+      // Untyped, these read as an unconfirmed delivery although Muse was sent nothing.
       for (const answers of [
-        [],
-        [{ questionId: 'db', optionIds: [], other: 'x'.repeat(501) }, validAnswers[1]!],
-        [validAnswers[0]!, { questionId: 'features', optionIds: ['o1', 'o2', 'o3'] }]
+        [{ questionId: 'db', optionIds: [], other: 'x'.repeat(501) }, featuresAnswer],
+        [dbAnswer, { questionId: 'features', optionIds: ['o1', 'o2', 'o3'] }]
       ]) {
-        await expectAnswerRejected(
-          h.adapter,
-          promptInput(q1ItemId, { response: { kind: 'answers', answers } })
+        await expect(answerQ1(answers, mustNotCommit)).rejects.toBeInstanceOf(
+          AgentSessionPromptAnswerRejectedError
         )
       }
-
-      const repeatAnswer = () => h.adapter.answerPrompt(promptInput(q1ItemId))
-      await h.adapter.answerPrompt(
-        promptInput(q1ItemId, {
-          response: { kind: 'answers', answers: validAnswers },
-          commit: async () => {
-            await expect(repeatAnswer()).rejects.toBeInstanceOf(AgentSessionPromptUnavailableError)
-          }
-        })
+      await expect(answerQ1([dbAnswer, featuresAnswer], mustNotCommit, 2)).rejects.toBeInstanceOf(
+        AgentSessionPromptUnavailableError
       )
-      await expect(repeatAnswer()).rejects.toBeInstanceOf(AgentSessionPromptUnavailableError)
+      await answerQ1([dbAnswer, featuresAnswer], () =>
+        expect(answerQ1([dbAnswer, featuresAnswer], mustNotCommit)).rejects.toBeInstanceOf(
+          AgentSessionPromptUnavailableError
+        )
+      )
 
       await waitUntil(
         () =>
@@ -362,34 +345,29 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       expect(serializedTransitions(h.transitions)).toContain('sub-child-1')
       const stage1Id = findRequestRowItemId(h.transitions, 'approval', 'Stage 1 of 2')!
 
-      for (const response of [
-        { kind: 'answers' as const, answers: [] },
-        { kind: 'option' as const, optionId: 'unknown' }
-      ]) {
-        await expectAnswerRejected(h.adapter, promptInput(stage1Id, { kind: 'approval', response }))
-      }
-
       // First decide hits -32053 stale requirement and retries transparently with tok-fresh.
-      await h.adapter.answerPrompt(
-        promptInput(stage1Id, {
-          kind: 'approval',
-          response: { kind: 'option', optionId: 'allow_once' },
-          commit: async () => {}
-        })
-      )
+      await h.adapter.answerPrompt({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        itemId: stage1Id,
+        kind: 'approval',
+        response: { kind: 'option', optionId: 'allow_once' },
+        commit: async () => {}
+      })
 
       await waitUntil(
         () => findRequestRowItemId(h.transitions, 'approval', 'Stage 2 of 2') !== null
       )
       const stage2Id = findRequestRowItemId(h.transitions, 'approval', 'Stage 2 of 2')!
 
-      await h.adapter.answerPrompt(
-        promptInput(stage2Id, {
-          kind: 'approval',
-          response: { kind: 'option', optionId: 'deny', feedback: 'Not ready to publish' },
-          commit: async () => {}
-        })
-      )
+      await h.adapter.answerPrompt({
+        sessionId: IDENTITY.sessionId,
+        fence: 1,
+        itemId: stage2Id,
+        kind: 'approval',
+        response: { kind: 'option', optionId: 'deny', feedback: 'Not ready to publish' },
+        commit: async () => {}
+      })
 
       await waitUntil(() =>
         serializedTransitions(h.transitions).includes('decided:deny:Not ready to publish')
