@@ -13,7 +13,7 @@ import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import {
   commitFileExplorerOp,
-  getFileExplorerHistoryMark
+  startFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
@@ -95,9 +95,7 @@ async function assertCreatedPathUnchanged(
   if (
     !unchanged ||
     (kind === 'file' &&
-      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
-        (file) => file.isDirty
-      ))
+      getFileExplorerDeletionEditors(state, path, context).some((file) => file.isDirty))
   ) {
     throw new Error(
       translate(
@@ -190,6 +188,11 @@ export function useFileExplorerInlineInput({
           ? renamedFileName(value, inlineInput.existingName ?? '')
           : value.trim()
       if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
+        // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
+        const field = document.activeElement
+        if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
+          scheduleScrollFocus()
+        }
         setInlineInput(null)
         return
       }
@@ -210,7 +213,7 @@ export function useFileExplorerInlineInput({
           await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
-          const historyMark = getFileExplorerHistoryMark()
+          const started = startFileExplorerOp()
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
@@ -238,7 +241,7 @@ export function useFileExplorerInlineInput({
             operationGuard.assertCurrent()
             await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            commitFileExplorerOp(historyMark, {
+            commitFileExplorerOp(started, {
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
@@ -258,7 +261,7 @@ export function useFileExplorerInlineInput({
                 cancelScrollFocusFrame()
                 scrollRef.current?.focus()
               }
-              openFile(
+              await openFile(
                 {
                   filePath: fullPath,
                   relativePath: worktreePath ? fullPath.slice(worktreePath.length + 1) : name,
@@ -275,7 +278,10 @@ export function useFileExplorerInlineInput({
                 }
               )
             }
+            started.end()
           } catch (err) {
+            // Why: ended in both branches, not in finally, which the React Compiler can't lower.
+            started.end()
             await refreshDir(inlineInput.parentPath)
             toast.error(
               stripIpcInvokeWrapper(

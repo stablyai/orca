@@ -75,12 +75,12 @@ function liveHandle(
   runtime: BoundTerminalCloseRuntime,
   bound: WorkerBoundTerminalRow
 ): string | null {
-  const recorded = runtime.getTerminalPaneKey(bound.terminal_handle)
+  const recorded = runtime.parts.records.getTerminalPaneKey(bound.terminal_handle)
   if (recorded) {
     return isEquivalentPaneKey(recorded, bound.pane_key) ? bound.terminal_handle : null
   }
-  const handle = runtime.getTerminalHandleForPaneKey(bound.pane_key)
-  const paneKey = handle ? runtime.getTerminalPaneKey(handle) : null
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(bound.pane_key)
+  const paneKey = handle ? runtime.parts.records.getTerminalPaneKey(handle) : null
   return handle && paneKey && isEquivalentPaneKey(paneKey, bound.pane_key) ? handle : null
 }
 

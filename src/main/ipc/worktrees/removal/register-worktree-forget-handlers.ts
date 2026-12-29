@@ -23,7 +23,7 @@ import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/
 import { FOLDER_WORKSPACE_MESSAGE } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
-import { notifyReposChanged } from '../../repos/repos-changed-notification'
+import { notifyReposChanged } from '../../../runtime/events/repos-changed-notification'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
@@ -128,7 +128,7 @@ export function registerWorktreeForgetHandlers(
           console.warn(`[worktree-teardown] forget-local failed for ${args.worktreeId}:`, err)
         })
 
-        runtime.clearOptimisticReconcileToken(args.worktreeId)
+        runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
         const forgottenMembers = repo
           ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers
           : undefined
