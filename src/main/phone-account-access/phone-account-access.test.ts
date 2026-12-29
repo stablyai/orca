@@ -193,6 +193,7 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
       publicKey: server.getE2EEPublicKey() ?? ''
     }),
     onComputerReady: () => () => {},
+    keyTold: async () => {},
     passes,
     teammates: new TeammatePhones({
       passes,

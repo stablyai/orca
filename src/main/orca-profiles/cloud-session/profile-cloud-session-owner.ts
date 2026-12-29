@@ -103,7 +103,8 @@ export function sessionFromExchange(exchange: OrcaCloudSessionExchangeResponse):
     organizations: exchange.organizations,
     capabilities: exchange.capabilities,
     identity: { userId: exchange.cloud.userId, cloudProfileId: exchange.cloud.cloudProfileId },
-    wakeToken: exchange.wakeToken
+    wakeToken: exchange.wakeToken,
+    computerKey: exchange.computerKey
   }
 }
 
@@ -199,7 +200,8 @@ export function commitCloudSessionRotation(
     refreshToken: rotated.refreshToken,
     expiresAt: rotated.expiresAt,
     // Replaced on every rotation: an older token's object may no longer be this sign-in's.
-    wakeToken: rotated.wakeToken
+    wakeToken: rotated.wakeToken,
+    computerKey: rotated.computerKey
   }
   const linkUnmoved = owner.linkVersion === ticket.linkVersion && ticket.sequence > owner.committed
   const hasPolicyReply = rotated.capabilities !== spent.capabilities

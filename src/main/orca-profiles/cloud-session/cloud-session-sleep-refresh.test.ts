@@ -5,8 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initializeActiveTeamProfile } from '../cloud-auth/active-team-capabilities'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
+import { setThisComputerKey, tellComputerKey } from '../../phone-account-access/this-computer-key'
 import { publishSystemResume, publishSystemSuspend } from '../../power/system-power-lifecycle'
-import { desktopConnectorTokenMint } from '../../connector-cloud/connector-token-mint'
+import {
+  connectorAccountCloudCall,
+  desktopConnectorTokenMint
+} from '../../connector-cloud/connector-token-mint'
 import { readRelayAuthContext } from '../../runtime/mobile-cloud-relay/authentication/relay-auth-context'
 import { exchangeWithAccessTokenRetry } from '../../runtime/mobile-cloud-relay/session-lifecycle/relay-renewal-origin'
 import { DesktopRelayService } from '../../runtime/mobile-cloud-relay/desktop-relay-service'
@@ -97,6 +101,22 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
       process.env.ORCA_CLOUD_CLIENT_ID = savedClientId
     }
     vi.useRealTimers()
+  })
+
+  it('tells this computer’s key once, without waiting for the hourly refresh', async () => {
+    // ast-grep-ignore: test-no-wall-clock -- compared against the live clock of the local HTTP server
+    seedSignedInProfile(userDataPath, Date.now() + 3_600_000)
+    setThisComputerKey('key-1')
+    cleanups.push(() => setThisComputerKey(null))
+    const active = ensureActiveOrcaProfile(userDataPath)
+    const call = connectorAccountCloudCall(server.authConfig(), userDataPath)
+    await tellComputerKey(call)
+    await tellComputerKey(call)
+    expect(server.toldComputerKeys).toEqual(['key-1'])
+    // Kept with the sign-in, or every register would spend a refresh token.
+    expect(readCloudSession(active.profile.id, userDataPath)).toMatchObject({
+      session: { refreshToken: 'rt_gen_2', computerKey: 'key-1' }
+    })
   })
 
   // Exercises the real 10 s AMBIGUOUS_REFRESH_REPLAY_DELAY_MS grace replay against a local HTTP server.
