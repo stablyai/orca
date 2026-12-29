@@ -3,7 +3,7 @@ import type {
   ConversationEvent,
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
-import { connectorRefusalSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'

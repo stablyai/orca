@@ -1,6 +1,6 @@
 import { canonicalPeer } from '#shared/imessage-address'
 import type { Bot } from '#shared/bot-types'
-import { connectorRefusalSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
