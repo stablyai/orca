@@ -78,6 +78,7 @@ function createWindowDirectory(
       return
     }
     if (!cancelled) {
+      entry.row.firstLoad = false
       coreIpcHost.windowSenders.emit(entry.row.rendererId, 'did-finish-load')
       if (entry.row.kind === 'main') {
         loaded.resolve()
@@ -102,6 +103,9 @@ function createWindowDirectory(
     }
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
+    if (row.kind === 'main' && !row.crashed && !row.loading && !row.firstLoad) {
+      loaded.resolve()
+    }
     const existing = byKey.get(row.windowKey)
     if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
       onSpeechWindowFocus()
@@ -150,7 +154,7 @@ function createWindowDirectory(
     const state = { row, destroyed: false }
     const lifecycle = {
       isCrashed: () => state.row.crashed,
-      isLoadingMainFrame: () => state.row.loading
+      isLoadingMainFrame: () => state.row.loading || !!state.row.firstLoad
     }
     const win: RuntimeNotifierWindow = {
       get webContents() {
@@ -188,8 +192,6 @@ function createWindowDirectory(
       markCrashed(created)
     } else if (row.loading) {
       markNavigation(row.windowId, true)
-    } else if (row.kind === 'main') {
-      loaded.resolve()
     }
   }
 

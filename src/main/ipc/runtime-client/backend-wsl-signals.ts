@@ -80,8 +80,9 @@ export function forwardFocusAndWslSignalsToBackend(
   })
   const stopMoves = onWslMoveAutoMoveChanged(sync)
   const stopPolicy = onWslHostsNewWorkChanged(sync)
-  const stopConnection = backend.onConnectionStateChanged(({ connected }) => {
-    if (!connected && !isQuitting()) {
+  const stopConnection = backend.onConnectionStateChanged(() => {
+    // A cancelled quit can defer recovery until the next connection.
+    if (!isQuitting()) {
       releaseLostCoreMoves()
     }
     sync()
