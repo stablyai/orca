@@ -1,4 +1,5 @@
 import type { LinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
+import { COMMENT_AUTHOR_FIELDS, type RawCommentActors } from './linear-comment-author'
 import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
 export type LinearIssueListOptions = {
@@ -264,10 +265,7 @@ export const ISSUE_COMMENTS_QUERY = `
           id
           body
           createdAt
-          user {
-            displayName
-            avatarUrl
-          }
+          ${COMMENT_AUTHOR_FIELDS}
         }
         pageInfo { hasNextPage endCursor }
       }
@@ -306,12 +304,11 @@ export type LinearIssueCommentsResponse = {
   issue?: {
     comments?: {
       nodes?:
-        | {
+        | (RawCommentActors & {
             id: string
             body?: string | null
             createdAt?: string | null
-            user?: { displayName?: string | null; avatarUrl?: string | null } | null
-          }[]
+          })[]
         | null
       pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null
     } | null
