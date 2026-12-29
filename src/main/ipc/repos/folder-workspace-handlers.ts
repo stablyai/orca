@@ -9,7 +9,7 @@ import type {
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { assertFolderWorkspacePinUpdates } from '../../providers/accounts/workspace-account-pin'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,

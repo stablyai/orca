@@ -31,7 +31,7 @@ import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
   isWslMoveSourceHost

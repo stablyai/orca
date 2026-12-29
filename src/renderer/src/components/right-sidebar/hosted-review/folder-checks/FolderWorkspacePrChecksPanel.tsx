@@ -275,7 +275,7 @@ export default function FolderWorkspacePrChecksPanel({
           )}
         />
       ) : (
-        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto py-2 pl-2">
           <div className="space-y-1">
             {projection.rows.map((row) => (
               <FolderWorkspacePrChecksRow
