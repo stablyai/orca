@@ -106,6 +106,13 @@ export async function importAdoptedTranscript(
     logger?: StructuredAgentSessionLogger
   } = {}
 ): Promise<JournalForkInstall | undefined> {
+  if (params.move && options.uncommittedCreate) {
+    return attached.journal.stageFork(params.move, {
+      fence: record.lease.runtimeFence,
+      operationId: params.envelope.clientOperationId,
+      fingerprint: params.envelope.payloadFingerprint
+    })
+  }
   if (params.fork) {
     const installation = await attached.journal.stageFork(params.fork.prepared, {
       fence: record.lease.runtimeFence,

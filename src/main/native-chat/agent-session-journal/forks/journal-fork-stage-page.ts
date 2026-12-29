@@ -1,3 +1,7 @@
+import {
+  type JournalDomainImportAttempt,
+  insertJournalDomainImportedSubmission
+} from '../history-import/journal-domain-import-submissions'
 import type { JournalForkStageOperation } from './journal-fork-stages'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -108,6 +112,9 @@ export function applyJournalForkStagePage(
         'SELECT ordinal,payload_json,item_owner_json,queue_failure_report_turn_item_id FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
       )
       .get(stage.target.sessionId, stage.epoch, itemId)
+    if (stored && 'movedFrom' in stage.source) {
+      throw new Error('chat_move_duplicate')
+    }
     const previous: AgentJournalRenderItem | undefined =
       stored &&
       readJournalStoredItem(
@@ -136,6 +143,13 @@ export function applyJournalForkStagePage(
     }
     const ordinal = stored ? Number(stored.ordinal) : next.count + 1
     const stageTarget = { sessionId: stage.target.sessionId, epoch: stage.epoch }
+    if (input.submission && 'movedFrom' in stage.source) {
+      insertJournalDomainImportedSubmission(
+        db,
+        stageTarget,
+        movedAttempt(input.submission, item.sequence, ordinal)
+      )
+    }
     const failure = journalDomainQueueFailure(db, stageTarget, item, previous, rendered.sequence)
     const note = journalDomainStopNote(item, (id) => {
       const saved = db
@@ -223,4 +237,37 @@ export function applyJournalForkStagePage(
     delete next.auxiliary
   }
   return { next, accepted, auxiliary: next.auxiliary !== undefined }
+}
+
+function movedAttempt(
+  submission: JournalDomainImportAttempt['submission'],
+  sequence: number,
+  ordinal: number
+): JournalDomainImportAttempt {
+  return {
+    submission,
+    sequence,
+    index: 0,
+    ordinal,
+    candidate: false,
+    admittedPersonal: false,
+    echoObserved: false,
+    admission: {
+      body: null,
+      providerHandle: null,
+      fence: 0,
+      scope: null,
+      familyId: null,
+      origin: null,
+      sourceKind: null,
+      options: null
+    },
+    handover: null,
+    handoverPlace: null,
+    carries: [],
+    rejection: null,
+    presentationMember: false,
+    normalizedHandOff: false,
+    ended: true
+  }
 }

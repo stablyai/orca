@@ -14,12 +14,16 @@ import type { JournalReplacementItem } from '../context-epochs/journal-epoch-rep
 import { validateJournalForkSource, type JournalForkSourceProof } from './journal-fork-source-proof'
 
 export type JournalForkPreparationInput = {
-  source: JournalForkSourceProof
+  source: JournalForkSourceProof | { capability: 'move'; sessionId: string }
   sourceThreadId?: string
   childThreadId?: string
 }
 export type JournalForkPreparationResult =
-  | { kind: 'progress'; sourceReleased: boolean }
+  | {
+      kind: 'progress'
+      sourceReleased: boolean
+      position?: { epoch: string; sequence: number; cleared: boolean }
+    }
   | { kind: 'page'; ordinal: number; items: JournalReplacementItem[]; bytes: number }
   | { kind: 'complete'; count: number; lastItemId: string | null }
 
@@ -39,6 +43,7 @@ export class JournalForkPreparation {
   private sourceOpen = false
   private epoch = ''
   private floor = 0
+  private sequence = 0
   private nextItemId: string | null = null
   private position = [0, 0, 0]
   private after = -1
@@ -56,16 +61,37 @@ export class JournalForkPreparation {
       createJournalForkWorkspace(db)
       db.exec('BEGIN')
       this.sourceOpen = true
-      const validated = validateJournalForkSource(db, input.source)
-      this.epoch = validated.epoch
-      this.nextItemId = validated.boundary.nextItemId
+      if (input.source.capability === 'move') {
+        const head = db
+          .prepare('SELECT epoch,last_sequence FROM journal_chat_state WHERE session_id=?')
+          .get(input.source.sessionId)
+        if (!head?.epoch) {
+          throw new Error('chat_move_missing')
+        }
+        this.epoch = String(head.epoch)
+        this.sequence = Number(head.last_sequence)
+        if (
+          db
+            .prepare(
+              "SELECT 1 FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') LIMIT 1"
+            )
+            .get(input.source.sessionId, this.epoch)
+        ) {
+          throw new Error('chat_move_busy')
+        }
+        db.exec('CREATE TEMP TABLE move_failed(item_id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+      } else {
+        const validated = validateJournalForkSource(db, input.source)
+        this.epoch = validated.epoch
+        this.nextItemId = validated.boundary.nextItemId
+      }
       this.floor = Number(
         db
           .prepare(`SELECT COALESCE(MAX(sequence),0) AS floor FROM journal_items INDEXED BY journal_items_context_clear
         WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
           .get(input.source.sessionId, this.epoch)!.floor
       )
-      if (this.floor) {
+      if (this.floor || input.source.capability === 'move') {
         // The headers read each visible message's own submission, so nothing before the clear is walked.
         this.phase = 'headers'
         this.after = 0
@@ -145,7 +171,7 @@ export class JournalForkPreparation {
           for (const row of this.db
             .prepare(`SELECT item_id,sequence,sequence_index,ordinal,turn_item_id,turn_id,provider_turn_id,
               COALESCE((SELECT provider_key FROM temp.fork_aliases alias WHERE alias.item_id=item.item_id),item_id) AS provider_key,
-              ${this.floor ? VISIBLE_SUBMISSION : 'NULL'} AS submission_json
+              ${this.floor || this.input.source.capability === 'move' ? VISIBLE_SUBMISSION : 'NULL'} AS submission_json
             FROM journal_items item INDEXED BY journal_items_visible_position
             WHERE session_id=? AND epoch=? AND hidden=0${first ? ' AND sequence>?' : ''}
               AND (sequence,sequence_index,ordinal)>(?,?,?) ORDER BY sequence,sequence_index,ordinal LIMIT ?`)
@@ -180,7 +206,7 @@ export class JournalForkPreparation {
               .run(JSON.stringify(headers))
           }
           if (exhausted) {
-            this.phase = 'members'
+            this.phase = this.input.source.capability === 'move' ? 'capture' : 'members'
             this.after = 0
           }
           break
@@ -270,6 +296,14 @@ export class JournalForkPreparation {
             this.captureState = undefined
             this.presentation = new JournalForkPresentation(this.db, this.input)
             this.after = 0
+            if (this.input.source.capability === 'move') {
+              const position = {
+                epoch: this.epoch,
+                sequence: this.sequence,
+                cleared: this.floor > 0
+              }
+              return { kind: 'progress', sourceReleased: true, position }
+            }
             return { kind: 'progress', sourceReleased: true }
           }
           break
@@ -285,6 +319,9 @@ export class JournalForkPreparation {
     try {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')
+      }
+      if (this.input.source.capability === 'move') {
+        this.db.exec('DROP TABLE IF EXISTS temp.move_failed')
       }
       this.db.exec(`DROP TABLE IF EXISTS temp.fork_headers; DROP TABLE IF EXISTS temp.fork_aliases;
         DROP TABLE IF EXISTS temp.fork_kept; DROP TABLE IF EXISTS temp.fork_bodies; DROP TABLE IF EXISTS temp.fork_edges;
@@ -311,11 +348,20 @@ export class JournalForkPreparation {
   /** The submission's item and provider keys; a send the agent never got is left out of the fork. */
   private readSubmission(payload: unknown): [itemId: string, providerKey: string] {
     const submission: AgentJournalSubmission = JSON.parse(String(payload))
-    const keys = savedRewindKeys([submission])
     const itemId = agentJournalItemKey({
       provider: 'orca',
       clientMessageId: submission.clientMessageId
     })
+    if (this.input.source.capability === 'move') {
+      if (submission.dispatchState === 'pending') {
+        throw new Error('chat_move_busy')
+      }
+      if (submission.dispatchState === 'rejected' || submission.dispatchState === 'unknown') {
+        this.db.prepare('INSERT INTO temp.move_failed VALUES(?,?)').run(itemId, String(payload))
+      }
+      return [itemId, itemId]
+    }
+    const keys = savedRewindKeys([submission])
     if (keys.omitted.has(itemId)) {
       this.omit(itemId)
     }

@@ -76,10 +76,45 @@ export class JournalForkCapture {
           .map((candidate) => String(candidate.item_id))
         states = readJournalDomainStopStates(this.db, this.target, ids)
       }
-      const { item, payload } = readJournalDomainDisplayedRow(this.db, this.target, row, states)
+      const { item, payload: original } = readJournalDomainDisplayedRow(
+        this.db,
+        this.target,
+        row,
+        states
+      )
       const identity = parseAgentJournalItemKey(String(row.provider_key))
       if (!identity || item.itemId !== row.item_id) {
         throw new Error('agent_session_fork:missing-identity')
+      }
+      const move = this.input.source.capability === 'move'
+      let payload = original
+      if (move) {
+        const body = item.body
+        if (body.kind === 'status' && body.forkedFrom) {
+          this.after = Number(row.rank)
+          account(journalForkRowBytes(original))
+          if (!budget()) {
+            return false
+          }
+          continue
+        }
+        const goal = body.kind === 'status' && body.threadGoal
+        if (goal && goal.state === 'set' && goal.goal.status === 'active') {
+          goal.goal.status = 'paused'
+          payload = JSON.stringify(item)
+        } else if (omitForkPresentation(body) && !goal) {
+          throw new Error('chat_move_busy')
+        }
+        for (const [parent, child] of forkDependencies(item)) {
+          if (
+            child === item.itemId &&
+            !parent.startsWith('agent:') &&
+            !parent.startsWith('tool:') &&
+            !this.db.prepare('SELECT 1 FROM temp.fork_headers WHERE item_id=?').get(parent)
+          ) {
+            throw new Error('chat_move_missing_link')
+          }
+        }
       }
       const mapped = agentJournalItemKey(
         identity.provider === 'codex' &&
@@ -97,8 +132,8 @@ export class JournalForkCapture {
           `INSERT INTO temp.fork_bodies(rank,item_id,payload,mapped,body_bytes,lifecycle,turn_scope_id) VALUES(?,?,?,?,?,?,?)`
         )
         .run(row.rank, item.itemId, payload, mapped, bodyBytes, lifecycle, turnScope)
-      this.edges = forkDependencies(item)
-      if (omitForkPresentation(item.body)) {
+      this.edges = move ? undefined : forkDependencies(item)
+      if (!move && omitForkPresentation(item.body)) {
         this.db.prepare('INSERT OR IGNORE INTO temp.fork_omitted(id) VALUES(?)').run(item.itemId)
       }
       this.after = Number(row.rank)

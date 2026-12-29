@@ -1,3 +1,4 @@
+import { formatAgentSessionHandoffState } from '#shared/native-chat/transcript/agent-session-handoff-state'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { buildAgentSessionContinuationPrompt } from '../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
@@ -45,9 +46,11 @@ export function owedHistoryCatchUp(
   const rewound = portableRewindOfContext(context)
   const linkId = rewound
     ? `rewind-${rewound}`
-    : record?.forkedFrom?.portable && context === undefined
-      ? `fork-${record.sessionId}`
-      : undefined
+    : record?.movedFrom && context === undefined
+      ? `move-${record.sessionId}`
+      : record?.forkedFrom?.portable && context === undefined
+        ? `fork-${record.sessionId}`
+        : undefined
   return record && linkId ? { linkId, announce: formatAgentTypeLabel(record.provider) } : undefined
 }
 
@@ -173,7 +176,7 @@ export async function readReplacementCatchUp(
     if (snapshot.status !== 'current') {
       return null
     }
-    return {
+    const catchUp = {
       sessionId: input.sessionId,
       linkId: input.linkId,
       clientMessageId,
@@ -190,6 +193,19 @@ export async function readReplacementCatchUp(
         true
       )
     }
+    if (input.linkId.startsWith('move-')) {
+      catchUp.text = [
+        'This chat moved to this computer. Work in the new folder. Ignored files stayed behind.',
+        formatAgentSessionHandoffState({
+          goal: (await journal.reads.threadGoalSource()).goal,
+          messages: []
+        }),
+        catchUp.text
+      ]
+        .filter(Boolean)
+        .join('\n')
+    }
+    return catchUp
   } catch {
     return input.signal?.aborted
       ? null

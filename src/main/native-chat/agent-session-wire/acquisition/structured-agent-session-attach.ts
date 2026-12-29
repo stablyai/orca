@@ -53,6 +53,7 @@ export type AgentSessionAttachParams = {
   /** Retain native in params because fingerprints include it. */
   runtimeKind: 'native'
   /** Host-only create defaults; remote schemas reject these. */
+  move?: JournalSqlForkCopy
   fork?: {
     sessionId: string
     itemId: string
