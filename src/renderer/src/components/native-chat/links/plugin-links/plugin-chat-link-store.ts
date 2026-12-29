@@ -59,24 +59,33 @@ export async function requestPluginChatLink(
 
 // ---- Which matched texts name something real (`resolve`), batched per link and workspace ----
 
-type Known = 'yes' | 'no' | 'pending'
+/** 'unanswered': the ask failed, so a new link stays plain and a drawn one is left as it is. */
+type Known = 'yes' | 'no' | 'pending' | 'unanswered'
 /** How long an answer serves new links; a link already drawn keeps its answer while mounted. */
 const RESOLVE_MAX_AGE_MS = 60_000
 const RESOLVE_MAX_RETRIES = 5
 const known = new Map<string, { state: Known; at: number }>()
-const queued = new Map<
-  string,
-  { pluginKey: string; linkId: string; workspaceId: string | null; texts: Set<string> }
->()
+const queued = new Map<string, Scope & { texts: Set<string> }>()
 const listeners = new Set<() => void>()
 let flushTimer: ReturnType<typeof setTimeout> | undefined
 /** Mounted links per resolve key: a retry asks only for texts someone still shows. */
 const wanted = new Map<string, number>()
 
-type Scope = { pluginKey: string; linkId: string; workspaceId: string | null }
+/** `revision` changes with the plugin's code, so an old worker's answers are never read again. */
+type Scope = { pluginKey: string; linkId: string; workspaceId: string | null; revision: string }
 
-function scopeKey({ pluginKey, linkId, workspaceId }: Scope): string {
-  return `${pluginKey}\u0000${linkId}\u0000${workspaceId ?? ''}`
+function scopeKey({ pluginKey, linkId, workspaceId, revision }: Scope): string {
+  return `${pluginKey}\u0000${linkId}\u0000${workspaceId ?? ''}\u0000${revision}`
+}
+
+/** Changes with an update (version, content hash) and with a dev folder's edits. */
+export function usePluginChatLinkRevision(pluginKey: string): string {
+  return usePluginPanelsStore((state) => {
+    const plugin = state.plugins.find((entry) => entry.pluginKey === pluginKey)
+    return plugin
+      ? `${plugin.version} ${plugin.source?.contentHash ?? ''} ${plugin.devChangeCount ?? ''}`
+      : ''
+  })
 }
 
 function settle(scope: string, texts: readonly string[], answer: (text: string) => Known): void {
@@ -109,7 +118,7 @@ function ask(scope: Scope, texts: readonly string[], attempt = 0): void {
     // that is still starting fails the first ask, so ask again, backing off to the max age.
     .catch((error: unknown) => {
       console.warn(`[orca] chat link ${scope.linkId} resolve failed:`, error)
-      settle(key, texts, () => 'no')
+      settle(key, texts, () => 'unanswered')
       if (attempt >= RESOLVE_MAX_RETRIES) {
         return
       }
@@ -188,13 +197,15 @@ export function usePluginChatLinkKnown(
   linkId: string,
   workspaceId: string | null,
   text: string
-): Known {
+): 'yes' | 'no' | 'pending' {
+  const revision = usePluginChatLinkRevision(pluginKey)
   // Why the state is the snapshot: React Compiler memoizes plain calls on unchanged arguments.
-  const key = `${scopeKey({ pluginKey, linkId, workspaceId })}\u0000${text}`
+  const link = `${pluginKey}\u0000${linkId}\u0000${workspaceId ?? ''}\u0000${text}`
+  const key = `${scopeKey({ pluginKey, linkId, workspaceId, revision })}\u0000${text}`
   const state = useSyncExternalStore(subscribe, () => freshState(key))
   useEffect(() => {
     wanted.set(key, (wanted.get(key) ?? 0) + 1)
-    request({ pluginKey, linkId, workspaceId }, text)
+    request({ pluginKey, linkId, workspaceId, revision }, text)
     return () => {
       const left = (wanted.get(key) ?? 1) - 1
       if (left > 0) {
@@ -203,11 +214,17 @@ export function usePluginChatLinkKnown(
         wanted.delete(key)
       }
     }
-  }, [key, pluginKey, linkId, workspaceId, text])
+  }, [key, pluginKey, linkId, workspaceId, revision, text])
   // Why kept per link: another mount's later ask must not turn a link on screen back into text.
-  const [shownKey, setShownKey] = useState<string | null>(null)
-  if (state === 'yes' && shownKey !== key) {
-    setShownKey(key)
+  // Only a plugin's new version saying no does that, and until it answers the link stays.
+  const [shown, setShown] = useState<{ link: string; key: string } | null>(null)
+  if (state === 'yes' && shown?.key !== key) {
+    setShown({ link, key })
+  } else if (state === 'no' && shown && shown.key !== key) {
+    setShown(null)
   }
-  return shownKey === key ? 'yes' : state
+  if (shown?.link === link) {
+    return 'yes'
+  }
+  return state === 'unanswered' ? 'no' : state
 }

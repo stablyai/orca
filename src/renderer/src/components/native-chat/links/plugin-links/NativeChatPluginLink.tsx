@@ -15,7 +15,11 @@ import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatLinkClick } from '../actions/native-chat-link-click-context'
 import { CARD_OFFSET, WINDOW_MARGIN } from '../previews/link-peek-side'
-import { requestPluginChatLink, usePluginChatLinkKnown } from './plugin-chat-link-store'
+import {
+  requestPluginChatLink,
+  usePluginChatLinkKnown,
+  usePluginChatLinkRevision
+} from './plugin-chat-link-store'
 
 type CardState =
   | { status: 'idle' | 'loading' | 'failed' }
@@ -113,9 +117,11 @@ export function NativeChatPluginLink({
   const t = useTranslate()
   const workspaceId = useChatWorkspaceId()
   const known = usePluginChatLinkKnown(pluginKey, linkId, workspaceId, text)
+  const revision = usePluginChatLinkRevision(pluginKey)
   const onLinkClick = useNativeChatLinkClick()
-  // Why keyed: a streamed match can grow ("Q1" → "Q12") in the same span, and its card must follow.
-  const cardKey = `${workspaceId ?? ''}\u0000${text}`
+  // Why keyed: a streamed match can grow ("Q1" → "Q12") in the same span, and its card must follow;
+  // so must the card of an updated plugin.
+  const cardKey = `${workspaceId ?? ''}\u0000${revision}\u0000${text}`
   const [keyedCard, setKeyedCard] = useState<{ key: string; state: CardState }>({
     key: cardKey,
     state: IDLE
@@ -135,7 +141,7 @@ export function NativeChatPluginLink({
     if (!previewOpen || known !== 'yes' || status !== 'idle') {
       return
     }
-    const key = `${workspaceId ?? ''}\u0000${text}`
+    const key = cardKey
     const settle = (state: CardState): void =>
       setKeyedCard((previous) => (previous.key === key ? { key, state } : previous))
     setKeyedCard({ key, state: { status: 'loading' } })
@@ -144,7 +150,7 @@ export function NativeChatPluginLink({
         settle({ status: 'ready', card: answer.kind === 'card' ? answer.card : null })
       )
       .catch(() => settle({ status: 'failed' }))
-  }, [previewOpen, known, status, pluginKey, linkId, text, workspaceId])
+  }, [previewOpen, known, status, cardKey, pluginKey, linkId, text, workspaceId])
 
   if (known !== 'yes') {
     return <>{children}</>
