@@ -25,7 +25,7 @@ import { fadeInSpan } from './mobile-markdown-fade-in'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
-  onOpenFile?: (pathText: string) => void
+  onOpenFile?: (pathText: string, anchor?: string) => void
   // `item:<n>` links call this in a bot's chat; omit to keep them words.
   onOpenItem?: (number: number) => void
   // Orca's own link to the chat's bot's settings calls this; omit to keep it words.
@@ -73,7 +73,11 @@ export function openMarkdownHref(
     return
   }
   if (route.kind === 'file' && ctx.onOpenFile) {
-    ctx.onOpenFile(route.pathText)
+    if (route.anchor) {
+      ctx.onOpenFile(route.pathText, route.anchor)
+    } else {
+      ctx.onOpenFile(route.pathText)
+    }
   }
   if (route.kind === 'item') {
     ctx.onOpenItem?.(route.number)
