@@ -7297,38 +7297,10 @@
             "unreachable": "Bu terminal, cihazda eski bir Orca sürümü altında çalışmaya devam ediyor. Yeniden bağlanılıyor…"
           },
           "linkOpenHints": {
-            "fileMac": "Açmak için ⌘+tıkla veya varsayılan uygulama için ⇧⌘+tıkla",
-            "fileMacActions": "İşlemler için tıkla, açmak için ⌘+tıkla veya varsayılan uygulama için ⇧⌘+tıkla",
-            "fileOther": "Açmak için Ctrl+tıkla veya varsayılan uygulama için Shift+Ctrl+tıkla",
-            "fileOtherActions": "İşlemler için tıkla, açmak için Ctrl+tıkla veya varsayılan uygulama için Shift+Ctrl+tıkla",
-            "handleMac": "Terminale geçmek için ⌘+tıkla",
-            "handleMacActions": "İşlemler için tıkla veya terminale geçmek için ⌘+tıkla",
-            "handleOther": "Terminale geçmek için Ctrl+tıkla",
-            "handleOtherActions": "İşlemler için tıkla veya terminale geçmek için Ctrl+tıkla",
-            "orcaFileMac": "Orca’da açmak için ⌘+tıkla",
-            "orcaFileMacActions": "İşlemler için tıkla veya Orca’da açmak için ⌘+tıkla",
-            "orcaFileOther": "Orca’da açmak için Ctrl+tıkla",
-            "orcaFileOtherActions": "İşlemler için tıkla veya Orca’da açmak için Ctrl+tıkla",
-            "urlInvertOrcaMac": "Açmak için ⌘+tıkla veya Orca’da açmak için ⇧⌘+tıkla",
-            "urlInvertOrcaMacActions": "İşlemler için tıkla, açmak için ⌘+tıkla veya Orca’da açmak için ⇧⌘+tıkla",
-            "urlInvertOrcaOther": "Açmak için Ctrl+tıkla veya Orca’da açmak için Shift+Ctrl+tıkla",
-            "urlInvertOrcaOtherActions": "İşlemler için tıkla, açmak için Ctrl+tıkla veya Orca’da açmak için Shift+Ctrl+tıkla",
             "urlOrcaOnlyMac": "Orca’da açmak için ⇧⌘+tıkla",
             "urlOrcaOnlyOther": "Orca’da açmak için Shift+Ctrl+tıkla",
-            "urlSystemMac": "Açmak için ⌘+tıkla veya sistem tarayıcısı için ⇧⌘+tıkla",
-            "urlSystemMacActions": "İşlemler için tıkla, açmak için ⌘+tıkla veya sistem tarayıcısı için ⇧⌘+tıkla",
             "urlSystemOnlyMac": "Sistem tarayıcısı için ⇧⌘+tıkla",
-            "urlSystemOnlyOther": "Sistem tarayıcısı için Shift+Ctrl+tıkla",
-            "urlSystemOther": "Açmak için Ctrl+tıkla veya sistem tarayıcısı için Shift+Ctrl+tıkla",
-            "urlSystemOtherActions": "İşlemler için tıkla, açmak için Ctrl+tıkla veya sistem tarayıcısı için Shift+Ctrl+tıkla",
-            "worktreeFinderMac": "Çalışma alanına geçmek için ⌘+tıkla veya Finder’da açmak için ⇧⌘+tıkla",
-            "worktreeFinderMacActions": "İşlemler için tıkla, çalışma alanına geçmek için ⌘+tıkla veya Finder’da açmak için ⇧⌘+tıkla",
-            "worktreeFolderOther": "Çalışma alanına geçmek için Ctrl+tıkla veya klasörü açmak için Shift+Ctrl+tıkla",
-            "worktreeFolderOtherActions": "İşlemler için tıkla, çalışma alanına geçmek için Ctrl+tıkla veya klasörü açmak için Shift+Ctrl+tıkla",
-            "worktreeMac": "Çalışma alanına geçmek için ⌘+tıkla",
-            "worktreeMacActions": "İşlemler için tıkla veya çalışma alanına geçmek için ⌘+tıkla",
-            "worktreeOther": "Çalışma alanına geçmek için Ctrl+tıkla",
-            "worktreeOtherActions": "İşlemler için tıkla veya çalışma alanına geçmek için Ctrl+tıkla"
+            "urlSystemOnlyOther": "Sistem tarayıcısı için Shift+Ctrl+tıkla"
           },
           "pasteErrors": {
             "imagePasteFailed": "Görsel yapıştırılamadı: {{detail}}",
@@ -30465,7 +30437,8 @@
       "title": "Bu projeler taşınmadan önce",
       "inProjects": "Şu projelerde: {{names}}",
       "skipOne": "{{name}} projesini atla",
-      "skipMany": "{{n}} projeyi atla"
+      "skipMany": "{{n}} projeyi atla",
+      "usableUntilRestart": "Bu projeleri Orca yeniden başlayana kadar kullanabilirsiniz. Bu iş bittiğinde yeniden Taşı'yı seçin."
     },
     "repair": {
       "action": "Onar",
