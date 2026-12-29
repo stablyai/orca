@@ -1,0 +1,40 @@
+# SCRATCH, never merged.
+name: scratch idle memory
+on:
+  push:
+    branches: [nwparker/scratch-idle-memory]
+permissions: { contents: read, actions: read }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    ORCAD_OMIT_AGENT_BROWSER: '0'
+  }
+jobs:
+  idle:
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    name: idle x64 ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/idle }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download 52475677746 -R "$GITHUB_REPOSITORY" -n server-x64 -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/idle/*.mjs ~/lab/; cd ~/lab; mv slots packed; mkdir slots
+          for s in base same fix; do k=$s; [ $s = same ] && k=base; cp -r --reflink=never packed/$k slots/$s; done; rm -r packed
+          sudo sync; find slots -type f -exec cat {} + > /dev/null
+          JOB_N='x64-${{ matrix.n }}' ARMS=n-base,n-same,n-fix,b-base,b-same,b-fix ROWS=output50,styled,typingFlood taskset -c 3 node server.mjs 28 "idle-${{ matrix.n }}.jsonl" 2>&1 | tee harness.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'idle-${{ matrix.n }}',
+            path: "~/lab/idle-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }
