@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   botShareUnemailed,
   withBotShareInvites,
@@ -80,15 +81,19 @@ async function emailInvites(
       ...(mascot ? { mascot } : {}),
       requestId: `${invite.shareId}-${pressedAt}`
     }
-    const send =
-      sending.get(invite.shareId) ??
-      sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)
-    sending.set(invite.shareId, send)
-    const sent = await send
-    sending.delete(invite.shareId)
-    if (sent) {
+    let send = sending.get(invite.shareId)
+    if (!send) {
+      send = sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)
+      sending.set(invite.shareId, send)
+      // Held until the mark is final: a change already under way can save over it.
+      void send
+        .then((sent) =>
+          sent ? records.shareEmailed(bot.id, invite.shareId, Date.now()) : undefined
+        )
+        .finally(() => sending.delete(invite.shareId))
+    }
+    if (await waitForPromiseWithSignal(send, limit).catch(() => false)) {
       emailed.push(invite.shareId)
-      void records.shareEmailed(bot.id, invite.shareId, Date.now())
     }
   }
   return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }

@@ -355,6 +355,32 @@ describe('a changed share list', () => {
     await add(['gus@example.com'])
     await expect(resend(gus)).rejects.toThrow('no longer on the share list')
     expect(mail).toHaveBeenCalledTimes(2)
+
+    // Another change to the list, read before the email's mark, saves over it and waits for the disk.
+    sharesHeld.mockImplementation(async () => [])
+    await add(['hana@example.com'])
+    const hana = await register('hana@example.com')
+    sharesHeld.mockImplementation(async (ids) => ids)
+    const flushes = harness.flushes()
+    const disk = Promise.withResolvers<void>()
+    let changing: Promise<unknown> = Promise.resolve()
+    mail.mockImplementationOnce(async () => {
+      harness.holdFlushes(disk.promise)
+      const listRead = Promise.withResolvers<void>()
+      changing = records.update('bot-1', ({ shares: saved }) => {
+        listRead.resolve()
+        // A color is written to the bot's home first, so the mark lands before this save.
+        return { shares: [...saved!], avatarColor: '#aabbcc' }
+      })
+      await listRead.promise
+      return { status: 'ok', value: true }
+    })
+    await resend(hana)
+    await vi.waitFor(() => expect(harness.flushes()).toBeGreaterThan(flushes))
+    await resend(hana).catch(() => {})
+    disk.resolve()
+    await changing
+    expect(mail).toHaveBeenCalledTimes(3)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 })
