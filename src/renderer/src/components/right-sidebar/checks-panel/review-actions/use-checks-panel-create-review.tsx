@@ -1,6 +1,5 @@
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { useLatestHandler } from '@/lib/use-latest-handler'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
@@ -67,10 +66,13 @@ export function useChecksPanelCreateReview(
   } = composer
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
-  const panelShowsWorktree = useLatestHandler(
-    (worktreeId: string | null) =>
-      panel.mountedRef.current && panel.isPanelVisible && activeWorktreeId === worktreeId
-  )
+  const visibleWorktreeIdRef = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    visibleWorktreeIdRef.current = panel.isPanelVisible ? (activeWorktreeId ?? undefined) : undefined
+    return () => {
+      visibleWorktreeIdRef.current = undefined
+    }
+  }, [activeWorktreeId, panel.isPanelVisible])
 
   const createPullRequest = useCallback(
     async (stacked = false, generated?: PullRequestGenerationFields): Promise<void> => {
@@ -178,7 +180,7 @@ export function useChecksPanelCreateReview(
             createdReviewIsForeground(
               activeWorktreeId,
               panelShowsReview &&
-                panelShowsWorktree(activeWorktreeId) &&
+                visibleWorktreeIdRef.current === activeWorktreeId &&
                 (hostedReviewCreateProvider !== 'gitlab' ||
                   matchesCreatedGitLabReview(
                     panelContextKey,
@@ -274,7 +276,6 @@ export function useChecksPanelCreateReview(
       hostedReviewCreateProvider,
       hostedReviewCreation?.blockedReason,
       panel.mountedRef,
-      panelShowsWorktree,
       panelContextKey,
       prBase,
       prImageUploadPendingRef,
