@@ -1,4 +1,5 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
+import { listsTeams } from '#shared/connector-cloud-features'
 import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
@@ -367,7 +368,8 @@ export class ConnectorCloud {
       ? connectorRefResolver(
           this,
           new AbortController().signal,
-          features.has('places' satisfies ConnectorCloudFeature)
+          features.has('places' satisfies ConnectorCloudFeature),
+          () => listsTeams(this.cloudFeatures())
         )
       : null
   }
