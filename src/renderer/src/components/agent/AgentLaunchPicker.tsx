@@ -70,6 +70,7 @@ export const AgentLaunchPicker = memo(
     triggerDetail,
     triggerIcon,
     effort,
+    chatModel,
     stepEffortRef,
     defaultModelLabel,
     inline,
@@ -394,6 +395,7 @@ export const AgentLaunchPicker = memo(
             }
             label={shownLabel}
             detail={shownDetail}
+            effortOf={{ agent, model: chatModel, effort }}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
             terminalBadge={Boolean(terminalPill)}

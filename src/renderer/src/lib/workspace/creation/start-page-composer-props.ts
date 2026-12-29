@@ -107,7 +107,14 @@ export type StartPageComposerProps = {
     onUploadFailed?: () => void
   }
   /** The chat's model pill; undefined where no chat would open. */
-  modelPill: { model: string; options: string; effort?: SessionOptionDescriptor } | undefined
+  modelPill:
+    | {
+        model: string
+        options: string
+        chatModel?: SessionOptionDescriptor
+        effort?: SessionOptionDescriptor
+      }
+    | undefined
   /** What a plain terminal runs first; null where a create cannot pass one on. */
   command: { value: string; onChange: (value: string) => void } | null
   /** The name row is there once it holds something, or was asked for. */

@@ -1,3 +1,4 @@
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   findCatalogModel,
@@ -90,7 +91,7 @@ export function startPageModelPill({
   /** In place of the snapshot's own name for the model. */
   modelName?: string
   say: NativeChatSessionOptionSay
-}): { model: string; options: string; effort: SessionOptionDescriptor | undefined } {
+}): NonNullable<StartPageComposerProps['modelPill']> {
   const model = snapshot.find(({ category }) => category === 'model')
   const named = model?.kind.currentValue !== undefined
   const drawn = snapshot.map((option) =>
@@ -109,6 +110,7 @@ export function startPageModelPill({
           )
         ]
   return {
+    chatModel: model,
     effort: options.find(({ id }) => id === 'effort'),
     model: modelName ?? (model ? nativeChatModelPillLabel(model, say, agentLabel) : agentLabel),
     options: nativeChatOptionValuesLabel(

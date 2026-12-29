@@ -145,6 +145,7 @@ export function ComposerAgentPicker({
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
       effort={modelPill?.effort}
+      chatModel={modelPill?.chatModel}
       stepEffortRef={stepEffortRef}
       model={agentSurfaceRows?.model ?? loading}
       agent={quickAgent}

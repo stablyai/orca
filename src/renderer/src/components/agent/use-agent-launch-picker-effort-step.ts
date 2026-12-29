@@ -13,12 +13,14 @@ import {
 export type AgentLaunchPickerEffortStep = {
   /** The new chat's effort, stepped through `stepEffortRef` while the menu is closed. */
   effort?: SessionOptionDescriptor
+  /** The model that effort belongs to. */
+  chatModel?: SessionOptionDescriptor
   stepEffortRef?: Ref<StepEffort>
 }
 
 /** Steps a new chat's effort without opening its picker; returns a recorder for each menu pick. */
 export function useAgentLaunchPickerEffortStep(
-  { effort, stepEffortRef }: AgentLaunchPickerEffortStep,
+  { effort, stepEffortRef }: Pick<AgentLaunchPickerEffortStep, 'effort' | 'stepEffortRef'>,
   entry: AgentPickerEntry | undefined,
   draft: AgentPickerDraft | undefined,
   blocked: boolean | undefined,
