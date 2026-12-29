@@ -66,6 +66,7 @@ export function useComposerAsyncState(
   // Create can ask late: a hidden page waits until it shows, and another target drops the question.
   const isShown = useAppStateViewActive()
   const [revealTarget, setRevealTarget] = useState<string | null>(null)
+  const [hasStoppedForSetup, setHasStoppedForSetup] = useState(false)
   if (revealTarget !== null && isShown) {
     setRevealTarget(null)
     if (revealTarget === target) {
@@ -77,6 +78,7 @@ export function useComposerAsyncState(
   const stopForSetupChoice = useCallback(
     (isHandedOff = false): void => {
       setRevealTarget(target)
+      setHasStoppedForSetup(true)
       if (isHandedOff || isInFront?.() !== false || isSubmissionCancelled()) {
         return
       }
@@ -169,6 +171,7 @@ export function useComposerAsyncState(
     setAdvancedOpen,
     setupChoiceRevealRequest,
     stopForSetupChoice,
+    hasStoppedForSetup,
     clearSetupChoiceReveal,
     lastAutoNameRef,
     branchAutoNameRef,
