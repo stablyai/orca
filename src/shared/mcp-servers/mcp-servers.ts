@@ -74,8 +74,10 @@ export function normalizeMcpAgentId(agent: string): string {
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
 export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
-/** Per agent, whether the user let Orca keep its servers in that agent's file. */
-export type McpAgentFiles = Record<McpFileAgent, boolean>
+/** Per agent, whether the user let Orca keep its servers in that agent's file. Hosts before v1.4.288 omit `antigravity`. */
+export type McpAgentFiles = Record<Exclude<McpFileAgent, 'antigravity'>, boolean> & {
+  antigravity?: boolean
+}
 
 /** Every file agent's answer from `allowed`. */
 export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {

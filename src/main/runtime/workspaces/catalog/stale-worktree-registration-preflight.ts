@@ -40,6 +40,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   deleteBranch: boolean
   force: boolean
   allowUnverifiedPtyStop?: boolean
+  keepCompanionChanges?: boolean
   isArchive: boolean
   requireMissingCheckout?: boolean
   beforePrune?: () => Promise<void>
@@ -80,7 +81,8 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.registeredWorktree.path,
     args.force,
     args.removalHostId,
-    args.allowUnverifiedPtyStop
+    args.allowUnverifiedPtyStop,
+    args.keepCompanionChanges
   )
   const archiveSkipped = async () =>
     (await hasEffectiveArchiveScriptAsync(args.repo))
@@ -142,6 +144,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.registeredWorktree.path,
     {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
+      keepCompanionChanges: args.keepCompanionChanges,
       force: args.force,
       deleteBranch: args.deleteBranch,
       hostId: args.removalHostId

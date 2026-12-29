@@ -1,3 +1,4 @@
+import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type React from 'react'
@@ -233,7 +234,7 @@ export function useFileExplorerKeys(opts: {
       // Rows listed through an outside folder link are browse-only; main refuses their writes.
       if (
         node &&
-        !node.outsideProject &&
+        canWriteFileExplorerNode(node) &&
         !inToolbar &&
         e.key === 'Enter' &&
         !e.metaKey &&
@@ -267,10 +268,13 @@ export function useFileExplorerKeys(opts: {
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
       const targetNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
       if (wantsDelete) {
-        const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
+        const deletableNodes = targetNodes.filter(canWriteFileExplorerNode)
         if (deletableNodes.length > 0) {
           e.preventDefault()
-          requestDeleteAllRef.current(deletableNodes)
+          // Focus goes on to the next row, so a held key would delete file after file.
+          if (!e.repeat) {
+            requestDeleteAllRef.current(deletableNodes)
+          }
         }
         return
       }

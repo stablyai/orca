@@ -20,6 +20,9 @@ export async function importCookiesFromBrowser(
   if (isTeamBrowserCookieImportBlocked()) {
     return browserCookieImportFailure('blockedByTeamPolicy')
   }
+  if (browser.privacyDenied) {
+    return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
+  }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }
