@@ -28,7 +28,7 @@ export { buildWslForegroundVerificationScript } from './wsl-foreground-agent-ver
 
 const FOREGROUND_TABLE_TIMEOUT_MS = 5_000
 const FOREGROUND_VERIFY_TIMEOUT_MS = 8_000
-const readsInFlight = new Map<string, Promise<VerifiedForegroundProcessProof | null>>()
+const queuedReads = new Map<string, Promise<VerifiedForegroundProcessProof | null>>()
 
 async function canReadWslDistro(
   distro: string | undefined,
@@ -107,17 +107,20 @@ export function resolveVerifiedWslForegroundAgentProof(args: {
     return Promise.resolve(null)
   }
   const distro = args.distro?.trim() || undefined
+  const { stepScriptTarget } = args
   // WSL resolves distro names case-insensitively.
-  const key = JSON.stringify([(distro ?? '').toLowerCase(), paneKey, args.stepScriptTarget])
-  const existing = readsInFlight.get(key)
-  if (existing) {
-    return existing
+  const key = JSON.stringify([(distro ?? '').toLowerCase(), paneKey, stepScriptTarget])
+  const queued = queuedReads.get(key)
+  if (queued) {
+    return queued
   }
-  const read = resolveWslForegroundProof(distro, paneKey, args.stepScriptTarget)
-    .catch(() => null)
-    .finally(() => {
-      readsInFlight.delete(key)
+  // Only requests queued before the guest sample starts can share its proof.
+  const read = Promise.resolve()
+    .then(() => {
+      queuedReads.delete(key)
+      return resolveWslForegroundProof(distro, paneKey, stepScriptTarget)
     })
-  readsInFlight.set(key, read)
+    .catch(() => null)
+  queuedReads.set(key, read)
   return read
 }

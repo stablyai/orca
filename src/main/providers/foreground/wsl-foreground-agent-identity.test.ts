@@ -624,10 +624,16 @@ describe('WSL guest foreground Step Code identity', () => {
     ).resolves.toBeNull()
   })
 
-  it('propagates one shared in-flight proof to concurrent callers', async () => {
+  it('shares queued reads but rejects a later decision after Step exits during an earlier read', async () => {
+    const sampled = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<WslResult>()
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
-      .mockResolvedValueOnce(wslResult(0, verifiedTable([SHELL_ROW, STEP_ROW])))
+      .mockImplementationOnce(() => {
+        sampled.resolve()
+        return release.promise
+      })
+      .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW])))
     const firstRead = resolveVerifiedWslForegroundAgentProof({
       distro: 'Ubuntu',
       paneKey: 'pane:shared'
@@ -636,10 +642,16 @@ describe('WSL guest foreground Step Code identity', () => {
       distro: 'ubuntu',
       paneKey: 'pane:shared'
     })
-    const [first, second] = await Promise.all([firstRead, secondRead])
+    await sampled.promise
+    const afterExit = resolveVerifiedWslForegroundAgentProof({
+      distro: 'Ubuntu',
+      paneKey: 'pane:shared'
+    })
+    release.resolve(wslResult(0, verifiedTable([SHELL_ROW, STEP_ROW])))
+    const [first, second, later] = await Promise.all([firstRead, secondRead, afterExit])
     expect(first?.verifiedForegroundAgent).toBe('step')
     expect(first?.verifiedForegroundProcessKey).toBeTruthy()
     expect(second).toBe(first)
-    expect(runWslProcess).toHaveBeenCalledTimes(2)
+    expect(later).toBeNull()
   })
 })
