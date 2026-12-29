@@ -320,7 +320,7 @@ afterEach(async () => {
 })
 
 describe('when a computer calls Orca Cloud', () => {
-  it('keeps the computer listed when a previous sign-out finishes after signing back in', async () => {
+  async function holdDeparture() {
     const started = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const departing = leaveAccount(
@@ -341,13 +341,37 @@ describe('when a computer calls Orca Cloud', () => {
       }
     )
     await started.promise
+    return async () => {
+      release.resolve()
+      await departing
+    }
+  }
+
+  it('keeps the computer listed when a previous sign-out finishes after signing back in', async () => {
+    const finishDeparture = await holdDeparture()
     signIn()
     access.start()
     await settle()
-    release.resolve()
-    await departing
+    await finishDeparture()
     await settle()
     expect(cloud.registered.map((computer) => computer.name)).toEqual(['Studio Mac'])
+  })
+
+  it('registers another account without waiting for the previous account to leave', async () => {
+    const finishDeparture = await holdDeparture()
+    try {
+      signIn()
+      access.start()
+      await settle()
+      expect(cloud.registered).toEqual([])
+      account = 'bob'
+      connector.accountChanged()
+      signIn()
+      await settle(1)
+      expect(cloud.registered.map((computer) => computer.name)).toEqual(['Studio Mac'])
+    } finally {
+      await finishDeparture()
+    }
   })
 
   it('makes no request signed out, switched off or on a server, and stops at once when turned off', async () => {

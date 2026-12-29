@@ -3,6 +3,7 @@
 // It also routes each share-list read: as the sign-in itself while it may hold this socket.
 import type { z } from 'zod'
 import { THIS_COMPUTER_PATH } from '#shared/connector-computer-contract'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { pendingComputerDeparture } from '../phone-account-access/leave-account'
 import {
   CONNECTOR_WAKE_CLOSE_CODE,
@@ -74,8 +75,7 @@ export class InviteWake {
     shares: null,
     computers: null
   }
-  // Counts releases, so an offer still waiting for its token when phone access ends is dropped.
-  private computersReleased = 0
+  private computerAccess = new AbortController()
   // The newest wake token the session gave a read or a dial.
   private issued: OrcaCloudWakeToken | null = null
   // Country refused or a frame too big: no socket until the app restarts.
@@ -158,30 +158,32 @@ export class InviteWake {
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const { signIn } = this.deps
     const account = this.deps.account()
-    const released = this.computersReleased
-    const machineId = signIn && account ? await signIn.machineId().catch(() => null) : null
-    if (!signIn || !account || !machineId) {
+    if (!signIn || !account) {
+      return SIGNED_OUT
+    }
+    const { signal } = this.computerAccess
+    const machineId = await waitForPromiseWithSignal(signIn.machineId(), signal).catch(() => null)
+    const current = () => !signal.aborted && this.deps.account() === account
+    if (!machineId || !current()) {
       return SIGNED_OUT
     }
     if (path === THIS_COMPUTER_PATH) {
       let departure = pendingComputerDeparture(this.deps.userDataPath, account)
       while (departure) {
-        await departure
+        await waitForPromiseWithSignal(departure, signal).catch(() => undefined)
+        if (!current()) {
+          return SIGNED_OUT
+        }
         departure = pendingComputerDeparture(this.deps.userDataPath, account)
       }
-    }
-    const current = () =>
-      released === this.computersReleased &&
-      this.deps.account() === account &&
-      (path !== THIS_COMPUTER_PATH || !pendingComputerDeparture(this.deps.userDataPath, account))
-    if (!current()) {
-      return SIGNED_OUT
     }
     const { result } = await requestWithSignIn({
       method: 'PUT',
       body,
       call: signIn.call,
-      current,
+      current: () =>
+        current() &&
+        (path !== THIS_COMPUTER_PATH || !pendingComputerDeparture(this.deps.userDataPath, account)),
       url: `${this.deps.origin}${path}`,
       machineId,
       schema,
@@ -196,21 +198,27 @@ export class InviteWake {
     if (!this.deps.signIn || !account || this.deps.connectorHolds()) {
       return
     }
-    const released = this.computersReleased
+    const { signal } = this.computerAccess
     const issued = await this.deps.signIn.freshWakeToken().catch(() => this.issued)
-    if (
-      released === this.computersReleased &&
-      this.deps.account() === account &&
-      !this.deps.connectorHolds()
-    ) {
+    if (!signal.aborted && this.deps.account() === account && !this.deps.connectorHolds()) {
       this.issued = issued
       this.offer('computers', wakeUrl)
     }
   }
 
+  private cancelComputerWaits(): void {
+    this.computerAccess.abort()
+    this.computerAccess = new AbortController()
+  }
+
   releaseComputers(): void {
-    this.computersReleased++
+    this.cancelComputerWaits()
     this.offer('computers', null)
+  }
+
+  accountChanged(): void {
+    this.cancelComputerWaits()
+    this.stop()
   }
 
   /** Sharing turned off: the socket stays only for phone access. */
