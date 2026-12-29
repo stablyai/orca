@@ -119,8 +119,10 @@ export class TelegramRouter {
     const newId = msg.migrate_to_chat_id ?? msg.chat.id
     if (oldId !== newId) {
       const moved = await this.deps.stateStore.migrateChat(botId, oldId, newId)
-      this.deps.recentContext.migrateChat(botId, oldId, newId)
-      moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
+      if (moved) {
+        this.deps.recentContext.migrateChat(botId, oldId, newId)
+      }
+      moved?.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
       return IGNORE
     }
     const author = await this.senderToHear(botRef, bot, msg, now)
