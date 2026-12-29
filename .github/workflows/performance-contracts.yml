@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify computed templates and measure build and audit peaks across two pairs
+run-name: Compare full builds and audit memory with corrected summary output
 on:
   workflow_dispatch:
 
@@ -17,13 +17,13 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
+            order: parent-first
           - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
             order: head-first
+          - os: macos-15
+            order: head-first
+          - os: windows-2022
+            order: parent-first
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -324,12 +324,8 @@ jobs:
            assert x['boundary']>0 and min(x['phases'])>0
            lines.append('| %s phase | %s | %.1f | %.1f | %.2f | %.2f |'%(x['label'],x['kind'],*x['phases'],x['peakTime'][x['phases'].index(max(x['phases']))],x['boundary']))
           print(*lines,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:lines.extend(['','| Build | Revision | Peak until Vite reports built (MiB) | Peak afterwards (MiB) | Whole peak at s | Built at s |','|---|---|---:|---:|---:|---:|'])
-          for x in data:
-           if x['label']=='audit':continue
-           assert x['boundary']>0 and min(x['phases'])>0
-           lines.append('| %s phase | %s | %.1f | %.1f | %.2f | %.2f |'%(x['label'],x['kind'],*x['phases'],x['peakTime'][x['phases'].index(max(x['phases']))],x['boundary']))
-          print(*lines,sep='\n',file=log)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:
+           print(*lines,sep='\n',file=log)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
