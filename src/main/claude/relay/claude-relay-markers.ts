@@ -20,8 +20,8 @@ const state = (is: string) => ({ path: ['state'], is })
 
 /**
  * What the open app's idle stop counts for Claude: the running turn (from Claude's own session
- * state, closed by its result too) and every background task the agent reports, from its start
- * until its end, also after the turn. Keys: `turn` [session_id], `task` [task_id].
+ * state and each turn's init, closed by its result too) and every background task the agent
+ * reports, from its start until its end, also after the turn. Keys: `turn` [session_id], `task` [task_id].
  */
 export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
   agent: CLAUDE_RELAY_AGENT,
@@ -35,6 +35,13 @@ export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
       name: 'system',
       effect: 'start',
       when: [subtype('session_state_changed'), state('running')],
+      key: [SESSION]
+    },
+    {
+      group: 'turn',
+      name: 'system',
+      effect: 'start',
+      when: [subtype('init')],
       key: [SESSION]
     },
     {

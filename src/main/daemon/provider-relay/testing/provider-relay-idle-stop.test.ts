@@ -265,4 +265,38 @@ describe('provider relay idle stop', () => {
       )
     ).toEqual([])
   })
+
+  it('keeps a detached Claude chat busy when a queued turn starts with system/init after a result frame', async () => {
+    const r = rig(CLAUDE_RELAY_WORK_MARKERS.markers)
+    const result = (text: string) =>
+      JSON.stringify({
+        duration_api_ms: 6803,
+        stop_reason: 'end_turn',
+        session_id: 'session-1',
+        usage: { input_tokens: 6, output_tokens: 173 },
+        permission_denials: [],
+        subtype: 'success',
+        result: text,
+        type: 'result'
+      })
+
+    // Turn 1 ends with a container-first result, then Claude starts a queued Turn 2 with
+    // system/init and no new session_state_changed: running.
+    r.detach({ turn: [['session-1']], task: [] })
+    r.line(result('FIRST DONE'))
+    r.line(
+      JSON.stringify({
+        type: 'system',
+        subtype: 'init',
+        session_id: 'session-1',
+        model: 'claude-opus-5-5[1m]'
+      })
+    )
+    expect(r.idle.finished).toBe(false)
+    await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+    expect(r.stop).not.toHaveBeenCalled()
+
+    r.line(result('SECOND DONE'))
+    expect(r.idle.finished).toBe(true)
+  })
 })
