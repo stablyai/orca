@@ -4182,6 +4182,7 @@
       "noConflicts": "競合なし"
     },
     "checkStatus": {
+      "actionRequired": "操作が必要です",
       "cancelled": "キャンセル済み"
     },
     "prSidebarCreateEmptyState": {

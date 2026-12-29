@@ -4333,6 +4333,7 @@
       "conflictFiles_many": "{{count}} arquivos"
     },
     "checkStatus": {
+      "actionRequired": "Ação necessária",
       "cancelled": "Cancelado"
     },
     "gitlabMergeState": {

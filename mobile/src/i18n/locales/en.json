@@ -2647,6 +2647,7 @@
       "noConflicts": "No conflicts"
     },
     "checkStatus": {
+      "actionRequired": "Action required",
       "cancelled": "Cancelled"
     },
     "gitlabMergeState": {

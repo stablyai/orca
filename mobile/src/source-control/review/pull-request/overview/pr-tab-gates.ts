@@ -11,7 +11,7 @@ import { groupPRComments } from '../../../../../../src/shared/source-control/rev
 import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
-import { checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'
+import { checkNeedsAction, checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'
 import { buildGitLabApprovalsGate, buildPrConflictsGate } from './gitlab-pr-tab-gates'
 
 // passed: green check. blocking: red. waiting: amber. idle: muted, nothing to do. loading: spinner.
@@ -96,6 +96,15 @@ function checksGate({ checks, checksError, pr }: GateInput, t: Translate): PrGat
   const summary = ownerSummary
     ? { ...ownerSummary, outcome: getProviderChecksOutcome(ownerSummary), label: rowSummary.label }
     : rowSummary
+  if (summary.actionRequired ?? rowSummary.actionRequired) {
+    const waiting = checks.filter(checkNeedsAction)
+    return {
+      ...base,
+      tone: 'waiting',
+      title: t('pullRequest.checkStatus.actionRequired', 'Action required'),
+      subtitle: waiting.length > 0 ? waiting.map((check) => check.name).join(', ') : null
+    }
+  }
   if (summary.pending > 0) {
     return {
       ...base,

@@ -4189,6 +4189,7 @@
       "noConflicts": "Keine Konflikte"
     },
     "checkStatus": {
+      "actionRequired": "Aktion erforderlich",
       "cancelled": "Abgebrochen"
     },
     "prSidebarCreateEmptyState": {

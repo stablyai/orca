@@ -24,10 +24,17 @@ export function checkOutcome(check: PRCheckDetail): CheckPresentationOutcome | '
   return getProviderChecksOutcome(summarizeProviderChecks([check]))
 }
 
+/** Pending like a running check, but it waits for a person, not for a machine. */
+export function checkNeedsAction(check: PRCheckDetail): boolean {
+  return check.conclusion === 'action_required'
+}
+
 export type PRChecksSummary = {
   total: number
   passed: number
+  /** Includes `actionRequired`. */
   pending: number
+  actionRequired: number
   failed: number
   cancelled: number
   outcome: CheckPresentationOutcome | 'none'
@@ -40,6 +47,7 @@ export function summarizePRChecks(checks: readonly PRCheckDetail[], t: Translate
       total: 0,
       passed: 0,
       pending: 0,
+      actionRequired: 0,
       failed: 0,
       cancelled: 0,
       outcome: 'none',
@@ -50,6 +58,7 @@ export function summarizePRChecks(checks: readonly PRCheckDetail[], t: Translate
   const summary = summarizeProviderChecks(checks)
   const { total, passed, pending, neutral } = summary
   const cancelled = summary.cancelled ?? 0
+  const actionRequired = summary.actionRequired ?? 0
   const failed = summary.failed - cancelled
   const outcome = getProviderChecksOutcome(summary)
   const parts: string[] = []
@@ -66,8 +75,13 @@ export function summarizePRChecks(checks: readonly PRCheckDetail[], t: Translate
   if (cancelled > 0) {
     parts.push(`${cancelled} ${t('pullRequest.checkStatus.cancelled', 'Cancelled')}`)
   }
-  if (pending > 0) {
-    const count = pending
+  if (actionRequired > 0) {
+    parts.push(
+      `${actionRequired} ${t('pullRequest.checkStatus.actionRequired', 'Action required')}`
+    )
+  }
+  if (pending > actionRequired) {
+    const count = pending - actionRequired
     parts.push(
       count === 1
         ? t('pullRequest.prChecksPresentation.pending_one', '{{count}} pending', { count })
@@ -98,6 +112,7 @@ export function summarizePRChecks(checks: readonly PRCheckDetail[], t: Translate
     total,
     passed,
     pending,
+    actionRequired,
     failed,
     cancelled,
     outcome,

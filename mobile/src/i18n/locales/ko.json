@@ -4223,6 +4223,7 @@
       "noConflicts": "충돌 없음"
     },
     "checkStatus": {
+      "actionRequired": "조치 필요",
       "cancelled": "취소됨"
     },
     "gitlabMergeState": {

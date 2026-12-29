@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import {
+  AlertTriangle,
   ArrowUpRight,
   ChevronDown,
   CircleCheck,
@@ -28,7 +29,7 @@ import {
   LIST_LEADING_INSET
 } from '../../../../components/list/ListGroup'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
-import { checkOutcome, prCheckKey } from './pr-checks-presentation'
+import { checkNeedsAction, checkOutcome, prCheckKey } from './pr-checks-presentation'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
@@ -45,7 +46,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
   const data = readyPrData(tab)
   const { checkDetails: cache, ensureCheckDetail: ensure } = tab
   const checks = useMemo(() => sortChecksBySeverity(data?.checks ?? []), [data?.checks])
-  // Display follows the shared verdict (approval gates fail too); Fix and Rerun only offer what the host reruns.
+  // Display follows the shared verdict; Fix and Rerun only offer what the host reruns.
   const failing = useMemo(
     () => checks.filter((check) => checkOutcome(check) === 'failure'),
     [checks]
@@ -64,7 +65,10 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
   const fixLabel = fixAgent
     ? t('pullRequest.screens.fixWith', 'Fix with {{agent}}', { agent: fixAgent })
     : t('pullRequest.screens.fixWithAi', 'Fix with AI')
-  const running = checks.filter((check) => checkOutcome(check) === 'pending')
+  const waiting = checks.filter(checkNeedsAction)
+  const running = checks.filter(
+    (check) => checkOutcome(check) === 'pending' && !checkNeedsAction(check)
+  )
   const passed = checks.filter((check) => checkOutcome(check) === 'success')
   const other = checks.filter((check) => checkOutcome(check) === 'neutral')
   const [showPassed, setShowPassed] = useState(false)
@@ -131,6 +135,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
           <ChecksSummary
             failing={failing.length}
             cancelled={cancelled.length}
+            waiting={waiting.length}
             running={running.length}
             passed={passed.length}
             live={tab.polling}
@@ -187,6 +192,18 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                 />
               ) : null}
               {tab.actions.error ? <Text style={styles.error}>{tab.actions.error}</Text> : null}
+            </View>
+          ) : null}
+          {waiting.length > 0 ? (
+            <View>
+              <SectionHeader
+                title={t('pullRequest.checkStatus.actionRequired', 'Action required')}
+              />
+              <ListGroup style={styles.plain} separatorInset={LIST_LEADING_INSET}>
+                {waiting.map((check) => (
+                  <CheckRow key={prCheckKey(check)} check={check} tone="waiting" />
+                ))}
+              </ListGroup>
             </View>
           ) : null}
           {running.length > 0 ? (
@@ -278,6 +295,7 @@ function foldedNames(checks: PRCheckDetail[], t: Translate): string {
 function ChecksSummary({
   failing,
   cancelled,
+  waiting,
   running,
   passed,
   live,
@@ -285,6 +303,7 @@ function ChecksSummary({
 }: {
   failing: number
   cancelled: number
+  waiting: number
   running: number
   passed: number
   // The screen polls while it is open, so it says so instead of offering a refresh button.
@@ -292,11 +311,14 @@ function ChecksSummary({
   t: Translate
 }) {
   const styles = useThemedStyles(stylesSheet)
-  if (failing + cancelled + running + passed === 0) {
+  if (failing + cancelled + waiting + running + passed === 0) {
     return null
   }
   const rest = [
     cancelled > 0 ? `${cancelled} ${t('pullRequest.checkStatus.cancelled', 'Cancelled')}` : null,
+    waiting > 0
+      ? `${waiting} ${t('pullRequest.checkStatus.actionRequired', 'Action required')}`
+      : null,
     running > 0 ? t('pullRequest.screens.running', '{{count}} running', { count: running }) : null,
     passed > 0 ? t('pullRequest.checksSection.passed', '{{count}} passed', { count: passed }) : null
   ].filter(Boolean)
@@ -309,8 +331,8 @@ function ChecksSummary({
         {cancelled > 0 ? (
           <View style={[styles.segment, styles.segmentCancelled, { flex: cancelled }]} />
         ) : null}
-        {running > 0 ? (
-          <View style={[styles.segment, styles.segmentRunning, { flex: running }]} />
+        {waiting + running > 0 ? (
+          <View style={[styles.segment, styles.segmentRunning, { flex: waiting + running }]} />
         ) : null}
         {passed > 0 ? (
           <View style={[styles.segment, styles.segmentPassed, { flex: passed }]} />
@@ -337,20 +359,27 @@ function ChecksSummary({
   )
 }
 
+const CHECK_ROW_ICONS = {
+  waiting: AlertTriangle,
+  running: LoaderCircle,
+  passed: CircleCheck,
+  other: CircleMinus
+}
+
 function CheckRow({
   check,
   tone,
   subtitle
 }: {
   check: PRCheckDetail
-  tone: 'running' | 'passed' | 'other'
+  tone: 'waiting' | 'running' | 'passed' | 'other'
   subtitle?: string
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const Icon = tone === 'running' ? LoaderCircle : tone === 'passed' ? CircleCheck : CircleMinus
+  const Icon = CHECK_ROW_ICONS[tone]
   const color =
-    tone === 'running'
+    tone === 'waiting' || tone === 'running'
       ? colors.statusAmber
       : tone === 'passed'
         ? colors.statusGreen

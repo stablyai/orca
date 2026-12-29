@@ -4377,6 +4377,7 @@
       "noConflicts": "Нет конфликтов"
     },
     "checkStatus": {
+      "actionRequired": "Требуется действие",
       "cancelled": "Отменено"
     },
     "gitlabMergeState": {

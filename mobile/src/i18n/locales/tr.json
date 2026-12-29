@@ -4150,6 +4150,7 @@
       "noConflicts": "Çakışma yok"
     },
     "checkStatus": {
+      "actionRequired": "Eylem gerekli",
       "cancelled": "İptal edildi"
     },
     "gitlabMergeState": {

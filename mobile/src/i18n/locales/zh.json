@@ -4114,6 +4114,7 @@
       "noConflicts": "没有冲突"
     },
     "checkStatus": {
+      "actionRequired": "需要操作",
       "cancelled": "已取消"
     },
     "prSidebarCreateEmptyState": {

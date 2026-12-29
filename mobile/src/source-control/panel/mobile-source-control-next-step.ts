@@ -12,6 +12,7 @@ import type {
 } from '../../../../src/shared/source-control/decisions/source-control-next-step-decision'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
+import { checkNeedsAction } from '../review/pull-request/checks/pr-checks-presentation'
 import type { MobileCreatePrAction } from '../review/creation/mobile-create-pr-action'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
 
@@ -61,6 +62,7 @@ export type BuildMobileNextStepBarArgs = {
   provider?: 'github' | 'gitlab'
   pr: PRInfo | null
   prDetails: GitHubWorkItemDetails | null
+  checks: readonly PRCheckDetail[]
   /** No review exists and Create is blocked; say why instead of hiding the bar (e.g. GitLab sign-in). */
   createBlocked: boolean
   /** The agent the AI buttons launch; null names it "AI". */
@@ -267,6 +269,9 @@ function waitingReason(
   args: BuildMobileNextStepBarArgs
 ): string {
   const { t } = args
+  if (args.checks.some(checkNeedsAction)) {
+    return t('pullRequest.checkStatus.actionRequired', 'Action required')
+  }
   if (step.pendingChecks > 0) {
     return step.pendingChecks === 1
       ? t('sourceControl.nextStep.checksRunning_one', '{{count}} check still running', {
