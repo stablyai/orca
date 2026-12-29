@@ -9,7 +9,7 @@ import {
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts
 } from '../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
+import { readPausedAccountIds, samePausedAccountIds } from '../../shared/settings/paused-accounts'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -251,66 +251,66 @@ export function createManagedDataSwitchAdapter(
       }
     },
     // A profile this switch moved to failed to sign in: move on to the next one, at most 3 times.
-    hopAfterSignOut: async function hopAfterSignOut(id: string, retry = true): Promise<void> {
+    hopAfterSignOut: async (id) => {
       const from = onward
-      const settings = deps.settings()
-      if (
-        from?.to.toLowerCase() !== id.toLowerCase() ||
-        automaticAccountSwitchAfter(settings, provider) === Infinity
-      ) {
+      if (from?.to.toLowerCase() !== id.toLowerCase()) {
         return
       }
-      const service = deps.service()
-      const state = service.list(provider)
-      if (
-        !state.accounts.some((account) => account.id === from.to) ||
-        state.activeAccountId !== from.to ||
-        from.hops >= Math.min(3, state.accounts.length - 1)
-      ) {
-        return
-      }
-      const cooldowns = settings.accountCooldowns?.[provider] ?? {}
-      const paused = readPausedAccountIds(settings, provider)
-      const now = deps.now()
-      const next = accountSwitchCandidates(
-        state.accounts,
-        from.to,
-        settings.automaticAccountSwitchStrategy
-      ).find(
-        (account) =>
-          !paused.has(account.id) &&
-          account.signedOutAt === undefined &&
-          !((cooldowns[account.id] ?? 0) > now) &&
-          (!from.integration || account.integrations.includes(from.integration))
-      )
-      if (!next) {
-        return
-      }
-      let applied = false
-      let orderChanged = false
-      await service
-        .select(provider, next.id, (current) => {
-          const latest = deps.settings()
-          const ownsProfile = onward === from && current === from.to
-          orderChanged =
-            ownsProfile &&
-            latest.automaticAccountSwitchStrategy !== settings.automaticAccountSwitchStrategy
-          applied = ownsProfile && sameAutomaticSwitchSettings(provider, settings, latest)
-          moving = applied
-          return applied
-        })
-        .finally(() => {
-          moving = false
-        })
-      if (onward === from && orderChanged) {
-        // Retry once, retaining ownership for a later notification if the order changes again.
-        if (retry) {
-          await hopAfterSignOut(id, false)
+      // Repeated failures on a marked profile do not emit another sign-out.
+      while (onward === from) {
+        const settings = deps.settings()
+        if (automaticAccountSwitchAfter(settings, provider) === Infinity) {
+          return
         }
-        return
-      }
-      if (onward === from) {
-        onward = applied ? { ...from, to: next.id, hops: from.hops + 1 } : undefined
+        const service = deps.service()
+        const state = service.list(provider)
+        if (
+          !state.accounts.some((account) => account.id === from.to) ||
+          state.activeAccountId !== from.to ||
+          from.hops >= Math.min(3, state.accounts.length - 1)
+        ) {
+          return
+        }
+        const cooldowns = settings.accountCooldowns?.[provider] ?? {}
+        const paused = readPausedAccountIds(settings, provider)
+        const now = deps.now()
+        const next = accountSwitchCandidates(
+          state.accounts,
+          from.to,
+          settings.automaticAccountSwitchStrategy
+        ).find(
+          (account) =>
+            !paused.has(account.id) &&
+            account.signedOutAt === undefined &&
+            !((cooldowns[account.id] ?? 0) > now) &&
+            (!from.integration || account.integrations.includes(from.integration))
+        )
+        if (!next) {
+          return
+        }
+        let applied = false
+        let reselect = false
+        await service
+          .select(provider, next.id, (current) => {
+            const latest = deps.settings()
+            const ownsProfile = onward === from && current === from.to
+            reselect =
+              ownsProfile &&
+              (latest.automaticAccountSwitchStrategy !== settings.automaticAccountSwitchStrategy ||
+                !samePausedAccountIds(
+                  latest.pausedAccounts?.[provider],
+                  settings.pausedAccounts?.[provider]
+                ))
+            applied = ownsProfile && sameAutomaticSwitchSettings(provider, settings, latest)
+            moving = applied
+            return applied
+          })
+          .finally(() => {
+            moving = false
+          })
+        if (onward === from && !reselect) {
+          onward = applied ? { ...from, to: next.id, hops: from.hops + 1 } : undefined
+        }
       }
     }
   }

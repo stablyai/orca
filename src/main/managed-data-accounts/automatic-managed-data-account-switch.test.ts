@@ -123,7 +123,26 @@ describe.skipIf(process.platform === 'win32')(
       expect(service.list('opencode').activeAccountId).toBe(A)
     })
 
-    it('rechecks the order when it changes during a queued sign-out hop', async () => {
+    it.each<{ change: string; edits: Partial<AccountSwitchSettings>[]; expected: string }>([
+      {
+        change: 'an order change',
+        edits: [{ automaticAccountSwitchStrategy: 'rotation' }],
+        expected: E
+      },
+      {
+        change: 'pausing the first choice',
+        edits: [{ pausedAccounts: { opencode: [A] } }],
+        expected: E
+      },
+      {
+        change: 'two successive order changes',
+        edits: [
+          { automaticAccountSwitchStrategy: 'rotation' },
+          { automaticAccountSwitchStrategy: 'fixed' }
+        ],
+        expected: A
+      }
+    ])('rechecks a queued sign-out hop after $change', async ({ edits, expected }) => {
       const { service, state, run, adapter, hooks } = await harness()
       await service.select('opencode', D)
       state.settings.automaticAccountSwitchStrategy = 'fixed'
@@ -132,11 +151,15 @@ describe.skipIf(process.platform === 'win32')(
       expect(service.list('opencode').activeAccountId).toBe(C)
       await service.markSignedOut('opencode', C, NOW)
       state.settings = { ...state.settings, pausedAccounts: {} }
+      const pending = [...edits]
       hooks.beforeSelect = () => {
-        state.settings = { ...state.settings, automaticAccountSwitchStrategy: 'rotation' }
+        const edit = pending.shift()
+        if (edit) {
+          state.settings = { ...state.settings, ...edit }
+        }
       }
       await adapter.hopAfterSignOut(C)
-      expect(service.list('opencode').activeAccountId).toBe(E)
+      expect(service.list('opencode').activeAccountId).toBe(expected)
     })
   }
 )
