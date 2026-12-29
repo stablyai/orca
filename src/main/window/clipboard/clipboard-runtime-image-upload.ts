@@ -55,12 +55,14 @@ function sendClipboardUploadCall(
 async function callRuntimeClipboardMethod<Method extends TypedReplyMethod>(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  revision: number | undefined,
   method: Method,
   params: RpcSendParams<Method>
 ): Promise<RpcResultByMethod[Method]>
 async function callRuntimeClipboardMethod(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  revision: number | undefined,
   method: 'clipboard.abortImageUpload' | 'clipboard.appendImageUploadChunk',
   params: unknown,
   background?: boolean

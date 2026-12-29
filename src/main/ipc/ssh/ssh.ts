@@ -1,4 +1,3 @@
-import { awaitSshStartupReady } from '../../ssh/application/ssh-startup-ready'
 import { installSshBridgeBeforeReady, registerSshTerminalHandlers } from './ssh-connect-flow'
 import { ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'

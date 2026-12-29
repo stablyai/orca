@@ -79,6 +79,7 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
             jobs.delete(id)
             report('exit')
           },
+          terminating() {},
           ack() {}
         }
       )
