@@ -320,7 +320,14 @@ export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
 
 export function botShareTeamsState(state: TeamsState): TeamsState {
   return {
-    companies: state.companies.map(({ companyId, state, since }) => ({ companyId, state, since }))
+    companies: state.companies.map(({ companyId, state, since, unreadableTeams }) => ({
+      companyId,
+      state,
+      since,
+      ...(unreadableTeams
+        ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
+        : {})
+    }))
   }
 }
 
