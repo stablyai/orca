@@ -221,16 +221,18 @@ export class PluginPanelBridge {
   /**
    * A chat link's reveal for one of the plugin's panels: now if it is open, else once it opens.
    * Spends the plugin's `orca.panels.post` budget, so it is held to the same size and rate.
+   * Returns why it was refused, or null.
    */
-  reveal(target: PluginPanelRevealTarget, payload: unknown): void {
+  reveal(target: PluginPanelRevealTarget, payload: unknown): string | null {
     const refusal = this.admitPost(target.pluginKey, payload ?? null)
     if (refusal) {
       this.deps.log(target.pluginKey)(
         `chat link reveal for panel ${target.panelId} dropped: ${refusal}`
       )
-      return
+      return refusal
     }
     this.reveals.reveal(target, payload)
+    return null
   }
 
   dropReveals(ownerKey: string): void {

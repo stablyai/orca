@@ -88,8 +88,10 @@ export class LazyPluginPanelBridge {
     return (await this.load()).request(request)
   }
 
-  async reveal(...args: Parameters<PluginPanelBridge['reveal']>): Promise<void> {
-    ;(await this.load()).reveal(...args)
+  async reveal(
+    ...args: Parameters<PluginPanelBridge['reveal']>
+  ): Promise<ReturnType<PluginPanelBridge['reveal']>> {
+    return (await this.load()).reveal(...args)
   }
 
   dropReveals(ownerKey: string): void {

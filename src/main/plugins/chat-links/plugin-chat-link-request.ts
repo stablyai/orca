@@ -27,7 +27,11 @@ export type PluginChatLinkRequestDeps = {
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
   /** The caller binds the asking window; this names the plugin revision whose worker answered. */
-  reveal: (target: Omit<PluginPanelRevealTarget, 'ownerKey'>, payload: unknown) => void
+  /** Resolves with why the reveal was refused, or null once it is on its way. */
+  reveal: (
+    target: Omit<PluginPanelRevealTarget, 'ownerKey'>,
+    payload: unknown
+  ) => Promise<string | null>
   log: (pluginKey: string) => (line: string) => void
 }
 
@@ -122,7 +126,12 @@ export async function requestPluginChatLink(
       throw new PluginHostCallError('action_failed', `no panel ${panelId} to open`)
     }
     if (reveal !== undefined) {
-      deps.reveal({ pluginKey, panelId, revision: pluginRevealRevision(plugin) }, reveal)
+      const target = { pluginKey, panelId, revision: pluginRevealRevision(plugin) }
+      const refusal = await deps.reveal(target, reveal)
+      // Why fail: opening the panel without the entry would look like the click worked.
+      if (refusal) {
+        throw new PluginHostCallError('rate_limited', `panel ${panelId} not opened: ${refusal}`)
+      }
     }
     // Why without the reveal: it is for the panel; the chat only needs to know which panel opens.
     return { kind: 'open', action: { kind: 'panel', panel: panelId } }

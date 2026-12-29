@@ -255,7 +255,7 @@ export function registerPluginHandlers(
         findApprovedPlugin: (key) => pluginService.findApprovedPlugin(key),
         ensureWorker: (plugin) => pluginService.eventDelivery.ensureWorker(plugin),
         reveal: (target, payload) =>
-          void pluginService.panelBridge.reveal(
+          pluginService.panelBridge.reveal(
             { ...target, ownerKey: rendererPanelOwner(event.sender.id) },
             payload
           ),

@@ -62,7 +62,7 @@ function deps(answer: unknown): PluginChatLinkRequestDeps & { reveal: Mock<Revea
   return {
     findApprovedPlugin: () => plugin(),
     ensureWorker: async () => worker(answer),
-    reveal: vi.fn<Reveal>(),
+    reveal: vi.fn<Reveal>(async () => null),
     log: () => () => {}
   }
 }
