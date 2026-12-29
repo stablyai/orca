@@ -21,7 +21,6 @@ import {
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
 import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import type { Bot } from '../../../../../shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
 import { openBotItem } from '../items/opening/bot-item-open'
@@ -37,7 +36,7 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
   }
   const { items } =
     currentBotNeedsYouItems(bot) ??
-    (await callBotRpc<BotItemsListRead>(
+    (await callBotRpc(
       bot,
       'bots.items.owner.list',
       {

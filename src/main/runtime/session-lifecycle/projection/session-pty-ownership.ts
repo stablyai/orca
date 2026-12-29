@@ -80,10 +80,10 @@ export class SessionPtyOwnership {
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    const boundPtyIds = [
-      tab.ptyId,
-      ...Object.values(tab.parentLayout?.ptyIdsByLeafId ?? {})
-    ].filter((ptyId): ptyId is string => isServeOrSshOwnedPtyId(ptyId))
+    // Scope to this leaf so a split sibling's live or persisted binding cannot retain a closed pane.
+    const boundPtyIds = [tab.ptyId, tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId]].filter(
+      (ptyId): ptyId is string => isServeOrSshOwnedPtyId(ptyId)
+    )
     const boundSshPtyIds = boundPtyIds.filter((ptyId) => isSshOwnedPtyId(ptyId))
     if (boundPtyIds.length === 0) {
       return this.expiredLeases.hasPane(worktreeId, tab)
