@@ -83,7 +83,7 @@ const slept = (path: string): WorkspaceSleepOutcome => ({
   receipts: [local]
 })
 
-function sleep(
+async function sleep(
   outcomes: WorkspaceSleepOutcome[],
   facts: {
     repo?: Partial<Repo>
@@ -104,7 +104,8 @@ function sleep(
     addedAt: 0,
     ...facts.repo
   }
-  return wslMoveSleepFailures(outcomes, {
+  // Its telemetry code never decides whether a move goes on.
+  const { missingWorkspaceReason: _code, ...result } = await wslMoveSleepFailures(outcomes, {
     store: { getRepos: () => [repo], getWorktreeMeta: (worktreeId) => facts.meta?.[worktreeId] },
     refreshTerminals: facts.refreshTerminals ?? (async () => true),
     hasLiveTerminal: facts.hasLiveTerminal ?? (() => false),
@@ -113,6 +114,7 @@ function sleep(
     distroRunningState: facts.distroRunningState ?? (async () => 'unverifiable'),
     stopChats: facts.stopChats ?? (() => Promise.reject(new Error('no chat host')))
   })
+  return result
 }
 const NO_HINTS = { hints: [], unreadablePaneKeys: [], noCwdPaneKeys: [], staleCwdPaneKeys: [] }
 const PAUSED = { failedWorktreeIds: [] }

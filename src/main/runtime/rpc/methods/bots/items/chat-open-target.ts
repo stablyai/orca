@@ -8,6 +8,7 @@ import {
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
@@ -15,10 +16,12 @@ import { defineMethod } from '../../../core'
 import { botChatMailReach } from '../chats/chat-reach'
 import { resolveItem } from './write-support'
 
-type RunStartedChatSources = Pick<
-  OrcaRuntimeService,
-  'botItems' | 'listAutomationRuns' | 'showAutomation'
-> & { parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> } }
+type RunStartedChatSources = Pick<OrcaRuntimeService, 'listAutomationRuns' | 'showAutomation'> & {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'botItems'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+  }
+}
 
 /** Waits also run in chats they did not start. */
 function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string): boolean {
@@ -28,7 +31,10 @@ function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string
   }
   // Older chats have no recorded automation.
   return runtime.listAutomationRuns().some((run) => {
-    if (!run.chatSessionId || runtime.botItems.chatRootOf(run.chatSessionId) !== chatId) {
+    if (
+      !run.chatSessionId ||
+      runtime.parts.bots.botItems.chatRootOf(run.chatSessionId) !== chatId
+    ) {
       return false
     }
     try {
@@ -49,9 +55,9 @@ function isTablessAutomationRunSibling(
   if (!store || sessionTabPlaceCheck(store)(liveSessionId) === 'tab') {
     return false
   }
-  const { chatRootOf } = runtime.botItems
+  const { chatRootOf } = runtime.parts.bots.botItems
   return (
-    runtime.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation' &&
+    runtime.parts.bots.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation' &&
     automationRunStartedChat(runtime, chatId)
   )
 }
@@ -95,7 +101,7 @@ export const CHAT_OPEN_TARGET = defineMethod({
   params: BotItemChatOpenTarget,
   handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
     runtime.parts.bots.records.assertEnabled()
-    const store = runtime.botItems.store()
+    const store = runtime.parts.bots.botItems.store()
     if (params.answerForBot) {
       const chats = await store.get(params.item, params.answerForBot)
       const bot = runtime.parts.bots.records

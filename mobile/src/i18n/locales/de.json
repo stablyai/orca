@@ -1206,7 +1206,6 @@
       "clear": "Ziel entfernen",
       "expand": "Vollständiges Ziel anzeigen",
       "collapse": "Vollständiges Ziel ausblenden",
-      "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "checks_one": "{{count}} Prüfung",
