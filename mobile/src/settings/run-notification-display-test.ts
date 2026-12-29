@@ -117,9 +117,6 @@ async function attemptTest(args: {
   let clockSkewMessage: string | null = null
   let transportFailed = false
   for (const { client, hostId } of connected.filter((entry) => !lacksPush(entry))) {
-    if (!isCurrent()) {
-      return NOTHING
-    }
     const reply = await pushDeliveryTest
       .request(client, null, {
         timeoutMs: 20000,
@@ -127,9 +124,6 @@ async function attemptTest(args: {
         signal: args.signal
       })
       .catch(() => null)
-    if (!isCurrent()) {
-      return NOTHING
-    }
     const code = reply?.ok === false ? reply.error?.code : undefined
     if (reply === null || code === 'timeout' || code === 'disconnected') {
       // This host might have sent the test already. Try the next host once.
