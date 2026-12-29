@@ -313,7 +313,7 @@ function relayedProbeRefusal<TResult>(
   return { ...response, error: { ...response.error, message } }
 }
 
-function assertRuntimeCompatible(status: RuntimeStatus, server: string): void {
+export function assertRuntimeCompatible(status: Partial<RuntimeStatus>, server: string): void {
   const verdict = evaluateRuntimeStatusCompat(status)
   if (verdict.kind === 'blocked') {
     throw new RuntimeClientError(

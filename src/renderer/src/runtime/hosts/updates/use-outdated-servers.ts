@@ -43,10 +43,8 @@ export function useOutdatedServerNotice(): void {
     if (!isMainWindow()) {
       return
     }
-    for (const [id, name] of servers) {
-      if (!announced.has(id)) {
-        showOutdatedServerNotice(id, name, t)
-      }
+    for (const [id, name] of servers.filter(([outdated]) => !announced.has(outdated))) {
+      showOutdatedServerNotice(id, name, t)
     }
     for (const id of announced) {
       if (!servers.some(([outdated]) => outdated === id)) {
