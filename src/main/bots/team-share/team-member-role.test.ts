@@ -27,7 +27,15 @@ import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { BotShareRoles } from './bot-share-roles'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { B, C, O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import {
+  B,
+  C,
+  O,
+  OTHER,
+  rig as rigByHand,
+  settleTeammateRig,
+  TEAMMATE
+} from './teammate-tabs.test-support'
 
 const disk = vi.hoisted(() => ({ syncFails: false }))
 vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
@@ -70,17 +78,20 @@ const team = (role: TeamRole | null, readAt = NOW): BotTeam => ({
 const saveTeam = (r: Rig, saved: BotTeam | null) =>
   rolesOf(r).saveTeams(new Map([[TEAMMATE.botId, saved]]))
 
-/** Mate has the bot through the team alone. */
-const throughTheTeam = (r: Rig) =>
-  r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+/** Mate has the bot through the team, Other by hand. */
+async function rig() {
+  const r = await rigByHand()
+  await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
     shares: shares.map((share) =>
       share.shareId === `share-${TEAMMATE.accountId}`
         ? { ...share, shareId: 'team-key-1-mate' }
         : share
     )
   }))
+  return r
+}
 
-type Rig = Awaited<ReturnType<typeof rig>>
+type Rig = Awaited<ReturnType<typeof rigByHand>>
 
 /** Mate's own computer, connected to the host over a real socket with its share key. */
 async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
@@ -409,6 +420,7 @@ describe('a team Member', () => {
 
   it('reads no image a chat names by a path on the computer', async () => {
     const r = await rig()
+    await saveTeam(r, team('admin'))
     const outside = mkdtempSync(join(tmpdir(), 'team-member-image-'))
     cleanups.push(() => rmSync(outside, { recursive: true, force: true }))
     const src = join(outside, 'private.png')
@@ -478,7 +490,6 @@ describe('a team Member', () => {
 
   it('through the team has nothing while it cannot be read, without it, or off it', async () => {
     const r = await rig()
-    await throughTheTeam(r)
     await saveTeam(r, team('admin'))
     const mate = await matesComputer(r)
     const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
@@ -521,7 +532,7 @@ it('is told the share is gone when it ends while their call waits', async () => 
 })
 
 it('answers an app that only chats as before, by hand, about the folder’s files', async () => {
-  const r = await rig()
+  const r = await rigByHand()
   const old = await matesComputer(r, { worksInWorkspaces: false })
   const params = { worktree: `id:${r.home}`, query: 'a', relativePaths: ['a'] }
   for (const name of ['listAll', 'listMarkdownDocuments', 'pathsExist', 'search']) {
@@ -542,19 +553,21 @@ describe('where a share’s role is kept', () => {
       changed: () => {}
     })
 
-  it('leaves a share by hand as it was, but for the role of a person on the team', async () => {
-    const r = await rig()
+  it('leaves a share by hand with full access, whatever the team says of them', async () => {
+    const r = await rigByHand()
     const mate = await matesComputer(r)
+    const watch = await mate.open('files.watch', { worktree: `id:${r.home}` })
+    for (const saved of [team('member'), team('member', NOW - 2 * HOUR), team(null), null]) {
+      await saveTeam(r, saved)
+      expect([rolesOf(r), again(r)].map((kept) => kept.accessOf(TEAMMATE))).toEqual([
+        'full',
+        'full'
+      ])
+      expect(rolesOf(r).roleOf(TEAMMATE)).toBeUndefined()
+    }
+    // Nothing they have open was cut off on the way.
+    expect(watch.closed).toBe(false)
     expect(await mate.call('terminal.list')).toMatchObject({ ok: true })
-
-    await saveTeam(r, team('member'))
-    expect(again(r).accessOf(TEAMMATE)).toBe('member')
-    // A list that can't be read never gives them more than they had, or takes away what is theirs.
-    expect(again(r, NOW + 2 * HOUR).accessOf(TEAMMATE)).toBe('member')
-    await saveTeam(r, team(null))
-    expect(again(r).accessOf(TEAMMATE)).toBe('full')
-    await saveTeam(r, null)
-    expect(again(r).accessOf(TEAMMATE)).toBe('full')
   })
 
   it('keeps the last of overlapping saves, after one that failed too', async () => {
@@ -626,7 +639,6 @@ describe('where a share’s role is kept', () => {
 
   it('closes what is open once time alone has paused the team', async () => {
     const r = await rig()
-    await throughTheTeam(r)
     await saveTeam(r, team('admin'))
     const [now, later] = [again(r), again(r, NOW + HOUR + 1)]
     const [told, toldLater] = [vi.fn(), vi.fn()]
@@ -651,7 +663,7 @@ describe('where a share’s role is kept', () => {
     expect(roles.accessOf(TEAMMATE)).toBe('member')
   })
 
-  it('gives nobody more than a Member’s access from a file it cannot read, and keeps that file', async () => {
+  it('gives nothing through a team it cannot read, takes nothing given by hand, and keeps that file', async () => {
     const r = await rig()
     await saveTeam(r, team('admin'))
     writeFileSync(file(), '{"v":1,"tea')
@@ -664,12 +676,10 @@ describe('where a share’s role is kept', () => {
       changed
     })
     expect(damaged.roleOf({ ...TEAMMATE, accountId: 'usr_stranger' })).toBeUndefined()
-    expect(damaged.accessOf(TEAMMATE)).toBe('member')
+    expect([TEAMMATE, OTHER].map((person) => damaged.accessOf(person))).toEqual(['paused', 'full'])
     await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
       'refusing to overwrite'
     )
-    await throughTheTeam(r)
-    expect(damaged.accessOf(TEAMMATE)).toBe('paused')
     // One that was only locked or is put right counts again without a restart.
     const repaired = { v: 1, teams: { [TEAMMATE.botId]: team('admin') } }
     writeFileSync(file(), JSON.stringify(repaired))
@@ -677,7 +687,7 @@ describe('where a share’s role is kept', () => {
     const told = vi.fn()
     damaged.onAccessChanged(told)
     expect(damaged.accessOf(TEAMMATE)).toBe('full')
-    expect(told).toHaveBeenCalledExactlyOnceWith([TEAMMATE, OTHER])
+    expect(told).toHaveBeenCalledExactlyOnceWith([TEAMMATE])
     expect(changed).toHaveBeenCalledTimes(1)
   })
 

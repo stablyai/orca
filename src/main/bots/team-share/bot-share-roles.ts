@@ -51,7 +51,7 @@ type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
 export class BotShareRoles {
   private loaded: ReadonlyMap<string, BotTeam> | null = null
-  /** The file is there but can't be read: nobody is known to be more than a Member. */
+  /** The file is there but can't be read: whoever has a bot through a team waits. */
   private unreadable = false
   private readAgainAt = 0
   private writing: Promise<void> = Promise.resolve()
@@ -301,7 +301,7 @@ export class BotShareRoles {
       if (!isFileMissing(error)) {
         this.unreadable = true
         this.readAgainAt = this.now() + READ_AGAIN_MS
-        console.error('[bots] could not read who may change shared bots; nobody else can:', error)
+        console.error('[bots] could not read who has shared bots through a team; they wait:', error)
       } else {
         this.unreadable = false
       }

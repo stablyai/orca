@@ -99,7 +99,7 @@ beforeEach(async () => {
   runtime = mail.runtime
   shares = [
     { ...share('lea', 'Lea'), shareId: 'team-t1-lea' },
-    share('ben', 'Ben'),
+    { ...share('ben', 'Ben'), shareId: 'team-t1-ben' },
     share('ana', 'Ana')
   ]
   const list = () => [makeTestBot({ id: 'ranger', name: 'Scout', shares })]
