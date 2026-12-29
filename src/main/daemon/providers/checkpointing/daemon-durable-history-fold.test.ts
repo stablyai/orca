@@ -1,5 +1,5 @@
 // A fold that extends the log replay in place must commit the same checkpoint as replaying its serialization.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,13 +8,19 @@ import {
   foldDurableHistorySnapshot
 } from './daemon-durable-history-snapshot'
 import {
+  FOLD_COLS,
   FOLD_LOG_SEQ,
+  FOLD_ROWS,
   numberedLines,
   writeDurableHistoryFoldSession,
   type DurableHistoryFoldSession
 } from './daemon-durable-history-fold.test-fixture'
+import { HeadlessEmulator } from '../../emulation/headless-emulator'
+import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { TerminalHistorySessionWriter } from '../../history/storage/terminal-history-session-writer'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
 const output = (data: string): PendingOutputRecord => ({ kind: 'output', data })
@@ -95,7 +101,8 @@ describe('foldDurableHistorySnapshot', () => {
   it.each([
     ['overwrite', 'old', '\x1b[Hnew', 1],
     ['reverse index then delete', 'old', '\x1b[H\x1bM\x1b[2;1H\x1b[M\x1b[Hnew', 1],
-    ['moving a second copy over the first', 'keep', '\x1b[H\x1bM\x1b[2M', 0]
+    ['moving a second copy over the first', 'keep', '\x1b[H\x1bM\x1b[2M', 0],
+    ['moving a different link over a deleted one', 'gone', '\x1b[H\x1bM\x1b[2M', 0]
   ] as const)(
     'keeps surviving OSC 8 links after %s during checkpoint replay',
     async (_, first, update, row) => {
@@ -110,6 +117,64 @@ describe('foldDurableHistorySnapshot', () => {
       ])
     }
   )
+
+  it('drops a named OSC 8 link when checkpoint replay merges its ranges then overwrites them', async () => {
+    const doc = (text: string): string =>
+      `\x1b]8;id=doc;https://example.com/doc\x1b\\${text}\x1b]8;;\x1b\\`
+    writeDurableHistoryFoldSession(dir, 'merged', {
+      base: `\r\n${doc('Open')}\x1b[H\x1bM\x1b[2M\x1b[1;5H${doc('File')}`,
+      log: [output('\x1b[Hplain123')],
+      pending: []
+    })
+    const restored = await reader.detectColdRestore('merged', { ignoreCleanEnd: true })
+    expect(restored?.oscLinks).toEqual([])
+  })
+
+  it.each([
+    [
+      'half a wide character',
+      '\r\n漢字\r\x1b]8;;https://example.com/doc\x07abc\x1b]8;;\x07\x1b[H\x1bM\x1b[2M'
+    ],
+    [
+      'a split label after an unjoined emoji pair',
+      '\r\n👩\u200d\x1b[2;3H💻漢\x1b[2;5H\x1b]8;;https://example.com/doc\x07a\x1b[2;7Hb\x1b]8;;\x07tail\x1b[H\x1bM\x1b[2M'
+    ],
+    [
+      'an inverse blank after a joiner',
+      '\r\n\x1b[7mx\u200d\x1b[2;2H漢\x1b[2;3Hb\x1b[m\x1b]8;;https://example.com/doc\x07ab\x1b]8;;\x07 tail\x1b[H\x1bM\x1b[2M'
+    ],
+    [
+      'a wide character split by an insertion',
+      '\r\n\x1b]8;;https://example.com/doc\x07漢\x1b]8;;\x07 \x1b]8;;https://example.com/other\x07ok\x1b]8;;\x07tail\x1b[2;2H\x1b[@\x1b[H\x1bM\x1b[2M'
+    ],
+    [
+      'a blank at the pending wrap',
+      `\x1b[3;79H漢\x1b[3;79H\x1b]8;;https://example.com/doc\x07a\x1b]8;;\x07\x1b[H\x1bM\x1b[2M\x1b[H${'x'.repeat(80)}\x1b[S`
+    ]
+  ])('does not relink replacement text when OSC 8 covered %s', async (_, base) => {
+    writeDurableHistoryFoldSession(dir, 'partial', {
+      base,
+      log: [output(`\x1b[H${'z'.repeat(80)}`)],
+      pending: []
+    })
+    const restored = await reader.detectColdRestore('partial', { ignoreCleanEnd: true })
+    expect(restored?.oscLinks).toEqual([])
+  })
+
+  it('does not relink replacement text when replay assigns wrap padding to the next link', async () => {
+    const link = (name: string, text: string): string =>
+      `\x1b]8;;https://example.com/${name}\x07${text}\x1b]8;;\x07`
+    const label = link('old', `x${'漢'.repeat(40)}`)
+    writeDurableHistoryFoldSession(dir, 'padding', {
+      base: `\r\n${label}\x1b[3;1H${link('next', '字')}\x1b[H\x1bM\x1b[2M`,
+      log: [output(`\x1b[H${'z'.repeat(80)}`)],
+      pending: []
+    })
+    const restored = await reader.detectColdRestore('padding', { ignoreCleanEnd: true })
+    expect(restored?.oscLinks).toEqual([
+      { row: 1, startCol: 0, endCol: 2, uri: 'https://example.com/next' }
+    ])
+  })
 
   it.each(Object.keys(sessions))('matches the serialize-and-replay fold: %s', async (name) => {
     const { pending } = sessions[name]
@@ -150,6 +215,54 @@ describe('foldDurableHistorySnapshot', () => {
     try {
       const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
       expect(rows).toEqual(numberedLines(1, 1800).trimEnd().split('\r\n'))
+    } finally {
+      restored.dispose()
+    }
+  })
+
+  it('preserves a wrapped record across the checkpoint seam after cold restore', async () => {
+    // Why: the seam used to hard-break a log line that wrapped across it, so it stayed split after a resize.
+    const sessionId = 'wrapped-record'
+    const records = Array.from(
+      { length: 600 },
+      (_, i) =>
+        `${JSON.stringify({
+          id: i + 1,
+          path: '/api/v1/customers/active/subscriptions/renewals/invoices/2026/summary',
+          status: 200
+        })}\r\n`
+    )
+    const pending = [output(`${records.slice(40).join('')}$ `)]
+    const liveSnapshot = writeDurableHistoryFoldSession(dir, sessionId, {
+      base: records.slice(0, 20).join(''),
+      log: [output(records.slice(20, 40).join(''))],
+      pending
+    })
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId,
+      liveSnapshot,
+      pendingRecords: pending,
+      isFirstTake: false,
+      requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ
+    })
+    const writer = new TerminalHistorySessionWriter(
+      join(dir, getHistorySessionDirName(sessionId)),
+      false
+    )
+    await writer.checkpoint(folded)
+    const info = await reader.detectColdRestore(sessionId)
+    const payload = info && coldRestorePayloadFromInfo(info)
+    assert(payload)
+    const restored = new HeadlessEmulator({ cols: FOLD_COLS, rows: FOLD_ROWS })
+    try {
+      restored.writeSync(payload.scrollback)
+      restored.resize(140, FOLD_ROWS)
+      const rows = restored.getBufferTailLines(5_024)
+      expect(rows[88]).toBe(
+        '{"id":89,"path":"/api/v1/customers/active/subscriptions/renewals/invoices/2026/summary","status":200}'
+      )
+      expect(rows).toHaveLength(601)
     } finally {
       restored.dispose()
     }

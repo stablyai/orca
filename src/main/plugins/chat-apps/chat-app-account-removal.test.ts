@@ -146,7 +146,7 @@ describe('Removing the accounts of a chat app', () => {
       flushPendingOrThrowAsync: async () => undefined
     }
     const messaging: Partial<BotMessagingHosts> = {}
-    const runtime = { parts: { bots: messaging }, notifyBotsChanged: vi.fn() }
+    const runtime = { parts: { bots: Object.assign(messaging, { notifyBotsChanged: vi.fn() }) } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the accounts read only these members.
     installChatAppAccounts(runtime as never, store as never, world.folder)
     const host = messaging.chatAppHostLifecycle!

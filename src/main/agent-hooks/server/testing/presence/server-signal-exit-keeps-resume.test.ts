@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runPowerShellAgentCommands } from '../../../../providers/shell-launch/windows/powershell-agent-exit.test-fixture'
 import { AgentHookServer } from '../../agent-hook-server'
 import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
@@ -33,6 +34,8 @@ vi.mock('../../../../crash-reporting/process-exits/expected-teardown-state', () 
  *  retires the agent's launch, as a launched agent's does. */
 class PaneRuntime extends OrcaRuntimeService {
   constructor(server: AgentHookServer) {
+    // Windows only accepts a hook process the host proved belongs to this pane.
+    server.setHookRootEvidenceReader(async () => ({ verdict: 'root', binding: 'pty-1' }))
     const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
     super(null, undefined, {
       checkHookAgentPresence: deps.checkHookAgentPresence,
@@ -111,6 +114,18 @@ describe('an agent a signal ends', () => {
     expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
     expect(exits).toContain(PANE)
   }
+
+  it.runIf(process.platform === 'win32')(
+    'keeps the resume when a wrapped PowerShell agent crashes',
+    async () => {
+      const output = runPowerShellAgentCommands('codex 1')
+      probe.mockResolvedValue('exited')
+      runtime.parts.ingestion.onPtyData('pty-1', output, 1)
+      await settle()
+      expectEnded()
+      expect(server.paneAgentIdentity(PANE)?.resumeKept).toBe(true)
+    }
+  )
 
   it('ends its presence and keeps the pane’s resume (SIGTERM, 143, a title, the probe)', async () => {
     await post({ hook_event_name: 'SessionEnd', reason: 'other' })
@@ -324,6 +339,9 @@ describe('an Antigravity conversation reopened by a new process', () => {
     ['a slept pane, and binds the process', true],
     ['a finished pane with no known process', false]
   ])('keeps the turn, transcript and model of %s', async (_name, slept) => {
+    if (slept) {
+      server.setHookRootEvidenceReader(async () => ({ verdict: 'root', binding: 'pty-1' }))
+    }
     const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     const transcriptPath = join(userDataPath, 'transcript_full.jsonl')
     writeFileSync(

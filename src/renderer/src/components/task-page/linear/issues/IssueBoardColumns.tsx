@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useState } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
@@ -16,7 +16,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { LinearIssueDueDate } from './linear-issue-due-date'
-import { formatRelativeTime } from '../../task-page-source-context'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type TaskPageLinearIssueBoardColumnsGroups = Pick<
@@ -83,10 +83,6 @@ export function TaskPageLinearIssueBoardColumns({
                 selectedLinearWorkspaceId === 'all' && issue.workspaceName
                   ? `${issue.workspaceName} / ${issue.team.name}`
                   : issue.team.name
-              // An unchanged issue can cross an age boundary between board updates.
-              const updatedLabel = effectiveLinearDisplayProperties.has('updated')
-                ? formatRelativeTime(issue.updatedAt)
-                : null
               const attachedWorkspace = findLinearIssueWorkspaceAttachmentInIndex(
                 linearIssueAttachmentIndex,
                 issue
@@ -131,7 +127,6 @@ export function TaskPageLinearIssueBoardColumns({
                     t={t}
                     teamLabel={teamLabel}
                     attachedWorkspaceLabel={attachedWorkspaceLabel}
-                    updatedLabel={updatedLabel}
                     hasReachableBot={hasReachableBot}
                     linearTaskSourceContext={linearTaskSourceContext}
                     effectiveLinearDisplayProperties={effectiveLinearDisplayProperties}
@@ -153,7 +148,6 @@ type LinearIssueCardContentProps = Pick<TaskPageGroups['sourceHosts'], 'linearTa
     issue: LinearIssue
     teamLabel: string
     attachedWorkspaceLabel: string | null
-    updatedLabel: string | null
     hasReachableBot: boolean
     t: Translate
   }
@@ -163,7 +157,6 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
   t,
   teamLabel,
   attachedWorkspaceLabel,
-  updatedLabel,
   hasReachableBot,
   linearTaskSourceContext,
   effectiveLinearDisplayProperties,
@@ -236,7 +229,7 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
               {hasOpened ? (
                 <TooltipContent side="bottom" sideOffset={6}>
                   {attached
-                    ? t('auto.components.TaskPage.606a85c774', 'Open')
+                    ? t('auto.components.TaskPage.openAction', 'Open')
                     : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
                 </TooltipContent>
               ) : null}
@@ -276,7 +269,11 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
         {issue.dueDate ? (
           <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
         ) : null}
-        {updatedLabel !== null ? <span>{updatedLabel}</span> : null}
+        {effectiveLinearDisplayProperties.has('updated') ? (
+          <span>
+            <RelativeTimeLabel at={issue.updatedAt} />
+          </span>
+        ) : null}
         {attachedWorkspaceLabel ? (
           <span className="inline-flex min-w-0 items-center gap-1">
             <FolderOpen className="size-3 shrink-0" />

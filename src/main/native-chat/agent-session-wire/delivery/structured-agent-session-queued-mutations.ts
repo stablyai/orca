@@ -10,7 +10,6 @@ import type {
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -89,16 +88,6 @@ export function mutateQueued<TValue>(
   )
 }
 
-/** A usage limit blocks only what would go to the limited provider, so a pick for another passes. */
-function queuedCardLeavesProvider(
-  { deps }: Pick<StructuredAgentSessionMutationContext, 'deps'>,
-  record: AgentSessionRecord | null,
-  card: QueuedMessageRow
-): boolean {
-  const released = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-  return queuedPick.queuedCardPicksOtherAgent(record, card, released && !card.body.command)
-}
-
 type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
@@ -151,14 +140,27 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
-      // A returned card's Retry follows the staged switch, as its dispatch below does.
-      const staged = row.state === 'returned' && record?.stagedTargetSelection
-      const sent = staged ? { ...row, targetSelection: staged } : row
-      const limited = queuedCardLeavesProvider(context, record, sent)
+      const picksApply =
+        !row.body.command &&
+        (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+      const staged = picksApply ? record?.stagedTargetSelection : undefined
+      const switched = staged ? { ...row, targetSelection: staged } : row
+      // A returned card's Retry follows the staged switch.
+      let sent = row.state === 'returned' ? switched : row
+      // A usage limit blocks only what would go to the limited provider.
+      const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
         ? null
         : await usageLimitRefusal(context, ctx, record)
       if (limited) {
-        return limited
+        // Idle only, so following the staged switch never ends a running turn.
+        const followsSwitch =
+          hold === null &&
+          queuedPick.isUnpickedAgentMail(row) &&
+          queuedPick.queuedCardPicksOtherAgent(record, switched, picksApply)
+        if (!followsSwitch) {
+          return limited
+        }
+        sent = switched
       }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
@@ -169,7 +171,8 @@ export async function sendQueuedStructuredAgentMessage(
         caller,
         sessionId: ctx.sessionId,
         record,
-        row,
+        row: sent,
+        picksApply,
         work,
         journal: ctx.journal,
         submissionId: operationId

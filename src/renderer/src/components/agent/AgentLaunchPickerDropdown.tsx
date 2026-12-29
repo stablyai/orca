@@ -98,7 +98,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const { entries, agent, draftScope, onPaneChange, blankTerminal, variant = 'launch' } = props
   const isSwitcher = variant === 'switcher'
   const leadingChoices = props.choices?.filter((choice) => choice.leading)
-  const underChoices = props.choices?.filter((choice) => !choice.leading)
+  const underChoices = props.choices?.filter((choice) => !choice.leading && !choice.searchOnly)
+  const searchChoices = props.choices?.filter((choice) => choice.leading || choice.searchOnly)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
   const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
@@ -275,7 +276,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           key={pane.agent}
           {...props}
           choices={underChoices}
-          leadingChoices={leadingChoices}
+          leadingChoices={searchChoices}
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           focusSearch={focusSearch}

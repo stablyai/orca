@@ -23,10 +23,64 @@ export type BranchPickerOptions = {
   hostLabel: string
   /** Names the workspace in a result that arrives after the user moved on. */
   workspaceLabel: string
+  blocker: string | null
+  /** The blocker holds back switching, but not creating a branch. */
+  dirtyOnlyBlocker?: boolean
   onSwitched: (warning?: string) => void
   /** Every open change, including the picker closing itself after a switch. */
   onOpenChange?: (open: boolean) => void
 }
+/** The remote branches found for exactly this query; both are null until the lookup has ended. */
+function useRemoteBranchSearch(
+  open: boolean,
+  query: string,
+  repoId: string,
+  route: RuntimeGitContext
+) {
+  const [remote, setRemote] = useState<{ query: string; page: RuntimeRepoSearchRefs } | null>(null)
+  const [discoveryError, setDiscoveryError] = useState<{ query: string; message: string } | null>(
+    null
+  )
+  useEffect(() => {
+    if (!open) {
+      setRemote(null)
+      return
+    }
+    let stale = false
+    setDiscoveryError(null)
+    const timer = setTimeout(() => {
+      void searchRuntimeRemoteBranches(route, repoId, query)
+        .then((page) => {
+          if (!stale) {
+            setRemote({ query, page })
+          }
+        })
+        .catch((err: unknown) => {
+          if (!stale) {
+            setDiscoveryError({
+              query,
+              message: branchPickerReadError(
+                err,
+                translate(
+                  'sourceControl.branchPicker.discoveryFailed',
+                  "Orca couldn't find remote branches. You can still switch local branches or create a branch."
+                )
+              )
+            })
+          }
+        })
+    }, 200)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [open, query, repoId, route])
+  return {
+    currentRemote: remote?.query === query ? remote.page : null,
+    currentDiscoveryError: discoveryError?.query === query ? discoveryError.message : null
+  }
+}
+
 export function useBranchPicker(options: BranchPickerOptions) {
   const [open, updateOpen] = useState(false)
   const [openedAt, setOpenedAt] = useState(0)
@@ -42,12 +96,13 @@ export function useBranchPicker(options: BranchPickerOptions) {
     onOpenChangeRef.current?.(next)
   }, [])
   const [query, setQuery] = useState('')
+  // No branch name can hold a space, so typed words stand for the dashed name.
+  const branchQuery = query.trim().replace(/ +/g, '-')
   const [local, setLocal] = useState(EMPTY_LOCAL)
-  const [remote, setRemote] = useState<{ query: string; page: RuntimeRepoSearchRefs } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [discoveryError, setDiscoveryError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
+  const queuedName = useRef<string | null>(null)
   const generation = useRef(0)
   const { branch, context, repoId } = options
   const { target, worktreeId, worktreePath } = context
@@ -63,7 +118,6 @@ export function useBranchPicker(options: BranchPickerOptions) {
   useEffect(() => {
     if (!open) {
       setLocal(EMPTY_LOCAL)
-      setRemote(null)
       return
     }
     let stale = false
@@ -91,38 +145,6 @@ export function useBranchPicker(options: BranchPickerOptions) {
       stale = true
     }
   }, [branch, open, route])
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    let stale = false
-    setDiscoveryError(null)
-    const timer = setTimeout(() => {
-      void searchRuntimeRemoteBranches(route, repoId, query)
-        .then((page) => {
-          if (!stale) {
-            setRemote({ query, page })
-          }
-        })
-        .catch((err: unknown) => {
-          if (!stale) {
-            setDiscoveryError(
-              branchPickerReadError(
-                err,
-                translate(
-                  'sourceControl.branchPicker.discoveryFailed',
-                  "Orca couldn't find remote branches. You can still switch local branches or create a branch."
-                )
-              )
-            )
-          }
-        })
-    }, 200)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
-  }, [open, query, repoId, route])
   useEffect(
     () => () => {
       generation.current += 1
@@ -134,16 +156,31 @@ export function useBranchPicker(options: BranchPickerOptions) {
     [open, local, context.worktreePath]
   )
   const localNames = useMemo(() => new Set(local.branches), [local])
-  const currentRemote = remote?.query === query ? remote.page : null
-  const rows = useMemo(
-    () => branchPickerRows(localRows, localNames, currentRemote, query),
-    [localRows, localNames, currentRemote, query]
+  const { currentRemote, currentDiscoveryError } = useRemoteBranchSearch(
+    open,
+    branchQuery,
+    repoId,
+    route
   )
-  const { onSwitched, hostLabel, workspaceLabel } = options
+  const localSettled = local !== EMPTY_LOCAL || error !== null
+  const settled = localSettled && (currentRemote !== null || currentDiscoveryError !== null)
+  const rows = useMemo(
+    () => branchPickerRows(localRows, localNames, currentRemote, branchQuery, settled),
+    [localRows, localNames, currentRemote, branchQuery, settled]
+  )
+  const { onSwitched, hostLabel, workspaceLabel, blocker, dirtyOnlyBlocker } = options
+  const isBlocked = useCallback(
+    (row: BranchPickerRow) => blocker !== null && !(dirtyOnlyBlocker && row.target.kind === 'new'),
+    [blocker, dirtyOnlyBlocker]
+  )
   const selectRef = useRef<(row: BranchPickerRow) => Promise<void>>(async () => {})
   const select = useCallback(
     async (row: BranchPickerRow) => {
       if (row.current || inFlight.current) {
+        return
+      }
+      queuedName.current = row.searching ? row.target.name : null
+      if (row.searching) {
         return
       }
       inFlight.current = true
@@ -209,16 +246,33 @@ export function useBranchPicker(options: BranchPickerOptions) {
   useEffect(() => {
     selectRef.current = select
   }, [select])
+  useEffect(() => {
+    if (queuedName.current === null) {
+      return
+    }
+    const current = open && queuedName.current === branchQuery
+    if (current && !settled) {
+      return
+    }
+    queuedName.current = null
+    const exact = rows.filter((row) => row.exact)
+    // A failed lookup, or the name on two remotes, leaves the choice to the user.
+    if (current && currentRemote && exact.length === 1 && !isBlocked(exact[0])) {
+      void select(exact[0])
+    }
+  }, [open, branchQuery, settled, currentRemote, rows, isBlocked, select])
   return {
     open,
     openedAt,
     setOpen,
     query,
+    branchQuery,
     setQuery,
     rows,
     error,
-    discoveryError,
+    discoveryError: currentDiscoveryError,
     pending,
+    isBlocked,
     select
   }
 }

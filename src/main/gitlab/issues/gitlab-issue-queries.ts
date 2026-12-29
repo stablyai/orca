@@ -121,7 +121,7 @@ export async function listIssues(
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
-    const searchParam = gitLabSearchParam(query, '#')
+    const searchParam = gitLabSearchParam(query, '#', projectRef)
     const { body, headers } = await glabApiWithHeaders(
       [
         ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
