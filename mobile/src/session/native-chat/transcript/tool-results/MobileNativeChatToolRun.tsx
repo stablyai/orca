@@ -190,7 +190,6 @@ export const ToolRun = memo(function ToolRun({
   const latestWords =
     (latestCall ? nativeChatCommandDescription(latestCall.input) : null) ??
     (latestCallLabel || null)
-  const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
       ? nativeChatToolActivityCopy(t).result
@@ -251,11 +250,7 @@ export const ToolRun = memo(function ToolRun({
         {/* The step running now breathes, glyph and words, in place of a spinner. */}
         {headerIcon ? (
           <MobileNativeChatBreathing active={live} style={styles.glyphSlot}>
-            <MobileNativeChatToolGlyph
-              name={failed ? 'alert' : headerIcon}
-              size={iconSize}
-              color={failed ? colors.statusRed : colors.textMuted}
-            />
+            <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
           </MobileNativeChatBreathing>
         ) : null}
         {/* While it runs, the run says the step it is on; settled, what it did. */}
@@ -271,11 +266,9 @@ export const ToolRun = memo(function ToolRun({
             {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
           </Text>
         </MobileNativeChatBreathing>
+        {/* Keep non-fatal tool failure counts muted on the run header, matching desktop; expanded steps still mark failures. */}
         {marks.length > 0 ? (
-          <Text
-            style={[styles.lineMeta, styles.headerMarks, type.meta, failed && styles.errorText]}
-            numberOfLines={1}
-          >
+          <Text style={[styles.lineMeta, styles.headerMarks, type.meta]} numberOfLines={1}>
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
