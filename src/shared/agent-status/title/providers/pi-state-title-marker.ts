@@ -22,12 +22,12 @@ function escapeForCharacterClass(marker: string): string {
 // Token boundaries allow wrapper prefixes; require marker whitespace to preserve legacy disabled π: titles as idle.
 const PI_STATE_TITLE_RE = new RegExp(
   `(?:^|[\\s|])(π|Pi|OMP)[ \\t]+([${PI_STATE_MARKERS.map(escapeForCharacterClass).join('')}])(?=\\s|$)`,
-  'u'
+  'gu'
 )
 
-// OMP's `tui.titlePrefix` glyph and/or a `wrapper | `; words or a spinner before the marker are another agent's task text.
+// OMP's `tui.titlePrefix` glyph and/or a `wrapper | `; words, a spinner or another agent's status glyph before the marker are that agent's task text.
 const PI_STATE_TITLE_LEAD_RE =
-  /^(?:[^\u2800-\u28ff\u25d0-\u25d3]*\|)?\s*(?:[^\p{L}\p{N}\s|\u2800-\u28ff\u25d0-\u25d3]+\s+)?$/u
+  /^(?:[^\u2800-\u28ff\u25d0-\u25d3]*\|)?\s*(?:[^\p{L}\p{N}\s|.*\u23f2\u25b2\u25c7\u270b\u2726\u2733\u2800-\u28ff\u25d0-\u25d3]+\s+)?$/u
 
 type PiStateTitleMatch = {
   brand: string
@@ -36,22 +36,27 @@ type PiStateTitleMatch = {
   markerIndex: number
 }
 
-/** The first marker owns state; the opaque label may contain wrapper separators and further marker-shaped text. */
+/** The first leading marker owns state; the opaque label may contain wrapper separators and further marker-shaped text. */
 function matchPiStateTitle(title: string): PiStateTitleMatch | null {
-  const match = PI_STATE_TITLE_RE.exec(title)
-  if (!match) {
-    return null
+  PI_STATE_TITLE_RE.lastIndex = 0
+  let match = PI_STATE_TITLE_RE.exec(title)
+  while (match !== null) {
+    const marker = match[2]
+    const brandIndex = match.index + match[0].indexOf(match[1])
+    if (
+      (marker === ':' || marker === '!' || marker === '>') &&
+      PI_STATE_TITLE_LEAD_RE.test(title.slice(0, brandIndex))
+    ) {
+      return {
+        brand: match[1],
+        brandIndex,
+        marker,
+        markerIndex: match.index + match[0].length - 1
+      }
+    }
+    match = PI_STATE_TITLE_RE.exec(title)
   }
-  const marker = match[2]
-  if (marker !== ':' && marker !== '!' && marker !== '>') {
-    return null
-  }
-  return {
-    brand: match[1],
-    brandIndex: match.index + match[0].indexOf(match[1]),
-    marker,
-    markerIndex: match.index + match[0].length - 1
-  }
+  return null
 }
 
 /** Status a Pi/OMP native state title asserts, or null when the title carries no marker. */
@@ -75,13 +80,9 @@ export function getPiStateTitleBrand(title: string): 'Pi' | 'OMP' | null {
   return match ? (match.brand === 'OMP' ? 'OMP' : 'Pi') : null
 }
 
-/** {@link getPiStateTitleBrand} for readiness and send routing, where task text naming Pi/OMP must not claim the pane. */
+/** {@link getPiStateTitleBrand} for readiness and send routing; every state-marker read now requires the leading brand. */
 export function getLeadingPiStateTitleBrand(title: string): 'Pi' | 'OMP' | null {
-  const match = matchPiStateTitle(title)
-  if (!match || !PI_STATE_TITLE_LEAD_RE.test(title.slice(0, match.brandIndex))) {
-    return null
-  }
-  return match.brand === 'OMP' ? 'OMP' : 'Pi'
+  return getPiStateTitleBrand(title)
 }
 
 /** Rebrand only the protocol prefix, preserving wrappers and the opaque session label. */
