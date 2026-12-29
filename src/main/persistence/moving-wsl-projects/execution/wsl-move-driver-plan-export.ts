@@ -196,14 +196,6 @@ export async function exportPlannedWslMove(
         ...(picked ? {} : { refused: plan.refused })
       })
     }
-    const { previewMoving } = request
-    const shownMoving = left.some(({ kind, id }) =>
-      (kind === 'repo' ? previewMoving?.repoIds : previewMoving?.folderWorkspaceIds)?.includes(id)
-    )
-    if (shownMoving) {
-      // Blocked since the preview: the user is shown it staying before anything moves.
-      return refusal('wsl_move_scope_changed')
-    }
     assertFitsOncePaused(exported)
     return { plan, exported }
   } catch (error) {

@@ -12,7 +12,7 @@ import { IAttributeData } from 'common/buffer/Types';
 import { DEFAULT_ANSI_COLORS } from 'browser/Types';
 import { Attributes, UnderlineStyle } from 'common/buffer/Constants';
 
-type NormalBufferWrapHandler = ISerializeOptions['onNormalBufferWrap'];
+type BufferWrapHandler = ISerializeOptions['onNormalBufferWrap'];
 type OscLinkData = { id?: string; uri: string };
 type OscLinkedCell = { extended?: { urlId?: number } };
 type TerminalWithCursorState = Terminal & {
@@ -108,7 +108,7 @@ abstract class BaseSerializeHandler {
   ) {
   }
 
-  public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string {
+  public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean, onBufferWrap?: BufferWrapHandler): string {
     // we need two of them to flip between old and new cell
     const cell1 = this._buffer.getNullCell();
     const cell2 = this._buffer.getNullCell();
@@ -153,7 +153,7 @@ abstract class BaseSerializeHandler {
 
     this._afterSerialize();
 
-    return this._serializeString(excludeFinalCursorPosition, onNormalBufferWrap);
+    return this._serializeString(excludeFinalCursorPosition, onBufferWrap);
   }
 
   protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void { }
@@ -161,7 +161,7 @@ abstract class BaseSerializeHandler {
   protected _rowEnd(row: number, isLastRow: boolean): void { }
   protected _beforeSerialize(rows: number, startRow: number, endRow: number): void { }
   protected _afterSerialize(): void { }
-  protected _serializeString(excludeFinalCursorPosition?: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string { return ''; }
+  protected _serializeString(excludeFinalCursorPosition?: boolean, onBufferWrap?: BufferWrapHandler): string { return ''; }
 }
 
 function equalFg(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
@@ -611,26 +611,110 @@ class StringSerializeHandler extends BaseSerializeHandler {
     return cell?.getChars() && cell.getWidth() > 0 ? cell : undefined;
   }
 
-  // Orca: after reflow the repaint can repair text anywhere between the cursor and the final row.
-  private _canSkipWrapRepaint(row: number, rowEnd: number): boolean {
+  // Orca: reflow can move a repaint onto text damaged by a clamped erase or gap.
+  private _canSkipWrapRepaint(row: number, rowEnd: number, edge: string): boolean {
     const first = row - this._firstRow;
-    if (this._buffer.cursorX !== this._terminal.cols || this._buffer.getLine(row)?.isWrapped !== false ||
-      first + 1 >= rowEnd) {
+    if (this._buffer.cursorX !== this._terminal.cols || first < 0 || first + 1 >= rowEnd) {
       return false;
     }
-    for (let i = first; i < rowEnd; i++) {
-      if (i + 1 < rowEnd && this._allRowSeparators[i] !== '\r\n') {
+    let start = first;
+    while (start > 0 && this._allRowSeparators[start - 1] === '') {
+      start--;
+    }
+    if (this._buffer.getLine(this._firstRow + start)?.isWrapped !== false) {
+      return false;
+    }
+    let pastCursorLine = false;
+    let wrappedBelow = 0;
+    const gapOrErase = /\x1b\[\d+[CX]/;
+    // Blink toggles isolate standalone zero-width cells.
+    const joinerOrBarrier = /\u200d|\x1b\[2?5m/;
+    for (let i = start; i < rowEnd; i++) {
+      if (i + 1 < rowEnd && this._allRowSeparators[i] !== '\r\n' &&
+          this._allRowSeparators[i] !== '') {
         return false;
       }
-      // Skip joiners, blank runs (CUF/ECH) and the blink barriers for standalone zero-width cells.
-      if (/\u200d|\x1b\[(?:\d+[CX]|2?5m)/.test(this._allRows[i])) {
+      if (i > first) {
+        if (this._allRowSeparators[i - 1] === '') {
+          wrappedBelow++;
+        } else {
+          pastCursorLine = true;
+        }
+      }
+      // A clamped erase or gap can overwrite the margin. Keep a repaint that could restore the same glyph.
+      if (gapOrErase.test(this._allRows[i])) {
+        if (!pastCursorLine || this._allRowSeparators[i - 1] === '' || this._savedRowText(i).includes(edge)) {
+          return false;
+        }
+      }
+      if (joinerOrBarrier.test(this._allRows[i])) {
+        return false;
+      }
+    }
+    // A wider replay can join rows below the cursor, moving the repaint up one line per join.
+    for (let i = start - 1; i > 0 && wrappedBelow > 0; i--) {
+      const separator = this._allRowSeparators[i - 1];
+      if (separator === '\r\n') {
+        wrappedBelow--;
+      } else if (separator !== '' || gapOrErase.test(this._allRows[i]) || joinerOrBarrier.test(this._allRows[i])) {
         return false;
       }
     }
     return true;
   }
 
-  protected _serializeString(excludeFinalCursorPosition: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string {
+  // After narrowing an alternate screen or ConPTY buffer, a row can still hold text outside the capture.
+  private _savedRowText(index: number): string {
+    const line = this._buffer.getLine(this._firstRow + index);
+    if (!line) {
+      return '';
+    }
+    let end = this._terminal.cols;
+    if (line.length <= end) {
+      return line.translateToString(true);
+    }
+    while (end > 0) {
+      const cell = line.getCell(end - 1, this._thisRowLastChar);
+      if (!cell || (!isClippedWideCell(line, end - 1, this._terminal.cols, cell) &&
+          (cell.getChars() || cell.getWidth() === 0))) {
+        break;
+      }
+      end--;
+    }
+    return line.translateToString(false, 0, end);
+  }
+
+  // terminal-tail-redraw-buffer treats a wrapped line as one row and drops everything below CUU.
+  private _savedWrapCursor(row: number, rowEnd: number): [string, string] {
+    let last = rowEnd - 1;
+    let up = 0;
+    let length = 0;
+    while (last >= 0) {
+      let blank = true;
+      length = 0;
+      do {
+        const text = this._savedRowText(last);
+        length += text.length;
+        blank &&= !text.trim();
+        last--;
+      } while (last >= 0 && this._allRowSeparators[last] === '');
+      if (!blank || this._firstRow + last < row) {
+        break;
+      }
+      up++;
+    }
+    if (!up) {
+      return ['', ''];
+    }
+    // Absolute UTF-16 column also works when the last blank line wrapped or contains wide spaces.
+    const move = `\x1b[${up === 1 ? '' : up}A`;
+    const column = `\x1b[${length + 1}G`;
+    const remaining = this._terminal.cols - this._lastCursorCol;
+    const margin = remaining > 0 ? `\x1b[${remaining}C` : '';
+    return [move + column, move + margin];
+  }
+
+  protected _serializeString(excludeFinalCursorPosition: boolean, onBufferWrap?: BufferWrapHandler): string {
     let rowEnd = this._allRows.length;
 
     // the fixup is only required for data without scrollback
@@ -684,18 +768,18 @@ class StringSerializeHandler extends BaseSerializeHandler {
       };
 
       if (cursorMoved) {
+        const start = content.length;
         moveDown(realCursorRow - this._lastCursorRow);
         const wrapCell = this._loadPendingWrapCell();
         if (wrapCell) {
-          const start = content.length;
           moveRight(realCursorCol - wrapCell.getWidth() - Math.min(this._lastCursorCol, this._terminal.cols - 1));
           // Orca: only printing in the last column leaves a wrap pending.
           const style = this._diffStyle(wrapCell, this._cursorStyle);
           content += style;
           content += this._setOscLink(getOscLinkId(wrapCell)) + wrapCell.getChars() + this._setOscLink(0);
-          if (onNormalBufferWrap && this._canSkipWrapRepaint(realCursorRow, rowEnd)) {
-            const advance = realCursorCol - this._lastCursorCol;
-            onNormalBufferWrap(start, content.length, (advance > 0 ? `\u001b[${advance}C` : '') + style);
+          if (onBufferWrap && this._canSkipWrapRepaint(realCursorRow, rowEnd, wrapCell.getChars())) {
+            const [move, bounded] = this._savedWrapCursor(realCursorRow, rowEnd);
+            onBufferWrap(start, content.length, move + style, bounded + style);
           }
           this._cursorStyle = wrapCell;
         } else {
@@ -757,21 +841,21 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     return save;
   }
 
-  private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number, onNormalBufferWrap?: NormalBufferWrapHandler): string {
+  private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number, onBufferWrap?: BufferWrapHandler): string {
     const maxRows = buffer.length;
     const correctRows = (scrollback === undefined) ? maxRows : constrain(scrollback + terminal.rows, 0, maxRows);
     return this._serializeBufferByRange(terminal, buffer, {
       start: maxRows - correctRows,
       end: maxRows - 1
-    }, false, onNormalBufferWrap);
+    }, false, onBufferWrap);
   }
 
-  private _serializeBufferByRange(terminal: Terminal, buffer: IBuffer, range: ISerializeRange, excludeFinalCursorPosition: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string {
+  private _serializeBufferByRange(terminal: Terminal, buffer: IBuffer, range: ISerializeRange, excludeFinalCursorPosition: boolean, onBufferWrap?: BufferWrapHandler): string {
     const handler = new StringSerializeHandler(buffer, terminal);
     return handler.serialize({
       start: { x: 0,             y: typeof range.start === 'number' ? range.start : range.start.line },
       end:   { x: terminal.cols, y: typeof range.end   === 'number' ? range.end   : range.end.line   }
-    }, excludeFinalCursorPosition, onNormalBufferWrap);
+    }, excludeFinalCursorPosition, onBufferWrap);
   }
 
   private _serializeBufferAsHTML(terminal: Terminal, options: Partial<IHTMLSerializeOptions>): string {
@@ -875,7 +959,6 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     // Alternate buffer
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
-        const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
         // Orca: ?1049h saves the shell pen and fills alt with its background.
         const core = (this._terminal as TerminalWithCursorState)._core;
         const saved = core?.buffers?.normal?.savedCurAttrData;
@@ -890,7 +973,11 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
         if (shellStyle) content += shellStyle + '\u001b7';
         content += '\u001b[?1049h';
         if (shellStyle) content += '\u001b[0m\u001b[2J';
-        content += '\u001b[H' + alternativeScreenContent;
+        content += '\u001b[H';
+        const offset = content.length;
+        const onWrap = !options?.range && options?.onAlternateBufferWrap;
+        content += this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined,
+          onWrap ? ((start, end, replacement, bounded) => onWrap(offset + start, offset + end, replacement, bounded)) : undefined);
       }
     }
 
