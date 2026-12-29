@@ -313,6 +313,75 @@ async function frozen() {
     await m.stopEverything()
   }
 }
+/** What someone with a frozen service sees and can press. The clock starts when Orca is opened. */
+async function look() {
+  m.install(NEW)
+  for (const runtime of ['bun', 'node']) {
+    const d = await serveOn(runtime, ['w1', 'w2'])
+    m.cli(['terminal', 'switch', '--terminal', terms.w2.handle, '--json'])
+    await delay(5000)
+    await m.quit()
+    process.kill(exact(d.pid), 'SIGSTOP')
+    const t = Date.now()
+    await m.open()
+    const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+    const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+    let n = 0
+    const shot = async (what) => {
+      const at = Math.round((Date.now() - t) / 1000)
+      const text = await p.evaluate(() => ({
+        body: document.body.innerText.replace(/\s+/g, ' ').slice(0, 2500),
+        toasts: [...document.querySelectorAll('[data-sonner-toast],[role=alert],[role=status],[role=dialog],[role=alertdialog]')].map((e) => e.innerText.replace(/\s+/g, ' ').slice(0, 600)),
+        buttons: [...document.querySelectorAll('button')].filter((e) => e.checkVisibility() && /restart|retry|session|again/i.test(e.innerText)).map((e) => e.innerText)
+      })).catch((e) => ({ error: e.message.slice(0, 200) }))
+      say(`LOOK ${runtime} ${at} s, ${what}: ${JSON.stringify(text)}`)
+      await p.screenshot({ path: join(LAB, `look-${runtime}-${String(n++).padStart(2, '0')}-${at}s.png`), timeout: 15_000 }).catch((e) => say('no picture', e.message.slice(0, 200)))
+    }
+    const click = (name, scope = p) => scope.getByRole('button', { name }).first().click({ timeout: 4000 }).then(() => true, () => false)
+    await click(/not now/i)
+    await click(/got it/i)
+    await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('LOOK no workspace row'))
+    for (const s of [6, 12, 20, 30, 40, 50, 60, 75]) {
+      await delay(Math.max(0, t + s * 1000 - Date.now()))
+      await shot('waiting')
+    }
+    say(`LOOK ${runtime}: shells ${living()}, services ${JSON.stringify(m.daemons())}`)
+    let way = 'the button in the window'
+    if (!(await click(/^restart daemon$/i))) {
+      way = 'Settings, Terminal, Manage Sessions'
+      await p.keyboard.press('Meta+,')
+      await delay(2000)
+      await p.getByRole('button', { name: /^terminal$/i }).first().click({ timeout: 4000 }).catch(() => say('LOOK no Terminal page'))
+      await delay(1500)
+      await p.getByText(/manage sessions/i).first().scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => say('LOOK no Manage Sessions'))
+      await shot('Manage Sessions')
+      say(`LOOK ${runtime}: pressed Restart daemon there: ${await click(/^restart daemon$/i)}`)
+    }
+    say(`LOOK ${runtime}: way in: ${way}`)
+    const pressed = Date.now()
+    for (let i = 0; i < 3; i++) {
+      await delay(1500)
+      await shot('question')
+      const box = p.locator('[role=dialog],[role=alertdialog]').last()
+      if (!(await click(/^restart$/i, box))) {
+        break
+      }
+      await delay(2000)
+      await shot('after Restart was confirmed')
+      await until(async () => !(await p.getByText('Restarting…').count()), 60_000, 250)
+    }
+    await shot('done')
+    say(`LOOK ${runtime}: Restart took ${Date.now() - pressed} ms, frozen service gone: ${!alive(d.pid)}, now ${JSON.stringify(m.daemons())}, marker ${markers() || 'none'}`)
+    await browser.close()
+    m.forget()
+    await m.term('after')
+    if (alive(d.pid)) {
+      process.kill(exact(d.pid), 'SIGKILL')
+    }
+    await m.quit()
+    await m.stopEverything()
+  }
+}
 async function reboot() {
   m.install(NEW)
   for (const how of ['orderly', 'power cut']) {
@@ -1279,7 +1348,7 @@ async function killed() {
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

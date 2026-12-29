@@ -165,3 +165,6 @@ HANG  Added before any run. PR #93677: does Restart of a frozen Bun service lead
           Node service, BASE and FIX, A-G: always Node, never a marker or event, and FIX is not over 1.5 s slower than BASE per Restart.
           BASE Bun must show the fault in A, B and C (Bun again, no marker), else the test does not test the fix.
           One wrong row = the PR is not proven, told at once.
+
+LOOK    Published v1.4.327, one Mac, test project only. No pass or fail: pictures and text of the window after opening Orca with a frozen service, until
+          Restart is found and done. Reported: every message as shown, which button leads to Restart, and the seconds since Orca was opened.
