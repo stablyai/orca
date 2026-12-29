@@ -10,6 +10,7 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botTeamsCompanies,
   botTelegramBots
 } from '../../../../src/shared/bot-types'
 import {
@@ -57,6 +58,7 @@ export function connectorNames(bot: PhoneBot, hasHooks: boolean, t: Translate): 
         : [],
     linear: botLinearWorkspaces(bot).map(() => BOT_CONNECTOR_NAMES.linear),
     discord: botDiscordServers(bot).map(() => CONNECTOR_SOURCE_NAMES.discord),
+    teams: botTeamsCompanies(bot).map(() => CONNECTOR_SOURCE_NAMES.teams),
     telegram: botTelegramBots(bot).map(() => CONNECTOR_SOURCE_NAMES.telegram),
     lark: botLarkApps(bot).map(botLarkServiceName),
     github: bot.github ? [BOT_CONNECTOR_NAMES.github] : []
@@ -305,12 +307,13 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
           />
         )
         break
+      case 'teams':
       case 'imessage':
-        // Only the owner can ask there, so it has no people to open.
+        // No page of its own: only the owner asks in iMessage, and the host keeps Teams' calls from a phone.
         rows.push(
           <ListRow
             key={entry.key}
-            leading={<MobileConnectorLogo source="imessage" size={ICON} />}
+            leading={<MobileConnectorLogo source={entry.kind} size={ICON} />}
             title={title}
             subtitle={manageOn}
             subtitleLines={1}

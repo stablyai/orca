@@ -49,7 +49,7 @@ async function chatIn(distro: string) {
   setStructuredAgentSessionHost(current.host)
   await current.store.setSessionTabVisibility(CHAT, true)
   const state = h.setup()
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([])
   vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
     undefined
   )

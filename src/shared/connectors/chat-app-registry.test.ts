@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { explicitRefSourceOf } from './chat-app-registry'
+import { botConnectedChatApps, explicitRefSourceOf } from './chat-app-registry'
+import { listsTeams } from '#shared/connector-cloud-features'
 
 describe('explicitRefSourceOf URL host matching', () => {
   it('matches connector hosts only on a DNS label boundary', () => {
@@ -27,4 +28,15 @@ describe('explicitRefSourceOf URL host matching', () => {
       cases.map(([, source]) => source)
     )
   })
+})
+
+it('names Teams to an agent only while the cloud lists it, whatever company is still saved', () => {
+  const companyId = '11111111-1111-4111-8111-111111111111'
+  const bot = { teamsCompanies: [{ companyId, state: 'installed' as const, since: 1 }] }
+  const told = (listed: string[] | null) =>
+    botConnectedChatApps(bot, {
+      cloudHasTeams: listsTeams(listed && new Set(listed))
+    })
+  expect([told(null), told(['slack.teams']), told(['teams'])]).toEqual([[], [], ['teams']])
+  expect(botConnectedChatApps(bot)).toEqual([])
 })
