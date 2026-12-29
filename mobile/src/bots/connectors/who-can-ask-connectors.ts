@@ -34,7 +34,7 @@ import {
   linearMembersRead,
   slackMembersRead
 } from './bot-connector-people-operations'
-import { teamsConnectors } from './who-can-ask-teams'
+import { teamsConnectors, type TeamsReads } from './who-can-ask-teams'
 import { slackCall } from './bot-slack-operations'
 import { slackErrorMessage } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
@@ -87,7 +87,7 @@ export function whoCanAskConnectors({
   linear: linearRead,
   github: githubRead,
   chatApps,
-  canFindTeams
+  teams
 }: {
   client: RpcClient | null
   bot: PhoneBot
@@ -97,8 +97,7 @@ export function whoCanAskConnectors({
   linear: LinkRead<ConnectorLinearState>
   github: LinkRead<ConnectorGitHubState>
   chatApps: ChatAppReads
-  /** The bot's computer finds people in Teams for a phone (BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY). */
-  canFindTeams: boolean
+  teams: TeamsReads
 }): WhoCanAskConnector[] {
   const slackApps = botSlackApps(bot)
   const linearLinks = botLinearWorkspaces(bot)
@@ -122,7 +121,7 @@ export function whoCanAskConnectors({
   const lists: Record<BotAccessConnector, WhoCanAskConnector[]> = {
     slack: [],
     linear: [],
-    teams: teamsConnectors({ client, bot, hostName, t, titled, separator, canFind: canFindTeams }),
+    teams: teamsConnectors({ client, bot, hostName, t, titled, separator, ...teams }),
     ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
     github: []
   }

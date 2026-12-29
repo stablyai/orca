@@ -95,6 +95,8 @@ export type ConnectorRowsInput = {
   webhooksRow: ReactNode
   rereadComposio: () => void
   hostName: string
+  /** The host's Orca account has Microsoft Teams. */
+  teamsOn: boolean
   online: boolean
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
@@ -303,8 +305,12 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             title={title}
             subtitle={manageOn}
             subtitleLines={1}
-            navigates
-            onPress={() => setPage({ kind: 'people', key: entry.key })}
+            {...(entry.kind === 'teams' && !input.teamsOn
+              ? {}
+              : {
+                  navigates: true,
+                  onPress: () => setPage({ kind: 'people', key: entry.key })
+                })}
           />
         )
         break

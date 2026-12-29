@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import type { Translate } from '../../i18n/mobile-i18n'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { botConnectorEntries } from '../../../../src/shared/bots/connectors/bot-connector-entries'
 import { triage } from '../send-to-bot/task-bot.test-fixture'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { whoCanAskConnectors } from './who-can-ask-connectors'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
@@ -12,28 +14,37 @@ const MAYA = '22222222-2222-4222-8222-222222222222'
 const t: Translate = (_key, fallback, options) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options?.[name]))
 
-const listsOf = (canFindTeams: boolean, state: 'installed' | 'review' = 'installed') => {
+const listsOf = (
+  canFind: boolean,
+  {
+    state = 'installed',
+    on = true,
+    listedIn = OTHER,
+    domain
+  }: { state?: 'installed' | 'review'; on?: boolean; listedIn?: string; domain?: string } = {}
+) => {
   const client = rpc.createFakeRpcClient()
   const none = { value: null, checking: false }
+  const bot = {
+    ...triage,
+    teamsCompanies: [
+      { companyId: COMPANY, state, since: 1, domain: 'harbor.example' },
+      { companyId: OTHER, state: 'installed', since: 1, domain }
+    ],
+    members: [{ id: MAYA, name: 'Maya', source: 'teams', workspaceId: listedIn }]
+  } satisfies PhoneBot
   const lists = whoCanAskConnectors({
     client,
-    bot: {
-      ...triage,
-      teamsCompanies: [
-        { companyId: COMPANY, state, since: 1, domain: 'harbor.example' },
-        { companyId: OTHER, state: 'installed', since: 1 }
-      ],
-      members: [{ id: MAYA, name: 'Maya', source: 'teams', workspaceId: OTHER }]
-    },
+    bot,
     hostName: 'Desk',
     t,
     slack: { view: { status: 'loading' } },
     linear: none,
     github: none,
     chatApps: { canFind: true, discordOwnerIds: [] },
-    canFindTeams
+    teams: { canFind, on }
   }).filter(({ kind }) => kind === 'teams')
-  return { client, lists }
+  return { client, bot, lists }
 }
 
 it('finds people in one company, and adds them to that company alone', async () => {
@@ -44,6 +55,7 @@ it('finds people in one company, and adds them to that company alone', async () 
   ])
   const [harbor] = lists
   expect(harbor?.stamp).toEqual({ source: 'teams', workspaceId: COMPANY })
+  expect(harbor?.emptyHint?.detail).toMatch(/^Only people in a team/)
   const found = harbor?.search?.('may')
   const [request] = client.requests
   expect(request?.args.slice(0, 2)).toEqual([
@@ -64,8 +76,37 @@ it('finds people in one company, and adds them to that company alone', async () 
 it('asks nobody on an older computer, or before the company has the assistant', () => {
   const [older] = listsOf(false).lists
   expect(older).toMatchObject({ search: null, needsUpdate: true, notYet: '' })
-  const [waiting, ready] = listsOf(true, 'review').lists
+  // Updating would not help one whose setup isn't finished.
+  const [unfinished] = listsOf(false, { state: 'review' }).lists
+  expect(unfinished?.notYet).toMatch(/^Finish setup first/)
+  expect(unfinished).not.toHaveProperty('needsUpdate')
+  const [waiting, ready] = listsOf(true, { state: 'review' }).lists
   expect(waiting?.search).toBeNull()
   expect(waiting?.notYet).toMatch(/^Finish setup first/)
   expect(ready?.search).not.toBeNull()
+})
+
+it('only lists who is already there while Teams is off for the account', () => {
+  const { lists } = listsOf(true, { on: false, state: 'review', listedIn: COMPANY })
+  expect(lists).toHaveLength(1)
+  expect(lists[0]).toMatchObject({ key: `teams:${COMPANY}`, search: null, notYet: '' })
+  expect(lists[0]).not.toHaveProperty('needsUpdate')
+})
+
+it('tells two companies of one domain apart, in Connectors and where access is given', () => {
+  const { bot, lists } = listsOf(true, { domain: 'harbor.example' })
+  expect(lists.map(({ workspace }) => workspace)).toEqual([COMPANY, OTHER])
+  const rows = botConnectorEntries(bot, {
+    slack: () => ({ workspace: null, needsOwner: false, updateNeeded: false }),
+    linearNeedsOwner: () => false,
+    github: { installations: [], needsOwner: false },
+    google: null,
+    composio: { key: undefined, added: false, unread: false, connections: [] },
+    tools: null,
+    words: { webhooks: '', viaComposio: '', composioApps: '', titleSeparator: ' · ' }
+  }).filter(({ kind }) => kind === 'teams')
+  expect(rows.map(({ key, title }) => [key, title.name])).toEqual([
+    [`teams:${COMPANY}`, COMPANY],
+    [`teams:${OTHER}`, OTHER]
+  ])
 })

@@ -182,13 +182,14 @@ export function setBotHostKeys(key: string, bots: readonly PhoneBot[]): void {
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
+    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies' | 'teams'>>,
   source?: number,
   installationId?: string | null,
   epoch?: string
 ): void {
   pendingEvict.delete(key)
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  const { teams = false } = read
   setBotHostKeys(key, bots)
   entries.set(key, {
     listedUpdatedAt: Date.now(),
@@ -200,6 +201,7 @@ export function publishHostBots(
     needsYou,
     connectorStatus,
     threadReplies,
+    teams,
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
