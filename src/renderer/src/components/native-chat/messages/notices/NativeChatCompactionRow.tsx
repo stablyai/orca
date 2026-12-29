@@ -47,10 +47,10 @@ export function NativeChatCompactionRow({
         >
           {label}
           {sizes ? (
-            <span className="tabular-nums @max-md/compaction:block">
-              <span className="@max-md/compaction:hidden"> · </span>
-              {sizes}
-            </span>
+            <>
+              <span className="@max-md/compaction:hidden">{'\u00a0· '}</span>
+              <span className="inline-block tabular-nums @max-md/compaction:block">{sizes}</span>
+            </>
           ) : null}
         </span>
       </span>
