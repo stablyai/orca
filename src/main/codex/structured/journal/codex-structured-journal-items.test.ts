@@ -443,3 +443,40 @@ it.each(['on its start', 'in a piece without a start'])(
     })
   }
 )
+
+it('keeps the earlier HTTP failure when Codex exhausts stream retries in just that turn', () => {
+  const { send, rows, translator } = textTurnRecorder()
+  const disconnect =
+    'stream disconnected before completion: stream closed before response.completed'
+  const cause =
+    'unexpected status 503 Service Unavailable: Audio processing is temporarily unavailable.'
+  const retry = (status: number | null, additionalDetails: string, turnId = 'turn-1') =>
+    send('error', {
+      turnId,
+      willRetry: true,
+      error: {
+        message: 'Reconnecting...',
+        additionalDetails,
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: status } }
+      }
+    })
+  retry(503, `${cause} password=example`)
+  retry(null, disconnect)
+  const error = { message: disconnect, codexErrorInfo: 'other' }
+  send('error', { willRetry: false, error })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('turn/completed', { turnId: 'turn-2', turn: { id: 'turn-2', status: 'failed', error } })
+  // Output after the 503 means the service recovered, so the later closure is its own failure.
+  send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
+  retry(503, cause, 'turn-3')
+  send('item/started', { turnId: 'turn-3', item: { type: 'agentMessage', id: 'reply', text: '' } })
+  retry(null, disconnect, 'turn-3')
+  send('turn/completed', { turnId: 'turn-3', turn: { id: 'turn-3', status: 'failed', error } })
+  translator.dispose()
+  const details = [...rows.values()]
+    .map((row) => JSON.parse(row).failure)
+    .filter((failure) => failure?.kind === 'providerResponseFailed')
+    .map((failure) => failure.detail.text)
+  expect(details).toEqual([`${disconnect}\n${cause} password=[redacted]`, disconnect, disconnect])
+})
