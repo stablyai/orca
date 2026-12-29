@@ -11,13 +11,17 @@ import { updateBot } from './bots-update'
 it('lets the owner’s CLI set a bot’s fallback mode and refuses a teammate', async () => {
   let saved: Bot = makeTestBot({ id: 'bot-1', agent: 'claude' })
   const runtime = {
-    bots: {
-      update: async (_id: string, edit: (current: Bot) => BotHostUpdates | null) => {
-        const updates = edit(saved)
-        saved = updates ? applyBotUpdates(saved, updates) : saved
-        return saved
-      },
-      workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+    parts: {
+      bots: {
+        records: {
+          update: async (_id: string, edit: (current: Bot) => BotHostUpdates | null) => {
+            const updates = edit(saved)
+            saved = updates ? applyBotUpdates(saved, updates) : saved
+            return saved
+          },
+          workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+        }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by a fallback-only update.
