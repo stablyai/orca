@@ -42,6 +42,7 @@ import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-root
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
+import { onHostShutdown } from '../../host/host-shutdown-state'
 import { emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
@@ -68,6 +69,9 @@ export function registerRepoCloneHandlers(
   ipc.handle('repos:cloneAbort', async () => {
     abortActiveDesktopClones()
   })
+  if (process.platform !== 'win32') {
+    onHostShutdown(abortActiveDesktopClones)
+  }
 
   // Remote projects can share this path string without belonging to this clone host.
   const findLocalSaved = (pathKeys: string[]): Repo | undefined =>
@@ -157,6 +161,8 @@ export function registerRepoCloneHandlers(
                     // Suppress Windows Git Credential Manager OAuth windows during noninteractive cloning (#7652).
                     env: promptGuardGitEnv(),
                     signal: pendingController.signal,
+                    // Cancel must also reach Git's transport children, which hold stderr open.
+                    detached: process.platform !== 'win32',
                     stdio: ['ignore', 'ignore', 'pipe']
                   }
                 )

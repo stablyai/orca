@@ -1,5 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
-import { signalProcessTree } from '@orca/process-host/process-tree-termination'
+import {
+  childProcessHasExited,
+  signalProcessTree
+} from '@orca/process-host/process-tree-termination'
 import { inFlightWindowsTreeKill } from '@orca/process-host/windows-tree-kill'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
@@ -79,7 +82,10 @@ export function clearDesktopCloneGeneration(metadata: ActiveCloneMetadata): void
 
 async function stopActiveCloneProcess(child: ChildProcess): Promise<boolean> {
   if (process.platform !== 'win32') {
-    child.kill()
+    // Once Git has exited, its group id may belong to another process.
+    if (!childProcessHasExited(child)) {
+      void signalProcessTree(child)
+    }
     return true
   }
   if (await signalProcessTree(child).catch(() => false)) {
