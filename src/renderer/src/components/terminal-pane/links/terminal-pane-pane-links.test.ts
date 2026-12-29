@@ -36,7 +36,7 @@ function installPane(
       onSelectionChange: () => disposable,
       clearSelection: vi.fn()
     },
-    linkTooltip: {}
+    linkTooltip: { show: () => {}, hide: () => {}, setLabel: () => {} }
   }
   const refs = new Proxy({}, { get: () => ({ current: new Map() }) })
   installTerminalPaneLinkHandling({
