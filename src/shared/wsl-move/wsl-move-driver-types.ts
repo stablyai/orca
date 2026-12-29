@@ -12,6 +12,7 @@ import type {
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
+import type { WslMoveExportReason } from './wsl-move-export-reason'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
 import type {
@@ -158,6 +159,8 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /** With `wsl_move_export_incomplete`, for telemetry: `reasons` name tabs and paths. */
+  exportReason?: WslMoveExportReason
   /**
    * With `wsl_move_export_incomplete`: the caught failure's code, or the code-shaped word its text
    * starts with. Telemetry sends only the fixed reason it maps to.

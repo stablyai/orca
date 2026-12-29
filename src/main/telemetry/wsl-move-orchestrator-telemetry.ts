@@ -15,6 +15,7 @@ import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-project
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import {
   wslMoveHostFailureProps,
+  wslMoveExportReasonProps,
   wslMoveLargestPartProps,
   wslMoveLeftOutReasonProps,
   wslMovePathConflictProps,
@@ -135,7 +136,8 @@ export function wslMoveOrchestratorEventProps(
       ? {
           ...wslMovePauseReasonProps(cause),
           ...wslMoveHostFailureProps(cause),
-          ...wslMoveLargestPartProps(cause)
+          ...wslMoveLargestPartProps(cause),
+          ...wslMoveExportReasonProps(cause)
         }
       : {}),
     ...(event?.kind === 'host-failed' ? { host_failure: event.reason } : {}),
