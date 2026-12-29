@@ -210,9 +210,8 @@ export type StructuredAgentSessionHostDeps = {
   ) => Promise<string[] | undefined> | string[] | undefined
   /** Whether the agent's current launch arguments set an effort. */
   launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
-  resolveLaunchEnv?: (
-    provider: AgentSessionRecord['provider']
-  ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
+  resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
   resolveSwitchAccountHome?: accounts.SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */

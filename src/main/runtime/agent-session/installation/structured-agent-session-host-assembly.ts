@@ -123,6 +123,7 @@ export async function installOnJournal(
       )
       return effort?.apply.removeAgentArgs?.(args).length !== args.length
     },
+    resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
     ...(deps.createWorkspacePathResolver

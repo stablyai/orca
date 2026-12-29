@@ -11,7 +11,6 @@ import type { AgentStatusState, AgentType } from '../agent-status/contracts/agen
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { NotificationSourceId } from './notification-source'
 import type { ThreadNotification } from './thread-snooze'
 
 export type NotificationSettings = {
@@ -43,6 +42,9 @@ export type NotificationSettings = {
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
 }
+
+/** A client-configured notification source, not authority for executing work. */
+export type NotificationSourceId = ExecutionHostId
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
 export type HostNotificationSettings = Pick<

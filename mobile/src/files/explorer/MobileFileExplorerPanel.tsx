@@ -106,12 +106,8 @@ export function MobileFileExplorerPanel(props: {
   const host = { hostId, client }
   const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
   const rootRead = rootQuery.data
-  const legacyListTruncated = rootRead?.kind === 'legacy' && rootRead.truncated
-  // A legacy root already holds every folder.
-  const folders = useMemo(
-    () => (rootRead?.kind === 'directory' ? shownFolders(expanded) : []),
-    [expanded, rootRead?.kind]
-  )
+  const rootListed = rootRead !== undefined
+  const folders = useMemo(() => (rootListed ? shownFolders(expanded) : []), [expanded, rootListed])
   const folderReads = useHostQueries(fileDirectoryQuery, host, target, folders, pickFolderReads)
 
   const refreshDirectory = useCallback(
@@ -151,10 +147,7 @@ export function MobileFileExplorerPanel(props: {
 
   const directoryCache = useMemo(
     () =>
-      recomputeOn([listingsVersion], (): DirectoryCache => {
-        if (rootRead?.kind === 'legacy') {
-          return rootRead.cache
-        }
+      recomputeOn([listingsVersion, rootRead], (): DirectoryCache => {
         // Closed folders and earlier visits stay in the cache, so reopening one shows its rows at once.
         const cached = queryClient.getQueriesData<DirectoryRead>({ queryKey: listingsKey })
         const withOpenedLinks = (relativePath: string, state: DirectoryState): DirectoryState => {
@@ -169,7 +162,7 @@ export function MobileFileExplorerPanel(props: {
         return Object.fromEntries([
           ...cached.flatMap(([key, data]): [string, DirectoryState][] => {
             const relativePath = folderPathOf(key)
-            return relativePath !== undefined && data?.kind === 'directory'
+            return relativePath !== undefined && data
               ? [[relativePath, withOpenedLinks(relativePath, directoryState(data))]]
               : []
           }),
@@ -179,7 +172,7 @@ export function MobileFileExplorerPanel(props: {
           ])
         ])
       }),
-    // listingsVersion marks cache writes that getQueriesData reads but nothing here observes.
+    // listingsVersion and rootRead mark cache writes that getQueriesData reads but nothing here observes.
     [
       connState,
       folderReads,
@@ -194,15 +187,13 @@ export function MobileFileExplorerPanel(props: {
   )
 
   const search = useMobileNativeChatFileSearch({
-    // An older host's root read already holds its whole file list, which the listed matches search.
-    client: rootRead?.kind === 'legacy' ? null : client,
+    client,
     worktreeId,
     limit: SEARCH_RESULT_LIMIT
   })
   const searchesContents = useRouteCapability(MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY)
   const explorerRows = useMobileFileExplorerRows({
     scope,
-    legacyListTruncated,
     directoryCache,
     expanded,
     setExpanded,
@@ -217,7 +208,7 @@ export function MobileFileExplorerPanel(props: {
   const decorate = useMobileFileExplorerDecorations({
     host,
     target,
-    enabled: rootRead?.kind === 'directory',
+    enabled: rootListed,
     directoryCache,
     rows
   })
@@ -271,7 +262,7 @@ export function MobileFileExplorerPanel(props: {
     client,
     scope,
     target,
-    pagedListing: rootRead?.kind === 'directory',
+    rootListed,
     headerless: headerless === true,
     setExpanded,
     onPathMoved: onSymlinkPathMoved,
@@ -316,13 +307,7 @@ export function MobileFileExplorerPanel(props: {
       title={t('files.fileExplorerPanel.title', 'Files')}
       trailing={rootMenuButton}
       refreshing={refreshing}
-      subtitle={
-        legacyListTruncated
-          ? t('files.fileExplorerPanel.truncatedList', '{{worktreeLabel}} - Showing first 5000', {
-              worktreeLabel
-            })
-          : worktreeLabel
-      }
+      subtitle={worktreeLabel}
     />
   )
 
