@@ -44,6 +44,7 @@ export class WorkspaceCleanupRemoteRefCache {
     const result = readWorkspaceCleanupRemoteRefs(repoPath, signal)
     const listing = { startedAt: now, result, branches: 0 }
     this.listings.set(key, listing)
+    this.trim()
     void result.then((refs) => {
       if (this.listings.get(key) !== listing) {
         return
