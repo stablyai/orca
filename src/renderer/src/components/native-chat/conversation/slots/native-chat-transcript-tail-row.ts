@@ -16,6 +16,10 @@ import {
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
+import {
+  KEPT_TRANSCRIPTS_PER_TAB,
+  useNativeChatViewMemory
+} from '../../pane/ownership/native-chat-view-memory'
 import type { useNativeChatShownRows } from './use-native-chat-shown-rows'
 import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-status'
 
@@ -148,7 +152,7 @@ export function useNativeChatTranscriptTail(
   return { ...tail, waitingFor, turnBars }
 }
 
-type SeenStep = { key: string; startedAt: number }
+type SeenStep = { transcriptKey: string; key: string; startedAt: number }
 
 type LiveStepSource = {
   transcriptKey: string
@@ -163,23 +167,9 @@ type LiveStepSource = {
   readCurrent?: boolean
 }
 
-/** Earliest start already counted for a live step. Switching sessions unmounts the chat, so this
- *  outlives the component state that used to hold the clock. */
-const liveStepStarts = new Map<string, number>()
-
-function startedAtForLiveStep(key: string, fresh: number): number {
-  const earlier = liveStepStarts.get(key)
-  const startedAt = earlier === undefined ? fresh : Math.min(earlier, fresh)
-  if (startedAt !== earlier) {
-    liveStepStarts.set(key, startedAt)
-  }
-  return startedAt
-}
-
-/** The host's time for the step on the turn's latched clock, else when this chat first saw it.
- *  That first sighting stays with the step, so leaving the chat and coming back does not start the
- *  clock over. Outside the hook, where the React Compiler would keep the first clock it read. */
-export function seeNativeChatLiveStep(
+/** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
+ *  the hook, where the React Compiler would keep the first clock it read. */
+function seeStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
   { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource
@@ -202,11 +192,10 @@ export function seeNativeChatLiveStep(
     )?.observedAt
   }
   const now = Date.now()
-  const fresh =
-    hostStart === undefined || hostClockOffsetMs === undefined
-      ? now
-      : Math.min(now, hostStart + hostClockOffsetMs)
-  return { key, startedAt: startedAtForLiveStep(key, fresh) }
+  if (hostStart === undefined || hostClockOffsetMs === undefined) {
+    return { transcriptKey, key, startedAt: now }
+  }
+  return { transcriptKey, key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
 }
 
 /** The live step and when it began. */
@@ -214,12 +203,19 @@ export function useNativeChatLiveStep(
   tail: NativeChatLiveTail,
   source: LiveStepSource
 ): NativeChatLiveStep {
+  // Kept with the chat tab: leaving the chat releases this view, which must not restart the step's clock.
+  const { saved, write } = useNativeChatViewMemory<SeenStep>(
+    `live-step:${source.transcriptKey}`,
+    KEPT_TRANSCRIPTS_PER_TAB
+  )
   const [seen, setSeen] = useState<SeenStep | null>(null)
+  const known = seen?.transcriptKey === source.transcriptKey ? seen : (saved ?? null)
   // Derive during render so a step's first paint already has its start.
-  const step = seeNativeChatLiveStep(seen, tail, source)
+  const step = seeStep(known, tail, source)
   if (step !== seen) {
     setSeen(step)
   }
+  useEffect(() => write(step), [write, step])
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
   // What another visit showed says nothing about this one.
