@@ -1,3 +1,6 @@
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { updateBot } from '../../runtime/rpc/methods/bots-update'
+import type { RpcContext } from '../../runtime/rpc/core'
 import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
@@ -251,4 +254,45 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       await rig.dispose()
     }
   })
+})
+
+it('moves the existing Home to a saved copy and back without resetting the conversation', async () => {
+  const bot = makeTestBot({ agent: 'claude', chatAgent: 'claude', chatSessionId: SESSION })
+  const env = await createBotHarness(bot, tempDirs)
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    location: botLocation(bot.folderWorkspaceId)
+  })
+  const runtime = {
+    parts: {
+      bots: { records: env.bots },
+      chatHost: { ensureStructuredAgentSessionHost: async () => undefined },
+      host: { requireStore: () => ({ getSettings: () => ({}) }) }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC only reads these runtime parts for a Home edit.
+  const owner = { runtime } as unknown as RpcContext
+  const change = (agentCopy: string | null) =>
+    updateBot({ botId: bot.id, updates: { agentCopy } }, owner)
+  try {
+    setStructuredAgentSessionHost(rig.host)
+    const active = await rig.workingSend()
+    await change('claude.gateway')
+    expect(env.bot().agentCopy).toBe('claude.gateway')
+    expect(rig.store.getRecord(SESSION)?.agentCopy).toBe('claude.gateway')
+    const child = rig.host.collaboratorsForTests().sessions.get(SESSION)?.child
+    await rig.settleAccepted(active, 'turn-1')
+    const next = await rig.workingSend()
+    expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child).not.toBe(child)
+    await rig.settleAccepted(next, 'turn-2')
+    await rig.crashRestartHostFromDisk()
+    expect(rig.store.getRecord(SESSION)?.agentCopy).toBe('claude.gateway')
+    setStructuredAgentSessionHost(rig.host)
+    await change(null)
+    expect(rig.store.getRecord(SESSION)?.agentCopy).toBeUndefined()
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  }
 })

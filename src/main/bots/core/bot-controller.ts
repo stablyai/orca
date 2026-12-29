@@ -265,8 +265,9 @@ export class BotController {
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // A change and restore still supersede the previous Home choice if chat sync was offline.
       if (
-        (updates.agent !== undefined || updates.launch !== undefined) &&
-        !sameBotAgentSetup(bot, updated)
+        bot.agentCopy !== updated.agentCopy ||
+        ((updates.agent !== undefined || updates.launch !== undefined) &&
+          !sameBotAgentSetup(bot, updated))
       ) {
         updated.launchRevision = (bot.launchRevision ?? 0) + 1
       }

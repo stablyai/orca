@@ -166,7 +166,9 @@ async function applySingleLaunchOptions(
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
       const computed =
-        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
+        record && def
+          ? computeNextLaunchOptions(previous, record.provider, def, input, record.agentCopy)
+          : null
       if (!record || !computed) {
         return false
       }
@@ -174,7 +176,7 @@ async function applySingleLaunchOptions(
       const clearing = clearsToDefault(record.provider, computed.clearedKeys)
       if (clearing) {
         label = (await applyLaunchDefault(context, record, computed)) ?? label
-        if (shallowOptionsEqual(previous, computed.nextOptions)) {
+        if (!computed.copyChanged && shallowOptionsEqual(previous, computed.nextOptions)) {
           return false
         }
       }
@@ -187,12 +189,13 @@ async function applySingleLaunchOptions(
       const rollbackChild = beginChildResetUpdate(
         session?.child,
         nextOptions,
-        clearedKeys,
+        // A copy changes the child's process environment, even with the same model.
+        computed.copyChanged ? [...clearedKeys, 'agentCopy'] : clearedKeys,
         fastHandledInPlace
       )
       const persist = (options: Record<string, string>) =>
         store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
-      const meta = { now: context.now(), by: input.changedBy, label }
+      const meta = { now: context.now(), by: input.changedBy, agentCopy: input.agentCopy, label }
       try {
         await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
       } catch (error) {
@@ -280,7 +283,13 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   const atRestBatch: AtRestAgentSessionOptionsReplacement[] = []
   const atRestCleared = new Map<string, string[]>()
   const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
-  const meta = { now, by: input.changedBy, label, cache: new Map<string, string | undefined>() }
+  const meta = {
+    now,
+    by: input.changedBy,
+    agentCopy: input.agentCopy,
+    label,
+    cache: new Map<string, string | undefined>()
+  }
   const homes = new Map<string, ReturnType<NonNullable<typeof context.deps.launchAccountHome>>>()
   const lookup = { timedOut: false }
   const batch = { ...context, deps: { ...context.deps } }
@@ -309,7 +318,13 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
+    const computed = computeNextLaunchOptions(
+      previous,
+      record.provider,
+      def,
+      input,
+      record.agentCopy
+    )
     if (computed) {
       let patch: LaunchPatchMeta = meta
       if (clearsToDefault(record.provider, computed.clearedKeys)) {
@@ -320,11 +335,11 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
           liveIds.push(sessionId)
           continue
         }
-        if (shallowOptionsEqual(previous, computed.nextOptions)) {
+        if (!computed.copyChanged && shallowOptionsEqual(previous, computed.nextOptions)) {
           continue
         }
         if (label) {
-          patch = { now, by: input.changedBy, label }
+          patch = { now, by: input.changedBy, agentCopy: input.agentCopy, label }
         }
       }
       atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, patch))

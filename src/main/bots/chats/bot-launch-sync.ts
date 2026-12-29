@@ -132,7 +132,7 @@ export function syncBotLaunchOptions(
         return 'host_unavailable'
       }
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-      if (!bot || bot.agent !== committed.agent) {
+      if (!bot || bot.agent !== committed.agent || bot.agentCopy !== committed.agentCopy) {
         return 'superseded'
       }
       const settings = runtime.parts.host.requireStore().getSettings()
@@ -205,6 +205,7 @@ export function syncBotLaunchOptions(
         .map((c) => c.sessionId)
       await host.mutations.applyLaunchOptionsBatch(targetIds, {
         provider: bot.agent,
+        ...(previousSetup?.agentCopy !== bot.agentCopy ? { agentCopy: bot.agentCopy ?? null } : {}),
         options,
         ...(previousOptions ? { previousOptions } : {}),
         ...(changedBy ? { changedBy } : {}),

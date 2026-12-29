@@ -134,6 +134,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const launchChanged =
     prior.setup !== null &&
     (agentChanged ||
+      prior.setup.agentCopy !== bot.agentCopy ||
       !sameBotAgentSetup(prior.setup, {
         agent: bot.agent,
         ...(bot.launch ? { launch: bot.launch } : {})

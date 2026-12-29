@@ -7,6 +7,7 @@ import { shallowOptionsEqual } from '../../../runtime/agent-session/records/agen
 const LAUNCH_SEED_KEY_SET: ReadonlySet<string> = new Set(STRUCTURED_LAUNCH_SEED_OPTION_IDS)
 
 export type LaunchOptionsEdit = {
+  agentCopy?: string | null
   options: Readonly<Record<string, string>>
   previousOptions?: Readonly<Record<string, string>>
   /** Set for group seats: only these keys follow the bot, or its whole launch when `model` is one. */
@@ -17,7 +18,8 @@ export function computeNextLaunchOptions(
   previous: Readonly<Record<string, string>>,
   provider: string,
   def: { restingOptions: { acceptsKey: (key: string) => boolean } },
-  { options: botOptions, previousOptions: prevLaunch, editedKeys }: LaunchOptionsEdit
+  { options: botOptions, previousOptions: prevLaunch, editedKeys, agentCopy }: LaunchOptionsEdit,
+  currentCopy?: string
 ) {
   const options = editedKeys
     ? seatOptionsAfterLaunchEdit(provider, previous, botOptions, editedKeys)
@@ -44,7 +46,8 @@ export function computeNextLaunchOptions(
       nextOptions[key] = previous[key]
     }
   }
-  return shallowOptionsEqual(previous, nextOptions)
+  const copyChanged = agentCopy !== undefined && (agentCopy ?? undefined) !== currentCopy
+  return !copyChanged && shallowOptionsEqual(previous, nextOptions)
     ? null
-    : { nextOptions, clearedKeys, fastHandledInPlace }
+    : { nextOptions, clearedKeys, fastHandledInPlace, copyChanged }
 }
