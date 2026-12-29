@@ -33,13 +33,20 @@ import {
   hasRegisteredGrokHookOwner,
   registerGrokHookOwner,
   releaseGrokHookOwnerAndCheckForPeers,
-  unregisterGrokHookOwnerSync
+  unregisterGrokHookOwner
 } from './grok-hook-owners'
 import {
   clearGrokConfigMarker,
   matchesGrokConfigMarker,
   recordGrokConfigMarker
 } from './grok-hook-symlink-cleanup-marker'
+import {
+  forgetWindowsGrokLaunch,
+  pauseWindowsGrokRegistration,
+  rememberWindowsGrokLaunch,
+  resumeWindowsGrokRegistration,
+  withWindowsGrokRegistration
+} from './windows-grok-hook-registration'
 
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
@@ -80,9 +87,21 @@ function notInstalledStatus(
 
 const PARSE_ERROR_DETAIL = 'Could not parse Grok hook config'
 
+type InstallOptions = { userInitiated?: boolean; shouldContinue?: () => boolean }
+
 export class GrokHookService {
-  async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getGrokManagedScriptPath(), getGrokManagedScript())
+  private windowsLaunch?: Promise<void>
+
+  async refreshManagedScripts(resumeWindowsGrok?: () => boolean): Promise<void> {
+    const present = await refreshManagedScriptIfPresent(
+      getGrokManagedScriptPath(),
+      getGrokManagedScript()
+    )
+    if (present && resumeWindowsGrok?.()) {
+      await withWindowsGrokRegistration(() =>
+        resumeWindowsGrokRegistration(getConfigPath(), resumeWindowsGrok)
+      )
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
@@ -135,10 +154,11 @@ export class GrokHookService {
     }
   }
 
-  async install(options?: {
-    userInitiated?: boolean
-    shouldContinue?: () => boolean
-  }): Promise<AgentHookInstallStatus> {
+  async install(options?: InstallOptions): Promise<AgentHookInstallStatus> {
+    return withWindowsGrokRegistration(() => this.installLocal(options))
+  }
+
+  private async installLocal(options?: InstallOptions): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     const scriptPath = getGrokManagedScriptPath()
     const snapshot = readHooksJsonWithRaw(configPath)
@@ -181,9 +201,15 @@ export class GrokHookService {
       }
       if (!writeHooksJson(configPath, config, { computedFrom: snapshot.raw })) {
         if (ownsWindowsHook) {
-          unregisterGrokHookOwnerSync()
+          await unregisterGrokHookOwner()
         }
         return notInstalledStatus(configPath, 'Grok hook config changed during installation')
+      }
+      if (ownsWindowsHook) {
+        this.windowsLaunch = rememberWindowsGrokLaunch(configPath).catch((error: unknown) => {
+          console.warn('[grok] could not remember the Windows registration:', error)
+        })
+        await this.windowsLaunch
       }
       if (configIsSymlink) {
         await clearGrokConfigMarker(configPath, 'symlink')
@@ -194,7 +220,7 @@ export class GrokHookService {
       return this.getStatus()
     } catch (error) {
       if (ownsWindowsHook) {
-        unregisterGrokHookOwnerSync()
+        await unregisterGrokHookOwner()
       }
       throw error
     }
@@ -214,9 +240,16 @@ export class GrokHookService {
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
+    return withWindowsGrokRegistration(() => this.removeLocal())
+  }
+
+  private async removeLocal(): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     if (process.platform === 'win32') {
-      unregisterGrokHookOwnerSync()
+      await unregisterGrokHookOwner()
+      await forgetWindowsGrokLaunch().catch((error: unknown) => {
+        console.warn('[grok] could not forget the Windows registration:', error)
+      })
     }
     const snapshot = readHooksJsonWithRaw(configPath)
     const config = snapshot.config
@@ -251,6 +284,12 @@ export class GrokHookService {
   }
 
   async removeAsync(): Promise<AgentHookInstallStatus> {
+    // The first launch creates the registration before other processes can lock it.
+    await this.windowsLaunch
+    return withWindowsGrokRegistration(() => this.removeOnQuit())
+  }
+
+  private async removeOnQuit(): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     const ownsWindowsHook = process.platform === 'win32'
     let peerOwnsWindowsHook = false
@@ -298,6 +337,13 @@ export class GrokHookService {
     }
     if (updated) {
       await removeGrokHookBackupEntriesAsync(configPath)
+      if (ownsWindowsHook) {
+        await pauseWindowsGrokRegistration(
+          configPath,
+          snapshot.config,
+          unlinkable ? null : serialized
+        )
+      }
     }
     return updated
       ? notInstalledStatus(configPath)

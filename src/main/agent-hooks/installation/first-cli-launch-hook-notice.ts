@@ -12,6 +12,7 @@ import {
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { retainSharedGrokHookOwner } from '../../grok/grok-hook-owners'
 import { getPtyIdForPaneKey, reattachedPtys } from '../../pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
@@ -169,7 +170,15 @@ export function firstLocalCliHookListener(
     return undefined
   }
   const notified = readAgentHookAdmission(settings)?.notifiedHookIds
+  const shareGrok =
+    process.platform === 'win32' && isAgentStatusHooksEnabledForAgent(settings, 'grok')
   return (paneKey, agent) => {
+    if (shareGrok && agent === 'grok' && desktop) {
+      const pty = getPtyIdForPaneKey(paneKey)
+      if (pty && !wslLocalPtyPresence.has(pty) && !isHookStartupQuitting(desktop.store)) {
+        retainSharedGrokHookOwner()
+      }
+    }
     if (agent && !notified?.includes(agent)) {
       noteFirstLocalCliHook(paneKey, agent)
     }

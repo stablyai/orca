@@ -20,6 +20,8 @@ import {
 } from '../../../claude/hooks/windows-hook-helper-state'
 import { getManagedScript as getCodexManagedScript } from '../../../codex/hooks/definitions/codex-hook-script'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
+import { getGrokManagedScriptPath } from '../../../grok/grok-hook-script'
+import { GrokHookService } from '../../../grok/hook-service'
 import { JcodeHookService } from '../../../jcode/hook-service'
 import { getJcodeManagedScriptPath } from '../../../jcode/hook-settings'
 import {
@@ -157,6 +159,31 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(tokens).toEqual(['later-token'])
     expect(requests).toHaveLength(1)
     expect(requests[0].get('payload')).toBe(payload)
+  })
+
+  it('resumes a paused Grok hook only in the original Windows home', async () => {
+    const home = join(root, 'Grok profile')
+    const other = join(root, 'Other profile')
+    vi.stubEnv('GROK_HOME', home)
+    const first = new GrokHookService()
+    expect(getGrokManagedScriptPath()).toBe(join(root, '.orca', 'agent-hooks', 'grok-hook.cmd'))
+    expect((await first.install()).state).toBe('installed')
+    await first.removeAsync()
+    expect(existsSync(join(home, 'hooks', 'orca-status.json'))).toBe(false)
+
+    const next = new GrokHookService()
+    vi.stubEnv('GROK_HOME', other)
+    await next.refreshManagedScripts(() => true)
+    expect(existsSync(other)).toBe(false)
+    vi.stubEnv('GROK_HOME', home)
+    await next.refreshManagedScripts(() => true)
+    expect(next.getStatus().state).toBe('installed')
+    await launch(getGrokManagedScriptPath(), { GROK_HOME: home })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].get('grokHome')).toBe(home)
+    await next.remove()
+    await next.refreshManagedScripts(() => true)
+    expect(existsSync(join(home, 'hooks', 'orca-status.json'))).toBe(false)
   })
 
   it('forwards JCode metadata containing exclamation marks literally', async () => {

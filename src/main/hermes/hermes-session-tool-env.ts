@@ -195,11 +195,14 @@ async function chatPluginPlan(home: string) {
   const chat = getConfigEnablement(parsed.config, HERMES_CHAT_PLUGIN_NAME)
   if (
     (parsed.config.plugins != null && status.detail !== null) ||
-    status.enabled ||
     status.disabled ||
-    chat.disabled ||
-    (await getPluginFilesState(getPluginDir(home))).present
+    chat.disabled
   ) {
+    return null
+  }
+  // A restored config can name a missing status plugin. Leave partial and user copies alone.
+  const statusFiles = await getPluginFilesState(getPluginDir(home))
+  if (statusFiles.present || statusFiles.contents.size > 0) {
     return null
   }
   const dir = getPluginDir(home, HERMES_CHAT_PLUGIN_NAME)

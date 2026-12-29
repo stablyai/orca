@@ -55,6 +55,7 @@ export type ManagedAgentHookInstaller = readonly [
 export type ManagedAgentHookScriptRefreshOptions = {
   /** Whether to resolve the relocated Windows daemon host path when refreshing scripts; defaults to true. */
   resolveWindowsRuntimePath?: boolean
+  resumeWindowsGrok?: () => boolean
 }
 export type ManagedAgentHookScriptRefresher = readonly [
   HookInstallAgent,
@@ -139,7 +140,7 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['cursor', () => cursorHookService.refreshManagedScripts()],
   ['droid', () => droidHookService.refreshManagedScripts()],
   ['command-code', () => commandCodeHookService.refreshManagedScripts()],
-  ['grok', () => grokHookService.refreshManagedScripts()],
+  ['grok', (options) => grokHookService.refreshManagedScripts(options?.resumeWindowsGrok)],
   ['copilot', () => copilotHookService.refreshManagedScripts()],
   ['devin', () => devinHookService.refreshManagedScripts()],
   ['kimi', () => kimiHookService.refreshManagedScripts()],

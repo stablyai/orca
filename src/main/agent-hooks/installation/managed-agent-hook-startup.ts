@@ -18,6 +18,7 @@ export async function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
   loginHomesReady?: Promise<void>
+  desktop?: boolean
 }): Promise<void> {
   try {
     const ready = () =>
@@ -39,6 +40,7 @@ export async function reconcileStartupManagedAgentHooks(host: {
       // Only OMP needs the extension path before the shell starts.
       return agent === 'omp' ? trackOmpHookRefresh(refresh) : refresh
     }
+    const grokCurrent = captureAgentHookLaunch('grok')
     await Promise.all([
       // Grok and Kiro need login-shell homes. OMP must be ready for earlier shells.
       Promise.resolve(host.loginHomesReady)
@@ -46,7 +48,16 @@ export async function reconcileStartupManagedAgentHooks(host: {
         .then(async ({ refreshManagedAgentHookScripts }) => {
           if (ready()) {
             await refreshManagedAgentHookScripts(
-              { resolveWindowsRuntimePath: false },
+              {
+                resolveWindowsRuntimePath: false,
+                resumeWindowsGrok:
+                  host.desktop && process.platform === 'win32'
+                    ? () =>
+                        ready() &&
+                        grokCurrent() &&
+                        isAgentStatusHooksEnabledForAgent(host.getSettings(), 'grok')
+                    : undefined
+              },
               host.getSettings()
             )
           }
@@ -77,6 +88,7 @@ export function startDesktopAgentHooks(host: {
   }
   const startManaged = () => {
     void reconcileStartupManagedAgentHooks({
+      desktop: true,
       getSettings: () => host.store.getSettings(),
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting
     })

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { orcaUserDir } from '../credentials/orca-user-directory'
 
@@ -8,6 +8,11 @@ const ownerToken = randomUUID()
 const OWNER_FILE_PATTERN = /^owner-([\da-f-]{36})\.json$/i
 
 type GrokHookOwner = { token: string; pid: number }
+
+const ownerRecord = `${JSON.stringify({ token: ownerToken, pid: process.pid } satisfies GrokHookOwner)}\n`
+const createOwner = { flag: 'wx', mode: 0o600 }
+let registered = false
+let joining: Promise<void> | undefined
 
 function ownerDirectory(): string {
   return join(orcaUserDir(), 'agent-hooks', 'grok-owners')
@@ -21,25 +26,45 @@ export function registerGrokHookOwner(): void {
   const directory = ownerDirectory()
   mkdirSync(directory, { recursive: true })
   try {
-    writeFileSync(
-      ownerPath(directory),
-      `${JSON.stringify({ token: ownerToken, pid: process.pid } satisfies GrokHookOwner)}\n`,
-      { encoding: 'utf8', flag: 'wx', mode: 0o600 }
-    )
+    writeFileSync(ownerPath(directory), ownerRecord, createOwner)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
       throw error
     }
   }
+  registered = true
 }
 
-export function unregisterGrokHookOwnerSync(): void {
-  rmSync(ownerPath(), { force: true })
+// Another desktop may have opened Grok after this desktop started. Join its existing owner directory.
+export function retainSharedGrokHookOwner(): void {
+  if (registered || joining) {
+    return
+  }
+  joining = writeFile(ownerPath(), ownerRecord, createOwner)
+    .then(() => {
+      registered = true
+    })
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'EEXIST') {
+        registered = true
+      } else if (error.code !== 'ENOENT') {
+        console.warn('[grok] failed to retain the shared hook:', error)
+      }
+    })
+    .finally(() => {
+      joining = undefined
+    })
+}
+
+export async function unregisterGrokHookOwner(): Promise<void> {
+  await joining
+  registered = false
+  await rm(ownerPath(), { force: true })
 }
 
 export async function releaseGrokHookOwnerAndCheckForPeers(): Promise<boolean> {
   const directory = ownerDirectory()
-  await rm(ownerPath(directory), { force: true })
+  await unregisterGrokHookOwner()
   return await hasLivePeer(directory, ownerToken, probeProcess)
 }
 
