@@ -13,6 +13,9 @@ export type A2uiTranscriptRank = {
   space: number
   sequence: number
   index: number
+  /** The fence's line within its message, when the rank came from a fence: fences in one
+   *  message share space, sequence and index, and this breaks their tie. */
+  fence?: number
 }
 
 /** The row's canonical transcript order, when its message carries one. */
@@ -36,7 +39,12 @@ export function compareA2uiTranscriptRanks(
   left: A2uiTranscriptRank,
   right: A2uiTranscriptRank
 ): number {
-  return left.space - right.space || left.sequence - right.sequence || left.index - right.index
+  return (
+    left.space - right.space ||
+    left.sequence - right.sequence ||
+    left.index - right.index ||
+    (left.fence ?? 0) - (right.fence ?? 0)
+  )
 }
 
 /**
