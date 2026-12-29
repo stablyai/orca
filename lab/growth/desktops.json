@@ -1,11 +1,18 @@
 {
   "app": 52539463323,
-  "count": 1,
-  "atOnce": 3,
+  "count": 3,
+  "atOnce": 7,
   "cells": [
-    { "act": "chat", "clients": 5, "minute": 20000 },
-    { "act": "many", "clients": 1, "minute": 20000 },
-    { "act": "steady", "clients": 2, "minute": 20000 },
-    { "act": "bursts", "clients": 1, "minute": 8000 }
+    { "act": "quiet", "clients": 1 },
+    { "act": "quiet", "clients": 2 },
+    { "act": "quiet", "clients": 5 },
+    { "act": "chat", "clients": 1 },
+    { "act": "chat", "clients": 2 },
+    { "act": "chat", "clients": 5 },
+    { "act": "steady", "clients": 1 },
+    { "act": "steady", "clients": 2 },
+    { "act": "steady", "clients": 5 },
+    { "act": "many", "clients": 1 },
+    { "act": "bursts", "clients": 1 }
   ]
 }
