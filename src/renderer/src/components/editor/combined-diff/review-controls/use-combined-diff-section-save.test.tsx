@@ -14,7 +14,12 @@ import {
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
-import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  runGitPathMutationWithEditorsHeld,
+  saveEditorsBeforeStage
+} from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
+import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   installStageSavesForOtherWindows,
@@ -282,13 +287,8 @@ it.each<{ stagedOn: string; repoTarget: RuntimeClientTarget; connectionId?: stri
   expect(result.current.sections).toMatchObject([{ dirty: true }])
 })
 
-// Data loss: with Auto save on, text typed in "View all" was never saved and was gone after quitting.
-it.each([
-  { onDisk: 'on disk\n', name: 'saves it' },
-  { onDisk: 'by an agent\n', name: 'leaves a file alone that changed meanwhile' }
-])('auto saves typed text after the pause: $name', async ({ onDisk }) => {
+function turnOnAutoSave(): () => void {
   vi.useFakeTimers()
-  const disk = stubGuardedDisk({ '/repo/edited.ts': onDisk })
   const { settings } = useAppStore.getState()
   useAppStore.setState({
     settings: {
@@ -297,6 +297,19 @@ it.each([
       editorAutoSaveDelayMs: 500
     }
   })
+  return () => {
+    useAppStore.setState({ settings })
+    vi.useRealTimers()
+  }
+}
+
+// Data loss: with Auto save on, text typed in "View all" was never saved and was gone after quitting.
+it.each([
+  { onDisk: 'on disk\n', name: 'saves it' },
+  { onDisk: 'by an agent\n', name: 'leaves a file alone that changed meanwhile' }
+])('auto saves typed text after the pause: $name', async ({ onDisk }) => {
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': onDisk })
   try {
     const { result } = renderSectionSave(() => {})
     await act(() => vi.advanceTimersByTimeAsync(500))
@@ -311,7 +324,42 @@ it.each([
       }
     ])
   } finally {
-    useAppStore.setState({ settings })
-    vi.useRealTimers()
+    turnOffAutoSave()
+  }
+})
+
+// Race: an auto save could write the typed text back over the file that Discard just restored.
+it.each([
+  { pressedAfterMs: 100, name: 'during the pause' },
+  { pressedAfterMs: 500, name: 'while the auto save is writing' }
+])('keeps the file that Discard restored $name', async ({ pressedAfterMs }) => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  useAppStore.setState({
+    worktreesByRepo: {
+      repo: [makeWorktree({ id: file.worktreeId, repoId: 'repo', hostId: 'local' })]
+    }
+  })
+  const detachController = attachEditorAutosaveController(useAppStore)
+  try {
+    renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(pressedAfterMs))
+    const discard = runGitPathMutationWithEditorsHeld(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: { kind: 'local' } },
+      ['edited.ts'],
+      // Same text as loaded, as after a mode-only change, so the disk check alone would let it pass.
+      async () => disk.files.set('/repo/edited.ts', 'on disk\n')
+    )
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    finishWrite()
+    await act(() => discard)
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+  } finally {
+    detachController()
+    turnOffAutoSave()
   }
 })

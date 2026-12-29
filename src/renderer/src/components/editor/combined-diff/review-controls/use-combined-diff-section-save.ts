@@ -5,8 +5,6 @@ import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { useShallow } from '@/store/shallow'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
@@ -25,24 +23,23 @@ import {
   EDITOR_NOT_SAVED_MESSAGE,
   editorSaveRefusalMessage,
   writeEditorSave,
-  type EditorSaveResult
+  type EditorSaveResult,
+  type EditorSaveTrigger
 } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
-import { normalizeAutoSaveDelayMs } from '@/lib/editor/autosave/editor-autosave'
+import { isPhysicalFileHeld } from '../../autosave/editor-autosave-holds'
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
 import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
+import { useCombinedDiffAutoSave } from './use-combined-diff-auto-save'
 
 /** A diff too large to show drops its text once saved, so its '' must not count as an edit. */
 function isSavedWithoutText(section: DiffSection): boolean {
   return !section.dirty && !!section.diffResult && isPrunedTextDiffResult(section.diffResult)
 }
 
-const canAutoSave = (section: DiffSection): boolean => section.dirty && !section.saveConflict
-
-const textsToAutoSave = (sections: readonly DiffSection[]): string[] =>
-  sections.filter(canAutoSave).map((section) => section.modifiedContent)
+type SectionSaveTrigger = Extract<EditorSaveTrigger, 'user' | 'stage' | 'autosave'>
 
 export function useCombinedDiffSectionSave({
   file,
@@ -61,12 +58,13 @@ export function useCombinedDiffSectionSave({
   const writtenBySectionRef = useRef(
     new Map<string, { operation: DiffSection['operation']; content: string }>()
   )
+  const stoppedAutoSavesRef = useRef(new Map<string, string>())
   const runSectionSave = useCallback(
     async (
       sectionKey: string,
       mode: 'overwrite' | 'convert' | 'overwrite-convert' | undefined,
       operation: NonNullable<DiffSection['operation']>,
-      interactive: boolean
+      trigger: SectionSaveTrigger
     ): Promise<EditorSaveResult | undefined> => {
       // Why by key: rows can be rebuilt while a save waits; a gone section is not saved.
       const index = sectionsRef.current.findIndex((s) => s.key === sectionKey)
@@ -127,29 +125,37 @@ export function useCombinedDiffSectionSave({
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
         writer.assertCurrent()
-        const writeResult = await withEditorFileWriteLock(
-          editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath),
-          () => {
-            writer.assertCurrent()
-            return writeEditorSave(
-              writer.mutationContext(),
-              absolutePath,
-              content,
-              undefined,
-              overwrite || loaded === undefined
-                ? { kind: 'explicit-overwrite', convertToUtf8: mode === 'overwrite-convert' }
-                : {
-                    kind: 'guarded',
-                    signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
-                    allowMissing: false,
-                    // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
-                    requireLosslessUtf8:
-                      mode !== 'convert' &&
-                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
-                  }
-            )
+        const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
+        const writeResult = await withEditorFileWriteLock(fileKey, async () => {
+          writer.assertCurrent()
+          if (
+            trigger === 'autosave' &&
+            (isPhysicalFileHeld(fileKey) ||
+              stoppedAutoSavesRef.current.get(sectionKey) === section.modifiedContent)
+          ) {
+            return null
           }
-        )
+          return writeEditorSave(
+            writer.mutationContext(),
+            absolutePath,
+            content,
+            undefined,
+            overwrite || loaded === undefined
+              ? { kind: 'explicit-overwrite', convertToUtf8: mode === 'overwrite-convert' }
+              : {
+                  kind: 'guarded',
+                  signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
+                  allowMissing: false,
+                  // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
+                  requireLosslessUtf8:
+                    mode !== 'convert' &&
+                    (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
+                }
+          )
+        })
+        if (!writeResult) {
+          return 'failed'
+        }
         if (!writeResult.ok) {
           if (writeResult.diskConflict === 'not-utf8') {
             return 'not-utf8'
@@ -229,7 +235,7 @@ export function useCombinedDiffSectionSave({
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
         const ownerChanged = err instanceof Error && err.message === getOwnerChangedMessage()
-        if (!interactive) {
+        if (trigger !== 'user') {
           throw ownerChanged ? err : new Error(EDITOR_NOT_SAVED_MESSAGE)
         }
         toast.error(
@@ -253,7 +259,7 @@ export function useCombinedDiffSectionSave({
     (
       index: number,
       mode?: 'overwrite',
-      interactive = true
+      trigger: SectionSaveTrigger = 'user'
     ): Promise<EditorSaveResult | undefined> => {
       const section = sectionsRef.current[index]
       const key = section?.key
@@ -265,17 +271,17 @@ export function useCombinedDiffSectionSave({
       // Why catch: a failed Stage save reports to Stage and must not drop the save queued behind it.
       const previous = chains.get(key)?.catch(() => undefined) ?? Promise.resolve()
       const next = previous.then(async () => {
-        const result = await runSectionSave(key, mode, operation, interactive)
+        const result = await runSectionSave(key, mode, operation, trigger)
         // Why: conversion can't be undone, so ask like the editor does; no dialog host means refuse.
         return result === 'not-utf8' &&
-          interactive &&
+          trigger === 'user' &&
           confirm &&
           (await confirmEditorUtf8Conversion(confirm, section.path))
           ? runSectionSave(
               key,
               mode === 'overwrite' ? 'overwrite-convert' : 'convert',
               operation,
-              interactive
+              trigger
             )
           : result
       })
@@ -308,7 +314,7 @@ export function useCombinedDiffSectionSave({
       const unsaved = sectionsRef.current.filter((s) => paths.has(s.path) && isUnsaved(s))
       for (const { key } of unsaved) {
         const index = sectionsRef.current.findIndex((s) => s.key === key && isUnsaved(s))
-        const result = index === -1 ? 'written' : await saveSection(index, undefined, false)
+        const result = index === -1 ? 'written' : await saveSection(index, undefined, 'stage')
         if (result !== 'written') {
           throw new Error(editorSaveRefusalMessage(result))
         }
@@ -320,26 +326,7 @@ export function useCombinedDiffSectionSave({
     }
   }, [file, isVisible, saveSection, sectionsRef])
 
-  const autoSaveDelayMs = useAppStoreKey('settings', (settings) =>
-    settings?.editorAutoSave ? normalizeAutoSaveDelayMs(settings.editorAutoSaveDelayMs) : null
-  )
-  // Stays the same while sections load or fold, so only typing starts the pause again.
-  const unsavedTexts = useShallow(textsToAutoSave)(sections)
-  // The autosave controller saves the drafts of open files; text typed here is only in the sections.
-  useEffect(() => {
-    if (autoSaveDelayMs === null || unsavedTexts.length === 0) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      sectionsRef.current.forEach((section, index) => {
-        if (canAutoSave(section)) {
-          // The section stays unsaved and marked, and more typing tries again.
-          saveSection(index, undefined, false).catch(() => {})
-        }
-      })
-    }, autoSaveDelayMs)
-    return () => window.clearTimeout(timer)
-  }, [autoSaveDelayMs, saveSection, sectionsRef, unsavedTexts])
+  useCombinedDiffAutoSave({ file, saveSection, sections, sectionsRef, stoppedAutoSavesRef })
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {
