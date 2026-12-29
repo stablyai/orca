@@ -26,9 +26,9 @@ export function setup({ parts, ...ports }: { parts?: object; [port: string]: unk
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
   const runtime = {
-    bots: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] },
     notifyBotGroupsChanged: () => {},
     parts: {
+      bots: { records: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] } },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db

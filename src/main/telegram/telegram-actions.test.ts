@@ -160,8 +160,8 @@ describe('orca telegram actions via connector.act', () => {
 
     ;({ runtime } = harness.setup(false))
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot])
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => [bot])
     vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only replyTarget is read.
       () => ({ replyTarget: () => wakingTarget }) as never
