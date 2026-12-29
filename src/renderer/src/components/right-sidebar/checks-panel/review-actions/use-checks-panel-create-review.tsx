@@ -66,11 +66,11 @@ export function useChecksPanelCreateReview(
   } = composer
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
-  const visibleWorktreeIdRef = useRef<string | undefined>(undefined)
+  const visibleTargetIdRef = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
-    visibleWorktreeIdRef.current = panel.isPanelVisible ? (activeWorktreeId ?? undefined) : undefined
+    visibleTargetIdRef.current = panel.isPanelVisible ? (activeWorktreeId ?? undefined) : undefined
     return () => {
-      visibleWorktreeIdRef.current = undefined
+      visibleTargetIdRef.current = undefined
     }
   }, [activeWorktreeId, panel.isPanelVisible])
 
@@ -180,7 +180,7 @@ export function useChecksPanelCreateReview(
             createdReviewIsForeground(
               activeWorktreeId,
               panelShowsReview &&
-                visibleWorktreeIdRef.current === activeWorktreeId &&
+                visibleTargetIdRef.current === activeWorktreeId &&
                 (hostedReviewCreateProvider !== 'gitlab' ||
                   matchesCreatedGitLabReview(
                     panelContextKey,
