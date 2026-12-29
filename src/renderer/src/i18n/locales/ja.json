@@ -4255,7 +4255,6 @@
         "9b11cd233f": "MR !{{value0}} をクローズしました",
         "60c13320c4": "インラインコメントが追加されました",
         "ffdd9a78e1": "MR の diff ref を取得できないため、インラインコメントを追加できません。",
-        "00d0d25825": "ファイル、行、コメントは必須です。",
         "ceaf7c30c7": "この GitLab ユーザーのレビュアー ID を取得できません。",
         "f7cb495a12": "{{value0}}を再試行しました",
         "98718490e4": "MR タイトルは必須です。",
@@ -23877,6 +23876,10 @@
       },
       "workerDock": {
         "commandOutputPending": "まだ出力はありません。",
+        "copyFailed": "コピーできませんでした",
+        "loadingCommand": "コマンドを読み込み中",
+        "output": "出力",
+        "preview": "プレビュー",
         "notNow": "後で",
         "retry": "再試行",
         "dismiss": "閉じる",
@@ -23945,6 +23948,7 @@
         "elsewhereSpoken_other": "他のチャットでワーカー {{count}} 件が実行中",
         "otherChats": "他のチャット",
         "untitledChat": "無題のチャット",
+        "commandUnavailable": "コマンドを利用できません",
         "copyCommand": "コマンドをコピー",
         "clearAllLabel_one": "失敗したワーカーをクリア",
         "subagentResultUnavailable": "サブ Agent の結果を利用できません",
@@ -25306,7 +25310,8 @@
         "localOnlyNotice": "互換性設定はこのコンピュータにのみ適用されます。{{host}} は独自の設定を保持します。"
       },
       "repositoryHooks": {
-        "availableEnvVars": "利用可能な環境変数"
+        "availableEnvVars": "利用可能な環境変数",
+        "saveFailed": "{{name}} のフック設定が保存されなかった可能性があります。確認してからもう一度お試しください。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "承認",
@@ -27344,7 +27349,23 @@
       "filter": "フィルター",
       "doneThreads": "完了済みのスレッド",
       "plainTerminals": "通常のターミナル",
-      "closedThreads": "閉じたスレッド"
+      "closedThreads": "閉じたスレッド",
+      "intro": {
+        "title": "どこからでも始めて、スレッドで追跡",
+        "body": "タスクを入力し、実行する場所を選択します。新しいスレッドビューでは、すべてのワークスペースのチャットが一覧表示されます。",
+        "task": "チェックアウトのバグを修正",
+        "workspace": "checkout-fix",
+        "otherTask": "カートの数を表示",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "新機能：スレッドビュー",
+        "threadsBody": "すべてのチャットを 1 つのリストに。",
+        "seeThreads": "スレッドを表示",
+        "backTitle": "いつでも元に戻せます",
+        "settingPath": "設定 › 実験的機能 › 統合サイドバー",
+        "close": "閉じる",
+        "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
+        "laterTitle": "いつでも試せます"
+      }
     }
   },
   "editor": {
@@ -29497,6 +29518,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "ローカル Agent CLI の更新完了を待機中"
+    },
     "releaseNotReady": {
       "title": "更新はまだありません"
     },
@@ -30574,7 +30598,8 @@
       "title": "これらのプロジェクトを移動する前に",
       "inProjects": "{{names}} 内",
       "skipOne": "{{name}}をスキップ",
-      "skipMany": "{{n}}件のプロジェクトをスキップ"
+      "skipMany": "{{n}}件のプロジェクトをスキップ",
+      "usableUntilRestart": "これらのプロジェクトは Orca を再起動するまで使用できます。この作業が終わったら、もう一度「移動」を選択してください。"
     },
     "repair": {
       "action": "修復",
@@ -37003,6 +37028,7 @@
     "openElsewhere": "このワークスペースは別のウィンドウで開いています。そのウィンドウでスレッドを開始してください。",
     "loading": "設定の読み込みが完了してから、もう一度お試しください。",
     "host": "このホストでは、プロジェクトなしのスレッドを利用できません。開いているワークスペースで開始してください。",
+    "hostPending": "Orca がこのホストを確認するまで待ってから、もう一度お試しください。",
     "homeError": "プロジェクトなしのスレッドを開始できませんでした。",
     "noAgent": "スレッドを開始するには、設定で利用可能なデフォルトの Agent を選択してください。",
     "moved": "ワークスペースのホストが変更されました。もう一度お試しください。",
@@ -37015,6 +37041,27 @@
     "status": "ステータス表示",
     "limited": "制限中",
     "unconfirmed": "未確認",
+    "snooze": {
+      "until": "スヌーズ期限",
+      "time": "時刻",
+      "pickLater": "現在より後の時刻を選択",
+      "untilTime": "{{time}} までスヌーズ",
+      "action": "スレッドをスヌーズ",
+      "menu": "スヌーズ",
+      "pick": "時刻を選択…",
+      "forHours_other": "{{count}} 時間",
+      "tomorrow": "明日",
+      "nextWeek": "来週",
+      "now": "今",
+      "inMinutes": "{{minutes}} 分後",
+      "inHours": "{{hours}} 時間後",
+      "inDays": "{{days}} 日後",
+      "wake": "スヌーズを解除",
+      "woke": "再開済み",
+      "section": "スヌーズ済み",
+      "wokeFrom": "スヌーズから再開",
+      "quarterHour": "15 分"
+    },
     "newChat": "新規チャット",
     "options": "スレッドのオプション",
     "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
@@ -37284,6 +37331,46 @@
     "showClosedIssues": "クローズ済みの Issue を表示",
     "showClosedPullRequests": "マージ済みとクローズ済みを表示",
     "noTypedSources": "Issue や PR はまだありません",
+    "hostNeedsProject": "プロジェクトが必要です",
+    "hostChanged": "このホストは変更されました。送信する前にホストを選び直してください。",
+    "chooseDraftHost": "送信する前に、この下書きのホストを選択してください。",
+    "hostUnavailable": "このホストは利用できません。別のホストを選択してください。",
+    "hostUpdate": {
+      "updateAndSend": "更新して送信",
+      "updateAndStart": "更新して開始",
+      "retry": "更新を再試行",
+      "gettingReady": "準備中",
+      "restarting": "再起動中",
+      "updating": "更新中",
+      "updatingProgress": "更新中 {{percent}}%",
+      "stepDownload": "{{host}} で {{url}} を開きます",
+      "stepInstall": "旧バージョンに上書きして Orca をインストール",
+      "stepOpen": "Orca をもう一度開く",
+      "hostRestarting": "{{host}} で Orca を再起動中",
+      "hostUpdating": "{{host}} で Orca を更新中",
+      "checking": "{{host}} の更新を確認中…",
+      "checkFailed": "{{host}} の更新を確認できませんでした",
+      "failed": "{{host}} で Orca を更新できませんでした",
+      "chat": "{{host}} のターミナルで開きます",
+      "tooOld": "{{host}} の Orca が古すぎます",
+      "dontSend": "送信しない",
+      "sendsAfter": "{{host}} が再接続すると送信されます。この画面を開いたままにしてください",
+      "review": "更新…",
+      "firstDisconnects_other": "{{host}} で {{count}} 個のターミナルが切断される可能性があります",
+      "first": "先に {{host}} で Orca を更新します",
+      "updateForChat": "チャット用に更新",
+      "update": "更新",
+      "byHand": "手動で更新",
+      "details": "詳細",
+      "showSteps": "手順を表示",
+      "title": "{{host}} で Orca を更新",
+      "disconnects_other": "Orca はそこで再起動します。{{count}} 個の開いているターミナルが一時的に切断される可能性があります。",
+      "updateAnyway": "とにかく更新",
+      "copyFailed": "手順をコピーできませんでした。",
+      "copied": "コピーしました",
+      "copySteps": "手順をコピー",
+      "notSent": "{{host}} の Orca は更新されましたが、タスクは送信されませんでした。下の選択肢を確認してから送信してください。"
+    },
     "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
     "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
   },
