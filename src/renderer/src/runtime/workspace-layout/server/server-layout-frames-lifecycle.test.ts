@@ -199,7 +199,7 @@ describe('paired server layout frames lifecycle', () => {
 
     store.setState({
       wslHostStatuses: {
-        [ENV]: { environmentId: ENV, distro: 'Ubuntu', state: 'idle' }
+        [ENV]: { environmentId: ENV, distro: 'Ubuntu', state: 'idle', detail: null }
       }
     })
     // The tab shown next asks to start its terminal; that refusal draws the workspace again.
