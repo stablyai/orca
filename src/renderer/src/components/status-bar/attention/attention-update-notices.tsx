@@ -120,11 +120,12 @@ export function appUpdateNotice(
 export function serverUpdatesNotice(
   entries: readonly { phase: string }[],
   running: boolean,
-  t: Translate
+  t: Translate,
+  outdated: readonly (readonly [id: string, name: string])[] = []
 ): AttentionUpdateNotice | null {
   const failed = entries.filter((entry) => entry.phase === 'failed').length
   const updated = entries.filter((entry) => entry.phase === 'updated').length
-  if (!running && failed === 0 && updated === 0) {
+  if (!running && failed === 0 && updated === 0 && outdated.length === 0) {
     return null
   }
   const name = t('statusBar.attention.servers', 'Servers')
@@ -171,6 +172,18 @@ export function serverUpdatesNotice(
       ),
       attention: true,
       count: 1
+    }
+  }
+  if (outdated.length > 0) {
+    const host = outdated.map(([, server]) => server).join(', ')
+    return {
+      id: 'servers',
+      name: host,
+      icon: <AlertCircle className={`${ICON} text-status-warning-text`} />,
+      status: t('runtime.health.update', 'Update needed'),
+      tooltip: t('bots.toolApp.updateHostShort', 'Update Orca on {{host}}', { host }),
+      attention: true,
+      count: outdated.length
     }
   }
   return {
