@@ -140,6 +140,7 @@ type SkippedOnboardingPreferenceOptions = {
   selectedAgent: TuiAgent | null
   agentSurface: AgentSurface
   settings: Pick<GlobalSettings, 'agentDefaultSurface'> | null
+  permissionUpdate: Partial<GlobalSettings>
   setTheme: (theme: GlobalSettings['theme']) => void
   applyTheme: (theme: GlobalSettings['theme']) => void
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -153,6 +154,7 @@ export async function prepareSkippedOnboardingPreferences({
   selectedAgent,
   agentSurface,
   settings,
+  permissionUpdate,
   setTheme,
   applyTheme,
   updateSettings,
@@ -172,7 +174,9 @@ export async function prepareSkippedOnboardingPreferences({
     if (currentStepId === 'agent_surface' || currentStepId === 'agent') {
       const updates: Partial<GlobalSettings> = {
         ...agentSurfaceSettingsUpdate(settings, agentSurface),
-        ...(currentStepId === 'agent' ? { defaultTuiAgent: selectedAgent ?? 'blank' } : {})
+        ...(currentStepId === 'agent'
+          ? { defaultTuiAgent: selectedAgent ?? 'blank', ...permissionUpdate }
+          : {})
       }
       if (Object.keys(updates).length > 0) {
         await updateSettings(updates)
