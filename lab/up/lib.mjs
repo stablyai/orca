@@ -98,7 +98,20 @@ export const kill = (pid) => {
 export const install = (v) => {
   const t = Date.now()
   let r
-  if (WIN) {
+  if (WIN && v.includes('-lab.')) {
+    // An unpacked build has no installer; robocopy reports success as 0 to 7.
+    r = sh('robocopy', [
+      join(LAB, 'dl', v, 'app'),
+      APP,
+      '/MIR',
+      '/NFL',
+      '/NDL',
+      '/NJH',
+      '/R:5',
+      '/W:1'
+    ])
+    r = { status: r.status < 8 ? 0 : r.status, stderr: r.stdout }
+  } else if (WIN) {
     r = sh(join(LAB, 'dl', v, 'orca-windows-setup.exe'), ['/S'])
   } else if (MAC) {
     fs.rmSync(APP, { recursive: true, force: true })
