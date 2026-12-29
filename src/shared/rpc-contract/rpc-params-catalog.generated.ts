@@ -54,7 +54,11 @@ import {
   DesktopBrowserBridgeResultParams,
   DesktopBrowserBridgeSetUnroutedStatusParams
 } from '../browser/client-hosting/desktop-browser-bridge-protocol'
-import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
+import {
+  MobileWebBundleChunkParamsSchema,
+  MobileWebBundlePackStreamCancelParamsSchema,
+  MobileWebBundlePackStreamParamsSchema
+} from '../mobile-web-bundle/bundle-rpc-contract'
 import { MobileWebBundleLocaleCatalogParamsSchema } from '../mobile-web-bundle/locale-catalog-contract'
 import {
   LiveActivityRegistrationParams,
@@ -245,7 +249,9 @@ import {
   BotTeamsCompany,
   BotTeamsLinkMe,
   BotTeamsPeople,
+  BotTeamsRedeem,
   BotTeamsSetUp,
+  BotTeamsWait,
   BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
@@ -330,7 +336,11 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
-import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
+import {
+  BotTeamSharesAdd,
+  BotTeamSharesRemove,
+  BotTeamSharesResend
+} from './bots-team-shares-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -816,6 +826,7 @@ import {
   NotificationPushCoverageParams,
   NotificationRegisterPushParams,
   NotificationReportDesktopPresenceParams,
+  NotificationSetThreadSnoozeParams,
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications/notifications-params'
@@ -1698,14 +1709,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
-  'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teamShares.resend': BotTeamSharesResend,
+  'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,
   'bots.teams.linkMe': BotTeamsLinkMe,
   'bots.teams.name': BotTeamsCompany,
+  'bots.teams.offered': null,
   'bots.teams.people': BotTeamsPeople,
+  'bots.teams.redeem': BotTeamsRedeem,
   'bots.teams.setUp': BotTeamsSetUp,
   'bots.teams.state': BotTeamsBot,
+  'bots.teams.wait': BotTeamsWait,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
   'bots.telegram.claimState': BotTelegramId,
@@ -2320,6 +2335,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.localeCatalog': MobileWebBundleLocaleCatalogParamsSchema,
   'mobileWeb.bundle.manifest': null,
+  'mobileWeb.bundle.packStream': MobileWebBundlePackStreamParamsSchema,
+  'mobileWeb.bundle.packStream.cancel': MobileWebBundlePackStreamCancelParamsSchema,
   'mobileWeb.bundle.range': MobileWebBundleChunkParamsSchema,
   'nativeChat.readSession': NativeChatSession,
   'nativeChat.subscribe': NativeChatSession,
@@ -2332,6 +2349,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.registerPush': NotificationRegisterPushParams,
   'notifications.reportDesktopPresence': NotificationReportDesktopPresenceParams,
   'notifications.resolveLiveActivitySession': LiveActivitySessionParams,
+  'notifications.setThreadSnooze': NotificationSetThreadSnoozeParams,
   'notifications.subscribe': NotificationsSubscribeParams,
   'notifications.testPush': null,
   'notifications.unregisterLiveActivity': LiveActivityRemovalParams,

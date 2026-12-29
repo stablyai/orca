@@ -84,7 +84,7 @@ export class OwnerDetailWork {
     budget: Budget
   ): Promise<Snapshot | undefined> {
     const key = JSON.stringify([reports, refs])
-    const source = deps.workRuntime.getOrchestrationDb()
+    const source = deps.workRuntime.parts.orchestration.getOrchestrationDb()
     let flight = this.pending.get(key)
     if (!flight || flight.source !== source) {
       flight = { subscribers: new Map(), generation: this.generation, source }

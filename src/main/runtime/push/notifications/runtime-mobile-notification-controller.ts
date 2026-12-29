@@ -1,7 +1,3 @@
-import type {
-  MobileNotificationDispatchEvent,
-  MobileNotificationEvent
-} from './runtime-mobile-notification-events'
 import type { MobilePushRegistrar } from './mobile-push-registrar'
 export type { MobilePushRegistrar } from './mobile-push-registrar'
 import type { LiveActivityRegistration } from '#shared/notifications/live-activity-contract'
@@ -31,21 +27,19 @@ import {
   MobileNotificationReplayBuffer,
   recordMobileNotificationDelivery
 } from './mobile-notification-replay'
-// Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type * as Rpc from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationEvent
+} from '#shared/notifications/mobile-notification-events'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
 
-export type {
-  MobileNotificationDispatchEvent,
-  MobileNotificationDismissEvent,
-  MobileNotificationEvent
-} from './runtime-mobile-notification-events'
 /** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
 export type OwnerNotice = {
   id: string
@@ -162,10 +156,6 @@ export class RuntimeMobileNotificationController {
     return () => this.listeners.delete(listener)
   }
 
-  getListenerCount(): number {
-    return this.listeners.size
-  }
-
   dispatch(event: MobileNotificationEvent, retry?: Parameters<Recovery['defer']>[1]): void {
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
@@ -234,6 +224,7 @@ export class RuntimeMobileNotificationController {
     })
   }
 
+  /** Checks no reader: what a client read goes through `RuntimeEvents.acknowledgeOwnerAttention`. */
   acknowledgeAttention(
     acknowledgement: NotificationAttentionAcknowledgement,
     executionHost?: MobileNotificationDispatchEvent['executionHost']

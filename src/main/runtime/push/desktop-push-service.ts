@@ -89,11 +89,11 @@ export class DesktopPushService extends DesktopLiveActivityService {
   start(): void {
     this.stopped = false
     this.dispatcher.start()
-    this.runtime.setMobilePushRegistrar(this)
+    this.runtime.parts.events.mobileNotifications.setPushRegistrar(this)
     if (this.deliveryMode !== 'disabled') {
       this.liveActivities.restore()
     }
-    this.unsubscribe = this.runtime.onNotificationDispatched((event) => {
+    this.unsubscribe = this.runtime.parts.events.mobileNotifications.onDispatched((event) => {
       this.dispatcher.enqueue(event)
     })
     // Unpairing queues a delete without going through this service; drain on that too.
@@ -111,7 +111,7 @@ export class DesktopPushService extends DesktopLiveActivityService {
     this.unsubscribe?.()
     this.unsubscribe = null
     this.runtimeRpc.setOnPushUnregisterQueued(null)
-    this.runtime.setMobilePushRegistrar(null)
+    this.runtime.parts.events.mobileNotifications.setPushRegistrar(null)
   }
 
   protected get liveActivityDeliveryEnabled(): boolean {
