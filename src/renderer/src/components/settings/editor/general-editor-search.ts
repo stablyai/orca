@@ -159,6 +159,22 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['auto.components.editor.IpynbViewer.3e4cbf15ea', 'Raw']
     ])
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.typingShortcuts, {
+    title: translate(
+      'settings.general.editor.richMarkdownTypingShortcuts.title',
+      'Rich Markdown typing shortcuts'
+    ),
+    description: translate(
+      'settings.general.editor.richMarkdownTypingShortcuts.description',
+      'Turn typed Markdown such as **bold**, # and - into formatting, and web addresses into links, in the rich editor.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.general.search.d05f629d2c', 'markdown'],
+      ['settings.general.editor.search.shortcuts', 'shortcuts'],
+      ['settings.general.editor.search.autoformat', 'autoformat'],
+      ['settings.general.editor.search.autolink', 'autolink']
+    ])
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.spellcheck, {
     title: translate(
       'auto.components.settings.general.search.8ad175042b',
