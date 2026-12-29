@@ -52,7 +52,8 @@ const outDir = resolve(
     join(ROOT, 'out', includeCore ? 'desktop-bun-aot-core' : 'desktop-bun-aot')
 )
 const shouldSmoke = argv.includes('--smoke')
-const disableTrim = argv.includes('--no-trim')
+// Automatic trim only, since plugins may use any API; none on macOS, where trimmed builds start slower.
+const disableTrim = argv.includes('--no-trim') || process.platform === 'darwin'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const isReleaseAsset = argv.includes('--release-asset')
 const recordOrder = argv.includes('--record-order')

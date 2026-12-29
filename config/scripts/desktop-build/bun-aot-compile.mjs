@@ -42,14 +42,6 @@ const SHARED_UNUSED_FEATURES = [
   'password'
 ]
 
-/**
- * Trims a program that never loads code from disk. `orca-runtime` and `orcad` host plugins, so they never take a list.
- * macOS keeps Bun's automatic trim: each removed feature splits __TEXT further, and every launch pays for it.
- */
-export function bunAotTrim(platform, remove) {
-  return platform === 'darwin' ? true : { remove }
-}
-
 /** Features the standalone `orca` CLI never uses and Bun cannot drop by itself. */
 export const BUN_AOT_CLI_TRIM_REMOVE = [
   ...SHARED_UNUSED_FEATURES,
