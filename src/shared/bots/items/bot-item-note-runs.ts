@@ -51,7 +51,8 @@ function keepsNote(note: BotItemNoteView): boolean {
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
-  turnKeys: readonly (string | undefined)[] = []
+  turnKeys: readonly (string | undefined)[] = [],
+  workingTurnKey?: string
 ): T | NativeChatMessage[] {
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
@@ -62,7 +63,7 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
       ? hidden(message)
       : message
   )
-  joinWorkerLinksToStarts(out, turnKeys)
+  joinWorkerLinksToStarts(out, turnKeys, workingTurnKey)
   return out
 }
 
@@ -89,13 +90,12 @@ function linkedDispatches(message: NativeChatMessage): string[] | null {
   return ids
 }
 
-/** Matched by Dispatch id, never by name. A link line joins each worker's Started row ("Started X for
- *  item") when that row is in its own turn or next to it, nothing drawn between, on either side; a
- *  link far from its start, another chat's or the owner's, or one naming a worker this chat never
- *  started keeps its own line. */
+/** Join only when every Dispatch has a same-turn or nearby Started row.
+ *  Only links preceding their own start can cross concurrent starts. */
 function joinWorkerLinksToStarts(
   out: NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
+  turnKeys: readonly (string | undefined)[],
+  workingTurnKey?: string
 ): void {
   const startsById = new Map<string, number[]>()
   out.forEach((message, index) => {
@@ -104,31 +104,51 @@ function joinWorkerLinksToStarts(
       startsById.set(id, [...(startsById.get(id) ?? []), index])
     }
   })
-  if (startsById.size === 0) {
+  if (startsById.size === 0 && workingTurnKey === undefined) {
     return
   }
   const joins = new Map<number, BotItemNoteItem[]>()
+  // Links are visited in order. Reuse the scan across a batch of concurrent launches.
+  let launchCursor = 0
   out.forEach((message, index) => {
     const ids = linkedDispatches(message)
     if (!ids) {
       return
     }
     const turn = turnKeys[index]
+    // worker-start --item can link one worker before its Started card arrives.
+    if (
+      turn !== undefined &&
+      turn === workingTurnKey &&
+      ids.length === 1 &&
+      !startsById.has(ids[0]!)
+    ) {
+      out[index] = hidden(message)
+      return
+    }
     const nearby = (start: number): boolean => {
       if (turn !== undefined && turnKeys[start] === turn) {
         return true
       }
-      // The link may land just before its start, whose card the host appends a moment later.
-      for (let between = Math.min(start, index) + 1; between < Math.max(start, index); between++) {
+      const launching = start > index && turnKeys[start] === undefined
+      const end = Math.max(start, index)
+      let between = launching ? Math.max(index + 1, launchCursor) : Math.min(start, index) + 1
+      for (; between < end; between++) {
         const middle = out[between]!
+        const threadStart =
+          middle.agentStart && middle.agentStartDispatchId && turnKeys[between] === undefined
         if (
+          !(launching && threadStart) &&
           !rowDrawsNothing(middle) &&
           !(middle.botItemNote && nativeChatBotNoteAskedItems(middle.botItemNote).length === 0)
         ) {
-          return false
+          break
         }
       }
-      return true
+      if (launching) {
+        launchCursor = between
+      }
+      return between >= end
     }
     const joined = ids.map((id) => ({ id, start: startsById.get(id)?.find(nearby) }))
     if (joined.some(({ start }) => start === undefined)) {
