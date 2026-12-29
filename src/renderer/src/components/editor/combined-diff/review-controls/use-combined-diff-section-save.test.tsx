@@ -20,6 +20,7 @@ import {
   saveEditorsBeforeStage
 } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
 import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
+import { currentGitDiscardCount } from '../../autosave/editor-autosave-holds'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   installStageSavesForOtherWindows,
@@ -64,6 +65,7 @@ function editedSection(assertCurrent: () => void): DiffSection {
     collapsed: false,
     loading: false,
     dirty: true,
+    typedAtGitDiscardCount: currentGitDiscardCount(),
     diffResult: {
       kind: 'text',
       originalContent: 'base\n',
@@ -85,11 +87,12 @@ function editedSection(assertCurrent: () => void): DiffSection {
 
 function renderSectionSave(
   assertCurrent: () => void,
-  confirm: ConfirmationDialogContextValue | null = null
+  confirm: ConfirmationDialogContextValue | null = null,
+  section = editedSection(assertCurrent)
 ) {
   return renderHook(
     () => {
-      const [sections, setSections] = useState([editedSection(assertCurrent)])
+      const [sections, setSections] = useState([section])
       const sectionsRef = useRef(sections)
       sectionsRef.current = sections
       return {
@@ -331,8 +334,9 @@ it.each([
 // Race: an auto save could write the typed text back over the file that Discard just restored.
 it.each([
   { pressedAfterMs: 100, name: 'during the pause' },
-  { pressedAfterMs: 500, name: 'while the auto save is writing' }
-])('keeps the file that Discard restored $name', async ({ pressedAfterMs }) => {
+  { pressedAfterMs: 500, name: 'while the auto save is writing' },
+  { pressedAfterMs: 100, name: 'while the view is closed', viewClosed: true }
+])('keeps the file that Discard restored $name', async ({ pressedAfterMs, viewClosed }) => {
   let finishWrite = (): void => {}
   const writing = new Promise<void>((resolve) => (finishWrite = resolve))
   const turnOffAutoSave = turnOnAutoSave()
@@ -344,8 +348,11 @@ it.each([
   })
   const detachController = attachEditorAutosaveController(useAppStore)
   try {
-    renderSectionSave(() => {})
+    const { result, unmount } = renderSectionSave(() => {})
     await act(() => vi.advanceTimersByTimeAsync(pressedAfterMs))
+    if (viewClosed) {
+      unmount()
+    }
     const discard = runGitPathMutationWithEditorsHeld(
       { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: { kind: 'local' } },
       ['edited.ts'],
@@ -356,7 +363,13 @@ it.each([
     finishWrite()
     await act(() => discard)
     await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
 
+    // Coming back from another tab shows the section that the view remembered.
+    const [remembered] = result.current.sections
+    unmount()
+    renderSectionSave(() => {}, null, remembered)
+    await act(() => vi.advanceTimersByTimeAsync(5000))
     expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
   } finally {
     detachController()

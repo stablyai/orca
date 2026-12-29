@@ -28,7 +28,7 @@ import {
   type EditorSaveTrigger
 } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
-import { isPhysicalFileHeld } from '../../autosave/editor-autosave-holds'
+import { isPhysicalFileHeld, wasGitDiscardedSince } from '../../autosave/editor-autosave-holds'
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
@@ -60,7 +60,6 @@ export function useCombinedDiffSectionSave({
   const writtenByLoadedResultRef = useRef(
     new WeakMap<GitDiffResult, { operation: DiffSection['operation']; content: string }>()
   )
-  const stoppedAutoSavesRef = useRef(new Map<string, string>())
   const runSectionSave = useCallback(
     async (
       sectionKey: string,
@@ -135,7 +134,7 @@ export function useCombinedDiffSectionSave({
           if (
             trigger === 'autosave' &&
             (isPhysicalFileHeld(fileKey) ||
-              stoppedAutoSavesRef.current.get(sectionKey) === section.modifiedContent)
+              wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
           ) {
             return null
           }
@@ -332,7 +331,7 @@ export function useCombinedDiffSectionSave({
     }
   }, [file, isVisible, saveSection, sectionsRef])
 
-  useCombinedDiffAutoSave({ file, saveSection, sections, sectionsRef, stoppedAutoSavesRef })
+  useCombinedDiffAutoSave({ saveSection, sections, sectionsRef })
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {

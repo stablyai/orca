@@ -8,7 +8,7 @@ import {
   type EditorSaveQuiesceDetail
 } from '@/lib/editor/autosave/editor-autosave'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
+import { editorFileHoldKey, pathMutationHoldKeys, recordGitDiscard } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
@@ -163,6 +163,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         // Hold all workspace views during Git discard; older-host compare fallback cannot reject a write that read just before Git changed disk.
         const keys = pathMutationHoldKeys(state, detail)
         release = holdAutoSave(keys)
+        recordGitDiscard(keys)
         // Combined diffs write outside the save queue, but take the same lock.
         sectionWrites = [...keys].map((key) => withEditorFileWriteLock(key, async () => {}))
         matchingFiles = state.openFiles.filter((file) => keys.has(editorFileHoldKey(state, file)))
