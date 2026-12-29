@@ -88,6 +88,7 @@ export function NativeChatQueuedMessageComposer({
           canSend={!editor.acquiring && !editor.saving}
           structuredTransport={{
             ...attachTo.transport,
+            harnessSwitch: null,
             sendOut: false,
             sendBlockedReason: undefined,
             acceptsImages: editor.imagesCapable && attachTo.transport.acceptsImages !== false

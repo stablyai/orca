@@ -4,6 +4,8 @@ import type { NativeChatStructuredComposerTransport } from './native-chat-struct
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { nativeChatImageSendBlock } from '../../attachments/chips/native-chat-image-reattach'
 import {
+  isBareStructuredAgentSessionGoalCommand,
+  isStructuredAgentSessionGoalSetCommand,
   isStructuredAgentSessionHostCommand,
   structuredAgentSessionCommandChangesConversation
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
@@ -29,13 +31,24 @@ export function composerImageLimit(
 }
 
 function imageCountHintForDraft(
-  agent: AgentType,
-  transport: ImageTransport | undefined,
-  count: number,
+  input: Parameters<typeof nativeChatComposerSendState>[0],
   t: Translate = translate
 ): NativeChatComposerSendState['imageCountHint'] {
+  const { structuredTransport: transport, editSession, draft, goalMode } = input
+  const agent = editSession?.targetAgent ?? input.agent
+  const count = input.imageAttachments.length
   const limit = composerImageLimit(agent, transport)
   if (limit === undefined || count === 0) {
+    return undefined
+  }
+  // Host objectives include attachment paths as text. Queued edits still save image blocks.
+  if (
+    !editSession &&
+    transport?.threadGoal !== undefined &&
+    (goalMode ||
+      isBareStructuredAgentSessionGoalCommand(draft) ||
+      isStructuredAgentSessionGoalSetCommand(draft))
+  ) {
     return undefined
   }
   return {
@@ -98,7 +111,7 @@ export function nativeChatComposerSendState(
           | 'promptSuggestion'
         >
       | undefined
-    editSession: { canSave: boolean } | undefined
+    editSession: { canSave: boolean; targetAgent?: AgentType } | undefined
     isWorking: boolean
     canStop: boolean
     /** The draft is an Orca command such as /resume, which runs without the agent. */
@@ -117,12 +130,7 @@ export function nativeChatComposerSendState(
   t?: Translate
 ): NativeChatComposerSendState {
   const { structuredTransport: transport } = input
-  const imageCountHint = imageCountHintForDraft(
-    input.agent,
-    transport,
-    input.imageAttachments.length,
-    t
-  )
+  const imageCountHint = imageCountHintForDraft(input, t)
   const imageBlock = nativeChatImageSendBlock(input.imageAttachments, t)
   const sideChatHold = input.sideChatOpening === true && !input.editSession
   const sendPending = sideChatHold && input.sideChatSent === true

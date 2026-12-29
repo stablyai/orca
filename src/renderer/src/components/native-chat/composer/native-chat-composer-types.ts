@@ -76,6 +76,7 @@ export type NativeChatComposerProps = {
   terminalTabId: string
   /** Input-only edit session: every submit saves, Escape cancels, and send-only actions are absent. */
   editSession?: {
+    targetAgent?: AgentType
     save: () => void
     cancel: () => void
     canSave: boolean
