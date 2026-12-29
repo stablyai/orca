@@ -1,5 +1,5 @@
 import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
-import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
+import { reviewSetupTrustMismatch, warnSetupNotChecked } from './created-worktree-setup-trust'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
@@ -182,6 +182,9 @@ export function createCreateWorktree(
             target,
             options?.hookTrustContext
           )
+          if (options?.setupNotChecked) {
+            warnSetupNotChecked(get(), repoId, creationHostId)
+          }
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {
