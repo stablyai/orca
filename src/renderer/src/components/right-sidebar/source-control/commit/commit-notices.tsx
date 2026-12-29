@@ -76,7 +76,7 @@ export function CommitNotices({
           id="commit-area-remote-error"
           role="alert"
           aria-live="polite"
-          className="mt-2 pb-1 text-[11px] leading-4 text-destructive [overflow-wrap:anywhere]"
+          className="mt-2 pb-1 text-2xs text-destructive [overflow-wrap:anywhere]"
         >
           {remoteActionError}
         </p>
@@ -87,7 +87,7 @@ export function CommitNotices({
           role={createPrIntentNotice.tone === 'destructive' ? 'alert' : 'status'}
           aria-live="polite"
           className={cn(
-            'mt-2 flex min-w-0 flex-col items-start gap-1 pb-1 text-[11px] leading-4',
+            'mt-2 flex min-w-0 flex-col items-start gap-1 pb-1 text-2xs',
             createPrIntentNotice.tone === 'destructive'
               ? 'text-destructive'
               : 'text-muted-foreground'
@@ -116,7 +116,7 @@ export function CommitNotices({
           id="commit-area-generate-error"
           role="alert"
           aria-live="polite"
-          className="mt-2 pb-1 text-[11px] leading-4 text-destructive wrap-anywhere"
+          className="mt-2 pb-1 text-2xs text-destructive wrap-anywhere"
         >
           {generateError}
         </p>

@@ -219,7 +219,7 @@ export function CommitArea({
         <p
           id="commit-area-diverged-twins"
           role="status"
-          className="mt-2 flex items-start gap-1 pb-1 text-[11px] leading-4 text-status-warning-text [overflow-wrap:anywhere]"
+          className="mt-2 flex items-start gap-1 pb-1 text-2xs text-status-warning-text [overflow-wrap:anywhere]"
         >
           <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0">{divergedTwinsNotice}</span>
