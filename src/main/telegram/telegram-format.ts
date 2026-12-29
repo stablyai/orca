@@ -199,10 +199,11 @@ export function markdownToTelegramHtml(
 ): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
+  let lastLiteralClose: number | undefined
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    const codeBlock = readFencedCodeBlock(lines, i, layout === 'telegram')
+    const codeBlock = readFencedCodeBlock(lines, i, layout === 'telegram', lastLiteralClose)
     if (codeBlock) {
       const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))
       blocks.push(
@@ -211,6 +212,7 @@ export function markdownToTelegramHtml(
           : `<pre><code>${body}</code></pre>`
       )
       i = codeBlock.nextLine
+      lastLiteralClose = codeBlock.literal ? i - 1 : undefined
       continue
     }
     const delimiterLine = lines[i + 1] ?? ''

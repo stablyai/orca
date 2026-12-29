@@ -104,6 +104,24 @@ describe('telegram-format', () => {
     )
   })
 
+  it('restores a literal fence after a CR-only blank line', () => {
+    const source = '\r    ````ts\r    value\r    ````'
+    expect(markdownToTelegramHtml(telegramFenceIndent(source.trim(), source))).toBe(
+      '<pre><code>````ts\nvalue\n````</code></pre>'
+    )
+  })
+
+  it('keeps adjacent literal examples without promoting a step fence to an example', () => {
+    const block = '    ````sh\n    ls\n    ````'
+    const literal = '<pre><code>````sh\nls\n````</code></pre>'
+    expect(markdownToTelegramHtml([block, block, '', block].join('\n'))).toBe(
+      [literal, literal, '', literal].join('\n')
+    )
+    expect(markdownToTelegramHtml(['1. Run', '', block, block].join('\n'))).toBe(
+      '1. Run\n\n<pre><code class="language-sh">ls</code></pre>\n<pre><code class="language-sh">ls</code></pre>'
+    )
+  })
+
   it('keeps indented triple-backtick commands highlighted after instructions', () => {
     const command = '    ```sh\n    echo ok\n    ```'
     for (const intro of [

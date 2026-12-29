@@ -4,6 +4,7 @@ type FencedCodeBlock = {
   lang: string
   codeLines: string[]
   nextLine: number
+  literal?: true
 }
 
 type CodeFence = { char: string; length: number; lang: string; indent: number }
@@ -38,11 +39,16 @@ export function telegramFenceIndent(text: string, original?: string | null): str
   if (!original || !text.startsWith('````')) {
     return text
   }
-  const indent = /^(?:[ \t]*\r?\n)*( {4,})(?=`{4,})/.exec(original)?.[1]
+  const indent = /^(?:[ \t]*[\r\n])*( {4,})(?=`{4,})/.exec(original)?.[1]
   return indent ? indent + text : text
 }
 
-function canBeLiteralExample(lines: readonly string[], start: number, fence: CodeFence): boolean {
+function canBeLiteralExample(
+  lines: readonly string[],
+  start: number,
+  fence: CodeFence,
+  lastLiteralClose?: number
+): boolean {
   if (fence.indent < 4 || fence.char !== '`' || fence.length < 4) {
     return false
   }
@@ -50,7 +56,7 @@ function canBeLiteralExample(lines: readonly string[], start: number, fence: Cod
   while (previous >= 0 && !lines[previous]?.trim()) {
     previous -= 1
   }
-  if (previous < 0) {
+  if (previous < 0 || previous === lastLiteralClose) {
     return true
   }
   // Indentation immediately after an instruction, or under a step, belongs to that step.
@@ -62,7 +68,8 @@ function canBeLiteralExample(lines: readonly string[], start: number, fence: Cod
 export function readFencedCodeBlock(
   lines: readonly string[],
   start: number,
-  literalExamples = false
+  literalExamples = false,
+  lastLiteralClose?: number
 ): FencedCodeBlock | null {
   const fence = parseOpeningFence(lines[start] ?? '')
   if (!fence) {
@@ -78,11 +85,12 @@ export function readFencedCodeBlock(
   if (
     literalExamples &&
     i < lines.length &&
-    canBeLiteralExample(lines, start, fence) &&
+    canBeLiteralExample(lines, start, fence, lastLiteralClose) &&
     lines.slice(start + 1, i + 1).every((line) => !line.trim() || line.startsWith('    '))
   ) {
     return {
       lang: '',
+      literal: true,
       codeLines: lines.slice(start, i + 1).map((line) => line.slice(4)),
       nextLine: i + 1
     }
