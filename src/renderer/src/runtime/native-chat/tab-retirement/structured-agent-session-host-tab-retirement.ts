@@ -1,3 +1,4 @@
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isReopenedChatTabId,
@@ -75,16 +76,25 @@ export function retireStructuredAgentSessionTab(args: {
       return false
     }
   }
+  const pairing =
+    args.target.kind === 'environment' && args.force
+      ? captureRuntimeTargetPairing(args.target)
+      : undefined
   // Why: main echoes the host tab id it was asked to close, never this window's tab id.
   const closeHostTab = () =>
     withLocalSessionTabCloseOwner(args.worktreeId, hostTabId, async () =>
-      callRuntimeRpc<unknown>(args.target, 'session.tabs.close', {
-        worktree: toRuntimeWorktreeSelector(args.worktreeId),
-        tabId: hostTabId,
-        ...(args.target.kind === 'environment' && args.force
-          ? await userTabCloseParams(args.target.environmentId, { reason: 'user', force: true })
-          : { reason: 'user' })
-      })
+      callRuntimeRpc<unknown>(
+        pairing?.target ?? args.target,
+        'session.tabs.close',
+        {
+          worktree: toRuntimeWorktreeSelector(args.worktreeId),
+          tabId: hostTabId,
+          ...(args.target.kind === 'environment' && args.force
+            ? await userTabCloseParams(args.target.environmentId, { reason: 'user', force: true })
+            : { reason: 'user' })
+        },
+        { expectedEnvironmentPairingRevision: pairing?.revision }
+      )
     )
   const run = async (): Promise<boolean> => {
     // Provisional local launches may never have published a snapshot row; agentSession.close fences creates and retires any landed tab.

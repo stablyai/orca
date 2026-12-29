@@ -1,3 +1,4 @@
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { closeMobileStructuredSessionPresentation } from '../../session-tabs/chat/structured-session-tab-presentation'
 import {
@@ -40,7 +41,7 @@ export class ListedDocumentClose {
       closed:
         tab.type === 'agent-session'
           ? this.closeChat(worktreeId, tab, options)
-          : this.closeEditor(worktreeId, tab, options.force),
+          : this.closeEditor(worktreeId, tab, options.editorClose),
       declined: delegatedMobileSessionTabClose()
     }
   }
@@ -66,7 +67,7 @@ export class ListedDocumentClose {
   private async closeEditor(
     worktreeId: string,
     tab: MobileEditorSessionTab,
-    force: boolean | undefined
+    editorClose: EditorCloseConsent = {}
   ): Promise<true> {
     const { mainSurfaces, window, layout } = this.deps
     const { notifier } = window
@@ -76,7 +77,7 @@ export class ListedDocumentClose {
         ...(notifier?.closeSessionTab
           ? {
               closeSessionTabInWindow: (tabId, inWorktreeId) =>
-                notifier.closeSessionTab!(tabId, inWorktreeId, { force })
+                notifier.closeSessionTab!(tabId, inWorktreeId, { editorClose })
             }
           : {}),
         ownsMainLayoutTab: (inWorktreeId, tabId) =>
@@ -85,7 +86,7 @@ export class ListedDocumentClose {
       },
       worktreeId,
       tab,
-      force
+      editorClose
     )
     return true
   }

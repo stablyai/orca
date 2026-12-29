@@ -1,3 +1,4 @@
+import { editorCloseConsentSchema } from '../../workspace-layout/client-views/editor-close-consent'
 import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -67,6 +68,8 @@ export const CloseTab = lazyZodSchema(() =>
     retiredChatSessionId: z.string().min(1).optional(),
     // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
     force: z.literal(true).optional(),
+    // Older hosts strip this field. Sending force for a file could discard a newer host draft.
+    editorClose: editorCloseConsentSchema.optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
     person: SessionTabListPerson.optional(),
     // The terminal handle the client saw; a pane now running another terminal refuses. Gate on

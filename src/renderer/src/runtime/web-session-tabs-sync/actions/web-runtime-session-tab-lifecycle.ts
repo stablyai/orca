@@ -1,3 +1,4 @@
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabCloseResult,
@@ -96,6 +97,7 @@ export async function closeWebRuntimeSessionTab(args: {
   expectedPairingRevision?: number
   /** The user confirmed closing a pinned tab; sent only to hosts that honour it. */
   force?: boolean
+  editorClose?: EditorCloseConsent
   /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
   replay?: true
 }): Promise<WebRuntimeSessionTabCloseOutcome> {
@@ -122,6 +124,7 @@ export async function replayWebSessionTabCloses(
       ...(replay.owner.pairingRevision !== undefined
         ? { expectedPairingRevision: replay.owner.pairingRevision }
         : {}),
+      ...(replay.editorClose ? { editorClose: replay.editorClose } : {}),
       ...(replay.force ? { force: true } : {})
     })
     const settled = settleWebSessionCloseReplay(
@@ -165,6 +168,7 @@ async function callWebRuntimeSessionTabMethod(
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
     force?: boolean
+    editorClose?: EditorCloseConsent
     replay?: true
   }
 ): Promise<TabOutcome> {
@@ -175,7 +179,7 @@ async function callWebRuntimeSessionTabMethod(
         captureWebSessionIntentOwner(environmentId),
         args.worktreeId,
         [toHostSessionTabId(args.tabId)],
-        args.force
+        args
       )
     }
     return 'failed'
@@ -261,7 +265,7 @@ async function callWebRuntimeSessionTabMethod(
               terminal: args.terminalHandle
             }
           : isClose
-            ? userCloseParams
+            ? { ...userCloseParams, ...(args.editorClose ? { editorClose: args.editorClose } : {}) }
             : {})
       },
       timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS
@@ -306,7 +310,7 @@ async function callWebRuntimeSessionTabMethod(
         intentOwner,
         args.worktreeId,
         frameDrawn ? [closeHostTabId] : [...closeIntentTabIds].toReversed(),
-        args.force
+        args
       )
     } else {
       for (const hostTabId of closeIntentTabIds) {

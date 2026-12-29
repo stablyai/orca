@@ -32,13 +32,15 @@ export function createWorkspaceTabCloseCommands({
   const closeEditorIfUnreferenced = (
     entityId: string,
     closingTabId: string,
-    whenEmptied: (() => void) | null
+    whenEmptied: (() => void) | null,
+    pinConfirmed?: boolean
   ) => {
     const otherReference = editorContentIsReferenced(useAppStore.getState(), entityId, closingTabId)
     if (!otherReference && needsSavePromptOnClose(useAppStore.getState(), entityId)) {
       // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
       requestEditorFileClose(entityId, {
         tabId: closingTabId,
+        pinConfirmed,
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })
       return false
@@ -50,6 +52,7 @@ export function createWorkspaceTabCloseCommands({
   const closeItem = (
     itemId: string,
     opts?: {
+      pinConfirmed?: boolean
       whenEmptied?: () => void
       skipRunningProcessConfirm?: boolean
       beforeClose?: () => boolean
@@ -69,7 +72,9 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id, { recordClose: 'user' })) {
+        if (
+          state.closeUnifiedTab(item.id, { recordClose: 'user', pinConfirmed: opts?.pinConfirmed })
+        ) {
           whenEmptied?.()
         }
       }
@@ -168,8 +173,8 @@ export function createWorkspaceTabCloseCommands({
         if (!live || !isEditorTabContentType(live.contentType)) {
           return
         }
-        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied)) {
-          closeUnifiedTab(item.id)
+        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied, opts?.pinConfirmed)) {
+          closeUnifiedTab(item.id, { pinConfirmed: opts?.pinConfirmed })
           whenEmptied?.()
         }
       })

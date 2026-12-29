@@ -198,12 +198,23 @@ describe('closing unmounted host editor tabs (#72360)', () => {
       '# Unsaved draft'
     )
 
-    // Confirmed discard (force: true) retires the surviving dirty view.
     await expect(
       runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
         reason: 'user',
         person: 'owner',
         force: true
+      })
+    ).rejects.toThrow(HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR)
+    expect(store.getWorkspaceSession().openFilesByWorktree?.[wt]?.[0]?.dirtyDraftContent).toBe(
+      '# Unsaved draft'
+    )
+
+    // Only explicit discard retires the surviving dirty view.
+    await expect(
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
+        reason: 'user',
+        person: 'owner',
+        editorClose: { discardUnsavedDraft: true }
       })
     ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
     await expect

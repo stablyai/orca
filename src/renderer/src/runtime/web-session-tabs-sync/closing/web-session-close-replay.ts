@@ -1,5 +1,6 @@
 // Persist undelivered closes across disconnect/reload; replay once reachable or authoritative snapshots resurrect optimistically removed tabs.
 
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   PAIRED_TERMINAL_TAB_CLOSE_INTENT_MAX_AGE_MS,
@@ -39,6 +40,7 @@ export type WebSessionCloseReplay = {
   hostTabIds: readonly string[]
   intentKey: string
   force?: true
+  editorClose?: EditorCloseConsent
 }
 
 // Session-scoped on purpose: after a reload a held close starts a fresh attempt count.
@@ -133,7 +135,7 @@ export function holdWebSessionCloseForReplay(
   owner: WebSessionIntentOwner,
   worktreeId: string,
   hostTabIds: readonly string[],
-  options: { force?: boolean } = {}
+  options: { force?: boolean; editorClose?: EditorCloseConsent } = {}
 ): void {
   hideHeldClose(owner, worktreeId, hostTabIds)
   if (!worktreeId || !hostTabIds[0]) {
@@ -146,6 +148,7 @@ export function holdWebSessionCloseForReplay(
       worktreeId,
       closedAt: Date.now(),
       ...(owner.pairingRevision !== undefined ? { pairingRevision: owner.pairingRevision } : {}),
+      ...(options.editorClose ? { editorClose: options.editorClose } : {}),
       ...(options.force ? { force: true as const } : {})
     })
   )
@@ -203,6 +206,7 @@ export function takeDueWebSessionCloseReplays(
       worktreeId: intent.worktreeId,
       hostTabIds: intent.hostTabIds,
       intentKey,
+      ...(intent.editorClose ? { editorClose: intent.editorClose } : {}),
       ...(intent.force ? { force: true as const } : {})
     })
   }

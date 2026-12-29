@@ -1,4 +1,5 @@
 // Hold undelivered paired-tab closes for replay.
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import { isPairingRefusedError, RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { holdWebSessionCloseForReplay } from './web-session-close-replay'
 import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-close-intent-store'
@@ -27,14 +28,14 @@ export function holdUndeliveredUserClose(
   intentOwner: WebSessionIntentOwner,
   worktreeId: string,
   hostTabIds: readonly string[],
-  force: boolean | undefined
+  options: { force?: boolean; editorClose?: EditorCloseConsent }
 ): void {
   holdWebSessionCloseForReplay(
     appPairedTerminalTabCloseIntentStore,
     intentOwner,
     worktreeId,
     hostTabIds,
-    { force }
+    options
   )
   scheduleWebSessionCloseReplayRelist(intentOwner.environmentId, worktreeId)
 }

@@ -1,3 +1,4 @@
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { recordWebSessionCloseIntent } from './web-session-close-intent'
@@ -19,8 +20,7 @@ export function notifyHostOfMirroredEditorClose(
   fileId: string,
   /** Limits the close to this one view of the file. */
   tabId?: string,
-  /** The interactive window already resolved dirty state (saved or Don't Save), so headless hosts may retire persisted drafts. */
-  options?: { readonly force?: boolean }
+  editorClose?: EditorCloseConsent
 ): boolean {
   if (!worktreeId) {
     return false
@@ -75,7 +75,9 @@ export function notifyHostOfMirroredEditorClose(
             tabId: tab.id,
             environmentId: runtimeEnvironmentId,
             reason: 'user',
-            ...(options?.force ? { force: true } : {})
+            ...(editorClose?.pinConfirmed || editorClose?.discardUnsavedDraft
+              ? { editorClose }
+              : {})
           })
         )
       )

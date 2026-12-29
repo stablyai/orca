@@ -1,3 +1,4 @@
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeMobileSessionTabCloseResult,
@@ -18,6 +19,7 @@ export type MobileSessionTabCloseOptions = {
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority
   force?: boolean
+  editorClose?: EditorCloseConsent
 }
 
 // Tombstones hide tabs until activation; only proven host retirement may hide a still-published tab.

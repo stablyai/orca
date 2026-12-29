@@ -1,3 +1,4 @@
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import {
   retireMobileSessionTabSelection,
   resolveMobileSessionActiveTab
@@ -8,7 +9,10 @@ import type {
   RuntimeMobileSessionMarkdownTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
+import {
+  EDITOR_TAB_UNSAVED_DRAFT_ERROR,
+  SESSION_TAB_CLOSE_PINNED_ERROR
+} from '#shared/workspace-layout/client-views/session-tab-close'
 import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
@@ -120,7 +124,7 @@ export function retireHeadlessEditorTab(
   session: WorkspaceSessionState,
   worktreeId: string,
   tab: Pick<HeadlessEditorTab, 'id' | 'filePath'>,
-  force = false
+  consent: EditorCloseConsent = {}
 ): WorkspaceSessionState | null {
   const workspace = editorWorkspace(session, worktreeId)
   const files = workspace.editorFiles ?? []
@@ -129,6 +133,9 @@ export function retireHeadlessEditorTab(
   if (exactTab) {
     if (exactTab.contentType !== 'editor') {
       return null
+    }
+    if (exactTab.isPinned && !consent.pinConfirmed) {
+      throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
     }
     const resolved = editorTabFile(workspace, exactTab.entityId)
     file =
@@ -151,7 +158,7 @@ export function retireHeadlessEditorTab(
   const hasOtherView =
     exactTab !== undefined && hasOtherEditorView(workspace, exactTab.id, exactTab.entityId)
   // No window here can prompt to save, and the draft lives nowhere else.
-  if (!hasOtherView && holdsUnsavedText(file) && !force) {
+  if (!hasOtherView && holdsUnsavedText(file) && !consent.discardUnsavedDraft) {
     throw new Error(HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR)
   }
   const unifiedTabId = exactTab?.id ?? tab.id
@@ -205,12 +212,17 @@ export function retireHeadlessMobileSessionEditorTab(
   { sessions, tabs }: HeadlessEditorRetirementHost,
   worktreeId: string,
   tab: { id: string; type: string; filePath?: string },
-  force = false
+  consent: EditorCloseConsent = {}
 ): boolean {
   const session = sessions.getWorkspaceSessionForWorktree(worktreeId)
   const next =
     session && (tab.type === 'markdown' || tab.type === 'file') && tab.filePath
-      ? retireHeadlessEditorTab(session, worktreeId, { id: tab.id, filePath: tab.filePath }, force)
+      ? retireHeadlessEditorTab(
+          session,
+          worktreeId,
+          { id: tab.id, filePath: tab.filePath },
+          consent
+        )
       : null
   if (!next) {
     return false

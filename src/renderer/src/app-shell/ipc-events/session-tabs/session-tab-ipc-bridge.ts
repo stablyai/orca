@@ -59,7 +59,8 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
   )
 
   unsubs.push(
-    window.api.ui.onSessionTabCloseRequest(({ requestId, tabId, worktreeId, expiresAt, force }) => {
+    window.api.ui.onSessionTabCloseRequest((request) => {
+      const { requestId, tabId, worktreeId, expiresAt, force, editorClose } = request
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
@@ -120,12 +121,19 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
       const visibleId = browserTarget?.workspaceId ?? localTabId
       const closeUnlessPinned = (): void => {
         const currentStore = useAppStore.getState()
-        const isPinned = !force && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
+        const isPinned =
+          !force &&
+          !editorClose?.pinConfirmed &&
+          isUnifiedTabPinned(currentStore, worktreeId, visibleId)
         const unsentNotes = browserTarget
           ? hasUnsentBrowserNotes(currentStore, browserTarget.workspaceId)
           : false
         // Whoever asked may be away from this window, so its pin dialog could wait unseen.
-        if (!unsentNotes && isPinned && shouldConfirmPinnedTabClose(currentStore)) {
+        if (
+          !unsentNotes &&
+          isPinned &&
+          (!browserTarget || shouldConfirmPinnedTabClose(currentStore))
+        ) {
           respond(SESSION_TAB_CLOSE_PINNED_ERROR)
           return
         }
@@ -137,7 +145,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
           unsentNotes
         })
       }
-      if (browserTarget || force) {
+      if (browserTarget || editorClose?.discardUnsavedDraft) {
         closeUnlessPinned()
         return
       }

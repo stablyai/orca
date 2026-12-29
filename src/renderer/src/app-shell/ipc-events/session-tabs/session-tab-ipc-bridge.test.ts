@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
@@ -54,8 +55,11 @@ it('keeps the last view of unsaved text open unless the caller agreed to lose it
   })
   registerSessionTabIpcBridge([])
   const drawn = await drawTabsFromMain(useAppStore)
-  const close = async (tabId: string, force?: true): Promise<string | undefined> => {
-    listeners[0]?.({ requestId: tabId, tabId, worktreeId: WT, ...(force ? { force } : {}) })
+  const close = async (
+    tabId: string,
+    editorClose?: SessionTabCloseRequest['editorClose']
+  ): Promise<string | undefined> => {
+    listeners[0]?.({ requestId: tabId, tabId, worktreeId: WT, editorClose })
     await drawn.settle()
     return responses.pop()?.error
   }
@@ -71,18 +75,30 @@ it('keeps the last view of unsaved text open unless the caller agreed to lose it
   await drawn.settle()
   const [first = '', second = ''] = tabIds()
   const fileId = useAppStore.getState().openFiles[0]?.id ?? ''
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/u'), confirmClosePinnedTab: false }
+  })
+  useAppStore.getState().pinTab(second)
+  await drawn.settle()
+  expect(await close(second)).toBe('session_tab_close_pinned')
+  expect(await close(second, { pinConfirmed: true })).toBeUndefined()
+  expect(tabIds()).toEqual([first])
+
   useAppStore.getState().setEditorDraft(fileId, 'typed, not saved')
   useAppStore.getState().markFileDirty(fileId, true)
   await drawn.settle()
-
-  expect(await close(second)).toBeUndefined()
-  expect(tabIds()).toEqual([first])
 
   expect(await close(first)).toBe('editor_tab_has_unsaved_draft')
   expect(tabIds()).toEqual([first])
   expect(useAppStore.getState().editorDrafts[fileId]).toBe('typed, not saved')
 
-  expect(await close(first, true)).toBeUndefined()
+  useAppStore.getState().pinTab(first)
+  await drawn.settle()
+  expect(await close(first, { pinConfirmed: true })).toBe('editor_tab_has_unsaved_draft')
+  expect(useAppStore.getState().editorDrafts[fileId]).toBe('typed, not saved')
+  expect(await close(first, { discardUnsavedDraft: true })).toBe('session_tab_close_pinned')
+  expect(tabIds()).toEqual([first])
+  expect(await close(first, { pinConfirmed: true, discardUnsavedDraft: true })).toBeUndefined()
   expect(tabIds()).toEqual([])
   drawn.close()
 })

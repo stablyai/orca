@@ -1,10 +1,14 @@
 // Closes a mobile/paired editor session tab: tries the host window when it owns the workspace,
 // falling back to main's layout or headless session retirement when the window has not mounted it.
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { SESSION_TAB_NOT_FOUND_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
+import {
+  SESSION_TAB_CLOSE_PINNED_ERROR,
+  SESSION_TAB_NOT_FOUND_ERROR
+} from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import { editorTabFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -29,7 +33,7 @@ export async function closeMobileEditorSessionTab(
   ops: MobileEditorSessionCloseOps,
   worktreeId: string,
   tab: MobileEditorSessionTab,
-  force: boolean | undefined
+  consent: EditorCloseConsent
 ): Promise<void> {
   let windowError: Error | undefined
   if (windowOwns(worktreeId) && ops.closeSessionTabInWindow) {
@@ -47,8 +51,8 @@ export async function closeMobileEditorSessionTab(
     }
   }
   const closed =
-    (await closeEditorRowInMainLayout(host, ops, worktreeId, tab, force)) ??
-    retireHeadlessMobileSessionEditorTab(host, worktreeId, tab, force)
+    (await closeEditorRowInMainLayout(host, ops, worktreeId, tab, consent)) ??
+    retireHeadlessMobileSessionEditorTab(host, worktreeId, tab, consent)
   if (!closed) {
     throw windowError ?? new Error('runtime_unavailable')
   }
@@ -59,26 +63,27 @@ async function closeEditorRowInMainLayout(
   ops: MobileEditorSessionCloseOps,
   worktreeId: string,
   tab: MobileEditorSessionTab,
-  force: boolean | undefined
+  consent: EditorCloseConsent
 ): Promise<true | null> {
   if (!ops.ownsMainLayoutTab(worktreeId, tab.id)) {
     return null
   }
   const isDirty =
-    !force &&
+    !consent.discardUnsavedDraft &&
     isDirtyEditorTab(host.sessions.getWorkspaceSessionForWorktree(worktreeId), worktreeId, tab)
   const reply = await ops.applyLayoutCommand({
     type: 'closeTabs',
     workspace: worktreeId,
     tabIds: [tab.id],
-    ...(force ? { force: true } : isDirty ? { dirtyTabIds: [tab.id] } : {})
+    refusePinned: !consent.pinConfirmed,
+    ...(isDirty ? { dirtyTabIds: [tab.id] } : {})
   })
   if (!reply.ok && reply.code === 'workspace_not_found') {
     return null
   }
   const refusal = reply.ok ? reply.result.refused?.[0]?.code : reply.code
   if (refusal) {
-    throw new Error(refusal)
+    throw new Error(refusal === 'tab_pinned' ? SESSION_TAB_CLOSE_PINNED_ERROR : refusal)
   }
   return true
 }

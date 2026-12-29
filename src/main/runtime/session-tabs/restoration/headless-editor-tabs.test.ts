@@ -28,6 +28,7 @@ describe('retireHeadlessEditorTab', () => {
         [WORKTREE_ID]: [
           {
             id: 'tab-replacement',
+            isPinned: true,
             entityId: file.filePath,
             groupId: 'g-1',
             worktreeId: WORKTREE_ID,
@@ -60,17 +61,15 @@ describe('retireHeadlessEditorTab', () => {
         session,
         WORKTREE_ID,
         { id: 'tab-orig', filePath: file.filePath },
-        true
+        { discardUnsavedDraft: true }
       )
     ).toBeNull()
 
     // Retiring one split view keeps the surviving tab and its unsaved draft without force.
-    const afterSplitClose = retireHeadlessEditorTab(
-      session,
-      WORKTREE_ID,
-      { id: 'tab-split', filePath: file.filePath },
-      false
-    )
+    const afterSplitClose = retireHeadlessEditorTab(session, WORKTREE_ID, {
+      id: 'tab-split',
+      filePath: file.filePath
+    })
     expect(afterSplitClose?.unifiedTabs?.[WORKTREE_ID]?.map((t) => t.id)).toEqual([
       'tab-replacement'
     ])
@@ -78,23 +77,18 @@ describe('retireHeadlessEditorTab', () => {
       '# Draft'
     )
 
-    // Retiring the last view refuses without force, then drops both when forced.
+    const last = { id: 'tab-replacement', filePath: file.filePath }
     expect(() =>
-      retireHeadlessEditorTab(
-        afterSplitClose!,
-        WORKTREE_ID,
-        { id: 'tab-replacement', filePath: file.filePath },
-        false
-      )
+      retireHeadlessEditorTab(afterSplitClose!, WORKTREE_ID, last, { discardUnsavedDraft: true })
+    ).toThrow('session_tab_close_pinned')
+    expect(() =>
+      retireHeadlessEditorTab(afterSplitClose!, WORKTREE_ID, last, { pinConfirmed: true })
     ).toThrow(HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR)
-
-    const afterForceClose = retireHeadlessEditorTab(
-      afterSplitClose!,
-      WORKTREE_ID,
-      { id: 'tab-replacement', filePath: file.filePath },
-      true
-    )
-    expect(afterForceClose?.unifiedTabs?.[WORKTREE_ID]).toEqual([])
-    expect(afterForceClose?.openFilesByWorktree?.[WORKTREE_ID]).toEqual([])
+    const discarded = retireHeadlessEditorTab(afterSplitClose!, WORKTREE_ID, last, {
+      pinConfirmed: true,
+      discardUnsavedDraft: true
+    })
+    expect(discarded?.unifiedTabs?.[WORKTREE_ID]).toEqual([])
+    expect(discarded?.openFilesByWorktree?.[WORKTREE_ID]).toEqual([])
   })
 })

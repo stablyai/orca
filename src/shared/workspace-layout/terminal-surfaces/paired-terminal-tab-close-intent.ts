@@ -1,3 +1,7 @@
+import {
+  editorCloseConsentSchema,
+  type EditorCloseConsent
+} from '../client-views/editor-close-consent'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -13,6 +17,7 @@ export type PairedTerminalTabCloseIntent = {
   pairingRevision?: number
   /** The user confirmed closing a pinned tab; the replay keeps that confirmation. */
   force?: true
+  editorClose?: EditorCloseConsent
 }
 
 /** How many unreplayed closes one environment may hold before the oldest are dropped. */
@@ -29,7 +34,8 @@ export const pairedTerminalTabCloseIntentSchema: z.ZodType<PairedTerminalTabClos
       worktreeId: z.string().min(1).max(1024),
       closedAt: z.number().int().nonnegative(),
       pairingRevision: z.number().int().nonnegative().optional(),
-      force: z.literal(true).optional()
+      force: z.literal(true).optional(),
+      editorClose: editorCloseConsentSchema.optional()
     })
   )
 

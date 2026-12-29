@@ -53,7 +53,7 @@ export function shouldConfirmPinnedTabClose(state: AppState): boolean {
 export function guardPinnedTabClose(params: {
   isPinned: boolean
   tabLabel: string
-  onClose: () => void
+  onClose: (pinConfirmed?: boolean) => void
   onCancel?: () => void
   /** The tab holds browser notes the user has not sent; closing discards them. */
   unsentNotes?: boolean
@@ -67,7 +67,7 @@ export function guardPinnedTabClose(params: {
 
   const request = {
     tabLabel,
-    onConfirm: onClose,
+    onConfirm: () => onClose(isPinned),
     ...(onCancel ? { onCancel } : {}),
     ...(unsentNotes ? { unsentNotes: true as const } : {})
   }

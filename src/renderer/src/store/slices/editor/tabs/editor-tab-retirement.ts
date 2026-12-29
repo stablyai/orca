@@ -1,3 +1,4 @@
+import type { EditorCloseConsent } from '#shared/workspace-layout/client-views/editor-close-consent'
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import { keepEditsTypedWhileClosing } from '../closing/keep-edits-typed-while-closing'
 import type { EditorBufferKeepRequest } from '../buffers/editor-buffer-kept'
@@ -30,7 +31,7 @@ export function editorTabsRetirement(
   get: AppStoreGet,
   before: AppState,
   tabs: readonly Tab[],
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorCloseConsent
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -116,9 +117,7 @@ export function editorTabsRetirement(
         !file.isDirty ||
         placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
       ) {
-        notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
-          force: discarding || (tab.isPinned === true && !file.isDirty)
-        })
+        notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, options)
       }
     }
     const released = new Map(closed.map(({ file, tab }) => [file.id, tab.worktreeId]))
@@ -137,7 +136,7 @@ export function editorTabRetirement(
   get: AppStoreGet,
   before: AppState,
   tab: Tab,
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorCloseConsent
 ) {
   return editorTabsRetirement(set, get, before, [tab], options)
 }

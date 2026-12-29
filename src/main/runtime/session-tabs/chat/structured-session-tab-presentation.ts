@@ -1,3 +1,4 @@
+import { SESSION_TAB_CLOSE_PINNED_ERROR } from '#shared/workspace-layout/client-views/session-tab-close'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason
@@ -102,6 +103,9 @@ export async function closeMobileStructuredSessionPresentation(input: {
   runtime: StructuredSessionSurfaceRuntime
 }): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
+  if (input.tab.isPinned && !input.force && !input.notifier?.closeSessionTab) {
+    throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
+  }
   const hostlessRaw =
     !host && (input.reason === undefined || input.reason === 'user') && input.local()
   const surface = captureInstalledStructuredSessionSurface(input.tab.sessionId, input.runtime)

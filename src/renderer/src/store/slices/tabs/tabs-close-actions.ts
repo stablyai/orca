@@ -61,6 +61,7 @@ export function createTabsCloseActions(
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
         : editorTabRetirement(set, get, state, tab, {
+            pinConfirmed: opts?.pinConfirmed,
             discardUnsavedDraft: opts?.discardUnsavedDraft
           })
       forgetDesktopCreatedServerTab(tab.id)
@@ -117,7 +118,7 @@ export function createTabsCloseActions(
             worktreeId,
             sessionId: tab.entityId,
             tabId: tab.id,
-            force: tab.isPinned,
+            force: opts?.pinConfirmed,
             provisional,
             layoutOwner: state,
             // Main's frames draw this machine's chats, so main opens it again; not a moved folder's.

@@ -238,8 +238,9 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       command.bulk || command.skipEmptyCheck
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
-    const close = () =>
+    const close = (pinConfirmed?: boolean) =>
       commands.closeItem(tab.id, {
+        pinConfirmed,
         whenEmptied,
         skipRunningProcessConfirm: command.bulk,
         beforeClose: command.beforeClose

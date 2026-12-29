@@ -24,7 +24,7 @@ import type { TerminalEditorCloseQueueController } from './use-terminal-editor-c
 
 export type TerminalEditorCloseDialogActionsInput = Pick<
   TerminalEditorCloseQueueController,
-  | 'queuedEditorCloseTabId'
+  | 'queuedEditorCloseTarget'
   | 'isWindowClosePrompt'
   | 'cancelNativeWindowClose'
   | 'advanceEditorCloseQueue'
@@ -64,7 +64,7 @@ export function useTerminalEditorCloseDialogActions(
 ) {
   const {
     advanceEditorCloseQueue,
-    queuedEditorCloseTabId,
+    queuedEditorCloseTarget,
     isWindowClosePrompt,
     cancelNativeWindowClose,
     closedReactionsRef,
@@ -85,7 +85,7 @@ export function useTerminalEditorCloseDialogActions(
     }
     isClosingRef.current = true
     const fileId = saveDialogFileId
-    const tabId = queuedEditorCloseTabId(fileId)
+    const { tabId, pinConfirmed } = queuedEditorCloseTarget(fileId) ?? {}
     const file = useAppStore.getState().openFiles.find((candidate) => candidate.id === fileId)
     if (!file) {
       settleQueuedClose(fileId)
@@ -101,6 +101,7 @@ export function useTerminalEditorCloseDialogActions(
       const detail: EditorSaveAndCloseDetail = {
         fileId,
         tabId,
+        pinConfirmed,
         onNotClosed: (reason) => {
           notClosedReason = reason
           resolve(false)
@@ -149,7 +150,7 @@ export function useTerminalEditorCloseDialogActions(
     releaseCloseDialogGuardAfterDebounce()
   }, [
     advanceEditorCloseQueue,
-    queuedEditorCloseTabId,
+    queuedEditorCloseTarget,
     isWindowClosePrompt,
     inFlightSaveFileIdRef,
     isClosingRef,
@@ -174,22 +175,22 @@ export function useTerminalEditorCloseDialogActions(
       releaseCloseDialogGuardAfterDebounce()
       return
     }
-    const tabId = queuedEditorCloseTabId(fileId)
+    const { tabId, pinConfirmed } = queuedEditorCloseTarget(fileId) ?? {}
     const state = useAppStore.getState()
     const tab = tabId ? editorCloseTarget(state, tabId).tab : undefined
     if (tabId && (!tab || !editorTabNeedsSavePrompt(state, tab))) {
       if (tab) {
-        state.closeUnifiedTab(tab.id)
+        state.closeUnifiedTab(tab.id, { pinConfirmed })
       }
     } else {
-      await discardEditorFileChangesAndClose(fileId, tabId)
+      await discardEditorFileChangesAndClose(fileId, tabId, pinConfirmed)
     }
     settleQueuedClose(fileId)
     advanceEditorCloseQueue()
     releaseCloseDialogGuardAfterDebounce()
   }, [
     advanceEditorCloseQueue,
-    queuedEditorCloseTabId,
+    queuedEditorCloseTarget,
     isWindowClosePrompt,
     isClosingRef,
     releaseCloseDialogGuardAfterDebounce,
@@ -231,7 +232,8 @@ export function useTerminalEditorCloseDialogActions(
       if (onClosed) {
         closedReactionsRef.current.set(fileId, onClosed)
       }
-      queueEditorCloseRequests([customEvent.detail.tabId ?? fileId])
+      const { tabId, pinConfirmed } = customEvent.detail
+      queueEditorCloseRequests([tabId ?? fileId], pinConfirmed ? tabId : undefined)
     }
     window.addEventListener(
       ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT,
