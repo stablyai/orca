@@ -1,6 +1,6 @@
-import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { isWorktreeHidden } from '../../../../../../shared/worktree/visibility/hidden-worktrees'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { HiddenProjects } from '#shared/project/catalog/hidden-projects'
+import { isWorktreeHidden } from '#shared/worktree/visibility/hidden-worktrees'
+import type { Worktree } from '#shared/worktree/types'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 
 /**

@@ -21,7 +21,7 @@ import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { isWorktreeHidden } from '../../../../../../shared/worktree/visibility/hidden-worktrees'
+import { isWorktreeHidden } from '#shared/worktree/visibility/hidden-worktrees'
 
 function isHiddenByBotFilter(worktree: Worktree): boolean {
   return readBotHiddenWorktreeIdentities(useAppStore.getState(), readRuntimeStatuses()).has(

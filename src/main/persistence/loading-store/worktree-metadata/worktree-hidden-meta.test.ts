@@ -1,8 +1,8 @@
 // Hiding a workspace is one metadata stamp; showing it again leaves no trace behind.
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { mergeFolderWorkspace } from '../../../ipc/worktrees/folder-workspace-model'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import type { Repo } from '#shared/repository/repo-types'
+import { mergeFolderWorkspace } from '../../../workspaces/catalog/folder-workspace-model'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { mergeRuntimeFolderWorkspace } from '../../../runtime/workspaces/catalog/runtime-folder-workspace'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 

@@ -1,9 +1,6 @@
 // A reveal waits for its row unless every workspace it could mean is hidden.
 import { describe, expect, it } from 'vitest'
-import {
-  NO_HIDDEN_PROJECTS,
-  type HiddenProjects
-} from '../../../../../../shared/project/catalog/hidden-projects'
+import { NO_HIDDEN_PROJECTS, type HiddenProjects } from '#shared/project/catalog/hidden-projects'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { isRevealTargetHidden } from './reveal-target-hidden'
 

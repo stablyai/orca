@@ -1,10 +1,13 @@
 // A hidden workspace leaves the sidebar list, and nothing that lists other rows brings it back.
 import { describe, expect, it } from 'vitest'
-import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
-import { indexPendingVmCheckouts } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { NO_HIDDEN_PROJECTS } from '#shared/project/catalog/hidden-projects'
+import { indexPendingVmCheckouts } from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { Worktree } from '#shared/worktree/types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { computeVisibleWorktreeIds, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktreeIds,
+  type VisibleWorktreeOptions
+} from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { advanceIncrementalVisibleWorktrees } from './incremental-visible-worktrees'
 
 const hidden = makeWorktree({

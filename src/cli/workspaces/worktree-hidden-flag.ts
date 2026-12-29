@@ -1,5 +1,5 @@
 import { RuntimeClientError } from '../runtime/connection/types'
-import { isWorktreeHidden } from '../../shared/worktree/visibility/hidden-worktrees'
+import { isWorktreeHidden } from '#shared/worktree/visibility/hidden-worktrees'
 
 /** `--hide` stamps the workspace hidden from the sidebar; `--unhide` lists it again. */
 export function getWorktreeHiddenFlags(
