@@ -24,7 +24,15 @@ import type { TelegramHostService } from './telegram-host-service'
 export type ParsedTelegramRef =
   | { kind: 'workspace'; telegramBotId: string }
   | { kind: 'chat'; telegramBotId: string; chatId: number }
-  | { kind: 'message'; telegramBotId: string; chatId: number; threadId?: number; messageId: number }
+  | {
+      kind: 'message'
+      telegramBotId: string
+      chatId: number
+      threadId?: number
+      messageId: number
+      /** From before its group got a new id: no message there has this number. */
+      isLeft?: true
+    }
 
 export type PostableTelegramRef = Exclude<ParsedTelegramRef, { kind: 'workspace' }>
 
@@ -69,6 +77,22 @@ export function parseTelegramRef(raw: string): ParsedTelegramRef | null {
       : { kind: 'message', telegramBotId: botId, chatId, threadId, messageId }
   }
   return null
+}
+
+/** The one way in for a ref that a person, an assistant or a rule has: an older one leads to the
+ *  same group under the id it has now. */
+export function readTelegramRef(
+  { stateStore }: Pick<TelegramHostService, 'stateStore'>,
+  raw: string
+): ParsedTelegramRef | null {
+  const ref = parseTelegramRef(raw)
+  if (!ref || ref.kind === 'workspace') {
+    return ref
+  }
+  const chatId = stateStore.chatIdNow(ref.telegramBotId, ref.chatId)
+  return chatId === ref.chatId
+    ? ref
+    : { ...ref, chatId, ...(ref.kind === 'message' ? { isLeft: true as const } : {}) }
 }
 
 export const formatTelegramWorkspaceRef = (botId: string) => `telegram:${botId}:workspace`

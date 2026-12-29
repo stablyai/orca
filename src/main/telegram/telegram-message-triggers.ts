@@ -12,7 +12,7 @@ import {
   formatTelegramChatRef,
   formatTelegramMessageRef,
   formatTelegramWorkspaceRef,
-  parseTelegramRef,
+  readTelegramRef,
   resolveTelegramHost,
   telegramLinkProblem,
   type TelegramActionHost
@@ -123,7 +123,10 @@ export async function startTelegramMessageRuns(
     bot,
     {
       source: 'telegram',
-      placeRefs: [formatTelegramChatRef(botId, chat.id), formatTelegramWorkspaceRef(botId)],
+      placeRefs: [
+        ...deps.stateStore.chatIds(botId, chat.id).map((id) => formatTelegramChatRef(botId, id)),
+        formatTelegramWorkspaceRef(botId)
+      ],
       ...(topicId === undefined ? {} : { topicRef: topicRef(botId, chat.id, topicId) }),
       authorId: String(from.id),
       authorRef: String(from.id),
@@ -238,9 +241,13 @@ const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
 const TOPIC_LINK =
   /^(?:https:\/\/)?t\.me\/c\/(\d+)\/(?:(\d+)\/\d+(?:\?single)?|\d+\?(?:single&)?thread=(\d+)(?:&single)?)$/
 
-async function topicOf(links: readonly Link[], written: string): Promise<LocalTriggerRef> {
+async function topicOf(
+  host: TelegramActionHost,
+  links: readonly Link[],
+  written: string
+): Promise<LocalTriggerRef> {
   const [, linkGroup, topic, threadParam] = TOPIC_LINK.exec(written) ?? []
-  const ref = parseTelegramRef(written)
+  const ref = readTelegramRef(host, written)
   const chatId = linkGroup ? Number(`-100${linkGroup}`) : ref?.kind === 'message' ? ref.chatId : 0
   const topicId = Number(topic ?? threadParam ?? (ref?.kind === 'message' && ref.threadId))
   if (!(topicId > 1)) {
@@ -281,12 +288,12 @@ export async function telegramTriggerRef(
     return personRef(host, links, written)
   }
   if (role === 'subject') {
-    return await topicOf(links, written)
+    return await topicOf(host, links, written)
   }
   if (!written.startsWith('telegram:')) {
     return await groupRef(host, bot, links, written)
   }
-  const ref = parseTelegramRef(written)
+  const ref = readTelegramRef(host, written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
   const noGroup = `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
   if (!link || !ref || ref.kind === 'message') {
@@ -328,7 +335,7 @@ export async function telegramHearingNote(
   }
   const statuses = await Promise.all(
     places.map(async (place) => {
-      const ref = parseTelegramRef(place)
+      const ref = host && readTelegramRef(host, place)
       return ref && ref.kind !== 'workspace'
         ? await link.client.getChatMember(ref.chatId, Number(link.id), signal).then(
             ({ status }) => status,

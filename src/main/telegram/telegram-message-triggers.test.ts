@@ -190,6 +190,14 @@ describe('Telegram messages that start automations', () => {
     expect(host.stateStore.findThreadByReply('800101', GROUP, id)?.conversationId).toBe(externalId)
   })
 
+  it('goes on for a group that Telegram gave a new id', async () => {
+    const { host, say, settled } = await setUp({ in: ['telegram:800101:-77'] })
+    say('', { chat: { id: GROUP, type: 'supergroup' }, migrate_from_chat_id: -77 })
+    say('login is broken')
+    expect(await settled()).toMatchObject([{ text: 'login is broken' }])
+    expect(host.stateStore.chatIdNow('800101', -77)).toBe(GROUP)
+  })
+
   it('starts none on a mention, a reply, another topic, or anything a person did not write', async () => {
     const { bot, say, settled } = await setUp()
     bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })

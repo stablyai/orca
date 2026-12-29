@@ -20,6 +20,7 @@ import {
   formatTelegramWorkspaceRef,
   mapTelegramActionError,
   parseTelegramRef,
+  readTelegramRef,
   resolveTelegramHost,
   sendTelegramActionPost,
   telegramGroupLeft,
@@ -242,6 +243,7 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
 }
 
 function resolveTarget(
+  host: TelegramActionHost,
   entries: readonly Dest[],
   rawRef: string | undefined
 ): { entry: Dest; dest: PostableTelegramRef } | Failure {
@@ -261,7 +263,7 @@ function resolveTarget(
       .filter((e) => e.kind === 'owner')
       .reduce((a, b) => (b.lastSeenAt > a.lastSeenAt ? b : a))
   } else if (lowered.startsWith('telegram:')) {
-    const parsed = parseTelegramRef(trimmed)
+    const parsed = readTelegramRef(host, trimmed)
     if (!parsed || parsed.kind === 'workspace') {
       return fail(
         'invalid_args',
@@ -269,7 +271,10 @@ function resolveTarget(
       )
     }
     entry = entries.find((e) => e.botId === parsed.telegramBotId && e.chatId === parsed.chatId)
-    dest = parsed
+    dest =
+      parsed.kind === 'message' && parsed.isLeft
+        ? { kind: 'chat', telegramBotId: parsed.telegramBotId, chatId: parsed.chatId }
+        : parsed
   } else {
     const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
     const exact = matchDestinations(entries, trimmed).filter(
@@ -359,12 +364,13 @@ export const telegramChatActions: LocalChatActions = {
         ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
         : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
     }
-    const links = activeLinks(host, context.bot, args.workspace)
+    const bot = host.stateStore.withGroupsNow(context.bot)
+    const links = activeLinks(host, bot, args.workspace)
     if (typeof links === 'string') {
       return fail('not_connected', verb === 'post' ? `${links} Nothing sent.` : links)
     }
-    const people = listPeople(host, context.bot, links)
-    const known = knownGroups(host, context.bot, links)
+    const people = listPeople(host, bot, links)
+    const known = knownGroups(host, bot, links)
     const signal = AbortSignal.any([
       AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
       ...(context.signal ? [context.signal] : [])
@@ -372,7 +378,7 @@ export const telegramChatActions: LocalChatActions = {
     if (verb === 'find') {
       const wanted = ref?.trim().startsWith('@') ? [] : known.slice(0, MAX_GROUPS)
       const checked = await mapSettledWithConcurrency(wanted, LOOKUPS_AT_ONCE, (group) =>
-        checkGroup(context.bot, group, signal)
+        checkGroup(bot, group, signal)
       )
       const groups = checked.flatMap((each) =>
         each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
@@ -395,15 +401,13 @@ export const telegramChatActions: LocalChatActions = {
       }))
       return { ok: true, result: { matches, note: FIND_NOTE + missing } }
     }
-    const resolved = resolveTarget([...people, ...known], ref)
+    const resolved = resolveTarget(host, [...people, ...known], ref)
     if ('ok' in resolved) {
       return resolved
     }
     const { entry, dest } = resolved
     const target =
-      entry.kind === 'group'
-        ? await checkGroup(context.bot, entry, signal).catch(uncheckedGroup)
-        : entry
+      entry.kind === 'group' ? await checkGroup(bot, entry, signal).catch(uncheckedGroup) : entry
     if ('ok' in target) {
       return abortedLocalAction(context.signal) ?? target
     }

@@ -75,6 +75,7 @@ export function telegramLinkEdit(
 /** One write of the saved record, so the old link keeps its people until the new one pairs and no
  *  edit made meanwhile is overwritten; false when the record has no room. */
 async function saveTelegramLink(
+  host: Pick<TelegramHostService, 'stateStore'>,
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
@@ -91,7 +92,8 @@ async function saveTelegramLink(
   let hadLink = false
   await updateBot(cred.botId, (bot) => {
     hadLink = botTelegramBots(bot).some((b) => b.telegramBotId === cred.telegramBotId)
-    const edit = telegramLinkEdit(bot, link, replace)
+    // What the replaced link knows of moved groups goes with it.
+    const edit = telegramLinkEdit(replace ? host.stateStore.withGroupsNow(bot) : bot, link, replace)
     saved = edit !== null
     return edit ?? {}
   })
@@ -151,7 +153,7 @@ export function commitTelegramLink(
  *  the credential there was, or none, so neither is ever left without the other; then a replaced link's
  *  own credential goes. Null when the record had no room. */
 async function commitInTurn(
-  host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
+  host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential' | 'stateStore'>,
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
@@ -161,7 +163,7 @@ async function commitInTurn(
   let saved = false
   let hadLink = false
   try {
-    ;({ saved, hadLink } = await saveTelegramLink(updateBot, cred, replace))
+    ;({ saved, hadLink } = await saveTelegramLink(host, updateBot, cred, replace))
   } finally {
     if (!saved) {
       const undone = previous ? host.attachBot(previous) : host.detachBot(cred.telegramBotId)

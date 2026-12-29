@@ -1,7 +1,9 @@
 // Atomic async JSON state store for local Telegram bots.
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Bot } from '#shared/bot-types'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
+import { groupIdNow, groupIds, withGroupIdsNow } from '../local-connectors/moved-groups'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
@@ -248,6 +250,18 @@ export class TelegramStateStore {
     this.schedulePersist()
     return migrated
   }
+
+  /** Today's id of a group, for an id that is written down somewhere. */
+  chatIdNow = (telegramBotId: string, chatId: number): number =>
+    Number(groupIdNow(this.state.bots[telegramBotId]?.movedGroups ?? [], String(chatId)))
+
+  /** Every id a group had, for what was saved with an older one. */
+  chatIds = (telegramBotId: string, chatId: number): number[] =>
+    groupIds(this.state.bots[telegramBotId]?.movedGroups ?? [], String(chatId)).map(Number)
+
+  /** The bot as it has to be asked about today's groups. */
+  withGroupsNow = (bot: Bot): Bot =>
+    withGroupIdsNow(bot, 'telegram', (id) => this.state.bots[id]?.movedGroups ?? [])
 
   getAnswerProgress = (telegramBotId: string, answerKey: string) =>
     this.state.bots[telegramBotId]?.sentAnswers[answerKey]

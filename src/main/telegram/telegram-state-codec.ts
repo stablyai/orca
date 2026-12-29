@@ -1,4 +1,5 @@
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { noteMovedGroup, type MovedGroups } from '../local-connectors/moved-groups'
 
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -51,6 +52,7 @@ export type TelegramBotRuntimeState = {
   seenPeople: Record<string, TelegramSeenPerson>
   seenMessages: Record<string, number>
   knownGroupChatIds: number[]
+  movedGroups: MovedGroups
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
 }
@@ -67,6 +69,7 @@ export function emptyTelegramBotState(): TelegramBotRuntimeState {
     seenPeople: {},
     seenMessages: {},
     knownGroupChatIds: [],
+    movedGroups: [],
     sentAnswers: {}
   }
 }
@@ -105,12 +108,20 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       knownGroupChatIds: Array.isArray(entry.knownGroupChatIds)
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
+      movedGroups: parseMovedGroups(entry.movedGroups),
       sentAnswers: parseSentAnswers(entry.sentAnswers),
       ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {})
     }
   }
   return { ok: true, state: { version: 1, bots } }
 }
+
+const parseMovedGroups = (raw: unknown): MovedGroups =>
+  (Array.isArray(raw) ? raw : []).flatMap((pair: unknown): MovedGroups =>
+    Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string'
+      ? [[pair[0], pair[1]]]
+      : []
+  )
 
 export function pruneSeenMessages(map: Record<string, number>, now: number): void {
   const cutoff = now - TELEGRAM_SEEN_MESSAGE_TTL_MS
@@ -276,6 +287,7 @@ export function migrateBotThreads(
     }
   }
   bot.threads = nextThreads
+  noteMovedGroup(bot.movedGroups, String(oldChatId), String(newChatId))
   bot.knownGroupChatIds = [
     ...new Set(bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id)))
   ]

@@ -451,6 +451,21 @@ describe('orca telegram actions via connector.act', () => {
     expect(sendCalls()).toHaveLength(3)
   })
 
+  it('leads every older ref of a group to the group once it has a new id', async () => {
+    const [now, old] = [-1009009, `telegram:${SCOUT}:${GROUP}`]
+    fake.setGroup(SCOUT_TOKEN, now, 'Launch', [Number(SCOUT)])
+    await host.stateStore.migrateChat(SCOUT, GROUP, now)
+    for (const target of [old, `${old}:77`, `telegram:${SCOUT}:${now}`]) {
+      expect(await act('post', target, { text: 'hi' })).toMatchObject({ result: { ok: true } })
+    }
+    // Message 77 of before is another one there.
+    expect(sendCalls()).toMatchObject([{ chat_id: now }, { chat_id: now }, { chat_id: now }])
+    expect(JSON.stringify(sendCalls())).not.toContain('reply_parameters')
+    expect(await act('find', 'launch')).toMatchObject({
+      result: { result: { matches: [{ ref: `telegram:${SCOUT}:${now}` }] } }
+    })
+  })
+
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
     wakingTarget = { key: { source: 'telegram', externalId: `telegram:${SCOUT}:${OWNER}:dm` } }
     expect(await act('post', 'owner', { text: 'dup' })).toMatchObject({
