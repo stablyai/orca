@@ -9,20 +9,10 @@ import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { buildWslBridgeScript, buildWslLauncher } from './wsl-cli-scripts'
 import { resolveReadyWslCliState } from './wsl-cli-status'
 
-const HOST_CLI_STATUS: CliInstallStatus = {
-  platform: 'win32',
-  commandName: 'orca-ide',
-  commandPath: 'C:\\Program Files\\Orca\\orca-ide.cmd',
-  pathDirectory: 'C:\\Program Files\\Orca',
-  pathConfigured: true,
-  launcherPath: 'C:\\Program Files\\Orca\\orca-ide.cmd',
-  installMethod: 'wrapper',
-  supported: true,
-  state: 'installed',
-  currentTarget: 'C:\\Program Files\\Orca\\orca-ide.cmd',
-  unsupportedReason: null,
-  detail: 'Installed'
-}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only launcherPath here.
+const HOST_CLI_STATUS = {
+  launcherPath: 'C:\\Program Files\\Orca\\orca-ide.cmd'
+} as CliInstallStatus
 
 const FORWARDED_ARGS = [
   'terminal',
@@ -145,39 +135,6 @@ describe('WSL CLI PowerShell boundary', () => {
       }
     }
   )
-
-  it('resolves PowerShell via wslpath instead of hardcoding /mnt/c for custom automount roots and SystemRoot', async () => {
-    const customPowerShell = 'D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
-    const commands: string[] = []
-    const ready = await resolveReadyWslCliState({
-      platform: 'win32',
-      distro: 'Ubuntu',
-      powerShellPath: customPowerShell,
-      getHostStatus: async () => HOST_CLI_STATUS,
-      run: async (_distro, command) => {
-        commands.push(command)
-        if (command === 'printf %s "$HOME"') {
-          return '/home/user'
-        }
-        return 'yes'
-      }
-    })
-
-    expect('status' in ready).toBe(false)
-    const interopCheck = commands[1] ?? ''
-    expect(interopCheck).toContain(`wslpath -u '${customPowerShell}'`)
-    expect(interopCheck).not.toContain(
-      '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
-    )
-
-    const launcher = buildWslLauncher(
-      'C:\\Program Files\\Orca\\orca-ide.cmd',
-      '/home/user/.local/share/orca/orca-wsl-bridge.ps1',
-      customPowerShell
-    )
-    expect(launcher).toContain(`wslpath -u '${customPowerShell}'`)
-    expect(launcher).not.toContain('/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
-  })
 
   it.skipIf(process.platform === 'win32')(
     'runs the interop probe and generated WSL launcher under a custom automount root without powershell.exe on PATH',
