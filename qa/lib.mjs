@@ -172,7 +172,8 @@ export async function type(text) { const s = await page(); await s.send('Input.i
 export async function ctrl(key, vk) { const s = await page(); for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key, code: 'Key' + key.toUpperCase(), windowsVirtualKeyCode: vk, modifiers: 2 }); s.close() }
 
 /** dev builds keep their state under the test home, whatever --user-data-dir says */
-export const dataDir = (tag) => join(tmp, `home-${tag}`, 'AppData', 'Roaming')
+// a packaged build takes the folder from --user-data-dir
+export const dataDir = (tag) => globalThis.PACKED_EXE ? join(tmp, `ud-${tag}`) : join(tmp, `home-${tag}`, 'AppData', 'Roaming')
 export function stateFiles(tag) { const o = []; const walk = (d) => { let l; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) { if (!/cache|gpu|blob|indexeddb|^logs$|crashpad/i.test(e.name)) walk(f) } else if (/\.(json|jsonl|sqlite|db)$|-wal$|history/i.test(e.name)) o.push(f) } }; walk(dataDir(tag)); return o }
 
 /** runs a page body in every Orca window */
