@@ -1,17 +1,26 @@
 import type { AppState } from '@/store/types'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserPageDocLocation,
+  BrowserWorkspace
+} from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
 export function buildDuplicatedBrowserTabOptions(
-  source: Pick<BrowserWorkspace, 'title' | 'sessionProfileId' | 'sessionPartition'>
+  source: Pick<BrowserWorkspace, 'title' | 'sessionProfileId' | 'sessionPartition' | 'docLocation'>
 ): {
   title: string
   sessionProfileId: string | null
   sessionPartition: string | null
+  docLocation?: BrowserPageDocLocation
+  browserRuntimeEnvironmentId?: null
 } {
   return {
     title: source.title,
     sessionProfileId: source.sessionProfileId ?? null,
-    sessionPartition: source.sessionPartition ?? null
+    sessionPartition: source.sessionPartition ?? null,
+    // A document preview's stored URL is an inert blank; its file reference keeps the copy on the document.
+    ...(source.docLocation
+      ? { docLocation: source.docLocation, browserRuntimeEnvironmentId: null }
+      : {})
   }
 }
 
