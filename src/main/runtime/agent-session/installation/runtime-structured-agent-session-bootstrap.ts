@@ -38,6 +38,7 @@ import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-
 import type { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { isPhoneFinishSnoozed } from '../../push/notifications/thread-notification-snoozes'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/chat/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../agent-acp/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
@@ -245,6 +246,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         context.structuredChatMessageOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
       attentionDelivery: createStructuredAttentionMobileDelivery({
+        isFinishSnoozed: (paneKey, news) =>
+          isPhoneFinishSnoozed(context.requireStore(), paneKey, news),
         readNotificationSettings: () => context.requireStore().getSettings().notifications,
         readWorkspaceLabels: (scope) =>
           readStructuredAttentionWorkspaceLabels(context.requireStore(), scope),

@@ -292,11 +292,15 @@ export default function ProjectCombobox({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        'w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground',
+        searchInMenu ? 'text-[13px]' : 'text-sm',
         committed && !searchInMenu && 'text-transparent caret-foreground'
       )}
     />
   )
+
+  // Chat above and Add project below already say there are no projects.
+  const isPlainEmptyMenu = Boolean(onChat) && !query && options.length === 0
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -434,10 +438,10 @@ export default function ProjectCombobox({
                   onChoose={() => commit(CHAT_KEY)}
                 />
               ) : null}
-              {sections.every((section) => section.items.length === 0) ? (
+              {sections.every((section) => section.items.length === 0) && !isPlainEmptyMenu ? (
                 // Match row height so empty results stay visually neutral.
-                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
-                  {options.length === 0
+                <p className="flex h-8 items-center px-2.5 text-[13px] leading-4 text-muted-foreground">
+                  {options.length === 0 && !query
                     ? t(
                         'auto.components.new.workspace.ProjectCombobox.noProjects',
                         'No projects yet.'

@@ -1,5 +1,6 @@
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import { chatPromptIds } from '#shared/notifications/thread-snooze'
 import {
   agentChildWorkProjectionCandidateFromBackgroundTask,
   projectAgentChildWorkLegacySubagents
@@ -27,6 +28,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
+import { shallow } from '@/store/shallow'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentMainAgentStatus } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
@@ -141,6 +143,11 @@ export function projectStructuredSessionSummaryFields(
     summary.updatedAt
   )
   const effectiveAgent = summary.agent || fallbackAgent
+  const pendingPromptIds = chatPromptIds(summary)
+  const fault =
+    summary.turnOutcome === 'failure' ||
+    summary.turnOutcome === 'unconfirmed' ||
+    summary.turnOutcome === 'interruption'
   return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
@@ -150,6 +157,13 @@ export function projectStructuredSessionSummaryFields(
     interrupted: mainAgentTurnInterrupted(mainAgent),
     prompt: summary.latestPrompt,
     ...(summary.personSentAt !== undefined ? { personSentAt: summary.personSentAt } : {}),
+    ...(pendingPromptIds && { pendingPromptIds }),
+    ...(fault && {
+      turnFaultId:
+        summary.turnOutcome === 'interruption'
+          ? (summary.interruptedTurnKey ?? summary.statusStartedAt ?? mainAgent.stateStartedAt)
+          : (summary.statusStartedAt ?? summary.updatedAt)
+    }),
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
@@ -197,6 +211,8 @@ export function projectStatus(
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
     current.personSentAt === summary.personSentAt &&
+    shallow(current.pendingPromptIds, desired.pendingPromptIds) &&
+    current.turnFaultId === desired.turnFaultId &&
     current.agentType === desired.agentType &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&
