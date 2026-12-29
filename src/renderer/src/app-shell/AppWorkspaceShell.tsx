@@ -1,4 +1,5 @@
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
+import { StartPage } from '@/app-shell/workspace-creation/start-page-preload'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
 import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
 import { useAppStore } from '@/store'
@@ -20,10 +21,8 @@ import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/ri
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
-import {
-  NO_UNIFIED_THREADS,
-  useUnifiedThreads
-} from '../components/sidebar/threads/unified/unified-threads-store'
+import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
@@ -53,7 +52,6 @@ const WorktreeCreationPanel = lazy(
 const PendingNativeChatCreation = lazyWithLocalRetry(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
-const StartPage = lazy(() => import('../components/start-page/StartPage'))
 const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
 const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
@@ -171,12 +169,6 @@ function ActivePage({
       id !== null && pendingWorktreeCreations[id]?.status === 'creating'
   )
   const showLandingStartPage = unifiedSidebar && layout.showLanding && !creating
-  // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
-  useLayoutEffect(() => {
-    if (!unifiedSidebar) {
-      useUnifiedThreads.setState(NO_UNIFIED_THREADS, true)
-    }
-  }, [unifiedSidebar])
   useLayoutEffect(() => {
     if (showLandingStartPage) {
       openLandingStartPage()
@@ -197,14 +189,15 @@ function ActivePage({
       <BotDialogMounts />
       {startPages.map((page) =>
         page.resting ? null : (
-          <Suspense key={page.id} fallback={null}>
-            <StartPage
-              page={page.shown && !startPageShown ? { ...page, shown: false } : page}
-              rests={!page.shown && page.id !== warmPageId}
-              nothingOpen={unifiedSidebar && layout.nothingOpen}
-              reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
-            />
-          </Suspense>
+          // Not Suspense: React would hold the page back 300 ms, losing what is typed meanwhile.
+          <StartPage.WithFallback
+            key={page.id}
+            fallback={null}
+            page={page.shown && !startPageShown ? { ...page, shown: false } : page}
+            rests={!page.shown && page.id !== warmPageId}
+            nothingOpen={unifiedSidebar && layout.nothingOpen}
+            reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
+          />
         )
       )}
       {activeView === 'terminal' &&
@@ -315,6 +308,7 @@ export function AppWorkspaceShell(props: {
             </div>
           ) : null}
           <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+            {unifiedSidebar && !isSecondaryAppWindow() ? <UnifiedThreads /> : null}
             <AppShellLeftColumn
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}

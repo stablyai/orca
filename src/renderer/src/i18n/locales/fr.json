@@ -3156,6 +3156,16 @@
           "projects": "projets",
           "archive": "archiver"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nouvel indicateur d’agent",
+        "description": "Affiche des points animés au lieu d’un anneau qui tourne pendant qu’un agent travaille.",
+        "kw": {
+          "loader": "indicateur",
+          "spinner": "spinner",
+          "animation": "animation",
+          "working": "en cours"
+        }
       }
     },
     "recoverServer": {
@@ -4549,7 +4559,8 @@
           "branch": "était {{branch}}",
           "mr": "était la MR !{{number}}",
           "pr": "était la PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "Le script de configuration ou son paramètre d’exécution a été modifié ailleurs. Vérifiez-le, puis créez à nouveau."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Échec de l'envoi des fichiers déposés.",
@@ -4988,7 +4999,6 @@
         "9b11cd233f": "MR !{{value0}} fermée",
         "60c13320c4": "Commentaire en ligne ajouté",
         "ffdd9a78e1": "Les refs de diff de la MR sont indisponibles pour les commentaires en ligne.",
-        "00d0d25825": "Le fichier, la ligne et le commentaire sont requis.",
         "ceaf7c30c7": "L'id de reviewer est indisponible pour cet utilisateur GitLab.",
         "f7cb495a12": "{{value0}} relancé",
         "98718490e4": "Le titre de la MR est requis.",
@@ -6881,38 +6891,10 @@
             "unreachable": "Ce terminal s'exécute encore sur l'hôte avec une ancienne version d'Orca. Reconnexion en cours…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour l'application par défaut",
-            "fileMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour l'application par défaut",
-            "fileOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour l'application par défaut",
-            "fileOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour l'application par défaut",
-            "handleMac": "⌘+clic pour changer de terminal",
-            "handleMacActions": "Cliquez pour les actions ou ⌘+clic pour changer de terminal",
-            "handleOther": "Ctrl+clic pour changer de terminal",
-            "handleOtherActions": "Cliquez pour les actions ou Ctrl+clic pour changer de terminal",
-            "orcaFileMac": "⌘+clic pour ouvrir dans Orca",
-            "orcaFileMacActions": "Cliquez pour les actions ou ⌘+clic pour ouvrir dans Orca",
-            "orcaFileOther": "Ctrl+clic pour ouvrir dans Orca",
-            "orcaFileOtherActions": "Cliquez pour les actions ou Ctrl+clic pour ouvrir dans Orca",
-            "urlInvertOrcaMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour ouvrir dans Orca",
-            "urlInvertOrcaMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour ouvrir dans Orca",
-            "urlInvertOrcaOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour ouvrir dans Orca",
-            "urlInvertOrcaOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour ouvrir dans Orca",
             "urlOrcaOnlyMac": "⇧⌘+clic pour ouvrir dans Orca",
             "urlOrcaOnlyOther": "Maj+Ctrl+clic pour ouvrir dans Orca",
-            "urlSystemMac": "⌘+clic pour ouvrir, ou ⇧⌘+clic pour le navigateur système",
-            "urlSystemMacActions": "Cliquez pour les actions, ⌘+clic pour ouvrir, ou ⇧⌘+clic pour le navigateur système",
             "urlSystemOnlyMac": "⇧⌘+clic pour le navigateur système",
-            "urlSystemOnlyOther": "Maj+Ctrl+clic pour le navigateur système",
-            "urlSystemOther": "Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour le navigateur système",
-            "urlSystemOtherActions": "Cliquez pour les actions, Ctrl+clic pour ouvrir, ou Maj+Ctrl+clic pour le navigateur système",
-            "worktreeFinderMac": "⌘+clic pour changer d'espace de travail, ou ⇧⌘+clic pour ouvrir dans le Finder",
-            "worktreeFinderMacActions": "Cliquez pour les actions, ⌘+clic pour changer d'espace de travail, ou ⇧⌘+clic pour ouvrir dans le Finder",
-            "worktreeFolderOther": "Ctrl+clic pour changer d'espace de travail, ou Maj+Ctrl+clic pour ouvrir le dossier",
-            "worktreeFolderOtherActions": "Cliquez pour les actions, Ctrl+clic pour changer d'espace de travail, ou Maj+Ctrl+clic pour ouvrir le dossier",
-            "worktreeMac": "⌘+clic pour changer d'espace de travail",
-            "worktreeMacActions": "Cliquez pour les actions ou ⌘+clic pour changer d'espace de travail",
-            "worktreeOther": "Ctrl+clic pour changer d'espace de travail",
-            "worktreeOtherActions": "Cliquez pour les actions ou Ctrl+clic pour changer d'espace de travail"
+            "urlSystemOnlyOther": "Maj+Ctrl+clic pour le navigateur système"
           },
           "pasteErrors": {
             "imagePasteFailed": "Échec du collage de l'image : {{detail}}",
@@ -24531,7 +24513,9 @@
         "toggleBaselineUnknown": "La valeur actuelle est inconnue ; utilisez plutôt l’action « Basculer ».",
         "afterStartOnly": "Cette option n’est disponible qu’après le démarrage de la session.",
         "valueRequired": "Cette option nécessite une valeur.",
-        "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé »."
+        "toggleValueKnown": "Cette option a une valeur connue ; choisissez « Activé » ou « Désactivé ».",
+        "unsentTerminalText": "Le terminal contient du texte non envoyé qui serait effacé. Envoyez-le ou effacez-le, puis modifiez l’effort.",
+        "unreadableTerminalInput": "Modifier l’effort ici pourrait effacer du texte non envoyé dans le terminal. Modifiez-le plutôt dans le terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Décrivez l’objectif après /goal.",
@@ -25133,6 +25117,10 @@
       },
       "workerDock": {
         "commandOutputPending": "Pas encore de sortie.",
+        "copyFailed": "Impossible de copier",
+        "loadingCommand": "Chargement de la commande",
+        "output": "Sortie",
+        "preview": "Aperçu",
         "notNow": "Pas maintenant",
         "retry": "Réessayer",
         "dismiss": "Ignorer",
@@ -25217,6 +25205,7 @@
         "elsewhereSpoken_many": "{{count}} workers en cours dans d’autres discussions",
         "otherChats": "Autres discussions",
         "untitledChat": "Discussion sans titre",
+        "commandUnavailable": "Commande indisponible",
         "copyCommand": "Copier la commande",
         "subagentResultUnavailable": "Résultat du sous-agent indisponible",
         "subagentsRegion": "Sous-agents",
@@ -26206,6 +26195,7 @@
         "bareGitHubReferencesSearchPreview": "aperçu"
       },
       "voice": {
+        "setupFailed": "Impossible de configurer la dictée.",
         "dictationLanguage": {
           "unsupported": "{{model}} ne prend pas en charge {{language}} et détecte donc la langue lui-même.",
           "auto": "Détection automatique",
@@ -26287,6 +26277,7 @@
             "parakeetV3": "Rapide. {{languages}} langues européennes.",
             "parakeetV2": "Rapide. Anglais uniquement, et le plus précis en anglais.",
             "parakeetUnifiedEn": "Anglais uniquement. Les mots s’affichent à mesure que vous parlez.",
+            "qwen3Asr": "Détecte automatiquement {{languages}} langues, dont le cantonais et l’hindi.",
             "whisperTiny": "Le plus petit téléchargement. Idéal pour essayer la dictée.",
             "whisperTurbo": "Le plus de langues, environ 100. Lent sans GPU.",
             "senseVoice": "Rapide. Pour le chinois, le japonais et le coréen.",
@@ -26411,7 +26402,8 @@
         "localOnlyNotice": "Les réglages de compatibilité s’appliquent uniquement à cet ordinateur. {{host}} garde ses propres réglages."
       },
       "repositoryHooks": {
-        "availableEnvVars": "Variables d'environnement disponibles"
+        "availableEnvVars": "Variables d'environnement disponibles",
+        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Approuver",
@@ -30304,6 +30296,9 @@
       "download": "Ouvrir les téléchargements"
     },
     "remoteUpdateBusy": "Ce serveur est déjà en cours de mise à jour. Vérifiez à nouveau une fois qu'elle sera terminée.",
+    "ready": {
+      "cliBusy": "En attente de la fin de la mise à jour de la CLI de l’agent local"
+    },
     "releaseNotReady": {
       "title": "Aucune mise à jour pour le moment"
     }
@@ -31179,7 +31174,8 @@
       "title": "Avant que ces projets puissent être déplacés",
       "inProjects": "Dans {{names}}",
       "skipOne": "Ignorer {{name}}",
-      "skipMany": "Ignorer {{n}} projets"
+      "skipMany": "Ignorer {{n}} projets",
+      "usableUntilRestart": "Vous pouvez utiliser ces projets jusqu’au redémarrage d’Orca. Une fois ce travail terminé, choisissez à nouveau Déplacer."
     },
     "repair": {
       "action": "Réparer",
@@ -34265,6 +34261,7 @@
       "hostNeedsUpdate": "Votre Orca doit être mis à jour avant que {{bot}} puisse faire cela.",
       "errors": {
         "notFound": "Ce webhook a été supprimé.",
+        "goneOrNotShared": "Ce webhook a été supprimé ou n’est pas partagé avec vous.",
         "unavailable": "Les webhooks ne sont pas disponibles pour le moment.",
         "signedOut": "En pause tant que vous êtes déconnecté d’Orca."
       },
@@ -36734,6 +36731,11 @@
       "installTooltip": "Téléchargement unique · {{size}} Mo",
       "downloading": "Configuration de la dictée",
       "downloadingTooltip": "{{done}} sur {{size}} Mo",
+      "english": "Anglais",
+      "european": "25 langues européennes",
+      "cjk": "CJK + anglais",
+      "allLanguages": "Les ~100 langues",
+      "advanced": "Paramètres → Voix · Cloud et avancé",
       "ready": "La dictée est prête. Appuyez sur <kbd></kbd>",
       "readyNoShortcut": "La dictée est prête.",
       "failed": "Téléchargement interrompu. Vérifiez votre connexion.",
@@ -37678,6 +37680,14 @@
     "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
     "closeError": "Impossible de fermer le fil.",
     "deleteError": "Impossible de supprimer le fil.",
+    "deleteMenu": "Supprimer le fil",
+    "deleteCountMenu": "Supprimer {{count}} fils",
+    "deleteCount": "Supprimer {{count}} fils",
+    "deleteCountTitle": "Supprimer {{count}} fils ?",
+    "deleteWorkspace": "Les onglets seront fermés, les tâches en cours arrêtées et les messages non envoyés supprimés. Les sessions enregistrées seront conservées.",
+    "filesKept": "Les fichiers créés ici sont conservés.",
+    "showFiles": "Afficher les fichiers",
+    "filesStayOnHost": "Les fichiers sur {{hosts}} sont conservés.",
     "doneError": "Impossible d’enregistrer l’état du fil.",
     "closed": "Fermé",
     "open": "Ouvert",
@@ -37989,7 +37999,47 @@
     "showClosedPullRequests": "Afficher fusionnées et fermées",
     "noTypedSources": "Aucune issue ni pull request pour l’instant",
     "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
-    "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?"
+    "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?",
+    "hostUpdate": {
+      "updateAndSend": "Mettre à jour et envoyer",
+      "updateAndStart": "Mettre à jour et démarrer",
+      "retry": "Réessayer la mise à jour",
+      "gettingReady": "Préparation",
+      "restarting": "Redémarrage",
+      "updating": "Mise à jour",
+      "updatingProgress": "Mise à jour {{percent}} %",
+      "stepDownload": "Sur {{host}}, ouvrez {{url}}",
+      "stepInstall": "Installez Orca par-dessus l’ancienne version",
+      "stepOpen": "Rouvrez Orca",
+      "hostRestarting": "Redémarrage d’Orca sur {{host}}",
+      "hostUpdating": "Mise à jour d’Orca sur {{host}}",
+      "checking": "Vérification des mises à jour pour {{host}}…",
+      "checkFailed": "Impossible de vérifier les mises à jour pour {{host}}",
+      "failed": "Impossible de mettre à jour Orca sur {{host}}",
+      "chat": "S’ouvre dans un terminal sur {{host}}",
+      "tooOld": "Orca sur {{host}} est trop ancien",
+      "dontSend": "Ne pas envoyer",
+      "sendsAfter": "Restez ici pour envoyer dès que {{host}} est de retour",
+      "review": "Mettre à jour…",
+      "firstDisconnects_one": "Peut déconnecter {{count}} terminal sur {{host}}",
+      "firstDisconnects_other": "Peut déconnecter {{count}} terminaux sur {{host}}",
+      "firstDisconnects_many": "Peut déconnecter {{count}} terminaux sur {{host}}",
+      "first": "Met à jour Orca sur {{host}} en premier",
+      "updateForChat": "Mettre à jour pour discuter",
+      "update": "Mettre à jour",
+      "byHand": "Mettre à jour manuellement",
+      "details": "Détails",
+      "showSteps": "Afficher les étapes",
+      "title": "Mettre à jour Orca sur {{host}}",
+      "disconnects_one": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminal ouvert pendant un instant.",
+      "disconnects_other": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminaux ouverts pendant un instant.",
+      "disconnects_many": "Orca redémarre sur cet hôte, ce qui peut déconnecter {{count}} terminaux ouverts pendant un instant.",
+      "updateAnyway": "Mettre à jour quand même",
+      "copyFailed": "Impossible de copier les étapes.",
+      "copied": "Copié",
+      "copySteps": "Copier les étapes",
+      "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix sous la tâche, puis envoyez-la."
+    }
   },
   "tabMove": {
     "busy": "Cet onglet est encore en cours de démarrage. Réessayez dans un instant.",
