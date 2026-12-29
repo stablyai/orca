@@ -66,8 +66,9 @@ describe('terminal path helpers', () => {
       ['src/a.ts:12-20', 'src/a.ts', 12, null],
       ['b.ts:12:5-18:10', 'b.ts', 12, 5]
     ])
-    expect(links('file:///tmp/test.md:11-13')).toEqual([
-      ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null]
+    expect(links('file:///tmp/test.md:11-13 file:///tmp/2026-12-28T10:30:00-0500')).toEqual([
+      ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null],
+      ['file:///tmp/2026-12-28T10:30:00-0500', '/tmp/2026-12-28T10:30:00-0500', null, null]
     ])
     expect(
       links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
