@@ -242,8 +242,10 @@ export function readJournalSqlRequestStatus(
     }
   }
   function* askers() {
-    for (const { body } of newestUsers(firstPrompt)) {
-      yield body.kind === 'message' ? readConnectorMessageAsker(body.asker) : undefined
+    for (const row of users()) {
+      if ('item' in row && row.item.body.kind === 'message') {
+        yield readConnectorMessageAsker(row.item.body.asker)
+      }
     }
   }
   const lastAssistantMessage = normalizeOptionalField(

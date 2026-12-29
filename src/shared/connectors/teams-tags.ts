@@ -1,4 +1,3 @@
-import type { ConnectorAsker } from '../connector-asker-contract'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { TEAMS_ID } from '../connector-bot-teams-contract'
 import { shownConnectorName } from './connector-file-line'
@@ -6,63 +5,36 @@ import { shownConnectorName } from './connector-file-line'
 /** How somebody is tagged in Teams, without its `<` and `>`. */
 export const TEAMS_TAG = `@${TEAMS_ID}`
 const TAG = new RegExp(`<${TEAMS_TAG}>`, 'g')
-const MOST_PEOPLE = 100
+// A preview is made anew while an answer is written, so a long chat isn't read through for it.
+const MOST_ASKERS = 50
 
-/** The people of a delivered request, as the agent is told their ids: who asked and whoever wrote
- *  before them in the thread. */
-export function teamsPeopleIn(askers: readonly (ConnectorAsker | undefined)[]): [string, string][] {
-  const names = new Map<string, string>()
-  for (const asker of askers) {
-    const earlier = (asker?.context ?? []).flatMap((item) => ('userId' in item ? [item] : []))
-    for (const person of [...earlier, asker?.via, asker]) {
-      const name = shownConnectorName(person?.name)
-      if (person && name) {
-        names.set(person.userId, name)
-      }
-    }
-  }
-  return [...names].slice(-MOST_PEOPLE)
-}
-
-type TeamsAsker = Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name' | 'people'>
-
-/** Whom one of a chat's messages names in Teams, by id; null for a message from anywhere else. */
-export function teamsNamesOf(asker: TeamsAsker | undefined): readonly [string, string][] | null {
-  if (asker?.source !== 'teams') {
-    return null
-  }
-  const name = shownConnectorName(asker.name)
-  const people = new Map(asker.people)
-  if (name && !people.has(asker.userId)) {
-    people.set(asker.userId, name)
-  }
-  return [...people]
-}
-
-/** An answer's Teams tags as names, for a preview or a notification. Only for a chat Teams asked in:
- *  anywhere else such a tag is ordinary text. `askers`: the chat's, newest first, read as needed. */
+/** An answer's Teams tags as names, for a preview or a notification: who asked, else `@user`. Only
+ *  for a chat Teams asked in: anywhere else such a tag is ordinary text. `askers`: the chat's,
+ *  newest first, read only when there is a tag. */
 export function withTeamsNames(
   text: string,
-  askers: () => Iterable<TeamsAsker | undefined>
+  askers: () => Iterable<Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> | undefined>
 ): string {
-  const tagged = new Set(text.match(TAG))
-  if (tagged.size === 0) {
+  const unnamed = new Set(text.match(TAG))
+  if (unnamed.size === 0) {
     return text
   }
-  const names = new Map<string, string>()
-  let fromTeams = false
+  const names = new Map<string, string | null>()
+  let looked = 0
   for (const asker of askers()) {
-    const people = teamsNamesOf(asker)
-    fromTeams ||= people !== null
-    for (const [id, name] of people ?? []) {
-      const tag = `<@${id}>`
-      if (tagged.delete(tag)) {
-        names.set(tag, name)
+    if (asker?.source === 'teams' && !names.get(asker.userId)) {
+      const name = shownConnectorName(asker.name)
+      names.set(asker.userId, name)
+      if (name) {
+        unnamed.delete(`<@${asker.userId}>`)
       }
     }
-    if (tagged.size === 0) {
+    looked += 1
+    if (unnamed.size === 0 || looked === MOST_ASKERS) {
       break
     }
   }
-  return fromTeams ? text.replace(TAG, (tag) => `@${names.get(tag) ?? 'user'}`) : text
+  return names.size > 0
+    ? text.replace(TAG, (tag) => `@${names.get(tag.slice(2, -1)) ?? 'user'}`)
+    : text
 }

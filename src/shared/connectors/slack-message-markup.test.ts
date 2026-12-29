@@ -2,15 +2,13 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
-import type { ConnectorAsker } from '../connector-asker-contract'
-import { readConnectorMessageAsker, storedConnectorAsker } from '../connector-message-asker'
 import { showSlackMentionTokens, slackPeopleOf } from './slack-mention-tokens'
 import {
   showSlackCodeEscapes,
   slackMarkupSegments,
   slackMarkupShownText
 } from './slack-message-markup'
-import { teamsPeopleIn, withTeamsNames } from './teams-tags'
+import { withTeamsNames } from './teams-tags'
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -193,24 +191,11 @@ describe('slackMarkupShownText', () => {
 })
 
 describe('Teams tags', () => {
-  const id = (digit: string) => `${digit.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
-  const ada = id('1')
-  const bo = id('2')
-  const cy = id('3')
-  const asked = (source: 'teams' | 'slack', name?: string) => {
-    const asker: ConnectorAsker = {
-      userId: ada,
-      ...(name ? { name } : {}),
-      role: 'member',
-      place: { kind: 'channel', id: '19:design' },
-      text: 'Tell Bo.',
-      context: name ? [{ kind: 'earlier', userId: bo, name: 'Bo', text: 'Done?' }] : []
-    }
-    const people = source === 'teams' ? teamsPeopleIn([asker]) : []
-    // As a journal gives it back.
-    const stored = JSON.stringify(storedConnectorAsker(source, asker, people))
-    return { asker: readConnectorMessageAsker(JSON.parse(stored))! }
-  }
+  const ada = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const bo = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const asked = (source: 'teams' | 'slack', name?: string) => ({
+    asker: { source, userId: ada, ...(name ? { name } : {}) }
+  })
   const drawn = (text: string, message: ReturnType<typeof asked>) => {
     const people = slackPeopleOf([message])
     const tree = unified().use(remarkParse).parse(text)
@@ -223,18 +208,18 @@ describe('Teams tags', () => {
   }
   const preview = (text: string, message: ReturnType<typeof asked>) =>
     withTeamsNames(text, () => [message.asker])
-  const text = `<@${ada}>, <@${bo}>, <@${cy}>, <@USER>`
+  const text = `<@${ada}>, <@${bo}>, <@USER>`
 
-  it('names whom the agent was told of, in the chat and in a preview', () => {
-    const named = '@Ada, @Bo, @user, <@USER>'
+  it('names who asked, in the chat and in a preview', () => {
+    const named = '@Ada, @user, <@USER>'
     expect(drawn(text, asked('teams', 'Ada'))).toBe(named)
     expect(preview(text, asked('teams', 'Ada'))).toBe(named)
-    expect(drawn(text, asked('teams'))).toBe('@user, @user, @user, <@USER>')
+    expect(drawn(text, asked('teams'))).toBe('@user, @user, <@USER>')
   })
 
   it('leaves them as written in a chat from anywhere else', () => {
     const slack = asked('slack', 'Ada')
-    expect(drawn(text, slack)).toBe(`<@${ada}>, <@${bo}>, <@${cy}>, @user`)
+    expect(drawn(text, slack)).toBe(`<@${ada}>, <@${bo}>, @user`)
     expect(preview(text, slack)).toBe(text)
   })
 })

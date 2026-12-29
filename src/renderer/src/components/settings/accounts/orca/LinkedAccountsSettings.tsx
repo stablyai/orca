@@ -120,7 +120,11 @@ function LinkedAccountsSection({
 }: LinkedAccountsProps): React.JSX.Element | null {
   const t = useTranslate()
   const view = useConnectorLinks(hostId)
-  const bots = useHostBots(hostId)
+  // Read only for what a Teams link needs.
+  const bots = useHostBots(
+    hostId,
+    view.status === 'ready' && view.links.some(({ source }) => source === 'teams')
+  )
   const discordView = useBotDiscord(hostId)
   // Linking alone grants no install or turn-on; show whenever cloud Discord is active (one gate to flip if restricted to allowlist).
   const discordLinkAllowed = discordView.status === 'ready'

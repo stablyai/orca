@@ -1,7 +1,7 @@
 import { TEAMS_ID_PATTERN } from '../connector-bot-teams-contract'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { adjacentSlackText, slackTokenSegment, type SlackPeople } from './slack-message-markup'
-import { TEAMS_TAG, teamsNamesOf } from './teams-tags'
+import { TEAMS_TAG } from './teams-tags'
 
 /** A parsed markdown node, as much of mdast as this reads. */
 type MarkdownNode = { type: string; value?: string; url?: string; children?: MarkdownNode[] }
@@ -27,7 +27,7 @@ const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefini
 // A Teams chat where no name is known still draws its tags, as @user.
 const NOBODY: SlackPeople = new Map()
 
-type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name' | 'people'> }
+type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> }
 
 /** The people a chat knows, name by user id, by how their tags are written: Teams' ids apart from
  *  Slack's and the like. Null for a kind nobody in the chat asked through, whose tags stay as written. */
@@ -40,19 +40,13 @@ export type SlackPeopleScan = {
   people: ChatPeople | null
 }
 
-/** `known` with these names; the same map while none is new. */
-function withNames(
-  known: SlackPeople | null,
-  names: readonly (readonly [string, string])[]
-): SlackPeople | null {
-  return names.some(([id, name]) => known?.get(id) !== name)
-    ? new Map([...(known ?? []), ...names])
-    : known
-}
+/** `known` with this name; the same map while it isn't new. */
+const withName = (known: SlackPeople | null, id: string, name: string): SlackPeople =>
+  known?.get(id) === name ? known : new Map([...(known ?? []), [id, name]])
 
-/** The people a chat knows: the askers on its messages, and whom those from Teams name; null when
- *  none. Given the scan of an earlier array of the same chat, reads only messages added since (and
- *  the last, which may still be growing), and keeps the same people while no one new appears. */
+/** The people a chat knows: the askers on its messages; null when none. Given the scan of an
+ *  earlier array of the same chat, reads only messages added since (and the last, which may still be
+ *  growing), and keeps the same people while no one new appears. */
 export function scanSlackPeople(
   messages: readonly AskedMessage[],
   previous: SlackPeopleScan | null = null
@@ -65,11 +59,10 @@ export function scanSlackPeople(
   for (let i = grows ? Math.max(previous.scanned - 1, 0) : 0; i < messages.length; i++) {
     const asker = messages[i]!.asker
     if (asker?.name && TAGGED_SOURCES.has(asker.source)) {
-      slack = withNames(slack, [[asker.userId, asker.name]])
+      slack = withName(slack, asker.userId, asker.name)
     }
-    const named = teamsNamesOf(asker)
-    if (named) {
-      teams = withNames(teams ?? NOBODY, named)
+    if (asker?.source === 'teams') {
+      teams = asker.name ? withName(teams, asker.userId, asker.name) : (teams ?? NOBODY)
     }
   }
   const same = slack === (known?.slack ?? null) && teams === (known?.teams ?? null)
