@@ -235,12 +235,23 @@ const SENTENCE_PUNCTUATION = '!"\'*,.:;?_~'
  * Where the link of a bare URL ends, given the URL as the reader shows it: before trailing sentence punctuation
  * and unmatched closing brackets, as GFM reads it. A URL left with no address, or one that cannot be saved bare, stays whole.
  */
-export function bareUrlLinkEnd(url: string): number {
-  const schemeEnd = url.indexOf('//') + 2
+export function bareUrlLinkEnd(markedUrl: string): number {
   // The serializer's tail marker is not part of the host or path.
-  const unmarkedUrl = url.replace(/^(https?:\/\/)\0\d+\//i, '$1')
-  const proseEnd = findProseUrlEnd(unmarkedUrl)
-  let end = proseEnd > schemeEnd ? proseEnd + (url.length - unmarkedUrl.length) : url.length
+  const url = markedUrl.replace(/^(https?:\/\/)\0\d+\//, '$1')
+  if (/[\s<]/.test(url)) {
+    return markedUrl.length
+  }
+  const proseEnd = findProseUrlEnd(url)
+  const end =
+    (proseEnd === -1 ? null : addressEnd(url, proseEnd)) ??
+    addressEnd(url, url.length) ??
+    url.length
+  return end + markedUrl.length - url.length
+}
+
+/** Where the address ends, without the punctuation just before `end`, or null when none is left. */
+function addressEnd(url: string, end: number): number | null {
+  const schemeEnd = url.indexOf('//') + 2
   let parens = 0
   let brackets = 0
   for (let i = schemeEnd; i < end; i++) {
@@ -278,7 +289,7 @@ export function bareUrlLinkEnd(url: string): number {
   const noAddress =
     end === schemeEnd ||
     (url.charCodeAt(schemeEnd) === 0 && /^\0*$/.test(url.slice(schemeEnd, end)))
-  return noAddress || (end < url.length && /[\s<]/.test(url)) ? url.length : end
+  return noAddress ? null : end
 }
 
 // Fast native regex when no emphasis is open; O(URL length) delimiter-aware loop when open.

@@ -20,6 +20,27 @@ describe('rich-markdown inline round-trip boundaries', () => {
     )
   })
 
+  it.each([
+    ['https://)修复** 说明', 'wrap', '**https://)修复&#42;&#42; 说明**'],
+    [
+      'https://a.com/x，https://b.com/y',
+      'append',
+      '[https://a.com/x](https://a.com/x)，[https://b.com/y](https://b.com/y)**粗**'
+    ],
+    ['https://a.com/x。[a](b)', 'append', '[https://a.com/x](https://a.com/x)。&#91;a](b)**粗**']
+  ])('keeps the text of %s when bold is added', (source, edit, saved) => {
+    const { editor, scope } = surface(source)
+    const paragraph = editor.querySelector('p')!
+    const bold = document.createElement('strong')
+    bold.append(...(edit === 'wrap' ? Array.from(paragraph.childNodes) : ['粗']))
+    paragraph.append(bold)
+    const text = paragraph.textContent
+    expect(currentMarkdown(scope)).toBe(saved)
+    const reopened = surface(saved).editor
+    expect(reopened.textContent).toBe(text)
+    expect(reopened.querySelector('strong')?.textContent).toBe(bold.textContent)
+  })
+
   it('keeps literal backticks beside, before, or across links and item paragraphs with inline code', () => {
     const typed = surface('')
     for (const [html, expected, expectedCode] of [
