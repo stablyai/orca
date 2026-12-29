@@ -28,10 +28,10 @@ export function useMobileTasksRuntimeHydration(
   model: ClientSettingsActionsModel,
   workspaceCreation: Pick<
     WorkspaceCreationState,
-    'resetWorkspaceCreateState' | 'setOrcaYamlTrustPrompt'
+    'closeOrcaYamlTrustPrompt' | 'closeWorkspaceCreation'
   >
 ) {
-  const { resetWorkspaceCreateState, setOrcaYamlTrustPrompt } = workspaceCreation
+  const { closeOrcaYamlTrustPrompt, closeWorkspaceCreation } = workspaceCreation
   const {
     client,
     connState,
@@ -174,7 +174,8 @@ export function useMobileTasksRuntimeHydration(
       taskResumeRef.current = {}
       setRuntimeTaskSettings({})
       setTrustedOrcaHooks({})
-      setOrcaYamlTrustPrompt(null)
+      // The form and its other sheets stay open for the reconnect.
+      closeOrcaYamlTrustPrompt()
       setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })
@@ -267,7 +268,7 @@ export function useMobileTasksRuntimeHydration(
         setPendingHostedStateChange(null)
         setMergeMethodTaskItem(null)
         setMergeMethodProjectRow(null)
-        resetWorkspaceCreateState()
+        closeWorkspaceCreation()
         setTaskStateHydrated(false)
         return
       }

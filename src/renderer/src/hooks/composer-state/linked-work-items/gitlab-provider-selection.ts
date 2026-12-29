@@ -72,14 +72,14 @@ export function useGitLabProviderSelection(
         }
         return
       }
-      applyLinkedGitLabWorkItem(item)
+      // Why: MR metadata can be sourced from one host/account while the workspace is created on another for the same logical project.
+      const runRepo = selectedRepo ?? eligibleRepos.find((repo) => repo.id === item.repoId)
+      applyLinkedGitLabWorkItem(item, runRepo)
       setStartFromResetHint(null)
       setBranchNameOverride(undefined)
       setBranchNameOverridePreservesNameEdits(false)
       setForkPushWarning(null)
       branchAutoNameRef.current = ''
-      // Why: MR metadata can be sourced from one host/account while the workspace is created on another for the same logical project.
-      const runRepo = selectedRepo ?? eligibleRepos.find((repo) => repo.id === item.repoId)
       if (item.type !== 'mr' || !runRepo) {
         setCompareBaseRef(undefined)
         return
