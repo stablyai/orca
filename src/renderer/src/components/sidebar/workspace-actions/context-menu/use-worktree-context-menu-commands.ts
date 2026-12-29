@@ -18,6 +18,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { translate } from '@/i18n/i18n'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import {
   canCreateChildWorktree,
@@ -191,7 +192,7 @@ export function useWorktreeContextMenuCommands(args: {
               { executionHostId: worktree.hostId ?? 'local' }
             )
           )
-      )
+      ).then((results) => results.forEach(toastFailedWorkspaceChange))
     },
     [args]
   )

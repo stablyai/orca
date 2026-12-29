@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { toast } from 'sonner'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { switchSortToManualAfterDrop } from '../../worktree-list/listing/manual-sort-switch-toast'
@@ -66,11 +67,13 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         return
       }
       recordInteraction()
-      void args.updateWorktreeMeta(
-        worktreeId,
-        { workspaceStatus: status },
-        { executionHostId: current.hostId ?? 'local' }
-      )
+      void args
+        .updateWorktreeMeta(
+          worktreeId,
+          { workspaceStatus: status },
+          { executionHostId: current.hostId ?? 'local' }
+        )
+        .then(toastFailedWorkspaceChange)
       args.maybeSyncTaskStatuses([getWorktreeHostIdentity(current)], status)
     },
     [args]
@@ -226,11 +229,13 @@ export function useWorkspaceKanbanWorktreeActions(args: {
       if (!current || current.isPinned) {
         return
       }
-      void args.updateWorktreeMeta(
-        worktreeId,
-        { isPinned: true },
-        { executionHostId: current.hostId ?? 'local' }
-      )
+      void args
+        .updateWorktreeMeta(
+          worktreeId,
+          { isPinned: true },
+          { executionHostId: current.hostId ?? 'local' }
+        )
+        .then(toastFailedWorkspaceChange)
     },
     [args]
   )

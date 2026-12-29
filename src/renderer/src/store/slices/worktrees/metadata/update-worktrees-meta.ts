@@ -9,8 +9,10 @@ import {
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
 import { persistWorktreeMeta } from './worktree-meta-persist'
+import { toastWorkspaceChangeNotSaved } from './workspace-change-not-saved-toast'
 import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
+import { errorMessage } from '#shared/errors/error-message'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   parseExecutionHostId,
@@ -29,6 +31,11 @@ function getKnownOwnerHostIds(state: AppState, worktreeId: string): ExecutionHos
   }
   return [...hostIds]
 }
+
+// One local drop can re-rank every known workspace, so an unreachable host stays quiet.
+const onlyReorders = (updates: { manualOrder?: number }): boolean =>
+  Object.keys(updates).every((key) => key === 'manualOrder')
+
 export function createUpdateWorktreesMeta(
   set: AppStoreSet,
   get: AppStoreGet
@@ -82,9 +89,14 @@ export function createUpdateWorktreesMeta(
     }
 
     await Promise.all([
-      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, executionHostId, updates }) =>
-        get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
-      ),
+      ...folderWorkspaceUpdates.map(async ({ folderWorkspaceId, executionHostId, updates }) => {
+        if (
+          !(await get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })) &&
+          !onlyReorders(updates)
+        ) {
+          toastWorkspaceChangeNotSaved()
+        }
+      }),
       ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
         try {
           const state = get()
@@ -117,6 +129,9 @@ export function createUpdateWorktreesMeta(
             return
           }
           console.error('Failed to update worktree meta:', err)
+          if (!onlyReorders(updates)) {
+            toastWorkspaceChangeNotSaved(errorMessage(err))
+          }
           void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
         }
       })

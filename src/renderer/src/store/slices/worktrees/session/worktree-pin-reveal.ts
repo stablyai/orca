@@ -1,4 +1,5 @@
 import type { WorktreeMetaBatchUpdate } from '../metadata/worktree-meta-update-options'
+import { toastFailedWorkspaceChange } from '../metadata/workspace-change-not-saved-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import {
   getActiveSidebarWorkspaceId,
@@ -100,7 +101,9 @@ export function createSetWorktreesPinnedAndReveal(
       }
       const workspaceScope = parseWorkspaceKey(worktreeId)
       if (workspaceScope?.type === 'folder') {
-        void get().updateWorktreeMeta(worktreeId, { isPinned }, { executionHostId })
+        void get()
+          .updateWorktreeMeta(worktreeId, { isPinned }, { executionHostId })
+          .then(toastFailedWorkspaceChange)
       } else {
         updates.push({
           worktreeId,
