@@ -77,7 +77,7 @@ it('uses the linked tab body and targets every append request at that tab', asyn
     batches
   )
   const link = `https://docs.google.com/document/d/${DOC_ID}/edit?tab=t.release`
-  const result = await appendDoc(api, { ref: link, markdown: '**Ready**' })
+  await appendDoc(api, { ref: link, markdown: '**Ready**' })
 
   expect(batches[0]).toEqual({
     requests: [
@@ -106,11 +106,15 @@ it('uses the linked tab body and targets every append request at that tab', asyn
       }
     ]
   })
-  expect(result.link).toBe(link)
-  await expect(
-    appendDoc(api, { ref: link.replace('t.release', 't.deleted'), markdown: 'Ready' })
-  ).rejects.toThrow(
-    'That tab is unavailable in this doc. Copy a current link to the tab and try again.'
-  )
-  expect(batches).toHaveLength(1)
+  const driveLink = `https://drive.google.com/open?id=${DOC_ID}&tab=t.release`
+  await appendDoc(api, { ref: driveLink, markdown: '**Ready**' })
+  expect(batches[1]).toEqual(batches[0])
+
+  await appendDoc(api, { ref: link.replace('t.release', 't.deleted'), markdown: 'Ready' })
+  expect(batches[2]).toMatchObject({
+    requests: expect.arrayContaining([
+      { insertText: { location: { index: 1, tabId: 't.deleted' }, text: 'Ready' } }
+    ])
+  })
+  expect(JSON.stringify(batches)).not.toContain('t.0')
 })
