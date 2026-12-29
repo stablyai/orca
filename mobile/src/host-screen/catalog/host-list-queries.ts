@@ -330,11 +330,20 @@ export const isHostListQuery = (query: Query): boolean =>
 
 /** Server-row reads already out may predate a change, so their answer must not restore what it removed. */
 export function refetchServerRowsAfterInFlight(queryClient: QueryClient, hostId: string): void {
-  const serverRows = queryClient.getQueryCache().findAll({
+  refetchHostFamiliesAfterInFlight(queryClient, hostId, [hostServerWorkspacesQuery.family])
+}
+
+/** Each of the host's reads in these families, after any read of it already out. */
+export function refetchHostFamiliesAfterInFlight(
+  queryClient: QueryClient,
+  hostId: string,
+  families: readonly unknown[]
+): void {
+  const reads = queryClient.getQueryCache().findAll({
     queryKey: hostScopeKey(hostId),
-    predicate: (query) => query.queryKey[2] === hostServerWorkspacesQuery.family
+    predicate: (query) => families.includes(query.queryKey[2])
   })
-  for (const query of serverRows) {
+  for (const query of reads) {
     refetchHostQueryAfterInFlight(queryClient, query)
   }
 }

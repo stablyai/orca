@@ -13,6 +13,11 @@ import type { HostScreenState } from '../use-host-screen-state'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { forgetRemovedServerProject } from '../catalog/forget-removed-server-project'
 import type { FetchWorktreesOptions } from '../catalog/held-action-error'
+import {
+  HOME_WORKTREE_COUNTS_FAMILY,
+  refetchHostFamiliesAfterInFlight
+} from '../catalog/host-list-queries'
+import { homeWslHostRowsQuery } from '../../home/home-wsl-host-queries'
 
 // The host stops the project's terminals within 10 s before it answers; desktop's own budget for repo.rm.
 const REMOVE_PROJECT_TIMEOUT_MS = 15_000
@@ -28,6 +33,9 @@ const repoRemove = bindDeferredRpcOperation(
 )
 
 type Translate = ReturnType<typeof useMobileTranslation>
+
+// Home's own reads of a host's desktop rows; the screen's refresh is a no-op while Home draws the list.
+const HOME_ROW_FAMILIES = [HOME_WORKTREE_COUNTS_FAMILY, homeWslHostRowsQuery.family]
 
 /** Who the removal reaches: the row's owner, and for a server row the paired desktop that relays it. */
 export type ProjectRemovalTarget = {
@@ -128,6 +136,9 @@ export function useHostProjectRemoval(args: {
           `${t('hostScreen.removeProject.failed', 'Failed to remove project')}: ${reason}`
         )
       } finally {
+        if (startedOn) {
+          refetchHostFamiliesAfterInFlight(queryClient, startedOn, HOME_ROW_FAMILIES)
+        }
         if (stillHere()) {
           void fetchWorktrees({ serverRows: true, keepActionError: failed })
         }
