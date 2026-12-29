@@ -8,6 +8,14 @@ import {
 } from './container-cpu-usage'
 
 const CPU_SAMPLE_MS = 100
+/** Longest one half of the container probe may take: a stalled procfs/cgroup read never settles. */
+const CONTAINER_PROBE_DEADLINE_MS = 1_000
+/** Begin gave up before proving anything: finish reports `unavailable` without touching the fs. */
+const UNPROVEN_PROBE: ContainerCpuProbe = {
+  scope: { kind: 'unknown' },
+  before: null,
+  startedAtNs: 0n
+}
 const CPU_TIMES = ['user', 'nice', 'sys', 'irq', 'idle'] as const
 
 export type DiagnosticsCpuUsage = {
@@ -36,6 +44,24 @@ function waitForSampleWindow(signal?: AbortSignal): Promise<void> {
   return promise
 }
 
+/**
+ * Runs one half of the container probe under its own deadline, independent of the caller's
+ * signal. Expiry aborts the half's reads; the timer is cleared as soon as the half settles.
+ */
+async function withProbeDeadline<T>(
+  signal: AbortSignal | undefined,
+  run: (probeSignal: AbortSignal) => Promise<T>
+): Promise<{ value: T; expired: boolean }> {
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), CONTAINER_PROBE_DEADLINE_MS)
+  try {
+    const value = await run(signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal)
+    return { value, expired: deadline.signal.aborted }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function sampleHostCpuUsage(signal?: AbortSignal): Promise<number | null> {
   if (signal?.aborted) {
     return null
@@ -58,6 +84,8 @@ export async function sampleHostCpuUsage(signal?: AbortSignal): Promise<number |
 /**
  * Host (`os.cpus()`) and container (guest-root cgroup) readings over one shared 100ms window.
  * Every failure is contained: unmeasurable host or container yields null, never a thrown error.
+ * It always settles without the caller's help: each container half has its own deadline, and a
+ * half that misses it reports the container as `unavailable` while host CPU is still returned.
  */
 export async function sampleDiagnosticsCpuUsage(
   signal?: AbortSignal,
@@ -73,14 +101,17 @@ export async function sampleDiagnosticsCpuUsage(
   } catch {
     before = null
   }
-  // The signal reaches the probe so an abort stops its remaining cgroup reads.
-  const deps: ContainerCpuDeps = { ...containerDeps, signal }
+  // The signal reaches the probe so an abort or a missed deadline stops its remaining cgroup reads.
   let probe: ContainerCpuProbe | undefined
   if (signal?.aborted) {
     probe = undefined
   } else {
     try {
-      probe = await beginContainerCpuSample(deps)
+      const begun = await withProbeDeadline(signal, (probeSignal) =>
+        beginContainerCpuSample({ ...containerDeps, signal: probeSignal })
+      )
+      // An expired begin never learned whether this is a container: fail closed, do not omit.
+      probe = begun.expired && !signal?.aborted ? UNPROVEN_PROBE : begun.value
     } catch {
       probe = undefined
     }
@@ -101,7 +132,11 @@ export async function sampleDiagnosticsCpuUsage(
     return { hostCpuUsagePercent }
   }
   try {
-    const container = await finishContainerCpuSample(probe, deps)
+    const sampledProbe = probe
+    // A finish that misses its deadline sees aborted reads and returns `unavailable` itself.
+    const { value: container } = await withProbeDeadline(signal, (probeSignal) =>
+      finishContainerCpuSample(sampledProbe, { ...containerDeps, signal: probeSignal })
+    )
     // A cancellation that lands while finish() is awaiting must not return a container reading,
     // and host CPU is dropped with it so a cancelled sample never mixes fresh and stale values.
     if (signal?.aborted) {

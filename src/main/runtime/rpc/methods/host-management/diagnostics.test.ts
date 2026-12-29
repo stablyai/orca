@@ -3,6 +3,7 @@ import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
 import { recordPairedReplyParts } from '../../../../memory/memory-snapshot-paired-reply'
 import type { RpcContext } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { ContainerCpuDeps } from '../../../../memory/container-cpu-usage'
 import { DIAGNOSTICS_METHODS } from './diagnostics'
 
 vi.mock('../../../../memory/host-cpu-usage', { spy: true })
@@ -13,7 +14,10 @@ import {
 } from '../../../../memory/host-cpu-usage'
 
 const actualHostCpuUsage = await vi.importActual<{
-  sampleDiagnosticsCpuUsage: (signal?: AbortSignal) => Promise<DiagnosticsCpuUsage>
+  sampleDiagnosticsCpuUsage: (
+    signal?: AbortSignal,
+    containerDeps?: ContainerCpuDeps
+  ) => Promise<DiagnosticsCpuUsage>
 }>('../../../../memory/host-cpu-usage')
 
 const method = DIAGNOSTICS_METHODS[0]
@@ -171,25 +175,58 @@ describe('diagnostics.memory cpu sampling', () => {
     expect(transported.host.containerCpuLimitBasis).toBe('unavailable')
   })
 
-  it('runs the real sampler and leaks no timer when the snapshot rejects', async () => {
+  it('aborts the real sampler when the snapshot rejects', async () => {
     vi.mocked(sampleDiagnosticsCpuUsage).mockReset()
     vi.mocked(sampleDiagnosticsCpuUsage).mockImplementation(
       actualHostCpuUsage.sampleDiagnosticsCpuUsage
     )
-    try {
-      vi.useFakeTimers()
-      await expect(
-        method.handler(
-          { includeAgents: false },
-          context(
-            async () => {
-              throw new Error('snapshot unavailable')
-            },
-            { kind: 'local-cli' }
-          )
+    await expect(
+      method.handler(
+        { includeAgents: false },
+        context(
+          async () => {
+            throw new Error('snapshot unavailable')
+          },
+          { kind: 'local-cli' }
         )
-      ).rejects.toThrow('snapshot unavailable')
-      // Abort in finally ran before the sampler could schedule its 100ms window: no timer pending.
+      )
+    ).rejects.toThrow('snapshot unavailable')
+    const [signal] = vi.mocked(sampleDiagnosticsCpuUsage).mock.calls[0]
+    expect(signal?.aborted).toBe(true)
+    // The aborted sampler settles on its own with a cancelled reading.
+    await expect(vi.mocked(sampleDiagnosticsCpuUsage).mock.results[0].value).resolves.toEqual({
+      hostCpuUsagePercent: null
+    })
+  })
+
+  it('returns the memory snapshot with unavailable container CPU when a cgroup read never settles', async () => {
+    vi.mocked(sampleDiagnosticsCpuUsage).mockReset()
+    vi.mocked(sampleDiagnosticsCpuUsage).mockImplementation((signal) =>
+      actualHostCpuUsage.sampleDiagnosticsCpuUsage(signal, {
+        platform: 'linux',
+        readFile: () => new Promise<string>(() => {}),
+        readLink: () => new Promise<string>(() => {}),
+        exists: async () => false
+      })
+    )
+    vi.useFakeTimers()
+    try {
+      let settled = false
+      // No caller signal: the handler must not depend on the client cancelling.
+      const pending = method.handler(
+        { includeAgents: false },
+        context(async () => snapshot(), { kind: 'local-cli' })
+      )
+      void pending.then(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(settled).toBe(true)
+      const result = await pending
+      expect(result.host.totalMemory).toBe(100)
+      expect(result.collectedAt).toBe(1_700_000_000_000)
+      expect(result.host.containerCpuUsagePercent).toBeNull()
+      expect(result.host.containerCpuLimitBasis).toBe('unavailable')
       expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()

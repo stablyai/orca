@@ -15,11 +15,18 @@ function linkTargetOf(files: Record<string, string>, linkPath: string): string {
   return target.trim()
 }
 
-async function sampleWith(beforeFiles: Record<string, string>, afterFiles: Record<string, string>) {
+async function sampleWith(
+  beforeFiles: Record<string, string>,
+  afterFiles: Record<string, string>,
+  isDenied: (filePath: string) => boolean = () => false
+) {
   let phase: 'before' | 'after' = 'before'
   const baseDeps: ContainerCpuDeps = {
     platform: 'linux',
     readFile: async (filePath: string) => {
+      if (isDenied(filePath)) {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
+      }
       const content = (phase === 'before' ? beforeFiles : afterFiles)[filePath]
       if (content === undefined) {
         throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
@@ -218,27 +225,98 @@ describe('cgroup v1 container sampling', () => {
   })
 
   it('treats unreadable v1 quota files as unavailable rather than unlimited', async () => {
-    const files = v1Files()
-    const readFile = async (filePath: string): Promise<string> => {
-      if (filePath.endsWith('cpu.cfs_quota_us')) {
-        throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
-      }
-      const content = files[filePath]
-      if (content === undefined) {
-        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
-      }
-      return content
-    }
-    const base: ContainerCpuDeps = {
-      platform: 'linux',
-      readFile,
-      readLink: async (linkPath: string) => linkTargetOf(files, linkPath),
-      exists: async () => false,
-      nowNs: () => 0n
-    }
-    const probe = await beginContainerCpuSample(base)
-    expect(probe).toBeDefined()
-    const sample = await finishContainerCpuSample(probe!, base)
-    expect(sample.containerCpuUsagePercent).toBeNull()
+    const before = v1Files()
+    const after = v1Files({
+      '/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpuacct.usage': '2500000000\n'
+    })
+    // Control: the same 1s window with a readable quota is measurable.
+    expect((await sampleWith(before, after))?.containerCpuUsagePercent).toBe(75)
+    // Reading EACCES as "absent" would drop the quota and report 37.5% of the 4-CPU cpuset.
+    const sample = await sampleWith(before, after, (filePath) =>
+      /\/cpu\.cfs_(?:quota|period)_us$/.test(filePath)
+    )
+    expect(sample).toEqual({
+      containerCpuUsagePercent: null,
+      containerCpuLimitCores: null,
+      containerCpuLimitBasis: 'unavailable'
+    })
   })
+
+  it('measures the guest root, not init.scope, when a marked private guest has PID 1 in /init.scope', async () => {
+    const files = {
+      '/proc/1/cgroup': '7:cpu,cpuacct:/init.scope\n3:cpuset:/init.scope\n',
+      '/proc/1/environ': 'container=lxc\0',
+      '/proc/1/ns/cgroup': 'cgroup:[4026532213]\n',
+      '/proc/self/ns/cgroup': 'cgroup:[4026532213]\n',
+      '/proc/self/mountinfo': v1Mountinfo,
+      [`${ROOT}/cpu,cpuacct/cpuacct.usage`]: '1000000000\n',
+      [`${ROOT}/cpu,cpuacct/cpu.cfs_quota_us`]: '200000\n',
+      [`${ROOT}/cpu,cpuacct/cpu.cfs_period_us`]: '100000\n',
+      [`${ROOT}/cpuset/cpuset.effective_cpus`]: '0-3\n',
+      // Sibling workload usage lives in the guest root counter, not in init.scope.
+      [`${ROOT}/cpu,cpuacct/init.scope/cpuacct.usage`]: '5\n',
+      [`${ROOT}/cpu,cpuacct/init.scope/cpu.cfs_quota_us`]: '-1\n',
+      [`${ROOT}/cpu,cpuacct/init.scope/cpu.cfs_period_us`]: '100000\n',
+      [`${ROOT}/cpuset/init.scope/cpuset.effective_cpus`]: '0-3\n'
+    }
+    const after = {
+      ...files,
+      [`${ROOT}/cpu,cpuacct/cpuacct.usage`]: '1500000000\n',
+      [`${ROOT}/cpu,cpuacct/init.scope/cpuacct.usage`]: '15\n'
+    }
+    expect(await sampleWith(files, after)).toEqual({
+      containerCpuUsagePercent: 25,
+      containerCpuLimitCores: 2,
+      containerCpuLimitBasis: 'cgroup-v1-quota'
+    })
+  })
+
+  it('fails closed instead of inflating usage when the final v1 counter read is slow', async () => {
+    // Constant 25% of 2 cores over a 100ms window. A late end read returns a counter that
+    // covers more wall time than the timestamp taken before it (100ms late would read 50%).
+    const files = v1Files()
+    const usageFile = '/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpuacct.usage'
+    const run = async (readDelayNs: bigint, usageAfter: bigint) => {
+      let nowNs = 0n
+      let finishing = false
+      const slow: ContainerCpuDeps = {
+        platform: 'linux',
+        readFile: async (filePath: string) => {
+          if (finishing && filePath === usageFile) {
+            nowNs += readDelayNs
+            return `${usageAfter}\n`
+          }
+          const content = files[filePath]
+          if (content === undefined) {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+          }
+          return content
+        },
+        readLink: async (linkPath: string) => linkTargetOf(files, linkPath),
+        exists: async () => false,
+        nowNs: () => nowNs
+      }
+      const probe = await beginContainerCpuSample(slow)
+      finishing = true
+      nowNs = 100_000_000n
+      return (await finishContainerCpuSample(probe!, slow)).containerCpuUsagePercent
+    }
+    expect(await run(100_000_000n, 1_100_000_000n)).toBeNull()
+    // A 4ms read is placed at its midpoint: 51ms of CPU over 102ms on 2 cores is still 25%.
+    expect(await run(4_000_000n, 1_051_000_000n)).toBe(25)
+  })
+
+  it.each(['0x30d40', '2e5', '+200000', '200000.0'])(
+    'rejects the non-decimal v1 quota %s instead of coercing it',
+    async (quota) => {
+      const before = v1Files({
+        '/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpu.cfs_quota_us': `${quota}\n`
+      })
+      const after = {
+        ...before,
+        '/sys/fs/cgroup/cpu,cpuacct/docker/abc/cpuacct.usage': '2500000000\n'
+      }
+      expect((await sampleWith(before, after))?.containerCpuUsagePercent).toBeNull()
+    }
+  )
 })

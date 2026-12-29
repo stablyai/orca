@@ -81,13 +81,16 @@ function deps(
 async function sampleWith(
   beforeFiles: Record<string, string>,
   afterFiles: Record<string, string>,
-  options: { wallNs?: bigint } = {}
+  options: { wallNs?: bigint; deniedSuffix?: string } = {}
 ) {
   const wallNs = options.wallNs ?? 1_000_000_000n
   let phase: 'before' | 'after' = 'before'
   const baseDeps: ContainerCpuDeps = {
     platform: 'linux',
     readFile: async (filePath: string) => {
+      if (options.deniedSuffix !== undefined && filePath.endsWith(options.deniedSuffix)) {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
+      }
       const content = (phase === 'before' ? beforeFiles : afterFiles)[filePath]
       if (content === undefined) {
         throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
@@ -354,30 +357,43 @@ describe('cgroup v2 container sampling', () => {
   })
 
   it('treats EACCES on cpu.max as unreadable, not as an absent quota', async () => {
+    const before = baseFiles({ [`${ROOT}/cpu.stat`]: 'usage_usec 0\n' })
+    const after = baseFiles({ [`${ROOT}/cpu.stat`]: 'usage_usec 1000000\n' })
+    // Control: the same 1s window with a readable quota is measurable.
+    expect((await sampleWith(before, after))?.containerCpuUsagePercent).toBe(50)
+    // Reading EACCES as "absent" would drop the quota and report 25% of the 4-CPU cpuset.
+    expect(await sampleWith(before, after, { deniedSuffix: '/cpu.max' })).toEqual({
+      containerCpuUsagePercent: null,
+      containerCpuLimitCores: null,
+      containerCpuLimitBasis: 'unavailable'
+    })
+  })
+
+  it('fails closed instead of inflating usage when the final counter read is slow', async () => {
+    // Constant 25% of 2 cores over a 100ms window. A late end read returns a counter that
+    // covers more wall time than the timestamp taken before it (100ms late would read 50%).
     const files = baseFiles({ [`${ROOT}/cpu.stat`]: 'usage_usec 0\n' })
-    let calls = 0
-    const readFile = async (filePath: string): Promise<string> => {
-      if (filePath.endsWith('/cpu.max')) {
-        throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
-      }
-      const content = files[filePath]
-      if (content === undefined) {
-        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
-      }
-      return content
+    const run = async (readDelayNs: bigint, usageUsecAfter: number) => {
+      let nowNs = 0n
+      let finishing = false
+      const slow = deps(files, [], {
+        readFile: async (filePath: string) => {
+          if (finishing && filePath === `${ROOT}/cpu.stat`) {
+            nowNs += readDelayNs
+            return `usage_usec ${usageUsecAfter}\n`
+          }
+          return fakeFs(files).readFile(filePath)
+        },
+        nowNs: () => nowNs
+      })
+      const probe = await beginContainerCpuSample(slow)
+      finishing = true
+      nowNs = 100_000_000n
+      return (await finishContainerCpuSample(probe!, slow)).containerCpuUsagePercent
     }
-    const base: ContainerCpuDeps = {
-      platform: 'linux',
-      readFile,
-      readLink: async (linkPath: string) => linkTargetOf(files, linkPath),
-      exists: async () => false,
-      nowNs: () => (calls++ < 50 ? 0n : 1_000_000_000n)
-    }
-    const probe = await beginContainerCpuSample(base)
-    expect(probe).toBeDefined()
-    const sample = await finishContainerCpuSample(probe!, base)
-    expect(sample.containerCpuUsagePercent).toBeNull()
-    expect(sample.containerCpuLimitBasis).toBe('unavailable')
+    expect(await run(100_000_000n, 100_000)).toBeNull()
+    // A 4ms read is placed at its midpoint: 51ms of CPU over 102ms on 2 cores is still 25%.
+    expect(await run(4_000_000n, 51_000)).toBe(25)
   })
 
   it('fails closed on counter reset and non-positive wall delta', async () => {

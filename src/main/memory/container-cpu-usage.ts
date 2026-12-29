@@ -31,21 +31,25 @@ export type { ContainerCpuDeps, ContainerCpuProbe, Scope } from './container-cpu
 /**
  * Container CPU usage as a share of the guest's effective CPU allocation.
  *
- * Membership: Linux containers only, proven by container markers (`/proc/1/environ` `container=`,
- * `/.dockerenv`, `/run/.containerenv`) or a positively identified runtime cgroup boundary
- * (`docker`/`libpod`/`lxc`/`kubepods`/…). A bare systemd host (`0::/init.scope`, no markers)
- * returns `undefined` so the container fields are omitted.
+ * Membership: Linux containers only, proven by container markers (`/proc/1/environ` `container=`
+ * or systemd's `/run/systemd/container` copy of it, `/.dockerenv`, `/run/.containerenv`) or a
+ * positively identified runtime cgroup boundary (`docker`/`libpod`/`lxc`/`kubepods`/…). A bare
+ * systemd host (`0::/init.scope`, no markers) and a WSL2 distro (`container=wsl`) return
+ * `undefined` so the container fields are omitted.
  * Scope: the guest root — the cgroup namespace/mount root of the container, never this process's
  * internal service slice (`/proc/self/cgroup`) and never an `init.scope` leaf.
- * Window: begin before and finish after the caller's shared 100ms window; timestamps bracket the
- * usage counter read at identical positions in both halves, so probe latency cannot inflate the
- * denominator.
+ * Window: begin before and finish after the caller's shared 100ms window. Each half timestamps
+ * its usage counter read with the midpoint of a before/after bracket, so probe latency cannot
+ * inflate the denominator; a counter read slower than 10ms cannot be placed in time and yields
+ * `null`.
  * Denominator provenance is reported in `containerCpuLimitBasis` as the binding constraint: a
  * quota no larger than the cpuset (`cgroup-v{1,2}-quota`) or the visible cpuset alone
  * (`cgroup-v{1,2}-cpuset`). Under LXCFS a guest may show `cpu.max = max 100000` while a host-side
  * parent quota is hidden above the namespace; such a guest reports the cpuset basis, never a
- * verified quota. Any unreadable file (EACCES), malformed value, counter reset or mid-window
- * change of scope/mount/quota/cpuset yields `null` with basis `unavailable`, never 0.
+ * verified quota. Any unreadable file (EACCES), malformed value, counter reset, or a
+ * scope/mount/quota/cpuset that differs between begin and finish yields `null` with basis
+ * `unavailable`, never 0. Only those two endpoints are compared: a limit that changes and
+ * reverts inside the window is not detected.
  * `0` is returned only for a proven-idle window (`deltaUsage === 0n`); tiny positive usage stays
  * positive (and prints as `<0.1%` in the CLI).
  */
@@ -102,7 +106,10 @@ export async function beginContainerCpuSample(
   }
 }
 
-/** Second half: re-read scope, counters and limit after the window; any change → fail-closed null. */
+/**
+ * Second half: re-read scope, counters and limit after the window. A scope or limit that differs
+ * from the begin reading → fail-closed null (endpoint equality, not continuous monitoring).
+ */
 export async function finishContainerCpuSample(
   probe: ContainerCpuProbe,
   options: ContainerCpuDeps = {}

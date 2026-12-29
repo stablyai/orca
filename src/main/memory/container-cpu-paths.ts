@@ -240,8 +240,10 @@ const RUNTIME_ID_PARENT: Record<string, true> = {
 }
 const KUBEPODS_SEGMENT = /^kubepods[^/]*$/
 // Kubernetes QoS classes and pod groups (cgroupfs dirs or systemd slices), never a container.
+// A Guaranteed pod has no QoS level: `kubepods-pod<uid>.slice` sits directly under kubepods.
 const KUBE_QOS_SEGMENT = /^(?:besteffort|burstable)$/
-const KUBE_POD_SEGMENT = /^(?:kubepods-(?:besteffort|burstable)(?:-pod[\w.-]*)?\.slice|pod[\w.-]*)$/
+const KUBE_POD_SEGMENT =
+  /^(?:kubepods-(?:(?:besteffort|burstable)(?:-pod[\w.-]*)?|pod[\w.-]*)\.slice|pod[\w.-]*)$/
 // The container leaf inside a Kubernetes pod scope.
 const KUBE_CONTAINER_LEAF = /^(?:cri-containerd|docker|crio|libpod|containerd)-[\w.-]+\.scope$/
 
@@ -270,6 +272,11 @@ function kubepodsContainerBoundary(segments: readonly string[], startIndex: numb
     grouping += 1
   }
   return null
+}
+
+/** True when any segment of a cgroup path is a `kubepods` level, whatever lies below it. */
+export function hasKubepodsSegment(cgroupPath: string): boolean {
+  return cgroupPath.split('/').some((segment) => KUBEPODS_SEGMENT.test(segment))
 }
 
 /**

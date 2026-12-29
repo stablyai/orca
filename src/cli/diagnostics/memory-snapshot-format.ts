@@ -90,7 +90,9 @@ function formatContainerCpuLine(host: RpcResultByMethod['diagnostics.memory']['h
   const limit = host.containerCpuLimitCores
   const basis = host.containerCpuLimitBasis
   const details = [
-    ...(typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? [`${limit} cores`] : []),
+    ...(typeof limit === 'number' && Number.isFinite(limit) && limit > 0
+      ? [`${limit} ${limit === 1 ? 'core' : 'cores'}`]
+      : []),
     ...(basis === undefined ? [] : [basis])
   ]
   // Positive usage below the 0.1% display floor stays visible as <0.1%, never 0.0%.

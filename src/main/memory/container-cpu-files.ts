@@ -4,6 +4,7 @@ import type { ContainerCpuLimitBasis } from '#shared/diagnostics/process-stats-t
 import {
   containerRuntimeBoundary,
   hasEscapingParentSegment,
+  hasKubepodsSegment,
   isKubeAggregatePath,
   mountIdentity,
   mountRelativePath,
@@ -18,6 +19,7 @@ export { readV1Sample, readV2Sample } from './container-cpu-read'
 
 /** The init (host) cgroup namespace inode; a shared link to it never proves a private ns. */
 const PROC_CGROUP_INIT_INO = 'cgroup:[4026531835]'
+const CGROUP_NS_LINK = /^cgroup:\[\d+\]$/
 
 export type ContainerCpuDeps = {
   platform?: NodeJS.Platform
@@ -75,7 +77,7 @@ export type Reading = Limit & { usageNanos: bigint }
 export type ContainerCpuProbe = {
   scope: Scope
   before: Reading | null
-  /** Monotonic ns immediately before the start counter read; matched by finish. */
+  /** Monotonic ns at the midpoint of the start counter read; matched by finish. */
   startedAtNs: bigint
 }
 
@@ -152,14 +154,18 @@ export async function readTextChecked(deps: ResolvedDeps, filePath: string): Pro
   }
 }
 
-async function readLinkText(deps: ResolvedDeps, linkPath: string): Promise<string | null> {
+/** `denied` is EACCES only: the link exists but this process may not inspect its owner. */
+type LinkResult = { kind: 'ok'; target: string } | { kind: 'denied' } | { kind: 'error' }
+
+async function readLinkChecked(deps: ResolvedDeps, linkPath: string): Promise<LinkResult> {
   if (deps.signal?.aborted) {
-    return null
+    return { kind: 'error' }
   }
   try {
-    return await raceWithAbort(deps.readLink(linkPath), deps.signal)
-  } catch {
-    return null
+    const target = await raceWithAbort(deps.readLink(linkPath), deps.signal)
+    return { kind: 'ok', target: target.trim() }
+  } catch (error) {
+    return errnoCode(error) === 'EACCES' ? { kind: 'denied' } : { kind: 'error' }
   }
 }
 
@@ -198,29 +204,35 @@ async function v2OwnsCpu(deps: ResolvedDeps, mount: MountEntry): Promise<boolean
 type MembershipProof = {
   markers: boolean
   /**
-   * Private cgroup namespace: PID 1 and this process share a cgroup namespace link whose inode
-   * is NOT the init (host) namespace `cgroup:[4026531835]`. A shared link to the init namespace
-   * only means both are in the host namespace; it proves nothing about container isolation.
+   * Private cgroup namespace: this process's cgroup namespace link is NOT the init (host)
+   * namespace `cgroup:[4026531835]`, and PID 1 shares it (or PID 1's link is EACCES in a marked
+   * container). The init namespace proves nothing about container isolation.
    */
   privateNamespace: boolean
 }
 
 /**
- * True when PID 1 and this process share a cgroup namespace that is not the init (host)
- * namespace. A bare host (and a container that shares the host cgroup namespace) both show
- * `cgroup:[4026531835]` or a host slice path, which never proves a private namespace.
+ * True when this process is in a non-init cgroup namespace that PID 1 shares. A bare host (and a
+ * container that shares the host cgroup namespace) shows `cgroup:[4026531835]`, which never
+ * proves a private namespace.
+ * A non-root worker cannot read a root PID 1's link (EACCES from the ptrace access check).
+ * Container markers stand in for it then, so an unmarked `unshare -C` on a bare host is never a
+ * guest. A PID 1 outside this namespace's root still fails closed: its cgroup path has `..`.
  */
-async function privateCgroupNamespaceProof(deps: ResolvedDeps): Promise<boolean> {
-  const selfNs = await readLinkText(deps, `${deps.procRoot}/self/ns/cgroup`)
-  const pid1Ns = await readLinkText(deps, `${deps.procRoot}/1/ns/cgroup`)
-  if (selfNs === null || pid1Ns === null) {
+async function privateCgroupNamespaceProof(deps: ResolvedDeps, markers: boolean): Promise<boolean> {
+  const selfNs = await readLinkChecked(deps, `${deps.procRoot}/self/ns/cgroup`)
+  if (
+    selfNs.kind !== 'ok' ||
+    !CGROUP_NS_LINK.test(selfNs.target) ||
+    selfNs.target === PROC_CGROUP_INIT_INO
+  ) {
     return false
   }
-  const selfTarget = selfNs.trim()
-  if (selfTarget.length === 0 || selfTarget !== pid1Ns.trim()) {
-    return false
+  const pid1Ns = await readLinkChecked(deps, `${deps.procRoot}/1/ns/cgroup`)
+  if (pid1Ns.kind === 'ok') {
+    return pid1Ns.target === selfNs.target
   }
-  return selfTarget !== PROC_CGROUP_INIT_INO
+  return pid1Ns.kind === 'denied' && markers
 }
 
 type MountRootVerdict =
@@ -237,6 +249,7 @@ type MountRootVerdict =
  *   aggregates many containers and must never be measured, not even under a private namespace.
  * - A verified runtime container boundary (`/docker/<id>`, `/system.slice/docker-<id>.scope`,
  *   a kubepods container leaf) is the container's own root.
+ * - Any other path through `kubepods` has no verified container leaf and is rejected too.
  * - Anything else (`/system.slice`, a bare host slice) is a slice, not a container root.
  */
 function classifyMountRoot(root: string): MountRootVerdict | null {
@@ -246,7 +259,10 @@ function classifyMountRoot(root: string): MountRootVerdict | null {
   if (isKubeAggregatePath(root)) {
     return { kind: 'rejected' }
   }
-  return containerRuntimeBoundary(root) === null ? { kind: 'slice' } : { kind: 'container' }
+  if (containerRuntimeBoundary(root) !== null) {
+    return { kind: 'container' }
+  }
+  return hasKubepodsSegment(root) ? { kind: 'rejected' } : { kind: 'slice' }
 }
 
 /** Resolves a non-root mount root for a v2/v1 guest, failing closed on aggregates and slices. */
@@ -354,7 +370,9 @@ function resolveV1Controller(
     }
     return resolved.kind === 'unknown' ? { kind: 'unknown' } : undefined
   }
-  if (path === '/' && proof.markers && proof.privateNamespace) {
+  // Same guest-root fallback as v2: PID 1 may sit in a child such as `/init.scope`, and the
+  // guest root (never that child) is what gets sampled.
+  if (proof.markers && proof.privateNamespace) {
     return { path: '/', mount }
   }
   return proof.markers || proof.privateNamespace ? { kind: 'unknown' } : undefined
@@ -402,20 +420,38 @@ function detectV1Scope(
   }
 }
 
+/** The `container=` value PID 1 was started with, or null when it has none we can read. */
+async function pid1ContainerManager(deps: ResolvedDeps): Promise<string | null> {
+  const environ = await readText(deps, `${deps.procRoot}/1/environ`)
+  const entry = environ?.split('\0').find((value) => value.startsWith('container='))
+  const fromEnviron = entry?.slice('container='.length).trim()
+  if (fromEnviron !== undefined && fromEnviron !== '') {
+    return fromEnviron
+  }
+  // A non-root worker cannot read a root PID 1's environ (0400); systemd republishes it here.
+  const published = await readText(deps, path.posix.join(deps.rootDir, 'run/systemd/container'))
+  const fromSystemd = published?.trim()
+  return fromSystemd === undefined || fromSystemd === '' ? null : fromSystemd
+}
+
 async function detectContainer(deps: ResolvedDeps): Promise<Scope | undefined> {
   if (deps.platform !== 'linux') {
     return undefined
   }
-  const environ = await readText(deps, `${deps.procRoot}/1/environ`)
+  const manager = await pid1ContainerManager(deps)
+  if (manager === 'wsl') {
+    // WSL2 labels the whole distro VM, which is this machine's host and not a container guest.
+    return undefined
+  }
   const markers =
-    (environ !== null && environ.split('\0').some((entry) => entry.startsWith('container='))) ||
+    manager !== null ||
     (await exists(deps, path.posix.join(deps.rootDir, '.dockerenv'))) ||
     (await exists(deps, path.posix.join(deps.rootDir, 'run/.containerenv')))
   const mountinfoResult = await readTextChecked(deps, `${deps.procRoot}/self/mountinfo`)
   const pid1Result = await readTextChecked(deps, `${deps.procRoot}/1/cgroup`)
   const pid1Cgroup = pid1Result.kind === 'ok' ? pid1Result.text : null
   const pid1V2 = pid1Cgroup === null ? undefined : (parseCgroupV2Path(pid1Cgroup) ?? undefined)
-  const privateNamespace = await privateCgroupNamespaceProof(deps)
+  const privateNamespace = await privateCgroupNamespaceProof(deps, markers)
   const proof: MembershipProof = { markers, privateNamespace }
   const pid1V1 = pid1Cgroup === null ? new Map<string, string>() : parseCgroupV1Paths(pid1Cgroup)
   // A runtime container path in PID 1 proves membership even without environment markers;

@@ -106,15 +106,34 @@ async function readV2Usage(deps: ResolvedDeps, guestRoot: string): Promise<bigin
   return stat.kind === 'ok' ? parseCpuStatUsageNanos(stat.text) : null
 }
 
-/** Reads v2 usage at `nowNs()` and the matching limit; timestamps bracket the usage read only. */
+/**
+ * Longest counter read whose instant is still trusted: 10% of the 100ms sample window. The kernel
+ * samples the counter somewhere inside the read, so a slower read cannot be placed in time.
+ */
+const MAX_COUNTER_READ_NS = 10_000_000n
+
+/**
+ * Midpoint of the `nowNs()` bracket around a counter read, at most half the read away from the
+ * true sampling instant; null when the read was too slow to trust (or the clock went backwards).
+ */
+function counterReadInstant(beforeNs: bigint, afterNs: bigint): bigint | null {
+  const elapsedNs = afterNs - beforeNs
+  return elapsedNs < 0n || elapsedNs > MAX_COUNTER_READ_NS ? null : beforeNs + elapsedNs / 2n
+}
+
+/** Reads v2 usage and the matching limit; `usageAtNs` is the midpoint of the usage read alone. */
 export async function readV2Sample(
   deps: ResolvedDeps,
   scope: V2Scope
 ): Promise<{ reading: Reading | null; usageAtNs: bigint }> {
   const cpusetResult = await readTextChecked(deps, `${scope.guestRoot}/cpuset.cpus.effective`)
   const cpusetCount = cpusetResult.kind === 'ok' ? parseCpusetCpuCount(cpusetResult.text) : null
-  const usageAtNs = deps.nowNs()
+  const beforeNs = deps.nowNs()
   const usage = await readV2Usage(deps, scope.guestRoot)
+  const usageAtNs = counterReadInstant(beforeNs, deps.nowNs())
+  if (usageAtNs === null) {
+    return { reading: null, usageAtNs: beforeNs }
+  }
   if (
     deps.signal?.aborted ||
     cpusetResult.kind !== 'ok' ||
@@ -126,6 +145,9 @@ export async function readV2Sample(
   const limit = await readV2LimitAt(deps, scope, cpusetResult.text, cpusetCount)
   return { reading: limit === null ? null : { ...limit, usageNanos: usage }, usageAtNs }
 }
+
+const V1_QUOTA = /^-1$|^[0-9]+$/
+const V1_PERIOD = /^[0-9]+$/
 
 async function readV1Limit(
   deps: ResolvedDeps,
@@ -175,19 +197,25 @@ async function readV1Limit(
     if (quota.kind === 'missing' || period.kind === 'missing') {
       return null
     }
-    const quotaValue = Number(quota.text.trim())
-    const periodValue = Number(period.text.trim())
-    if (!Number.isSafeInteger(periodValue) || periodValue <= 0) {
+    // Plain decimal only, as in parseCpuMax: Number() would coerce `0x30d40`, `2e5` or `+200000`.
+    const quotaText = quota.text.trim()
+    const periodText = period.text.trim()
+    if (!V1_QUOTA.test(quotaText) || !V1_PERIOD.test(periodText)) {
       return null
     }
-    signature += `|${dir}:${quotaValue}/${periodValue}`
-    if (quotaValue === -1) {
+    const periodValue = BigInt(periodText)
+    if (periodValue <= 0n) {
+      return null
+    }
+    signature += `|${dir}:${quotaText}/${periodText}`
+    if (quotaText === '-1') {
       continue
     }
-    if (!Number.isSafeInteger(quotaValue) || quotaValue <= 0) {
+    const quotaValue = BigInt(quotaText)
+    if (quotaValue <= 0n) {
       return null
     }
-    const rational: CpuCores = { num: BigInt(quotaValue), den: BigInt(periodValue) }
+    const rational: CpuCores = { num: quotaValue, den: periodValue }
     quotaCores = quotaCores === null ? rational : minCores(quotaCores, rational)
   }
   const binding = pickAllocation(quotaCores, cpusetCount)
@@ -200,7 +228,7 @@ async function readV1Limit(
       }
 }
 
-/** Reads v1 usage at `nowNs()` and the matching limit; timestamps bracket the usage read only. */
+/** Reads v1 usage and the matching limit; `usageAtNs` is the midpoint of the usage read alone. */
 export async function readV1Sample(
   deps: ResolvedDeps,
   scope: V1Scope
@@ -210,8 +238,12 @@ export async function readV1Sample(
   if (cpuacctDir === null || cpusetDir === null) {
     return { reading: null, usageAtNs: deps.nowNs() }
   }
-  const usageAtNs = deps.nowNs()
+  const beforeNs = deps.nowNs()
   const usage = await readTextChecked(deps, `${cpuacctDir}/cpuacct.usage`)
+  const usageAtNs = counterReadInstant(beforeNs, deps.nowNs())
+  if (usageAtNs === null) {
+    return { reading: null, usageAtNs: beforeNs }
+  }
   const usageNanos = usage.kind === 'ok' ? parseDecimalNanos(usage.text) : null
   if (deps.signal?.aborted || usageNanos === null) {
     return { reading: null, usageAtNs }

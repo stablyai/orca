@@ -92,7 +92,7 @@ describe('formatMemorySnapshot container CPU', () => {
         containerCpuLimitBasis: 'cgroup-v2-quota'
       })
     )
-    expect(output).toContain('containerCpu: <0.1% (1 cores, cgroup-v2-quota)')
+    expect(output).toContain('containerCpu: <0.1% (1 core, cgroup-v2-quota)')
     expect(output).not.toContain('containerCpu: 0.1%')
   })
 

@@ -142,12 +142,69 @@ it('drops the result when the signal aborts while the container finish is awaiti
       return target.trim()
     },
     exists: async () => false,
-    nowNs: () => (statReads === 0 ? 0n : 1_000_000_000n)
+    nowNs: () => (statReads < 2 ? 0n : 1_000_000_000n)
   })
   await vi.runAllTimersAsync()
   await expect(pending).resolves.toEqual({ hostCpuUsagePercent: null })
   expect(statReads).toBe(2)
 })
+
+it.each(['begin', 'finish'] as const)(
+  'stops waiting on a %s read that never settles and still reports host CPU',
+  async (stalledHalf) => {
+    vi.spyOn(os, 'cpus')
+      .mockReturnValueOnce([cpu(100, 100)])
+      .mockReturnValueOnce([cpu(150, 150)])
+    const files: Record<string, string> = {
+      '/proc/1/environ': 'container=docker\0',
+      '/proc/1/cgroup': '0::/\n',
+      '/proc/self/mountinfo': `10 1 0:26 / ${ROOT} rw - cgroup2 cgroup2 rw\n`,
+      '/proc/1/ns/cgroup': 'cgroup:[4026532213]\n',
+      '/proc/self/ns/cgroup': 'cgroup:[4026532213]\n',
+      [`${ROOT}/cgroup.controllers`]: 'cpu memory\n',
+      [`${ROOT}/cpu.stat`]: 'usage_usec 0\n',
+      [`${ROOT}/cpu.max`]: '200000 100000\n',
+      [`${ROOT}/cpuset.cpus.effective`]: '0-1\n'
+    }
+    const never = new Promise<string>(() => {})
+    let statReads = 0
+    let settled = false
+    // No caller signal: only the sampler's own deadline can end the wait.
+    const pending = sampleDiagnosticsCpuUsage(undefined, {
+      platform: 'linux',
+      readFile: (filePath: string) => {
+        if (filePath.endsWith('cpu.stat')) {
+          statReads += 1
+          if (statReads === (stalledHalf === 'begin' ? 1 : 2)) {
+            return never
+          }
+        }
+        const content = files[filePath]
+        return content === undefined
+          ? Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+          : Promise.resolve(content)
+      },
+      readLink: async (linkPath: string) => files[linkPath].trim(),
+      exists: async () => false,
+      nowNs: () => 0n
+    })
+    void pending.then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(settled).toBe(true)
+    await expect(pending).resolves.toEqual({
+      hostCpuUsagePercent: 50,
+      container: {
+        containerCpuUsagePercent: null,
+        containerCpuLimitCores: null,
+        containerCpuLimitBasis: 'unavailable'
+      }
+    })
+    expect(statReads).toBe(stalledHalf === 'begin' ? 1 : 2)
+    expect(vi.getTimerCount()).toBe(0)
+  }
+)
 
 it('returns null as soon as the signal aborts a hanging container read', async () => {
   const controller = new AbortController()
