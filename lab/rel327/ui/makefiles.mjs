@@ -11,13 +11,20 @@ function make(dir, other) {
     fs.closeSync(fd)
   }
   const good = `${dir}/good.tar.zst`
-  const sum = (file, of = file) => fs.writeFileSync(`${dir}/${file}.tar.zst.sha256`, `${execFileSync('sha256sum', [`${dir}/${of}.tar.zst`], { encoding: 'utf8' }).slice(0, 64)}  ${file}.tar.zst\n`)
+  // Two lines as in the release: the packed file, then the tar inside it.
+  const sum = (file, of = file) => {
+    const packed = execFileSync('sha256sum', [`${dir}/${of}.tar.zst`], { encoding: 'utf8' }).slice(0, 64)
+    const inner = of
+    const tar = execFileSync('bash', ['-c', `zstd -dqc '${dir}/${inner}.tar.zst' | sha256sum`], { encoding: 'utf8' }).slice(0, 64)
+    fs.writeFileSync(`${dir}/${file}.tar.zst.sha256`, `${packed}  ${file}.tar.zst\n${tar}  ${file}.tar\n`)
+  }
   sum('good')
   sum('cut', 'good')
   flip(good, `${dir}/flipped.tar.zst`, 0.6)
   sum('flipped', 'good')
   fs.copyFileSync(good, `${dir}/wrongsum.tar.zst`)
-  sum('wrongsum', 'flipped')
+  const right = fs.readFileSync(`${dir}/good.tar.zst.sha256`, 'utf8')
+  fs.writeFileSync(`${dir}/wrongsum.tar.zst.sha256`, right.replace(/^[0-9a-f]{64}/, '0'.repeat(64)))
   fs.copyFileSync(other, `${dir}/other.tar.zst`)
   sum('other')
   execFileSync('zstd', ['-dqf', good, '-o', `${dir}/a.tar`])

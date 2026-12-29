@@ -34,11 +34,18 @@ export default async function files(ctx) {
     await onNode(n, 'gone', /keeps its Node server/)
     must(n.asked.some((u) => /gone/.test(u)), 'it never asked')
   })
-  for (const [file, name] of [['cut', 'the line breaks off each time'], ['flipped', 'one byte changed'], ['wrongsum', 'the checksum file is for another file'], ['other', "the other architecture's file"], ['inside', 'a byte changed inside, with a matching checksum']])
+  for (const [file, name, why] of [
+    ['cut', 'the line breaks off each time', /download failed:(?!.*checksum)/i],
+    ['flipped', 'one byte changed', /does not match its checksum/],
+    ['wrongsum', 'the checksum file is for another file', /does not match its checksum/],
+    ['other', "the other architecture's file", /not this version.s server/],
+    ['inside', 'a byte changed inside, with a matching checksum', /./]
+  ])
     await step(`download: ${name}`, async (n) => {
       await r.restartApp(() => { use(file); r.clearRecord() })
       await r.hostBack()
       await onNode(n, file, /keeps its Node server|not prepared|failed/)
+      must(n.said.some((l) => why.test(l)), `another reason than meant: ${n.said}`)
       must(n.asked.some((u) => u.includes(file)), 'it never asked')
     })
   await step('a good file from the test server', async (n) => {

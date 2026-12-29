@@ -5,6 +5,11 @@ const p = () => app.page
 export const env = {}
 export const id = (h) => env[h]
 export async function cards() {
+  const tip = p().getByRole('dialog').filter({ hasText: 'Let agents drive Orca' })
+  if (await tip.isVisible().catch(() => false)) {
+    await tip.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 2000 }).catch(() => {})
+    await sleep(500)
+  }
   for (const n of ['Dismiss update', 'Dismiss tip', 'Got it', 'Skip', 'Not now']) {
     const b = p().getByRole('button', { name: n, exact: true }).first()
     if (await b.isVisible().catch(() => false)) {

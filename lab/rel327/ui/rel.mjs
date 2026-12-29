@@ -20,6 +20,7 @@ export function clearRecord() {
   spawnSync('docker', ['exec', '-i', '-u', 'tester', 'h1', 'bash', '-c', `cat > '${file}'`], { input: JSON.stringify({ ...rest, crashes: [], failed: null }) })
 }
 export const bunSlot = () => hx('h1', 'ls -d ~/.orca-remote/orcad-*/orcad 2>/dev/null | head -1 | xargs -r dirname', { ok: false })
+export const active = () => JSON.parse(hx('h1', 'cat ~/.orca-remote/orcad-active.json')).active
 export const slotSha = () => hx('h1', `sha256sum < '${bunSlot()}/orcad' | cut -c1-64`, { ok: false })
 export const localCopy = () => ['', '-arm64'].some((x) => fs.existsSync(`${UD}/bun-linux-server${x}/${process.env.VERSION}/server.json`))
 export const answers = (ms = 5000) => rpc(ui.id('h1'), 'status.get', {}, ms).then(() => true, () => false)
@@ -152,6 +153,10 @@ export async function longAnswer(label, n) {
   await until('a streaming answer', async () => /Step 9:/.test((await chat().innerText()).split(`count-up ${label}`)[1] ?? ''), 30000)
   n.during = true
 }
+export async function chatEnds() {
+  await open('chat')
+  await until('the long answer has ended', async () => (await chat().getAttribute('data-native-chat-working')) !== 'true', 150000, 1000)
+}
 /** After any change: the same shell and agent, no hole, the chat whole and usable, one server and one daemon. */
 export async function allThere(label, n, { cut = false } = {}) {
   const wrong = []
@@ -175,8 +180,7 @@ export async function allThere(label, n, { cut = false } = {}) {
     await ui.see(new RegExp(`stub agent ${mine.agent} heard ping ${label} as number ${mine.heard}\\.`))
   })
   await part('chat', async () => {
-    await open('chat')
-    await until('the long answer has ended', async () => (await chat().getAttribute('data-native-chat-working')) !== 'true', 150000, 1000)
+    await chatEnds()
     const before = journal()
     await say(`note ${label}`)
     mine.said.push(`note ${label}`)

@@ -8,15 +8,25 @@ export default async function moves(ctx) {
   const { policies, want } = ctx
   const kill = { 'linux-server-v2': { killSwitch: true, rolloutPercent: 0 }, 'linux-server-arm64-v2': { killSwitch: true, rolloutPercent: 0 } }
   await r.setUp(ctx)
-  const move = (name, label, target, f, o) =>
+  // The new server's version, when it is there without waiting.
+  let first = '-'
+  const move = (name, label, target, f, { quiet, ...o } = {}) =>
     step(name, async (n) => {
       n.before = r.facts()
-      await r.longAnswer(label, n)
+      n.active = r.active()
+      if (!quiet) await r.longAnswer(label, n)
       const t = Date.now()
       await f(n)
       await r.hostBack()
       n.tookMs = Date.now() - t
       await sleep(3000)
+      if (target && r.facts().server !== target) {
+        // An app may put a change off while a chat is answering; the next connect after it is then the one that counts.
+        n.putOff = r.facts().server
+        await r.chatEnds()
+        await reconnect(n)
+        await r.hostBack()
+      }
       const s = r.facts()
       n.newServer = s.serverPid !== n.before.serverPid
       if (target && s.server !== target) n.wrongServer = s.server
@@ -40,10 +50,23 @@ export default async function moves(ctx) {
     }, { fatal: true })
   await move('app 1.4.326 to 1.4.327', 'update', 'node', async (n) => {
     n.old = await version()
+    first = '-'
+    const was = r.active()
     must(n.old === '1.4.326', `the old app is ${n.old}`)
     await r.restartApp(() => { newApp(); policy(policies, 9100) })
     must((await version()) === VERSION, 'not the new app')
+    await r.hostBack()
+    await sleep(5000)
+    if (r.active() !== was) first = r.active()
   }, { fatal: true })
+  await move('the update of the server, which waited for the answer', 'updated', 'node', async (n) => {
+    for (let i = 0; i < 3 && r.active() === n.active; i++) {
+      await reconnect(n)
+      await sleep(5000)
+    }
+    n.now = r.active()
+    must(n.now !== n.active || n.active === first, `still ${n.now}`)
+  }, { quiet: true, fatal: true })
   await ready('Bun prepared beside Node')
   await move('to the new server', 'to-new', want, reconnect)
   await step('memory with four things open', r.memory)
