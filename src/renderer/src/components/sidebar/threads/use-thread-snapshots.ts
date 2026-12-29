@@ -15,7 +15,7 @@ export function useThreadSnapshots(
     let copied: typeof active | null = null
     for (let i = 0; i < active.length; i++) {
       const { thread, row } = active[i]
-      if (!row || row.chat || row.provider) {
+      if (!row || row.chat || row.provider || row.tabOnly) {
         continue
       }
       const recovered = recoverRecent(row)

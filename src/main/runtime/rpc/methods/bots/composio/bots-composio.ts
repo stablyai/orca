@@ -36,6 +36,7 @@ import {
   startComposioSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import {
   InvalidArgumentError,
   notShared,
@@ -115,7 +116,7 @@ export function composioBotsOf(runtime: OrcaRuntimeService): ComposioBots {
   return instanceOf(runtime).bots
 }
 
-function botOf(runtime: OrcaRuntimeService, botId: string) {
+function botOf(runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } }, botId: string) {
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new InvalidArgumentError('bot_not_found')
