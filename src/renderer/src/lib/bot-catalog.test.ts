@@ -5,7 +5,8 @@ import {
   botSettingSaveKey,
   markBotsListFailed,
   publishBots,
-  readBotSettingSaves
+  readBotSettingSaves,
+  subscribeToBotChanges
 } from './bot-catalog-snapshot'
 
 const write = vi.hoisted(() => Promise.withResolvers<never>())
@@ -29,4 +30,20 @@ it('restores the saved limit after overlapping edits fail without a fresh list',
   await expect(first).rejects.toThrow('Offline')
   expect(readBotSettingSaves().has(key)).toBe(false)
   expect(readHostBots('local')[0].botAsksInARow).toBe(3)
+})
+
+it('releases the limit when a catalog listener throws before the write starts', async () => {
+  const bot = makeBot()
+  publishBots([bot])
+  const key = botSettingSaveKey(bot, 'botAsksInARow')
+  const failure = new Error('Listener failed')
+  const unsubscribe = subscribeToBotChanges(() => {
+    throw readBotSettingSaves().has(key) ? failure : new Error('Cleanup listener failed')
+  })
+  try {
+    await expect(updateBot(bot, { botAsksInARow: 8 })).rejects.toBe(failure)
+    expect(readBotSettingSaves().has(key)).toBe(false)
+  } finally {
+    unsubscribe()
+  }
 })

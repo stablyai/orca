@@ -332,16 +332,26 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   ) {
     throw new Error('The limit on requests from other bots is already being saved.')
   }
-  markBotSettingSaves(target, updates, true)
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
-  const endUpdate = beginBotHostUpdate(hostId)
+  let endUpdate: () => Promise<void>
+  try {
+    markBotSettingSaves(target, updates, true)
+    publish(
+      readHostBots(hostId).map((entry) =>
+        entry.id === target.id ? applyBotUpdates(entry, updates) : entry
+      ),
+      undefined,
+      hostId
+    )
+    endUpdate = beginBotHostUpdate(hostId)
+  } catch (error) {
+    try {
+      markBotSettingSaves(target, updates, false)
+    } catch {
+      // The mark is already clear. A second listener failure must not replace the first error.
+    }
+    throw error
+  }
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
@@ -365,8 +375,11 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     )
     throw error
   } finally {
-    markBotSettingSaves(target, updates, false)
-    await endUpdate()
+    try {
+      markBotSettingSaves(target, updates, false)
+    } finally {
+      await endUpdate()
+    }
   }
 }
 

@@ -116,6 +116,7 @@ export const BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY = 'bots.avatar-revision.v3'
  *  (settings.update); an older host refuses both. */
 export const BOTS_WORK_CHOICES_RUNTIME_CAPABILITY = 'bots.work-choices.v1' as const
 
+// Older hosts reject botAsksInARow in bots.update.
 export const BOTS_ASKS_IN_A_ROW_RUNTIME_CAPABILITY = 'bots.asks-in-a-row.v1' as const
 
 // Host lets a phone change who Slack replies post as (bots.slack.setPostAs); an older host refuses it, so the

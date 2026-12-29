@@ -1,5 +1,6 @@
 // Who can ask the bot, every connector at once: each Slack workspace, Linear workspace, Discord server, Telegram bot, Feishu/Lark app and GitHub org's own whole list.
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { useBotSettingSaves } from '@/lib/bot-catalog'
 import { botSettingSaveKey } from '@/lib/bot-catalog-snapshot'
 import { useBotHostHas } from '@/lib/bot-host-status'
@@ -153,6 +154,7 @@ function GitHubPeople({
 function BotAskLimit({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
+  const [open, setOpen] = useState(false)
   const busy = useBotSettingSaves().has(botSettingSaveKey(bot, 'botAsksInARow'))
   const title = t('bots.settingsView.botAsks.title', 'Consecutive requests from other bots')
   return (
@@ -167,17 +169,28 @@ function BotAskLimit({ bot }: { bot: Bot }): React.JSX.Element {
         wrapEnd="select"
         end={
           <Select
-            disabled={controlsOff || busy}
+            disabled={controlsOff}
+            open={open && !busy}
+            onOpenChange={(next) => setOpen(next && !busy)}
             value={String(bot.botAsksInARow ?? DEFAULT_BOT_ASKS_IN_A_ROW)}
             onValueChange={(value) => {
+              if (busy) {
+                return
+              }
               const limit = Number(value)
               void updateBotReporting(bot, {
                 botAsksInARow: limit === DEFAULT_BOT_ASKS_IN_A_ROW ? null : limit
               })
             }}
           >
-            <SelectTrigger size="xs" aria-label={title}>
+            <SelectTrigger
+              size="xs"
+              aria-label={title}
+              aria-disabled={busy || undefined}
+              aria-busy={busy}
+            >
               <SelectValue />
+              {busy && <Loader2 aria-hidden="true" className="size-3 animate-spin" />}
             </SelectTrigger>
             <SelectContent>
               {Array.from({ length: MAX_BOT_ASKS_IN_A_ROW }, (_, i) => i + 1).map((limit) => (
