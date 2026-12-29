@@ -8,7 +8,12 @@ import type {
   WebhookCallRow,
   WebhookSummary
 } from '../../../../../shared/rpc-contract/webhooks-params'
-import { callWebhookHost, webhookErrorCode, type WebhookErrorCode } from './webhook-host-client'
+import {
+  callWebhookHost,
+  webhookErrorCode,
+  webhooksUnsupported,
+  type WebhookErrorCode
+} from './webhook-host-client'
 
 // The fallback for a change botsChanged doesn't cover, such as a call the cloud is still holding.
 const REFRESH_MS = 30_000
@@ -69,9 +74,8 @@ function hostReads<T>(
       entry.read = { status: 'ready', value, refreshError: null }
       entry.unsupported = false
     } catch (error) {
-      const code = webhookErrorCode(error)
-      entry.read = nextRead(entry.read, code)
-      entry.unsupported = code === 'host_needs_update' || code === 'webhooks_unavailable'
+      entry.read = nextRead(entry.read, webhookErrorCode(error))
+      entry.unsupported = webhooksUnsupported(error)
     } finally {
       entry.loading = false
     }

@@ -62,6 +62,16 @@ export function webhookErrorCode(error: unknown): WebhookErrorCode {
   )
 }
 
+/** Whether the host or cloud lacks webhooks. Only the reply's own code says so: a failed cloud
+ *  request sends `webhooks_unavailable` as a message, and the next one may succeed. */
+export function webhooksUnsupported(error: unknown): boolean {
+  return (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_265) ||
+    (error instanceof RuntimeRpcCallError &&
+      (error.code === 'host_needs_update' || error.code === 'webhooks_unavailable'))
+  )
+}
+
 /** One id per owner click, so a retried rotate or secret change isn't applied twice. */
 export function newWebhookOperationId(): string {
   return createBrowserUuid()
