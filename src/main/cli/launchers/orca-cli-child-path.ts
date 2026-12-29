@@ -75,7 +75,8 @@ export function prependOrcaCliDirToChildPath(
       return launcher
     }
   } else if (opts.resourcesPath && (platform === 'darwin' || platform === 'win32')) {
-    const bundledCliBin = join(opts.resourcesPath, 'bin')
+    const launcher = getBundledLauncherPath(platform, opts.resourcesPath)
+    const bundledCliBin = launcher ? dirname(launcher) : join(opts.resourcesPath, 'bin')
     if (platform === 'darwin') {
       env.ORCA_CLI_BIN_DIR = bundledCliBin
     }
@@ -84,7 +85,7 @@ export function prependOrcaCliDirToChildPath(
       ? `${bundledCliBin}${pathDelimiter}${inheritedPath}`
       : bundledCliBin
     // Why the native launcher on Windows: `orca.cmd` refuses message bodies cmd.exe would mangle.
-    return getBundledLauncherPath(platform, opts.resourcesPath)
+    return launcher
   }
   return null
 }

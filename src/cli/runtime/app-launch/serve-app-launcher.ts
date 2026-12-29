@@ -2,6 +2,7 @@ import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
 import { RuntimeClientError } from '../connection/types'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { macTemporaryCopyIdOf } from '#shared/desktop-distribution/macos/mac-temporary-app-copy'
 import { isRunnableCommand } from '../../../shared/shell/command-resolution/cli-fs-reads'
 
 /** A remote server’s Node-based CLI cannot start a local app server. */
@@ -35,7 +36,8 @@ function isVersionScopedDir(dir: string, userData: string): boolean {
     inside === '' ||
     (!inside.startsWith('..') && !isAbsolute(inside)) ||
     dir.includes('orcad-artifacts') ||
-    appImageEphemeralRootOf(dir) !== null
+    appImageEphemeralRootOf(dir) !== null ||
+    macTemporaryCopyIdOf(dir) !== null
   )
 }
 
