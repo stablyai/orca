@@ -10,7 +10,7 @@ import {
   selectWorktreeTitleActivityStatus
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { forEachChangedKey } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-layout-invalidation'
-import { FINISHED_LINE_STATUSES } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
+import { FINISHED_LINE_STATUSES } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
 
 /** Title statuses that positively say an agent works or asks; an idle live shell reads `active`. */
