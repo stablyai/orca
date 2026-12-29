@@ -15,7 +15,7 @@ import {
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { onMainWindowFocused } from '../../window/visibility/main-window-visibility'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import { ProjectUpdateIpcArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
@@ -182,11 +182,11 @@ export function registerRepoCatalogHandlers(
     const host = parseExecutionHostId(hostId)
     // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
     if (row && host?.kind !== 'runtime') {
-      await runtime.removeProject(row)
+      await runtime.removeProject(row, 'window')
       scheduleCurrentWorktreeBaseDirectoryWatcherSync()
       return
     }
-    store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
+    store.removeProjectForHost({ id: args.repoId, executionHostId: hostId }, 'window')
     if (host?.kind === 'runtime') {
       forgetHostRepoCatalogRepo(
         store.parts.hostRepoCatalogSnapshots,

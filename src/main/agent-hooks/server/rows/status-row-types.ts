@@ -13,6 +13,8 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   stateStartedAt: number
   /** Server-stamped main-agent turn start; absent until a live boundary establishes it. */
   turnStartedAt?: number
+  /** Last explicit main-agent submission, retained through autonomous turns. */
+  personSentAt?: number
   /** Runtime provenance and ordering, including hook/OSC precedence. */
   observation?: AgentStatusObservation
   /** Hydrated work remains unconfirmed until reconciled; this marker is never persisted. */

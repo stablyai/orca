@@ -92,7 +92,8 @@ export type AgentJournalMessageItem = {
    *  this chat's request (room history, a thread, an event), so an agent that runs a `/name`
    *  anywhere in a prompt is kept from running theirs. Host-written like `from`. */
   quoted?: readonly (readonly [number, number])[]
-  /** Reasoning rows only: absence means unknown, never live. observedAt marks the start. */
+  /** Reasoning rows, and `completed` on a reply whose agent said its text ended. Absence means
+   *  unknown, never live. observedAt marks the start. */
   state?: AgentJournalMessageState
   /** Host-observed message/turn/stream end; absent for history or crash recovery without a live end, so no duration is claimed. */
   completedAt?: number
@@ -450,9 +451,7 @@ export type AgentJournalSubmission = {
   /** The queued draft this submission hands off; absent for a direct send. Read this, never
    *  a draft id compared with `clientMessageId`. */
   queuedMessageId?: string
-  /** Host-only: who asked for this turn — a person over the client send RPC, or Orca itself.
-   *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
-   *  carries it; no released client reads it. */
+  /** Who asked for this turn. A snapshot may omit it, so never infer a host retry from the ID. */
   origin?: 'client' | 'host'
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart

@@ -28,6 +28,7 @@ import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
+import { announceVisiblePane } from './attach/visible-pane-first'
 import { installRunDeferredConnect } from './run-deferred-connect'
 
 import { installSleepingRecordAccess } from './startup/sleeping-record-access'
@@ -313,6 +314,7 @@ export function connectPanePty(
   installPtyInputForward(session)
   installPtyResizeForward(session)
   installPtyResizeGeometry(session)
+  announceVisiblePane(session)
   installRunDeferredConnect(session)
   return createPanePtyBinding(session)
 }
