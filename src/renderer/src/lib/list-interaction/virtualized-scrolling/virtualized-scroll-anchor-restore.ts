@@ -13,6 +13,7 @@ type RunVirtualizedScrollAnchorRestoreArgs<
   getItemElementKey?: (element: TItemElement) => string | null
   getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
   itemElementSelector?: string
+  onRowLandingConfirmed: () => void
   // Retry across measurement ticks until row geometry confirms the landing or the user takes over.
   pendingRestoreRef: MutableRefObject<boolean>
   programmaticScrollMarks?: ProgrammaticScrollMarks
@@ -34,6 +35,7 @@ export function runVirtualizedScrollAnchorRestore<
   getItemElementKey,
   getItemElementRect,
   itemElementSelector,
+  onRowLandingConfirmed,
   pendingRestoreRef,
   programmaticScrollMarks,
   recordScrollAnchor,
@@ -93,6 +95,7 @@ export function runVirtualizedScrollAnchorRestore<
     }
     scrollOffsetRef.current = el.scrollTop
     pendingRestoreRef.current = false
+    onRowLandingConfirmed()
     recordScrollAnchor(el.scrollTop)
     return true
   }
