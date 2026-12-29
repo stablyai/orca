@@ -39,13 +39,13 @@ export function createGitLabApi(): WebGitLabApi {
     return status
   }
   return createRuntimeGitLabApi({
-    call: async <Result>(
-      method: WebGitLabRuntimeMethod,
+    call: async <Method extends WebGitLabRuntimeMethod>(
+      method: Method,
       params?: unknown,
       options?: { requiredCapability?: RuntimeCapability }
     ) => {
       if (!options?.requiredCapability) {
-        return callRuntimeResult<Result>(method, params)
+        return callRuntimeResult<RpcResultByMethod[Method]>(method, params)
       }
       const environment = requireActiveEnvironment()
       const pairingRevision = environment.pairingRevision ?? environment.createdAt
@@ -57,7 +57,7 @@ export function createGitLabApi(): WebGitLabApi {
       }
       // Pinned to the runtime that answered, so a reconnect can't serve the call unchecked.
       return unwrapRuntimeRpcResult(
-        await callEnvironmentEnvelope<Result>(
+        await callEnvironmentEnvelope<RpcResultByMethod[Method]>(
           environment.id,
           method,
           params,
