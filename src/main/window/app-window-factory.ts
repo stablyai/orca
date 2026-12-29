@@ -265,7 +265,11 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   }
   let disposeInputRouting: (() => void) | null = null
   if (trust !== 'full') {
-    installCompanionWindowZoom(window, options.getKeybindings)
+    installCompanionWindowZoom(
+      window,
+      options.getKeybindings,
+      companion ? undefined : (direction) => window.webContents.send('terminal:zoom', direction)
+    )
   } else {
     disposeInputRouting = installSecondaryFullWindowInputRouting(window, {
       nativeSettings,

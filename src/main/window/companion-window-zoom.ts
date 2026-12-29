@@ -29,10 +29,11 @@ export function zoomCompanionWindow(window: BrowserWindow, direction: UIZoomDire
   contents.setZoomLevel(stepUIZoomLevel(contents.getZoomLevel(), direction))
 }
 
-/** Popout and Space windows have no renderer shortcut routing, so zoom chords are handled here. */
+/** Popout, Space and Activity windows have no renderer shortcut routing, so zoom chords are caught here. */
 export function installCompanionWindowZoom(
   window: BrowserWindow,
-  getKeybindings?: () => KeybindingOverrides | undefined
+  getKeybindings?: () => KeybindingOverrides | undefined,
+  zoom: (direction: UIZoomDirection) => void = (direction) => zoomCompanionWindow(window, direction)
 ): void {
   const doubleTapDetector = new ModifierDoubleTapDetector()
   window.on('blur', () => doubleTapDetector.reset())
@@ -63,7 +64,7 @@ export function installCompanionWindowZoom(
     )
     if (direction) {
       event.preventDefault()
-      zoomCompanionWindow(window, direction)
+      zoom(direction)
     }
   })
   window.webContents.on('zoom-changed', (event, direction) => {
@@ -75,7 +76,7 @@ export function installCompanionWindowZoom(
       })
     ) {
       event.preventDefault()
-      zoomCompanionWindow(window, direction)
+      zoom(direction)
     }
   })
 }
