@@ -15,6 +15,7 @@ import {
   readLinuxPackageType,
   type LinuxPackageType
 } from '../linux-package/linux-update-package-type'
+import { PORTABLE_ZIP, portableRoot } from '../../portable/portable-package'
 import { raceWithAbort } from './updater-release-delay'
 
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
@@ -273,6 +274,9 @@ export async function getPlatformManifestStatus(
     }
     if (assetNames.length === 0) {
       return status('not-ready')
+    }
+    if (portableRoot) {
+      assetNames = [PORTABLE_ZIP, `${PORTABLE_ZIP}.sha256`]
     }
     if (process.platform === 'linux') {
       const pkg = await raceWithAbort(readLinuxPackageType(), signal)

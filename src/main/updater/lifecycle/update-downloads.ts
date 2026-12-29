@@ -1,3 +1,5 @@
+import { portableRoot } from '../../portable/portable-package'
+import { stagePortableUpdate } from '../windows-portable/portable-update'
 import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -27,7 +29,7 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 export class UpdateDownloads {
   constructor(
     private readonly updater: {
-      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
+      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled' | 'installMode'>
       feed: UpdateFeed
       available: AvailableUpdate
       check: Pick<UpdateCheckRun, 'launchPending' | 'queuedUserCheck'>
@@ -132,7 +134,7 @@ export class UpdateDownloads {
     return (
       app.isPackaged &&
       settings.isAutomaticDownloadAndInstallEnabled() &&
-      quitTimeInstall.isSupported &&
+      (quitTimeInstall.isSupported || (!!portableRoot && settings.installMode === 'interactive')) &&
       available.isAutomaticOffer(version) &&
       feed.isRoutine
     )
@@ -206,8 +208,25 @@ export class UpdateDownloads {
         available.endDownload()
         return
       }
-      void prestageBunAotRuntimeForUpdate(version)
       try {
+        if (portableRoot) {
+          if (localBuildDownload) {
+            throw new Error('Local installer builds cannot update a portable copy.')
+          }
+          await stagePortableUpdate(version, (percent) =>
+            this.publishProgress({ state: 'downloading', percent, version })
+          )
+          available.endDownload()
+          if (available.version === version && !teamRules.hold(version)) {
+            this.publishProgress({
+              state: 'downloaded',
+              version,
+              releaseUrl: available.releaseUrl ?? undefined
+            })
+          }
+          return
+        }
+        void prestageBunAotRuntimeForUpdate(version)
         prepareElectronUpdaterProxySession()
         await feed.autoUpdater().downloadUpdate()
       } catch (err) {

@@ -1,4 +1,14 @@
 {
+  "portableBackends": {
+    "title": "Portable backends",
+    "open": "Open folder",
+    "help": "Put trusted CLIs in their own subfolders or list their folders in paths.txt. Restart Orca to rescan. Set commands and environment variables per agent below.",
+    "openError": "Could not open the folder. Check that it exists.",
+    "skipped": "Some folders could not be used. Check their paths and CLI filenames.",
+    "version": "Check version",
+    "checking": "Checking…",
+    "retry": "Retry version check"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

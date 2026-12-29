@@ -14,12 +14,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const crateRoot = join(repoRoot, 'native', 'windows-cli-launcher')
   const iconPath = join(repoRoot, 'resources', 'build', 'icon.ico')
   const output = readArg('--output') ?? join(crateRoot, '.build', 'orca.exe')
-  for (const binName of ['orca', 'orca-administrator-restart']) {
+  const labels = {
+    orca: 'Windows CLI launcher',
+    'orca-administrator-restart': 'Windows administrator restart launcher',
+    'orca-portable': 'Windows portable launcher'
+  }
+  for (const [binName, label] of Object.entries(labels)) {
     compileWindowsRustExecutable({
       repoRoot,
       crateRoot,
       binName,
-      label: binName === 'orca' ? 'Windows CLI launcher' : 'Windows administrator restart launcher',
+      label,
       fingerprintInputs: [
         join(crateRoot, 'src', 'administrator_status.rs'),
         join(crateRoot, 'src', 'administrator_restart.rs'),

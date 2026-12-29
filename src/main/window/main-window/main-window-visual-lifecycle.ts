@@ -1,5 +1,6 @@
 import { ipcMain, nativeTheme, type BrowserWindow } from 'electron'
 import { isMacosTahoeOrNewer } from '../desktop-integration/macos-tahoe-release'
+import { configurePortableWindowTransitions } from '../presentation/portable-window-transitions'
 import {
   titleBarOverlayOptions,
   type TitleBarOverlayColors
@@ -164,6 +165,7 @@ export function syncWindowChrome(
 
 /** Repaint the overlay buttons when the app theme flips, keeping the current zoom height. */
 export function installTitleBarOverlaySync(win: BrowserWindow): void {
+  configurePortableWindowTransitions(win)
   titleBarOverlayWindows.add(win)
   const onThemeUpdated = (): void => {
     syncWindowChrome(win, windowChromeStates.get(win)?.zoomFactor ?? 1)

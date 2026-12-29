@@ -11,7 +11,11 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
-import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
+import {
+  orderPortableAgentBins,
+  setPortableAgentBins
+} from '../pty/environment/windows-path-segment-merge'
+import { applyWindowsAppPath, readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { disabledChromiumFeatures } from './chromium-policy/disabled-chromium-features'
@@ -130,6 +134,16 @@ function resolvePackagedHome(): string {
     console.warn('[startup] Could not resolve the home directory:', error)
     return ''
   }
+}
+
+export function applyPortableAgentPaths(dirs: string[]): void {
+  if (!dirs.length) {
+    return
+  }
+  setPortableAgentBins(dirs)
+  const current = readWindowsDiscoveryPath(process.env)?.split(';').filter(Boolean) ?? []
+  const ordered = orderPortableAgentBins([...dirs, ...current])
+  applyWindowsAppPath(process.env, ordered.join(';'), { authoritativeSegments: dirs })
 }
 
 export function patchPackagedProcessPath(): void {

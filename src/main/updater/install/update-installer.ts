@@ -1,3 +1,5 @@
+import { portableRoot } from '../../portable/portable-package'
+import { installPortableUpdate } from '../windows-portable/portable-update'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -179,7 +181,15 @@ export class UpdateInstaller {
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
         const silent = trigger !== 'manual' || supervisorOwnsRelaunch
-        runWithLaunchPath(() => feed.autoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch))
+        if (portableRoot) {
+          await runWithLaunchPath(() =>
+            installPortableUpdate(pendingVersion || '', !supervisorOwnsRelaunch)
+          )
+        } else {
+          runWithLaunchPath(() =>
+            feed.autoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch)
+          )
+        }
         span.addEvent('native_quit_and_install_invoked')
 
         // Synchronous error dispatch may already have cleared the handoff; skip destructive prep.

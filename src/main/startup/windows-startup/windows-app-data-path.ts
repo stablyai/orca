@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { win32 } from 'node:path'
+import { portableRoot } from '../../portable/portable-package'
 
 export type WindowsAppDataPathHost = {
   getPath(name: 'appData'): string
@@ -47,6 +48,10 @@ export function ensureWindowsAppDataPath(
   }
   // Preserve userData already resolved from an explicit switch.
   if (host.commandLine.hasSwitch('user-data-dir')) {
+    return
+  }
+  if (portableRoot) {
+    host.setPath('userData', win32.join(portableRoot, 'data'))
     return
   }
   // Use Electron's own value while bypassing its unsafe provider.

@@ -1,6 +1,7 @@
 // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
 import { app } from 'electron'
 import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { portableRoot } from '../../portable/portable-package'
 import { isReleaseChannel } from '#shared/updater/release-channel'
 import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import { awaitProxySessionApplication } from '../../network/proxy-settings'
@@ -32,6 +33,9 @@ export async function runWindowsBridgeOneHopStartup(
   originVersion: string
 ): Promise<'installing' | 'continue'> {
   try {
+    if (portableRoot) {
+      return 'continue'
+    }
     const userDataPath = getCanonicalUserDataPath()
     const currentVersion = app.getVersion()
     const nativeSettings = state.nativeSettings

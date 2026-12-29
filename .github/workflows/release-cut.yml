@@ -1836,6 +1836,19 @@ jobs:
             Get-Item -LiteralPath $file
           }
 
+      # The launcher's signature then covers every packaged file. Without a seal only the portable ZIP is refused.
+      - name: Seal the Windows x64 app for the portable archive
+        if: matrix.platform == 'win' && github.run_attempt == 1 && hashFiles('native/windows-cli-launcher/src/portable_seal.rs') != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          TAG: ${{ needs.cut.outputs.tag }}
+        run: |
+          $launcher = 'native/windows-cli-launcher/.build/orca-portable.exe'
+          $seal = Start-Process -FilePath $launcher -ArgumentList '--seal', "`"$(Resolve-Path $env:WIN_UNPACKED_DIR)`"", $env:TAG.Substring(1) -Wait -PassThru -NoNewWindow
+          if ($seal.ExitCode) { throw 'Sealing failed' }
+
       # #7785/#23383: sign inner PE zip, including captured NSIS uninstaller, then rebuild/sign installer; SignPath cannot deep-sign inside NSIS and this avoids a third approval.
 
       # Stage only unsigned PE files; preserve existing vendor signatures such as Microsoft OpenConsole.
@@ -3502,6 +3515,20 @@ jobs:
           command: gh release upload "${{ needs.cut.outputs.tag }}" "dist/orca-windows-setup.exe" "dist/orca-windows-setup.exe.blockmap" "dist/latest.yml" "dist/stable.yml" --clobber --repo "${{ github.repository }}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The installer is already on the draft: a portable failure must not block it or need new signatures.
+      - name: Publish Windows x64 portable archive
+        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+        run: |
+          ./config/scripts/desktop-distribution/windows/package-windows-portable.ps1 -Version $env:TAG.Substring(1)
+          gh release upload $env:TAG dist/orca-windows-x64-portable.zip dist/orca-windows-x64-portable.zip.sha256 --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { throw 'Portable archive upload failed' }
 
       - name: Publish signed Windows ARM64 release artifacts
         if: steps.rerun-gate.outputs.sign_arm64 == 'true'

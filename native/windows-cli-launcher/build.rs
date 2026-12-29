@@ -25,13 +25,18 @@ fn main() {
 
     let mut resource = winresource::WindowsResource::new();
     resource.set("ProductName", "Orca");
-    resource.set("FileDescription", "Orca CLI Launcher");
+    let filename = env::var("ORCA_LAUNCHER_FILENAME").unwrap_or_else(|_| "orca.exe".into());
+    let description = if filename == "orca-portable.exe" {
+        "Orca"
+    } else {
+        "Orca CLI Launcher"
+    };
+    resource.set("FileDescription", description);
     resource.set("CompanyName", "Stably AI");
     resource.set(
         "LegalCopyright",
         "Copyright (C) Stably AI. All rights reserved.",
     );
-    let filename = env::var("ORCA_LAUNCHER_FILENAME").unwrap_or_else(|_| "orca.exe".into());
     resource.set("InternalName", &filename);
     resource.set("OriginalFilename", &filename);
     resource.set("FileVersion", &format!("{major}.{minor}.{patch}.0"));

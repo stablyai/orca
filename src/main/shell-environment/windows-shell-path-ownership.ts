@@ -1,5 +1,6 @@
 import { delimiter, win32 as pathWin32 } from 'node:path'
 import { homedir } from 'node:os'
+import { orderPortableAgentBins } from '../pty/environment/windows-path-segment-merge'
 import { getWindowsAppendOnlySeedDirectories } from '#shared/shell/command-resolution/windows-append-only-seed-dirs'
 import {
   resolvePathEnvKey,
@@ -150,12 +151,16 @@ export function mergeShellPathSegments(
   const seeds = windows
     ? new Set(getWindowsAppendOnlySeedDirectories(homedir()).map(pathKey))
     : new Set<string>()
-  const recovered = applyWindowsAppPath(process.env, merged.join(pathDelimiter), {
-    authoritativeSegments: segments,
-    lowPrioritySegments: currentSegments.filter(
-      (segment) => seeds.has(pathKey(segment)) && !shellSegmentSet.has(pathKey(segment))
-    )
-  })
+  const recovered = applyWindowsAppPath(
+    process.env,
+    orderPortableAgentBins(merged).join(pathDelimiter),
+    {
+      authoritativeSegments: segments,
+      lowPrioritySegments: currentSegments.filter(
+        (segment) => seeds.has(pathKey(segment)) && !shellSegmentSet.has(pathKey(segment))
+      )
+    }
+  )
   const baseline = uniquePathSegments([...currentSegments, ...recovered], pathKey).join(
     pathDelimiter
   )

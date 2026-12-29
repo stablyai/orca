@@ -19,6 +19,8 @@ export type PreflightCheckOptions = {
 }
 
 export type PreflightApi = {
+  portableBackends?: () => Promise<{ folder: string; files: string[]; skipped: number } | null>
+  portableBackendVersion?: (index: number) => Promise<string | null>
   check: (args?: PreflightRuntimeContext & PreflightCheckOptions) => Promise<PreflightStatus>
   /** Complete by default; background callers opt into host-owned enabled preferences. */
   detectAgents: (

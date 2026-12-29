@@ -49,6 +49,8 @@ export type MiniMaxEndpoint = 'overseas' | 'cn'
 
 export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
+  /** Last auto-selected portable root. Null marks an explicit choice, including the old default. */
+  portableWorkspaceDefault?: string | null
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
   /** Per-host value is host override ?? client default, keyed by ExecutionHostId. */
