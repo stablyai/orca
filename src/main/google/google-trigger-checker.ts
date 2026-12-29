@@ -3,7 +3,7 @@
 // hands each match to the same event path the cloud's Slack, GitHub and Linear deliveries take, which
 // drops repeats.
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { EventSkip } from '../automations/automation-trigger-runs'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import type { UpcomingEvent } from './google-calendar-changes'
