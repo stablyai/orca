@@ -10,7 +10,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
 import { lastVisitedHostId } from '../../worktree/navigation/last-visited-worktree-by-host'
-import { HOME_BAR_SLOTS, useHomeTabOrder } from './home-tab-order'
+import { HOME_BAR_SLOTS, useHomeTabOrder, type HomeDestinationId } from './home-tab-order'
 import type { HomeBarItemId, HomeTabId } from './home-tabs'
 import { HomeMoreSheet } from './HomeMoreSheet'
 import { HOME_RAIL_MIN_HEIGHT, MobileHomeTabBar, type HomeTabBadges } from './MobileHomeTabBar'
@@ -135,9 +135,10 @@ export function MobileHomeNavigation(props: {
   const closeMore = useCallback(() => setMoreOpen(false), [])
 
   const onRail = (useSideRailStrip()?.height ?? 0) >= HOME_RAIL_MIN_HEIGHT
+  const [previewed, setPreviewed] = useState<readonly HomeDestinationId[] | null>(null)
   const bar = (
     <MobileHomeTabBar
-      order={order}
+      order={(onRail ? previewed : null) ?? order}
       active={props.active}
       bottomInset={props.bottomInset}
       badges={badges}
@@ -164,12 +165,13 @@ export function MobileHomeNavigation(props: {
         bottomInset={props.bottomInset}
         badges={badges}
         showArtifacts={artifactsInBar || artifacts.offer.hosts.length > 0}
-        onRail={onRail}
+        onRailPreview={onRail ? setPreviewed : null}
         onOpen={openFromMore}
         onClose={closeMore}
         onAfterClose={() => {
           const next = afterMore.current
           afterMore.current = null
+          setPreviewed(null)
           if (next && next.id !== 'settings' && next.hostIds !== hostIds) {
             Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
           } else if (next?.id === 'artifacts' && next.offer.hosts.length > 0) {

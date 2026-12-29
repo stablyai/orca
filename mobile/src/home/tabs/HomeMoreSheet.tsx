@@ -66,19 +66,19 @@ export function HomeMoreSheet({
   onOpen,
   onClose,
   onAfterClose,
-  onRail
+  onRailPreview
 }: SheetProps & {
   visible: boolean
   onAfterClose: () => void
-  /** Home's tabs stand in the side strip, in view beside the sheet. */
-  onRail: boolean
+  /** Set while Home's tabs stand in the side strip, in view beside the sheet: they follow the drag there. */
+  onRailPreview: ((order: readonly HomeDestinationId[] | null) => void) | null
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Keep badge updates and late availability replies from rebuilding gestures mid-drag.
   const [frozen, setFrozen] = useState<Pick<SheetProps, 'badges' | 'showArtifacts'> | null>(null)
   const previewRef = useRef<PreviewHandle>(null)
-  const preview = useCallback((next: readonly HomeDestinationId[] | null) => {
+  const previewBelow = useCallback((next: readonly HomeDestinationId[] | null) => {
     previewRef.current?.show(next)
   }, [])
   return (
@@ -92,7 +92,7 @@ export function HomeMoreSheet({
       contentScrollable={false}
       dragContentToDismiss={false}
       footer={
-        onRail ? undefined : (
+        onRailPreview ? undefined : (
           <PreviewTabBar
             ref={previewRef}
             order={order}
@@ -126,7 +126,7 @@ export function HomeMoreSheet({
           showArtifacts={frozen?.showArtifacts ?? showArtifacts}
           onFreeze={setFrozen}
           onOpen={onOpen}
-          onPreview={preview}
+          onPreview={onRailPreview ?? previewBelow}
         />
       </View>
     </BottomDrawer>
