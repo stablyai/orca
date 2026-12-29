@@ -48,3 +48,13 @@ Each part is judged once, when all its jobs have ended.
 
 BUILDS, before any of them exists: main 074cf7e0e6e; both 5abf5c74922 = that main with #91471 (0ec233a18a5) and #89021 (8a9bbe579f2), merged without a conflict; mainslow and bothslow the same with the server's
 output 40 ms late. Random floods on the app code of #91471 before that merge: 0 of 5,000 with lost lines.
+
+TRIAL 1, natural floods (run 52465760455, 720 floods a build): NOT CLEAN. Lines are clean: missing 0 against 0, jumps after output that the app threw away 0 against 152, repeated lines in 0 floods against 72 on main. Output time -1.7% (-2.8% to -0.5%). But freezes over 1 s 6 against 1. Chance alone gives as many in 6.2%, so the rule would allow the same jobs once more. That was NOT used: in nearly all pairs of sessions
+the longest still moment of a flood is longer with both, so it is not chance. Cause: the queue behind a pushed picture dropped its oldest output at 512 KB, and the app then waited for one more picture (100 asked in 100
+floods, main 78). The app was changed: that queue now holds 2 MB, which is all that a host may have on its way to one pane, so it does not overflow there.
+TRIAL 1, forced case (run 52465832139, 27 floods, both 81): both met every limit. oldapp missed only the interval for its answers, which three jobs can't settle (upper end +18.9 points, mean -6.6). newapp, shown only: one
+repeat stood at the end, where main's app had none in 1,080 floods. Main's server had sent a block across its own picture; main's app repairs that by an extra picture that #91471 had saved. It asks for it again in that case.
+TRIAL 2, written before its build exists: the same as trial 1 in size, limits and judges, with new builds, both parts. The repeat of the natural jobs for the freezes is not allowed in it: more than main is not clean.
+Limits that are intervals are judged in the trial's natural part only (output time); in the forced part they are shown. The first text of TRIAL says the same: "every other limit that has no interval".
+Added, shown and not limited: the median and the 90th percentile of the longest still moment of a flood, main and both; newapp's repeats that stand at the end.
+BUILDS of trial 2 and the counted run: main 074cf7e0e6e; both 1e6ca2d7ffd = that main with #91471 (d3451e2a54a) and #89021 (5018e39e7e1).

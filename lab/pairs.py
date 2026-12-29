@@ -7,6 +7,7 @@ OTHERS = ('newhost', 'newapp') if MIXED else ('new',)
 SERVERS = {'node-ab': 18, 'bun-daemon-ab': 18} if MIXED else {'node-ab': 8, 'bun-ab': 8, 'bun-daemon-ab': 8}
 MEASURES = ('unfinished', 'lasting', 'froze')
 floods = collections.Counter()
+still = collections.defaultdict(list)
 missing = collections.Counter()
 total = collections.Counter()
 jobs = collections.defaultdict(list)
@@ -30,6 +31,7 @@ for mode, want in SERVERS.items():
                 missing[arm] += not got
                 c['froze'] += i in dead or (m['seenGap'] > 1000 if got else arm != BASE)
                 c['blank'] += bool(got and m.get('seenBlank'))
+                still[arm].append(m['seenGap'] if got else 25000)
                 c['pictures asked'] += (m or {}).get('asked', 0); c['pictures pushed'] += (m or {}).get('pushed', 0)
             for b in n['bad']:
                 if b.get('later'):
@@ -112,3 +114,4 @@ if TRIAL and KIND == 'drop':
     print(f"TRIAL output time, {len(every)} jobs: {m:+.1%} ({lo:+.1%} to {hi:+.1%}):", 'pass' if hi <= 0.05 else 'MISS')
     print(f"TRIAL freezes: {froze['new']} against {froze['old']}:", 'pass' if froze['new'] <= froze['old'] else f'MORE, chance alone gives as many in {chance:.1%}')
     for a in floods: print(f"TRIAL {a}: in 100 floods {100 * sum(total[s, a, 'pictures asked'] for s in SERVERS) / floods[a]:.1f} pictures asked, {100 * sum(total[s, a, 'pictures pushed'] for s in SERVERS) / floods[a]:.1f} pushed")
+for a, v in still.items(): v.sort(); print(f'{a}: longest still moment of a flood, median {v[len(v) // 2]} ms, 90th percentile {v[int(len(v) * 0.9)]} ms, 99th {v[int(len(v) * 0.99)]} ms')
