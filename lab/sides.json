@@ -1,7 +1,7 @@
 {
-  "commit": "074cf7e0e6ebba04f82e2c7afd5b54acc73e7718",
+  "commit": "c78274c3cf410841576d794ba34a3aa7c1e6acb7",
   "version": "1.4.327-hourly.202612290600",
-  "revision": 11,
+  "revision": 12,
   "sides": [
     "main",
     "both",
@@ -15,9 +15,9 @@
     "bothslow"
   ],
   "commits": {
-    "main": "074cf7e0e6ebba04f82e2c7afd5b54acc73e7718",
-    "both": "14aa4ec35741d88e1c2955759adc627653575ad7",
-    "mainslow": "074cf7e0e6ebba04f82e2c7afd5b54acc73e7718",
-    "bothslow": "14aa4ec35741d88e1c2955759adc627653575ad7"
+    "main": "c78274c3cf410841576d794ba34a3aa7c1e6acb7",
+    "both": "96d2a023dd259a325e3df5be582edbd2e338421b",
+    "mainslow": "c78274c3cf410841576d794ba34a3aa7c1e6acb7",
+    "bothslow": "96d2a023dd259a325e3df5be582edbd2e338421b"
   }
 }

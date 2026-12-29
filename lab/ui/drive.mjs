@@ -1287,6 +1287,7 @@ if (MODE.endsWith('-ab')) {
         must((await meter(p())) === 'measuring', 'no meter')
       }
     }
+    await outside('after')
     n.serverCpuMs = +cpu() - cpuBefore
     if (COUNT) {
       fs.writeFileSync(`${OUT}/pictures.json`, JSON.stringify(pictures('h1', true)))

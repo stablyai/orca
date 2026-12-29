@@ -1,8 +1,8 @@
 """Judges part 1 of pairs-rule-together.txt: python3 -I together.py <dir with the jobs> [--trial]. Made from forced.py; the reading of a flood and the proof for a spot are the same."""
 import collections, glob, json, math, os, statistics as st, sys
 DIR, TRIAL = sys.argv[1], '--trial' in sys.argv
-ARMS, FIXED = ('main', 'both', 'newapp', 'oldapp'), ('both', 'oldapp')
-SETS = {'together': ['both', 'both', 'both', 'main', 'newapp', 'oldapp']}
+ARMS, FIXED = ('main', 'both', 'newapp', 'oldapp', 'oldmain'), ('both', 'oldapp')
+SETS = {'together': ['both', 'both', 'both', 'main', 'newapp', 'oldapp', 'oldmain'] if '--five' in sys.argv else ['both', 'both', 'both', 'main', 'newapp', 'oldapp']}
 def proven(log, i):
     """Before entry i the app drew held output over a newer picture. Gives the position where that output starts, but only if the record shows that the server sent all of
     that spot once and in order: from the first block drawn that the picture already showed, up to i, each block starts where the last one or a picture ended. Else None."""
@@ -90,6 +90,7 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                 t[arm, mode, 'across'] += w[1]
             # Gaps that open outside a flood and are covered in one, or the other way round, belong to the same session.
             if n.get('outside') or n.get('gapsAtFirst'):
+                t[arm, 'gaps, also when a picture covered them later'] += len(n['outside'])
                 t[arm, 'gaps'] += n['gapsAtFirst'] + sum(x[1] for x in n['outside'])
                 print('  OUTSIDE A FLOOD', os.path.basename(job), os.path.basename(d), 'gaps before the self-test', n['gapsAtFirst'], n['outside'])
             # What the self-test found beyond its made-up fault counts like a flood's.
@@ -142,7 +143,7 @@ for a in ARMS:
         t[a, 'too many answers'] += c['answered twice by the app'] + max(0, c['answered'] - c['asked'])
         print('QUERIES', a, kind, dict(c))
 share = lambda job, a: sum(map(sum, back[job][a])) / (11 * len(back[job][a]))
-for a in ('both', 'newapp', 'oldapp'):
+for a in ('both', 'newapp', 'oldapp', 'oldmain'):
     d = [share(job, 'main') - share(job, a) for job in back if a in back[job]]
     if len(d) < 2: continue
     m, df = st.mean(d), len(d) - 1
@@ -160,6 +161,9 @@ for a in FIXED:
     checks[f'{a}: new output shown after every event'] = all(all(v) for (x, e), v in events.items() if x == a)
 for a in ARMS:
     v = [st.mean(j[a]) / st.mean(j['main']) - 1 for j in every.values() if j.get(a) and j.get('main')]
+    if not v and a == 'oldmain': continue
     print(f"{a}: in 100 floods {100 * t[a, 'pictures that the app asked for'] / max(1, t[a, 'floods']):.1f} pictures asked and {100 * t[a, 'pictures that the server pushed'] / max(1, t[a, 'floods']):.1f} pushed; output time against main {st.mean(v):+.1%}")
+if '--five' in sys.argv:
+    for a in FIXED: checks[f'{a}: no gap sent, not even one that a picture covered later'] = t[a, 'gaps, also when a picture covered them later'] == 0
 for k, v in checks.items(): print('pass' if v else 'MISS', k)
 print('PASS' if all(checks.values()) else 'MISSED')

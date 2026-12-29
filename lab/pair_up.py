@@ -24,6 +24,10 @@ for arm, a in C['arms'].items():
     else:
         file, digest = 'orcad-server.js', sha(open(appdir(a['server']) + '/resources/orcad-template/orcad-server.js', 'rb').read())
     ids[a['server']] = digest
+    if not BUN:
+        holds = b'recoveryRepeats' in open(appdir(a['server']) + '/resources/orcad-template/orcad-server.js', 'rb').read()
+        print('server', a['server'], 'holds output behind a lost part', holds)
+        assert holds == a['server'].startswith('both')
     pair = dict(app=a['app'], server=a['server'], appVersion=version[a['app']], file=file, sha=digest, fixed=fixed(a['server']))
     # Each app gets its own Bun server file, as published or built; nothing is changed in any of them.
     for phase, b in (('setup', a['server']), ('test', a['app'])):

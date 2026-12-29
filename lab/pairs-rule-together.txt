@@ -88,3 +88,17 @@ newapp, 540 floods, shown: 0 with repeated or missing lines, though main's serve
 PART 2, natural (run 52523461284, 24 jobs, 5,760 floods a build): EVERY LIMIT MET. Against main: missing 0 against 10, changed 0 against 3, repeats 0 against 563 floods, jumps 0 against 1,169, freezes over 1 s 0 against 36. Output time
 +0.7% (to +2.0%), +1.1% (to +2.4%), +1.3% (to +2.3%). Pictures asked in 100 floods 0 against 79.9, pushed 280.6 against 187.8. Longest still moment, shown: median 334 against 296 ms, 90th 490 against 485, 99th 579 against 662.
 The kind of gap that oldapp had is also in 4 of main's natural floods here (covered after 26 to 129 ms). No second run.
+
+
+SECOND COUNTED RUN, decided by the coordinator: the miss of the first one is not accepted and no limit is loosened. Written before any build of it exists.
+CHANGED IN THE SERVER (#89021): it never sends output past a gap that it knows about. After losing output behind a picture it holds what follows (queue at most 256 KB as before) until a picture shows the loss, and goes on at that
+picture's end. More than one such picture in a row waits 100 ms, doubling to 1.6 s. No protocol change. 150 random server floods: 33 gaps before, 0 after; with asked pictures 0 too.
+CHANGED IN THE APP (#91471): the pane froze when a pushed picture arrived, and only then waited for the parser to finish up to 2 MB of queued output. It now waits first, with the output scrolling by, and freezes only to paint. That is
+the cause of the longer median pause: a flood with the same number of pushed pictures paused equally long in both builds (3 pictures: 341 ms on main, 347 ms with both), but main had 0 or 1 picture in 1,759 of 5,760 floods and both in 228.
+Fewer pushed pictures were not tried: the server must send one after each overflow, and waiting longer would only make the pause longer.
+SIZE, LIMITS AND JUDGES as before, both judges with --five, and this is added:
+  both and oldapp: no gap sent at all, not even one that a picture covers later. Before, such a gap counted as closed.
+  oldmain, new and only shown, "what old-app users have today": v1.4.324 with main's slow server, 1 session, 540 floods. The forced jobs so have 7 sessions.
+  Shown: the median of the longest still moment of a flood. If the trial has both at or below main, the counted run gets the limit "median with both not above main's", written here before it starts. If not, no limit; it is stated as a cost.
+TRIAL as before, one only: natural 6 jobs, forced 3 jobs. Not clean: no counted run, report.
+BUILDS: main c78274c3cf4; both 96d2a023dd2 = that main with #91471 (10f2d1868c4) and #89021 (57d03b90e6f).

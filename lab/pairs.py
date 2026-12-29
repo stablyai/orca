@@ -45,6 +45,7 @@ for mode, want in SERVERS.items():
                     c['floods with a jump after output that the app threw away'] += w[8] > 0
                     c['floods with odd lines at the end'] += sum(q[1:4]) > 0
                 if n.get('outside') or n.get('gapsAtFirst'):
+                    c['gaps, also when a picture covered them later'] += len(n['outside'])
                     c['gaps in positions'] += n['gapsAtFirst'] + sum(x[1] for x in n['outside'])
                     print('  OUTSIDE A FLOOD', os.path.basename(p), os.path.basename(d), 'gaps before the self-test', n['gapsAtFirst'], n['outside'])
                 for x in n.get('found', []):
@@ -103,6 +104,10 @@ for a in OTHERS:
         for k in ('floods with changed lines', 'floods with a jump after output that the app threw away'):
             here, there = (sum(total[s, x, k] for s in SERVERS) for x in (a, BASE))
             good.append(here == 0)
+        if '--five' in sys.argv:
+            gaps = sum(total[m, 'new', 'gaps, also when a picture covered them later'] for m in SERVERS)
+            print('pass ' if gaps == 0 else 'MISS ', 'new gaps, also when a picture covered them later', gaps)
+            good.append(gaps == 0)
             print('pass ' if here == 0 else 'MISS ', a, k, here, 'against', there)
     if MIXED:
         print(a, 'NOT WORSE' if all(good) else 'WORSE' if any(clear) else 'NOT ANSWERED')
