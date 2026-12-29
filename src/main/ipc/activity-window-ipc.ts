@@ -4,6 +4,7 @@ import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { createOrFocusActivityWindow } from '../window/activity-window'
 import { senderIs } from '../window/app-window-registry'
+import { deliverActivityAgentOpen } from '../window/ownership/activity-agent-open-delivery'
 import { selectWorkspace } from '../window/ownership/workspace-selection'
 import { registerIpcHandlers, type IpcHandleRegistrar } from './lazy-ipc-group'
 import type { ACTIVITY_WINDOW_IPC_CHANNELS } from './register-core-handlers/lazy-secondary-ipc-handlers'
@@ -28,7 +29,7 @@ export function registerActivityWindowHandlers(
       return selectWorkspace(workspaceIdentityOf(target.executionHostId, target.worktreeId), {
         focus: true,
         ownerTabId: target.tabId,
-        deliver: (owner) => owner.webContents.send('activityWindow:agentOpened', target)
+        deliver: (owner) => deliverActivityAgentOpen(owner, target)
       })
     }
   })

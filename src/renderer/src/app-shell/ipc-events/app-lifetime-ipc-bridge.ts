@@ -60,6 +60,7 @@ import { registerProjectCatalogIpcBridge } from '@/app-shell/ipc-events/workspac
 import { registerRateLimitIpcBridge } from '@/app-shell/ipc-events/native-app/rate-limit-ipc-bridge'
 import { registerAccountSwitchIpcBridges } from '@/lib/provider-accounts/account-switch-ipc-bridges'
 import { registerRuntimeClientIpcBridge } from '@/app-shell/ipc-events/runtime-events/runtime-client-ipc-bridge'
+import type { ActivityAgentTarget } from '#shared/window-ownership/activity-agent-target'
 import { startActivityMarkHostSync } from '@/runtime/activity-marks/activity-mark-host-sync'
 import {
   noteRemoteActivityMarksChanged,
@@ -255,13 +256,30 @@ export function installAppLifetimeIpcEvents(): () => void {
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
   const activityWindow = window.api.activityWindow
   if (activityWindow) {
+    const openAgent = (target: ActivityAgentTarget): void => {
+      void import('@/components/activity/thread-list/activity-thread-actions')
+        .then(({ openActivityAgent }) => openActivityAgent(target))
+        .catch((error: unknown) => console.error('[activity] agent open failed', error))
+    }
+    let liveOpens: ActivityAgentTarget[] | null = []
     unsubs.push(
-      activityWindow.onAgentOpened((target) => {
-        void import('@/components/activity/thread-list/activity-thread-actions')
-          .then(({ openActivityAgent }) => openActivityAgent(target))
-          .catch((error: unknown) => console.error('[activity] agent open failed', error))
-      })
+      activityWindow.onAgentOpened((target) =>
+        liveOpens ? liveOpens.push(target) : openAgent(target)
+      )
     )
+    void activityWindow
+      .consumePendingAgentOpen()
+      .catch((error: unknown) => {
+        console.error('[activity] pending agent open failed', error)
+        return null
+      })
+      .then((pending) => {
+        const newest = liveOpens?.at(-1) ?? pending
+        liveOpens = null
+        if (newest) {
+          openAgent(newest)
+        }
+      })
   }
   const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
     unsubs,

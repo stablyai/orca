@@ -32,6 +32,11 @@ import {
 } from '../app-window-registry'
 import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
+import {
+  ACTIVITY_CONSUME_PENDING_AGENT_OPEN_CHANNEL,
+  consumePendingActivityAgentOpen,
+  resetActivityAgentOpenState
+} from './activity-agent-open-delivery'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
 import { createWorkspaceNotesSendRouter } from './workspace-notes-send-router'
@@ -318,6 +323,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
   )
 
   registerBotOpenRoutingIpc(bindHandler, assertFullTrust)
+  bindHandler(ACTIVITY_CONSUME_PENDING_AGENT_OPEN_CHANNEL, (event) => {
+    assertFullTrust(ACTIVITY_CONSUME_PENDING_AGENT_OPEN_CHANNEL, event.sender)
+    return consumePendingActivityAgentOpen(event.sender)
+  })
 
   bindHandler(
     OWNERSHIP_LAUNCH_AGENT_CHANNEL,
@@ -418,6 +427,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       launchRouter.dispose()
       notesSendRouter.dispose()
       resetBotOpenRoutingState()
+      resetActivityAgentOpenState()
       for (const pending of pendingReleases.values()) {
         pending.resolve(null)
       }

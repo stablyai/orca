@@ -13,54 +13,22 @@ import { safelyRevealWindow } from '../activation/focus-existing-window'
 import type { AppWindowEntry } from '../app-window-registry'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
+import { createWindowReadyBuffer } from './window-ready-buffer'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
 export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
 
-const PENDING_BOT_OPEN_TTL_MS = 30_000
-
-const readyWebContentsIds = new Set<number>()
-const pendingByWebContentsId = new Map<
-  number,
-  { readonly request: BotOpenRequest; readonly until: number }
->()
-
-function trackWebContentsDisposal(contents: WebContents): void {
-  const id = contents.id
-  if (readyWebContentsIds.has(id) || pendingByWebContentsId.has(id)) {
-    return
-  }
-  contents.once('destroyed', () => {
-    readyWebContentsIds.delete(id)
-    pendingByWebContentsId.delete(id)
-  })
-}
-
-function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void {
-  trackWebContentsDisposal(contents)
-  pendingByWebContentsId.set(contents.id, {
-    request,
-    until: Date.now() + PENDING_BOT_OPEN_TTL_MS
-  })
-}
+const pendingBotOpens = createWindowReadyBuffer<BotOpenRequest>(30_000)
 
 /** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
 export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
-  trackWebContentsDisposal(sender)
-  readyWebContentsIds.add(sender.id)
-  const entry = pendingByWebContentsId.get(sender.id)
-  pendingByWebContentsId.delete(sender.id)
-  if (!entry || Date.now() > entry.until) {
-    return null
-  }
-  return entry.request
+  return pendingBotOpens.consume(sender)
 }
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
 export function resetBotOpenRoutingState(): void {
-  readyWebContentsIds.clear()
-  pendingByWebContentsId.clear()
+  pendingBotOpens.reset()
 }
 
 function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
@@ -114,18 +82,15 @@ async function deliverBotOpenToOwner(
     return false
   }
 
-  const webContentsId = window.webContents.id
-  if (
-    created ||
-    window.webContents.isLoadingMainFrame() ||
-    !readyWebContentsIds.has(webContentsId)
-  ) {
-    setPendingBotOpen(window.webContents, request)
-    return true
-  }
-  pendingByWebContentsId.delete(webContentsId)
-  options.beforeOpen?.(window)
-  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+  pendingBotOpens.deliver(
+    window.webContents,
+    request,
+    () => {
+      options.beforeOpen?.(window)
+      window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+    },
+    created
+  )
   return true
 }
 

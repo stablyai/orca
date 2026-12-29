@@ -9,5 +9,6 @@ export const activityWindowApi: ActivityWindowApi = {
   onAgentOpened: (callback) =>
     subscribeToIpc('activityWindow:agentOpened', (_event, target: ActivityAgentTarget) =>
       callback(target)
-    )
+    ),
+  consumePendingAgentOpen: () => ipcRenderer.invoke('activityWindow:consumePendingAgentOpen')
 }
