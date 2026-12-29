@@ -6,7 +6,10 @@ import {
 } from '@/lib/editor/autosave/editor-autosave'
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import {
+  canToggleChangesModeForFile,
+  canUseChangesModeForFile
+} from '../../editor/view-mode/editor-panel-file-mode'
 import { retirePendingEditorFocusRequest } from '../../editor/commands/pending-editor-focus-request'
 import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
@@ -56,7 +59,13 @@ export function handleTerminalWorkspaceEditorShortcut({
       notifyTerminalCapture('editor.toggleWordWrap')
       // Why: diff surfaces use diffWordWrap; plain editors use editorWordWrap (#10086).
       const activeFile = state.openFiles.find((file) => file.id === state.activeFileId)
-      if (activeFile?.mode === 'diff') {
+      // Why: Changes view keeps the file in edit mode but draws a DiffViewer, which reads diffWordWrap.
+      const showsChanges =
+        activeFile?.mode === 'edit' &&
+        state.editorViewMode[activeFile.id] === 'changes' &&
+        canUseChangesModeForFile(activeFile) &&
+        fileHasGitBaseline(state, activeFile)
+      if (activeFile?.mode === 'diff' || showsChanges) {
         const wrapOn = state.settings?.diffWordWrap === true
         void state.updateSettings({ diffWordWrap: !wrapOn })
       } else {
