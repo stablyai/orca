@@ -28835,7 +28835,6 @@
     "pathInstructions": "Choisissez des dossiers dans le dépôt ou saisissez n’importe quel chemin relatif au dépôt.",
     "retryLoad": "Réessayer de charger les préréglages",
     "fullCheckout": "Extraction complète",
-    "checkoutPreset": "Préréglage d’extraction",
     "search": "Rechercher un préréglage…",
     "noMatches": "Aucun préréglage correspondant.",
     "allFiles": "Tous les fichiers du dépôt",
