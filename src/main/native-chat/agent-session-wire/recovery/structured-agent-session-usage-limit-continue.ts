@@ -117,8 +117,9 @@ export class StructuredAgentSessionUsageLimitContinue {
           activeCut: this.activeCut,
           noteLimitReached: this.noteLimitReached,
           noteLimitedCut: this.noteLimitedCut,
-          continuable: this.continuable,
-          eligible: this.eligible,
+          continuable: (id, cut) => !this.startsHeld() && this.continuable(id, cut),
+          eligible: (id, cut): cut is send.UsageLimitContinueSendCut =>
+            !this.startsHeld() && this.eligible(id, cut),
           resetContinue: this.reset,
           publishScheduled: this.publishScheduled
         })
@@ -167,6 +168,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
+  private startsHeld = () => this.deps.host.usageLimitAutoContinue?.startsHeld?.() === true
   private switchingOn = (): boolean =>
     this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
