@@ -13,12 +13,12 @@ import {
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
 import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import {
+  forwardWslHistoryEnv,
   injectHistoryEnv,
   injectWslFishHistoryEnv,
   logHistoryInjection,
   type HistoryInjectionResult
 } from '../../pty/history/terminal-history'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { dropInheritedOrcaHistFile } from '../../pty/history/worktree-history-file-path'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
@@ -72,7 +72,7 @@ export function finalizeLocalPtySpawnEnvironment(args: {
     })
     if (isWslTerminal && plan.launchWslDistro) {
       injectWslFishHistoryEnv(env, worktreeId, plan.launchWslDistro)
-      addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
+      forwardWslHistoryEnv(env)
     }
     logHistoryInjection(worktreeId, historyResult)
   } else {

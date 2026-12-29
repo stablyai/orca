@@ -202,6 +202,29 @@ describe.skipIf(!has('zsh'))('a bridge pane whose login shell is zsh', () => {
     })
     expect(stdout).toContain('homes: /orca/codex /user/opencode user:__orca_prompt_mark\n')
   })
+
+  it('restores Orca HISTFILE after .zshrc overwrites it without enabling OSC 133 markers', () => {
+    const histHome = join(home, 'hist-override')
+    mkdirSync(histHome)
+    writeFileSync(join(histHome, '.zshrc'), 'HISTFILE=/user/histfile\n')
+    const { stdout } = spawnSync('sh', ['-c', buildWslInteractiveLoginShellCommand()], {
+      input: 'echo "hist: $HISTFILE|${ORCA_HISTFILE-unset}"\nexit\n',
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        PATH: `${bin()}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        REAL_PATH: process.env.PATH ?? '/usr/bin:/bin',
+        HOME: histHome,
+        TERM: 'xterm',
+        WSL_DISTRO_NAME: 'Ubuntu',
+        ORCA_SHELL_READY_ROOT: root,
+        HISTFILE: '/orca/worktree-history',
+        ORCA_HISTFILE: '/orca/worktree-history'
+      }
+    })
+    expect(stdout).toContain('hist: /orca/worktree-history|unset\n')
+    expect(stdout.includes('\x1b]133;C\x07')).toBe(false)
+  })
 })
 
 // Ubuntu's /bin/sh. dash has no $BASHPID to skip a subshell's exit, so it gets no `exit` wrapper.
