@@ -245,6 +245,19 @@ export function botTeamsCalls(hostId: ExecutionHostId) {
           }
         : state
     },
+    people: (args: { botId: string; companyId: string; query: string }) =>
+      call(hostId, 'bots.teams.people', args),
+    /** Answers with the page where the company's admin deletes what is left, if something is. */
+    disconnect: async (args: {
+      botId: string
+      companyId: string
+    }): Promise<BotSlackResult<{ adminUrl: string } | undefined>> => {
+      const removed = await call(hostId, 'bots.teams.disconnect', args)
+      const adminUrl = removed.ok ? removed.value?.adminUrl : undefined
+      return removed.ok
+        ? { ok: true, value: adminUrl && isMicrosoftPageUrl(adminUrl) ? { adminUrl } : undefined }
+        : removed
+    },
     /** The app for the company's Teams admin to upload, made anew on each ask. */
     file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
   }
@@ -271,8 +284,15 @@ export function teamsSetupStart(
         ? undefined
         : { expectedEnvironmentPairingRevision }
     )
-    return !started.ok || isMicrosoftPageUrl(started.value.authorizeUrl)
-      ? started
+    if (!started.ok) {
+      return started
+    }
+    const { allowUrl, ...trip } = started.value
+    return isMicrosoftPageUrl(trip.authorizeUrl)
+      ? {
+          ok: true,
+          value: { ...trip, ...(allowUrl && isMicrosoftPageUrl(allowUrl) ? { allowUrl } : {}) }
+        }
       : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
   }
 }
