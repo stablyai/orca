@@ -36046,6 +36046,9 @@
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
+    },
+    "themes": {
+      "wallpaperHint": "Lower the background opacity to see this theme’s wallpaper in terminals and chats."
     }
   },
   "checks": {

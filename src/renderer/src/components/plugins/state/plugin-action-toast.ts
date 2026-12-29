@@ -50,10 +50,13 @@ function pauseThemeAppliedToastTimer(entry: ThemeAppliedToast): void {
   entry.remainingMs = Math.max(0, entry.remainingMs - (Date.now() - entry.startedAt))
 }
 
+type ThemeAction = { label: string; onClick: () => void }
+
 /** "Now using <theme>": each switch replaces the last one and restarts its 8s. */
 export function showThemeAppliedToast(
   message: string,
-  action: { label: string; onClick: () => void }
+  action: ThemeAction,
+  hint?: { description: string; action: ThemeAction }
 ): void {
   if (themeAppliedToast) {
     const previous = themeAppliedToast.id
@@ -61,18 +64,21 @@ export function showThemeAppliedToast(
     toast.dismiss(previous)
   }
   const id = `theme-applied-toast-${++themeAppliedToastSeq}`
+  const closeAndRun = (button: ThemeAction): ThemeAction => ({
+    label: button.label,
+    onClick: () => {
+      clearThemeAppliedToast(id)
+      button.onClick()
+    }
+  })
   toast.success(message, {
     id,
     // Why: this module owns the close; sonner pauses on hover, where the apply click leaves the cursor.
     duration: Infinity,
     className: id,
-    action: {
-      label: action.label,
-      onClick: () => {
-        clearThemeAppliedToast(id)
-        action.onClick()
-      }
-    },
+    description: hint?.description,
+    cancel: hint ? closeAndRun(action) : undefined,
+    action: closeAndRun(hint?.action ?? action),
     onDismiss: (closed) => clearThemeAppliedToast(closed.id)
   })
   const entry: ThemeAppliedToast = {

@@ -23,6 +23,7 @@ import {
   pluginTerminalFor,
   terminalThemeUpdate
 } from '../../../plugins/state/plugin-theme-apply'
+import { showWallpaperHint } from '../../../plugins/state/plugin-wallpaper-hint'
 import { findCodeEditorTheme } from '@/lib/editor/appearance/code-editor-theme'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-request'
@@ -201,14 +202,12 @@ export function AppearanceThemeSlotSelect({
           if (catalog.pick(next)) {
             return
           }
-          updateSettings(
-            pluginAppThemeSlotUpdate(
-              base,
-              next === MATCH_TERMINAL_APP_THEME
-                ? MATCH_TERMINAL_APP_THEME
-                : (themes.find((theme) => theme.id === next)?.id ?? null)
-            )
+          const picked = themes.find((theme) => theme.id === next)
+          const patch = pluginAppThemeSlotUpdate(
+            base,
+            next === MATCH_TERMINAL_APP_THEME ? MATCH_TERMINAL_APP_THEME : (picked?.id ?? null)
           )
+          void Promise.resolve(updateSettings(patch)).then(() => showWallpaperHint(picked))
         }}
         groups={[
           {

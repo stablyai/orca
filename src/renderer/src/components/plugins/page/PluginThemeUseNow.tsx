@@ -15,6 +15,7 @@ import {
   terminalThemeSlotUpdate,
   terminalThemeUpdate
 } from '../state/plugin-theme-apply'
+import { showWallpaperHint } from '../state/plugin-wallpaper-hint'
 import { PluginThemeSwatch } from './PluginThemeSwatch'
 import { appStoreActions } from '@/store/actions'
 
@@ -97,7 +98,9 @@ export function PluginThemeUseNow({
     try {
       const update = chip.update()
       await updateSettingsOrThrow(update)
-      if (!chip.showsNow) {
+      if (chip.showsNow) {
+        showWallpaperHint(themes.find((theme) => theme.id === chip.key))
+      } else {
         toast.success(
           otherMode === 'light'
             ? t(

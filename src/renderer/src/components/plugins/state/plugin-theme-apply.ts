@@ -20,6 +20,7 @@ import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disa
 import type { PluginContentLabelItem } from '@/lib/plugins/plugin-name-disambiguation'
 import { useAppStore } from '@/store/index'
 import { showThemeAppliedToast } from './plugin-action-toast'
+import { showWallpaperHint, takeWallpaperHint } from './plugin-wallpaper-hint'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import {
   usePluginThemeStore,
@@ -132,6 +133,7 @@ export async function applyPluginAppThemeToSlot(
     return false
   }
   await useAppStore.getState().updateSettings(pluginAppThemeSlotUpdate(pick.base, theme.id))
+  showWallpaperHint(theme)
   return true
 }
 
@@ -278,7 +280,8 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     {
       label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
       onClick: () => void useAppStore.getState().updateSettings(previous)
-    }
+    },
+    takeWallpaperHint(shown)
   )
   return true
 }
