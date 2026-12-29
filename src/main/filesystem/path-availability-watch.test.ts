@@ -2,12 +2,15 @@ import type * as FsPromises from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { watchForPathAvailability } from './path-availability-watch'
 
-const looks = vi.hoisted(() => ({ took: [] as number[], startedAt: [] as number[] }))
+const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
+  took: [],
+  startedAt: []
+}))
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
   stat: async () => {
     looks.startedAt.push(Date.now())
-    await new Promise((resolve) => setTimeout(resolve, looks.took.shift() ?? 0))
+    vi.setSystemTime(Date.now() + (looks.took.shift() ?? 0))
     throw Object.assign(new Error('missing'), { code: 'ENOENT' })
   }
 }))
