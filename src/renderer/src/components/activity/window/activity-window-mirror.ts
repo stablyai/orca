@@ -91,6 +91,7 @@ export function installActivityWindowPublisher(): () => void {
   let sentFrom: AppState | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let stopWatching: (() => void) | null = null
+  let disposed = false
 
   const publish = (full: boolean): void => {
     if (!request) {
@@ -152,12 +153,13 @@ export function installActivityWindowPublisher(): () => void {
   void api
     .mirrorRequest()
     .then((next) => {
-      if (next && !request) {
+      if (next && !request && !disposed) {
         start(next)
       }
     })
     .catch(() => {})
   return () => {
+    disposed = true
     stop()
     offRequest()
     offStop()
@@ -222,7 +224,10 @@ function replaceField(
   const patch = isSeamTabMapField(field)
     ? {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main relays these only from full-trust windows, which read them from this same store field.
-        [field]: replaceTabBuckets(state[field], replacements as [string, { id: string }[]][])
+        [field]: replaceTabBuckets(
+          state[field],
+          replacements as [string, { id: string }[] | null][]
+        )
       }
     : { [field]: replaceRecordEntries<unknown>(state[field], replacements) }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each value came from the same field of a workspace window's store.
