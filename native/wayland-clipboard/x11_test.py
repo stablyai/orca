@@ -23,7 +23,14 @@ class X11PublisherTest(unittest.TestCase):
         try:
             if not select.select([reader], [], [], 5)[0]:
                 raise RuntimeError("Private X server did not start")
-            number = os.read(reader, 32).decode().strip()
+            # Xvfb writes the line break separately and exits if this pipe closes before it.
+            number = b""
+            while not number.endswith(b"\n"):
+                chunk = os.read(reader, 32)
+                if not chunk:
+                    raise RuntimeError("Private X server did not start")
+                number += chunk
+            number = number.decode().strip()
             if not number.isdecimal():
                 raise RuntimeError("Invalid private display number")
             cls.env = {**os.environ, "DISPLAY": ":" + number, "GDK_BACKEND": "wayland",

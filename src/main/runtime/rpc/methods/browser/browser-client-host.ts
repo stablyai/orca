@@ -52,7 +52,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       if (!clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)) {
         throw new Error('browser_client_host_capability_required')
       }
-      if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+      if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
         throw new BrowserError(
           BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE,
           BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE
@@ -79,7 +79,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
+        () => runtime.parts.tabs.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -106,7 +106,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         ? AbortSignal.any([signal, initializationLifetime.signal])
         : initializationLifetime.signal
       try {
-        runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+        runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
         signal?.addEventListener('abort', cleanup, { once: true })
         if (signal?.aborted) {
           cleanup()

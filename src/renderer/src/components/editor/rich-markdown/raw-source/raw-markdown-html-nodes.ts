@@ -71,15 +71,17 @@ function createRawSourceNode({
         ? skipInlineTransportStartScan
         : createMarkdownTokenizerStart(transport.startFor(kind)),
       tokenize(src) {
-        const matched = transport.match(src, kind)
+        // Indentation left in front of a block envelope is part of its HTML line.
+        const indent = inline ? '' : src.slice(0, src.search(/[^ ]|$/))
+        const matched = transport.match(src.slice(indent.length), kind)
         if (!matched) {
           return undefined
         }
 
         return {
           type: name,
-          raw: matched.raw,
-          text: matched.value,
+          raw: indent + matched.raw,
+          text: indent + matched.value,
           block: !inline
         }
       }

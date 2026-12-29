@@ -1,4 +1,5 @@
 import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
+import { foldOnSleptScreen, sleptScreenAfter } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
@@ -8,6 +9,7 @@ import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+import { TAKE_PENDING_OUTPUT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 // First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
@@ -34,7 +36,7 @@ export class DaemonPtyCheckpointPersistence {
     sessionId: string,
     opts: { final: boolean; teardown: boolean }
   ): Promise<'done' | 'deferred'> {
-    if (this.parts.client.protocolVersion < 13) {
+    if (this.parts.client.protocolVersion < TAKE_PENDING_OUTPUT_PROTOCOL_VERSION) {
       const result = await this.parts.client.request<GetSnapshotResult>('getSnapshot', {
         sessionId
       })
@@ -44,7 +46,7 @@ export class DaemonPtyCheckpointPersistence {
       }
       return 'done'
     }
-    if (opts.final || this.parts.needs.full.has(sessionId)) {
+    if (opts.final || this.parts.needs.full.has(sessionId) || this.owesDamagedSave(sessionId)) {
       if (!opts.final && this.parts.needs.isCoolingDown(sessionId)) {
         return 'deferred'
       }
@@ -200,8 +202,9 @@ export class DaemonPtyCheckpointPersistence {
     if (take?.snapshot && this.parts.historyManager) {
       // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
       // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
-      const durable =
-        take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
+      const durable = this.parts.historyManager.keepsDamagedFiles(sessionId)
+        ? await this.foldDamagedHistory(sessionId, { ...take, snapshot: take.snapshot })
+        : take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
           ? take.snapshot
           : await this.buildDurableHistorySnapshot(sessionId, take.snapshot, take.drainedRecords, {
               isFirstTake: take.seq === 1,
@@ -209,6 +212,12 @@ export class DaemonPtyCheckpointPersistence {
                 ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
                 : {})
             })
+      if (!durable) {
+        // The old files hold more than this save would.
+        this.parts.historyManager.suspendSession(sessionId)
+        this.parts.needs.forget(sessionId)
+        return { checkpoint: 'unavailable', snapshot: take.snapshot }
+      }
       // Every failed rebuild returns the live snapshot itself.
       if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
         return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
@@ -239,6 +248,7 @@ export class DaemonPtyCheckpointPersistence {
         return { checkpoint, snapshot: take.snapshot }
       }
       this.parts.needs.lastFullAt.set(sessionId, Date.now())
+      this.parts.needs.sleptScreens.delete(sessionId)
       this.parts.needs.live.delete(sessionId)
       this.parts.needs.continuity.delete(sessionId)
       return { checkpoint: 'committed', snapshot }
@@ -247,6 +257,30 @@ export class DaemonPtyCheckpointPersistence {
     this.parts.needs.live.delete(sessionId)
     this.parts.needs.continuity.delete(sessionId)
     return { checkpoint: 'unavailable', snapshot: take?.snapshot ?? null }
+  }
+
+  private owesDamagedSave(sessionId: string): boolean {
+    const history = this.parts.historyManager
+    return history?.keepsDamagedFiles(sessionId) === true && !history.isSessionDisabled(sessionId)
+  }
+
+  private async foldDamagedHistory(
+    sessionId: string,
+    take: TakePendingOutputResult & { snapshot: TerminalSnapshot }
+  ): Promise<TerminalSnapshot | null> {
+    const slept = this.parts.needs.sleptScreens.get(sessionId)
+    const folded = slept
+      ? await foldOnSleptScreen(
+          slept,
+          take,
+          sessionId,
+          this.parts.historyManager?.hostingResizeModel()
+        )
+      : null
+    if (folded) {
+      this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(folded, take.seq))
+    }
+    return folded
   }
 
   private async buildDurableHistorySnapshot(

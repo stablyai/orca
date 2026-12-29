@@ -16,6 +16,8 @@ import {
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
+export const SIDE_CHAT_NODE = 'nativeChatSideChat'
+export const SOURCE_NODE = 'nativeChatSource'
 export { BOT_MENTION_NODE }
 
 export function promptLeafString(

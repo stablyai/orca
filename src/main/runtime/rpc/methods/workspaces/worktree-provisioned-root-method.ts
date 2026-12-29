@@ -11,7 +11,7 @@ export const WORKTREE_PROVISIONED_ROOT_METHOD = defineMethod({
   handler: async (params, { runtime }) => {
     const { repo, linkedIssue, linkedPR, linkedGitLabMR, linkedGitLabIssue, ...request } = params
     // Why: null clears a link on update; a fresh adoption has nothing to clear.
-    const result = await runtime.adoptManagedProvisionedRoot(repo, {
+    const result = await runtime.parts.workspaces.adoptManagedProvisionedRoot(repo, {
       ...request,
       linkedIssue: linkedIssue ?? undefined,
       linkedPR: linkedPR ?? undefined,

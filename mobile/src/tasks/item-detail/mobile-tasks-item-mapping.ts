@@ -18,12 +18,12 @@ export function taskTime(value: string): number {
   return Number.isFinite(time) ? time : 0
 }
 
-export function formatUpdatedAt(value: string, t: Translate = translate): string {
+export function formatUpdatedAt(value: string, t: Translate = translate, now = Date.now()): string {
   const time = taskTime(value)
   if (!time) {
     return ''
   }
-  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000))
+  const minutes = Math.max(0, Math.floor((now - time) / 60_000))
   if (minutes < 60) {
     return t('worktree.agentRowDisplay.minutes', '{{count}}m', {
       count: minutes,
@@ -136,7 +136,7 @@ export function gitHubTaskSubtitle(item: GitHubWorkItem): string {
 }
 
 export function createGitHubTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitHubWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitHubWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -167,7 +167,7 @@ function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate): stri
 }
 
 export function createGitLabTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitLabWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitLabWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -291,7 +291,7 @@ export function createJiraTask(issue: JiraIssue): Extract<TaskItem, { provider: 
   }
 }
 
-export function createLinearTask(issue: LinearIssue): TaskItem {
+export function createLinearTask(issue: LinearIssue): Extract<TaskItem, { provider: 'linear' }> {
   return {
     key: `linear:${issue.workspaceId ?? 'workspace'}:${issue.id}`,
     provider: 'linear',
