@@ -6,6 +6,7 @@ import {
   type WhisperModelFileFailure,
   type WhisperModelFileProbe
 } from '#shared/speech/models/whisper-model-file'
+import { errorMessage } from '#shared/errors/error-message'
 import type { SttRecognizerModelInfo } from './stt-recognizer'
 import type { SpawnSttWorkerProcess } from './stt-worker-process'
 import { initializeSttWorker, waitForSttWorkerReady } from './stt-worker-startup'
@@ -58,7 +59,7 @@ export async function probeWhisperModelFile({
     })
     await ready
   } catch (error) {
-    return { reason: 'load-failed', error: error instanceof Error ? error.message : String(error) }
+    return { reason: 'load-failed', error: errorMessage(error) }
   } finally {
     worker.off('message', onMessage)
     void worker.terminate()
