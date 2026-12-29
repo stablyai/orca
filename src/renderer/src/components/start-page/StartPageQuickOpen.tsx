@@ -21,13 +21,13 @@ export function StartPageQuickOpen({
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted"
               size="icon-xs"
               data-start-page-open={tab}
               aria-label={label}
               disabled={disabled}
               onClick={() => onOpen(tab)}
-              className="text-muted-foreground pointer-coarse:size-11"
+              className="pointer-coarse:size-11"
             >
               <Icon className="size-3.5" />
             </Button>
