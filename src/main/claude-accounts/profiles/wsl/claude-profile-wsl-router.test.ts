@@ -219,18 +219,18 @@ it('never touches a distro that stopped during a usage read', async () => {
     // No own login yet, so System default's is read too.
     readClaudeFolderLoginAsync.mockImplementation(touch('login', null))
     lstat.mockImplementation(touch('stat', { isDirectory: () => true }))
-    await (
-      usage === 'selected'
-        ? router.preparation('Ubuntu')
-        : router.accountUsagePreparation('Ubuntu', SAVED_ACCOUNT.id, requireRunning)
-    ).catch(() => {})
+    await (usage === 'selected'
+      ? router.preparation('Ubuntu')
+      : router.accountUsagePreparation('Ubuntu', SAVED_ACCOUNT.id, requireRunning))
     return touches
   }
-  for (const usage of ['selected', 'other'] as const) {
-    const total = await read(usage, Infinity)
-    expect(total).toBeGreaterThanOrEqual(3)
+  for (const [usage, total] of [
+    ['selected', 4],
+    ['other', 3]
+  ] as const) {
+    await expect(read(usage, Infinity)).resolves.toBe(total)
     for (let stop = 0; stop < total; stop += 1) {
-      await read(usage, stop)
+      await read(usage, stop).catch(() => {})
     }
   }
   scan.mockRestore()
