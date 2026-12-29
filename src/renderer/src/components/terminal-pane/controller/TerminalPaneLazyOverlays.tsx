@@ -21,6 +21,7 @@ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user
 import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
@@ -167,9 +168,15 @@ export function TerminalPaneLazyOverlays({
     connectTarget !== null
       ? async (): Promise<boolean> => {
           if (hostStoppedIdle) {
-            // The pane's own wait clears its message and starts it once the host answers.
             activePane?.terminal.focus()
-            return startWslHostAndReloadProjects(connectTarget)
+            const started = await startWslHostAndReloadProjects(connectTarget)
+            if (started) {
+              // A pane waiting to start goes on by itself; only one refused as it attached needs this.
+              for (const transport of paneTransportsRef.current.values()) {
+                transport.reopenAfterHostReturned?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+              }
+            }
+            return started
           }
           // A connected host's panes retry by themselves (useRetryPanesWhenWslHostReturns).
           const connected = await startWslHostAndReloadProjects(connectTarget)

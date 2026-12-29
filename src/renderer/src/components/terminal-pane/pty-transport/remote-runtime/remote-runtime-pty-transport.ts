@@ -2375,7 +2375,10 @@ export function createRemoteRuntimePtyTransport(
 
     wakeForUse: (askedToReconnect) => userWake.ask(askedToReconnect ? 'reconnect' : 'reveal'),
 
-    reopenAfterHostReturned() {
+    reopenAfterHostReturned(refusal) {
+      if (refusal !== undefined && !shownErrors.has(refusal)) {
+        return false
+      }
       // Why only an idle pane: one already retrying or connected owns its own path back.
       if (bound.connecting || recovery.currentPhase !== 'idle') {
         return false

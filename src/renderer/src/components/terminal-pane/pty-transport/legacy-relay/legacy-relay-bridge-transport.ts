@@ -236,7 +236,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
     retryRecovery: (askedByUser) =>
       bridged() ? false : (inner.retryRecovery?.(askedByUser) ?? false),
-    reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
+    reopenAfterHostReturned: (refusal) =>
+      !bridged() && (inner.reopenAfterHostReturned?.(refusal) ?? false),
     setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
         return inner.setOutputPaused?.(paused) ?? false

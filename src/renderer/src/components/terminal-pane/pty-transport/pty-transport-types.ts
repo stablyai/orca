@@ -284,8 +284,9 @@ export type PtyTransport = {
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
+   * With `refusal`, only a pane that showed exactly that error.
    */
-  reopenAfterHostReturned?: () => boolean
+  reopenAfterHostReturned?: (refusal?: string) => boolean
   /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
   wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
