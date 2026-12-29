@@ -15,6 +15,8 @@ import {
   type BotLineLive
 } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
+import { botLineLanes } from '#shared/bots/work/bot-line-lanes'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worker-lines'
 import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
@@ -92,7 +94,7 @@ export function BotSidebarChats({
   onFrontRowShown?: (shown: boolean) => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
-  const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
+  const { chats, workspaceChats, workspaceChatsByHost: byHost, workspaceTasks } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
   const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
@@ -117,7 +119,16 @@ export function BotSidebarChats({
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLine,
-      lineLive
+      lineLive,
+      workspaceTasks,
+      branchOf: (line) => [
+        line,
+        ...botLineLanes(
+          line,
+          (row) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(row)) ?? [],
+          getWorktreeHostIdentity
+        )
+      ]
     })
   }, [
     chats,
@@ -129,7 +140,9 @@ export function BotSidebarChats({
     folds,
     steps,
     activeLine,
-    lineLive
+    lineLive,
+    workspaceTasks,
+    lineageChildrenByParentIdentity
   ])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))

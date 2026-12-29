@@ -1,6 +1,7 @@
 import {
   orderBotChats,
-  type BotChatTreeChat
+  type BotChatTreeChat,
+  type BotChatTreeRead
 } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
@@ -13,6 +14,7 @@ export type HostBotChatTree = {
   /** Home first, then waiting on you, replying, newest; closed last. */
   chats: BotChatTreeChat[]
   workspaceChats: Readonly<Record<string, string>>
+  workspaceTasks?: BotChatTreeRead['workspaceTasks']
 }
 
 /** By `hostBotTreeKey`; `loading` until a bot's first read lands. */
@@ -153,21 +155,16 @@ export function startBotChatTreeReads(
 function withTree(
   previous: HostBotChatTrees,
   key: string,
-  value: { chats: BotChatTreeChat[]; workspaceChats: Readonly<Record<string, string>> }
+  value: HostBotChatTree
 ): HostBotChatTrees {
-  const chats = orderBotChats(value.chats)
-  const prior = previous.get(key)
-  const last = prior === 'loading' ? undefined : prior
+  const { workspaceChats, workspaceTasks } = value
+  const tree = { chats: orderBotChats(value.chats), workspaceChats, workspaceTasks }
   // An unchanged tree keeps the list as it is.
-  if (
-    last &&
-    areStructurallyEqual(last.chats, chats) &&
-    areStructurallyEqual(last.workspaceChats, value.workspaceChats)
-  ) {
+  if (areStructurallyEqual(previous.get(key), tree)) {
     return previous
   }
   const next = new Map(previous)
-  next.set(key, { chats, workspaceChats: value.workspaceChats })
+  next.set(key, tree)
   return next
 }
 

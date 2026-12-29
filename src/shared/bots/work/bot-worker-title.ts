@@ -21,9 +21,18 @@ export function botWorkspaceTasks(
   type Titled = BotChatTreePlaced['dispatch'] & { title: string }
   const newest = new Map<string, Titled>()
   const firstOfWorker = new Map<string, Titled>()
+  const open = new Set<string>()
   for (const { dispatch } of placed) {
     const { worktreeId, title } = dispatch
-    if (!worktreeId || !title) {
+    if (!worktreeId) {
+      continue
+    }
+    const host = botDispatchHost(dispatch)
+    const key = botWorkspaceHostKey(host, worktreeId)
+    if (!dispatch.settled) {
+      open.add(key)
+    }
+    if (!title) {
       continue
     }
     const task = { ...dispatch, title }
@@ -32,8 +41,6 @@ export function botWorkspaceTasks(
     if (!first || startOf(task) < startOf(first)) {
       firstOfWorker.set(worker, task)
     }
-    const host = botDispatchHost(dispatch)
-    const key = botWorkspaceHostKey(host, worktreeId)
     const current = newest.get(key)
     if (
       current
@@ -50,7 +57,8 @@ export function botWorkspaceTasks(
         key,
         {
           title: clipActivityTitle(title),
-          ...(latest.title === title ? {} : { latest: clipActivityTitle(latest.title) })
+          ...(latest.title === title ? {} : { latest: clipActivityTitle(latest.title) }),
+          finished: !open.has(key) && !latest.failed
         }
       ]
     })

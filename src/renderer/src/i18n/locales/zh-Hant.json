@@ -33266,6 +33266,7 @@
       "title": "聊天",
       "search": "搜尋聊天和工作者",
       "searchRetry": "重試",
+      "showFinishedWorkers_other": "顯示 {{count}} 個已完成",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "runningCount": "{{count}} 個執行中",
       "showMoreCount": "再顯示 {{count}} 個",
@@ -33295,6 +33296,7 @@
       },
       "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
+      "showFinishedWorkers_one": "顯示 {{count}} 個已完成",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
       "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
     },

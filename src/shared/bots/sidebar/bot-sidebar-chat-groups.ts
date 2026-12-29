@@ -1,11 +1,7 @@
 import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
 import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
-import {
-  CHAT_TREE_CAPS,
-  type BotChatTreeChat,
-  type BotChatTreeWorker
-} from '../chat-tree/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeWorker } from '../chat-tree/bot-chat-tree'
 import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 import type { BotRowLineChat } from './bot-row-line'
 
@@ -276,17 +272,6 @@ export function botLiveWorkspaceIds(
   lineLive: BotLineLive = EMPTY_LINE_LIVE
 ): ReadonlySet<string> {
   return new Set(liveWorkspaceRanks(chats, lineLive).keys())
-}
-
-/** A chat's lines on the left: every live one, then the last finished few, then steps of 8. Lines come
- *  live first, as `groupBotWorkspacesByChat` orders them. */
-export function chatLinesLimit(
-  lines: readonly { id: string }[],
-  liveIds: ReadonlySet<string>,
-  steps: number
-): number {
-  const live = lines.filter((line) => liveIds.has(line.id)).length
-  return live + CHAT_TREE_CAPS.finishedShown + steps * CHAT_TREE_CAPS.step
 }
 
 export type BotSidebarLineNote = 'handed-over' | 'from-closed-chat'

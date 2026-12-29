@@ -33506,6 +33506,7 @@
       "title": "チャット",
       "search": "チャットとワーカーを検索",
       "searchRetry": "再試行",
+      "showFinishedWorkers_other": "完了した {{count}} 件を表示",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "runningCount": "実行中 {{count}} 件",
       "showMoreCount": "さらに {{count}} 件を表示",
@@ -33535,6 +33536,7 @@
       },
       "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
+      "showFinishedWorkers_one": "完了した {{count}} 件を表示",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
       "emptyHint": "新規チャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
     },

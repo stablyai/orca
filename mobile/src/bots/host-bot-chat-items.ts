@@ -44,7 +44,9 @@ export function hostBotChatItems(args: {
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
     activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive)),
-    lineLive: args.lineLive
+    lineLive: args.lineLive,
+    workspaceTasks: ownTree.workspaceTasks,
+    branchOf: (branch) => branch.workspaces
   })
   const lineItems = (
     branch: HostBotWorkerBranch,

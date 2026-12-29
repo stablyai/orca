@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotChatFold, BotChatTreeChat, BotChatTreeWorker } from '../chat-tree/bot-chat-tree'
 import { botSidebarListedChats, type BotSidebarWorkspaceLike } from './bot-sidebar-chat-groups'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
+import { botWorkspaceTasks } from '../work/bot-worker-title'
 import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
 
 const running = (worktreeId: string): BotChatTreeWorker => ({
@@ -62,6 +63,7 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
       lineLive: new Map([['worker', 1]]),
       foldOf: (chatId) => folds[chatId],
       stepsOf: () => 0,
+      branchOf: ({ id }) => [{ id }],
       activeLineId: 'worker'
     })
   }
@@ -99,5 +101,55 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
       expect(drawn(tree)).toEqual(['worker'])
       expect(tree.stray.map((l) => l.id)).toEqual(['worker'])
     }
+  })
+})
+
+describe('buildBotSidebarTree folding finished workers', () => {
+  const ids = ['finished', 'crashed', 'failed', 'waiting', 'parent', 'unknown']
+  const outcome = (settled: boolean, failed = false) => ({ settled, failed })
+  const outcomes = {
+    finished: outcome(true),
+    crashed: outcome(false),
+    failed: outcome(true, true),
+    waiting: outcome(false),
+    parent: outcome(true),
+    nested: outcome(false)
+  }
+  const workspaceTasks = botWorkspaceTasks(
+    Object.entries(outcomes).map(([id, state]) => ({
+      chatId: 'home',
+      dispatch: { id, chatId: 'home', at: 1, worktreeId: id, title: id, ...state }
+    }))
+  )
+
+  function linesAt(steps: number, hostTasks: typeof workspaceTasks | undefined = workspaceTasks) {
+    const home: BotChatTreeChat = { ...chat('home', true, ['waiting']), origin: 'home' }
+    const [view] = buildBotSidebarTree({
+      chats: [home],
+      workspaces: ids.map(made),
+      workspaceChats: {},
+      workspaceTasks: hostTasks,
+      branchOf: ({ id }) => (id === 'parent' ? [{ id }, { id: 'nested' }] : [{ id }]),
+      foldOf: () => 'open',
+      stepsOf: () => steps,
+      activeLineId: null
+    }).chats
+    return { lines: view!.lines.map((line) => line.id).toSorted(), paging: view!.paging }
+  }
+
+  it('folds a single finished worker, never a crashed, failed, waiting or unknown one', () => {
+    expect(linesAt(0)).toEqual({
+      lines: ['crashed', 'failed', 'parent', 'unknown', 'waiting'],
+      paging: { count: 1, olderHost: false }
+    })
+    expect(linesAt(1)).toEqual({ lines: ids.toSorted(), paging: null })
+  })
+
+  it('keeps the live ones and two more for an older host that does not say who finished', () => {
+    const older = Object.fromEntries(ids.map((id) => [id, { title: id }]))
+    expect(linesAt(0, older)).toEqual({
+      lines: ['crashed', 'finished', 'waiting'],
+      paging: { count: 3, olderHost: true }
+    })
   })
 })

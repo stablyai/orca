@@ -33465,6 +33465,7 @@
       "title": "채팅",
       "search": "채팅 및 워커 검색",
       "searchRetry": "다시 시도",
+      "showFinishedWorkers_other": "완료 {{count}}개 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "runningCount": "{{count}}개 실행 중",
       "showMoreCount": "{{count}}개 더 보기",
@@ -33494,6 +33495,7 @@
       },
       "kindConnector": "{{source}} 채팅",
       "moreMatches_one": "일치하는 항목 {{count}}개 더 있음. 범위를 좁히려면 이름을 더 입력하세요.",
+      "showFinishedWorkers_one": "완료 {{count}}개 보기",
       "showMoreWorkers_one": "워커 {{count}}개 더 보기",
       "emptyHint": "새 채팅, 자동화 실행 및 각 워커가 여기에 표시됩니다."
     },

@@ -1,6 +1,6 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
-import { visibleWithOverflow } from '../../list-overflow'
+import { shownRowCount } from '../../list-overflow'
 import {
   botChatTreeWorkerIsWorking,
   CHAT_TREE_CAPS,
@@ -8,14 +8,17 @@ import {
   type BotChatFold,
   type BotChatTranslate,
   type BotChatTreeChat,
+  type BotChatTreeRead,
   type ChatFoldCounts
 } from '../chat-tree/bot-chat-tree'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import type { Worktree } from '../../worktree/types'
+import { botWorkerTasks } from '../work/bot-worker-title'
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
   createWorkspaceOriginChatResolver,
   groupBotWorkspacesByChat,
-  chatLinesLimit,
   EMPTY_LINE_LIVE,
   type BotLineLive,
   type BotSidebarLineNote,
@@ -27,16 +30,22 @@ export type BotSidebarChatTrailing =
   | { kind: 'summary'; counts: ChatFoldCounts }
   | { kind: 'time'; at: number }
 
-/** A chat's "Show more" for its workers: how many lines its next step adds. */
-export type BotSidebarWorkerPaging = { count: number }
+/** A chat's fold of finished workers: how many lines its next step adds. */
+export type BotSidebarWorkerPaging = { count: number; olderHost: boolean }
 
 export function botSidebarWorkerPagingLabel(
   t: BotChatTranslate,
   paging: BotSidebarWorkerPaging
 ): string {
-  return t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
+  if (paging.olderHost) {
+    return t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
+      count: paging.count,
+      defaultValue_one: 'Show {{count}} more worker'
+    })
+  }
+  return t('bots.chats.showFinishedWorkers', 'Show {{count}} finished', {
     count: paging.count,
-    defaultValue_one: 'Show {{count}} more worker'
+    defaultValue_one: 'Show {{count}} finished'
   })
 }
 
@@ -46,7 +55,7 @@ export type BotSidebarChatView<T> = {
   foldable: boolean
   open: boolean
   trailing: BotSidebarChatTrailing | null
-  /** The workspaces shown while open: live first, then the paged rest; the open one always stays. */
+  /** The workspaces shown while open: all but the finished ones not paged in yet. */
   lines: T[]
   paging: BotSidebarWorkerPaging | null
   /** "Show more" steps taken; above 0, "Show fewer" applies. */
@@ -87,6 +96,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     stepsOf: (chatId: string) => number
     /** The viewer's own live lines; one whose chat is not listed moves under Home Chat. */
     lineLive?: BotLineLive
+    workspaceTasks?: BotChatTreeRead['workspaceTasks']
+    /** The line and every workspace nested under it: one not finished keeps the line. */
+    branchOf: (line: T) => readonly Pick<Worktree, 'id' | 'hostId'>[]
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
   const lineLive = input.lineLive ?? EMPTY_LINE_LIVE
@@ -117,12 +129,28 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     'activeLine' in input
       ? (line: T) => line === input.activeLine
       : (line: T) => line.id === input.activeLineId
+  const taskOf = botWorkerTasks(input.workspaceTasks, input.botHostId ?? LOCAL_EXECUTION_HOST_ID)
+  // An older host doesn't say who finished: the last few that don't run stay, as they always did.
+  const tasks = Object.values(input.workspaceTasks ?? {})
+  const olderHost = tasks.every((task) => task.finished === undefined)
+  const isFinished = (line: T): boolean =>
+    !isActiveLine(line) &&
+    !line.isPinned &&
+    input
+      .branchOf(line)
+      .every((row) => !liveIds.has(row.id) && (olderHost || taskOf(row)?.finished))
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const limit = chatLinesLimit(workspaces, liveIds, steps)
-    const page = visibleWithOverflow(workspaces, limit, isActiveLine)
+    const finished = workspaces.filter(isFinished)
+    const shownAt = (step: number) =>
+      shownRowCount(
+        finished.length,
+        (olderHost ? CHAT_TREE_CAPS.finishedShown : 0) + step * CHAT_TREE_CAPS.step,
+        olderHost || step > 0 ? 2 : 1
+      )
+    const folded = new Set(finished.slice(shownAt(steps)))
     return {
       chat,
       foldable,
@@ -132,11 +160,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
         foldable && !open,
         movedCounts(chat, workspaces.filter(moved), lineLive)
       ),
-      lines: page.visible,
-      paging:
-        page.hiddenCount === 0
-          ? null
-          : { count: nextStepCount(workspaces, limit, page.visible.length, isActiveLine) },
+      lines: workspaces.filter((line) => !folded.has(line)),
+      paging: folded.size === 0 ? null : { count: shownAt(steps + 1) - shownAt(steps), olderHost },
       steps
     }
   })
@@ -182,20 +207,6 @@ function movedCounts(
   const own = lines.filter((line) => lineLive.has(line.id) && !counted.has(line.id))
   const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
   return { waiting, running: own.length - waiting }
-}
-
-/** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
- *  would leave one line hidden shows it too. */
-function nextStepCount<T>(
-  lines: readonly T[],
-  limit: number,
-  shown: number,
-  isActiveLine: (line: T) => boolean
-): number {
-  const nextLimit = limit + CHAT_TREE_CAPS.step
-  const keptPastNext = shown > limit && lines.findIndex(isActiveLine) >= nextLimit
-  const next = Math.min(lines.length, nextLimit) + (keptPastNext ? 1 : 0)
-  return (next >= lines.length - 1 ? lines.length : next) - shown
 }
 
 /** Folded: what runs or waits (its moved lines' too), else when it last moved. A replying chat's spinner says enough. */

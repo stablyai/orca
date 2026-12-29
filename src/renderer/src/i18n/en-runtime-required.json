@@ -1846,6 +1846,8 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
+      "showFinishedWorkers_one": "Show {{count}} finished",
+      "showFinishedWorkers_other": "Show {{count}} finished",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
