@@ -266,6 +266,15 @@ export function buildSmartWorkspaceSourceRows({
       }))
     )
   }
+  if (mode === 'smart' || mode === 'gitea') {
+    nextRows.push(
+      ...giteaItems.map((item) => ({
+        kind: 'gitea' as const,
+        value: `gitea-${item.repoId}-${item.type}-${item.number}`,
+        item
+      }))
+    )
+  }
   const shouldShowBranches =
     mode === 'branches' || (mode === 'smart' && (listsBranches || trimmed.length > 0))
   if (shouldShowBranches) {

@@ -57,7 +57,7 @@ function RowTitle({
 }
 
 function rowReference(row: RowEntry): { id: string; updatedAt: string } | null {
-  if (row.kind === 'github') {
+  if (row.kind === 'github' || row.kind === 'gitea') {
     return { id: `#${row.item.number}`, updatedAt: row.item.updatedAt }
   }
   if (row.kind === 'gitlab') {
@@ -206,7 +206,7 @@ export function RowLabel({
       </span>
     )
   }
-  if (row.kind === 'github' || row.kind === 'gitlab') {
+  if (row.kind === 'github' || row.kind === 'gitlab' || row.kind === 'gitea') {
     return (
       <span className="min-w-0 truncate">
         <RowTitle row={row} title={row.item.title} startPage={startPage} />

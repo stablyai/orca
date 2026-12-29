@@ -73,7 +73,10 @@ export const GITEA_METHODS = [
     name: 'gitea.listWorkItems',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaWorkItemsList,
     handler: async (params, { runtime }) => runtime.listGiteaRepoWorkItems(params)
   }),
@@ -81,7 +84,10 @@ export const GITEA_METHODS = [
     name: 'gitea.issue',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaIssueByNumber,
     handler: async (params, { runtime }) => runtime.getGiteaRepoIssue(params)
   }),
@@ -89,7 +95,10 @@ export const GITEA_METHODS = [
     name: 'gitea.issueComments',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaIssueByNumber,
     handler: async (params, { runtime }) => runtime.listGiteaRepoIssueComments(params)
   }),
@@ -97,7 +106,7 @@ export const GITEA_METHODS = [
     name: 'gitea.labels',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaRepoSelector,
     handler: async (params, { runtime }) => runtime.listGiteaRepoLabels(params.repo)
   }),
@@ -105,7 +114,7 @@ export const GITEA_METHODS = [
     name: 'gitea.assignees',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaRepoSelector,
     handler: async (params, { runtime }) => runtime.listGiteaRepoAssignees(params.repo)
   }),
@@ -113,7 +122,7 @@ export const GITEA_METHODS = [
     name: 'gitea.createIssue',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaCreateIssue,
     handler: async (params, { runtime }) => runtime.createGiteaRepoIssue(params)
   }),
@@ -121,7 +130,10 @@ export const GITEA_METHODS = [
     name: 'gitea.updateIssue',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaUpdateIssue,
     handler: async (params, { runtime }) => runtime.updateGiteaRepoIssue(params)
   }),
@@ -129,7 +141,10 @@ export const GITEA_METHODS = [
     name: 'gitea.addIssueComment',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaAddIssueComment,
     handler: async (params, { runtime }) => runtime.addGiteaRepoIssueComment(params)
   }),
@@ -137,7 +152,10 @@ export const GITEA_METHODS = [
     name: 'gitea.prDetail',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaIssueByNumber,
     handler: async (params, { runtime }) => runtime.getGiteaRepoPullRequestDetail(params)
   }),
@@ -145,7 +163,7 @@ export const GITEA_METHODS = [
     name: 'gitea.prFiles',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaIssueByNumber,
     handler: async (params, { runtime }) => runtime.listGiteaRepoPullRequestFiles(params)
   }),
@@ -153,7 +171,7 @@ export const GITEA_METHODS = [
     name: 'gitea.prFileContents',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaPullRequestFileContents,
     handler: async (params, { runtime }) => runtime.getGiteaRepoPullRequestFileContents(params)
   }),
@@ -161,7 +179,10 @@ export const GITEA_METHODS = [
     name: 'gitea.prChecks',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaPullRequestChecks,
     handler: async (params, { runtime }) => runtime.getGiteaRepoPullRequestChecks(params)
   }),
@@ -169,7 +190,7 @@ export const GITEA_METHODS = [
     name: 'gitea.actionRuns',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaPullRequestChecks,
     handler: async (params, { runtime }) => runtime.listGiteaRepoActionRuns(params)
   }),
@@ -177,7 +198,7 @@ export const GITEA_METHODS = [
     name: 'gitea.actionJobLog',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaActionJobLog,
     handler: async (params, { runtime }) => runtime.getGiteaRepoActionJobLog(params)
   }),
@@ -185,7 +206,7 @@ export const GITEA_METHODS = [
     name: 'gitea.actionRerun',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaActionRerun,
     handler: async (params, { runtime }) => runtime.rerunGiteaRepoAction(params)
   }),
@@ -193,7 +214,7 @@ export const GITEA_METHODS = [
     name: 'gitea.prMerge',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaMergePullRequest,
     handler: async (params, { runtime }) => runtime.mergeGiteaRepoPullRequest(params)
   }),
@@ -201,7 +222,10 @@ export const GITEA_METHODS = [
     name: 'gitea.prUpdate',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: GiteaUpdatePullRequest,
     handler: async (params, { runtime }) => runtime.updateGiteaRepoPullRequest(params)
   }),
@@ -209,7 +233,7 @@ export const GITEA_METHODS = [
     name: 'gitea.prSubmitReview',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaSubmitPullRequestReview,
     handler: async (params, { runtime }) => runtime.submitGiteaRepoPullRequestReview(params)
   }),
@@ -217,7 +241,7 @@ export const GITEA_METHODS = [
     name: 'gitea.prReviewComments',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaIssueByNumber,
     handler: async (params, { runtime }) => runtime.listGiteaRepoPullRequestReviewComments(params)
   }),
@@ -225,7 +249,7 @@ export const GITEA_METHODS = [
     name: 'gitea.prAddReviewComment',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: GiteaAddPullRequestReviewComment,
     handler: async (params, { runtime }) => runtime.addGiteaRepoPullRequestReviewComment(params)
   }),

@@ -1,3 +1,4 @@
+import type { SmartWorkspaceGiteaItem } from '#shared/gitea/gitea-workspace-source-item'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {

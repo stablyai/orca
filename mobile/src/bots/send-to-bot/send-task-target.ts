@@ -8,6 +8,8 @@ export function taskItemSendTarget({ provider, source }: ActionableTaskItem): Se
       return { title, task: { provider, url, number: source.number } }
     case 'gitlab':
       return { title, task: { provider, kind: source.type, url, number: source.number } }
+    case 'gitea':
+      return { title, task: { provider, kind: source.type, url, number: source.number } }
     case 'linear':
       return { title, task: { provider, url, identifier: source.identifier } }
     case 'jira':

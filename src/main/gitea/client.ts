@@ -204,7 +204,7 @@ export async function getGiteaPullRequestForBranch(
       })
       const base = `${repo.owner}/${repo.repo}`.toLowerCase()
       const pushesToFork = pushesTo?.some((name) => name !== base)
-      direct = pushesToFork && !(await supportsHeadFilter(apiBase)) ? undefined : null
+      direct = pushesToFork && !(await supportsHeadFilter(auth)) ? undefined : null
     }
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
