@@ -1,5 +1,5 @@
 import type { WebglAddon } from '@xterm/addon-webgl'
-import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
+import type { ManagedPaneInternal } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { getLivePaneCensus } from '../pane-manager-registry'
 import {
@@ -45,6 +45,7 @@ import {
 } from './terminal-webgl-atlas-memory-rebuild'
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
+import { isPaneAwaitingWebglAddon, panesAwaitingWebglAddon } from './pane-webgl-pending'
 import {
   detachHiddenDomRenderer,
   isPaneHiddenDomPreserved,
@@ -61,11 +62,6 @@ type XtermWebglAddonInternals = {
   _renderer?: { _gl?: { isContextLost?: () => boolean } }
 }
 
-type PendingAttach = { pane: ManagedPaneInternal; reservation?: 'prewarm' }
-const panesAwaitingWebglAddon = new Map<ManagedPane['terminal'], PendingAttach>()
-export const isPaneAwaitingWebglAddon = (pane: Pick<ManagedPane, 'terminal'>): boolean =>
-  panesAwaitingWebglAddon.has(pane.terminal)
-
 setTerminalWebglAddonLoadHandlers({
   onLoaded: () => {
     // Panes opened before lazy resolution retain DOM-measured grids; pair late attach with refit. attachWebgl removes its current Map entry safely during iteration.
@@ -75,10 +71,13 @@ setTerminalWebglAddonLoadHandlers({
   },
   onFailed: () => {
     // Latch loader failures like construction failures; retry at recovery boundaries, never every frame.
-    for (const { pane } of panesAwaitingWebglAddon.values()) {
-      pane.webglAttachFailedSinceRecovery = true
-    }
+    const panes = Array.from(panesAwaitingWebglAddon.values(), ({ pane }) => pane)
     panesAwaitingWebglAddon.clear()
+    for (const pane of panes) {
+      pane.webglAttachFailedSinceRecovery = true
+      // The grid was sized for WebGL cells; DOM cells are wider.
+      refitAfterRendererChange(pane)
+    }
   }
 })
 
@@ -192,7 +191,7 @@ export function resetWebglTextureAtlas(pane: ManagedPaneInternal): void {
   presentPaneViewport(pane)
 }
 
-function refitAfterLateWebglAttach(pane: ManagedPaneInternal): void {
+function refitAfterRendererChange(pane: ManagedPaneInternal): void {
   // DOM-measured grids differ from WebGL’s floored device-cell widths, leaving narrow PTYs/gutters. Refit next frame after renderer remeasurement, never reenter the running fit.
   if (typeof globalThis.requestAnimationFrame !== 'function') {
     return
@@ -214,21 +213,32 @@ function attachWebglAndRefit(
   attachWebgl(pane, reservation)
   if (pane.webglAddon) {
     recordTerminalWebglDiagnostic(diagnosticKind, { paneId: pane.id })
-    refitAfterLateWebglAttach(pane)
   }
+  // Also after a failed attach, as the grid was sized for WebGL cells; a parked pane refits once the addon loads.
+  if (!isPaneAwaitingWebglAddon(pane)) {
+    refitAfterRendererChange(pane)
+  }
+}
+
+function isVisiblePaneMissingWebgl(pane: ManagedPaneInternal): boolean {
+  return (
+    !pane.webglAddon &&
+    pane.gpuRenderingEnabled &&
+    !pane.webglAttachmentDeferred &&
+    !pane.webglDisabledAfterContextLoss &&
+    !pane.webglAttachFailedSinceRecovery &&
+    shouldUseTerminalWebgl(pane)
+  )
+}
+
+/** A DOM renderer standing in for WebGL has wider cells; fitting with them sends the PTY a width it then loses. */
+export function shouldFitPaneAsWebgl(pane: ManagedPaneInternal): boolean {
+  return pane.webglAttachmentDeferred ? pane.lastFitUsedWebgl : isVisiblePaneMissingWebgl(pane)
 }
 
 export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
   // Successful fits let measurable DOM-stuck panes heal after missed reveal or transient fallback; honor actual attach-failure latches until recovery boundaries.
-  if (
-    !pane.webglAddon &&
-    pane.gpuRenderingEnabled &&
-    !pane.webglAttachmentDeferred &&
-    !pane.webglReparentReattachPending &&
-    !pane.webglDisabledAfterContextLoss &&
-    !pane.webglAttachFailedSinceRecovery &&
-    shouldUseTerminalWebgl(pane)
-  ) {
+  if (isVisiblePaneMissingWebgl(pane) && !pane.webglReparentReattachPending) {
     attachWebglAndRefit(pane, 'webgl-fit-attach')
   }
 }

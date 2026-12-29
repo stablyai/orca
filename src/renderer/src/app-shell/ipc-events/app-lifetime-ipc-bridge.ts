@@ -5,6 +5,7 @@ import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-cache'
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { installStageSavesForOtherWindows } from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerWorktreeActivationIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/worktree-activation-ipc-bridge'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
@@ -18,6 +19,7 @@ import {
   installBotOpenRoutingListener,
   installWindowOwnershipAgentLaunchListener
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
+import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
@@ -82,6 +84,8 @@ import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-cat
 import { registerWorkspaceShortcutIpcBridge } from '@/app-shell/app-commands/workspace-shortcut-ipc-bridge'
 import { registerZoomIpcBridge } from '@/app-shell/ipc-events/native-app/zoom-ipc-bridge'
 import { registerWslAccountNoticeIpcBridge } from '@/runtime/hosts/wsl/wsl-account-notice-ipc-bridge'
+import { hasNoOwnProjectInWslDistro } from '@/components/wsl-move/wsl-own-distro-projects'
+import { setNoOwnWslProjectCheck } from '@/runtime/errors/wsl-bridge-offline-refusal-text'
 import { registerWslHostIpcBridge } from '@/runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 
@@ -187,6 +191,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     startBotItemMarkHostSync()
   )
   registerBackgroundWorktreeRemovalBridge(unsubs)
+  setNoOwnWslProjectCheck((distro) => hasNoOwnProjectInWslDistro(useAppStore.getState(), distro))
   if (
     window.api.platform?.get?.().platform === 'win32' ||
     window.api.runtimeEnvironments?.wslHosts !== undefined
@@ -210,6 +215,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerOrcaProfileAuthIpcBridge(unsubs)
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
+  installStageSavesForOtherWindows(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
@@ -219,6 +225,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
+  installEditorOpensFromOtherWindows(unsubs, useAppStore.getState)
   registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
 
   registerTerminalPresentationIpcBridge(unsubs)

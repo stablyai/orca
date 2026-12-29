@@ -37,6 +37,7 @@ export const transitionPopover = defineFixture({
   render: () => (
     <JiraIssueTransitionControl
       issue={issue}
+      issueScope={null}
       transitions={[]}
       loading={false}
       error={JIRA_SCOPE_ERROR}
@@ -90,11 +91,12 @@ export const boardMoveDialog = defineFixture({
         error: JIRA_SCOPE_ERROR,
         loading: false
       }}
+      issueScope={null}
       pending={false}
       onClose={() => {}}
       onBack={() => {}}
       onChoose={() => {}}
-      onSubmit={async () => {}}
+      onSubmit={async () => false}
       onRetry={() => {}}
     />
   ),
