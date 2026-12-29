@@ -39,6 +39,7 @@ export function LinearIssueProjectSelector({
   const [query, setQuery] = useState('')
   const [projects, setProjects] = useState<LinearProjectSummary[]>([])
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [savingProjectId, setSavingProjectId] = useState<string | null>(null)
   const searchRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
@@ -59,10 +60,13 @@ export function LinearIssueProjectSelector({
         .then((result) => {
           if (mountedRef.current && requestId === searchRequestIdRef.current) {
             setProjects(result.items)
+            setFailed(false)
           }
         })
         .catch((error) => {
           if (mountedRef.current && requestId === searchRequestIdRef.current) {
+            setProjects([])
+            setFailed(true)
             toast.error(
               error instanceof Error
                 ? taskProviderErrorText(error.message)
@@ -179,7 +183,7 @@ export function LinearIssueProjectSelector({
                     ) : null}
                   </button>
                 ))
-              ) : (
+              ) : failed ? null : (
                 <div className="px-2 py-3 text-sm text-muted-foreground">
                   {query.trim()
                     ? t('auto.components.LinearIssueWorkspace.c11b4e3cc2', 'No projects found.')
