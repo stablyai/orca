@@ -33,7 +33,7 @@ const appVersion =
     : argv[versionIndex + 1]
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const recordOrder = argv.includes('--record-order')
-// macOS keeps automatic trim only: feature lists split __TEXT into more segments and start slower.
+// macOS takes no trim, startup order or strict eval ban: trimmed builds start slower there (more __TEXT segments).
 const isMac = process.platform === 'darwin'
 const disableAotOrder = argv.includes('--no-aot-order')
 const orderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-daemon-aot.order')
@@ -87,7 +87,7 @@ try {
         autoloadBunfig: false,
         functionSource: false,
         ...(isMac
-          ? { trim: true }
+          ? {}
           : {
               disallowCodeGenerationFromStrings: 'strict',
               trim: { remove: bunAotDaemonTrimRemove(process.platform) }
