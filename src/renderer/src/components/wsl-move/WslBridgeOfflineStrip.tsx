@@ -149,7 +149,7 @@ export function WslBridgeOfflineDriveProjectStrip({
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { why, openMove } = useOfflineWorkspaceWayOut(repo)
+  const { why, openMove } = useOfflineWorkspaceWayOut(repo, distro)
   const { wayOutHint, wayOutActions, wayBack } = useOfflineWorkspaceHostWayOut(distro, path)
   useNoteWslBridgeOfflineStrip(worktreeId, distro)
   return (

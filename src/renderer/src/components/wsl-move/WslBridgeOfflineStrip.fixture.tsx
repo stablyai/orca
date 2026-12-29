@@ -22,6 +22,7 @@ const WSL_HOST: AppState['runtimeEnvironments'][number] = {
   orcadDeployment: { kind: 'wsl', distro: DISTRO, localPort: 1, remotePort: 1 }
 }
 
+const MAIN_WINDOW: WindowOwnershipSnapshot = { claims: [], ownerByWorkspace: {} }
 const PROJECT_WINDOW: WindowOwnershipSnapshot = {
   claims: [{ windowKey: 'w2', claims: [{ kind: 'project', hostId: 'local', repoId: 'r' }] }],
   ownerByWorkspace: {}
@@ -74,10 +75,13 @@ const strip = ({
     store,
     setup: () => {
       Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
-      if (secondWindow) {
-        Object.assign(window.api, { ownership: { windowKey: 'w2', windowKind: 'project' } })
-        setWindowOwnershipSnapshot(PROJECT_WINDOW, { hydrated: true })
-      }
+      // The page stays warm between fixtures, so the main window resets it.
+      Object.assign(window.api, {
+        ownership: secondWindow
+          ? { windowKey: 'w2', windowKind: 'project' }
+          : { windowKey: 'main', windowKind: 'main' }
+      })
+      setWindowOwnershipSnapshot(secondWindow ? PROJECT_WINDOW : MAIN_WINDOW, { hydrated: true })
       const key = distro.toLowerCase()
       useWslBridgeDistroRegistry.setState({
         checked: true,
@@ -128,6 +132,12 @@ const REMOVAL_PENDING: Record<string, WslHostStatus> = {
 export const removalUnfinished = strip({ statuses: REMOVAL_PENDING })
 export const windowsDrive = strip({ path: `\\\\wsl.localhost\\${DISTRO}\\mnt\\c\\src\\app` })
 export const driveProjectWorkspace = strip({ path: 'C:\\src\\app', worktreePath: PATH })
+export const driveProjectWorkspaceNotInstalled = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true,
+  installed: false
+})
 export const driveProjectWorkspaceMove = strip({
   path: 'C:\\src\\app',
   worktreePath: PATH,
