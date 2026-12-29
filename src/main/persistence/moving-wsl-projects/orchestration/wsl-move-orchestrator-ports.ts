@@ -64,6 +64,7 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'host-kept-disconnected' }
   | { kind: 'host-failed'; reason: WslHostFailureReason }
   | { kind: 'backoff-over-a-day' }
+  | { kind: 'still-parked' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
