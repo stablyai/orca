@@ -250,11 +250,15 @@ async function launchWorkerAgent(
       )
     })
   } catch (error) {
+    const dispatch = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)!
     args.db.workerStages.recordWorkerStage({
       dispatchId: args.dispatchId,
-      stage: args.db.workerDispatches.getWorkerDispatch(args.dispatchId)!.stage,
+      stage: dispatch.stage,
       effects: args.effects,
-      residualResources: residualWorkerEffects(args.effects)
+      residualResources: mergeResidualResources(
+        dispatch.residual_resources,
+        residualWorkerEffects(args.effects)
+      )
     })
     // The caller only sees a returned placement, so a session made before this throw is ours.
     await tearDownFailedWorkerStart({
@@ -322,3 +326,24 @@ const requireResolved = <T>(value: T | undefined, label: string): T => {
 const requirePlacement = <T>(placement: T | undefined): T =>
   requireResolved(placement, 'a placement')
 const requireAgent = (agent: TuiAgent | undefined): TuiAgent => requireResolved(agent, 'an agent')
+
+/** A checkout recorded before a later step threw stays listed beside this attempt's effects. */
+function mergeResidualResources(stored: string, effects: WorkerEffect[]): unknown[] {
+  let recorded: unknown[] = []
+  try {
+    const parsed: unknown = JSON.parse(stored || '[]')
+    recorded = Array.isArray(parsed) ? parsed : []
+  } catch {
+    recorded = []
+  }
+  const key = (resource: unknown): string | null =>
+    typeof resource === 'object' && resource !== null && 'id' in resource && 'kind' in resource
+      ? `${String(resource.kind)}:${String(resource.id)}`
+      : null
+  const listed = new Set(effects.map(key))
+  const unlisted = recorded.filter((resource) => {
+    const id = key(resource)
+    return id === null || !listed.has(id)
+  })
+  return [...unlisted, ...effects]
+}

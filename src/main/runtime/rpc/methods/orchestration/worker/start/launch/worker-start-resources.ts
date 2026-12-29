@@ -73,7 +73,7 @@ async function managedAccountHome(
   agent: TuiAgent,
   account: string
 ): Promise<string | undefined> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   if (agent === 'codex') {
     return settings.codexManagedAccounts?.find(
       (entry) =>
@@ -122,13 +122,13 @@ function assertSkillEnabled(
   repoId: string | undefined,
   projectRuntime: Awaited<ReturnType<typeof resolveLocalExecution>>['projectRuntime']
 ): void {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const projectId =
     projectRuntime?.status === 'resolved'
       ? projectRuntime.runtime.projectId
       : store.getProjectHostSetups?.().find((setup) => setup.repoId === repoId)?.projectId
   const project = store.getProjects?.().find((entry) => entry.id === projectId)
-  if (project?.config?.disabledSkills?.[skill]) {
+  if (project?.config?.disabledSkills?.[skill] === true) {
     throw new OrchestrationError('invalid_argument', `Skill ${skill} is disabled in this project.`)
   }
 }
@@ -146,7 +146,7 @@ async function discoverWorkerSkill(args: {
     { worktreeId: args.worktreeId, cwd: args.cwd, names: [skill] },
     runtime.parts.catalog
   )
-  const linkedSkillsFolder = runtime.botLinkedSkillsFolderOfHome(args.worktreeId)
+  const linkedSkillsFolder = runtime.parts.bots.botLinkedSkillsFolderOfHome(args.worktreeId)
   const discoveryTarget =
     linkedSkillsFolder && resolvedTarget.kind === 'native-host'
       ? { ...resolvedTarget, linkedSkillsFolder }
