@@ -7821,7 +7821,8 @@
       "itemMissing": "Esse item não está neste computador."
     },
     "activity": {
-      "loading": "Carregando atividade…"
+      "loading": "Carregando atividade…",
+      "waitsOnBackground": "Aguardando a tarefa em segundo plano"
     },
     "settings": {
       "remove": "Remover",
