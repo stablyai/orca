@@ -132,7 +132,7 @@ function namesAnotherAgent(
   }
   if (
     named.callerSessionId !== undefined &&
-    botOfSession(context.runtime.bots, named.callerSessionId)?.id !== scope.botId
+    botOfSession(context.runtime.parts.bots.records, named.callerSessionId)?.id !== scope.botId
   ) {
     return true
   }
@@ -140,7 +140,7 @@ function namesAnotherAgent(
   const link = source ? CONNECTOR_LINKS[source] : null
   const linkId = link ? named[link.param] : undefined
   if (link && linkId !== undefined && !KEPT_TO_AGENT_ITSELF.has(methodName)) {
-    const bot = context.runtime.bots.list().find((entry) => entry.id === scope.botId)
+    const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
     if (!bot || !link.idsOf(bot).includes(linkId)) {
       return true
     }
@@ -167,7 +167,7 @@ async function writesHostTabsInOwnHome(
     (writesHostTabList(methodName) &&
       named !== 'new' &&
       !scope.viewsOwnerList &&
-      (await context.runtime.callerTabLists.namesOwnHome(named.worktree, scope)))
+      (await context.runtime.parts.tabs.callerTabLists.namesOwnHome(named.worktree, scope)))
   )
 }
 

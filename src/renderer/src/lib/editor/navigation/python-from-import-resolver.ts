@@ -7,6 +7,7 @@ import {
 import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { scanSameFileDefinitions } from './navigation-worker-client'
+import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
 import { resolvePythonStarReexport } from './python-star-reexport-resolver'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
@@ -62,6 +63,17 @@ export async function resolvePythonFromImport(
       return []
     }
     if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
+      // Hover cannot follow an explicit re-export, which may hide the submodule.
+      if (
+        params.passive &&
+        findPythonNamedBinding(
+          stripPythonTripleQuotedStrings(parentSource),
+          importedName,
+          parentPath
+        ) === 'reexport'
+      ) {
+        return []
+      }
       // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
       const reexported = followReexport
         ? await followModuleScopeReexport(

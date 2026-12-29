@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Pin, PinOff, type LucideIcon } from 'lucide-react-native'
 import { AccessibilityInfo, type AccessibilityActionEvent } from 'react-native'
-import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
+import { BotOpeningToast } from './BotOpeningToast'
+import { useTransientToast } from '../../components/feedback/TransientToast'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -55,7 +56,8 @@ export const pinRowProps = (key: string, { place, onPin }: PinnableProps, t: Tra
 export function useHomeBotPins(
   rows: readonly HomeBotRow[],
   source: HomeBotFolderSource,
-  bottomInset: number
+  bottomInset: number,
+  onCancelOpening: (() => void) | null
 ) {
   const t = useMobileTranslation()
   const { keys, folded: pinsFolded } = store.useHomeBotPinState()
@@ -150,7 +152,8 @@ export function useHomeBotPins(
         }))}
         onClose={() => setMenu((was) => ({ ...was, visible: false }))}
       />
-      <TransientToast
+      <BotOpeningToast
+        onCancel={menu.visible ? null : onCancelOpening}
         message={menu.visible ? null : (menu.failed && problem.message) || noticed}
         action={menu.failed && problem.message ? null : notice.action}
         bottomInset={bottomInset}

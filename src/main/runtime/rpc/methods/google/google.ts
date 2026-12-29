@@ -143,7 +143,7 @@ export const GOOGLE_METHODS = [
       const connect = await google()
       if (setup) {
         await googleSetupRuns().load(setup.botId)
-        if (!ctx.runtime.bots.list().some((bot) => bot.id === setup.botId)) {
+        if (!ctx.runtime.parts.bots.records.list().some((bot) => bot.id === setup.botId)) {
           throw new InvalidArgumentError('No such bot.')
         }
         const run = googleSetupRuns().get(setup.botId)
@@ -252,8 +252,8 @@ export const GOOGLE_METHODS = [
       ctx
     ) => {
       refuseFromBot(botToken, ctx)
-      ctx.runtime.bots.assertEnabled()
-      const bot = await ctx.runtime.bots.update(botId, (current) => {
+      ctx.runtime.parts.bots.records.assertEnabled()
+      const bot = await ctx.runtime.parts.bots.records.update(botId, (current) => {
         if (on && confirmedAskers && !sameKeys(confirmedAskers, botAskerKeys(current))) {
           throw new InvalidArgumentError(GOOGLE_ASKERS_CHANGED)
         }
@@ -295,7 +295,7 @@ export const GOOGLE_METHODS = [
       if (isAgentRpcCaller(ctx.caller)) {
         throw new InvalidArgumentError(GOOGLE_OWNER_ONLY)
       }
-      ctx.runtime.bots.assertEnabled()
+      ctx.runtime.parts.bots.records.assertEnabled()
       // Nothing reaches the bot before tellBotCardAnswer, so a failure here is a refusal: the card can
       // be pressed again.
       let line: string

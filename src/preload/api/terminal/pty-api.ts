@@ -183,6 +183,8 @@ export type PtyApi = PtyPaneAttachApi &
     rendererDispatcherReady: () => void
     setActiveRendererPty: (id: string, active: boolean) => void
     setRendererPtyVisible: (id: string, visible: boolean) => void
+    /** The user opened a pane that is still attaching: its history no longer waits behind hidden ones. */
+    prioritizeRestore: (id: string) => void
     /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
     setHiddenRendererPty: (
       id: string,

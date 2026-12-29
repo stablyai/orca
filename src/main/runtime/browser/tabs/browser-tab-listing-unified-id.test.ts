@@ -72,7 +72,7 @@ describe('browser tab listing unifiedTabId and alias resolution', () => {
       loading: false,
       active: true
     })
-    runtime.mobileSessionTabsByWorktree.set(worktreeId, {
+    runtime.parts.tabs.mobileSessionTabsByWorktree.set(worktreeId, {
       worktree: worktreeId,
       publicationEpoch: 'epoch-1',
       snapshotVersion: 1,
