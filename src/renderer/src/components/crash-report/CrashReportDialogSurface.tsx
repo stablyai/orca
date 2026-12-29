@@ -14,6 +14,7 @@ import {
 import { DialogCancel, DialogDisclosure } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   formatCrashReportText,
   MAX_USER_NOTES_LENGTH,
@@ -55,6 +56,7 @@ export function CrashReportDialogSurface({
   const intlLocale = useIntlLocale()
   const mountedRef = useMountedRef()
   const [notes, setNotes] = useState('')
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => notes !== '')
   const [includeDiagnosticLogs, setIncludeDiagnosticLogs] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [viewer, setViewer] = useState<GitHubViewer | null>(null)
@@ -198,7 +200,12 @@ export function CrashReportDialogSurface({
         onOpenChange(true)
       }}
     >
-      <DialogContent size="form" busy={submitting}>
+      <DialogContent
+        size="form"
+        busy={submitting}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>{getDialogTitle(report, t)}</DialogTitle>
           <DialogDescription>{getDialogDescription(report, t)}</DialogDescription>
