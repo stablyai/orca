@@ -154,7 +154,12 @@ export function MobileCrashReportPrompt() {
 
   return (
     <>
-      <BottomDrawer visible={visible} onClose={close} onAfterClose={askNext} dismissible={!sending}>
+      <BottomDrawer
+        visible={visible}
+        onClose={close}
+        onAfterClose={askNext}
+        dismissible={!sending && !notes.trim()}
+      >
         {report ? (
           <View>
             <SheetHeader
