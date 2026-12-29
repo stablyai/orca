@@ -47,7 +47,7 @@ export type BotTeamShareList = {
   /** Asks in the app's confirm unless skipped, then removes. */
   onRemove: (person: TeamSharePerson) => void
   removal: TeammateAccessRemoval
-  onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
+  onResend: (person: TeamSharePerson) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
   /** Someone besides the owner has access or an invite. */

@@ -281,4 +281,80 @@ describe('a changed share list', () => {
     expect(harness.bot().shares).toMatchObject(marked)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
+
+  it('mails a person whose share was registered late once, on Resend, and never after a removal', async () => {
+    const dirs: string[] = []
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1' }), dirs)
+    const sharesHeld = vi.fn(async (_ids: string[]): Promise<string[]> => [])
+    const mail = vi.fn(async () => ({ status: 'ok', value: true }))
+    const cloud = { signedInAccount: () => 'acct-owner', sharesHeld }
+    const records = harness.bots
+    const runtime = {
+      parts: { bots: { records, getConnectorCloud: () => cloud, botCloudAuth: mail } }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset the handler reads.
+    const context = { runtime } as unknown as RpcContext
+    const addMethod = BOT_TEAM_SHARES_METHODS.find((entry) => entry.name === 'bots.teamShares.add')!
+    const resendMethod = BOT_TEAM_SHARES_METHODS.find(
+      (entry) => entry.name === 'bots.teamShares.resend'
+    )!
+    const add = (added: string[]) => addMethod.handler({ botId: 'bot-1', emails: added }, context)
+    const resend = (shareId: string) => resendMethod.handler({ botId: 'bot-1', shareId }, context)
+    const register = async (email: string) => {
+      const { shareId } = harness.bot().shares!.find((share) => share.email === email)!
+      await resolveBotShareInvite(records, {
+        kind: 'share_resolved',
+        deliveryId: `resolved-${shareId}`,
+        expiresAt: 2,
+        conversation: { source: 'orca', externalId: shareId },
+        botId: 'bot-1',
+        shareId,
+        email,
+        accountId: `acct-${email}`
+      })
+      return shareId
+    }
+    const emails = ['dora@example.com', 'erin@example.com', 'finn@example.com']
+    await add(emails)
+    const [dora, erin, finn] = [
+      await register(emails[0]),
+      await register(emails[1]),
+      await register(emails[2])
+    ]
+    expect(mail).not.toHaveBeenCalled()
+
+    // Two presses at once are one email, and once it is out there is nothing left to resend.
+    sharesHeld.mockImplementation(async (ids) => ids)
+    await expect(Promise.all([resend(dora), resend(dora)])).resolves.toMatchObject([
+      { emailed: true },
+      { emailed: true }
+    ])
+    expect(mail).toHaveBeenCalledTimes(1)
+    await expect(resend(dora)).rejects.toThrow('no longer on the share list')
+
+    // Removed while the press still waits for the cloud; an accepted share needs no email.
+    sharesHeld.mockImplementation(async (ids) => {
+      await records.update('bot-1', ({ shares: saved }) => ({
+        shares: saved!
+          .filter((share) => share.shareId !== erin)
+          .map((share) => (share.shareId === finn ? { ...share, acceptedAt: 3 } : share))
+      }))
+      return ids
+    })
+    await expect(resend(erin)).resolves.toMatchObject({ emailed: false })
+    await expect(resend(finn)).rejects.toThrow('no longer on the share list')
+    expect(mail).toHaveBeenCalledTimes(1)
+
+    // Registered while its email is on the way: mailed, so never offered again.
+    sharesHeld.mockImplementation(async (ids) => ids)
+    let gus = ''
+    mail.mockImplementationOnce(async () => {
+      gus = await register('gus@example.com')
+      return { status: 'ok', value: true }
+    })
+    await add(['gus@example.com'])
+    await expect(resend(gus)).rejects.toThrow('no longer on the share list')
+    expect(mail).toHaveBeenCalledTimes(2)
+    dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
 })
