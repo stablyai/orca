@@ -98,8 +98,25 @@ export function rankQuickOpenFilesWithHistory(
       ? [first, ...leading.filter((item) => item.path !== first.path)]
       : leading
   const promotedPaths = new Set(promoted.map((item) => item.path))
-  return [...promoted, ...ranked.filter((item) => !promotedPaths.has(item.path))].slice(
-    0,
-    QUICK_OPEN_RESULT_LIMIT
-  )
+  const results = [...promoted, ...ranked.filter((item) => !promotedPaths.has(item.path))]
+  const wanted = query
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/^(?:\.\/)+/, '')
+  // An explicit relative path names one file. A bare filename or a folder still lets recent visits lead.
+  if (leading.length && /[\\/]/.test(query) && !wanted.endsWith('/')) {
+    // Listings already use `/`, so a backslash in a listed path is part of a POSIX name.
+    let index = results.findIndex(({ path }) => path === wanted)
+    if (index < 0 && NON_ASCII.test(wanted)) {
+      const composed = wanted.normalize('NFC')
+      const equivalent = results.findIndex(({ path }) => path.normalize('NFC') === composed)
+      if (equivalent > 0 && hostFoldsUnicodeSpellings()) {
+        index = equivalent
+      }
+    }
+    if (index > 0) {
+      results.unshift(...results.splice(index, 1))
+    }
+  }
+  return results.slice(0, QUICK_OPEN_RESULT_LIMIT)
 }

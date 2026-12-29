@@ -28,6 +28,18 @@ const RULES = [
     describe: (size) => `has ${size} branches`,
     advice:
       'A function may reach 40 branches (each `if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.` and default value is one), or gain 5 if already near or over that. Extract a helper, or use a lookup table.'
+  },
+  {
+    code: 'function-parameters',
+    // Reports only functions over the cap, and spans the parameter list instead of the function.
+    oxlintRule: 'max-params',
+    measure: (message) => Number(/too many parameters \((\d+)\)/.exec(message)[1]),
+    cap: 7,
+    enforcedFrom: '2026-12-31T00:00:00Z',
+    findGrown: findAddedParameters,
+    describe: (size) => `has ${size} parameters`,
+    advice:
+      'A function may have 7, or as many as it had if that was more. Pass one object with named fields instead.'
   }
 ]
 // Batches fit Windows' 32,767-character command line and bound the output: max 0 reports every function.
@@ -35,7 +47,8 @@ const FILES_PER_SCAN = 200
 
 /** Name of a function oxlint left unnamed: `const Name: Type = memo(`, `name = ` or `name: ` before it. */
 function assignedName(precedingSource) {
-  let preceding = precedingSource.trimEnd()
+  // A parameter list also has `async` or type parameters before it.
+  let preceding = precedingSource.replace(/(?:\basync\s*)?(?:<[^()]*>\s*)?$/, '').trimEnd()
   const wrapperCall = /[\w$.]+(?:<[^()]*>)?\($/
   while (wrapperCall.test(preceding)) {
     preceding = preceding.replace(wrapperCall, '').trimEnd()
@@ -68,7 +81,7 @@ function readFunctions(directory, files, scan) {
         rule,
         filename,
         line,
-        name: /`([^`]+)`/.exec(message)?.[1] ?? assignedName(preceding),
+        name: /[`']([^`']+)[`']/.exec(message)?.[1] ?? assignedName(preceding),
         size: rule.measure(message),
         text: source.toString('utf8', offset, offset + length).replaceAll('\r\n', '\n')
       })
@@ -126,6 +139,18 @@ function followMovedBodies(paired, cap) {
   }
 }
 
+/** Lenient: any earlier function of that name with as many parameters, or with the same list, will do. */
+function findAddedParameters(before, now) {
+  const list = ({ text }) => text.replaceAll(/\s|,(?=\s*\)$)/g, '')
+  const lists = new Set(before.map(list))
+  return now
+    .map((fn) => ({
+      ...fn,
+      was: Math.max(0, ...before.filter(({ name }) => name === fn.name).map(({ size }) => size))
+    }))
+    .filter((fn) => fn.size > fn.was && !lists.has(list(fn)))
+}
+
 /** Functions over the cap that grew by more than the allowance and by more than large functions lost. */
 function findGrownFunctions(before, now, { cap, allowance }) {
   const nearCap = cap - allowance
@@ -155,8 +180,9 @@ function describeGrowth({ rule, filename, line, name, size, was, text }) {
   return {
     filename,
     code: rule.code,
-    message: `${name ? `\`${name}\`` : 'This unnamed function'} ${rule.describe(size)}, ${was ? `was ${was}` : 'new or renamed in this change'}. ${rule.advice} If it must stay whole, put \`${wayOut}\` on the line above it.`,
+    message: `${name ? `\`${name}\`` : 'This function'} ${rule.describe(size)}, ${was ? `was ${was}` : 'new or renamed in this change'}. ${rule.advice} If it must stay whole, put \`${wayOut}\` on the line above it.`,
     labels: [{ span: { line } }],
+    enforcedFrom: rule.enforcedFrom,
     restores: [{ file: filename, text }]
   }
 }
@@ -194,7 +220,8 @@ export function scanFunctionGrowth({ root, files, baseSources, runOxlintScan }) 
     )
     return RULES.flatMap((rule) => {
       const ofRule = (functions) => functions.filter((fn) => fn.rule === rule)
-      return findGrownFunctions(ofRule(before), ofRule(now), rule).map(describeGrowth)
+      const findGrown = rule.findGrown ?? findGrownFunctions
+      return findGrown(ofRule(before), ofRule(now), rule).map(describeGrowth)
     })
   } finally {
     rmSync(baseRoot, { recursive: true, force: true })
