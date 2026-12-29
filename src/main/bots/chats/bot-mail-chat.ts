@@ -79,7 +79,7 @@ export function botMailSessionStillCurrent(
   chatId: string,
   sessionId: string
 ): boolean {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     return false
   }
@@ -112,7 +112,7 @@ export async function closeMemberChat(
   member: BotGroupMember
 ): Promise<void> {
   // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const suppressed = isBotHandoverSuppressed(member.botId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
@@ -125,7 +125,7 @@ export async function closeMemberChat(
     return
   }
   const finish = async () => {
-    const bot = runtime.bots.list().find((entry) => entry.id === member.botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === member.botId)
     if (!bot) {
       return
     }

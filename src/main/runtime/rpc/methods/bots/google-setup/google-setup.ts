@@ -34,6 +34,7 @@ import {
   tellSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import { googleSetupKeyRefusedLine } from '../../../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../../../google/google-card-reach'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
@@ -71,7 +72,7 @@ export function whose(
   context: RpcContext
 ): { botId: string; actor: GoogleSetupActor } {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
@@ -89,7 +90,7 @@ export function whose(
   if (!params.botId) {
     throw new InvalidArgumentError("Run this from a bot's chat, or name the bot.")
   }
-  if (!runtime.bots.list().some((entry) => entry.id === params.botId)) {
+  if (!runtime.parts.bots.records.list().some((entry) => entry.id === params.botId)) {
     throw new InvalidArgumentError('No such bot.')
   }
   return { botId: params.botId, actor: isAgentRpcCaller(context.caller) ? 'bot' : 'owner' }
@@ -180,7 +181,7 @@ async function routeBotStart(
   botId: string,
   callerSessionId: string | undefined
 ): Promise<GoogleSetupStartRouted | null> {
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot || googleSetupRuns().get(botId)?.state === 'running') {
     return null
   }
@@ -194,11 +195,15 @@ async function routeBotStart(
     botName: bot.name
   })
   if (ask.kind === 'card') {
-    // The chat it ran from only when that is this bot's; the session id names, it never authorizes.
-    const sessionId =
-      callerSessionId && botOfSession(context.runtime.bots, callerSessionId)?.id === botId
+    // A teammate's own Home; else the chat it ran from only when that is this bot's: the session id
+    // names, it never authorizes.
+    const home = callerSetupHome(context, botId)
+    const ranFrom =
+      callerSessionId &&
+      botOfSession(context.runtime.parts.bots.records, callerSessionId)?.id === botId
         ? callerSessionId
         : undefined
+    const sessionId = home ? botHome(bot, home) : ranFrom
     if (!sessionId) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }

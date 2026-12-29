@@ -95,8 +95,14 @@ describe('bot item close guard', () => {
     const refreshPr = vi.fn(options.refreshPr ?? (async () => null))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real BotItemLinkJoin with in-memory DB.
     const workRuntime = {
-      getOrchestrationDb: () => db,
-      getOrchestrationFleetAgentStatusSnapshot: () => []
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getOrchestrationFleetAgentStatusSnapshot: () => []
+        },
+        host: { getAgentStatusSnapshotFn: null },
+        agents: { checkTerminalAgentPresence: async () => null }
+      }
     } as unknown as BotWorkRuntime
     const listAutomations = vi.fn(() => automations)
     const join = new BotItemLinkJoin(workRuntime, () => cache, listAutomations)
@@ -131,8 +137,10 @@ describe('bot item close guard', () => {
     const context = {
       runtime: {
         botItems,
-        getOrchestrationDb: () => db,
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
+        parts: {
+          bots: { records: { list: () => [{ id: BOT.botId, name: 'Builder' }] } },
+          orchestration: { getOrchestrationDb: () => db }
+        },
         showAutomation: (id: string) => {
           const found = automations.find((a) => a.id === id)
           if (!found) {

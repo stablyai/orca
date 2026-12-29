@@ -1,6 +1,7 @@
 // Durable host-clock lifecycle endpoints/provider durations keep settled timing identical on desktop/mobile without client clocks.
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
 import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
 import type {
   AgentJournalRenderItem,
@@ -76,6 +77,8 @@ function readTiming(
 type StructuredAgentJournalTurns = {
   byAnchor: ReadonlyMap<string, StructuredAgentTurnTiming | null>
   byTurnId: ReadonlyMap<string, StructuredAgentTurnTiming | null>
+  /** The newest turn's Stop was taken; a refusal rewrites its note as a failure. */
+  stopTaken: boolean
 }
 
 function readStructuredAgentJournalTurns(
@@ -108,7 +111,15 @@ function readStructuredAgentJournalTurns(
       place(unloaded, unloaded.turn, readTiming(unloaded, unloaded.turn))
     }
   }
+  let stopTaken = false
   for (const item of items) {
+    stopTaken ||=
+      item.itemId.startsWith('orca:stop') &&
+      item.body.kind === 'status' &&
+      item.body.failure === undefined &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === latestTurn?.itemId &&
+      isStructuredAgentSessionStopNote(item.itemId)
     const turn = anchors.has(item.itemId) ? readAgentJournalTurn(item.body) : null
     if (!turn) {
       continue
@@ -117,7 +128,7 @@ function readStructuredAgentJournalTurns(
     byTurnId.set(turn.turnId, timing)
     place(item, turn, timing)
   }
-  return { byAnchor, byTurnId }
+  return { byAnchor, byTurnId, stopTaken }
 }
 
 /** The turn's opening send still awaits the host's answer, so its clock has not started. */
@@ -206,6 +217,8 @@ export function selectStructuredAgentTurnBars(
 ): {
   settledTurns: NativeChatSettledTurns
   runningTiming: StructuredAgentTurnTiming | null
+  /** A Stop of the running turn was taken, so it only has to end. */
+  stopTaken: boolean
 } {
   const turns = readStructuredAgentJournalTurns(items, submissions, latestTurn)
   const unloaded =
@@ -214,6 +227,7 @@ export function selectStructuredAgentTurnBars(
       : null
   return {
     settledTurns: settledTurnsOf(turns, submissions),
+    stopTaken: turns.stopTaken && latestTurn?.turn.state === 'running',
     runningTiming: unloaded
       ? readTiming(unloaded, unloaded.turn)
       : turnId === null

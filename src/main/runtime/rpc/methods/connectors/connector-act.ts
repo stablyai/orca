@@ -88,7 +88,7 @@ function connectedCloud(runtime: RpcContext['runtime'], botName: string) {
   // Signed out, or a sign-in Orca Cloud refused after its hello (features stay cached): say so, and
   // on a headless server how it signs in, before calling a cloud that would refuse it.
   if (orcaCloudNeedsSignIn(cloudStatus)) {
-    throw signedOutError({ server: orcaSignInServer(runtime), botName })
+    throw signedOutError({ server: orcaSignInServer(runtime.parts.host), botName })
   }
   if (!cloud || !features) {
     throw new ConnectorActError(
@@ -135,7 +135,9 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
   const { runtime } = context
-  const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+  const bot = runtime.parts.bots.records.enabled()
+    ? botOfSession(runtime.parts.bots.records, sessionId)
+    : null
   if (!bot) {
     throw new ConnectorActError(
       'not_a_bot_session',
@@ -212,7 +214,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
-      server: orcaSignInServer(runtime),
+      server: orcaSignInServer(runtime.parts.host),
       botName: bot.name
     })
   }

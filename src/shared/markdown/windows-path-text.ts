@@ -20,9 +20,9 @@ const KEPT = /^.*\\(?:\*(?!\*(?!\*))|[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
 // `(x86)` is part of the name in `%ProgramFiles(x86)%`.
 const DRIVE_OR_VARIABLE_ROOT = /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+(?:\([Xx]86\))?%)$/
 
-function pathPatterns(words: string) {
+function pathPatterns(words: string, segmentStart: string) {
   // `C:\Users\Ann Lee\.codex`: spaces stay inside when the words after them lead to another separator, not to `3\.50`.
-  const spaced = `(?:(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+${WORD})${words}(?=\\\\(?:[A-Za-z0-9]|\\.[A-Za-z_]))`
+  const spaced = `(?:(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+${WORD})${words}(?=\\\\(?:${segmentStart}|\\.[A-Za-z_]))`
   const names = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${spaced})${NAME})*`
   return {
     share: new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${names}`, 'u'),
@@ -39,8 +39,8 @@ function pathPatterns(words: string) {
 }
 
 // Only a few words, as a sentence can go on after its path; a link destination is all path.
-const IN_PROSE = pathPatterns('{1,4}')
-const IN_DESTINATION = pathPatterns('+')
+const IN_PROSE = pathPatterns('{1,4}', '[A-Za-z0-9]')
+const IN_DESTINATION = pathPatterns('+', '\\w')
 
 function pathAfterRoot(before: string, { rooted } = IN_PROSE): RegExp | undefined {
   return rooted.find(({ root }) => root.test(before))?.path

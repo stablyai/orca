@@ -1,6 +1,5 @@
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { WorkspacePortHostScanResult } from '#shared/workspace/ports/workspace-ports'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -62,7 +61,7 @@ async function runtimeMatchesFolderSelectors(
   client: Pick<HandlerContext['client'], 'call'>
 ): Promise<boolean> {
   // An unanswered probe keeps the older lookup, which is also correct on capable runtimes.
-  const status = await client.call<RuntimeStatus>('status.get').catch(() => null)
+  const status = await client.call('status.get').catch(() => null)
   return (
     status?.result.capabilities?.includes(WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY) ===
     true
@@ -135,7 +134,7 @@ async function scanPortsOnWorkspaceHost(
   selector: string
 ): Promise<RuntimeRpcSuccess<WorkspacePortHostScanResult>> {
   try {
-    return await client.call<WorkspacePortHostScanResult>('workspacePorts.scanHost', {
+    return await client.call('workspacePorts.scanHost', {
       worktree: selector
     })
   } catch (error) {

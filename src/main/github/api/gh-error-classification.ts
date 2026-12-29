@@ -1,11 +1,13 @@
 import type { ClassifiedError } from '#shared/errors/classified-error'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { classifiedCodeHostError as classified } from '#shared/source-control/code-host-failure-copy'
 
 export function classifyGhError(stderr: string): ClassifiedError {
   const s = stderr.toLowerCase()
   const trimmed = stderr.trim()
+  const unavailable = classifyGitHubUnavailable(stderr)
   // Rate limits also carry HTTP 403; classify them before permission failures.
-  if (s.includes('rate limit')) {
+  if (unavailable === 'rate_limited') {
     return classified('rate_limited', 'github.rateLimited')
   }
   if (s.includes('http 403') || s.includes('resource not accessible')) {
@@ -20,11 +22,11 @@ export function classifyGhError(stderr: string): ClassifiedError {
   if (s.includes('http 422') || s.includes('validation failed')) {
     return classified('validation_error', 'invalidUpdate', trimmed)
   }
+  // The shared classifier calls a 504 a server error and misses drops on an open connection.
   if (
+    unavailable === 'network' ||
     s.includes('timeout') ||
-    s.includes('no such host') ||
-    s.includes('network') ||
-    s.includes('could not resolve host')
+    /\bnetwork (?:is (?:down|unreachable)|name is no longer available)\b/.test(s)
   ) {
     return classified('network_error', 'networkError')
   }
@@ -86,13 +88,21 @@ export function classifyListPrsError(stderr: string): ClassifiedError {
   return { type: c.type, message: `Failed to load pull requests: ${stderr.trim()}` }
 }
 
+// GitHub also answers 403 for a single run it won't restart: still going, over a month old.
+const REFUSED_RUN_PATTERN = /^gh: (.+) \(HTTP 403\)$/m
+const NO_ACCESS_PATTERN = /admin rights|permission|access|scope/i
+
 // Preserve classification while naming the rerun operation.
 export function classifyRerunChecksError(stderr: string): ClassifiedError {
   const c = classifyGhError(stderr)
   const trimmed = stderr.trim()
   switch (c.type) {
-    case 'permission_denied':
-      return classified(c.type, 'github.rerunPermissionDenied')
+    case 'permission_denied': {
+      const refusal = REFUSED_RUN_PATTERN.exec(stderr)?.[1]
+      return refusal && !NO_ACCESS_PATTERN.test(stderr)
+        ? classified('validation_error', 'github.rerunRejected', refusal)
+        : classified(c.type, 'github.rerunPermissionDenied')
+    }
     case 'not_found':
       return classified(c.type, 'github.rerunTargetNotFound')
     case 'validation_error':

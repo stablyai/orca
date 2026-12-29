@@ -1,4 +1,4 @@
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   AgentSessionTransitionRecorder,
   type AgentSessionClearEvent,

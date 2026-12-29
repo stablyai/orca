@@ -34,6 +34,7 @@ import {
 } from '../../../../skills/discovery/skill-discovery-target'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeCommands } from '../../../construction/runtime-commands-contract'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -42,6 +43,7 @@ import {
   SkillsGetInstallProgressParams
 } from '../../../../../shared/rpc-contract/skills/skills-params'
 import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/skill-discovery-stopped-wsl-roots'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // A caller naming only the workspace gets its folder from the host, which refuses SSH workspaces like desktop.
 async function withWorkspaceCwd(
@@ -69,10 +71,12 @@ function withBotLinkedSkills(
 }
 
 function skillDeleteDependencies(
-  runtime: Pick<OrcaRuntimeService, 'listRepos' | 'resolveSkillDiscoveryProviderRoots'>
+  runtime: Pick<OrcaRuntimeService, 'resolveSkillDiscoveryProviderRoots'> & {
+    parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
+  }
 ): SkillDeleteRequestDependencies {
   return {
-    repos: () => runtime.listRepos(),
+    repos: () => runtime.parts.catalog.listRepos(),
     resolveProviderRootOverrides: (target) => runtime.resolveSkillDiscoveryProviderRoots(target),
     userDataPath: getAppEnvironment().getPath('userData')
   }
@@ -92,12 +96,12 @@ export const SKILL_METHODS = [
         const resolvedTarget = withBotLinkedSkills(
           await resolveDiscoveryTarget(
             await withWorkspaceCwd(params, runtime.parts.commands),
-            runtime,
+            runtime.parts.catalog,
             { refuseStoppedWslDistro: true }
           ),
           runtime.botLinkedSkillsFolderOfHome(params.worktreeId)
         )
-        return discoverSkillsOnTarget(resolvedTarget, runtime.listRepos(), {
+        return discoverSkillsOnTarget(resolvedTarget, runtime.parts.catalog.listRepos(), {
           providerRootOverrides: await runtime.resolveSkillDiscoveryProviderRoots(resolvedTarget),
           refresh: params.refresh === true
         })
@@ -128,7 +132,7 @@ export const SKILL_METHODS = [
     handler: async (params, { runtime }) =>
       previewSkillDeleteRequest(
         params,
-        await resolveDiscoveryTarget(params.target ?? {}, runtime),
+        await resolveDiscoveryTarget(params.target ?? {}, runtime.parts.catalog),
         skillDeleteDependencies(runtime)
       )
   }),
@@ -141,7 +145,7 @@ export const SKILL_METHODS = [
     handler: async (params, { runtime }) =>
       runSkillDeleteRequest(
         params,
-        await resolveDiscoveryTarget(params.target ?? {}, runtime),
+        await resolveDiscoveryTarget(params.target ?? {}, runtime.parts.catalog),
         skillDeleteDependencies(runtime)
       )
   }),
@@ -261,7 +265,8 @@ export const SKILL_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SkillUploadChunkRequestSchema,
-    handler: (params, { runtime }) => runtime.appendSkillUploadChunk(params)
+    handler: (params, { runtime }): Promise<RpcResultByMethod['skills.uploadChunk']> =>
+      runtime.appendSkillUploadChunk(params)
   }),
   defineMethod({
     name: 'skills.commitUpload',

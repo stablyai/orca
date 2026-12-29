@@ -47,7 +47,8 @@ export function previousLineStart(sourceText: string, pos: number): number {
 
 /** The line that opens the annotations closed just above `end`; null when that line closes none. */
 function annotationStart(sourceText: string, end: number, walk: AnnotationWalk): number | null {
-  const opener = walk.family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
+  const opener =
+    walk.family === 'csharp' ? /^\s*\[/ : walk.family === 'cpp' ? /^\s*\[\[/ : ANNOTATION_LINE
   let start = previousLineStart(sourceText, end)
   let lineEnd = end - 1
   const lastLine = sourceText.slice(start, lineEnd)
@@ -81,6 +82,9 @@ function isOnlyAnnotations(text: string, family: LanguageFamilyId): boolean {
   if (!ENDS_ON_CODE_LINE.test(code)) {
     return false
   }
+  if (family === 'python') {
+    return isOnlyPythonDecorators(code.slice(0, -END_MARKER.length))
+  }
   let rest = code.slice(0, -END_MARKER.length).trim()
   while (rest) {
     const name = ANNOTATION_NAME.exec(rest)?.[0] ?? ''
@@ -96,6 +100,23 @@ function isOnlyAnnotations(text: string, family: LanguageFamilyId): boolean {
     }
   }
   return true
+}
+
+/** A Python decorator takes any expression (`@a if b else c`) and never shares its line with a declaration. */
+function isOnlyPythonDecorators(code: string): boolean {
+  let open = 0
+  for (const line of code.split('\n')) {
+    if (open === 0 && /^\s*[^\s@]/.test(line)) {
+      return false
+    }
+    for (const [bracket] of line.matchAll(/[()[\]{}]/g)) {
+      open += '([{'.includes(bracket) ? 1 : -1
+      if (open < 0) {
+        return false
+      }
+    }
+  }
+  return open === 0
 }
 
 function bracketGroupLength(code: string): number | null {

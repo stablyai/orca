@@ -1,9 +1,9 @@
-import type { PushShard } from './push-shard'
+import type { AlertShard } from './push-shard'
 import type { ProviderRelay } from './provider-request'
 import type { ProviderTokens } from './provider-tokens'
 
 export type Env = {
-  SHARD: DurableObjectNamespace<PushShard>
+  SHARD: DurableObjectNamespace<AlertShard>
   PROVIDER_TOKENS: DurableObjectNamespace<ProviderTokens>
   PROVIDER_RELAY: DurableObjectNamespace<ProviderRelay>
   METRICS?: AnalyticsEngineDataset

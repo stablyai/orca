@@ -58,15 +58,6 @@ export async function foregroundNotificationBehavior(notification: {
   }
 }): Promise<NotificationBehavior> {
   const { request } = notification
-  // The gateway's icon-count update carries no text and nothing to present.
-  if (isRemotePushTrigger(request.trigger) && !request.content.title && !request.content.body) {
-    return {
-      shouldShowBanner: false,
-      shouldShowList: false,
-      shouldPlaySound: false,
-      shouldSetBadge: foregroundBadgeBehavior()
-    }
-  }
   const data = readNativeNotificationData(request)
   const payload = readOrcaPushPayload(data)
   const preferences = await loadNotificationDeliveryPreferences()

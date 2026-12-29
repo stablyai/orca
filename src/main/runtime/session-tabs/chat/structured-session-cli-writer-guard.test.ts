@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { AgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailboxLayoutStore } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-layout-store.test-fixture'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
@@ -38,7 +38,7 @@ function setupRuntimeWithWorkerPty(
     leafId: WORKER_LEAF,
     incarnationId
   })
-  const handle = runtime.getTerminalHandleForPaneKey(WORKER_PANE)
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(WORKER_PANE)
   if (!handle) {
     throw new Error('expected terminal handle for worker pane')
   }
@@ -173,7 +173,9 @@ describe('assertAdoptionWritersExited active worker guard', () => {
 
   it('refuses closing an active remote worker attachment and ignores a stale incarnation after respawn', async () => {
     const active = setupRuntimeWithWorkerPty(WORKER_INCARNATION)
-    const activeIncarnation = active.runtime.getTerminalProcessIncarnation(active.handle)
+    const activeIncarnation = active.runtime.parts.records.getTerminalProcessIncarnation(
+      active.handle
+    )
     if (!activeIncarnation) {
       throw new Error('expected process incarnation for active worker handle')
     }

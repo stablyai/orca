@@ -3,22 +3,22 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace/identity/workspace-scope'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -72,11 +72,7 @@ function testGitEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: testGitEnv()
-  }).trim()
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: testGitEnv() }).trim()
 }
 
 function createFeatureWorktree(branch: string): {
@@ -198,11 +194,14 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: {
+            getExistingOrchestrationDb: () => {
+              throw new Error('SQLITE_CORRUPT: database disk image is malformed')
+            }
+          },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
-        },
-        getExistingOrchestrationDb: () => {
-          throw new Error('SQLITE_CORRUPT: database disk image is malformed')
         }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
@@ -391,22 +390,17 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         issue: {}
       })
     })
+    const summary = makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
-          overview: {
-            getWorktreePs: async () => ({
-              truncated: false,
-              worktrees: [
-                makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
-              ]
-            })
-          }
-        },
-        getExistingOrchestrationDb: () => null
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
       now: NOW,
@@ -550,8 +544,10 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     const evaluations = await decideWorkspaceCleanups(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
-        listTerminals: async () => ({ truncated: false, terminals: [] }),
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        parts: {
+          host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
+          queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
+        }
       } as unknown as OrcaRuntimeService,
       [
         {

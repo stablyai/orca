@@ -1,10 +1,13 @@
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {
   getCreatePrIntentCommitFailureNoticeMessage,
   type CreatePrIntentRunToken
 } from './create-pr-intent-flow'
+import { saveEditorsBeforeStage } from '../commit/git-path-mutation-editor-hold'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlCommitAction } from '../commit/use-commit-action'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
@@ -39,6 +42,25 @@ export async function runCreatePrIntentBranchPrep({
 
   if (!(await refreshIntentSnapshot())) {
     return false
+  }
+
+  if (!snapshot.memberProof && snapshot.entries.some(isStageableStatusEntry)) {
+    const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
+    try {
+      // The pull request must hold the edits on screen, as with the Stage buttons.
+      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all')
+    } catch (error) {
+      if (!abortIfStale()) {
+        setCreatePrIntentNotice({
+          tone: 'destructive',
+          message: extractIpcErrorMessage(error, EDITOR_NOT_SAVED_MESSAGE)
+        })
+      }
+      return false
+    }
+    if (abortIfStale() || !(await refreshIntentSnapshot('save'))) {
+      return false
+    }
   }
 
   // Fast-forward behind-only before commit to avoid creating divergence; ff-only never auto-merges.

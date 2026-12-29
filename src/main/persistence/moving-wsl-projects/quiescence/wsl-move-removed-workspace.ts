@@ -14,7 +14,13 @@ import {
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isShareOutsideWslDistro } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
-import { composeWorktreeId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
+import {
+  composeWorktreeId,
+  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
+  getRepoMainWorktreeId,
+  splitWorktreeId,
+  worktreeIdsEqual
+} from '#shared/worktree/id'
 import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import {
   areWorktreePathsEqual,
@@ -26,6 +32,7 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { getPathOps } from '../../../workspaces/removal/worktree-removal-home-guard'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { WslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { isDirectoryStat } from '../../../workspaces/removal/worktree-orphan-gitdir-proof'
@@ -96,7 +103,8 @@ async function isRemovedWorkspace(
   if (isFolderRepo(repo)) {
     return (
       terminalsListed &&
-      isRemovedFolderWorkspaceInstance(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+      (isRemovedFolderWorkspaceInstance(store, worktreeId, LOCAL_EXECUTION_HOST_ID) ||
+        isFormerGitWorktree(repo, worktreeId))
     )
   }
   const { worktreePath } = parsed
@@ -138,7 +146,7 @@ async function isRemovedWorkspace(
     return true
   }
   if (marker.kind === 'file' && (await listingMayOmit(worktreePath, access))) {
-    return false
+    return holdsListedBareStore(worktreePath, access, listing)
   }
   // A project saved through a link is listed, and paused, under its real path.
   const listedPath = await listing.pathOf(await access.realPath(worktreePath))
@@ -154,6 +162,31 @@ async function isRemovedWorkspace(
   return (
     !hasLiveTerminal(listedId) && pausedIds.some((pausedId) => worktreeIdsEqual(pausedId, listedId))
   )
+}
+
+/** Saved while the project was a Git one: its workspaces now come from saved state alone. */
+function isFormerGitWorktree(repo: Repo, worktreeId: string): boolean {
+  return (
+    !worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) &&
+    !worktreeIdsEqual(worktreeId, getRepoMainWorktreeId(repo))
+  )
+}
+
+/** The folder around a bare store is no checkout, and Git lists the store in its place. */
+async function holdsListedBareStore(
+  worktreePath: string,
+  access: PathAccess,
+  listing: RepoListing
+): Promise<boolean> {
+  const gitFile = getPathOps(worktreePath).join(worktreePath, '.git')
+  const gitdir = parseGitdirMarkerPayload(String(await access.readPath(gitFile)))
+  if (!gitdir) {
+    return false
+  }
+  const store = await listing.pathOf(
+    await access.realPath(resolveRevParsePath(worktreePath, gitdir))
+  )
+  return store !== null && (await listing.isBare(store))
 }
 
 /** The other distro (null: another share) the folder is in, by its path and last-known drives. */
@@ -201,7 +234,7 @@ async function listingMayOmit(worktreePath: string, access: PathAccess): Promise
 }
 
 class RepoListing {
-  private listed: Promise<string[]> | undefined
+  private listed: Promise<GitWorktreeInfo[]> | undefined
   private real: Promise<(string | null)[]> | undefined
 
   constructor(
@@ -211,14 +244,22 @@ class RepoListing {
   ) {}
 
   /** Strict: a failed scan rejects, and create preparations count as listed. */
-  paths(): Promise<string[]> {
+  private rows(): Promise<GitWorktreeInfo[]> {
     this.listed ??= listWorktreeGraphSharedStrict(this.repoPath, this.gitOptions).then((rows) => {
       if (rows.length === 0) {
         throw new Error('git listed no worktrees')
       }
-      return rows.map((row) => row.path)
+      return rows
     })
     return this.listed
+  }
+
+  async paths(): Promise<string[]> {
+    return (await this.rows()).map((row) => row.path)
+  }
+
+  async isBare(path: string): Promise<boolean> {
+    return (await this.rows()).some((row) => row.path === path && row.isBare)
   }
 
   /** The listed path that is `realPath` under any spelling, or null. */

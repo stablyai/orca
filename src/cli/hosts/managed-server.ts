@@ -1,12 +1,3 @@
-import type {
-  OrcadManagedCancelStopResult,
-  OrcadManagedDeployResult,
-  OrcadManagedForgetResult,
-  OrcadManagedRecoveryResult,
-  OrcadManagedRollbackResult,
-  OrcadManagedRuntimeStatus,
-  OrcadManagedStopResult
-} from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
@@ -14,7 +5,6 @@ import {
   isOrcadUpdateChatsDeferral
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -24,6 +14,9 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { environmentFlag } from './remote-server-selection'
 
 const UNSUPPORTED_MESSAGE =
@@ -33,22 +26,24 @@ const UNSUPPORTED_MESSAGE =
 export const MANAGED_SERVER_ACTION_TIMEOUT_MS = 20 * 60_000
 const READ_ONLY_METHODS = new Set(['managedServer.status'])
 
+type ManagedServerMethod = Extract<TypedReplyMethod, `managedServer.${string}`>
+
 function unsupported(): RuntimeClientError {
   return new RuntimeClientError('incompatible_runtime', UNSUPPORTED_MESSAGE)
 }
 
-async function callManagedServer<TResult>(
+async function callManagedServer<Method extends ManagedServerMethod>(
   { client }: HandlerContext,
-  method: string,
-  params: { selector: string } & Record<string, unknown>
-): Promise<RuntimeRpcSuccess<TResult>> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  method: Method,
+  params: RpcSendParams<Method> & { selector: string }
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>> {
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(MANAGED_SERVER_RUNTIME_CAPABILITY)) {
     throw unsupported()
   }
   const readOnly = READ_ONLY_METHODS.has(method)
   try {
-    return await client.call<TResult>(
+    return await client.call<RpcResultByMethod[Method]>(
       method,
       params,
       readOnly ? undefined : { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
@@ -69,13 +64,13 @@ async function callManagedServer<TResult>(
 }
 
 /** Null once the restart's outcome was reported from status instead. */
-async function callExpectingRestart<TResult>(
+async function callExpectingRestart<Method extends ManagedServerMethod>(
   context: HandlerContext,
-  method: string,
-  params: { selector: string } & Record<string, unknown>
-): Promise<RuntimeRpcSuccess<TResult> | null> {
+  method: Method,
+  params: RpcSendParams<Method> & { selector: string }
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]> | null> {
   try {
-    return await callManagedServer<TResult>(context, method, params)
+    return await callManagedServer(context, method, params)
   } catch (error) {
     if (!(error instanceof RuntimeClientError) || error.code !== 'runtime_unavailable') {
       throw error
@@ -121,11 +116,7 @@ function isSettled<TResult extends Outcome, TSettled extends TResult['outcome']>
 
 export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
   'environment status': async (context) => {
-    const response = await callManagedServer<OrcadManagedRuntimeStatus>(
-      context,
-      'managedServer.status',
-      selectorOf(context)
-    )
+    const response = await callManagedServer(context, 'managedServer.status', selectorOf(context))
     printResult(response, context.json, formatManagedServerStatus)
   },
   'environment update': async (context) => {
@@ -137,11 +128,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
       force,
       ...(endInProcessTerminals ? { endInProcessTerminals } : {})
     }
-    const response = await callExpectingRestart<OrcadManagedDeployResult>(
-      context,
-      'managedServer.update',
-      params
-    )
+    const response = await callExpectingRestart(context, 'managedServer.update', params)
     if (!response) {
       return
     }
@@ -170,7 +157,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'environment rollback': async (context) => {
-    const response = await callExpectingRestart<OrcadManagedRollbackResult>(
+    const response = await callExpectingRestart(
       context,
       'managedServer.rollback',
       selectorOf(context)
@@ -194,7 +181,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
         `Restoring ${params.selector}'s prelaunch snapshot discards what the rejected build changed. Re-run with --yes to confirm.`
       )
     }
-    const response = await callManagedServer<OrcadManagedRecoveryResult>(
+    const response = await callManagedServer(
       context,
       'managedServer.recover',
       acceptChangedState ? { ...params, acceptChangedState } : params
@@ -221,11 +208,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
         `Stopping ${params.selector} ends its terminals and unlinks it from this machine. Re-run with --yes to confirm.`
       )
     }
-    const response = await callManagedServer<OrcadManagedStopResult>(
-      context,
-      'managedServer.stop',
-      params
-    )
+    const response = await callManagedServer(context, 'managedServer.stop', params)
     report(
       response,
       context.json,
@@ -242,11 +225,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
         `Forgetting ${params.selector} unlinks it from this machine without stopping it on its host. Re-run with --yes to confirm.`
       )
     }
-    const response = await callManagedServer<OrcadManagedForgetResult>(
-      context,
-      'managedServer.forget',
-      params
-    )
+    const response = await callManagedServer(context, 'managedServer.forget', params)
     report(response, context.json, ['forgotten'], (result) =>
       result.sshTargetId
         ? `Unlinked ${params.selector} from this machine and disconnected its SSH host. The host was not contacted, so orcad may still be running there; connect the host to set its server up again.`
@@ -255,11 +234,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
   },
   'environment cancel-stop': async (context) => {
     const params = selectorOf(context)
-    const response = await callManagedServer<OrcadManagedCancelStopResult>(
-      context,
-      'managedServer.cancelStop',
-      params
-    )
+    const response = await callManagedServer(context, 'managedServer.cancelStop', params)
     report(response, context.json, ['canceled', 'already-stopped', 'none'], (result) => {
       switch (result.outcome) {
         case 'canceled':

@@ -2,16 +2,13 @@ import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
-
-const WorkspaceOptionsMenuItems = lazy(() =>
-  import('./workspace-options-menu-items').then((module) => ({
-    default: module.WorkspaceOptionsMenuItems
-  }))
-)
+import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
 
 const LazyWorktreeCardsKeptHintContent = lazy(
   () =>
@@ -34,36 +31,55 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
 }: SidebarWorkspaceOptionsMenuProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const { hasAnyFilter, activeFilterCount, showClearProjectFilter } =
-    useWorkspaceOptionsFilterBadge()
+  const badge = useWorkspaceOptionsFilterBadge()
+  const { workspaceFilterCount, showClearProjectFilter } = badge
+  // The thread list ignores the filters that pick workspaces.
+  const threadListOnly = useAppStoreKey(
+    'settings',
+    (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
+  )
+  const activeFilterCount = badge.activeFilterCount - (threadListOnly ? workspaceFilterCount : 0)
+  const hasAnyFilter = activeFilterCount > 0
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
+
+  const workspaceOptions = t(
+    'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
+    'Workspace options'
+  )
+  const workspaceAriaLabel = hasAnyFilter
+    ? t(
+        'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsActiveFilters',
+        'Workspace options ({{count}} filters active)',
+        {
+          count: activeFilterCount,
+          defaultValue_one: 'Workspace options ({{count}} filter active)'
+        }
+      )
+    : workspaceOptions
+  const workspaceTooltip = hasAnyFilter
+    ? t(
+        'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsFilterCount',
+        'Workspace options ({{count}} filters)',
+        {
+          count: activeFilterCount,
+          defaultValue_one: 'Workspace options ({{count}} filter)'
+        }
+      )
+    : workspaceOptions
+  // Named after the heading it sits on.
+  const threadLabel = !threadListOnly
+    ? null
+    : hasAnyFilter
+      ? t('threads.optionsActiveFilters', 'Thread options ({{count}} filters active)', {
+          count: activeFilterCount,
+          defaultValue_one: 'Thread options ({{count}} filter active)'
+        })
+      : t('threads.options', 'Thread options')
 
   return (
     <SidebarOptionsPopover
-      ariaLabel={
-        hasAnyFilter
-          ? t(
-              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsActiveFilters',
-              'Workspace options ({{count}} filters active)',
-              {
-                count: activeFilterCount,
-                defaultValue_one: 'Workspace options ({{count}} filter active)'
-              }
-            )
-          : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
-      }
-      tooltip={
-        hasAnyFilter
-          ? t(
-              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.optionsFilterCount',
-              'Workspace options ({{count}} filters)',
-              {
-                count: activeFilterCount,
-                defaultValue_one: 'Workspace options ({{count}} filter)'
-              }
-            )
-          : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
-      }
+      ariaLabel={threadLabel ?? workspaceAriaLabel}
+      tooltip={threadLabel ?? workspaceTooltip}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{
@@ -76,12 +92,11 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
         ) : null
       }}
     >
-      <Suspense fallback={null}>
-        <WorkspaceOptionsMenuItems
-          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-          showClearProjectFilter={showClearProjectFilter}
-        />
-      </Suspense>
+      <WorkspaceOptionsMenuItems
+        preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+        showClearProjectFilter={showClearProjectFilter}
+        workspaceFilterCount={workspaceFilterCount}
+      />
     </SidebarOptionsPopover>
   )
 })

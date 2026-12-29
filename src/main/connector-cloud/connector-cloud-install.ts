@@ -152,7 +152,7 @@ export function createConnectorCloud({
   const muteDeps = threadMuteDeps(runtime, store)
   function botInventory() {
     const bots = store.getBots()
-    const enabled = runtime.bots.enabled()
+    const enabled = runtime.parts.bots.records.enabled()
     const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
     return {
       github: bots.some((bot) => bot.github),
@@ -186,7 +186,7 @@ export function createConnectorCloud({
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),
-      hostName: () => runtime.readMachineName(),
+      hostName: () => runtime.parts.host.readMachineName(),
       ownerName: () => displayText(runtime.getConnectorCloud()?.orcaAccountName() ?? ''),
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
@@ -198,7 +198,7 @@ export function createConnectorCloud({
       previewBots: () => gitHubInstallations.snapshot(botInventory()),
       beforeFirstHello: async () => {
         await Promise.all([
-          runtime.machineNameReady(),
+          runtime.parts.host.machineNameReady(),
           purposes.refresh(),
           google.refresh(),
           store.getBots().some((bot) => bot.github)
@@ -231,33 +231,40 @@ export function createConnectorCloud({
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
-      shareResolved: (delivery) => shares.resolveBotShareInvite(runtime.bots, delivery),
+      shareResolved: (delivery) =>
+        shares.resolveBotShareInvite(runtime.parts.bots.records, delivery),
       shareAccept: (delivery) =>
         shares.acceptBotShare(
           {
-            bots: runtime.bots,
+            bots: runtime.parts.bots.records,
             mintOffer: async (ask) => {
-              if (!runtime.botShareDevices) {
+              if (!runtime.parts.host.botShareDevices) {
                 throw new Error('share_offer_unavailable')
               }
-              return await runtime.botShareDevices.mintBotShareOffer(ask)
+              return await runtime.parts.host.botShareDevices.mintBotShareOffer(ask)
             },
             revokeDevices: async (botId, accountId) =>
-              (await runtime.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false,
+              (await runtime.parts.host.botShareDevices?.revokeBotShareDevices(botId, accountId)) ??
+              false,
             putOffer: (...offer) => shares.putBotShareOffer(runtime.getConnectorCloud(), ...offer),
-            markAccepted: (answer) => shares.answerBotShare(runtime.bots, answer, Date.now())
+            markAccepted: (answer) =>
+              shares.answerBotShare(runtime.parts.bots.records, answer, Date.now())
           },
           delivery
         ),
       takesSharePhones: () => takesSharePhones(runtime, kind),
       shareDeclined: (delivery) =>
-        shares.answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
+        shares.answerBotShare(
+          runtime.parts.bots.records,
+          { ...delivery, answer: 'declined' },
+          Date.now()
+        ),
       shareSend: {
         hostKey: () =>
-          teamSharingOn() ? (runtime.botShareDevices?.getE2EEPublicKey() ?? null) : null,
+          teamSharingOn() ? (runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null) : null,
         deliver: async (delivery) =>
-          runtime.botShareDevices
-            ? await runtime.botShareDevices.deliverBotShareHeldMessage(delivery)
+          runtime.parts.host.botShareDevices
+            ? await runtime.parts.host.botShareDevices.deliverBotShareHeldMessage(delivery)
             : { outcome: 'refused', reason: 'unknown_device' }
       },
       itemAnswer: (delivery) =>
@@ -269,8 +276,8 @@ export function createConnectorCloud({
         slackDrain.onHello()
         if (teamSharingOn()) {
           void shares.markReachedBotShares(
-            runtime.bots,
-            runtime.botShareDevices?.reachedAccounts() ?? new Map(),
+            runtime.parts.bots.records,
+            runtime.parts.host.botShareDevices?.reachedAccounts() ?? new Map(),
             Date.now()
           )
         }

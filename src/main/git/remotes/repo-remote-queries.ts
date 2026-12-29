@@ -131,7 +131,7 @@ export async function getDefaultRemote(
           )
       )
       const value = stdout.trim()
-      if (value) {
+      if (value && value !== '.') {
         return value
       }
     } catch {}

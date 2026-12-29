@@ -53,7 +53,13 @@ type LiveSession = StructuredAgentSessionRestartOfferSession
 export function createStructuredAgentSessionRestartResume(
   deps: Pick<
     StructuredAgentSessionHostDeps,
-    'store' | 'adapter' | 'recoveryCapsule' | 'logger' | 'agents' | 'journalDatabase'
+    | 'store'
+    | 'adapter'
+    | 'recoveryCapsule'
+    | 'logger'
+    | 'agents'
+    | 'journalDatabase'
+    | 'ephemeralSession'
   >,
   sessions: ReadonlyMap<string, LiveSession>,
   surfaces: StructuredAgentSessionRestartResumeSurfaces
@@ -160,7 +166,11 @@ export function createStructuredAgentSessionRestartResume(
     const derived = await derive(markers, 'may-be-held')
     retireSuperseded(derived.superseded)
     const eligible = restartRowsFor(derived.candidates, audience).filter(
-      (candidate) => requested.has(candidate.sessionId) && candidate.recordedAt >= recordedSince
+      (candidate) =>
+        requested.has(candidate.sessionId) &&
+        candidate.recordedAt >= recordedSince &&
+        // Look around and Tidy-up are background runs, not interrupted user requests.
+        (!automatic || !deps.ephemeralSession?.(candidate.sessionId))
     )
     progress.skipExcluded(sessionIds ?? [], eligible)
     if (eligible.length === 0) {

@@ -149,7 +149,7 @@ async function admitTarget(
   ctx: RpcContext,
   request: SendRequest
 ): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
-  const resolved = await resolveAgentConversation(ctx.runtime, request.id)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, request.id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,

@@ -1,16 +1,60 @@
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
-import { botHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import {
   BotItemChatOpenTarget,
   type BotItemChatOpenTargetResult
-} from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/rpc-contract/bots-items-params'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabPlaceCheck } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { defineMethod } from '../../../core'
 import { botChatMailReach } from '../chats/chat-reach'
 import { resolveItem } from './write-support'
+
+type RunStartedChatSources = Pick<
+  OrcaRuntimeService,
+  'botItems' | 'listAutomationRuns' | 'showAutomation'
+> & { parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> } }
+
+/** Waits also run in chats they did not start. */
+function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string): boolean {
+  const acts = runtime.parts.orchestration.getExistingOrchestrationDb()?.botConversationActsFor
+  if (acts?.getBotConversationActsFor(chatId)?.automationId) {
+    return true
+  }
+  // Older chats have no recorded automation.
+  return runtime.listAutomationRuns().some((run) => {
+    if (!run.chatSessionId || runtime.botItems.chatRootOf(run.chatSessionId) !== chatId) {
+      return false
+    }
+    try {
+      return runtime.showAutomation(run.automationId).bot?.runsIn === 'new'
+    } catch {
+      return false
+    }
+  })
+}
+
+function isTablessAutomationRunSibling(
+  runtime: RunStartedChatSources,
+  bot: Bot,
+  chatId: string,
+  liveSessionId: string
+): boolean {
+  const store = readAgentSessionRecordStore()
+  if (!store || sessionTabPlaceCheck(store)(liveSessionId) === 'tab') {
+    return false
+  }
+  const { chatRootOf } = runtime.botItems
+  return (
+    runtime.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation' &&
+    automationRunStartedChat(runtime, chatId)
+  )
+}
 
 /** Follow the answer route without creating a Home or guessing when a chat is unavailable. */
 async function botItemAnswerSession(
@@ -30,6 +74,13 @@ async function botItemAnswerSession(
     }
     const reach = await botChatMailReach(runtime, bot, id)
     if (reach.kind !== 'closed') {
+      if (
+        reach.kind === 'reachable' &&
+        id === chats.sibling &&
+        isTablessAutomationRunSibling(runtime, bot, id, reach.sessionId)
+      ) {
+        return undefined
+      }
       return reach.kind === 'reachable' ? reach.sessionId : undefined
     }
   }
@@ -43,17 +94,19 @@ export const CHAT_OPEN_TARGET = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemChatOpenTarget,
   handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     const store = runtime.botItems.store()
     if (params.answerForBot) {
       const chats = await store.get(params.item, params.answerForBot)
-      const bot = runtime.bots.list().find((entry) => entry.id === params.answerForBot)
+      const bot = runtime.parts.bots.records
+        .list()
+        .find((entry) => entry.id === params.answerForBot)
       return bot && chats?.sibling !== undefined
         ? { answerSessionId: await botItemAnswerSession(runtime, bot, chats) }
         : {}
     }
     const item = await resolveItem(store, params.item)
-    const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
     return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
   }
 })

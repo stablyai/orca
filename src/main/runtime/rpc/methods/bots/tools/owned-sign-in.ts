@@ -1,14 +1,14 @@
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // bots.tools.signIn.*: Orca's own sign-in to a bot's app, run on the bot's host for the device that
 // asks. The app returns to this host's listener (a routed page) or the device pastes the returned
 // query; only that device may wait on, finish or cancel it, and the bot itself never signs in.
-import type { BotToolSignInAttemptView } from '../../../../../../shared/bot-tool-sign-in'
+import type { BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'
 import {
   BotToolSignInFinish,
   BotToolSignInFlow,
   BotToolSignInStart,
   BotToolSignInWait
-} from '../../../../../../shared/rpc-contract/bots-tools-params'
+} from '#shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { BotToolSignInError } from '../../../../../bots/tool-oauth/bot-tool-oauth'
@@ -28,7 +28,7 @@ import { targetBot } from './tools-target'
 
 /** The device asking, by the identity its connection proved; the bot's own chat and runs are refused. */
 function signInOwner(callerSessionId: string | undefined, context: RpcContext): string {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   if (botOfCaller(context.runtime, callerSessionId, context.pairedDeviceId)) {
     throw new InvalidArgumentError('A bot can’t sign itself in to apps. Sign in from Orca.')
   }

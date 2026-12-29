@@ -8,10 +8,14 @@ import {
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
+import {
+  retryBackgroundWorktreeCreation,
+  retryWithoutSetup
+} from '@/lib/workspace/creation/worktree-creation-flow'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { holdNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
+  needsSetupDecision,
   pendingCreationChatAgent,
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
@@ -227,6 +231,11 @@ export default function PendingNativeChatCreation({
         errorHelp={repair.state ? undefined : entry.errorHelp}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
         onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
+        onSkipSetup={
+          !repair.state && needsSetupDecision(entry)
+            ? () => retryWithoutSetup(creationId)
+            : undefined
+        }
         onDismiss={dismiss}
       />
     ) : null
@@ -332,6 +341,8 @@ function HeldMessageRow({
   return (
     <NativeChatUserMessageRow
       message={message}
+      runtimeContext={null}
+      pendingStagedScope={pendingCreationChatDraftScopeKey(creationId)}
       markdown={markdown}
       prose={prose}
       rowRef={rowRef}

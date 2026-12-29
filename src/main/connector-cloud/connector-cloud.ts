@@ -60,8 +60,18 @@ export class ConnectorCloud {
     })
   }
 
+  private readonly accountListeners = new Set<(account: string | null) => void>()
+
+  /** Hears each sign-out as it starts (null) and each account signed in after another, at once. */
+  onAccountSwitched(listener: (account: string | null) => void): void {
+    this.accountListeners.add(listener)
+  }
+
   /** The signed-in Orca account the connector acts as, or null. */
   readonly signedInAccount = (): string | null => this.activeAccount()
+
+  /** Whether a sign-out runs: its account is left already, though the profile names it to the end. */
+  readonly isSigningOut = (): boolean => this.signingOut
 
   // The account the last sign-in hook saw (null signing out or fenced for quit), from memory: no profile read.
   readonly knownAccount = (): string | null => (this.options.isFenced() ? null : this.lastAccount)
@@ -75,6 +85,7 @@ export class ConnectorCloud {
       if (account) {
         this.reach.accountSwitched()
       }
+      this.accountListeners.forEach((listener) => listener(account))
     }
   }
 

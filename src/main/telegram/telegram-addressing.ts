@@ -1,7 +1,7 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
-import type { Bot } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { escapeRegex } from '../../shared/text/regex-escaping'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -187,6 +187,10 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
   if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
     return true
   }
+  // Somebody else's words address no one here.
+  if (msg.forward_origin) {
+    return false
+  }
   const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
   const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {
@@ -207,13 +211,47 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (from && String(from.id) !== botId) {
     return true
   }
-  const m = /^@([a-zA-Z0-9_]+)/.exec((msg.text ?? msg.caption ?? '').trimStart())
-  return Boolean(m && m[1]!.toLowerCase() !== username.toLowerCase())
+  if (msg.forward_origin) {
+    return false
+  }
+  const text = msg.text ?? msg.caption ?? ''
+  const trimmed = text.trimStart()
+  let target = /^@(\w+)/.exec(trimmed)?.[1]
+  if (trimmed.startsWith('/')) {
+    const entities = msg.entities ?? msg.caption_entities
+    if (entities) {
+      const offset = text.length - trimmed.length
+      const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
+      if (!command) {
+        return false
+      }
+      target = /@(\w+)$/.exec(trimmed.slice(0, command.length))?.[1]
+    } else {
+      target = /^\/[a-z0-9_]{1,32}@([a-z0-9_]+bot)(?=\s|$)/i.exec(trimmed)?.[1]
+    }
+  }
+  return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
 export function stripMention(text: string, username: string) {
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(^|\\s)@${esc}(?=\\s|$|[.,!?:;])`, 'gi'), '$1').trim()
+  // The lookbehind leaves a link that contains the bot name unchanged.
+  const mentionRe = new RegExp(`(^|[^a-z0-9_/])(?<!://\\S*)@${esc}(?=$|[^a-z0-9_])`, 'gi')
+  return text.replace(mentionRe, '$1').trim()
+}
+
+/** Whether a message's text says anything but the assistant's own name. */
+export function hasWordsOfItsOwn(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
+): boolean {
+  let text = msg.text ?? msg.caption ?? ''
+  for (const { type, user, offset, length } of msg.entities ?? msg.caption_entities ?? []) {
+    if (type === 'text_mention' && String(user?.id) === telegramBotId) {
+      text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
+    }
+  }
+  return Boolean(stripMention(text, botUsername))
 }
 
 export function parseTelegramCallbackDecision(
