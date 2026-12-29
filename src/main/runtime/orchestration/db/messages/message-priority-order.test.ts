@@ -62,22 +62,26 @@ it('hands over urgent and high mail from behind a full page of older mail, oldes
 it('hands over no more text than an agent sees of one command, and leaves the rest unread', () => {
   const { db, run, mailbox, send } = busyMailbox()
   const report = '报告'.repeat(1_600)
-  send('normal 1', 'normal', report)
-  send('normal 2', 'normal', report)
-  send('normal 3', 'normal', report)
-  send('urgent', 'urgent', report)
-  send('longer than a batch', 'normal', report.repeat(5))
-  // Escaped and indented, this prints more than twice its length.
-  send('short quoted lines', 'normal', '"\n'.repeat(3_300))
-  send('normal 4', 'normal', report)
+  const sent = [
+    send('normal 1', 'normal', report),
+    send('normal 2', 'normal', report),
+    send('normal 3', 'normal', report),
+    send('urgent', 'urgent', report),
+    send('longer than a batch', 'normal', report.repeat(5)),
+    // `--json` escapes quotes; plain text escapes carriage returns and indents every line.
+    send('quotes', 'normal', '"'.repeat(7_500)),
+    send('normal 4', 'normal', report),
+    send('Windows line ends', 'normal', '\r\n'.repeat(2_100)),
+    send('normal 5', 'normal', report)
+  ]
+  const reader = {
+    runId: run.id,
+    mailboxHandle: mailbox,
+    consumerGeneration: run.consumer_generation
+  }
   const read = () =>
     db.mailboxDeliveries
-      .takeMailboxDelivery({
-        runId: run.id,
-        mailboxHandle: mailbox,
-        consumerGeneration: run.consumer_generation,
-        taker: { kind: 'terminal', handle: 'term_coordinator' }
-      })
+      .takeMailboxDelivery({ ...reader, taker: { kind: 'terminal', handle: 'term_coordinator' } })
       ?.messages.map(({ subject }) => subject)
 
   const announced = selectOrchestrationPointerBatch({
@@ -87,12 +91,20 @@ it('hands over no more text than an agent sees of one command, and leaves the re
     reservedTypes: undefined
   })
   expect(announced.messages.map(({ subject }) => subject)).toEqual(['urgent', 'normal 1'])
-  expect([read(), read(), read(), read(), read(), read()]).toEqual([
+
+  // An older version left everything in one unfinished batch.
+  const unfinished = db.mailboxDeliveries.getOrCreateMailboxDelivery(reader)!.delivery
+  db.db
+    .prepare('UPDATE deliveries SET message_ids = ? WHERE id = ?')
+    .run(JSON.stringify(sent.map(({ id }) => id)), unfinished.id)
+  expect(Array.from({ length: 8 }, read)).toEqual([
     ['normal 1', 'urgent'],
     ['normal 2', 'normal 3'],
     ['longer than a batch'],
-    ['short quoted lines'],
+    ['quotes'],
     ['normal 4'],
+    ['Windows line ends'],
+    ['normal 5'],
     undefined
   ])
   db.close()

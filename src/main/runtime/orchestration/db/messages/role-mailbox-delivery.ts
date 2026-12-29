@@ -195,13 +195,10 @@ export class MailboxDeliveryStore extends OrchestrationStore {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       requireMailboxConsumer(this.orchestration, params)
-      const selected = selectMailboxDelivery(this.orchestration, params)
-      const batch = selected && {
-        ...selected,
-        delivery: exposeDeliveryTimestamps(
-          markDeliveryAcknowledged(this.orchestration, selected.delivery, params.taker)
-        )
-      }
+      const claim = selectMailboxDelivery(this.orchestration, params)
+      const batch =
+        claim &&
+        finalizeMailboxDelivery(this.orchestration, { ...params, claim, messages: claim.messages })
       if (batch) {
         params.recordTaken?.(batch)
       }
