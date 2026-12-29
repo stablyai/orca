@@ -1,5 +1,5 @@
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   flushDurableDraftFields,
   loadDurableDraftFields,
@@ -41,7 +41,7 @@ export function useTaskCreateDraft(open: boolean) {
   const key = open ? TASK_CREATE_DRAFT_KEY : null
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
-  const [createTeamId, setCreateTeamId] = useDurableDraftField(key, 'linearTeam')
+  const [createTeamId, saveCreateTeamId] = useDurableDraftField(key, 'linearTeam')
   const [opened, setOpened] = useState<'empty' | 'started' | null>(null)
   useEffect(() => {
     if (!open) {
@@ -51,7 +51,7 @@ export function useTaskCreateDraft(open: boolean) {
     void loadDurableDraftFields(TASK_CREATE_DRAFT_KEY).then((readable) => {
       if (!closed && readable) {
         const { title = '', body = '' } = readDurableDraftFields(TASK_CREATE_DRAFT_KEY)
-        setOpened(title.trim() || body.trim() ? 'started' : 'empty')
+        setOpened((now) => now ?? (title.trim() || body.trim() ? 'started' : 'empty'))
       }
     })
     return () => {
@@ -59,6 +59,14 @@ export function useTaskCreateDraft(open: boolean) {
       setOpened(null)
     }
   }, [open])
+  // A team picked before the default is chosen must not be replaced by it.
+  const setCreateTeamId = useCallback(
+    (teamId: string) => {
+      setOpened('started')
+      saveCreateTeamId(teamId)
+    },
+    [saveCreateTeamId]
+  )
   return {
     createTitle,
     setCreateTitle,
@@ -66,7 +74,7 @@ export function useTaskCreateDraft(open: boolean) {
     setCreateBody,
     createTeamId,
     setCreateTeamId,
-    // What the sheet opened on; null until the draft is read.
+    // 'started' once it has text or a team was set; null until the draft is read.
     createDraftOpened: opened
   }
 }
