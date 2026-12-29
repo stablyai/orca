@@ -8,7 +8,7 @@ import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorAccount, connectorAccountCloudCall, connectorTeam } from './connector-token-mint'
+import { connectorAccountCloudCall } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
 import { endBotShare } from '../bots/team-share/end-bot-share'
 import { askForTeam, TeamLists } from '../bots/team-share/team-list-read'
@@ -26,6 +26,7 @@ import {
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
@@ -75,7 +76,8 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
-  const account = () => connectorAccount(userDataPath)
+  const cloud = () => ensureActiveOrcaProfile(userDataPath).profile.cloud
+  const account = () => cloud()?.userId ?? null
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
   runtime.parts.bots.botCloudAuth = authConfig.configured
@@ -214,7 +216,12 @@ export function installConnectorHost({
   avatars.changed()
   const teamEveryone = new BotTeamEveryone({
     records: runtime.parts.bots.records,
-    activeTeam: () => connectorTeam(userDataPath),
+    activeTeam: () => {
+      const { activeOrgId, activeOrgName, userId } = cloud() ?? {}
+      return activeOrgId && userId
+        ? { orgId: activeOrgId, teamName: activeOrgName ?? '', ownerId: userId }
+        : null
+    },
     lists: new TeamLists({
       ask: (orgId) => askForTeam(runtime.parts.bots.botCloudAuth, orgId),
       account,
