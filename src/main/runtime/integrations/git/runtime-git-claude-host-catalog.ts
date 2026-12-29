@@ -31,42 +31,45 @@ function commitMessageModelsFromHostCatalog(
   })
 }
 
-type ClaudeHostCatalogSettings = Partial<
-  Pick<
-    GlobalSettings,
-    'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'
-  >
->
-
-/** True when structured Claude sessions apply settings overrides that the caller omits. */
+/** True when structured Claude sessions apply settings overrides that commit/PR generation omits. */
 export function hasStructuredClaudeEnvOverlay(
-  settings: ClaudeHostCatalogSettings,
-  forTextGeneration: boolean
+  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'httpProxyUrl'>>
 ): boolean {
   return Boolean(
     settings.httpProxyUrl?.trim() ||
     settings.agentCmdOverrides?.claude?.trim() ||
-    // Terminal sessions start with these Arguments too, so only generation differs.
-    (forTextGeneration && settings.agentDefaultArgs?.claude?.trim()) ||
     Object.keys(settings.agentDefaultEnv?.claude ?? {}).length > 0
   )
 }
 
-/** Reuse the host's persistent Claude model catalog (agent-model-catalog.db) when its launch settings match the caller's. */
+/** Reuse the host's persistent Claude model catalog (agent-model-catalog.db) when its env matches generation. */
 export async function discoverClaudeModelsFromHostCatalog(
   getCatalog: () => Promise<AgentModelCatalogService | undefined>,
   workspacePath: string,
-  settings: ClaudeHostCatalogSettings,
+  settings: Partial<
+    Pick<
+      GlobalSettings,
+      'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'
+    >
+  >,
   forTextGeneration: boolean
 ): Promise<DiscoverCommitMessageModelsResult | null> {
-  if (hasStructuredClaudeEnvOverlay(settings, forTextGeneration)) {
+  if (hasStructuredClaudeEnvOverlay(settings)) {
     return null
   }
   const spec = getAgentModelProbeSpec('claude')
   const catalog = spec ? await getCatalog().catch(() => undefined) : undefined
+  // The legacy scope lists without the chat Arguments, which commit/PR generation omits too.
+  const legacy = forTextGeneration && !!settings.agentDefaultArgs?.claude?.trim()
   const result = catalog
     ? await catalog
-        .read({ agent: 'claude', workspacePath, waitForListing: true, progress: false })
+        .read({
+          agent: 'claude',
+          workspacePath,
+          waitForListing: true,
+          progress: false,
+          ...(legacy ? { legacy } : {})
+        })
         .catch(() => null)
     : null
   if (!spec || !result) {
