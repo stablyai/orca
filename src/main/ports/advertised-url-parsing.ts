@@ -68,6 +68,16 @@ export class PtyBuffer {
 
   /** Retain incomplete URL/ANSI tails across PTY chunks; finalize through the last newline. */
   ingest(chunk: string): string {
+    // Finish the pending line before a large burst evicts its URL prefix.
+    if (this.raw && this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
+      const end = chunk.slice(0, PER_PTY_BUFFER_LIMIT).search(/[\r\n]/)
+      if (end !== -1) {
+        const line = this.raw + chunk.slice(0, end + 1)
+        this.raw = ''
+        const rest = this.ingest(chunk.slice(end + 1))
+        return mayContainHttpUrl(line) ? stripTerminalControls(line) + rest : rest
+      }
+    }
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
