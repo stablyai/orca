@@ -14,13 +14,16 @@ import { resolveNotificationWorkspace } from '../notifications/notification-work
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
-type PhoneMethod =
-  | 'dispatchMobileNotification'
-  | 'dismissMobileNotification'
-  | 'retireNotificationAttention'
-  | 'reconcileStructuredPromptAttention'
+type Events = OrcaRuntimeService['parts']['events']
+export type NotificationPhone = {
+  dispatchMobileNotification: Events['mobileNotifications']['dispatch']
+  dismissMobileNotification: Events['mobileNotifications']['dismiss']
+  retireNotificationAttention: Events['mobileNotifications']['acknowledgeAttention']
+  reconcileStructuredPromptAttention: Events['promptSettlements']['settle']
+}
+type PhoneMethod = keyof NotificationPhone
 export type NotificationPhoneMessage = {
-  [K in PhoneMethod]: { method: K; args: Parameters<OrcaRuntimeService[K]> }
+  [K in PhoneMethod]: { method: K; args: Parameters<NotificationPhone[K]> }
 }[PhoneMethod]
 
 export function installBackendNotifications(
@@ -61,17 +64,17 @@ export function installBackendNotifications(
   const phone = (_event: unknown, message: NotificationPhoneMessage) => {
     switch (message.method) {
       case 'dispatchMobileNotification':
-        return runtime.dispatchMobileNotification(...message.args)
+        return runtime.parts.events.mobileNotifications.dispatch(...message.args)
       case 'dismissMobileNotification':
-        return runtime.dismissMobileNotification(...message.args)
+        return runtime.parts.events.mobileNotifications.dismiss(...message.args)
       case 'retireNotificationAttention':
-        return runtime.retireNotificationAttention(...message.args)
+        return runtime.parts.events.mobileNotifications.acknowledgeAttention(...message.args)
       case 'reconcileStructuredPromptAttention':
-        return runtime.reconcileStructuredPromptAttention(...message.args)
+        return runtime.parts.events.promptSettlements.settle(...message.args)
     }
   }
   registrar.on(NOTIFICATION_PHONE, phone)
-  const stopReads = runtime.onClientEvent(
+  const stopReads = runtime.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'notificationAttentionAcknowledged') {
         void notifyHost({ op: 'notificationEvent', event: { acknowledged: event.acknowledgement } })
@@ -79,7 +82,7 @@ export function installBackendNotifications(
     },
     { consumesTerminalSideEffects: false }
   )
-  const stopPrompts = runtime.onStructuredPromptsSettled((settled) => {
+  const stopPrompts = runtime.parts.events.promptSettlements.onSettled((settled) => {
     void notifyHost({ op: 'notificationEvent', event: { settled } })
   })
   return () => {

@@ -1,7 +1,7 @@
 // A Google Doc's structure as text: headings, lists and tables kept as Markdown, open suggestions
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   ParagraphElementSchema,
@@ -223,10 +223,7 @@ function canJoinCellParagraph(paragraph: NonNullable<Element['paragraph']>): boo
     return false
   }
   return !paragraph.elements?.some(
-    ({ textRun }) =>
-      textRun?.suggestedInsertionIds?.length ||
-      textRun?.suggestedDeletionIds?.length ||
-      textRun?.content?.includes('|')
+    ({ textRun }) => textRun?.suggestedInsertionIds?.length || textRun?.suggestedDeletionIds?.length
   )
 }
 
@@ -353,16 +350,38 @@ export function findQuote(texts: DocText[], quote: string): ReturnType<typeof fi
   // `docs read` shows any longer gap as one blank line; the lookbehind counts each gap once.
   const acrossGaps = literal.replace(/\n{2,}/g, '(?<!\\n)\\n{2,}')
   const outsideCells = [new RegExp(`(?=(${acrossGaps}))`, 'g')]
-  const acrossBreaks = quoteAcrossBreaks(normalized)
-  const inCells = [new RegExp(`(?=(${literal}))`, 'g'), ...(acrossBreaks ? [acrossBreaks] : [])]
+  // A cell quote may be literal or copied with Markdown pipe escapes from `docs read`.
+  const cellPatterns = (cellQuote: string) => {
+    const exact = new RegExp(`(?=(${escapeRegex(cellQuote)}))`, 'g')
+    const acrossBreaks = quoteAcrossBreaks(cellQuote)
+    return acrossBreaks ? [exact, acrossBreaks] : [exact]
+  }
+  const literalCell = cellPatterns(normalized)
+  const unescaped = normalized.replaceAll('\\|', '|')
+  const unescapedCell = unescaped === normalized ? [] : cellPatterns(unescaped)
   const literalVerticalTab = normalized.includes(VERTICAL_TAB)
   const found: ReturnType<typeof findInDocument> = []
   for (const text of texts) {
     const haystack =
       text.inCell || literalVerticalTab ? text.text : text.text.replaceAll(VERTICAL_TAB, '\n')
-    for (const pattern of text.inCell ? inCells : outsideCells) {
-      for (const match of haystack.matchAll(pattern)) {
-        found.push({ text, start: match.index, end: match.index + match[1].length })
+    const collect = (patterns: RegExp[]) => {
+      const matches: ReturnType<typeof findInDocument> = []
+      for (const pattern of patterns) {
+        for (const match of haystack.matchAll(pattern)) {
+          matches.push({ text, start: match.index, end: match.index + match[1].length })
+        }
+      }
+      return matches
+    }
+    const literalMatches = collect(text.inCell ? literalCell : outsideCells)
+    for (const match of literalMatches) {
+      found.push(match)
+    }
+    if (text.inCell && unescapedCell.length) {
+      for (const match of collect(unescapedCell)) {
+        if (!literalMatches.some(({ start, end }) => start <= match.start && match.end <= end)) {
+          found.push(match)
+        }
       }
     }
   }

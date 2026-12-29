@@ -49,6 +49,7 @@ import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { registerBackendNativeIpc } from './backend-native-ipc'
+import { installBackendTrayAndQuit } from './backend-tray-and-quit'
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
   disableDesktopCoreOwnerAfterBackendUnavailable,
@@ -91,7 +92,7 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   const canonicalUserDataPath = getCanonicalUserDataPath()
   preservePreviousHangDetection(canonicalUserDataPath)
-  installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
+  const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
   app.on(
     'certificate-error',
     (event, webContents, url, error, certificate, callback, isMainFrame) => {
@@ -188,10 +189,7 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   const notifications = registerBackendNotifications(nativeSettings, backend)
-  setDesktopSettingsSnapshotHandler((next) => {
-    nativeSettings.applySettings(next)
-    notifications.settingsReady()
-  })
+  const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
   state.awaitPendingBackendShutdownCheckpoint = async () => {
@@ -215,7 +213,15 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     canonicalUserDataPath,
     onQuit: () => app.quit(),
-    onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart()
+    onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
+    registerFirstSettingsSnapshot: (hydrateKeybindings) => {
+      setDesktopSettingsSnapshotHandler((next) => {
+        nativeSettings.applySettings(next)
+        hydrateKeybindings(next)
+        notifications.settingsReady()
+        backendTrayAndQuit.onSettingsSnapshot(next)
+      })
+    }
   })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
@@ -273,6 +279,7 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     setDesktopSettingsSnapshotHandler(null)
     notifications.dispose()
+    backendTrayAndQuit.dispose()
     disposePowerSignals()
     disposeWslSignals()
     disposeUiChromeBridge()

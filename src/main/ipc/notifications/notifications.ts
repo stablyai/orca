@@ -25,6 +25,7 @@ import { isMainWindowVisible } from '../../window/visibility/main-window-visibil
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
 import type { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
+import { isPhoneFinishSnoozed } from '../../runtime/push/notifications/thread-notification-snoozes'
 import {
   createAnnouncedNotificationRegistry,
   type AnnouncedNotification
@@ -58,7 +59,23 @@ export function registerNotificationHandlers(
     registerNotificationPermissionHandlers(store, ipc)
   })
 
-  const phone = runtime ?? backend
+  const events = runtime?.parts.events
+  const phone = events
+    ? {
+        dispatchMobileNotification: events.mobileNotifications.dispatch.bind(
+          events.mobileNotifications
+        ),
+        dismissMobileNotification: events.mobileNotifications.dismiss.bind(
+          events.mobileNotifications
+        ),
+        retireNotificationAttention: events.mobileNotifications.acknowledgeAttention.bind(
+          events.mobileNotifications
+        ),
+        reconcileStructuredPromptAttention: events.promptSettlements.settle.bind(
+          events.promptSettlements
+        )
+      }
+    : backend
   const pending = backend?.pending
   const announced = createAnnouncedNotificationRegistry()
 
@@ -122,7 +139,7 @@ export function registerNotificationHandlers(
     return { dismissed: retireAnnouncements(retired) }
   }
   stopRuntimeAttentionEvents?.()
-  stopRuntimeAttentionEvents = runtime?.onClientEvent?.(
+  stopRuntimeAttentionEvents = runtime?.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'notificationAttentionAcknowledged') {
         acknowledge(event.acknowledgement)
@@ -136,7 +153,7 @@ export function registerNotificationHandlers(
     pending?.settle(state)
     retireAnnouncements(announced.takeSettledPrompts(state))
   }
-  stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.(settle)
+  stopSettledPromptEvents = events?.promptSettlements.onSettled(settle)
   backend?.listen((event) => {
     if ('settled' in event) {
       settle(event.settled)
@@ -224,6 +241,7 @@ export function registerNotificationHandlers(
           { createNotificationChatFacts }
         ]) => {
           return createService({
+            isPhoneFinishSnoozed: (paneKey, news) => isPhoneFinishSnoozed(store, paneKey, news),
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: (request) =>
               findNotificationTargetWindow(request, runtime?.parts.catalog),

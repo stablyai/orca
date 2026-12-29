@@ -27,7 +27,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
@@ -80,12 +80,15 @@ export function getBotAgentSetupEdit(
     }
     return { kind: 'clear' }
   }
-  if (agent !== undefined && !isBotAgent(agent)) {
-    const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === agent)
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Bots can't run on ${agent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-    )
+  if (agent !== undefined) {
+    const rawAgent: string = agent
+    if (!isBotAgent(agent)) {
+      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
+      )
+    }
   }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
 }
@@ -289,7 +292,7 @@ export async function createBotAutomation(
   }
   const item = await automationItemFlag(client, flags, bot.id)
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
-  const saved = await client.call<{ automation: Automation }>('automation.create', {
+  const saved = await client.call('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
     precheck: getPrecheckFlag(flags),

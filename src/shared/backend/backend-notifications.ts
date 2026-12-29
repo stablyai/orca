@@ -15,7 +15,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { parseWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorkspaceIdentity } from '../window-ownership/window-claims'
 
-export const NOTIFICATION_FACTS = 'desktop:notificationFacts'
+export { NOTIFICATION_FACTS } from './backend-control-lane-channels'
 export const NOTIFICATION_PHONE = 'desktop:notificationPhone'
 
 export const NotificationFactsSchema = lazyZodSchema(() =>
