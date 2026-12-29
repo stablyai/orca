@@ -204,11 +204,16 @@ export const agentInTerminal = defineFixture({
 })
 export const agentInTerminalTooltip = defineFixture({
   ...FRAME,
+  width: 332,
   render: () => <StartPage {...IN_TERMINAL} />,
   interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger] [data-slot="tooltip-trigger"]')
-      ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    const badge = document.querySelector(
+      '[data-agent-launch-picker-trigger] [data-composer-compact-icon] [data-slot="tooltip-trigger"]'
+    )
+    if (!badge?.getClientRects().length) {
+      throw new Error('Compact terminal badge is missing or hidden')
+    }
+    badge.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
