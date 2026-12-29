@@ -1,5 +1,8 @@
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
@@ -31,6 +34,7 @@ import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-cont
 import { defineMethod, type RpcContext } from '../../../core'
 import { recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Runs `run` with this host's cloud client, as the host's own Orca account. */
 export function withHostCloudClient<T>(
@@ -115,6 +119,17 @@ async function setUpSlackApp(
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
+/** By bot and Slack team: ending an older code must not end somebody's newer one. */
+const newestHandOff = new Map<string, symbol>()
+const handOffTurns = new Map<string, Promise<unknown>>()
+
+/** One at a time for a link, so the last one asked for is the newest the cloud made. */
+function inHandOffTurn<T>(link: string, run: () => Promise<T>): Promise<T> {
+  const turn = (handOffTurns.get(link) ?? Promise.resolve()).then(run, run)
+  handOffTurns.set(link, turn)
+  return turn
+}
+
 export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.saveGrant',
@@ -181,7 +196,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
       const cloud = context.runtime.parts.bots.getConnectorCloud()
@@ -232,9 +247,22 @@ export const BOT_SLACK_METHODS = [
       context
     ): Promise<RpcResultByMethod['bots.slack.handOff']> => {
       const cloud = context.runtime.parts.bots.getConnectorCloud()
+      const link = `${botId} ${teamId}`
+      const code = Symbol(link)
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
-      return cloud ? cloud.withConnection(handOff) : handOff()
+      const answer = await inHandOffTurn(link, async () => {
+        const made = await (cloud ? cloud.withConnection(handOff) : handOff())
+        if (made.ok) {
+          newestHandOff.set(link, code)
+        }
+        return made
+      })
+      // The cloud takes only the newest code, so one more, given to nobody, ends this one.
+      endSignInWithAccess(context, () =>
+        inHandOffTurn(link, async () => (newestHandOff.get(link) === code ? handOff() : undefined))
+      )
+      return answer
     }
   }),
   // After a hand-off: the app is recorded as the cloud reads it for this host, not as the client says.
