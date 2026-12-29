@@ -191,13 +191,7 @@ async function clearUnderSerialize(
         { scope: 'conversation-name', sessionId, error }
       )
     }
-    const pending = unreportedClears.get(store)
-    const commit = pending?.get(sessionId)
-    const cursor = commit?.contextId === contextId ? commit.cursor : undefined
-    reportContextCleared(context, sessionId, contextId, cursor)
-    if (cursor) {
-      pending?.delete(sessionId)
-    }
+    void reportContextCleared(context, sessionId, contextId)
   }
   return result.ok &&
     'runtimeFence' in result.value &&
@@ -207,24 +201,31 @@ async function clearUnderSerialize(
 }
 
 /** Reads the time the clear committed, so a replay repairs a report the first run lost to a quit. */
-function reportContextCleared(
+async function reportContextCleared(
   { deps }: StructuredAgentSessionMutationContext,
   sessionId: string,
-  contextId: string,
-  clearCursor?: AgentJournalCursor
-): void {
-  const record = deps.store.getRecord(sessionId)
-  const boundary = record?.providerContextBoundary
-  // A later clear or agent switch owns the boundary now.
-  if (!record || boundary?.operationId !== contextId) {
-    return
+  contextId: string
+): Promise<void> {
+  try {
+    const record = deps.store.getRecord(sessionId)
+    const boundary = record?.providerContextBoundary
+    // A later clear or agent switch owns the boundary now.
+    if (!record || boundary?.operationId !== contextId) {
+      return
+    }
+    const pending = unreportedClears.get(deps.store)
+    const commit = pending?.get(sessionId)
+    const cursor = commit?.contextId === contextId ? commit.cursor : undefined
+    await deps.onContextCleared?.(record, boundary.clearedAt, cursor)
+    // A failed report needs its original cursor on retry. A newer clear may now own this slot.
+    if (cursor && pending && pending.get(sessionId) === commit) {
+      pending.delete(sessionId)
+    }
+  } catch (error) {
+    neverThrowingStructuredAgentSessionLogger(deps.logger).warn('Reporting a cleared chat failed', {
+      scope: 'context-cleared',
+      sessionId,
+      error
+    })
   }
-  void deps
-    .onContextCleared?.(record, boundary.clearedAt, clearCursor)
-    .catch((error: unknown) =>
-      neverThrowingStructuredAgentSessionLogger(deps.logger).warn(
-        'Reporting a cleared chat failed',
-        { scope: 'context-cleared', sessionId, error }
-      )
-    )
 }
