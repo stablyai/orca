@@ -8,7 +8,7 @@ import { openIt } from './drafts.mjs'
 import { terminal } from './bridge-drop.mjs'
 import { bash } from './account-switch.mjs'
 import { cases, verdict } from './mv.mjs'
-const { step, log, js, sleep } = q, J = (x, n = 1500) => (JSON.stringify(x) ?? 'undefined').slice(0, n), D = 'qarun', tag = 'zsh', w = 'zsh1', U = `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\cw`, ID = 'qa-codex-z', HOME = `/home/u/.local/share/orca/codex-accounts/${ID}/home`, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
+const { step, log, js, sleep } = q, J = (x, n = 1500) => (JSON.stringify(x) ?? 'undefined').slice(0, n), D = 'qarun', up = () => q.running().split(',').includes('qarun'), tag = 'zsh', w = 'zsh1', U = `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\cw`, ID = 'qa-codex-z', HOME = `/home/u/.local/share/orca/codex-accounts/${ID}/home`, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 function plant() {
   const db = new DatabaseSync(q.stateFiles(tag).find((f) => /profile-state\.db$/.test(f))), v = JSON.parse(db.prepare("select payload from profile_state_documents where domain='settings'").get().payload)
   v.codexManagedAccounts = [{ id: ID, email: 'codex-z@example.invalid', managedHomePath: `\\\\wsl.localhost\\${D}${HOME.replaceAll('/', '\\')}`, managedHomeRuntime: 'wsl', wslDistro: D, wslLinuxHomePath: HOME, createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }]
@@ -21,9 +21,9 @@ const enter = async () => { const k = await q.win(); await k.press('Enter', 13);
 async function pane(name, startup) {
   await js(`globalThis.qaRaw=[];globalThis.qaOff?.();globalThis.qaOff=window.api.pty.onData(d=>globalThis.qaRaw.push([d.id??d.ptyId??null,d.data]));return 1`)
   const tab = await js(`const t=g().createTab(g().activeWorktreeId);const id=t?.id??t;if(A.s)g().queueTabStartupCommand(id,{command:A.s});g().setActiveTab?.(id);await zz(12000);return id`, { s: startup ?? null }); await terminal()
-  await q.type('echo "qa|$CODEX_HOME|$ORCA_CODEX_HOME|$ZSH_VERSION|$ORCA_SHELL_FEATURES|" | tee ~/qa-pane.txt'); await enter(); await sleep(4000); await q.type('true'); await enter(); await sleep(3000); await q.shot('zsh-' + name)
-  const line = bash('u', 'cat ~/qa-pane.txt; rm -f ~/qa-pane.txt').split('\n').find((l) => l.startsWith('qa|')) ?? '', raw = await js(`return globalThis.qaRaw.map(x=>x[1]).join('')`), [, codex, chosen, zsh, features] = line.split('|'), marks = Object.fromEntries(['A', 'B', 'C', 'D'].map((m) => [m, String(raw).split(`\u001b]133;${m}`).length - 1]))
-  const r = { codex, chosen, zsh, features, marks, rawChars: String(raw).length }; log(`PANE ${name} tab ${tab} ${J(r)}`); log(`RAW ${name} ` + J(String(raw).slice(-1500), 2500)); return r
+  await q.type('echo "qa|$CODEX_HOME|$ORCA_CODEX_HOME|$ZSH_VERSION|$ORCA_SHELL_FEATURES|$BASH_VERSION|" | tee ~/qa-pane.txt'); await enter(); await sleep(4000); await q.type('true'); await enter(); await sleep(3000); await q.shot('zsh-' + name)
+  const line = bash('u', 'cat ~/qa-pane.txt; rm -f ~/qa-pane.txt').split('\n').find((l) => l.startsWith('qa|')) ?? '', raw = await js(`return globalThis.qaRaw.map(x=>x[1]).join('')`), [, codex, chosen, zsh, features, bashv] = line.split('|'), marks = Object.fromEntries(['A', 'B', 'C', 'D'].map((m) => [m, String(raw).split(`\u001b]133;${m}`).length - 1]))
+  const r = { codex, chosen, zsh, bash: bashv, features, marks, rawChars: String(raw).length }; log(`PANE ${name} tab ${tab} ${J(r)}`); log(`RAW ${name} ` + J(String(raw).slice(-1500), 2500)); return r
 }
 export async function run({ fixed }) {
   app(); q.hold(D); await cases(['zsh', async () => {
@@ -38,5 +38,17 @@ export async function run({ fixed }) {
     verdict('chosen home: CODEX_HOME in the terminal is the chosen one', ok(one) ? one.codex === HOME : null, one); verdict('chosen home: OSC 133 marks after a command', ok(one) ? one.marks.D > 0 && one.marks.A > 0 : null, one.marks)
     log('NOTE expected on this build: ' + (fixed ? 'both PASS' : 'both FAIL (control)'))
     const two = await pane('startup-command', 'echo ran-$((40+2)) >> ~/qa-startup.txt'), ran = bash('u', 'cat ~/qa-startup.txt 2>&1').split('\n').filter((l) => l === 'ran-42').length; verdict('startup command: runs exactly once', ran === 1, { ran, ...two })
+  }]); await q.quitApp().catch(() => ''); await q.killApp().catch(() => '')
+}
+
+/** no account chosen, and the shell's own file names a folder of its own: what the terminal ends up with */
+export async function own() {
+  app(); q.hold(D); await cases(['own folder', async () => {
+    const OWN = '/home/u/own-codex', shell = (n) => bash('root', `usermod -s "$(command -v ${n})" u; getent passwd u`)
+    log('zsh ' + bash('root', `(command -v zsh || { apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q zsh; }) 2>&1 | tail -1; zsh --version`)); log(q.guest(D, 'guest-811.sh', w, 'unusedzsh', '', ''))
+    log('files ' + bash('u', `mkdir -p ~/own-codex ~/.codex ${HOME}; printf '%s' '{"OPENAI_API_KEY":"qa-made-up"}' > ${HOME}/auth.json; printf '%s\n' 'export CODEX_HOME="$HOME/own-codex"' > ~/.zshrc; printf '%s\n' 'export CODEX_HOME="$HOME/own-codex"' >> ~/.bashrc; cat ~/.zshrc; tail -1 ~/.bashrc; env -u CODEX_HOME bash -ic 'echo plain bash gives $CODEX_HOME'; env -u CODEX_HOME zsh -ic 'echo plain zsh gives $CODEX_HOME'`))
+    const round = async (state) => { for (const n of ['zsh', 'bash']) { log('login shell ' + shell(n)); if (!up()) q.hold(D); const p = await pane(`${n}-${state.replace(/\W+/g, '-')}`), right = n === 'zsh' ? p.zsh : p.bash; verdict(`${n}, ${state}: CODEX_HOME stays the folder that the shell's own file names`, right ? p.codex === OWN : null, p) } }
+    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('project', () => q.addProject(U, 'git')); log('open ' + J(await openIt(U), 300)); log('accounts ' + J(await js(`return g().settings.codexManagedAccounts??null`))); await round('no account exists')
+    await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); plant(); q.hold(D); await step('start with an account', () => q.startApp(tag, OFF)); await sleep(10000); log('open ' + J(await openIt(U), 300)); log('accounts ' + J(await js(`return g().settings.codexManagedAccounts?.map(a=>[a.id,a.wslDistro])`))); await pick(null); await round('an account exists, none chosen')
   }]); await q.quitApp().catch(() => ''); await q.killApp().catch(() => '')
 }
