@@ -28,8 +28,6 @@ import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web
 
 export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 
-export const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
-
 export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
 export function assertClipboardImageBlobWithinLimit(blob: Blob): void {
@@ -126,11 +124,16 @@ export async function writeWebClipboardText(text: string): Promise<void> {
 
 // Matches the desktop's secret clear (clipboard-secret-clear.ts).
 const SECRET_CLIPBOARD_CLEAR_MS = 60_000
+let secretClipboardClearTimer: ReturnType<typeof setTimeout> | undefined
+let secretClipboardGeneration = 0
 
 /** A secret copy: cleared after a minute only if the browser still lets this page read it, so never promised. */
 export async function writeWebSecretClipboardText(text: string): Promise<{ clearsLater: false }> {
   await writeWebClipboardText(text)
-  setTimeout(() => {
+  clearTimeout(secretClipboardClearTimer)
+  const generation = ++secretClipboardGeneration
+  secretClipboardClearTimer = setTimeout(() => {
+    secretClipboardClearTimer = undefined
     const clipboard = navigator.clipboard
     // Some contexts can write but not read; then nothing can be compared, so nothing is cleared.
     if (typeof clipboard?.readText !== 'function' || typeof clipboard.writeText !== 'function') {
@@ -138,7 +141,11 @@ export async function writeWebSecretClipboardText(text: string): Promise<{ clear
     }
     Promise.resolve()
       .then(() => clipboard.readText())
-      .then((current) => (current === text ? clipboard.writeText('') : undefined))
+      .then((current) =>
+        current === text && generation === secretClipboardGeneration
+          ? clipboard.writeText('')
+          : undefined
+      )
       .catch(() => {})
   }, SECRET_CLIPBOARD_CLEAR_MS)
   return { clearsLater: false }
@@ -174,7 +181,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
     throw new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
   }
   const connectionId = args?.connectionId ?? null
-  const startResponse = await callRuntimeEnvelope<{ uploadId: string }>(
+  const startResponse = await callRuntimeEnvelope(
     'clipboard.startImageUpload',
     {
       expectedBase64Length: contentBase64.length,
@@ -184,16 +191,6 @@ export async function saveClipboardImageAsTempFileInRuntime(
     CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
   )
   if (!startResponse.ok) {
-    if (
-      startResponse.error.code === 'method_not_found' &&
-      contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return callRuntimeResult<string>(
-        'clipboard.saveImageAsTempFile',
-        { contentBase64, connectionId },
-        CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
-      )
-    }
     throw new Error(startResponse.error.message)
   }
 
@@ -217,7 +214,7 @@ export async function saveClipboardImageAsTempFileInRuntime(
         CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS
       )
     }
-    return await callRuntimeResult<string>(
+    return await callRuntimeResult(
       'clipboard.commitImageUpload',
       { uploadId },
       CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS

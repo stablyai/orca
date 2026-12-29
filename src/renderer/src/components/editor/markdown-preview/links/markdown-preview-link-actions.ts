@@ -10,7 +10,7 @@ import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
-import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { translate } from '@/i18n/i18n'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -23,6 +23,7 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markdown-link-owner-worktree'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { handleMailtoLinkClick } from '@/lib/editor/markdown/markdown-mailto-link'
 import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
@@ -107,7 +108,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath: string
   context: MarkdownPreviewLinkContext
 }): Promise<void> {
-  if (!rawHref) {
+  if (!rawHref || handleMailtoLinkClick(event, rawHref)) {
     return
   }
 

@@ -88,6 +88,12 @@ it.each([
     String.raw`\\wsl.localhost\Ubuntu\repo`,
     'file://wsl.localhost/Ubuntu/repo/docs/a.md'
   ],
+  [
+    '/docs/a.md',
+    String.raw`\\nas@SSL\share\repo\x.md`,
+    String.raw`\\nas@SSL\share\repo`,
+    'file:///%2Fnas%40SSL/share/repo/docs/a.md'
+  ],
   // Already absolute, in another folder, on another host, or relative: the href keeps its meaning.
   ['/repo/docs/a.md', '/repo/x.md', '/repo', null],
   ['/C:/repo/docs/a.md', String.raw`C:\repo\x.md`, String.raw`C:\repo`, null],
@@ -135,6 +141,30 @@ describe('resolves local links in folders with a # in the name', () => {
         absolutePath: '/repo/docs/C#/guide.md',
         relativePath: 'docs/C#/guide.md',
         anchor: 'C#-heading'
+      }
+    ],
+    [
+      'bin/worker#v1.2',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'file',
+        uri: 'file:///repo/bin/worker#v1.2',
+        absolutePath: '/repo/bin/worker',
+        relativePath: 'bin/worker',
+        anchor: 'v1.2'
+      }
+    ],
+    [
+      'docs/guide.md:12#api.get',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/guide.md',
+        relativePath: 'docs/guide.md',
+        line: 12,
+        anchor: 'api.get'
       }
     ],
     [

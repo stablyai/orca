@@ -8,6 +8,7 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     effort: z.string().min(1).max(64).optional(),
     personality: z.string().min(1).max(64).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
+    ultracode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
     interactionMode: z.enum(['default', 'plan']).optional()
   })
@@ -21,6 +22,20 @@ export function readAgentSessionExecutionOptions(
 ): AgentSessionExecutionOptions | null {
   const parsed = AgentSessionExecutionOptionsSchema.safeParse(value)
   return parsed.success ? parsed.data : null
+}
+
+/** The options on the chat's model and effort, taken together: a stale effort may not fit the model. */
+export function withChatModel(
+  options: Readonly<Record<string, string>> | undefined,
+  chat: Readonly<Record<string, string>> | undefined
+): Record<string, string> {
+  const { model: _model, effort: _effort, ultracode: _ultracode, ...rest } = options ?? {}
+  return {
+    ...rest,
+    ...(chat?.model ? { model: chat.model } : {}),
+    ...(chat?.effort ? { effort: chat.effort } : {}),
+    ...(chat?.ultracode ? { ultracode: chat.ultracode } : {})
+  }
 }
 
 /** Exact picker domain; personality remains host-captured. */

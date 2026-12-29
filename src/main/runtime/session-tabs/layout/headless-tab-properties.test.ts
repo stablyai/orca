@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -38,22 +39,10 @@ describe('a client view mode switch while a desktop window owns the layout', () 
       sendToWindow: () => true,
       requestRenderer: () => Promise.reject(new Error('unexpected renderer request'))
     })
-    runtime.attachWindow(1)
+    runtime.parts.graph.attachWindow(1)
     const setTabViewMode = vi.fn(() => true)
-    runtime.setNotifier({
-      closeTerminal: () => {},
-      worktreesChanged: () => {},
-      reposChanged: () => {},
-      activateWorktree: () => {},
-      createTerminal: () => {},
-      splitTerminal: () => {},
-      renameTerminal: () => {},
-      focusTerminal: () => {},
-      terminalFitOverrideChanged: () => {},
-      terminalDriverChanged: () => {},
-      setTabViewMode
-    })
-    await runtime.syncWindowGraph(1, {
+    runtime.parts.window.setNotifier(quietRuntimeNotifier({ setTabViewMode }))
+    await runtime.parts.graph.syncWindowGraph(1, {
       tabs: [
         { tabId: 'tab', worktreeId: WORKTREE, title: 'claude', activeLeafId: LEAF, layout: null }
       ],
@@ -91,7 +80,7 @@ describe('a client view mode switch while a desktop window owns the layout', () 
     })
 
     await expect(
-      runtime.setMobileSessionTabProps(`id:${WORKTREE}`, { tabId: SURFACE, viewMode: 'chat' })
+      runtime.parts.tabEdits.setMobileSessionTabProps(`id:${WORKTREE}`, { tabId: SURFACE, viewMode: 'chat' })
     ).resolves.toEqual({ updated: true })
     expect(setTabViewMode).toHaveBeenCalledWith({
       worktreeId: WORKTREE,

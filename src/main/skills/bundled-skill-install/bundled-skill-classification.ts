@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type {
   BundledSkillObserved,
   BundledSkillOp
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import { isOsMetadataSkillEntryName } from '../package-archive/skill-package-identity'
 import type { BundledSkillSource } from './bundled-skill-sources'
 import { bundledSkillTreeSignature } from './bundled-skill-tree-signature'
@@ -32,16 +32,19 @@ const MAX_SKILL_BYTES = 64 * 1024
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u
 const FRONTMATTER_NAME = /^name:[ \t]*(.*)$/mu
 
-/** sha256 of LF-normalised text, so a pre-#8624 CRLF clone still matches its release. */
-export function bundledSkillTextDigest(bytes: Uint8Array): string {
-  let normalized: Uint8Array = bytes
+export function lfNormalizedSkillText(bytes: Uint8Array): Uint8Array {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    normalized = Buffer.from(text.replace(/\r\n?/gu, '\n'), 'utf8')
+    return Buffer.from(text.replace(/\r\n?/gu, '\n'), 'utf8')
   } catch {
     // Not UTF-8, so it matches no release; hash the raw bytes.
+    return bytes
   }
-  return createHash('sha256').update(normalized).digest('hex')
+}
+
+/** sha256 of LF-normalised text, so a pre-#8624 CRLF clone still matches its release. */
+export function bundledSkillTextDigest(bytes: Uint8Array): string {
+  return createHash('sha256').update(lfNormalizedSkillText(bytes)).digest('hex')
 }
 
 function frontmatterName(bytes: Buffer): string | null {

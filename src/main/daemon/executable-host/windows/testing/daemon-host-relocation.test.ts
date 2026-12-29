@@ -53,7 +53,7 @@ vi.mock('node:fs/promises', async (original) => {
   return { ...fsp, ...spied, default: { ...fsp, ...spied } }
 })
 
-import { setAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 const hostApp = {
   isPackaged: true,

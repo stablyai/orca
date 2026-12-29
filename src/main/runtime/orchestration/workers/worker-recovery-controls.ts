@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { TerminalOrphanAdoption } from '../../terminal/adoption/terminal-orphan-adoption'
 import { SshRelayRecovery } from '../../workspaces/ssh-relay-recovery'
 import {
@@ -100,8 +101,12 @@ function createSweep(
         restartResume.holdForReopen(dispatchId, () => workers.failLostRestartWorker(dispatchId)),
       isResuming: (dispatchId) => restartResume.isHeld(dispatchId),
       notifyResolution: (candidate, resolution) =>
-        window.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
+        window.notifier?.resolveLegacyWorkerTerminalRecovery(candidate.paneKey, resolution),
       canRecoverPersistentLocalPtys: () => host.inputs.canRecoverPersistentLocalPtys(),
+      listLocalForExitProof: async () =>
+        await workers.workerExitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+      isLocalExitProven: (processIncarnation) =>
+        workers.workerExitProof.isLocalExitProven(processIncarnation),
       isTerminalProvenAbsent: (candidate) => records.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
       hasRequestedReleases: () =>
         (orchestration
@@ -136,7 +141,7 @@ function createAdoption(
     getSavedSession: (worktreeId) => {
       const hostId = sessions.sessionHostIdOf(worktreeId)
       return (
-        host.store?.getWorkspaceSession?.(hostId) ??
+        host.store?.getWorkspaceSession(hostId) ??
         sessions.getWorkspaceSessionForWorktree(worktreeId)
       )
     },
@@ -164,16 +169,16 @@ function createRollback({ window, host, records, tabs }: WorkerRecoveryDeps) {
   })
 }
 
-function createRestartResume({ window, host, workers }: WorkerRecoveryDeps) {
+function createRestartResume({ window, host, mobileTerminals, workers }: WorkerRecoveryDeps) {
   const resume = new TerminalWorkerRestartResume({
-    ...reopenedWorkerTerminals(host.service),
+    ...reopenedWorkerTerminals(host.service, mobileTerminals),
     resumeWorkOnRestart: () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
     reportResting: (paneKey) => workers.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
       workers.unconfirmedWorkerStarts.reportWithheldContinue(dispatchId, handle, hold),
     decideHeldRest: (dispatchId) =>
       reconsiderRestAfterWait(`dispatch:${dispatchId}`, workers.workerTurnStopReportDeps),
-    offersChanged: oncePerSweep(() => window.notifier?.restartOffersChanged?.())
+    offersChanged: oncePerSweep(() => window.notifier?.restartOffersChanged())
   })
   // A pane started again in place is bound once its resumed agent reports its conversation there.
   host.inputs.subscribeAgentProviderSessionChanges?.((sessions) =>
@@ -198,10 +203,11 @@ function oncePerSweep(notify: () => void): () => void {
 }
 
 function createStopReports(
-  { window, orchestration, input, chats, workers }: WorkerRecoveryDeps,
+  { window, orchestration, input, chats, workers, host }: WorkerRecoveryDeps,
   restartResume: TerminalWorkerRestartResume
 ) {
   return new RestartWorkerStopReporter({
+    runtimeId: host.runtimeId,
     launch: chats.structuredAgentSessionLaunchContinuation,
     messageWaiters: input.messageWaiters,
     reportDeps: workers.workerTurnStopReportDeps,
@@ -209,7 +215,8 @@ function createStopReports(
     getRestartResume: () => restartResume,
     getTurnStops: () => workers.terminalWorkerTurnStops,
     reportUnconfirmedStart: (dispatchId) => workers.reportUnconfirmedWorkerStart(dispatchId),
-    notifyOffersChanged: () => window.notifier?.restartOffersChanged?.()
+    observeAgentExit: (paneKey) => workers.observeWorkerAgentExit(paneKey),
+    notifyOffersChanged: () => window.notifier?.restartOffersChanged()
   })
 }
 

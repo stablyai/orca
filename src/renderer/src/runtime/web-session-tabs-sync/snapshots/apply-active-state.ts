@@ -138,7 +138,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
   const { workspace, shown } =
     keepsSelection || selectsPairedDesktopPage(context, nextActiveGroupId)
       ? selectionAfterPairedDesktopFrame(context, nextActiveGroupId)
-      : selectionAfterFrame(context)
+      : selectionAfterFrame(context, nextActiveGroupId)
   const nextActiveTabIdByWorktree = withActiveIdEntry(
     context,
     'activeTabIdByWorktree',

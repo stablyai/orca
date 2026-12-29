@@ -98,6 +98,7 @@ export const ghPullRequestsAndWorkItemsApi = {
   issue: (args: {
     repoPath: string
     repoId?: string | null
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
@@ -176,6 +177,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     limit?: number
     query?: string
     page?: number
+    skipExhausted?: boolean
     noCache?: boolean
     wakeWslDistro?: boolean
   }): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> =>
@@ -263,5 +265,6 @@ export const ghPullRequestsAndWorkItemsApi = {
     method?: 'merge' | 'squash' | 'rebase'
     prRepo?: GitHubOwnerRepo | null
     expectedHeadSha?: string | null
-  }): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('gh:mergePR', args)
+  }): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('gh:mergePR', args)
 } satisfies Partial<PreloadApi['gh']>

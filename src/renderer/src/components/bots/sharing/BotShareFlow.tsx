@@ -1,6 +1,7 @@
 // The one Share dialog every Share opens: the bot as the link shows it, then by the bot's state either
 // its contents and Publish link, or its live link, what Update link would send, and Stop sharing.
 import { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +11,7 @@ import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-e
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { botShareFlagPage } from './bot-share-flags'
 import {
-  botShareFlagSpot,
+  candidateFlagSpots,
   type BotShareFlagSpot
 } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
@@ -42,7 +43,7 @@ export function BotShareFlow({
   shareId,
   ...props
 }: BotShareFlowProps & { link?: BotShareLink | null; shareId?: string }): React.JSX.Element {
-  const signedOut = useOrcaCloudSignedOut()
+  const signedOut = useOrcaCloudSignedOut(props.bot.hostId)
   const linkState = useBotShareLink(props.bot, link, signedOut, shareId)
   return <BotSharePreview {...props} linkState={linkState} />
 }
@@ -113,11 +114,13 @@ function ShareBody({
   const [nav, setNav] = useState<BotSharePage[]>([])
 
   const spots = useMemo(
-    () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
-    [candidate]
+    () => (candidate ? candidateFlagSpots(candidate, state.note, t) : []),
+    [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: BotSharePage): void => setNav((current) => [...current, page])
+  // The note goes back to the front: editing it can empty the Safety check it was opened from.
+  const open = (page: BotSharePage): void =>
+    setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const goToLine = (spot: BotShareFlagSpot): void => {
     if (spot.homePath && spot.flag.line !== null) {
       if (openBotHomeFileAtLine(bot, spot.homePath, spot.flag.line)) {
@@ -140,7 +143,8 @@ function ShareBody({
     if (!shown) {
       return
     }
-    setPhase({ kind: 'busy' })
+    // At once, so a second click finds the button off.
+    flushSync(() => setPhase({ kind: 'busy' }))
     setError(null)
     const result = await settleBotShare(
       link
@@ -238,10 +242,10 @@ function ShareBody({
   if (page && ctx) {
     return (
       <>
-        <div className={BODY}>
+        <div className={BODY} inert={phase.kind === 'busy'}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
-            key={nav.length}
+            key={`${nav.length} ${pageTitle(page, t)}`}
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
@@ -266,7 +270,7 @@ function ShareBody({
   const done = phase.kind === 'done'
   return (
     <>
-      <div className={BODY}>
+      <div className={BODY} inert={phase.kind === 'busy'}>
         <BotShareHero
           bot={bot}
           purpose={candidate ? candidate.bot.purpose : state.error ? null : undefined}

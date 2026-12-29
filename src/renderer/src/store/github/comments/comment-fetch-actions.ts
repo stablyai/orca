@@ -12,6 +12,7 @@ import {
   type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
+import { keepKnownReviewThreads } from '../../../../../shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
@@ -35,16 +36,16 @@ export const createCommentFetchActions = (
     )
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prCommentsCacheSuffix(prNumber, options?.prRepo),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const cached = get().commentsCache[cacheKey]
     const force = Boolean(options?.force) || options?.userRefresh === true
     if (!force && isFresh(cached)) {
@@ -111,6 +112,7 @@ export const createCommentFetchActions = (
           const latest = get().commentsCache[cacheKey]
           return latest?.data && latest.fetchedAt >= requestStartedAt ? latest.data : comments
         }
+        comments = keepKnownReviewThreads(comments, get().commentsCache[cacheKey]?.data ?? [])
         if (postedComments.length > 0) {
           const currentById = new Map(
             (get().commentsCache[cacheKey]?.data ?? []).map((comment) => [comment.id, comment])

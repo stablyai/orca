@@ -1,7 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { ActiveAgentNotesSendFailureCode } from './active-agent-note-send-result'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
@@ -44,7 +44,7 @@ export async function getTerminalAgentSendReadiness(
     }
     return { status: 'sendable', supportsGuardedSend: true }
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_84)) {
       if (!options.allowLegacyFallback) {
         // Immediate selected-target sends require agentStatus to rule out permission/action prompts on older hosts.
         return { status: 'status-unavailable', supportsGuardedSend: false }

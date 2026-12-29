@@ -2,9 +2,13 @@ import {
   assertWslUncPathRunning,
   blockedWslDistroForPath,
   runAsWslUserAct,
+  wslBlockedDistroError,
+  WSL_UNC_RUNNING_LEASE_MS,
   WslDistroUnverifiableError,
   type BlockedWslDistro
 } from '../filesystem/wsl-unc-access-gate'
+import { wasWslDistroWokenSince } from './wsl-background-distro-gate'
+import { peekConfirmedRunningWslDistrosObservation } from './wsl-running-distro-cache'
 import { isWslUserActFor, runAsWslUserAct as runScopedWslUserAct } from './wsl-user-act-scope'
 import {
   resolveWslDefaultDistro,
@@ -49,7 +53,8 @@ export async function blockedWslDistroForExec(
 
 /** Throws WslDistroStoppedError/WslDistroUnverifiableError when `blockedWslDistroForExec` refuses. */
 export async function assertWslDistroRunningForExec(
-  distro: string | null | undefined
+  distro: string | null | undefined,
+  options: { fresh?: boolean } = {}
 ): Promise<void> {
   const target = await resolveWslExecDistro(distro)
   if (target === UNRESOLVED_WSL_DEFAULT) {
@@ -59,8 +64,43 @@ export async function assertWslDistroRunningForExec(
     return
   }
   if (target) {
-    await assertWslUncPathRunning('', target)
+    await assertWslUncPathRunning('', target, options)
   }
+}
+
+/** The last list that worked omits `distro` and Orca has not started it since. */
+function wasLastListedStopped(distro: string): boolean {
+  const last = peekConfirmedRunningWslDistrosObservation()
+  return (
+    last !== null &&
+    distro !== DEFAULT_DISTRO_LABEL &&
+    !last.distros.some((name) => name.toLowerCase() === distro.toLowerCase()) &&
+    // A list can still omit a distro that is booting.
+    !wasWslDistroWokenSince(distro, last.probeStartedAt - WSL_UNC_RUNNING_LEASE_MS)
+  )
+}
+
+/**
+ * For someone looking at the answer: "stopped" from an earlier list is asked again, since only WSL
+ * knows of a start outside Orca. A list never starts a distro; one that fails keeps "stopped".
+ */
+export async function assertWslDistroRunningNow(distro: string | null | undefined): Promise<void> {
+  const askedAt = performance.now()
+  let blocked = await blockedWslDistroForExec(distro)
+  const listedAt = peekConfirmedRunningWslDistrosObservation()?.probeStartedAt ?? -Infinity
+  if (blocked?.state === 'stopped' && listedAt < askedAt) {
+    blocked = await blockedWslDistroForExec(distro, { fresh: true })
+  }
+  if (blocked) {
+    const stopped = blocked.state === 'unverifiable' && wasLastListedStopped(blocked.distro)
+    throw wslBlockedDistroError(stopped ? { ...blocked, state: 'stopped' } : blocked)
+  }
+}
+
+/** `canStart` for background work with several runs: throws the refusal once the distro stopped. */
+export async function mayStartWslExec(distro: string | null | undefined): Promise<boolean> {
+  await assertWslDistroRunningForExec(distro, { fresh: true })
+  return true
 }
 
 /**

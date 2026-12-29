@@ -20,7 +20,8 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 }))
 
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
-  structuredAgentSessionHostSupports: vi.fn(async () => true)
+  structuredAgentSessionHostSupports: vi.fn(async () => true),
+  structuredAgentSessionHostCapabilityState: vi.fn(async () => 'supported')
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
   ensureRuntimeEnvironmentCompatible: mocks.compatible
