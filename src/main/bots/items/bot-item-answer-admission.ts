@@ -164,20 +164,20 @@ async function admitAnswer(
 
 export function runtimeBotItemAnswerDeps(runtime: OrcaRuntimeService): BotItemAnswerDeps {
   const origin = runtimeBotItemQuestionOrigin(runtime)
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   return {
-    accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    accountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     linkOfChat: origin.linkOfChat,
     get: (uid) => store.get(uid),
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),
     events: (uid, afterId, limit) => store.events(uid, afterId, limit),
     ownerCommentByRequest: (uid, requestId) => store.ownerCommentByRequest(uid, requestId),
     ownerComment: (...args) => store.ownerComment(...args),
-    changed: (items) => runtime.botItems.changed(items),
+    changed: (items) => runtime.parts.bots.botItems.changed(items),
     sendOwedMail: () => {
-      void runtime.botItems
+      void runtime.parts.bots.botItems
         .sendOwedMail()
         .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
     }

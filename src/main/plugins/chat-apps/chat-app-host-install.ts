@@ -150,6 +150,9 @@ export function installChatAppHost(options: {
         // `orca bot connectors` lists them by the names of their apps.
         places: async () => [],
         capabilities: async () => null,
+        resultPlace: async () => {
+          throw new Error('Results go to no chat app of a plugin yet.')
+        },
         act: async (input, context) =>
           (await (await startedActions())?.act(input, context)) ?? {
             ok: false,

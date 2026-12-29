@@ -30,9 +30,13 @@ import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-p
 import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ChatAppConnectInput } from '../../../../../plugins/chat-apps/chat-app-host-install'
 import type { ChatAppConnectionKeeper } from '../../../../../plugins/chat-apps/chat-app-connection-keeper'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 import { defineMethod, type RpcContext } from '../../../core'
 
-const TEAMMATE = { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } } as const
+const TEAMMATE = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'none', member: false }
+} as const
 
 const pluginRpc = createLocalConnectorRpc<RpcContext, ChatAppConnectionKeeper, null>({
   offError: BOT_PLUGIN_OFF,
@@ -86,7 +90,7 @@ function beginSignIn(
   before?: ChatLogin
 ): ConnectorPluginSignIn | null {
   const { botId } = input
-  const name = ctx.runtime.bots.list().find(({ id }) => id === botId)?.name ?? ''
+  const name = ctx.runtime.parts.bots.records.list().find(({ id }) => id === botId)?.name ?? ''
   return ctx.runtime.parts.bots.chatAppHostLifecycle!.signIns.begin(
     input,
     { by: byOf(ctx), name, before },
@@ -114,7 +118,10 @@ export const BOT_PLUGIN_METHODS = [
     name: 'bots.plugin.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: {
+      phone: 'refused',
+      teammate: MEMBER_FILTERED
+    },
     params: null,
     handler: async (_params, ctx) => {
       const read = await pluginRpc.readState(ctx, (host) => host.accounts(), [])
@@ -217,7 +224,7 @@ export const BOT_PLUGIN_METHODS = [
           return { ok: false, error: 'The login could not be deleted. Try again.' }
         }
         // Its people go with it. Here too, for an account whose login is gone already.
-        await ctx.runtime.bots.update(botId, (bot) => ({
+        await ctx.runtime.parts.bots.records.update(botId, (bot) => ({
           pluginAccounts: botPluginAccounts(bot).filter(({ id }) => id !== accountId)
         }))
         return { ok: true, value: undefined }

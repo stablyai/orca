@@ -84,7 +84,7 @@ async function setUp() {
         subject: 'News',
         type
       })
-      runtime.notifyMessageArrived(mailbox, type)
+      runtime.parts.mail.notifyMessageArrived(mailbox, type)
     }
     await vi.advanceTimersByTimeAsync(1_000)
   }
@@ -118,7 +118,7 @@ async function setUp() {
     await vi.advanceTimersByTimeAsync(3_100)
   }
   const press = async (key: string) => {
-    runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', key)
+    runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', key)
     await vi.advanceTimersByTimeAsync(5_000)
   }
   return {

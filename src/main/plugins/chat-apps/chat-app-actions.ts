@@ -1,4 +1,5 @@
 import { botPluginAccounts, type Bot } from '#shared/bot-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
   isPluginRef,
@@ -15,8 +16,7 @@ import {
   abortedLocalAction,
   USE_REPLY_REFUSAL,
   type LocalActionContext,
-  type LocalChatActions,
-  type LocalTurnPerson
+  type LocalChatActions
 } from '../../local-connectors/chat-actions'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import {
@@ -71,7 +71,7 @@ export class ChatAppActions {
     if (lives.length === 0) {
       return fail('not_connected', whyNone(context.bot))
     }
-    const whom = (await context.whom?.()) ?? { kind: 'unknown' as const }
+    const whom = context.verified ? await context.readIsFor() : { kind: 'unknown' as const }
     if (verb === 'find') {
       const found = await Promise.all(
         lives.map((live) => this.find(live, ref?.trim() ?? '', whom, signal))
@@ -128,7 +128,7 @@ export class ChatAppActions {
   private async find(
     live: ChatAppLive,
     query: string,
-    whom: LocalTurnPerson,
+    whom: BotRequestAsker,
     signal: AbortSignal
   ): Promise<{ open: ChatAppDest[]; isCut: boolean }> {
     const { account, connection } = live
@@ -188,7 +188,7 @@ export class ChatAppActions {
   private async resolve(
     lives: ChatAppLive[],
     written: string,
-    whom: LocalTurnPerson,
+    whom: BotRequestAsker,
     waking: LocalActionContext['wakingTarget'],
     signal: AbortSignal
   ): Promise<Target | Failure> {
@@ -272,7 +272,7 @@ export class ChatAppActions {
 
   private async directIn(
     { live, person, label }: Extract<ChatAppDest, { kind: 'person' }>,
-    whom: LocalTurnPerson,
+    whom: BotRequestAsker,
     signal: AbortSignal
   ): Promise<string | Failure> {
     const { id: account, appName } = live.account
@@ -306,7 +306,7 @@ export class ChatAppActions {
   private async post(
     { dest, externalId }: Target,
     text: string,
-    whom: LocalTurnPerson,
+    whom: BotRequestAsker,
     { signal }: Pick<LocalActionContext, 'signal'>
   ): Promise<ConnectorActionResponse> {
     const { live, label } = dest
