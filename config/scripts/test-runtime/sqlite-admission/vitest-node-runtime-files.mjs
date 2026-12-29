@@ -26,6 +26,8 @@ const NODE_RUNTIME_INCLUDE = [
   // Node https.request honors custom Agent.createConnection and tls.setDefaultCACertificates (matching orcad); Bun's does not.
   'src/main/network/node-env-proxy-fetch.test.ts',
   'src/main/network/node-env-proxy-fetch.performance.test.ts',
+  // The Electron dictation transport uses the direct Node fetch dispatcher.
+  'src/main/speech/stt-local-segment-session.test.ts',
   // Exercises the packaged Node transport and a blocked Node fs stream close.
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',
   'src/main/managed-server/install/orcad-local-install.test.ts',

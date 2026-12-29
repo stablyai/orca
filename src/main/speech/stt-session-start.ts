@@ -2,6 +2,7 @@ import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../shared/speech/models/spee
 import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
+import { createCompatibleTranscriptionSession } from './stt-local-segment-session'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
@@ -103,11 +104,14 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
-        () => resolveCloudTranscriptionTarget(modelId),
-        engineDictationLanguage(manifest, language),
-        vocabulary
-      )
+      const readTarget = () => resolveCloudTranscriptionTarget(modelId)
+      const modelLanguage = engineDictationLanguage(manifest, language)
+      session.cloud =
+        manifest.provider === 'openai-compatible'
+          ? await createCompatibleTranscriptionSession(readTarget, modelLanguage, (text) =>
+              session.sink({ type: 'partial', text })
+            )
+          : new OpenAiTranscriptionSession(readTarget, modelLanguage, vocabulary)
     }
     throwIfCanceled(state, session)
     session.phase = 'active'
