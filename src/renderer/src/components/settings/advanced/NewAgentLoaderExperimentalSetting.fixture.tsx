@@ -39,7 +39,7 @@ async function toggle(frame: HTMLElement, expected: string): Promise<void> {
   }
 }
 
-export const off = defineFixture({ width: 760, render: () => <LiveSetting /> })
+export const offByDefault = defineFixture({ width: 760, render: () => <LiveSetting /> })
 
 export const switchedOn = defineFixture({
   width: 760,
