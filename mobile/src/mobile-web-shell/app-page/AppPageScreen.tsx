@@ -49,6 +49,8 @@ export type AppPageScreenProps = {
   pathname: string
   params?: Record<string, string>
   generation: AppPageGeneration
+  /** Drawn behind the page in view, to take its place. */
+  waiting?: boolean
   /** The page drew its first frame. */
   onPainted: () => void
   /** The page cannot run; the caller shows the app's own screen instead. */
@@ -73,6 +75,7 @@ export function AppPageScreen({
   pathname,
   params,
   generation,
+  waiting = false,
   onPainted,
   onFailed,
   onSwapSafe,
@@ -102,6 +105,7 @@ export function AppPageScreen({
     sessionId,
     readFacts: () => latestRef.current.facts,
     rereadComputers,
+    isWaiting: () => latestRef.current.waiting,
     keepLaunchPicture: () => saveLaunchInit(true),
     filled: () => latestRef.current.onFilled?.()
   })
@@ -113,6 +117,7 @@ export function AppPageScreen({
     colorScheme,
     uiLocale,
     serveNativeVerb,
+    waiting,
     onPainted,
     onFailed,
     onSwapSafe,
