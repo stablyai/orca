@@ -37,13 +37,15 @@ export default {
               const name = specifier.imported?.name ?? 'default'
               if (name === 'watch') {
                 context.report({ node: specifier, message })
-              } else if (name === 'default') {
+              } else if (name === 'default' || name === 'promises') {
                 bindings.add(specifier.local.name)
               }
             }
           },
           'CallExpression[callee.property.name="watch"]'(node) {
-            if (bindings.has(node.callee.object.name)) {
+            const { object } = node.callee
+            const receiver = object.property?.name === 'promises' ? object.object : object
+            if (bindings.has(receiver.name)) {
               context.report({ node, message })
             }
           }

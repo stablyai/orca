@@ -4,6 +4,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
 import type {
   GoogleSetupFileResult,
@@ -74,12 +75,15 @@ export async function observeFolderForGoogleKeyFiles(
   const deliver = (result: GoogleSetupKeyFileResult) => onFile(result).catch(() => false)
   const seen = new Set<string>()
   for (let isFirstLook = true; !signal.aborted; isFirstLook = false) {
-    const names = await readdir(folder).catch(() => null)
-    if (!names) {
-      if (!signal.aborted) {
+    let names: string[] = []
+    try {
+      names = await readdir(folder)
+    } catch (error) {
+      // A folder that could be read before is asked again, unless it is gone.
+      if (!signal.aborted && (isFirstLook || isDefinitiveAbsence(error))) {
         await deliver({ ok: false, message: unwatchableDownloadsMessage(), unwatchable: true })
+        return
       }
-      return
     }
     for (const name of names.filter((entry) => GOOGLE_KEY_FILE_NAME.test(entry))) {
       const file = join(folder, name)
