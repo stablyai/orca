@@ -3494,6 +3494,7 @@
         "provisioningVm": "VM 프로비저닝 중…",
         "settingUpWorkspace": "워크스페이스 설정 중…",
         "preparingWorkspace": "워크스페이스 준비 중…",
+        "creatingNewWorkspace": "새 워크스페이스 생성 중",
         "creatingWorktree": "워크트리 만드는 중…",
         "fetchingBaseBranch": "기준 브랜치 가져오는 중…",
         "checkingVmEnvironment": "VM 환경을 확인하는 중…",
@@ -3823,7 +3824,8 @@
           "branch": "이전 값: {{branch}}",
           "mr": "이전 값: MR !{{number}}",
           "pr": "이전 값: PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "설정 스크립트 또는 실행 설정이 다른 곳에서 변경되었습니다. 확인한 후 다시 만드세요."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "드롭한 파일을 업로드하지 못했습니다.",
@@ -8219,10 +8221,6 @@
           "openTerminalWarning_one": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
           "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "사이드바에서 숨기기",
-          "88d402b71d": "온보딩 체크리스트"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "간략히 보기",
           "showMore_one": "{{count}}줄 더 보기",
@@ -9526,8 +9524,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
-            "48a9e5ef2d": "시작하기",
-            "f3b5ffb2a6": "체크리스트 숨기기"
+            "48a9e5ef2d": "시작하기"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "설정 단계 {{value1}}개 중 {{value0}}개 완료"
@@ -23209,13 +23206,11 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "onDemand": "필요 시 로드, 사용량에서 제외",
         "categories": {
           "systemPrompt": "시스템 프롬프트",
           "systemTools": "시스템 도구",
-          "deferredSystemTools": "시스템 도구(필요 시 로드)",
           "mcpTools": "MCP 도구",
-          "deferredMcpTools": "MCP 도구(필요 시 로드)",
           "mcpInstructions": "MCP 지침",
           "customAgents": "사용자 지정 에이전트",
           "memoryFiles": "메모리 파일",
@@ -24513,7 +24508,10 @@
         "updateHostToSwitchAgents": "전환하려면 {{host}}에 더 최신 버전이 필요합니다",
         "hostOff": "{{host}}에서는 아직 에이전트를 전환할 수 없음",
         "serverOff": "이 서버에서는 아직 에이전트를 전환할 수 없음",
-        "hostUnreachable": "{{host}}에 연결할 수 없어 지금은 에이전트를 전환할 수 없음"
+        "hostUnreachable": "{{host}}에 연결할 수 없어 지금은 에이전트를 전환할 수 없음",
+        "clearUnconfirmed": "Orca가 보류 중인 에이전트 전환이 지워졌는지 확인하지 못했습니다. 채팅을 확인하세요.",
+        "clearFailed": "보류 중인 에이전트 전환을 지우지 못했습니다.",
+        "saveFailed": "에이전트 전환을 저장하지 못했습니다. 다시 시도하세요."
       },
       "attachment": {
         "preview": "첨부 파일 미리보기"
@@ -25121,6 +25119,7 @@
         "bareGitHubReferencesSearchPreview": "미리보기"
       },
       "voice": {
+        "setupFailed": "받아쓰기를 설정하지 못했습니다.",
         "dictationLanguage": {
           "unsupported": "{{model}}은(는) {{language}}을(를) 지원하지 않아 언어를 자동으로 감지합니다.",
           "auto": "자동 감지",
@@ -25202,6 +25201,7 @@
             "parakeetV3": "빠름. 유럽 {{languages}}개 언어.",
             "parakeetV2": "빠름. 영어 전용이며 영어에서 가장 정확합니다.",
             "parakeetUnifiedEn": "영어 전용. 말하는 동안 단어가 표시됩니다.",
+            "qwen3Asr": "광둥어와 힌디어를 포함해 {{languages}}개 언어를 자동으로 감지합니다.",
             "whisperTiny": "가장 작은 다운로드. 받아쓰기를 체험해 보기에 좋습니다.",
             "whisperTurbo": "가장 많은 약 100개 언어. GPU가 없으면 느립니다.",
             "senseVoice": "빠름. 중국어, 일본어, 한국어용.",
@@ -34112,6 +34112,7 @@
       "hostNeedsUpdate": "{{bot}}이(가) 이 작업을 하려면 Orca를 업데이트해야 합니다.",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다.",
         "signedOut": "Orca에서 로그아웃되어 일시 중지되었습니다."
       },
@@ -36096,6 +36097,11 @@
       "installTooltip": "1회 다운로드 · {{size}}MB",
       "downloading": "받아쓰기 설정 중",
       "downloadingTooltip": "{{done}} / {{size}}MB",
+      "english": "영어",
+      "european": "유럽 25개 언어",
+      "cjk": "CJK + 영어",
+      "allLanguages": "약 100개 언어 모두",
+      "advanced": "설정 → 음성 · 클라우드 및 고급 설정",
       "ready": "받아쓰기가 준비되었습니다. <kbd></kbd> 키를 누르세요",
       "readyNoShortcut": "받아쓰기가 준비되었습니다.",
       "failed": "다운로드가 중단되었습니다. 연결을 확인하세요.",
@@ -36798,8 +36804,7 @@
     "orcaFail": "Orca 업데이트 실패",
     "prep": "준비 중…",
     "ready": "Orca 준비 완료",
-    "readyTitle": "Orca v{{v}} 준비 완료",
-    "restart": "다시 시작"
+    "readyTitle": "Orca v{{v}} 준비 완료"
   },
   "window": {
     "workspaceHeader": {
@@ -37256,6 +37261,8 @@
     "noProject": "프로젝트 없음",
     "command": "실행할 명령",
     "commandPlaceholder": "실행할 명령(선택)",
+    "openBrowser": "브라우저 열기",
+    "newFile": "새 파일",
     "disconnected": "{{name}} 연결이 끊어졌습니다.",
     "branchInUse": "다른 워크스페이스가 이미 {{branch}}를 사용 중입니다.",
     "taskPlaceholder": "작업 설명, 스킬은 /, 파일은 @",

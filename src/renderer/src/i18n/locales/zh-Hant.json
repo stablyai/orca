@@ -1085,7 +1085,7 @@
       "toast": {
         "refreshed_other": "已從 {{source}} 重新整理 {{count}} 個網站",
         "keptChanged_other": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}",
-        "moreSites": "{{sites}} 等另外 {{count}} 個",
+        "moreSites": "{{sites}} 及另外 {{count}} 個網站",
         "refreshTheseToo": "一併重新整理",
         "upToDate": "已是最新",
         "sourceMissingTitle": "找不到 {{source}}",
@@ -2317,7 +2317,7 @@
         "details": {
           "reading": "正在讀取工具詳情…",
           "editTitle": "編輯工具",
-          "scope": "除了你自己的工具之外，只有 {{name}} 會取得它。",
+          "scope": "只有 {{name}} 會取得這個工具，可與你自己的工具一併使用。",
           "serverType": "伺服器類型",
           "urlMode": "連線到 URL",
           "commandMode": "執行命令",
@@ -9425,10 +9425,6 @@
           "linkedWorkspaceWarning_one": "此專案中的 {{count}} 個工作區也會從 Orca 中移除。",
           "openTerminalWarning_one": "此專案中開啟的 {{count}} 個終端機將會關閉。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "從側邊欄隱藏",
-          "88d402b71d": "入門清單"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "收合",
           "showMore_other": "再顯示 {{count}} 行",
@@ -10242,7 +10238,7 @@
         "NewExternalWorktreesInboxLine": {
           "9f2d4c8b17": "永久隱藏 {{value0}} 的外部工作樹",
           "c3e8a1f4b2": "不再顯示",
-          "6c07f3a91e": "{{value0}} 在 {{value1}} 上",
+          "6c07f3a91e": "{{value1}} 上的 {{value0}}",
           "hiddenWorktreesNoun_other": "隱藏的工作樹",
           "reviewHiddenWorktrees_other": "檢視 {{scope}} 中 {{count}} 個隱藏的工作樹",
           "hiddenWorktreesNoun_one": "隱藏的工作樹",
@@ -10423,7 +10419,7 @@
           "duplicatePath": "該位置已被列出。",
           "limit": "請先移除一個自訂位置，再新增其他位置。",
           "sources": "來源",
-          "sourcesDescription": "顯示的來源包括側邊欄中目前和未來的工作樹。",
+          "sourcesDescription": "設為顯示的來源，其目前和未來的工作樹都會出現在側邊欄中。",
           "found": "找到 {{value0}} 個",
           "remove": "移除 {{value0}}",
           "removeLocation": "移除自訂位置",
@@ -10697,8 +10693,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "完成讓 Orca 適用於代理程式平行工作的核心工作流程。",
-            "48a9e5ef2d": "入門",
-            "f3b5ffb2a6": "隱藏清單"
+            "48a9e5ef2d": "入門"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "已完成 {{value0}} 個設定步驟，共 {{value1}} 個"
@@ -11212,7 +11207,7 @@
           "connectionTestTitle": "測試連線",
           "connectionTestDescription": "輸入區域網路上其他裝置的服務，以測試終端機工具能否存取。",
           "connectionTestLastVerified": "最後驗證",
-          "connectionTestNotYetVerified": "未儲存成功的測試。",
+          "connectionTestNotYetVerified": "尚無成功的測試記錄。",
           "connectionTestHost": "主機",
           "connectionTestPort": "連接埠",
           "connectionTestRunning": "測試中...",
@@ -12313,7 +12308,7 @@
           "a7bcf206b1": "正在刪除",
           "ba9ad2d4cd": "更新日期未知",
           "568d7e1e49": "更新於 {{value0}}",
-          "d7b3f0bdc3": "{{value0}} 目錄",
+          "d7b3f0bdc3": "{{value0}} 個目錄",
           "9d3c087fc0": "1 個目錄",
           "8deb7024ab": "正在載入稀疏預設集...",
           "92c08ccae3": "無法載入稀疏預設集。",
@@ -12518,7 +12513,7 @@
           "b62373091a": "兩個 Option 鍵都傳送 Alt/Esc 序列。",
           "d8998bb328": "Option 鍵會依你的鍵盤配置輸入特殊字元。",
           "d21c493808": "自動 — 已偵測：{{value0}}。",
-          "2561d3fc1b": "使用 Option 輸入 Alt/Esc 快速鍵或特殊字元。",
+          "2561d3fc1b": "使用 Option 鍵觸發 Alt/Esc 快速鍵或輸入特殊字元。",
           "96be03b8eb": "PowerShell 7+",
           "d26174e1dd": "Windows PowerShell",
           "822f62ddcd": "下載 PowerShell 7+",
@@ -12741,7 +12736,7 @@
           "4cd2a4c077": "輸入路徑（例如 .env 或 node_modules）…",
           "7ff265071d": "macOS 上，新工作樹會盡可能使用 APFS 複製這些路徑，否則會連結至主要簽出目錄。",
           "b07ef5a8b6": "從主簽出目錄放入新建工作樹的路徑。",
-          "d72ba8dc68": "{{value0}} 路徑",
+          "d72ba8dc68": "{{value0}} 條路徑",
           "9ea912d811": "1 條路徑",
           "9a7cd44772": "新增路徑",
           "a995ebf5ab": "工作樹共用路徑"
@@ -14203,7 +14198,7 @@
             "1617bc353d": "封存指令碼",
             "6259586017": "Git AI 作者",
             "bbbe994528": "移除專案",
-            "cedbe6c02c": "何時執行設定",
+            "cedbe6c02c": "何時執行設定指令碼",
             "eefc3e51ef": "GitHub 帳戶",
             "f94afd4078": "保持 Fork 最新"
           }
@@ -14403,8 +14398,8 @@
             "38f1b4f4cb": "按鍵",
             "c4427dc5ff": "Alt",
             "b37edfc65a": "Option",
-            "1f8b00f5ce": "使用 Option 輸入 Alt/Esc 快速鍵或特殊字元，與 Ghostty 的 macos-option-as-alt 相同。",
-            "9bd7229927": "將 Option 作為 Alt",
+            "1f8b00f5ce": "使用 Option 鍵觸發 Alt/Esc 快速鍵或輸入特殊字元，與 Ghostty 的 macos-option-as-alt 相同。",
+            "9bd7229927": "將 Option 鍵作為 Alt 鍵",
             "affb14efd4": "選取",
             "d2a366c7f9": "按兩下",
             "4ed3e239a8": "邊界",
@@ -14541,9 +14536,9 @@
             "781f49d942": "分隔線",
             "77d9f9cd55": "控制淺色模式下窗格之間的分割分隔線。",
             "9c32726f47": "控制深色模式下窗格之間的分割分隔線。",
-            "f637a7dee9": "厚度",
+            "f637a7dee9": "厚度 分隔線粗細",
             "e58d4040d0": "窗格間分隔線的寬度。",
-            "9ae234eae2": "分隔線粗細",
+            "9ae234eae2": "分隔線厚度",
             "88f3d1cec0": "深色分隔線顏色",
             "18a9f63aff": "淺色模式分隔線顏色"
           },
@@ -15853,12 +15848,12 @@
           "autoDescription": "平衡可讀性與終端機主題。建議使用。",
           "offDescription": "保持程式顏色不變，包括暗淡文字和 Powerline 分隔符號。",
           "customDescription": "選擇文字與其背景之間對比的增加程度。",
-          "auto": "自動的",
+          "auto": "自動",
           "off": "關",
           "custom": "自訂",
           "targetDescription": "較高的值會盡可能增加對比。背景顏色不變。",
           "subtle": "柔和",
-          "strong": "強的",
+          "strong": "強",
           "aa914efccf": "色彩對比"
         },
         "TerminalRenderingSection": {
@@ -17150,14 +17145,14 @@
             "5788d1059d": "無法更新審查討論串。請檢查 GitHub API 配額。",
             "07871c0589": "連結另一個 PR",
             "7f4489f370": "重新整理",
-            "5c88c6db07": "開啟於 {{value0}}",
+            "5c88c6db07": "在 {{value0}} 上開啟",
             "7fad8509fe": "用 AI 修復",
             "71026ca2cb": "重新整理中…",
             "889cdfba04": "建立 {{value0}}",
             "98f4c37b33": "推送並建立 {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} 已開啟",
             "cf9e69f3be": "{{value0}} 已開啟",
-            "192e686e57": "開啟於 {{value0}}",
+            "192e686e57": "在 {{value0}} 上開啟",
             "6633c7a1fb": "發布分支",
             "fdb27637f2": "發布中…",
             "786e3c143f": "刪除",
@@ -17447,8 +17442,8 @@
             "c07b236287": "選擇一個工作區以檢視變更",
             "discardStagedFailed": "無法捨棄已暫存的變更",
             "8a5ba6a988": "無法載入提交差異",
-            "fe5bd1a610": "建立 {{value0}}...",
-            "812cb992ee": "開啟於 {{value0}}",
+            "fe5bd1a610": "正在建立 {{value0}}...",
+            "812cb992ee": "在 {{value0}} 上開啟",
             "eef5446523": "{{value0}} #{{value1}} 已開啟",
             "0453ca3a9a": "{{value0}} 已建立，但 Orca 尚無法重新整理它。",
             "eae7a1da5f": "無法清除筆記。",
@@ -17558,7 +17553,7 @@
             "entryUnstageFailed": "無法取消暫存「{{value0}}」",
             "entryDiscardFailed": "無法捨棄「{{value0}}」",
             "entryDeleteFailed": "刪除「{{value0}}」失敗",
-            "entryFailedInWorkspace": "{{value0}} 在 {{value1}} 中",
+            "entryFailedInWorkspace": "{{value0}}（{{value1}}）",
             "diffCommentNotesCopyFailed": "複製筆記失敗",
             "conflictCount_one": "{{count}} 個衝突",
             "conflictCount_other": "{{count}} 個衝突",
@@ -18806,7 +18801,7 @@
       "onboarding": {
         "AgentStep": {
           "e6a369bd04": "熱門代理程式",
-          "d7b3ef168b": "在系統中已偵測",
+          "d7b3ef168b": "已在系統中偵測到",
           "9c163bb0e0": "安裝說明",
           "1eee1c7bd8": "PATH 中未偵測到代理程式。可選擇一個稍後安裝，或使用空白終端機繼續。",
           "hideAgents": "隱藏代理程式",
@@ -21199,7 +21194,7 @@
             "759f32af29": "正在下載",
             "4300f38145": "從 {{value0}}{{value1}} 下載",
             "572046436a": "遠端瀏覽器",
-            "b313a7275b": "開啟遠端瀏覽器",
+            "b313a7275b": "正在開啟遠端瀏覽器",
             "9f6f2e8c19": "下載檔案路徑不可用。",
             "0c79b7634d": "無法開啟下載的檔案。它可能已被移動或刪除。",
             "397d9dc923": "無法顯示下載的檔案。它可能已被移動或刪除。",
@@ -21273,7 +21268,7 @@
             "87d97bdd6d": "取消",
             "effd75e330": "周邊上下文",
             "7d1480fbf1": "HTML",
-            "9098b118ab": "頁",
+            "9098b118ab": "頁面",
             "accessibleNameOpenQuote": "「",
             "eb98a0971a": "」",
             "d053db279d": "role=",
@@ -21704,7 +21699,7 @@
           "hostNotConnected": "{{hostLabel}} 未連線",
           "hostNotConnectedDetail": "連線到該主機以查看為其儲存的自動化。",
           "hostEmpty": "{{hostLabel}} 上沒有自動化",
-          "searchNoMatch": "沒有與你的搜尋相符的自動化操作",
+          "searchNoMatch": "沒有與你的搜尋相符的自動化",
           "filtersNoMatch": "沒有符合你篩選條件的自動化",
           "allHostsEmpty": "已載入的所有主機上都沒有自動化"
         },
@@ -21759,7 +21754,7 @@
             "incompatibleDescription": "該伺服器太舊，無法依主機確定自動化範圍。更新它即可在此管理自動化。",
             "viewOnly": "僅供查看",
             "targetRemovedDescription": "該主機已被移除，因此無法再從此處編輯或執行其自動化。",
-            "targetUnverifiedDescription": "該主機自連線中斷以來尚未經過驗證，因此無法從此處編輯或執行其自動化操作。",
+            "targetUnverifiedDescription": "該主機自連線中斷以來尚未經過驗證，因此無法從此處編輯或執行其自動化。",
             "targetUnregisteredDescription": "該主機沒有註冊記錄，因此無法從此處編輯或執行其自動化。"
           },
           "action": {
@@ -21858,7 +21853,7 @@
         "automationPageParts": {
           "nextRunDue": "待執行",
           "never": "從未",
-          "now": "剛剛",
+          "now": "現在",
           "runStatusPending": "已排隊",
           "runStatusDispatching": "正在啟動",
           "runStatusDispatched": "已啟動",
@@ -23628,7 +23623,7 @@
         "autoReviewApproved": "已核准",
         "autoReviewApproveNotRunning": "{{agent}} 未在執行。請傳送訊息啟動它，然後再次核准。",
         "autoReviewApproveFailed": "無法記錄你的核准。請再試一次。",
-        "autoReviewApproveHint": "{{agent}} 可能會重試這項完全相同的操作一次，其審查仍會檢查該次重試。",
+        "autoReviewApproveHint": "{{agent}} 可以重試這項完全相同的操作一次，其審查仍會檢查該次重試。",
         "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
         "accountSwitch": "此回合將使用 {{from}} 完成。你的下一則訊息會使用 {{to}}。",
         "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「AI 供應商帳戶」重新選擇帳戶，再啟動 agy。",
@@ -24430,13 +24425,11 @@
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
-        "deferredNote": "按需載入，不計入已用總量。",
+        "onDemand": "按需載入，不計入用量",
         "categories": {
           "systemPrompt": "系統提示詞",
           "systemTools": "系統工具",
-          "deferredSystemTools": "系統工具（按需載入）",
           "mcpTools": "MCP 工具",
-          "deferredMcpTools": "MCP 工具（按需載入）",
           "mcpInstructions": "MCP 指令",
           "customAgents": "自訂代理程式",
           "memoryFiles": "記憶檔案",
@@ -25884,7 +25877,7 @@
         "host": {
           "label": "主機：{{value0}}",
           "unknown": "未知主機",
-          "candidateName": "{{value0}} 在 {{value1}} 上"
+          "candidateName": "{{value1}} 上的 {{value0}}"
         },
         "stopAgents": {
           "descriptionOne": "刪除時會停止代理程式目前的工作。",
@@ -28233,7 +28226,7 @@
     "includesOrcaWorkers": "包含 Orca 工作者",
     "orcaWorker": "Orca 工作者",
     "codexSubagent": "子代理程式",
-    "antigravityReferenceDescription": "使用此記錄作為參考繼續新的 Antigravity CLI 對話。",
+    "antigravityReferenceDescription": "在新的 Antigravity CLI 對話中繼續，並使用此記錄作為參考。",
     "searchHitSourceHost": "在 {{value0}} 上找到",
     "antigravityIdeToCli": "IDE → CLI",
     "antigravity2ToCli": "2.0 → CLI",
@@ -29536,7 +29529,7 @@
       "retry": "Orca 會在下次啟動時重試此更新。",
       "manual": "自動安裝失敗。請手動安裝此更新。",
       "deadline": "請在 {{deadline}} 前重新啟動。Orca 會在重新啟動前儲存你的工作階段。",
-      "download": "開啟下載項目"
+      "download": "開啟下載頁面"
     },
     "remoteUpdateBusy": "此伺服器已在更新中。請在更新完成後再檢查一次。",
     "releaseNotReady": {
@@ -30207,7 +30200,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca 會在 Windows 上為此專案執行 Git。終端機與代理程式仍在 {{distro}} 中執行。",
-    "convertedWslWorktrees": "這些工作區由 WSL Git 連結，Git for Windows 無法讀取：{{paths}}。選擇「修復」可讓它們改為指向 Windows 路徑：與專案位於同一磁碟機的工作區仍可在 WSL 終端機中用 git 使用，位於其他磁碟機的則之後只能用 Git for Windows。之後 WSL Git 自身的 worktree 清理可能會將它們刪除。或在 WSL 終端機中用 git worktree remove 移除其中一個。",
+    "convertedWslWorktrees": "這些工作區由 WSL Git 連結，Git for Windows 無法讀取：{{paths}}。選擇「修復」可讓它們改為指向 Windows 路徑：與專案位於同一磁碟機的工作區仍可在 WSL 終端機中用 git 使用，位於其他磁碟機的則之後只能用 Git for Windows。之後 WSL Git 自身的工作樹清理可能會清除其記錄。或在 WSL 終端機中用 git worktree remove 移除其中一個。",
     "checkFailed": "Orca 無法檢查此專案。",
     "convertFailed": "Orca 無法切換 Git。",
     "description": "此專案位於 Windows 磁碟機上，WSL 中的 Git 在此處速度很慢，而且會漏掉在 Windows 中所做的變更。請改用 Git for Windows；終端機與代理程式仍會留在 {{distro}} 中。",
@@ -30225,7 +30218,7 @@
       "worktreeFolder": "此專案的新工作區設定為建立在 WSL 內。請先在此專案的設定中選擇 Windows 磁碟機上的資料夾。",
       "worktreeLinksUnreadable": "Orca 無法讀取此存放庫位於 {{path}} 的工作樹記錄，因此未進行轉換。請確認可以存取該資料夾，然後再試一次。"
     },
-    "wslWorktreesOnWindows": "Git for Windows 無法讀取這些由 WSL Git 連結的工作區：{{paths}}。請選擇「修復」讓它們指向 Windows 路徑。如果你仍使用 WSL 中的 Git，與專案位於相同磁碟機的工作區仍可繼續使用，但位於其他磁碟機的工作區則不行。之後 WSL Git 自身的工作樹清理可能會將它們移除。",
+    "wslWorktreesOnWindows": "Git for Windows 無法讀取這些由 WSL Git 連結的工作區：{{paths}}。請選擇「修復」讓它們指向 Windows 路徑。如果你仍使用 WSL 中的 Git，與專案位於相同磁碟機的工作區仍可繼續使用，但位於其他磁碟機的工作區則不行。之後 WSL Git 自身的工作樹清理可能會清除其記錄。",
     "legacyDescription": "Orca 目前在 Windows 上為此專案執行 Git，但工作區指令仍在 {{distro}} 中執行。請為整個專案統一選擇一種 Git；終端機與代理程式仍留在 {{distro}} 中。",
     "useWslGit": "使用 WSL Git"
   },
@@ -30302,7 +30295,7 @@
       "mixed": "此專案的部分資料夾位於 WSL 內，而不在 Windows 磁碟機上，因此 Orca 無法在 {{drivePath}} 開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
       "notDriveMount": "在 {{distro}} 中，此資料夾不是從 {{drivePath}} 掛載的，因此 Orca 無法在那裡開啟它。你可以將其從 Orca 中移除。你的檔案會保留在原處。"
     },
-    "worktreeLinks": "這些工作區由 WSL Git 建立：{{paths}}。轉換會讓它們指向 Windows 路徑，因此與 Git for Windows 建立的工作區一樣，WSL 終端機中的 git 將無法使用它們，並可能將其清除。",
+    "worktreeLinks": "這些工作區由 WSL Git 建立：{{paths}}。轉換會讓它們指向 Windows 路徑，因此與 Git for Windows 建立的工作區一樣，WSL 終端機中的 git 將無法使用它們，並可能清除其記錄。",
     "worktrees": {
       "unreadable": "Orca 無法讀取這些工作區資料夾：{{paths}}。請確認其所在磁碟機可用，然後再試一次。",
       "otherRepo": "這些工作區資料夾現在屬於另一個存放庫：{{paths}}。請在 WSL 終端機中用 git 修正或移除它們，然後再試一次。"
@@ -31041,10 +31034,10 @@
     },
     "setupTrust": {
       "reviewTitle": "要核准此自動化的新設定命令嗎？",
-      "reviewBody": "由於分支的 <code>orca.yaml</code> 設定命令已變更，某次執行略過了設定。核准後，之後的執行將使用這些命令。僅在你信任 <repo/> 時核准。",
+      "reviewBody": "由於分支的 <code>orca.yaml</code> 設定命令已變更，某次執行略過了設定。核准後，後續執行即可使用這些命令。僅在你信任 <repo/> 時核准。",
       "approved": "已核准設定。此自動化之後的執行將執行它。",
       "skippedSinceApproved": "由於分支的 orca.yaml 設定命令已變更，此次執行未執行設定。這些命令此後已獲核准，之後的執行將執行它們。",
-      "skippedReview": "設定未執行：此次執行分支中的 orca.yaml 設定命令與此自動化已核准的命令不同。請審查它們，以便之後的執行執行設定。",
+      "skippedReview": "設定未執行：此次執行分支中的 orca.yaml 設定命令與為此自動化核准的命令不同。請審查它們，以便之後的執行執行設定。",
       "reviewAction": "檢查設定",
       "listSkipped": "已略過設定",
       "listSkippedTitle": "由於分支的 orca.yaml 設定命令已變更，上次執行略過了設定。請從動作選單中審查。"
@@ -33619,7 +33612,7 @@
         "telegramMessage": "收到 Telegram 訊息時"
       },
       "google": {
-        "minutesBefore": "{{count}} 分鐘前",
+        "minutesBefore": "提前 {{count}} 分鐘",
         "calendar": "在 {{calendar}}",
         "from": "來自 {{who}}",
         "to": "寄給 {{who}}",
@@ -33671,7 +33664,7 @@
       "reachComputer": "你在 {{computer}} 上的檔案、命令和帳戶",
       "reachComputerDetail": "以你的身分，在下方權限允許的範圍內。",
       "reachPermission": "新對話以「{{mode}}」模式開始",
-      "reachPermissionUnknown": "新對話依你的聊天權限設定開始",
+      "reachPermissionUnknown": "新對話會套用「設定 → 代理程式」中的權限",
       "permissionFellBack": "{{agent}} 沒有「{{mode}}」模式，因此 {{name}} 使用「請求核准」模式。",
       "codexAsk": "Codex 沙箱：請求獲得核准前為唯讀。",
       "codexOwnSandbox": "Codex 使用其已設定的沙箱。",
@@ -35584,7 +35577,7 @@
       "personal": "你的 Apple 帳號",
       "selfHint": "傳訊息給自己。來自你地址的回覆會以 [{{name}}] 開頭。",
       "separate": "獨立的 Apple 帳號",
-      "separateHint": "{{name}} 會從自己的地址回覆。需要另一位 Mac 使用者或另一部 Mac。",
+      "separateHint": "{{name}} 會從自己的地址回覆。需要另一個 Mac 使用者帳戶或另一部 Mac。",
       "host": "用於 {{host}} 上的 {{name}}",
       "mac": "這部 Mac",
       "closed": "在這部 Mac 上開啟「訊息」，然後返回 Orca。",
@@ -36877,8 +36870,7 @@
     "orcaFail": "Orca 更新失敗",
     "prep": "正在準備…",
     "ready": "Orca 已就緒",
-    "readyTitle": "Orca v{{v}} 已就緒",
-    "restart": "重新啟動"
+    "readyTitle": "Orca v{{v}} 已就緒"
   },
   "agentOptions": {
     "modelDescription": {
@@ -37268,6 +37260,8 @@
     "noProject": "沒有專案",
     "command": "要執行的指令",
     "commandPlaceholder": "要執行的指令（選填）",
+    "openBrowser": "開啟瀏覽器",
+    "newFile": "新增檔案",
     "disconnected": "{{name}} 已中斷連線。",
     "branchInUse": "已有工作區使用 {{branch}}。",
     "taskPlaceholder": "描述任務，/ 選擇技能，@ 引用檔案",
