@@ -160,11 +160,20 @@ export async function createMobileStructuredAgentSession(
   resumeFrom?: StructuredAgentSessionResumeSource
 ): Promise<MobileStructuredAgentLaunchResult> {
   const worktree = `id:${worktreeId}`
-  const refusal = forkFrom ? null : await createSupportRefusal(client, worktree, agent)
+  const probed = forkFrom ? null : await createSupportRefusal(client, worktree, agent)
+  const forkChat = Boolean(firstMessageText || resumeFrom)
   // A fork's recap or placed copy needs a newer host; an unanswered probe must not say it is older.
-  if (refusal?.unanswered && (firstMessageText || resumeFrom)) {
+  if (probed?.unanswered && forkChat) {
     return { kind: 'failed', message: probeUnansweredMessage() }
   }
+  // The probe answers a phone with the host's launch default; a fork's Chat was picked outright, and
+  // create still refuses a client that can't read the agent's chats.
+  const refusal =
+    forkChat &&
+    probed?.refusal?.code === 'structured_agent_session_unsupported' &&
+    probed.refusal.details?.reason === 'clientCapabilityMissing'
+      ? null
+      : probed
   return (
     refusal ??
     requestStructuredAgentSessionCreate(

@@ -175,6 +175,11 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   if (!base) {
     return
   }
+  // The shell asked before this read; a branch picked there must not fall back to main unasked.
+  if (base === 'current' && !branch) {
+    report(mobileWorktreeForkCopy.createFailed())
+    return
+  }
   const subagent =
     input.mode === 'subagent' && input.terminal !== true && !input.recap && !input.openIn
   const task = subagent ? await askMobileSubagentTask() : null

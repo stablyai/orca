@@ -54,23 +54,33 @@ const RELAY_UNABORTABLE_METHODS = new Set([
   'aiVault.cancelChatForkImport'
 ])
 
+// The host allocates these whether or not the reply arrives, so only waiting to send is cancelled:
+// the relay then learns each id and releases it through its cleanup.
+const RELAY_ADMISSION_ONLY_METHODS = new Set([
+  'aiVault.exportChatFork',
+  'aiVault.beginChatForkImport'
+])
+
 function relayCall(target: RuntimeClientTarget, signal?: AbortSignal) {
   let commitSent = false
   return (method: ChatForkRelayMethod, params: Record<string, unknown>): Promise<unknown> => {
     // Leaving still cancels a commit that waits on admission; once sent, its retry is not aborted.
-    const commitAdmission =
-      signal && method === 'aiVault.commitChatForkImport' && !commitSent
+    const commit = method === 'aiVault.commitChatForkImport'
+    const admission =
+      signal && (RELAY_ADMISSION_ONLY_METHODS.has(method) || (commit && !commitSent))
         ? {
             admissionSignal: signal,
             beforeSend: () => {
-              commitSent = true
+              commitSent ||= commit
             }
           }
         : {}
+    const abortable =
+      !RELAY_UNABORTABLE_METHODS.has(method) && !RELAY_ADMISSION_ONLY_METHODS.has(method)
     return callRuntimeRpc<unknown>(target, method, params, {
       timeoutMs: HOST_FORK_CALL_TIMEOUT_MS,
-      ...(signal && !RELAY_UNABORTABLE_METHODS.has(method) ? { signal } : {}),
-      ...commitAdmission
+      ...(signal && abortable ? { signal } : {}),
+      ...admission
     })
   }
 }

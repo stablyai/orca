@@ -27,6 +27,7 @@ export function NativeChatTerminalForkProvider({
   transcriptPath,
   terminalTabId,
   messages,
+  earlierUnloaded,
   children
 }: {
   agent: string
@@ -34,6 +35,8 @@ export function NativeChatTerminalForkProvider({
   transcriptPath: string | null
   terminalTabId: string
   messages: readonly NativeChatMessage[]
+  /** Older history is not loaded, so a recap says it leaves it out. */
+  earlierUnloaded?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(terminalTabId)
@@ -75,6 +78,7 @@ export function NativeChatTerminalForkProvider({
             newWorktreeOffered: fork.worktreeForkOffered === true,
             destinationOffered: fork.worktreeForkOffered === true,
             messages: () => messages,
+            earlierUnloaded,
             cutThrough: (throughItemId) =>
               terminalForkTurnEnd(messages, throughItemId) ?? throughItemId,
             request: fork.request
