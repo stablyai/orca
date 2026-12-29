@@ -55,6 +55,8 @@ export type LinearIssueUpdate = {
   description?: string
   /** The text the description edit started from, so what others wrote since is kept; older hosts drop it. */
   baseDescription?: string
+  /** Earlier saves of this edit that nobody confirmed, though Linear may hold one of them. */
+  unconfirmedDescriptions?: string[]
   assigneeId?: string | null
   estimate?: number | null
   priority?: number

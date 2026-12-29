@@ -183,14 +183,21 @@ function linearLabelChange({
 async function mergeIntoCurrentDescription(
   { client }: LinearClient,
   id: string,
-  edit: { body: string; baseBody: string }
+  edit: { body: string; baseBody: string; unconfirmedBodies?: string[] }
 ): Promise<string> {
   const { data } = await client.rawRequest<LinearIssueByUuidResponse, LinearRawVariables>(
     ISSUE_BY_UUID_QUERY,
     { id }
   )
+  const current = data?.issue?.description ?? ''
+  const { body, baseBody } = edit
   // Text too different to merge is saved as typed; a refused save would drop the edit.
-  return (await mergeDescriptionEdit(edit, data?.issue?.description ?? '')) ?? edit.body
+  return (
+    (await mergeDescriptionEdit(edit, current)) ??
+    // Unsure whether an earlier save landed: a repeated line is better than losing what others wrote.
+    (await mergeDescriptionEdit({ body, baseBody }, current)) ??
+    body
+  )
 }
 
 type LinearIssueUpdateResult = { ok: true } | { ok: false; error: string }
@@ -227,12 +234,20 @@ async function writeIssueUpdate(
     if (updates.title !== undefined) {
       payload.title = updates.title
     }
-    const { description: body, baseDescription: baseBody } = updates
+    const {
+      description: body,
+      baseDescription: baseBody,
+      unconfirmedDescriptions: unconfirmedBodies
+    } = updates
     if (body !== undefined) {
       payload.description =
         baseBody === undefined
           ? body
-          : await mergeIntoCurrentDescription(entry.client, id, { body, baseBody })
+          : await mergeIntoCurrentDescription(entry.client, id, {
+              body,
+              baseBody,
+              unconfirmedBodies
+            })
     }
     if (updates.assigneeId !== undefined) {
       payload.assigneeId = updates.assigneeId

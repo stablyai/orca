@@ -36,19 +36,23 @@ it('sends only the changed label, which Linear applies without replacing the oth
   ])
 })
 
-it('keeps what others wrote in a description, and an edit that is still being saved', async () => {
-  let onLinear = '* cart (ana: done)\n* total\n* tax\n\nCause (ana): rounding.'
+function serveDescription(stored: string): () => string {
   setMainHttpClient({
     fetch: async (_url, init) => {
       const { query, variables } = JSON.parse(String(init?.body))
       if (query.startsWith('mutation')) {
-        onLinear = variables.input.description
+        stored = variables.input.description
         return Response.json({ data: { issueUpdate: { success: true } } })
       }
-      return Response.json({ data: { issue: { id: 'issue-1', description: onLinear } } })
+      return Response.json({ data: { issue: { id: 'issue-1', description: stored } } })
     },
     proxySession: () => null
   })
+  return () => stored
+}
+
+it('keeps what others wrote in a description, and an edit that is still being saved', async () => {
+  const onLinear = serveDescription('* cart (ana: done)\n* total\n* tax\n\nCause (ana): rounding.')
 
   await Promise.all([
     updateIssue('issue-1', {
@@ -61,5 +65,18 @@ it('keeps what others wrote in a description, and an edit that is still being sa
     })
   ])
 
-  expect(onLinear).toBe('* cart (ana: done)\n* total twice\n* tax 19%\n\nCause (ana): rounding.')
+  expect(onLinear()).toBe('* cart (ana: done)\n* total twice\n* tax 19%\n\nCause (ana): rounding.')
+})
+
+it.each([
+  ['landed', 'Steps\n\nfoo\n\nana', 'Steps\n\nfoo bar\n\nana'],
+  ['may have landed and been reworded', 'Steps\n\nfood\n\nana', 'Steps\n\nfood\n\nana\n\nfoo bar']
+])('keeps what others wrote when a save reported as failed %s', async (_case, stored, saved) => {
+  const onLinear = serveDescription(stored)
+  await updateIssue('issue-1', {
+    baseDescription: 'Steps',
+    unconfirmedDescriptions: ['Steps\n\nfoo'],
+    description: 'Steps\n\nfoo bar'
+  })
+  expect(onLinear()).toBe(saved)
 })

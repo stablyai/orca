@@ -29,6 +29,7 @@ import {
 import {
   confirmLinearIssueText,
   createLinearIssueTextDraftState,
+  editLinearDescription,
   endLinearIssueTextSave,
   forgetRefusedLinearIssueText,
   isLatestLinearIssueTextSave,
@@ -36,7 +37,8 @@ import {
   linearIssueTextDraftKey,
   resolveLinearIssueTextDraftState,
   restoreRefusedLinearIssueText,
-  startLinearIssueTextSave
+  startLinearIssueTextSave,
+  withSentLinearIssueText
 } from './linear-issue-text-draft-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -113,7 +115,7 @@ export function LinearIssueTextEditor({
     attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
   const descriptionDraft = resolvedDraftState.description
-  const baseDescription = resolvedDraftState.base.description
+  const { descriptionEdit } = resolvedDraftState
   const readDescriptionRef = useRef<(() => string) | null>(null)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const updateTitleDraft = useCallback(
@@ -127,10 +129,12 @@ export function LinearIssueTextEditor({
   )
   const updateDescriptionDraft = useCallback(
     (description: string): void => {
-      setDraftState((current) => ({
-        ...resolveLinearIssueTextDraftState(current, draftKey, issue),
-        description
-      }))
+      setDraftState((current) =>
+        editLinearDescription(
+          resolveLinearIssueTextDraftState(current, draftKey, issue),
+          description
+        )
+      )
     },
     [draftKey, issue]
   )
@@ -156,32 +160,31 @@ export function LinearIssueTextEditor({
       }
 
       const { patch } = savePlan
-      const save = startLinearIssueTextSave(draftKey, field, text)
+      const save = startLinearIssueTextSave(draftKey, field, text, descriptionEdit)
       if (!save) {
         return
       }
+      setDraftState((current) => withSentLinearIssueText(current, save))
       setSavingField(field)
       try {
         const result = await writeLinearIssue(issue, patch, providerSettings, () =>
           linearUpdateIssue(
             providerSettings,
             issue.id,
-            field === 'description' ? { ...patch, baseDescription } : patch,
+            field === 'description' ? { ...patch, ...descriptionEdit } : patch,
             issue.workspaceId
           )
         )
         if (!result.ok) {
           throw new Error(taskProviderErrorMessage(result))
         }
-        setDraftState((current) => confirmLinearIssueText(current, draftKey, save))
+        setDraftState((current) => confirmLinearIssueText(current, save))
       } catch (error) {
         if (isLatestLinearIssueTextSave(save)) {
           if (mountedRef.current && isShownDraft(draftKey)) {
-            setDraftState((current) =>
-              restoreRefusedLinearIssueText(current, draftKey, issue, field, text)
-            )
+            setDraftState((current) => restoreRefusedLinearIssueText(current, issue, save))
           } else {
-            keepRefusedLinearIssueText(draftKey, issue, field, text)
+            keepRefusedLinearIssueText(issue, save)
           }
         }
         toast.error(
@@ -201,8 +204,8 @@ export function LinearIssueTextEditor({
       }
     },
     [
-      baseDescription,
       descriptionDraft,
+      descriptionEdit,
       draftKey,
       isShownDraft,
       issue,
