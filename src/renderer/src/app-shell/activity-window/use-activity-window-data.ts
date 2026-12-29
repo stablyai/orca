@@ -4,6 +4,7 @@ import { registerAgentStatusIpcBridge } from '@/app-shell/ipc-events/agent-statu
 import { registerProjectCatalogIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/project-catalog-ipc-bridge'
 import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
 import { useStartupActions } from '@/app-shell/startup/use-app-startup-actions'
+import { registerOrcaProfileAuthIpcBridge } from '@/components/orca-profiles/orca-profile-auth-ipc-bridge'
 import { openAppStoreLayoutFrames } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import {
   finishStartupWorktreeHydration,
@@ -36,6 +37,7 @@ export function useActivityWindowData(): boolean {
         }
       }
     })
+    registerOrcaProfileAuthIpcBridge(unsubs)
     const worktreeRuntime = createWorktreeEventRuntime(unsubs, isRuntimeEnvironmentActive)
     registerProjectCatalogIpcBridge(
       unsubs,
@@ -79,6 +81,9 @@ export function useActivityWindowData(): boolean {
       statuses.recheckReady()
     }
     unsubs.push(retryUntilRead(readCatalog))
+    if (window.api.orcaProfiles?.initialManagedDevice === true) {
+      unsubs.push(retryUntilRead(readManagedAuthStatus))
+    }
     return () => {
       disposed = true
       frames.close()
@@ -88,6 +93,12 @@ export function useActivityWindowData(): boolean {
     }
   }, [actions])
   return listed
+}
+
+async function readManagedAuthStatus(): Promise<void> {
+  if ((await useAppStore.getState().fetchOrcaProfileAuthStatus('retry')) === null) {
+    throw new Error('Managed sign-in status is unread')
+  }
 }
 
 function reportReadFailure(error: unknown): void {
