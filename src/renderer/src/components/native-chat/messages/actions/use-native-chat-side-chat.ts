@@ -21,6 +21,8 @@ export type NativeChatSideChat = {
   /** Starts one; the reason when it can't start now, else whether it started (with a question:
    *  whether the question went out). */
   open: (question: string) => Promise<{ refused: string } | { started: boolean }>
+  /** Starts one with an unsent draft waiting in the fork's composer. */
+  openDraft: (draft: string) => Promise<{ refused: string } | { started: boolean }>
   /** The transcript's newest response that offers Fork, as drawn. */
   reportForkPoint: (point: NativeChatSideChatForkPoint) => void
 }
@@ -72,6 +74,14 @@ export function useNativeChatSideChat(
         }
         const outcome = await fork.request(next.throughItemId, question ? { question } : {})
         return { started: question ? outcome?.question === 'sent' : outcome?.chat !== undefined }
+      },
+      openDraft: async (draft) => {
+        const next = start()
+        if ('refused' in next) {
+          return next
+        }
+        const outcome = await fork.request(next.throughItemId, { draft })
+        return { started: outcome?.chat !== undefined }
       }
     }
   }, [fork, point, t])

@@ -1,7 +1,16 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSelectionChangeFromCopyClamp } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
@@ -22,13 +31,21 @@ type QuoteRequest = {
 
 export type QuotableSelection = { text: string; range: Range }
 
+export type SelectionPopoverAction = {
+  label: string
+  icon: ReactNode
+  disabledReason?: string | null
+  onClick: (text: string, button: DOMRect) => void
+}
+
 /** Offers "Add to chat" beside a settled selection inside `rootRef` that `readQuotable` accepts. */
 export function SelectionAddToChatPopover({
   rootRef,
   enabled,
   readQuotable,
   onSelectionSettled,
-  onAdd
+  onAdd,
+  secondaryAction
 }: {
   rootRef: RefObject<HTMLElement | null>
   enabled: boolean
@@ -37,6 +54,8 @@ export function SelectionAddToChatPopover({
   onSelectionSettled?: (root: HTMLElement) => void
   /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
   onAdd: (text: string, button: DOMRect) => void
+  /** Optional second action placed beside "Add to Chat" when the surface supports it. */
+  secondaryAction?: SelectionPopoverAction
 }): React.JSX.Element {
   const t = useTranslate()
   const [request, setRequest] = useState<QuoteRequest | null>(null)
@@ -152,7 +171,7 @@ export function SelectionAddToChatPopover({
           // Never takes focus itself, so it must not keep the composer from taking it.
           data-focus-behavior="page"
         >
-          <div className="p-0.5">
+          <div className="flex items-center gap-0.5 p-0.5">
             <Button
               variant="ghost"
               size="xs"
@@ -165,9 +184,59 @@ export function SelectionAddToChatPopover({
               <Quote />
               {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
             </Button>
+            {secondaryAction ? (
+              <>
+                <div aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-border" />
+                <SelectionSecondaryButton
+                  action={secondaryAction}
+                  onInvoke={(button) => {
+                    setRequest(null)
+                    secondaryAction.onClick(request.text, button)
+                  }}
+                />
+              </>
+            ) : null}
           </div>
         </PopoverContent>
       ) : null}
     </Popover>
+  )
+}
+
+function SelectionSecondaryButton({
+  action,
+  onInvoke
+}: {
+  action: SelectionPopoverAction
+  onInvoke: (button: DOMRect) => void
+}): React.JSX.Element {
+  const disabledReason = action.disabledReason ?? null
+  const button = (
+    <Button
+      variant="ghost"
+      size="xs"
+      // Why aria-disabled: a natively disabled button drops hover events and cannot show its tooltip.
+      aria-disabled={disabledReason !== null || undefined}
+      aria-description={disabledReason ?? undefined}
+      onClick={(event) => {
+        if (disabledReason === null) {
+          onInvoke(event.currentTarget.getBoundingClientRect())
+        }
+      }}
+    >
+      {action.icon}
+      {action.label}
+    </Button>
+  )
+  if (disabledReason === null) {
+    return button
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>
+        {disabledReason}
+      </TooltipContent>
+    </Tooltip>
   )
 }
