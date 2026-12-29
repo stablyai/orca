@@ -718,7 +718,8 @@ name its resources must carry `--environment k3-riscv64`; handles and selectors 
   `--worktree path:/home/ubuntu/orca-workspace/k3-scratch` (or `folder:<id>` from `orca worktree ps --environment k3-riscv64`).
 - Terminal: `orca terminal create --worktree path:… --environment k3-riscv64 --command '…'` opens a PTY through the
   managed orcad; `orca terminal show --terminal <handle> --environment k3-riscv64` returns the screen preview.
-- Worker: `orca orchestration worker-start --from <caller terminal on the current server> --on k3-riscv64 --worktree path:… --agent <id>`.
+- Worker: `orca orchestration worker-start --from <caller terminal on the current server> --spec "<task>" --on k3-riscv64 --worktree path:… --agent <id>`
+  (`--task <id>` instead of `--spec` also works; the start refuses without one of them).
   The worker's chat-or-terminal choice is the **worker server's** setting (`agentDefaultSurface`, or `nativeChatProviders[agent]`), sent as
   `settings.update` on that runtime; with `chat` the start launches the agent's ACP command (`dsh --profile acp`) through
   `orca-provider-exec`, with `terminal` it runs `dsh-tui .` in a PTY.
