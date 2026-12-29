@@ -27,7 +27,6 @@ import {
 } from './legacy-attachment-recipient-refusal'
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { SendRecipientWarning } from './send-recipient-warning'
-import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 
 /** Reject settled or stopped Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
 export function assertDispatchMailboxDeliverable(
@@ -126,12 +125,11 @@ export function dispatchAssigneeCoordinatorKey(
 type ResolvedRecipient = {
   to: string
   runId: string | undefined
-  addressedParty?: OrchestrationPartyIdentity
   redirectedDispatchId?: string
   warning?: SendRecipientWarning
 }
 
-type RunBoundRecipient = Required<Omit<ResolvedRecipient, 'addressedParty'>> & { runId: string }
+type RunBoundRecipient = Required<ResolvedRecipient> & { runId: string }
 
 // Nested coordinators receive new mail where their current Run check waits.
 export function resolveRunBoundDispatchRecipient(
@@ -216,8 +214,8 @@ export function resolveReplyRecipient(params: {
     })
   }
   // Keep runId unset for a hand-back or the reply would route back to its coordinator.
-  const { to, runId, addressedParty, redirectedDispatchId, warning } = recipient
-  return { to, runId, addressedParty, redirectedDispatchId, warning }
+  const { to, runId, redirectedDispatchId, warning } = recipient
+  return { to, runId, redirectedDispatchId, warning }
 }
 
 export type { SendRecipientWarning }
@@ -310,12 +308,6 @@ export function resolveBareOrchestrationRecipient(params: {
       }
     }
   })
-  if (resolution.ok && resolution.to.startsWith('run:')) {
-    return {
-      ...resolution,
-      addressedParty: { ...party, paneKey: party.paneKey ?? paneKey ?? null }
-    }
-  }
   if (resolution.ok || resolution.code !== 'recipient_run_mismatch') {
     return resolution
   }

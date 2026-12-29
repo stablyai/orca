@@ -1,54 +1,63 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type {
+  DispatchContextRow,
+  MessageRow
+} from '../../../../orchestration/db/orchestration-records'
+import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
+import { parseDispatchUtcMs } from '../../../../orchestration/db/messages/dispatch-read-mail'
+import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import {
+  hasRunBindingKey,
+  runBoundToCoordinator,
+  runCoordinatorKey
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type { SendRecipientWarning } from './recipient-routing'
 import { localOrchestrationCliCommand } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 
-/** Warns, without blocking, when the sender wrote again after the message being answered and the
- *  replier has not answered that newer mail yet. Newer mail counts on the same thread, or anywhere
- *  between a worker and its coordinator on one Dispatch, since all of that pair's mail is one task;
- *  other pairs, such as two bots or a worker asking a bot, carry unrelated topics and stay thread-scoped. */
+type TaskMail = {
+  fromWorker?: string
+  toWorker?: DispatchContextRow
+  before?: string
+}
+
+/** Warn without blocking. Only a worker and its coordinator or direct helper share a task across threads. */
 export function supersededReplyWarning(
   db: OrchestrationDb,
-  original: Pick<MessageRow, 'id' | 'from_handle' | 'to_handle' | 'sequence' | 'thread_id'>,
+  original: MessageRow,
   replier: OrchestrationPartyIdentity,
-  replierDispatchId: string | undefined
+  assignment: DispatchContextRow | undefined,
+  senderPane: string | null
 ): SendRecipientWarning | undefined {
-  const mailbox = original.to_handle
-  const reader =
-    replier.address === mailbox ||
-    (mailbox.startsWith('dispatch:')
-      ? replierDispatchId === mailbox.slice('dispatch:'.length)
-      : partyReadsRoleMailbox(db, mailbox, replier))
-  const checkTask = reader && !db.botRequests.getBotRequest(original.id)
-  const senderDispatchId =
-    checkTask && mailbox.startsWith('run:')
-      ? (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
-      : null
+  const task = taskMail(db, original, replier, assignment, senderPane)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects these columns.
   const newer = db.db
     .prepare(
       `SELECT newer.id, COALESCE(newer.thread_id, newer.id) = ?4 AS same_thread,
          (SELECT COUNT(*) FROM messages later
           WHERE later.to_handle = newer.to_handle AND later.sequence >= newer.sequence) AS rows_since
-       FROM messages newer
+       FROM messages newer JOIN messages original ON original.sequence = ?3
        WHERE newer.to_handle = ?1 AND newer.from_handle = ?2 AND newer.sequence > ?3
          AND newer.type <> 'heartbeat'
          AND (
            COALESCE(newer.thread_id, newer.id) = ?4
-           OR (NOT EXISTS (SELECT 1 FROM bot_requests WHERE message_id = newer.id) AND (
-             EXISTS (
-               SELECT 1 FROM message_dispatch_provenance p JOIN dispatch_contexts d ON d.id = p.dispatch_id
-               WHERE p.message_id = newer.id AND p.dispatch_id = ?5 AND ?1 = 'run:' || d.run_id
-             )
-             OR newer.reply_dispatch_id = (
-               SELECT d.id FROM messages m JOIN dispatch_contexts d ON d.id = m.reply_dispatch_id
-               WHERE m.id = ?6 AND (d.id = ?7 OR m.to_handle = 'dispatch:' || d.id
-                 OR m.to_handle = 'dispatch:' || d.creator_dispatch_id)
-             )
-           ))
+           OR (NOT EXISTS (SELECT 1 FROM bot_requests WHERE message_id = newer.id)
+             AND (?5 IS NULL OR newer.created_at < datetime(?5))
+             AND ((?6 IS NOT NULL AND EXISTS (
+               SELECT 1 FROM message_dispatch_provenance p
+               WHERE p.message_id = newer.id AND p.dispatch_id = ?6
+             )) OR (?7 IS NOT NULL
+               AND COALESCE(original.redirected_dispatch_id, ?7) = ?7
+               AND COALESCE(newer.redirected_dispatch_id, ?7) = ?7
+               AND NOT EXISTS (
+                 SELECT 1 FROM dispatch_contexts prior
+                 WHERE prior.assignee_handle = ?8 AND prior.id <> ?7
+                   AND datetime(prior.completed_at) >= original.created_at
+               )
+             )))
          )
          AND NOT EXISTS (
            SELECT 1 FROM messages answer
@@ -61,9 +70,10 @@ export function supersededReplyWarning(
       original.from_handle,
       original.sequence,
       original.thread_id ?? original.id,
-      senderDispatchId,
-      checkTask ? original.id : null,
-      replierDispatchId ?? null
+      task?.before ?? null,
+      task?.fromWorker ?? null,
+      task?.toWorker?.id ?? null,
+      original.to_handle.startsWith('run:') ? (task?.toWorker?.assignee_handle ?? null) : null
     ) as { id: string; same_thread: number; rows_since: number } | undefined
   if (!newer) {
     return undefined
@@ -74,4 +84,135 @@ export function supersededReplyWarning(
     recipient: original.from_handle,
     message: `${newer.id} from ${original.from_handle} ${where} is newer than the message you answered; read it with \`${localOrchestrationCliCommand()} orchestration inbox --terminal ${original.to_handle} --limit ${newer.rows_since} --full\`, and send a correction if your reply no longer fits.`
   }
+}
+
+function taskMail(
+  db: OrchestrationDb,
+  mail: MessageRow,
+  replier: OrchestrationPartyIdentity,
+  assignment: DispatchContextRow | undefined,
+  senderPane: string | null
+): TaskMail | undefined {
+  const mailbox = mail.to_handle
+  const runMailbox = mailbox.startsWith('run:')
+  const worker =
+    assignment && isDispatchAssignee(assignment, replier.address, replier.paneKey)
+      ? assignment
+      : undefined
+  const reader =
+    replier.address === mailbox ||
+    (runMailbox
+      ? partyReadsRoleMailbox(db, mailbox, replier)
+      : worker && mailbox === `dispatch:${worker.id}`)
+  if (!reader || db.botRequests.getBotRequest(mail.id)) {
+    return undefined
+  }
+  if (
+    mail.sender_pane_key &&
+    senderPane &&
+    !isEquivalentPaneKey(mail.sender_pane_key, senderPane)
+  ) {
+    return undefined
+  }
+
+  if (runMailbox) {
+    const sent = readMessageSenderDispatch(db, mail.id)
+    const sender = sent && db.dispatches.getDispatchContextById(sent.dispatchId)
+    if (sender) {
+      if (mailbox === `run:${sender.run_id}`) {
+        return { fromWorker: sender.id }
+      }
+      const scope = coordinatorScope(db, sender, replier.address, replier.paneKey, mail.created_at)
+      if (scope) {
+        return { fromWorker: sender.id, ...scope }
+      }
+    }
+  }
+
+  // Bare worker addresses can route straight to a Run the worker leads, without a redirect.
+  const target = runMailbox
+    ? worker
+    : mailbox.startsWith('dispatch:')
+      ? db.dispatches.getDispatchContextById(mailbox.slice('dispatch:'.length))
+      : undefined
+  if (
+    !target ||
+    (runMailbox && parseDispatchUtcMs(target.created_at) > Date.parse(mail.created_at))
+  ) {
+    return undefined
+  }
+  const from = mail.from_handle
+  const pane = mail.sender_pane_key ?? senderPane
+  const scope = coordinatorScope(db, target, from, pane, mail.created_at)
+  if (scope) {
+    return { toWorker: target, ...scope }
+  }
+  // A send to a Dispatch may record only the recipient, so check the helper's parent directly.
+  const helper = db.dispatchLookup.getLatestDispatchForTerminal(from, pane ?? undefined)
+  return helper?.creator_dispatch_id === target.id && isDispatchAssignee(helper, from, pane)
+    ? { toWorker: target }
+    : undefined
+}
+
+function hasLedRun(db: OrchestrationDb, runId: string, address: string | null): boolean {
+  return address !== null && db.runs.getRunMailboxOwnerIdsForHandle(address, null).includes(runId)
+}
+
+function isDispatchCreator(
+  dispatch: DispatchContextRow,
+  handle: string,
+  paneKey: string | null
+): boolean {
+  const session = parseOrcaSessionAddress(handle)
+  return (
+    isDispatchAssignee(
+      { assignee_handle: dispatch.creator_handle, assignee_pane_key: dispatch.creator_pane_key },
+      handle,
+      paneKey
+    ) ||
+    (session !== null && session === dispatch.creator_orca_session_id)
+  )
+}
+
+function coordinatorScope(
+  db: OrchestrationDb,
+  worker: DispatchContextRow,
+  handle: string,
+  paneKey: string | null,
+  sentAt: string
+): { before?: string } | undefined {
+  const creator = isDispatchCreator(worker, handle, paneKey)
+  if (handle === `run:${worker.run_id}` || (worker.creator_dispatch_id && creator)) {
+    return {}
+  }
+  const run = db.runs.getRun(worker.run_id)
+  if (!run) {
+    return undefined
+  }
+  if (!hasRunBindingKey(runCoordinatorKey(run))) {
+    // After run-use, the new Run can still name the old handle for a reminted terminal's pane.
+    if (creator || hasLedRun(db, run.id, handle)) {
+      return {}
+    }
+    const previous = paneKey && db.runs.getCurrentRunForPane(paneKey)?.coordinator_handle
+    return previous && hasLedRun(db, run.id, previous) ? {} : undefined
+  }
+
+  const current =
+    runBoundToCoordinator(run, {
+      terminalHandle: handle,
+      paneKey,
+      orcaSessionId: parseOrcaSessionAddress(handle)
+    }) ||
+    (!paneKey && handle === run.coordinator_handle)
+  // A binding change and mail stamped in the same second have no reliable order.
+  if (current) {
+    return run.consumer_generation === 1 || Date.parse(sentAt) > Date.parse(run.updated_at)
+      ? {}
+      : undefined
+  }
+  // Only the first handover gives the original creator's mail a known end time.
+  return creator && run.consumer_generation === 2 && hasLedRun(db, run.id, handle)
+    ? { before: run.updated_at }
+    : undefined
 }

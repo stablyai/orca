@@ -235,8 +235,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       ? (messageId: string) =>
           runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
-    const paneKey = runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
-    const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(replyFrom, paneKey)?.id
+    const paneKey = runtime.parts.records.getTerminalPaneKey(replyFrom)
+    const assignment = db.dispatchLookup.getActiveDispatchForIdentity(
+      replyFrom,
+      paneKey ?? undefined
+    )
+    const senderDispatchId = assignment?.id
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(
       db,
@@ -244,10 +248,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       orchestrationCaller ?? {
         address: replyFrom,
         terminalHandle: replyFrom,
-        paneKey: paneKey ?? null,
+        paneKey,
         orcaSessionId: null
       },
-      senderDispatchId
+      assignment,
+      runtime.parts.records.getTerminalPaneKey(original.from_handle)
     )
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
@@ -256,10 +261,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
-        senderPaneKey: paneKey,
         senderDispatchId,
         to: recipient.to,
-        addressedParty: recipient.addressedParty,
         redirectedDispatchId: recipient.redirectedDispatchId,
         subject: replySubject(original.subject),
         body: params.body,

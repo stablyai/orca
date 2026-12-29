@@ -1,7 +1,6 @@
 import { notifyCrewOfMessage } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
-import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type {
   MessageType,
   MessagePriority,
@@ -24,8 +23,6 @@ import {
   workerMailCutoff
 } from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
-import { isDispatchAssignee } from '../dispatch-context/dispatch-lookup'
-import { runBoundToCoordinator } from '../../addressing/orchestration-caller-identity'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
@@ -56,8 +53,6 @@ export type MessageInsert = {
   orcaAuthored?: OrcaAuthoredMail
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
-  /** The party a bare address resolved to before its Run took delivery. */
-  addressedParty?: OrchestrationPartyIdentity
   /** The Dispatch addressed before its worker's Run took over delivery. */
   redirectedDispatchId?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
@@ -83,48 +78,6 @@ export class MessageStore extends OrchestrationStore {
     const message = this.writeMessage(msg)
     notifyCrewOfMessage(this.orchestration, message)
     return message
-  }
-
-  // A later handover cannot tell us who coordinated this Dispatch when the mail was sent.
-  private replyDispatchId(msg: MessageInsert): string | null {
-    if (msg.orcaAuthored || msg.type === 'heartbeat') {
-      return null
-    }
-    const { dispatches, dispatchLookup, runs } = this.orchestration
-    const party = msg.addressedParty
-    const targetId =
-      msg.redirectedDispatchId ??
-      (msg.to.startsWith('dispatch:') ? msg.to.slice('dispatch:'.length) : undefined)
-    const target = targetId
-      ? dispatches.getDispatchContextById(targetId)
-      : party
-        ? dispatchLookup.getActiveDispatchForIdentity(party.address, party.paneKey ?? undefined)
-        : undefined
-    if (!target || (party && !isDispatchAssignee(target, party.address, party.paneKey))) {
-      return null
-    }
-    const run = runs.getRunRaw(target.run_id)
-    if (
-      run &&
-      (msg.from === `run:${run.id}` ||
-        runBoundToCoordinator(run, {
-          terminalHandle: msg.from,
-          paneKey: msg.senderPaneKey ?? null,
-          orcaSessionId: parseOrcaSessionAddress(msg.from)
-        }) ||
-        (!msg.senderPaneKey && msg.from === run.coordinator_handle))
-    ) {
-      return target.id
-    }
-    // An explicit dispatch: address can select the recipient instead of the sender in send routing.
-    const sender = dispatchLookup.getActiveDispatchForIdentity(msg.from, msg.senderPaneKey)
-    if (!sender || sender.run_id !== target.run_id) {
-      return null
-    }
-    if (sender.creator_dispatch_id === target.id) {
-      return sender.id
-    }
-    return target.creator_dispatch_id === sender.id ? target.id : null
   }
 
   private writeMessage(msg: MessageInsert): MessageRow {
@@ -166,9 +119,9 @@ export class MessageStore extends OrchestrationStore {
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
         type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
-        delivered_at, redirected_dispatch_id, reply_dispatch_id
+        delivered_at, redirected_dispatch_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?)
     `)
       const { lastInsertRowid } = stmt.run(
         id,
@@ -187,8 +140,7 @@ export class MessageStore extends OrchestrationStore {
         msg.replyTo ?? null,
         handled,
         handled,
-        msg.redirectedDispatchId ?? null,
-        this.replyDispatchId(msg)
+        msg.redirectedDispatchId ?? null
       )
       if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
         // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.
