@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
 import { GET_SNAPSHOT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -9,6 +10,7 @@ import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 
 const CHECKPOINT_INTERVAL_MS = 5_000
 const PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
+const FINAL_RETRY_DELAY_MS = 750
 
 type CheckpointSchedulerParts = {
   client: Pick<DaemonClient, 'protocolVersion'>
@@ -171,7 +173,20 @@ export class DaemonPtyCheckpointScheduler {
     if (!this.parts.historyManager) {
       return completed
     }
-    const ids = Array.from(sessionIds)
+    const deferred = await this.checkpointPass(Array.from(sessionIds), opts, completed)
+    if (opts?.final && deferred.length > 0) {
+      await delay(FINAL_RETRY_DELAY_MS)
+      await this.checkpointPass(deferred, opts, completed)
+    }
+    return completed
+  }
+
+  private async checkpointPass(
+    ids: string[],
+    opts: { final?: boolean; teardown?: boolean } | undefined,
+    completed: Set<string>
+  ): Promise<string[]> {
+    const deferred: string[] = []
     let nextIndex = 0
 
     const checkpointNext = async (): Promise<void> => {
@@ -198,6 +213,8 @@ export class DaemonPtyCheckpointScheduler {
             // Deferred sessions stay dirty for later checkpoint retries.
             if (result === 'done') {
               completed.add(sessionId)
+            } else {
+              deferred.push(sessionId)
             }
           })
           .catch((err) => console.warn('[history] checkpoint failed:', sessionId, err))
@@ -211,7 +228,7 @@ export class DaemonPtyCheckpointScheduler {
       () => checkpointNext()
     )
     await Promise.all(workers)
-    return completed
+    return deferred
   }
 
   private async checkpointSession(

@@ -5,6 +5,13 @@ export class FinalCheckpointWaitExpiredError extends Error {
   }
 }
 
+export class FinalCheckpointNotWrittenError extends Error {
+  constructor(sessionId: string) {
+    super(`Final history checkpoint could not be written to disk: ${sessionId}`)
+    this.name = 'FinalCheckpointNotWrittenError'
+  }
+}
+
 export class TerminalKilledError extends Error {
   constructor(sessionId: string) {
     super(`Session "${sessionId}" was explicitly killed`)

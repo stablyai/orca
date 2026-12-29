@@ -16,7 +16,10 @@ import {
   removeTerminalHistorySessionTrees,
   schedulePendingSessionTreeRemovals
 } from './terminal-history-session-tombstone'
-import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
+import {
+  TerminalHistorySessionWriter,
+  type KeptOutputBatch
+} from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
@@ -30,6 +33,8 @@ import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { TerminalHistoryMutationTracker } from './terminal-history-mutation-tracker'
 import type {
+  HistoryAppendResult,
+  HistoryCheckpointOptions,
   HistoryCheckpointResult,
   HistoryManagerOptions,
   OpenSessionOptions
@@ -100,7 +105,7 @@ export class HistoryManager {
       throw new Error('terminal_history_recovery_already_frozen')
     }
 
-    this.writers.delete(sessionId)
+    this.releaseWriter(sessionId)
     const handle: HistoryRecoveryFreeze = {
       sessionId,
       token: randomUUID()
@@ -197,11 +202,20 @@ export class HistoryManager {
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
     // Stop checkpoints from overwriting the only valid recovered scrollback.
-    this.writers.delete(sessionId)
+    this.releaseWriter(sessionId)
     if (recoveryFreeze) {
       this.abandonRecoveryFreeze(recoveryFreeze)
     }
     this.disabledSessions.delete(sessionId)
+  }
+
+  /** Output a failed save still holds is in no other place, so it gets one last try. */
+  private releaseWriter(sessionId: string): void {
+    const writer = this.writers.get(sessionId)
+    this.writers.delete(sessionId)
+    if (writer?.hasFailedWrite) {
+      void this.mutations.track(sessionId, writer.appendIncrements(0, [])).catch(() => {})
+    }
   }
 
   /** checkpoint-due appended but wants compaction; needs-checkpoint (log full) appended nothing. */
@@ -209,12 +223,9 @@ export class HistoryManager {
     sessionId: string,
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
-    const writer =
-      !this.disabledSessions.has(sessionId) && records.length > 0
-        ? this.writers.get(sessionId)
-        : null
-    if (!writer) {
+  ): Promise<HistoryAppendResult> {
+    const writer = this.disabledSessions.has(sessionId) ? null : this.writers.get(sessionId)
+    if (!writer || (records.length === 0 && !writer.hasFailedWrite)) {
       return Promise.resolve('ok')
     }
     return this.mutations.track(
@@ -231,7 +242,8 @@ export class HistoryManager {
     return writer
       ? this.mutations.track(
           sessionId,
-          writer.recordProbedCwd(cwd).catch((err) => this.handleWriteError(sessionId, err))
+          // The next save records it again.
+          writer.recordProbedCwd(cwd).catch(() => {})
         )
       : Promise.resolve()
   }
@@ -239,7 +251,7 @@ export class HistoryManager {
   checkpoint(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<HistoryCheckpointResult> {
     return this.mutations.track(sessionId, this.checkpointUntracked(sessionId, snapshot, opts))
   }
@@ -247,7 +259,7 @@ export class HistoryManager {
   private async checkpointUntracked(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<HistoryCheckpointResult> {
     if (this.disabledSessions.has(sessionId)) {
       return 'unavailable'
@@ -263,7 +275,8 @@ export class HistoryManager {
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
+        // The next full save stamps it again.
+        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel).catch(() => {})
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)
@@ -306,6 +319,22 @@ export class HistoryManager {
 
   disabledSessionCount(): number {
     return this.disabledSessions.size
+  }
+
+  /** The disk refused the tab's last save; ending its terminal now would lose that output. */
+  hasFailedWrite(sessionId: string): boolean {
+    return (
+      !this.disabledSessions.has(sessionId) && this.writers.get(sessionId)?.hasFailedWrite === true
+    )
+  }
+
+  async outputMissingFromFiles(sessionId: string): Promise<KeptOutputBatch[] | null> {
+    return (await this.writers.get(sessionId)?.outputMissingFromFiles()) ?? null
+  }
+
+  keepForNextSave(sessionId: string, error: unknown, batch: KeptOutputBatch): boolean {
+    const writer = this.disabledSessions.has(sessionId) ? null : this.writers.get(sessionId)
+    return writer?.keepForNextSave(error, batch) === true
   }
 
   /** Its files are damaged and not replaced yet. */

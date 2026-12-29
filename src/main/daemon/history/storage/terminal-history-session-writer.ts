@@ -1,6 +1,10 @@
 import { promises as fsPromises } from 'node:fs'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { isFileMissing } from '#shared/errors/errno-code'
+import {
+  renameFileWithWindowsRetryAsync,
+  retryWindowsFileOperationAsync
+} from '../../../../shared/file-write/windows-retry-file-operations'
 import {
   decodeLogHeader,
   encodeLogBatch,
@@ -27,12 +31,21 @@ import {
   PRIVATE_FILE_MODE,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
+import type {
+  HistoryAppendResult,
+  HistoryCheckpointOptions
+} from './terminal-history-manager-options'
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
 // Leaves room for later batches, so compaction can fold the log while it still holds every drained record.
 const LOG_CHECKPOINT_DUE_BYTES = LOG_MAX_BYTES / 2
+const KEPT_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
+
+const EMPTY_OUTPUT: PendingOutputRecord = { kind: 'output', data: '' }
+
+export type KeptOutputBatch = { seq: number; records: PendingOutputRecord[] }
 
 export class TerminalHistorySessionWriter {
   readonly checkpointPath: string
@@ -41,6 +54,11 @@ export class TerminalHistorySessionWriter {
   private logBytes: number | null
   private logStateLoad: Promise<void> | null = null
   private lastRecordedCwd: string | null = null
+  /** Batches the disk refused; the daemon no longer has them. */
+  private kept: KeptOutputBatch[] = []
+  private keptBytes = 0
+  private lastWriteFailed = false
+  private logTorn = false
 
   constructor(
     readonly dir: string,
@@ -61,33 +79,132 @@ export class TerminalHistorySessionWriter {
     return this.damaged !== null
   }
 
+  get hasFailedWrite(): boolean {
+    return this.lastWriteFailed
+  }
+
   async appendIncrements(
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
+  ): Promise<HistoryAppendResult> {
     if (this.damaged) {
       return 'needs-checkpoint'
     }
-    await this.resolveLogState()
-    const batch = encodeLogBatch(seq, records)
-    const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
-    if (projectedBytes > LOG_MAX_BYTES) {
-      return 'needs-checkpoint'
+    const added = records.length > 0 ? [{ seq, records }] : []
+    try {
+      await this.resolveLogState()
+      const batch = Buffer.concat(
+        [...this.kept, ...added].map((entry) => encodeLogBatch(entry.seq, entry.records))
+      )
+      const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
+      if (
+        projectedBytes > LOG_MAX_BYTES ||
+        !(await retryWindowsFileOperationAsync(() => this.appendToLog(batch)))
+      ) {
+        return 'needs-checkpoint'
+      }
+    } catch (error) {
+      if (!this.keepForNextSave(error, added[0])) {
+        throw error
+      }
+      return 'not-written'
     }
+    this.dropKept()
+    return (this.logBytes ?? 0) > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
+  }
+
+  /** False when the log is no longer the one this writer wrote. */
+  private async appendToLog(batch: Buffer): Promise<boolean> {
     if (this.logBytes === 0) {
       await fsPromises.writeFile(this.logPath, encodeLogHeader(this.logGeneration ?? 0), {
         mode: PRIVATE_FILE_MODE
       })
       this.logBytes = LOG_HEADER_BYTES
+    } else if (this.logTorn && !(await this.cutTornLog())) {
+      return false
     }
+    this.logTorn = true
     await fsPromises.appendFile(this.logPath, batch, { mode: PRIVATE_FILE_MODE })
+    this.logTorn = false
     this.logBytes = (this.logBytes ?? LOG_HEADER_BYTES) + batch.length
-    return this.logBytes > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
+    return true
+  }
+
+  private async cutTornLog(): Promise<boolean> {
+    const length = this.logBytes ?? 0
+    const handle = await fsPromises.open(this.logPath, 'r+')
+    try {
+      const header = Buffer.alloc(LOG_HEADER_BYTES)
+      await handle.read(header, 0, LOG_HEADER_BYTES, 0)
+      if ((await handle.stat()).size < length || decodeLogHeader(header) !== this.logGeneration) {
+        return false
+      }
+      await handle.truncate(length)
+    } finally {
+      await handle.close()
+    }
+    this.logTorn = false
+    return true
+  }
+
+  /** What a save must add to the files; null when only the live screen can replace them. */
+  async outputMissingFromFiles(): Promise<KeptOutputBatch[] | null> {
+    if (this.logTorn && !(await retryWindowsFileOperationAsync(() => this.cutTornLog()))) {
+      return null
+    }
+    return this.kept
+  }
+
+  /** False above the limit; the caller then stops saving the tab. */
+  keepForNextSave(error: unknown, batch?: KeptOutputBatch): boolean {
+    if (batch && this.keptBytes >= KEPT_OUTPUT_MAX_BYTES) {
+      this.dropKept()
+      return false
+    }
+    if (batch) {
+      // Every take has a number, and a missing one makes the whole log unreadable.
+      const records = batch.records.length > 0 ? batch.records : [EMPTY_OUTPUT]
+      this.kept.push({ seq: batch.seq, records })
+      this.keptBytes += encodeLogBatch(batch.seq, records).length
+    }
+    if (!this.lastWriteFailed) {
+      console.warn('[history] save failed; trying again at the next one:', this.dir, error)
+    }
+    this.lastWriteFailed = true
+    return true
+  }
+
+  private dropKept(): void {
+    this.kept = []
+    this.keptBytes = 0
+    this.lastWriteFailed = false
   }
 
   async checkpoint(
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
+  ): Promise<{ result: 'committed' | 'not-written' } | { result: 'retryable'; error: Error }> {
+    let published = false
+    try {
+      return await this.writeCheckpoint(snapshot, opts, () => {
+        published = true
+      })
+    } catch (error) {
+      const batch =
+        !published && opts?.pendingOutputSeq !== undefined && opts.drainedRecords
+          ? { seq: opts.pendingOutputSeq, records: opts.drainedRecords }
+          : undefined
+      if (!this.keepForNextSave(error, batch)) {
+        throw error
+      }
+      return { result: 'not-written' }
+    }
+  }
+
+  private async writeCheckpoint(
+    snapshot: TerminalSnapshot,
+    opts: HistoryCheckpointOptions | undefined,
+    onPublished: () => void
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
     // Damaged metadata can be any size, and this save replaces it.
     const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
@@ -116,11 +233,19 @@ export class TerminalHistorySessionWriter {
       }
     }
     await this.publishCheckpoint(data)
-    await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
-      mode: PRIVATE_FILE_MODE
-    })
+    onPublished()
+    this.dropKept()
+    this.logTorn = false
     this.logGeneration = generation
-    this.logBytes = LOG_HEADER_BYTES
+    this.logBytes = 0
+    try {
+      await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
+        mode: PRIVATE_FILE_MODE
+      })
+      this.logBytes = LOG_HEADER_BYTES
+    } catch {
+      // The old log no longer counts beside this checkpoint; the next append writes the header.
+    }
     this.lastRecordedCwd = effectiveCwd
     if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
       await updateTerminalHistoryProbedCwd(this.dir, null)
@@ -219,8 +344,11 @@ export class TerminalHistorySessionWriter {
       } finally {
         await handle.close()
       }
-    } catch {
-      // An unreadable log falls back to a fresh header using the checkpoint generation.
+    } catch (error) {
+      // Starting over on a log that is only locked would erase it.
+      if (!isFileMissing(error)) {
+        throw error
+      }
     }
     if (headerGeneration !== null) {
       this.logGeneration = headerGeneration

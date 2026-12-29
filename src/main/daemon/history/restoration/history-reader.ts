@@ -49,9 +49,13 @@ const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
 type ColdRestoreDetectionOptions = {
   ignoreCleanEnd?: boolean
   wslDistro?: string
+  /** For a save that replaces the files: rows it could not read would be lost. */
+  throwIfLocked?: boolean
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
 }
+
+export class TerminalHistoryLockedError extends Error {}
 
 export class HistoryReader {
   private basePath: string
@@ -87,6 +91,9 @@ export class HistoryReader {
     opts?: ColdRestoreDetectionOptions
   ): Promise<ColdRestoreInfo | null> {
     const detection = await this.detectColdRestoreState(sessionId, opts)
+    if (opts?.throwIfLocked && 'couldNotRead' in detection) {
+      throw new TerminalHistoryLockedError()
+    }
     return detection.status === 'restored' ? detection.restoreInfo : null
   }
 

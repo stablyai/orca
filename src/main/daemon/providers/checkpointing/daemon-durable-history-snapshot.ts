@@ -70,6 +70,7 @@ export async function foldDurableHistorySnapshot(opts: {
       : undefined
   const restoreInfo = await opts.historyReader.detectColdRestore(opts.sessionId, {
     ignoreCleanEnd: true,
+    throwIfLocked: true,
     wslDistro: opts.wslDistro,
     ...(continueLogReplay ? { continueLogReplay } : {})
   })
