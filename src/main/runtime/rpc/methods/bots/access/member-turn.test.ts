@@ -15,6 +15,7 @@ import {
   type BotWriterLines,
   createBotWriterLines
 } from '../../../../../bots/turns/bot-writer-line'
+import { runtimeBotAutomationSessions } from '../../../../../bots/runs/bot-automation-sessions'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
@@ -82,6 +83,7 @@ const leasChat = [
 ]
 
 let folder = ''
+let runtime: ReturnType<typeof setupBotMail>['runtime']
 let run: (method: string, sessionId?: string) => Promise<string>
 let withHome: (chat: string) => Promise<AutomationBotTarget>
 let lines: BotWriterLines
@@ -92,7 +94,9 @@ let shares: BotShare[]
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-member-turn-'))
-  const { db, runtime } = setupBotMail(h)
+  const mail = setupBotMail(h)
+  const { db } = mail
+  runtime = mail.runtime
   shares = [
     { ...share('lea', 'Lea'), shareId: 'team-t1-lea' },
     share('ben', 'Ben'),
@@ -231,6 +235,28 @@ it.each<[string, Record<string, unknown>[], refused: boolean, chat?: string]>([
   expect(await run('bots.memory.forget', chat)).toEqual(refused ? REFUSED : 'ran')
 })
 
+it('runs a removed person’s resumed automation, but none for somebody the team no longer has', async () => {
+  const homeOf = (home: string) =>
+    runtimeBotAutomationSessions(runtime).homeOf(makeTestBot({ id: 'ranger', shares }), {
+      botId: 'ranger',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      home
+    })
+  shares = shares.filter((entry) => entry.shareId !== 'share-ana')
+  expect(homeOf('ana')).toEqual({ accountId: 'ana' })
+  expect(homeOf('lea')).toEqual({ accountId: 'lea' })
+  await saveTeam({ ben: 'admin' })
+  expect(() => homeOf('lea')).toThrow('no longer has this bot')
+  expect(homeOf('ana')).toEqual({ accountId: 'ana' })
+})
+
+it('reads nothing for a bot without a team', () => {
+  vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
+  const caller = { caller: LOCAL_CLI_RPC_CALLER }
+  expect(memberTurnRefuses(runtime, 'bots.update', {}, RANGER_THREAD, caller)).toBe(false)
+})
+
 it('reads the role as it is when the command runs', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('ben'))]
   await saveTeam({ lea: 'member', ben: 'member' })
@@ -270,6 +296,8 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   saved = { bot: { ...bot, home: 'lea' } }
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)
+  // The owner's, though it runs in Lea's chat.
+  expect(await removes({ bot: { ...bot, chat: { sessionId: RANGER_CHAT } } })).toBe(true)
   journals[RANGER_THREAD] = [message('m2', typed('ben'))]
   expect(await withHome(RANGER_THREAD)).toEqual(bot)
 })

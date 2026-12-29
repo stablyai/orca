@@ -47,9 +47,15 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 ])
 
 const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
+  'automation.runNow',
+  'folderWorkspace.delete',
+  'projectHostSetup.clone',
+  'projectHostSetup.setupExistingFolder',
+  'repo.add',
   'terminal.create',
   'terminal.split',
   'worktree.create',
+  'worktree.rm',
   'bots.update',
   'settings.update'
 ])
@@ -57,9 +63,7 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
 
 function namesChatCaller(method: string): boolean {
-  return (
-    SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.') || memberMayNotRun(method)
-  )
+  return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
 }
 
 function namesDesktopBridgeCaller(method: string): boolean {
@@ -130,8 +134,13 @@ export class OrchestrationRequestEvidence {
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
-    return namesChatCaller(method) && !request.remote && this.chatCaller
+    if (request.remote || !this.chatCaller) {
+      return {}
+    }
+    return namesChatCaller(method)
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
-      : {}
+      : memberMayNotRun(method)
+        ? { memberCheckChat: this.chatCaller.agentSessionId }
+        : {}
   }
 }

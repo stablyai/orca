@@ -5,7 +5,6 @@ import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { isAutomationWrite, memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
-import { workPersonOfAutomation } from '../../../../../bots/team-share/work-person'
 import type { BotWriteTurn } from '../../../../../bots/access/bot-owner-writes'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -33,17 +32,11 @@ function membersAmong(
  *  when it can't be read. */
 async function onlyMembersOfTurn(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  botId: string
 ): Promise<{ botId: string; members: string[] } | null> {
-  const botId = botOfSession(runtime.parts.bots.records, sessionId)?.id
   const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
-  if (
-    !botId ||
-    !read ||
-    read.turn.rootItemId === null ||
-    read.turn.readBack ||
-    read.turn.typedByUnnamed
-  ) {
+  if (!read || read.turn.rootItemId === null || read.turn.readBack || read.turn.typedByUnnamed) {
     return null
   }
   const { members, alone } = membersAmong(runtime, botId, read.turn)
@@ -80,7 +73,7 @@ type AutomationWrite = {
 }
 
 /** Whether to refuse a command a bot's chat runs in a Member's turn; false, with nothing read, for a
- *  call that changes no bot or that a person makes. A session id names a chat only on its own host. */
+ *  call that changes no bot, that a person makes, or of a bot without a team. A session id names a chat only on its own host. */
 export function memberTurnRefuses(
   runtime: OrcaRuntimeService,
   method: string,
@@ -101,13 +94,18 @@ export function memberTurnRefuses(
   ) {
     return false
   }
-  return onlyMembersOfTurn(runtime, sessionId)
+  const { records } = runtime.parts.bots
+  const callingBot = botOfSession(records, sessionId)
+  if (!callingBot || !records.shareRoles.teamOf(callingBot.id)) {
+    return false
+  }
+  return onlyMembersOfTurn(runtime, sessionId, callingBot.id)
     .then((wrote) => {
       const savedId = write.id ?? write.automationId
       if (!wrote || !isAutomationWrite(method)) {
         return wrote !== null
       }
-      // Nor one with a check command, which would not run (`botPrecheckHomeOf`).
+      // Nor one with a check command, which would not run (`botPrecheckRefusal`).
       if (write.precheck || write.updates?.precheck) {
         return true
       }
@@ -116,12 +114,11 @@ export function memberTurnRefuses(
         return write.bot?.botId !== wrote.botId || write.callerSessionId !== sessionId
       }
       const { bot } = runtime.parts.commands.automations.show(savedId)
-      const person = workPersonOfAutomation(runtime, bot)
       const movedTo = write.updates?.bot?.botId ?? bot?.botId
       return (
-        person === 'owner' ||
         movedTo !== bot?.botId ||
-        wrote.members.some((accountId) => accountId !== person.accountId)
+        // One saved for nobody is the owner's, whoever's chat it runs in.
+        wrote.members.some((accountId) => accountId !== bot?.home)
       )
     })
     .catch(() => false)

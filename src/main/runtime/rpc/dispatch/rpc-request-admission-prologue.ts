@@ -138,7 +138,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         runtime,
         method.name,
         admitted.params,
-        request.orchestrationCompatibilityEvidence?.agentSessionId,
+        request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
         options
       )
       // Names nobody: the bot may repeat it where people outside the team read.

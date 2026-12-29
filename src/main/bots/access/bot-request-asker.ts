@@ -103,6 +103,8 @@ export type BotActingTurnLookups = {
   personName?: (accountId: string) => string | null
   /** The shared agent whose chat this is, for who typed a message (`botMessageTypist`). */
   bot?: Pick<Bot, 'shares'> | null
+  /** The agent has a team, so a turn Orca continued reads whom it goes on for. */
+  onTeam?: boolean
 }
 
 /** The people Orca recorded on a bot request: whom the chain acts for, who asked at its start, and
@@ -177,7 +179,7 @@ export function readBotActingTurnWithin(
           carried: [...(newest.carried ?? []), ...turn.askedBy, ...(turn.carried ?? [])]
         }
       : turn
-    if (!lookups.bot?.shares?.length || !window[0] || !isOrcasOwnMessage(window[0].body)) {
+    if (!lookups.onTeam || !window[0] || !isOrcasOwnMessage(window[0].body)) {
       return newest
     }
   }

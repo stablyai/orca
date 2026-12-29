@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { Bot } from '../../../shared/bot-types'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -217,7 +218,10 @@ export function runtimeBotAutomationSessions(
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
     homeOf: (bot, target) => {
-      assertAutomationPersonHasBot(runtime, bot, target)
+      const refusal = automationPersonRefusal(runtime, bot, target)
+      if (refusal) {
+        throw new Error(refusal)
+      }
       return automationHome(runtime, bot, target)
     }
   })
@@ -237,16 +241,25 @@ export function runtimeBotAutomationSessions(
   }
 }
 
-export function assertAutomationPersonHasBot(
+/** Why an automation can't run for its person now: the team that gave them the bot no longer does. One
+ *  the owner resumed after removing their share runs. */
+export function automationPersonRefusal(
   runtime: OrcaRuntimeService,
-  bot: Pick<Bot, 'id'>,
+  bot: Pick<Bot, 'id' | 'shares'>,
   target: Pick<AutomationBotTarget, 'home'> | undefined
-): void {
-  const { shareRoles } = runtime.parts.bots.records
-  const access = target?.home && shareRoles.accessOf({ botId: bot.id, accountId: target.home })
-  if (access === 'none' || access === 'paused') {
-    throw new Error('The person this automation is for no longer has this bot.')
+): string | null {
+  const accountId = target?.home
+  const throughTeam = bot.shares?.some(
+    (share) =>
+      share.kind === 'account' && share.accountId === accountId && isTeamShareId(share.shareId)
+  )
+  if (!accountId || !throughTeam) {
+    return null
   }
+  const access = runtime.parts.bots.records.shareRoles.accessOf({ botId: bot.id, accountId })
+  return access === 'none' || access === 'paused'
+    ? 'The person this automation is for no longer has this bot.'
+    : null
 }
 
 async function reconcileLimitedBackgroundRuns(

@@ -118,21 +118,27 @@ describe('the chat a bot automation precheck runs as', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run's target is only its bot and folder here.
     const resolved = {
       ok: true,
-      bot: BOT,
+      bot: { ...BOT, shares: [{ ...ALICE_SHARE, shareId: 'team-t1-alice' }] },
       cwd: process.cwd()
     } as unknown as AutomationRunTargetResult
     const check = (access: string) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whether they have the bot is read.
       const runtime = {
-        parts: { bots: { records: { shareRoles: { accessOf: () => access } } } }
+        parts: {
+          bots: {
+            records: { shareRoles: { accessOf: () => access, teamRoleNow: () => access } }
+          }
+        }
       } as unknown as OrcaRuntimeService
+      const options = botAutomationServiceOptions(runtime)
       return runAutomationRequestPrecheck(
         store,
         'a1',
         'r1',
         () => resolved,
         new AbortController().signal,
-        botAutomationServiceOptions(runtime).botPrecheckHomeOf
+        options.botPrecheckHomeOf,
+        options.botPrecheckRefusal
       )
     }
     // It runs as the chat it is for, whoever's that is.

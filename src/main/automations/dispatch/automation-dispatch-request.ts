@@ -1,5 +1,8 @@
-import { errorMessage } from '#shared/errors/error-message'
-import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
+import {
+  botAutomationPrecheckEnv,
+  type BotPrecheckHomeOf,
+  type BotPrecheckRefusal
+} from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -269,7 +272,8 @@ export async function runAutomationRequestPrecheck(
   runId: string,
   resolveTarget: (automation: Automation) => AutomationRunTargetResult,
   signal: AbortSignal,
-  botPrecheckHomeOf?: BotPrecheckHomeOf
+  botPrecheckHomeOf?: BotPrecheckHomeOf,
+  botPrecheckRefusal?: BotPrecheckRefusal
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -286,20 +290,20 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
+  const refusal =
+    automation.bot && 'bot' in target && botPrecheckRefusal?.(target.bot, automation.bot)
+  if (refusal) {
+    return failedPrecheckResult(automation.precheck, Date.now(), refusal)
+  }
   // cmd.exe cannot start in a UNC folder and silently runs in C:\Windows instead.
   const localCwd =
     'repo' in target && isWslUncPath(target.cwd) && !isWslUncPath(target.repo.path)
       ? target.repo.path
       : target.cwd
-  let botEnv: Record<string, string> | undefined
-  try {
-    botEnv =
-      automation.bot && 'bot' in target && botPrecheckHomeOf
-        ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
-        : undefined
-  } catch (error) {
-    return failedPrecheckResult(automation.precheck, Date.now(), errorMessage(error))
-  }
+  const botEnv =
+    automation.bot && 'bot' in target && botPrecheckHomeOf
+      ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
+      : undefined
   return await runAutomationPrecheck({
     precheck: automation.precheck,
     signal,
