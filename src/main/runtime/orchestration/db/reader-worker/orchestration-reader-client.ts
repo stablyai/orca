@@ -93,6 +93,9 @@ const IN_PLACE: {
   botItemCommentMail: () => {
     throw new Error('botItemCommentMail needs an orchestration database file')
   },
+  botGroupOutline: () => {
+    throw new Error('botGroupOutline must run on the reader worker thread')
+  },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
   mailboxesHoldingMail: () => {

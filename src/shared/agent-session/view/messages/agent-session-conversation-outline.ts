@@ -12,18 +12,12 @@ import {
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isExactQuietMarker } from '../../../bot-quiet-result'
-import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
-import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
-import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
-import { stripInlineMarkdown } from '../../../markdown/markdown-plain-inline'
 import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
 import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-dispatch-rejection'
+import { outlineReplyProse } from './agent-session-outline-text'
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
 import { projectNativeChatTranscriptMessages } from '../../../native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatTurnMembership } from '../../../native-chat/transcript/turns/native-chat-turn-membership'
-
-/** Cap previews on the host because the rail hides prose beyond two lines. */
-export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
 
 export type AgentSessionConversationOutlineEntry = {
   itemId: string
@@ -88,11 +82,7 @@ export function nativeChatUserMessagePreview(
 
 const replies = new WeakMap<readonly NativeChatBlock[], string>()
 
-// Far past the preview cap, so a link's address or a wrapped mark's closer is still read.
-const REPLY_SCAN_MAX_CHARS = 4_000
-
-/** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
- *  dropped, cut to the preview cap; empty for only the quiet marker. */
+/** An assistant message as preview prose; empty for only the quiet marker. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
   const cached = replies.get(blocks)
   if (cached !== undefined) {
@@ -102,41 +92,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   if (isExactQuietMarker(markdown)) {
     return ''
   }
-  const paragraphs: string[] = []
-  let inParagraph = false
-  let length = 0
-  const fences = createMarkdownFenceTracker()
-  // Lazily, stopping at the limit: a reply can be many thousands of lines.
-  for (const raw of iterateProcessOutputLines(markdown)) {
-    const line = raw.trim()
-    const continues = inParagraph
-    inParagraph = false
-    if (fences.consume(line) || fences.insideFence) {
-      continue
-    }
-    if (isNativeChatDirectiveLine(raw)) {
-      continue
-    }
-    const text = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
-    if (!/[\p{L}\p{N}]/u.test(text)) {
-      continue
-    }
-    // Bold can wrap onto the next line, so a paragraph is cleaned as a whole.
-    paragraphs.push(continues && text === line ? `${paragraphs.pop()}\n${text}` : text)
-    inParagraph = true
-    length += text.length
-    if (length > REPLY_SCAN_MAX_CHARS) {
-      break
-    }
-  }
-  const prose = truncateOutlinePreview(
-    paragraphs
-      .map((text) => stripInlineMarkdown(text.slice(0, REPLY_SCAN_MAX_CHARS)))
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
-    AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS
-  )
+  const prose = outlineReplyProse(markdown)
   replies.set(blocks, prose)
   return prose
 }
@@ -168,16 +124,6 @@ export function nativeChatTurnReplyPreviews(
     }
   }
   return replies
-}
-
-/** Cuts on a code-point boundary so a clipped emoji never leaves a lone surrogate. */
-export function truncateOutlinePreview(text: string, maxChars: number): string {
-  if (text.length <= maxChars) {
-    return text
-  }
-  const last = text.charCodeAt(maxChars - 1)
-  const end = last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars
-  return text.slice(0, end).trimEnd()
 }
 
 /** Project the whole journal: neighbours decide whether a user row survives, and journal position sets its order. Leave previews uncut for the reply bound. */

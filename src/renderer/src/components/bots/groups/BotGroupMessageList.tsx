@@ -22,6 +22,7 @@ import { measureNativeChatRowElement } from '../../native-chat/viewport/virtuali
 import { useNativeChatRowMeasure } from '../../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
 import { useNativeChatViewMemory } from '../../native-chat/pane/ownership/native-chat-view-memory'
+import type { NativeChatRailVirtualItem } from '../../native-chat/viewport/rail/native-chat-active-rail-item'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -70,6 +71,7 @@ export function BotGroupMessageList({
   onStop,
   onReply,
   revealRef,
+  rowsRef,
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
@@ -98,6 +100,8 @@ export function BotGroupMessageList({
   onReply: (botId: string) => void
   /** Scrolls to a loaded message's row, or its turn's, drawn or not; false when it is not loaded. */
   revealRef: React.Ref<(messageId: string) => boolean>
+  /** Reads the mounted rows' places, for the rail. */
+  rowsRef: React.Ref<() => readonly NativeChatRailVirtualItem[]>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
@@ -268,6 +272,7 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  useImperativeHandle(rowsRef, () => () => virtualizer.getVirtualItems(), [virtualizer])
   useImperativeHandle(
     revealRef,
     () => (messageId: string) => {

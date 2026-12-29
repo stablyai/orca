@@ -27,6 +27,7 @@ import {
 } from '../../../../bots/items/bot-items-linked-worker-print-reads'
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readBotGroupOutline } from '../../../../bots/groups/bot-group-outline-read'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
@@ -146,6 +147,8 @@ function runRead(
         ? { to_handle: row.to_handle, read: Number(row.read) }
         : null
     }
+    case 'botGroupOutline':
+      return readBotGroupOutline(connection, request.args)
     case 'inboxReply':
       return readInboxReply(connection, request.args)
     case 'mailboxesHoldingMail':

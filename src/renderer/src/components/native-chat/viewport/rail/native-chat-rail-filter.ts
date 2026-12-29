@@ -7,7 +7,7 @@ import {
 import {
   AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS,
   truncateOutlinePreview
-} from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
+} from '#shared/agent-session/view/messages/agent-session-outline-text'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 

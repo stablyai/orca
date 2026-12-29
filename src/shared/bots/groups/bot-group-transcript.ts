@@ -2,6 +2,7 @@ import { structuralValuesEqual } from '../../collections/structural-value-equali
 import type { BotGroup, BotGroupMessage } from './bot-group'
 import type { BotGroupPostedReply } from './bot-group-schema'
 import type { BotGroupReplyRange } from './bot-group-command-schemas'
+import type { AgentSessionConversationOutline } from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 
 export type BotGroupTranscript = {
   group: BotGroup
@@ -11,6 +12,8 @@ export type BotGroupTranscript = {
   replyCursor?: number
   beforeSequence?: number
   hasEarlier: boolean
+  /** The answer to a read for it. */
+  outline?: AgentSessionConversationOutline
 }
 
 export type ReadRoom = (query: {

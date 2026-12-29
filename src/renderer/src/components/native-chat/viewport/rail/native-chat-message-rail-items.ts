@@ -6,7 +6,6 @@ import {
   nativeChatUserMessagePreview
 } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 
 /** The rail never draws more ticks than this; a longer thread is sampled and listed. */
 export const NATIVE_CHAT_RAIL_MAX_TICKS = 20
@@ -38,6 +37,13 @@ export type NativeChatRailItem = {
   reply?: string
   /** On an outline item that did not open its turn: the message that did. */
   turnKey?: string
+}
+
+/** What the rail reads of a drawn row: its prompts, if it has any, and the turn it belongs to. */
+export type NativeChatRailRow = {
+  message?: NativeChatMessage
+  updates?: readonly NativeChatMessage[]
+  turnKey: string | undefined
 }
 
 /** A user message older than the loaded window, oldest first. */
@@ -95,13 +101,13 @@ export function nativeChatRailTurnReply(
 }
 
 export function buildNativeChatRailItems(
-  slots: readonly NativeChatTranscriptSlot[],
+  slots: readonly NativeChatRailRow[],
   previous: readonly NativeChatRailItem[] = []
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
   for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
     const slot = slots[slotIndex]!
-    if (slot.kind !== 'message') {
+    if (!slot.message) {
       continue
     }
     const updates = slot.updates
