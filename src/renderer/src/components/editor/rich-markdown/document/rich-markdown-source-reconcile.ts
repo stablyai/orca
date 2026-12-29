@@ -26,8 +26,8 @@ export type ReconcileSerializedMarkdownParams = {
   baseCanonical: string
   /** Canonical serialization after the user's edit (getMarkdown, always LF). */
   edited: string
-  /** Reparse through the live pipeline; null is a failed proof requiring canonical fallback. */
-  roundTrip: (markdown: string) => string | null
+  /** Reparse through the live pipeline; a null result is a failed proof requiring canonical fallback. Null when the caller proves the result. */
+  roundTrip: ((markdown: string) => string | null) | null
   /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
   timeLeft?: () => number
 }
@@ -86,6 +86,10 @@ export function reconcileSerializedMarkdown({
   const merge = (base: string, edit: string): string | null =>
     mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft)
   const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
+  const mergedLf = merge(tightBase, tightEdit)
+  if (mergedLf === null) {
+    return restoreEol(editedLf, eol)
+  }
   let reopenedEdit: string | null | undefined
   const tried = new Set<string>()
   const provedSource = (sourceLf: string): string | null => {
@@ -94,6 +98,9 @@ export function reconcileSerializedMarkdown({
     }
     tried.add(sourceLf)
     const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
+    if (!roundTrip) {
+      return reconciledLf
+    }
     // Reject placements that open unlike the canonical edit, which may itself reopen changed.
     const reparsed = roundTrip(reconciledLf)
     if (reparsed === null) {
@@ -116,10 +123,11 @@ export function reconcileSerializedMarkdown({
       : (provedSource(matchInsertedListMarkers(merged, mergeOurs)) ??
         provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
         provedSource(merged))
-  const indented = matchListIndents(mergeOurs, [tightBase, tightEdit])
+  // Matched indents are a guess, so they need a proof of their own.
+  const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit])
   const provedLf =
     (indented && provedMerge(merge(indented[0], indented[1]))) ??
-    provedMerge(merge(tightBase, tightEdit)) ??
+    provedMerge(mergedLf) ??
     // Without the blank line, some edits would turn the list below into text.
     (isTightened ? provedMerge(merge(baseLf, editedLf)) : null)
   return restoreEol(provedLf ?? editedLf, eol)

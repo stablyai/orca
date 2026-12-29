@@ -166,7 +166,7 @@ function reconcileBlock(
         originalSource: previous.source,
         baseCanonical: canonical,
         edited: block.source,
-        roundTrip: roundTrip ?? (() => block.source),
+        roundTrip,
         timeLeft
       })
 }
