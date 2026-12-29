@@ -19,6 +19,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getComposerMemberDraft,
+  offeredGitMembers,
   setComposerMemberBaseBranch,
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
@@ -80,11 +81,10 @@ export function ComposerMemberBaseBranchesSection({
     if (!resolvedProject?.members) {
       return { gitMembers: [], anchor: undefined }
     }
-    const folderAnchor = anchorRepo ? isFolderRepo(anchorRepo) : false
-    if (!folderAnchor && resolvedProject.members.length <= 1) {
-      return { gitMembers: [], anchor: undefined }
-    }
-    const members = resolvedProject.members.filter((member) => member.kind === 'git')
+    const members = offeredGitMembers(
+      resolvedProject.members,
+      Boolean(anchorRepo && isFolderRepo(anchorRepo))
+    )
     const anchorPath = anchorRepo && normalizeRuntimePathForComparison(anchorRepo.path)
     const anchor =
       members.find((member) => member.repoId === repoId) ??

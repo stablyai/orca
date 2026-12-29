@@ -246,7 +246,8 @@ function usePageDraft(
     ]),
     cardProps.selectedRepoProjectId,
     modalData.resumed?.members,
-    isRestoredTarget
+    isRestoredTarget,
+    !cardProps.selectedRepoIsGit
   )
   const readResume = (): ComposerModalData =>
     startPageResume({

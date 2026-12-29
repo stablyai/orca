@@ -3,6 +3,10 @@ import { createElement, isValidElement, type ComponentProps, type ReactNode } fr
 import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import {
+  setComposerGitMembers,
+  setComposerMemberBaseBranch
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import { loadQuickStartupPlan } from '@/hooks/composer-state/submission/load-quick-startup-plan'
 import { useAppStore } from '@/store'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
@@ -309,6 +313,69 @@ it.each([
     ])
   }
 )
+
+it.each([
+  ['drops', false],
+  ['keeps', true]
+])('%s repo picks; every repo still in the project: %s', async (_verb, stays) => {
+  const project = (...repoIds: string[]) => ({
+    id: 'team',
+    displayName: 'team',
+    badgeColor: '#000',
+    sourceRepoIds: ['shop'],
+    members: repoIds.map((repoId) => ({
+      id: repoId,
+      repoId,
+      displayName: repoId,
+      kind: 'git' as const
+    })),
+    createdAt: 0,
+    updatedAt: 0
+  })
+  const { path } = store().repos[0]!
+  useAppStore.setState({
+    projects: [project('shop', 'docs')],
+    projectHostSetups: [
+      {
+        id: 'shop',
+        projectId: 'team',
+        hostId: 'local',
+        repoId: 'shop',
+        path,
+        displayName: 'shop',
+        setupState: 'ready',
+        setupMethod: 'legacy-repo',
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ]
+  })
+  const failLookup = holdIssueLookup()
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  setComposerGitMembers(null, 'team', ['shop'])
+  setComposerMemberBaseBranch(null, 'team', 'shop', 'release')
+  await pass(10)
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  if (!stays) {
+    useAppStore.setState({ projects: [project('shop')] })
+  }
+  act(() => clickReopen())
+  form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('patch'))
+  act(() => form.card().onCreate())
+  await pass(100)
+  // Hidden with a single repo, they would still win over the branch the form shows.
+  expect(requests().map((request) => request.memberBaseBranches)).toEqual([
+    stays ? { shop: 'release' } : undefined
+  ])
+})
 
 it.each([
   ['picking a project with the same repo id on another host', false, 'there'],
