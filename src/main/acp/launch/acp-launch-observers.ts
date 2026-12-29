@@ -27,8 +27,12 @@ export type AcpChildSessionObserver = {
   dispose(): void
 }
 
+/** What an observer may read of the chat's launch, including the program it runs. */
+export type AcpChildSessionObserverLaunch = Pick<AcpStructuredLaunch, 'args' | 'env'> &
+  Partial<Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'configuredProgram'>>
+
 export type AcpChildSessionObserverFactory = (input: {
-  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
+  launch: AcpChildSessionObserverLaunch
   providerSessionId: string
   emit: (method: string, params: unknown) => void
   now: () => number

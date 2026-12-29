@@ -20,7 +20,7 @@ export function createPerplexityWorkerLinks(
   return {
     spawnCalled: (label, callId) => void calls.set(label, callId),
     replied(text) {
-      reply = (reply + text).slice(-MAX_LINK_TEXT)
+      reply += text
       for (const [link, label, url] of reply.matchAll(WORKER_LINK)) {
         const id = perplexityTaskId(url)
         const callId = label === undefined ? undefined : calls.get(label)
@@ -32,6 +32,8 @@ export function createPerplexityWorkerLinks(
         calls.delete(label)
         started({ id, label, callId })
       }
+      // Kept for a link split across chunks.
+      reply = reply.slice(-MAX_LINK_TEXT)
     }
   }
 }

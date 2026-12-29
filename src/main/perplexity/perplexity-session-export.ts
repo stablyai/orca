@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
+import type { AcpChildSessionObserverLaunch } from '../acp/launch/acp-launch-observers'
 import { runPerplexityCommand } from './perplexity-command'
 
 const READ_TIMEOUT_MS = 20_000
@@ -97,18 +98,23 @@ export function parsePerplexitySessionExport(stdout: string): PerplexitySessionE
 }
 
 export function createPerplexitySessionReader(
-  env: NodeJS.ProcessEnv,
+  launch: AcpChildSessionObserverLaunch,
   signal: AbortSignal
 ): PerplexitySessionReader {
+  const { env, command, prefixArgs, configuredProgram } = launch
+  // A chat on the stock CLI may have kept running without a resolved program, so that one is looked up.
+  const configured =
+    configuredProgram && command ? { command, prefixArgs: prefixArgs ?? [] } : undefined
   const read = async (args: readonly string[], maxOutputBytes: number): Promise<string> => {
     const result = await runPerplexityCommand({
       args: ['computer', 'session', ...args],
+      ...(configured ? { configured } : {}),
       env,
       signal,
       timeoutMs: READ_TIMEOUT_MS,
       maxOutputBytes
     })
-    if (!result || result.timedOut || result.code !== 0) {
+    if (!result || result.timedOut || result.stdoutTruncated || result.code !== 0) {
       throw new Error('The Perplexity CLI could not read the session')
     }
     return result.stdout

@@ -45,21 +45,41 @@ type Worker = {
   past?: { startedAt?: number; updatedAt?: number }
   emitted: Set<string>
   failures: number
+  /** When its last finished read began; one that began inside the recheck window may be stale. */
+  readAt: number
   recheckUntil: number
 }
 
-/** The workers a reopened chat started earlier; its replay is not live, so they come from its saved session. */
-async function savedWorkers(
-  env: NodeJS.ProcessEnv,
-  providerSessionId: string,
+const isDue = (worker: Worker): boolean =>
+  worker.state === undefined || worker.state === 'working' || worker.recheckUntil > worker.readAt
+
+/** Finds the workers a reopened chat started earlier; its replay is not live, so they come from its saved
+ *  session. After repeated failures only workers started from now on show. */
+function createSavedWorkerSearch(
+  input: Parameters<AcpChildSessionObserverFactory>[0],
   reader: PerplexitySessionReader
-): Promise<{ id: string; label: string }[]> {
-  const task = await findPerplexityTask(env, providerSessionId)
-  const items = task ? (await reader.read(task)).items : []
-  return items.flatMap((item) => {
-    const id = item.kind === 'subagent' ? perplexityTaskId(item.url) : undefined
-    return id ? [{ id, label: item.title?.trim() || 'Agent' }] : []
-  })
+) {
+  let failures = 0
+  const search = {
+    pending: input.reopening ?? input.deferred === true,
+    retryDelay: () => POLL_MS * 2 ** failures,
+    async run(): Promise<{ id: string; label: string }[]> {
+      try {
+        const task = await findPerplexityTask(input.launch.env, input.providerSessionId)
+        const items = task ? (await reader.read(task)).items : []
+        search.pending = false
+        return items.flatMap((item) => {
+          const id = item.kind === 'subagent' ? perplexityTaskId(item.url) : undefined
+          return id ? [{ id, label: item.title?.trim() || 'Agent' }] : []
+        })
+      } catch {
+        failures += 1
+        search.pending = failures < MAX_FAILURES
+        return []
+      }
+    }
+  }
+  return search
 }
 
 export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
@@ -67,8 +87,9 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
 ): AcpChildSessionObserver => {
   const { providerSessionId, emit, now } = input
   const abort = new AbortController()
-  const reader = createPerplexitySessionReader(input.launch.env, abort.signal)
+  const reader = createPerplexitySessionReader(input.launch, abort.signal)
   const workers = new Map<string, Worker>()
+  const saved = createSavedWorkerSearch(input, reader)
   let started = input.deferred !== true
   let paused = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -97,8 +118,6 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
     changedAt = now()
     report(worker, { type: 'status', state, ...(restarted ? { started: true } : {}) })
   }
-  const isDue = (worker: Worker): boolean =>
-    worker.state === undefined || worker.state === 'working' || worker.recheckUntil > now()
 
   const addWorker = (
     id: string,
@@ -115,6 +134,7 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
       ...from,
       emitted: new Set(),
       failures: 0,
+      readAt: 0,
       recheckUntil: 0
     }
     workers.set(id, worker)
@@ -125,11 +145,14 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
   const schedule = (delay?: number): void => {
     clearTimeout(timer)
     timer = undefined
-    if (!canEmit() || polling || ![...workers.values()].some(isDue)) {
+    const due = [...workers.values()].some(isDue)
+    if (!canEmit() || polling || !(saved.pending || due)) {
       return
     }
     // A quiet long run is read less often.
-    const paced = Math.min(MAX_POLL_MS, Math.max(POLL_MS, (now() - changedAt) / 20))
+    const paced = due
+      ? Math.min(MAX_POLL_MS, Math.max(POLL_MS, (now() - changedAt) / 20))
+      : saved.retryDelay()
     timer = setTimeout(() => void poll(), delay ?? paced)
     timer.unref?.()
   }
@@ -144,35 +167,43 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
       worker.past = { startedAt, updatedAt }
     }
     for (const item of items) {
+      // Publishing can fill the chat's queue and pause this; the rest is published on resume.
+      if (!canEmit()) {
+        return
+      }
       if (worker.emitted.has(item.id)) {
         continue
       }
-      worker.emitted.add(item.id)
       const nestedId = item.kind === 'subagent' ? perplexityTaskId(item.url) : undefined
       if (nestedId) {
         addWorker(nestedId, item.title?.trim() || 'Agent', { parentId: worker.id, past: {} })
-        continue
       }
-      const update = perplexityChildItemUpdate(worker.id, item)
-      if (!update) {
-        continue
-      }
-      if (worker.state !== 'working') {
+      const update = nestedId ? null : perplexityChildItemUpdate(worker.id, item)
+      if (update) {
         setState(worker, 'working')
+        if (!canEmit()) {
+          return
+        }
+        report(worker, { type: 'update', update })
       }
-      report(worker, { type: 'update', update })
+      worker.emitted.add(item.id)
     }
   }
 
   const readWorker = async (worker: Worker): Promise<void> => {
+    const readAt = now()
     try {
       const state = await reader.state(worker.id)
-      if (!canEmit() || state === undefined) {
+      if (!canEmit()) {
+        return
+      }
+      if (state === undefined) {
+        worker.readAt = readAt
         return
       }
       if (
         worker.past ||
-        (state !== 'working' && (worker.state !== state || worker.recheckUntil > 0))
+        (state !== 'working' && (worker.state !== state || worker.recheckUntil > worker.readAt))
       ) {
         await publishItems(worker)
         if (!canEmit()) {
@@ -181,6 +212,7 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
       }
       setState(worker, state)
       worker.past = undefined
+      worker.readAt = readAt
       worker.failures = 0
     } catch {
       worker.failures += 1
@@ -198,6 +230,9 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
     }
     polling = true
     try {
+      for (const { id, label } of saved.pending ? await saved.run() : []) {
+        addWorker(id, label, { past: {} })
+      }
       const due = [...workers.values()].filter(isDue)
       for (let at = 0; at < due.length && canEmit(); at += READS_AT_ONCE) {
         await Promise.all(due.slice(at, at + READS_AT_ONCE).map(readWorker))
@@ -218,16 +253,8 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
     schedule(POLL_MS)
   })
 
-  if (input.reopening ?? input.deferred) {
-    void savedWorkers(input.launch.env, providerSessionId, reader)
-      .then((saved) => {
-        for (const { id, label } of saved) {
-          addWorker(id, label, { past: {} })
-        }
-        schedule(0)
-      })
-      // Without the saved session, only workers started from now on show.
-      .catch(() => {})
+  if (saved.pending) {
+    schedule(0)
   }
 
   return {
