@@ -216,6 +216,16 @@ export function useMobileTasksRouteAndItemState() {
     },
     [clearItemFailure]
   )
+  // For a failure beside the item's own actions, like copying its link: the page shows the newer one.
+  const setPageError = useCallback(
+    (text: string, item?: ActionableTaskItem) => {
+      if (item) {
+        clearItemFailure(taskItemIdentity(item))
+      }
+      setListError(text)
+    },
+    [clearItemFailure]
+  )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
     hostId,
@@ -362,6 +372,7 @@ export function useMobileTasksRouteAndItemState() {
     setTasksSupportState,
     error,
     setError,
+    setPageError,
     clearErrors,
     itemFailures,
     clearItemFailure,

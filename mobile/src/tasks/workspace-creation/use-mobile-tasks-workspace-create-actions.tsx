@@ -56,7 +56,7 @@ export function useMobileTasksWorkspaceCreateActions(
     setActionItem,
     setCreatingKey,
     setError,
-    clearErrors,
+    setPageError,
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
@@ -87,7 +87,7 @@ export function useMobileTasksWorkspaceCreateActions(
         return
       }
       setCreatingKey(item.key)
-      clearErrors(item)
+      setError('')
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
@@ -297,10 +297,11 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
-        setError(
+        setPageError(
           err instanceof Error
             ? err.message
-            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace'),
+          item
         )
       } finally {
         setCreatingKey(null)
