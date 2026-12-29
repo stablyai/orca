@@ -1,5 +1,4 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
-import { join } from 'node:path'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
@@ -12,7 +11,8 @@ import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall, connectorTeam } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
 import { endBotShare } from '../bots/team-share/end-bot-share'
-import { readTeamList } from '../bots/team-share/team-list-read'
+import { askForTeam, TeamLists } from '../bots/team-share/team-list-read'
+import { withTeamOffers } from '../bots/team-share/team-offers'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
@@ -87,7 +87,8 @@ export function installConnectorHost({
       withBotsCloudClient(runtime.getConnectorCloud(), (client) => client.githubState())
   })
   const google = new ConnectorBotGoogle({
-    bots: () => store.getBots(),
+    bots: () =>
+      withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.teamOf(id)),
     accounts: () => getGoogleConnect()?.accounts() ?? null
   })
   const warnDropped = (error: unknown) =>
@@ -212,20 +213,19 @@ export function installConnectorHost({
   }
   avatars.changed()
   const teamEveryone = new BotTeamEveryone({
-    file: join(userDataPath, 'bot-team-everyone.json'),
     records: runtime.parts.bots.records,
-    account,
     activeTeam: () => connectorTeam(userDataPath),
-    readTeam: (orgId) => readTeamList(runtime.botCloudAuth, orgId),
+    lists: new TeamLists({
+      ask: (orgId) => askForTeam(runtime.botCloudAuth, orgId),
+      account,
+      now: Date.now
+    }),
     endShare: (botId, shareId) => endBotShare(runtime, botId, shareId),
     sharingOn: teamSharingOn
   })
   runtime.botTeamEveryone = teamEveryone
   teamEveryone.start()
   stops.push(() => teamEveryone.stop())
-  if (connector) {
-    stops.push(connector.onBack(() => teamEveryone.syncSoon()))
-  }
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),

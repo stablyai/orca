@@ -1,6 +1,7 @@
 // Which screen Teams setup shows, from the cloud's state, Microsoft's sign-in and the company it is for.
 import type { BotTeamsView } from '@/lib/bot-teams-state'
 import type { ConnectorConnectView } from '@/lib/connector-connect-state'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 
 export type TeamsSetupStep =
@@ -38,10 +39,24 @@ export function teamsSetupStep(
   return company ? { kind: 'company', company } : { kind: 'prepare' }
 }
 
-/** Who ends the state, so an open setup keeps looking: Orca itself, or somebody at the company. */
-export const teamsStateMoves = ({ state }: ConnectorBotTeamsCompany): 'making' | 'admin' | null =>
+/** Whether the owner's sign-in is what the state waits for too: before these it changes nothing yet, or is
+ *  the step itself. */
+export const teamsOwnerCounts = (
+  state: ConnectorBotTeamsCompany['state'],
+  { shareViewer }: Pick<Bot, 'shareViewer'>
+): boolean =>
+  ['installed', 'review', 'upload', 'published'].includes(state) ||
+  (state === 'consent' && shareViewer !== undefined)
+
+/** Who ends the state, so an open setup keeps looking: Orca itself, somebody at the company, or
+ *  the bot's owner. */
+export const teamsStateMoves = ({
+  state,
+  needsOwner
+}: ConnectorBotTeamsCompany): 'making' | 'admin' | null =>
   state === 'making'
     ? 'making'
-    : ['consent', 'review', 'upload', 'published'].includes(state)
+    : ['consent', 'review', 'upload', 'published'].includes(state) ||
+        (state === 'installed' && needsOwner)
       ? 'admin'
       : null

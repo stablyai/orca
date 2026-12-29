@@ -1,0 +1,82 @@
+// Whom of a team a bot is still offered to. Nobody is copied from the team's list: a person gets a share
+// of their own only when they answer; until then Orca Cloud is told of the one they would get.
+import { createHash, randomUUID } from 'node:crypto'
+import type { Bot } from '#shared/bot-types'
+import {
+  teamShareIdPrefix,
+  type BotTeam,
+  type TeamRole
+} from '#shared/bots/sharing/bot-share-role'
+import {
+  BOT_MAX_SHARES,
+  type BotAccountShare,
+  type BotShare
+} from '#shared/bots/sharing/bot-team-shares'
+
+type TeamPerson = BotTeam['people'][number]
+
+/** The key is the entry's, so an id from an earlier time the switch was on gives nothing. */
+export function teamShareId(team: Pick<BotTeam, 'key'>, accountId: string): string {
+  return `${teamShareIdPrefix(team.key)}${createHash('sha256').update(accountId).digest('base64url')}`
+}
+
+/** For somebody who declined and is asked again: never the id they declined. */
+export function renewedTeamShareId(team: BotTeam | undefined, accountId: string): string {
+  if (!team) {
+    throw new Error('This bot is not shared with the team any more.')
+  }
+  return `${teamShareId(team, accountId)}-${randomUUID()}`
+}
+
+/** The shares the team's people without one get by answering, and how many there is no room for beside
+ *  those already on the list. */
+export function offeredTeamShares(
+  shares: readonly BotShare[],
+  team: BotTeam
+): { offered: BotAccountShare[]; leftOut: number } {
+  const accounts = new Set(shares.map((share) => share.kind === 'account' && share.accountId))
+  const invited = new Set(shares.map((share) => share.kind === 'invite' && share.email))
+  const waiting = team.people.flatMap(({ accountId, email, name }): BotAccountShare[] =>
+    !email || accounts.has(accountId) || invited.has(email)
+      ? []
+      : [
+          {
+            kind: 'account',
+            shareId: teamShareId(team, accountId),
+            accountId,
+            email,
+            ...(name ? { name } : {}),
+            addedAt: team.readAt
+          }
+        ]
+  )
+  const offered = waiting.slice(0, Math.max(0, BOT_MAX_SHARES - shares.length))
+  return { offered, leftOut: waiting.length - offered.length }
+}
+
+/** The bots with the people of their team who have not answered yet, as Orca Cloud is told of them. */
+export function withTeamOffers(
+  bots: readonly Bot[],
+  teamOf: (botId: string) => BotTeam | undefined
+): Bot[] {
+  return bots.map((bot) => {
+    const team = teamOf(bot.id)
+    const shares = bot.shares ?? []
+    return team ? { ...bot, shares: [...shares, ...offeredTeamShares(shares, team).offered] } : bot
+  })
+}
+
+const ROLE_ORDER: Record<TeamRole, number> = { owner: 0, admin: 1, member: 2 }
+
+/** The new list in the old one's order, so whoever has a place among the 50 keeps it; newcomers after,
+ *  owners and admins first. */
+export function teamInOrder(before: readonly TeamPerson[], now: readonly TeamPerson[]): TeamPerson[] {
+  const place = new Map(before.map((person, index) => [person.accountId, index]))
+  const placeOf = (person: TeamPerson) => place.get(person.accountId) ?? before.length
+  return now.toSorted(
+    (a, b) =>
+      placeOf(a) - placeOf(b) ||
+      ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
+      (a.accountId < b.accountId ? -1 : 1)
+  )
+}

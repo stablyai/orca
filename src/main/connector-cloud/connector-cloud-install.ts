@@ -1,4 +1,5 @@
 import { ConnectorBotPurposes } from './connector-bot-purposes'
+import { withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
@@ -87,7 +88,10 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
-  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots() })
+  // With the people of a bot's team who have not answered yet: the cloud offers it to them.
+  const sharedBots = () =>
+    withTeamOffers(store.getBots(), (id) => runtime.parts.bots.records.shareRoles.teamOf(id))
+  const purposes = new ConnectorBotPurposes({ bots: sharedBots })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
   installConnectorStopCoverage(
@@ -151,7 +155,7 @@ export function createConnectorCloud({
   }
   const muteDeps = threadMuteDeps(runtime, store)
   function botInventory() {
-    const bots = store.getBots()
+    const bots = sharedBots()
     const enabled = runtime.parts.bots.records.enabled()
     const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
     return {
@@ -231,10 +235,13 @@ export function createConnectorCloud({
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
-      shareResolved: (delivery) =>
-        shares.resolveBotShareInvite(runtime.parts.bots.records, delivery),
-      shareAccept: (delivery) =>
-        shares.acceptBotShare(
+      // A name for somebody of the team who has not answered: the team's list has it.
+      shareResolved: async (delivery) =>
+        runtime.botTeamEveryone?.offers(delivery) === true ||
+        (await shares.resolveBotShareInvite(runtime.parts.bots.records, delivery)),
+      shareAccept: async (delivery) => {
+        await runtime.botTeamEveryone?.answered(delivery)
+        return await shares.acceptBotShare(
           {
             bots: runtime.parts.bots.records,
             mintOffer: async (ask) => {
@@ -251,14 +258,17 @@ export function createConnectorCloud({
               shares.answerBotShare(runtime.parts.bots.records, answer, Date.now())
           },
           delivery
-        ),
+        )
+      },
       takesSharePhones: () => takesSharePhones(runtime, kind),
-      shareDeclined: (delivery) =>
-        shares.answerBotShare(
+      shareDeclined: async (delivery) => {
+        await runtime.botTeamEveryone?.answered(delivery)
+        return await shares.answerBotShare(
           runtime.parts.bots.records,
           { ...delivery, answer: 'declined' },
           Date.now()
-        ),
+        )
+      },
       shareSend: {
         hostKey: () =>
           teamSharingOn() ? (runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null) : null,
@@ -285,7 +295,7 @@ export function createConnectorCloud({
       },
       wantsConnection: () =>
         hostNeedsConnector(
-          store.getBots(),
+          sharedBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
         ),
       onHelloInputsChanged: (listener) => {

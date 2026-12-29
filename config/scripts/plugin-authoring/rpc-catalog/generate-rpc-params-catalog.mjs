@@ -259,7 +259,7 @@ export type RpcParams<Method extends RpcMethodName> =
 }
 
 // Teammate methods from before team Members, all refused to them. Never raise it.
-const UNDECIDED_FOR_MEMBERS = 553
+const UNDECIDED_FOR_MEMBERS = 539
 
 function renderDeclaredCallers({ methods }) {
   // The type check asks for `callers` too; a cast could still leave a method out, and refused, in silence.

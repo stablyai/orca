@@ -63,7 +63,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** This host's signed-in Orca Cloud calls, set where its connector installs. */
   botCloudAuth: BotInviteCloudCall | null = null
   /** "Everyone on the team"; null on a host without Orca Cloud. */
-  botTeamEveryone: Pick<BotTeamEveryone, 'view' | 'set'> | null = null
+  botTeamEveryone: Pick<BotTeamEveryone, 'view' | 'set' | 'offers' | 'answered'> | null = null
   /** The host's access requests; null on a host without a connector. */
   botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */

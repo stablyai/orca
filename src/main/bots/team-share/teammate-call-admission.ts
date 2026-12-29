@@ -32,11 +32,10 @@ import {
   refuseBotShareCall,
   type BotShareRefusal
 } from '../../runtime/rpc/dispatch/bot-share-call-admission'
-import {
-  SHARE_BY_ENVELOPE_SESSION,
-  SHARE_BY_SESSION
-} from '#shared/bots/sharing/bot-share-rpc-methods'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { namesHome } from './bot-share-folder'
+import { actingShareScopeOf } from './teammate-view-caller'
+import { isWorkOf, workPersonOfSession } from './work-person'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
@@ -191,6 +190,42 @@ export function teammateAgentRefusal(
     : null
 }
 
+const NamedChats = lazyZodSchema(() =>
+  z.looseObject({
+    sessionId: z.string().optional(),
+    envelope: z.looseObject({ sessionId: z.string() }).optional(),
+    party: z.string().optional()
+  })
+)
+
+/** Every chat a call names; one named in a way this can't read counts as no chat of the agent's. */
+function chatsNamed(params: unknown): string[] {
+  const named = NamedChats.safeParse(params)
+  if (!named.success) {
+    return ['']
+  }
+  const { sessionId, envelope, party } = named.data
+  return [
+    sessionId,
+    envelope?.sessionId,
+    party === undefined ? undefined : (parseOrcaSessionAddress(party) ?? '')
+  ].filter((id) => id !== undefined)
+}
+
+/** On a Member's own chats only: an Admin does these to anybody's. */
+const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
+  'agentSession.rename',
+  'agentSession.delete',
+  'agentSession.rewind'
+])
+
+/** A Member rewinds the talk, never the files it changed. */
+const restoresFiles = (params: unknown): boolean =>
+  typeof params === 'object' &&
+  params !== null &&
+  'restoreFiles' in params &&
+  params.restoreFiles === true
+
 /** A Member's call, past its mark, runs held to the agent's own chats and Home, where a full
  *  teammate's runs as the owner's: by the method's `share` rule, else by the chat and workspace it
  *  names, and one that names neither is refused. */
@@ -218,16 +253,23 @@ async function holdMemberCall(
   ) {
     return { refusal: 'method_not_found' }
   }
-  const bySession = [SHARE_BY_SESSION, SHARE_BY_ENVELOPE_SESSION].filter(
-    (share) => share.kind === 'chat' && share.sessionId(params) !== undefined
-  )
-  for (const share of bySession) {
-    const refusal = await refuseBotShareCall(context.runtime, scope, share, params)
+  const chats = chatsNamed(params)
+  for (const sessionId of chats) {
+    const chat = { kind: 'chat' as const, sessionId: () => sessionId }
+    const refusal = await refuseBotShareCall(context.runtime, scope, chat, params)
     if (refusal) {
       return { refusal }
     }
   }
-  return named === 'none' && bySession.length === 0 ? { refusal: 'method_not_found' } : { params }
+  if (MEMBERS_OWN_CHAT.has(method.name)) {
+    const caller = actingShareScopeOf(scope)
+    const own = (sessionId: string) =>
+      caller !== null && isWorkOf(workPersonOfSession(context.runtime, sessionId), caller)
+    if (restoresFiles(params) || !chats.every(own)) {
+      return { refusal: 'member_refused' }
+    }
+  }
+  return named === 'none' && chats.length === 0 ? { refusal: 'method_not_found' } : { params }
 }
 
 export async function admitTeammateCall<A extends Admitted>(

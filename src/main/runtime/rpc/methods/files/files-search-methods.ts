@@ -1,4 +1,6 @@
 import { defineMethod } from '../../core'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
+import { BOT_FOLDER_READ } from './files-bot-folder-read'
 import { FileSearch } from '#shared/rpc-contract/filesystem/files-params'
 import { limitSearchResultToContentBudget } from '#shared/file-search/search-result-transport-budget'
 import { remoteFileContentBudget } from './files-remote-content-budget'
@@ -7,13 +9,12 @@ import { claimMobileFileSearch } from './files-mobile-search-supersession'
 export const FILE_SEARCH_METHODS = [
   defineMethod({
     name: 'files.search',
-    permission: 'workspace',
-    share: 'not-shared',
+    ...BOT_FOLDER_READ,
     // Files explorer search inside file contents; the host trims the reply to the phone's content budget.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
-      teammate: { class: 'scoped', hostWindow: 'none' }
+      teammate: MEMBER_SCOPED
     },
     params: FileSearch,
     handler: async (

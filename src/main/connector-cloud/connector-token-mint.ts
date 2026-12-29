@@ -161,10 +161,12 @@ export function connectorAccount(userDataPath: string): string | null {
 }
 
 /** The team active in that account's Orca; null for an account on none. */
-export function connectorTeam(userDataPath: string): { orgId: string; teamName: string } | null {
+export function connectorTeam(
+  userDataPath: string
+): { orgId: string; teamName: string; ownerId: string } | null {
   const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
   return cloud?.activeOrgId
-    ? { orgId: cloud.activeOrgId, teamName: cloud.activeOrgName ?? '' }
+    ? { orgId: cloud.activeOrgId, teamName: cloud.activeOrgName ?? '', ownerId: cloud.userId }
     : null
 }
 
