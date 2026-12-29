@@ -9953,7 +9953,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已開啟"
+      "sharingOn": "已開啟",
+      "effort": "推理強度"
     },
     "settingsPage": {
       "off": "關閉",
