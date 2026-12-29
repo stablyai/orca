@@ -114,8 +114,8 @@ export function createHostedBrowserSockets(
     if (call.op === 'pages') {
       return publishPages(call)
     }
-    if (call.op === 'candidates' || call.op === 'bridgeSupport') {
-      return bridge.query(call)
+    if (!('id' in call)) {
+      return bridge.query(call, signal)
     }
     const { id } = call
     const current = handles.get(id)

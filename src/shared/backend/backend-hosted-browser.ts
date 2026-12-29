@@ -46,6 +46,17 @@ export type HostedBridgeCandidate = {
 }
 
 export type HostedBridgeQuery =
+  | {
+      op: 'bridgeDispatch'
+      commandId: string
+      workspaceId: string
+      controller: { environmentId: string; targetId: string; hostLabel: string }
+      method: string
+      params: Record<string, unknown>
+    }
+  | { op: 'bridgePage'; page: string }
+  | { op: 'bridgeNotice'; targetId: string }
+  | { op: 'bridgeDisallow'; targetId: string }
   | { op: 'candidates'; stopped: string[]; revision: number }
   | { op: 'bridgeSupport'; environmentId: string }
 

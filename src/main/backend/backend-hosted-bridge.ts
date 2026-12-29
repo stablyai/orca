@@ -1,3 +1,7 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { runInRemoteCliBrowserScope } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { isRuntimeOwnedSshTarget } from '../ssh/targets/ssh-target-runtime-ownership'
 import type { RemoteRuntimeTransportSubscriptionCallbacks } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
@@ -31,9 +35,10 @@ import {
 } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-unrouted-sync'
 
 export function createHostedBridge(root: string, control: BackendPortRpc) {
-  let installed = false
+  let runtime: OrcaRuntimeService | undefined
+  let dispatcher: RpcDispatcher | undefined
   let active = false
-  const sockets = new Map<string, { targetId?: string; retire(): void }>()
+  const sockets = new Map<string, { targetId?: string; signal: AbortSignal; retire(): void }>()
   function eligible(environmentId: string, targetId: string) {
     return (
       active &&
@@ -75,8 +80,8 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     sync()
     notify({ op: 'bridgeReconcile' })
   }
-  function install() {
-    installed = true
+  function install(service: OrcaRuntimeService) {
+    runtime = service
     setDesktopBrowserBridgeControl({
       reconcile,
       resetEnvironment(environmentId) {
@@ -109,7 +114,8 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     reconcile()
     return () => {
       active = false
-      installed = false
+      runtime = undefined
+      dispatcher = undefined
       offSettings?.()
       offRules()
       setDesktopBrowserBridgeControl(null)
@@ -118,7 +124,7 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     }
   }
   async function candidate(environmentId: string) {
-    if (!active || !installed) {
+    if (!active || !runtime) {
       throw new Error('Browser bridge unavailable')
     }
     const environment = await resolveEnvironment(root, environmentId)
@@ -128,14 +134,71 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     }
     return targetId
   }
-  async function query(call: HostedBridgeQuery) {
+  async function dispatch(
+    call: Extract<HostedBridgeQuery, { op: 'bridgeDispatch' }>,
+    signal: AbortSignal
+  ) {
+    const { environmentId, targetId } = call.controller
+    const socket = sockets.get(environmentId)
+    const rpc =
+      await import('../browser/desktop-browser-bridge/desktop-browser-bridge-rpc-dispatcher')
+    if (!runtime || !socket || socket.targetId !== targetId || !eligible(environmentId, targetId)) {
+      throw new Error('Browser bridge host unavailable')
+    }
+    const revoked = AbortSignal.any([signal, socket.signal])
+    revoked.throwIfAborted()
+    const current = (dispatcher ??= rpc.createDesktopBrowserBridgeRpcDispatcher(runtime))
+    return runInRemoteCliBrowserScope(
+      call.workspaceId,
+      () => rpc.dispatchDesktopBrowserBridgeRpc(current, call.method, call.params),
+      revoked,
+      undefined,
+      socket.signal,
+      call.controller,
+      call.commandId
+    )
+  }
+
+  async function query(call: HostedBridgeQuery, signal: AbortSignal) {
+    if (call.op === 'bridgeDispatch') {
+      return dispatch(call, signal)
+    }
+    if (call.op === 'bridgePage') {
+      if (!runtime) {
+        throw new Error('Browser bridge unavailable')
+      }
+      const { tabs } = await runtime.browserTabList({})
+      return (
+        tabs.find((tab) => tab.browserPageId === call.page)?.browserPageId ??
+        tabs.find((tab) => tab.unifiedTabId === call.page)?.browserPageId ??
+        call.page
+      )
+    }
+    if (call.op === 'bridgeNotice') {
+      const noticed = persistedStore?.getSettings().desktopBrowserBridgeNoticedTargetIds ?? []
+      if (!noticed.includes(call.targetId)) {
+        persistedStore?.updateSettings({
+          desktopBrowserBridgeNoticedTargetIds: [...noticed, call.targetId].slice(-200)
+        })
+      }
+      return
+    }
+    if (call.op === 'bridgeDisallow') {
+      const targets = getSshTargetRegistryStore()
+      const target = targets?.getTarget(call.targetId)
+      if (!targets || !target || isRuntimeOwnedSshTarget(target)) {
+        return false
+      }
+      targets.updateTarget(call.targetId, { allowRemoteCliControl: false })
+      return true
+    }
     if (call.op === 'bridgeSupport') {
       await candidate(call.environmentId)
       return supportsBridge(root, call.environmentId)
     }
     active = true
     copyDesktopBrowserBridgeStops(call)
-    if (!installed) {
+    if (!runtime) {
       return []
     }
     sync()
@@ -155,11 +218,11 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
       throw new Error('Browser bridge host unavailable')
     }
     // A reset must also cancel an open still reading the pairing.
-    sockets.set(environmentId, { retire })
+    sockets.set(environmentId, { signal, retire })
     signal.addEventListener('abort', () => sockets.delete(environmentId), { once: true })
     const targetId = await candidate(environmentId)
     signal.throwIfAborted()
-    sockets.set(environmentId, { targetId, retire })
+    sockets.set(environmentId, { targetId, signal, retire })
     return attachDesktopBrowserBridge(root, environmentId, callbacks, {
       signal,
       check(current) {

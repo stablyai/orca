@@ -430,3 +430,48 @@ it('replays pages changed while the core was down before accepting another page 
     core.close()
   }
 })
+
+it('refuses a late bridge command instead of running it as an unrestricted desktop command', async () => {
+  const { hostedBrowserReady, hostedBrowserDisconnected } =
+    await import('../backend-desktop/backend-hosted-browser-control')
+  const { dispatchHostedBridgeCommand } = await import('../backend-desktop/backend-bridge-commands')
+  const { runInRemoteCliBrowserScope, remoteCliBrowserScopeWorkspaceId } =
+    await import('../runtime/desktop-browser-bridge/remote-cli-browser-scope')
+  const { port1, port2 } = new MessageChannel()
+  const runs: (string | undefined)[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserEval is sent over this port.
+  const commands = {
+    browserEval: async () => runs.push(remoteCliBrowserScopeWorkspaceId())
+  } as unknown as RuntimeBrowserCommands
+  const main = new BackendPortRpc(wrap(port1), 'main', (_, request, signal, connection) =>
+    handleBrowserCommand(request, signal, connection, async () => commands)
+  )
+  let late: unknown
+  const core: BackendPortRpc = new BackendPortRpc(wrap(port2), 'core', async (_, call) => {
+    if (!call || typeof call !== 'object' || !('commandId' in call)) {
+      throw new Error('Missing scope')
+    }
+    late = { command: 'browserEval', args: [{ expression: '1' }], bridgeCommandId: call.commandId }
+    return core.call('command', late)
+  })
+  try {
+    hostedBrowserReady(main)
+    await runInRemoteCliBrowserScope(
+      'workspace',
+      () => dispatchHostedBridgeCommand('browser.eval', {}),
+      new AbortController().signal,
+      undefined,
+      undefined,
+      { targetId: 'target', environmentId: 'server', hostLabel: 'host' }
+    )
+    await expect(core.call('command', late)).resolves.toMatchObject({
+      ok: false,
+      code: 'desktop_browser_bridge_unavailable'
+    })
+    expect(runs).toEqual(['workspace'])
+  } finally {
+    hostedBrowserDisconnected(main)
+    main.close()
+    core.close()
+  }
+})

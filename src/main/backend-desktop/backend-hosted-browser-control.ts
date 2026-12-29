@@ -142,12 +142,15 @@ export function openHostedHandle(listener: Listener) {
   }
 }
 
-async function queryHostedBridge<T>(request: HostedBridgeQuery): Promise<T> {
+export async function queryHostedBridge<T>(
+  request: HostedBridgeQuery,
+  signal?: AbortSignal
+): Promise<T> {
   const control = current
   if (!control) {
     throw disconnected()
   }
-  const result = await control.call(HOSTED_BROWSER, request)
+  const result = await control.call(HOSTED_BROWSER, request, signal)
   if (current !== control) {
     throw disconnected()
   }

@@ -3,38 +3,20 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app, webContents, type BrowserWindow } from 'electron'
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
-import { getLoadedBrowserHub, loadBrowserHub } from '../../browser/hub/browser-hub-loader'
+import type { DesktopBrowserBridgeExecutorDeps } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import {
   DesktopBrowserBridgeManager,
-  type DesktopBrowserBridgeCandidate
+  type DesktopBrowserBridgeCandidate,
+  type DesktopBrowserBridgeManagerDeps
 } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import { setDesktopBrowserBridgeControl } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import {
   noticeDesktopBrowserBridgeHostControl,
   registerDesktopBrowserBridgeHostControlIpc,
   type DesktopBrowserBridgeHostControlDeps
 } from './desktop-browser-bridge-host-control'
-import { persistedStore } from '../../ssh/application/ssh-application-context'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import {
-  clearDesktopBrowserBridgeUnroutedStatusCache,
-  isSshTargetBrowsingRouted,
-  syncDesktopBrowserBridgeUnroutedStatuses
-} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-unrouted-sync'
-
 import { isHostReachableDocument } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import {
-  listDesktopBrowserBridgeCandidates,
-  supportsBridge,
-  attachDesktopBrowserBridge
-} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-sockets'
 
-let manager: DesktopBrowserBridgeManager | null = null
 // One per host: creating one sweeps its staging, which live transfers still use.
 const hostFilesByEnvironmentId = new Map<string, DesktopBrowserBridgeHostFiles>()
 const hostLabelByEnvironmentId = new Map<string, string>()
@@ -53,19 +35,16 @@ function hostFilesFor(candidate: DesktopBrowserBridgeCandidate): DesktopBrowserB
   }
   return files
 }
-let stopWatchingRoutingSettings: (() => void) | null = null
-let stopWatchingTeamPolicy: (() => void) | null = null
 
 // Commands drive this desktop's browser, so the hub and executor load with the first one.
 async function loadBridgeExecution() {
-  const [hub, executor, rendererScope, rpc, driven] = await Promise.all([
+  const [hub, executor, rendererScope, driven] = await Promise.all([
     loadBrowserHub(),
     import('../../browser/desktop-browser-bridge/desktop-browser-bridge-executor'),
     import('../../browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope'),
-    import('../../browser/desktop-browser-bridge/desktop-browser-bridge-rpc-dispatcher'),
     import('../../browser/desktop-browser-bridge/remote-cli-driven-workspaces')
   ])
-  return { hub, executor, rendererScope, rpc, driven }
+  return { hub, executor, rendererScope, driven }
 }
 
 function log(message: string): void {
@@ -73,33 +52,19 @@ function log(message: string): void {
 }
 
 export function installDesktopBrowserBridge(options: {
-  userDataPath: string
-  runtime: OrcaRuntimeService
   getMainWindow: () => BrowserWindow | null
-  getConnectionManager: () => Pick<SshConnectionManager, 'getState'> | null
-}): void {
-  if (manager) {
-    manager.reconcile()
-    syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager())
-    return
-  }
-  const { userDataPath, runtime, getMainWindow } = options
-  const hostControlDeps = (): DesktopBrowserBridgeHostControlDeps => ({
-    settings: persistedStore,
-    targets: getSshTargetRegistryStore(),
-    endHostActivity: (targetId) =>
-      getLoadedBrowserHub()?.browserManager.control.endAgentCommandsFromHost(targetId)
-  })
+  hostControlDeps: () => DesktopBrowserBridgeHostControlDeps
+  isRouted(targetId: string): boolean
+  sockets: Pick<DesktopBrowserBridgeManagerDeps, 'listCandidates' | 'supportsBridge' | 'subscribe'>
+  resolvePage(page: string): Promise<string>
+  dispatch: DesktopBrowserBridgeExecutorDeps['dispatch']
+}): DesktopBrowserBridgeManager {
+  const { getMainWindow, hostControlDeps } = options
   registerDesktopBrowserBridgeHostControlIpc(hostControlDeps)
-  let dispatcher: RpcDispatcher | null = null
-  manager = new DesktopBrowserBridgeManager({
-    listCandidates: async () =>
-      await listDesktopBrowserBridgeCandidates(userDataPath, options.getConnectionManager()),
-    supportsBridge: (environmentId) => supportsBridge(userDataPath, environmentId),
-    subscribe: (environmentId) => (callbacks) =>
-      attachDesktopBrowserBridge(userDataPath, environmentId, callbacks),
+  return new DesktopBrowserBridgeManager({
+    ...options.sockets,
     execute: async (candidate, request, signal, hostRevoked, host) => {
-      const { hub, executor, rendererScope, rpc, driven } = await loadBridgeExecution()
+      const { hub, executor, rendererScope, driven } = await loadBridgeExecution()
       const { browserManager } = hub
       return executor.executeDesktopBrowserBridgeRequest(
         request,
@@ -118,18 +83,13 @@ export function installDesktopBrowserBridge(options: {
             if (browserManager.getWorktreeIdForTab(page) !== undefined) {
               return page
             }
-            const { tabs } = await runtime.browserTabList({})
-            return (
-              tabs.find((tab) => tab.browserPageId === page)?.browserPageId ??
-              tabs.find((tab) => tab.unifiedTabId === page)?.browserPageId ??
-              page
-            )
+            return options.resolvePage(page)
           },
           markWorkspaceDriven: (workspaceId) => {
             driven.markRemoteCliDrivenWorkspace(workspaceId)
             noticeDesktopBrowserBridgeHostControl(candidate, getMainWindow, hostControlDeps())
           },
-          isHostBrowsingRouted: () => isSshTargetBrowsingRouted(candidate.targetId),
+          isHostBrowsingRouted: () => options.isRouted(candidate.targetId),
           isGuestRoutedThroughHost: (webContentsId) => {
             const guest = webContents.fromId(webContentsId)
             return Boolean(
@@ -141,10 +101,7 @@ export function installDesktopBrowserBridge(options: {
           },
           worktreeIdForPage: (browserPageId) =>
             browserManager.getWorktreeIdForTab(browserPageId) ?? null,
-          dispatch: (method, params) => {
-            dispatcher ??= rpc.createDesktopBrowserBridgeRpcDispatcher(runtime)
-            return rpc.dispatchDesktopBrowserBridgeRpc(dispatcher, method, params)
-          },
+          dispatch: options.dispatch,
           hostFiles: hostFilesFor(candidate),
           audit: (entry) => log(`audit ${JSON.stringify(entry)}`)
         },
@@ -155,47 +112,4 @@ export function installDesktopBrowserBridge(options: {
     },
     log
   })
-  const reconcileAll = (): void => {
-    manager?.reconcile()
-    syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager())
-  }
-  // Routing changes must immediately detach hosts and cancel pending commands.
-  stopWatchingRoutingSettings?.()
-  stopWatchingRoutingSettings =
-    persistedStore?.onSettingsChanged?.((updates) => {
-      if (
-        'browserSshWorkspaceRoutingEnabled' in updates ||
-        'browserSshWorkspaceRoutingDisabledTargetIds' in updates
-      ) {
-        reconcileAll()
-      }
-    }) ?? null
-  stopWatchingTeamPolicy?.()
-  stopWatchingTeamPolicy = onTeamFeatureBlockChanged(
-    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse,
-    reconcileAll
-  )
-  setDesktopBrowserBridgeControl({
-    reconcile: reconcileAll,
-    resetEnvironment: (environmentId) => {
-      manager?.resetEnvironment(environmentId)
-      syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
-    },
-    onSharedControlReady: (environmentId) => {
-      syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
-    },
-    dispose: disposeDesktopBrowserBridge
-  })
-  reconcileAll()
-}
-
-export function disposeDesktopBrowserBridge(): void {
-  stopWatchingRoutingSettings?.()
-  stopWatchingRoutingSettings = null
-  stopWatchingTeamPolicy?.()
-  stopWatchingTeamPolicy = null
-  clearDesktopBrowserBridgeUnroutedStatusCache()
-  setDesktopBrowserBridgeControl(null)
-  manager?.dispose()
-  manager = null
 }
