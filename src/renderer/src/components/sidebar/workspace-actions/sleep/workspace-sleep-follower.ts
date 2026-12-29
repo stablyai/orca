@@ -32,9 +32,10 @@ type FollowedSleep = {
   teardown: Promise<Error | null>
   /** The selection to put back if the sleep fails and the user picked nothing meanwhile. */
   selectionBeforeSleep: WorkspaceSelection | null
-  /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
+  /** By tab, the panes this sleep put to sleep in a window that keeps showing them. */
   paneKeysInView: Map<string, string[]>
   staysShown: boolean
+  byRelease: boolean
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -105,15 +106,24 @@ export function followWorkspaceSleep(
     toastWorkspaceSleepOutcome(notice.outcome)
     return
   }
+  const byRelease = notice.keepShown === true
+  // Sleeps can overlap: a release neither replaces nor ends any other sleep of its workspace.
+  const current = followed.get(worktreeId)
+  if (byRelease && (current ? !current.byRelease : notice.phase === 'ended')) {
+    return
+  }
   if (notice.phase === 'started') {
     const state = useAppStore.getState()
     const isActive = state.activeWorktreeId === worktreeId
     // A tab window cannot leave its workspace: its panes sleep in view until the user resumes one.
-    const staysShown = isTabWindow() || (notice.keepShown === true && isActive)
+    const staysShown = isTabWindow() || (byRelease && isActive)
     noteWorkspaceSleepStarted(worktreeId, notice.projectMovePauseId !== undefined)
     const previous = followed.get(worktreeId)
     previous?.stopWatchingReopen()
     previous?.settle({ failed: true, stoppedPtyIds: [] })
+    if (!staysShown) {
+      previous?.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))
+    }
     const wasActive = !staysShown && isActive
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
@@ -152,6 +162,7 @@ export function followWorkspaceSleep(
       selectionBeforeSleep,
       paneKeysInView,
       staysShown,
+      byRelease,
       stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return

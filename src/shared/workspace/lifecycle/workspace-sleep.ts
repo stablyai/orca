@@ -64,6 +64,7 @@ export type WorkspaceSleepNotice =
       worktreeId: string
       phase: 'ended'
       projectMovePauseId?: string
+      keepShown?: true
       /** The terminals main proved stopped, as the window's PTY ids; null when the stop failed. */
       stoppedPtyIds: string[] | null
       slept: boolean

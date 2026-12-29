@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type {
+  WorkspaceSleepNotice,
+  WorkspaceSleepTarget
+} from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -33,6 +36,7 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
 async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean } = {}) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
+  const notices: WorkspaceSleepNotice[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
   const lookup = deferred()
   const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
@@ -71,7 +75,7 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
         }
       },
       workspaces: {
-        notifyWorkspaceSleep: () => {},
+        notifyWorkspaceSleep: (notice) => notices.push(notice),
         workspaceLifecycle: lifecycle,
         workspaceSleepPlatform: platform
       }
@@ -105,7 +109,7 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     })
     return hold.resolve
   }
-  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
+  return { sleeps, log, notices, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
 }
 
 describe('WorkspaceSleepCoordinator admission', () => {
@@ -145,6 +149,21 @@ describe('WorkspaceSleepCoordinator admission', () => {
     ['a workspace found by lookup', LOOKED_UP, 'stop', sleepBatch],
     ['a phone sleep answered on acceptance', A, 'stop', sleepFromPhone]
   ] as const
+
+  it("asks the window to keep showing the workspace only for a worker's release", async () => {
+    const { sleeps, notices } = await coordinator()
+    load.resolve()
+    await sleeps.sleep({ targets: [target(A)], workerRelease: { stopped: false } })
+    await sleepBatch(sleeps, A)
+    expect(
+      notices.map((notice) => [notice.phase, 'keepShown' in notice && notice.keepShown])
+    ).toEqual([
+      ['started', true],
+      ['ended', true],
+      ['started', false],
+      ['ended', false]
+    ])
+  })
 
   it.each(routes)(
     'a later wake of %s waits behind the earlier sleep, cold and warm',

@@ -297,7 +297,7 @@ export class WorkspaceSleepCoordinator {
     return {
       notify: (notice) =>
         runtime.parts.workspaces.notifyWorkspaceSleep(
-          workerRelease && notice.phase === 'started' ? { ...notice, keepShown: true } : notice
+          workerRelease && notice.phase !== 'failed' ? { ...notice, keepShown: true } : notice
         ),
       sleepOwnTerminals: (id) =>
         stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, savedIfUnlisted }),

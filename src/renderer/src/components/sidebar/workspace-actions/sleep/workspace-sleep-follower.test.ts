@@ -3,8 +3,10 @@ import { useAppStore } from '@/store/index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   clearWorktreeSleepIntent,
-  hasWorktreeSleepIntent
+  hasWorktreeSleepIntent,
+  isPaneSleepingInView
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
 
 const WT = 'repo-1::/work/wt-sleep'
@@ -118,6 +120,7 @@ it("keeps the open workspace selected when a finished worker's release puts it t
   await followWorkspaceSleep({
     worktreeId: WT,
     phase: 'ended',
+    keepShown: true,
     slept: true,
     stoppedPtyIds: [],
     records: []
@@ -125,4 +128,71 @@ it("keeps the open workspace selected when a finished worker's release puts it t
 
   expect(useAppStore.getState().activeWorktreeId).toBe(WT)
   expect(hasWorktreeSleepIntent(WT)).toBe(false)
+})
+
+describe("a person's Sleep that overlaps a finished worker's release", () => {
+  const release = { worktreeId: WT, keepShown: true } as const
+  const releaseEnded = (slept: boolean) =>
+    followWorkspaceSleep({
+      ...release,
+      phase: 'ended',
+      slept,
+      stoppedPtyIds: [],
+      records: []
+    })
+  const sleepEnded = () =>
+    followWorkspaceSleep({
+      worktreeId: WT,
+      phase: 'ended',
+      slept: true,
+      stoppedPtyIds: [],
+      records: []
+    })
+
+  it.each([
+    { starts: 'release first', ends: 'release first' },
+    { starts: 'release first', ends: 'Sleep first' },
+    { starts: 'Sleep first', ends: 'release first' },
+    { starts: 'Sleep first', ends: 'Sleep first' }
+  ])('leaves the workspace asleep: starts $starts, ends $ends', async ({ starts, ends }) => {
+    useAppStore.setState({ activeWorktreeId: WT })
+    const releaseStarted = () => followWorkspaceSleep({ ...release, phase: 'started' })
+    const sleepStarted = () => followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+    if (starts === 'release first') {
+      releaseStarted()
+      sleepStarted()
+    } else {
+      sleepStarted()
+      releaseStarted()
+    }
+    for (const end of ends === 'release first'
+      ? [() => releaseEnded(false), sleepEnded]
+      : [sleepEnded, () => releaseEnded(false)]) {
+      await end()
+      expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    }
+    expect(hasWorktreeSleepIntent(WT)).toBe(true)
+  })
+
+  it('leaves no pane marked asleep by the replaced release', async () => {
+    const tab = makeTab('tab-late', 'pty-late', 0)
+    const leafId = '11111111-1111-4111-8111-111111111111'
+    useAppStore.setState({
+      activeWorktreeId: WT,
+      tabsByWorktree: { [WT]: [tab] },
+      ptyIdsByTabId: { [tab.id]: ['pty-late'] },
+      terminalLayoutsByTabId: {
+        [tab.id]: { root: { type: 'leaf', leafId }, activeLeafId: leafId, expandedLeafId: null }
+      }
+    })
+    const paneKey = makePaneKey(tab.id, leafId)
+
+    followWorkspaceSleep({ ...release, phase: 'started' })
+    expect(isPaneSleepingInView(paneKey)).toBe(true)
+    followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+    await releaseEnded(true)
+    await sleepEnded()
+
+    expect(isPaneSleepingInView(paneKey)).toBe(false)
+  })
 })
