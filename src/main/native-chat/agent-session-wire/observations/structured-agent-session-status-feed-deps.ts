@@ -1,3 +1,4 @@
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -103,25 +104,102 @@ export type StatusPublication = {
   work?: JournalObserverResult['work']
 }
 
-/** Naming activity does not depend on any readable journal or retained summary. */
-export function structuredAgentSessionNamingSnapshot(
-  deps: StructuredAgentSessionStatusFeedDeps,
-  sessionId?: string
-): AgentSessionStatusEvent {
+// Reserve headroom for the JSON-RPC stream envelope and E2EE framing below the 4 MiB outbound cap.
+export const STRUCTURED_STATUS_SNAPSHOT_MAX_BYTES =
+  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 64 * 1024
+
+function namingSnapshotEntries(deps: StructuredAgentSessionStatusFeedDeps, sessionId?: string) {
   const record = sessionId === undefined ? null : deps.getConversation(sessionId)
   const records =
     sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
-  const conversationNames = records.map((entry) => ({
+  return records.map((entry) => ({
     sessionId: entry.sessionId,
     conversationName: entry.conversationName ?? null,
     agent: entry.provider,
     ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
   }))
+}
+
+/** Naming activity does not depend on any readable journal or retained summary. */
+export function structuredAgentSessionNamingSnapshot(
+  deps: StructuredAgentSessionStatusFeedDeps,
+  sessionId?: string
+): AgentSessionStatusEvent {
+  const conversationNames = namingSnapshotEntries(deps, sessionId)
   return {
     type: 'snapshot',
     sessions: [],
     namingActiveSessionIds: deps.namingActiveSessionIds?.() ?? [],
     ...(conversationNames.length ? { conversationNames } : {})
+  }
+}
+
+/** Split the initial naming snapshot across frames so each JSON payload stays within `maxBytes`. */
+export function structuredAgentSessionNamingSnapshots(
+  deps: StructuredAgentSessionStatusFeedDeps,
+  maxBytes = STRUCTURED_STATUS_SNAPSHOT_MAX_BYTES
+): AgentSessionStatusEvent[] {
+  const baseEvent: Extract<AgentSessionStatusEvent, { type: 'snapshot' }> = {
+    type: 'snapshot',
+    sessions: [],
+    namingActiveSessionIds: deps.namingActiveSessionIds?.() ?? []
+  }
+  const baseFrameBytes = Buffer.byteLength(JSON.stringify(baseEvent), 'utf8')
+  if (baseFrameBytes > maxBytes) {
+    deps.logger.warn('dropping oversized naming status snapshot base frame', {
+      scope: 'status-snapshot',
+      baseBytes: baseFrameBytes,
+      maxBytes
+    })
+    return []
+  }
+  const conversationNames = namingSnapshotEntries(deps)
+  if (conversationNames.length === 0) {
+    return [baseEvent]
+  }
+  const baseBytes = Buffer.byteLength(
+    JSON.stringify({ ...baseEvent, conversationNames: [] }),
+    'utf8'
+  )
+  const chunks: AgentSessionStatusEvent[] = []
+  let chunk: typeof conversationNames = []
+  let chunkBytes = baseBytes
+  for (const entry of conversationNames) {
+    const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8')
+    if (baseBytes + entryBytes > maxBytes) {
+      deps.logger.warn('dropping oversized conversation name from status snapshot', {
+        scope: 'status-snapshot',
+        sessionId: entry.sessionId,
+        entryBytes,
+        maxBytes
+      })
+      continue
+    }
+    if (chunk.length > 0 && chunkBytes + 1 + entryBytes > maxBytes) {
+      chunks.push({ ...baseEvent, conversationNames: chunk })
+      chunk = []
+      chunkBytes = baseBytes
+    }
+    chunk.push(entry)
+    chunkBytes += (chunk.length === 1 ? 0 : 1) + entryBytes
+  }
+  if (chunk.length > 0) {
+    chunks.push({ ...baseEvent, conversationNames: chunk })
+  }
+  return chunks.length > 0 ? chunks : [baseEvent]
+}
+
+export function emitNamingSnapshot(
+  deps: StructuredAgentSessionStatusFeedDeps,
+  emit: (event: AgentSessionStatusEvent) => void,
+  sessionId?: string
+): void {
+  if (sessionId !== undefined) {
+    emit(structuredAgentSessionNamingSnapshot(deps, sessionId))
+    return
+  }
+  for (const snapshot of structuredAgentSessionNamingSnapshots(deps)) {
+    emit(snapshot)
   }
 }
 
