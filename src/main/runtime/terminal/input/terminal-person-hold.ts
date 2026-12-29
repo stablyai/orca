@@ -60,7 +60,7 @@ export async function readTerminalPersonHold(
   { records, screens, agents }: Pick<TerminalInputDeps, 'records' | 'screens' | 'agents'>,
   lifecycles: AgentPromptLifecycles,
   guards: AgentPromptPermissionGuards,
-  inputHolds: Pick<TerminalInput['terminalInputHolds'], 'isAwaitingUserInput' | 'isMenuOpen'>,
+  inputHolds: Pick<TerminalInput['terminalInputHolds'], 'isAwaitingUserInput' | 'readMenuOpen'>,
   handle: string
 ): Promise<TerminalPersonHold | null> {
   const ptyId = agents.getTerminalAgentStatusPtyId(handle)
@@ -90,8 +90,8 @@ export async function readTerminalPersonHold(
   if (
     unanswered ||
     inputHolds.isAwaitingUserInput(ptyId) ||
-    inputHolds.isMenuOpen(ptyId) ||
-    guards.refusesOnPermission(handle, ptyId)
+    guards.refusesOnPermission(handle, ptyId) ||
+    (await inputHolds.readMenuOpen(ptyId))
   ) {
     return 'agent-interactive-prompt'
   }

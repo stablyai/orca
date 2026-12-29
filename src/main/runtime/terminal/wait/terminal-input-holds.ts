@@ -83,11 +83,14 @@ export class TerminalInputHolds {
     return row?.agentType === 'pi' ? row.composerDraft : undefined
   }
 
-  /** Whether a person opened a menu, or Claude's transcript, that typed text and Enter would act on. */
-  isMenuOpen(ptyId: string, agent = this.host.getRecipientAgent(ptyId)): boolean {
-    return agent === 'claude'
-      ? showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
-      : this.isCodexMenuOpenAtRest(ptyId, agent)
+  /** Whether a person opened a menu, or Claude's transcript, that typed text and Enter would act on.
+   *  Fetches Claude's screen first where main holds only part of it. */
+  async readMenuOpen(ptyId: string): Promise<boolean> {
+    const agent = this.host.getRecipientAgent(ptyId)
+    if (agent === 'claude') {
+      await this.trustedScreens.catchUp(ptyId)
+    }
+    return this.isMenuOpen(ptyId, agent)
   }
 
   blocksMail(ptyId: string): boolean {
@@ -140,6 +143,12 @@ export class TerminalInputHolds {
       isCodexAsyncQuestionOpen(row) &&
       row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
     )
+  }
+
+  private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    return agent === 'claude'
+      ? showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
+      : this.isCodexMenuOpenAtRest(ptyId, agent)
   }
 
   /** An idle status, restored ones too, says nothing of a menu opened since the turn ended. */

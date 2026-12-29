@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   createBoundRun,
   createDatabase,
@@ -43,11 +44,11 @@ function claudeComposer(beforeCursor = '', afterCursor = ''): string {
 const unfocusedComposer: typeof claudeComposer = (beforeCursor, afterCursor) =>
   `\x1b[?1049h\x1b[?1004h\x1b[?25l${claudeComposer(beforeCursor, afterCursor)}`
 
-async function claudeWithMail(composer = claudeComposer) {
+async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent = 'claude') {
   vi.useFakeTimers()
   const db = createDatabase('orca-unsent-draft-mail-hold-')
   const { runtime, write } = await createRuntime(db, {
-    launchAgent: 'claude',
+    launchAgent,
     foregroundProcess: 'claude',
     size: { cols: 160, rows: 40 }
   })
@@ -123,9 +124,10 @@ it('does not hold mail for an undimmed suggestion in an unfocused full-screen bo
 })
 
 // The last rows as Claude Code 2.1.358 paints them.
-it.each([
+it.each<{ shown: string; agent?: TuiAgent; rows: string[] }>([
   {
-    shown: 'a rewind menu',
+    shown: "an Agent Teams Claude's rewind menu",
+    agent: 'claude-agent-teams',
     rows: [
       '  ❯ 1. Restore code and conversation',
       '    2. Never mind',
@@ -145,8 +147,8 @@ it.each([
     shown: 'a search of earlier prompts',
     rows: [RULE, '❯ ', RULE, '  search prompts:   ⏵⏵ bypass permissions on (shift+tab to cycle)']
   }
-])('never types mail into $shown, and delivers once it closes', async ({ rows }) => {
-  const claude = await claudeWithMail()
+])('never types mail into $shown, and delivers once it closes', async ({ agent, rows }) => {
+  const claude = await claudeWithMail(claudeComposer, agent)
   try {
     await claude.paint(`\x1b[H\x1b[2J${rows.join('\r\n')}`)
     const deliveredAt = claude.sendMail()
