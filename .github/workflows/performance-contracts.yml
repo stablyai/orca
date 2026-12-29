@@ -53,7 +53,7 @@ jobs:
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
-          def kind(p,role):
+          def process_role(p,role):
               if role in ('MainThread','node','node-MainThread','bun.exe','bun'):
                   args=(p/'cmdline').read_bytes().split(b'\x00')
                   for val in args[:7]:
@@ -73,7 +73,7 @@ jobs:
                   try:
                       fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
                       value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=kind(p,(p/'comm').read_text().strip()[:19])
+                      role=process_role(p,(p/'comm').read_text().strip()[:19])
                       part[role]=part.get(role,0)+round(value/1024)
                       result+=value
                       for task in (p/'task').iterdir():
