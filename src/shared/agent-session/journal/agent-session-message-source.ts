@@ -74,8 +74,7 @@ export type OrchestrationMailNotice = Readonly<{
   messages: readonly OrchestrationMailMessage[]
   /** Owning bot of Orca-authored item mail, distinct from transport `senders`. */
   itemOwner?: BotItemOwner
-  /** Fallback for mail outside a conversation. isConversationReport recognizes an answer to
-   *  the conversation's ask before the turn reads this field. */
+  /** Set only when Orca is sure the final message reaches no one for every mail in this notice. */
   replyExpected?: false
 }>
 

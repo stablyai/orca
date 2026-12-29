@@ -1,32 +1,48 @@
-// Fallback for mail outside a conversation. The turn checks isConversationReport first.
+// The quiet marker is an allowlist: a wrong marker hides a missed reply, a missing one only leaves a warning.
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { reportsToConversation, type Lineage } from '../senders/agent-message-relation'
 import type { MailSourceMessage } from './structured-mail-sender-evidence'
 
-/** Mail Orca cannot read, or a bot answer not marked as staying in Orca, keeps the reply check. */
-function owesReply(message: MailSourceMessage): boolean {
-  let payload: unknown
+/** A bot answer's own word on whether it stays in Orca; undefined for other mail, false if unreadable. */
+function answerStaysInOrca({ payload }: MailSourceMessage): boolean | undefined {
   try {
-    payload = message.payload ? JSON.parse(message.payload) : null
+    const parsed: unknown = payload ? JSON.parse(payload) : null
+    return typeof parsed === 'object' && parsed !== null && 'botAnswer' in parsed
+      ? 'answerStaysInOrca' in parsed && parsed.answerStaysInOrca === true
+      : undefined
   } catch {
-    return true
+    return false
   }
-  return (
-    typeof payload === 'object' &&
-    payload !== null &&
-    'botAnswer' in payload &&
-    !('answerStaysInOrca' in payload && payload.answerStaysInOrca === true)
-  )
 }
 
-/** The notice field for mail none of whose messages owes a reply; empty otherwise. A group room
- *  shows the member's final message on its worker's report as the answer, so that report owes one. */
-export function structuredMailReplyExpectation(
-  batch: readonly MailSourceMessage[],
-  sessionId: string | undefined
-): { replyExpected?: false } {
-  const inRoom = isBotGroupMemberSession(sessionId)
-  const owed = batch.some(
-    (message) => (inRoom && message.type === 'worker_done') || owesReply(message)
-  )
-  return batch.length > 0 && !owed ? { replyExpected: false } : {}
+/** Whether the reader's final message for this mail surely reaches no one. A group room shows it,
+ *  and a thread gets it for its own workers' mail; `lineage` is how the sender relates to the reader. */
+export function mailNeedsNoReply(
+  message: MailSourceMessage,
+  sessionId: string | undefined,
+  lineage: Lineage | undefined
+): boolean {
+  if (isBotGroupMemberSession(sessionId) || (lineage && reportsToConversation(lineage))) {
+    return false
+  }
+  const stays = answerStaysInOrca(message)
+  if (stays !== undefined) {
+    return stays
+  }
+  switch (message.type) {
+    case 'status':
+    case 'heartbeat':
+      // On a thread it may answer, or end, something the reader asked for someone.
+      return !message.thread_id
+    case 'question':
+    case 'handoff':
+      return true
+    case 'worker_done':
+    case 'escalation':
+      return lineage?.relation === 'worker'
+    case 'dispatch':
+    case 'merge_ready':
+    case 'decision_gate':
+      return false
+  }
 }
