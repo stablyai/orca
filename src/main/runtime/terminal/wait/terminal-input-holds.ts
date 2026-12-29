@@ -3,6 +3,7 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import { isPtyActivelyTyping } from './terminal-delivery-hold'
 import type { PtyInputHold } from './terminal-delivery-hold'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { showsOpenClaudeMenu } from './claude-open-menu'
 import { showsOpenCodexMenu } from './codex-open-menu'
 import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -55,8 +56,8 @@ export class TerminalInputHolds {
     return this.workerStopPtyIds.delete(ptyId)
   }
 
-  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question or menu,
-   *  Claude subagent view, or fail-closed agy signal/screen. */
+  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
+   *  Claude or Codex menu, Claude subagent view, or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
     if (this.workerStopPtyIds.has(ptyId)) {
       return 'stopping'
@@ -65,7 +66,7 @@ export class TerminalInputHolds {
       this.hasOpenApproval(ptyId) ||
       this.isClaudeDialogOpen(ptyId, agent) ||
       this.isCodexQuestionOpen(ptyId, agent) ||
-      this.isCodexMenuOpenAtRest(ptyId, agent)
+      this.isMenuOpen(ptyId, agent)
     ) {
       return 'prompt'
     }
@@ -80,6 +81,16 @@ export class TerminalInputHolds {
     const join = agent === 'pi' ? this.hookRows.read(ptyId) : null
     const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
     return row?.agentType === 'pi' ? row.composerDraft : undefined
+  }
+
+  /** Whether a person opened a menu, or Claude's transcript, that typed text and Enter would act on.
+   *  Fetches Claude's screen first where main holds only part of it. */
+  async readMenuOpen(ptyId: string): Promise<boolean> {
+    const agent = this.host.getRecipientAgent(ptyId)
+    if (agent === 'claude') {
+      await this.trustedScreens.catchUp(ptyId)
+    }
+    return this.isMenuOpen(ptyId, agent)
   }
 
   blocksMail(ptyId: string): boolean {
@@ -132,6 +143,12 @@ export class TerminalInputHolds {
       isCodexAsyncQuestionOpen(row) &&
       row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
     )
+  }
+
+  private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    return agent === 'claude'
+      ? showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
+      : this.isCodexMenuOpenAtRest(ptyId, agent)
   }
 
   /** An idle status, restored ones too, says nothing of a menu opened since the turn ended. */
