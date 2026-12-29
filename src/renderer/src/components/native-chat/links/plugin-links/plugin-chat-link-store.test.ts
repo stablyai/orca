@@ -84,7 +84,7 @@ describe('plugin chat link resolve', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     const later = renderHook(use)
     await vi.advanceTimersByTimeAsync(30)
-    expect(later.result.current).toBe('no')
+    expect(later.result.current).toBe('yes')
     expect(shown.result.current).toBe('yes')
 
     shown.unmount()

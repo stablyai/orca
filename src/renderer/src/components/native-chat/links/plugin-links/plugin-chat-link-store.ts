@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   usePluginPanelsStore,
   ensurePluginPanelsLoaded,
@@ -125,8 +125,18 @@ function ask(scope: Scope, texts: readonly string[], attempt = 0): void {
     })
 }
 
+/** Drops expired answers no mounted link shows, so closed chats do not pile up. */
+function forgetUnshown(): void {
+  for (const [key, entry] of known) {
+    if (!wanted.has(key) && Date.now() - entry.at >= RESOLVE_MAX_AGE_MS) {
+      known.delete(key)
+    }
+  }
+}
+
 function flush(): void {
   flushTimer = undefined
+  forgetUnshown()
   const batches = [...queued.values()]
   queued.clear()
   for (const batch of batches) {
@@ -187,5 +197,10 @@ export function usePluginChatLinkKnown(
       }
     }
   }, [key, pluginKey, linkId, workspaceId, text])
-  return state
+  // Why kept per link: another mount's later ask must not turn a link on screen back into text.
+  const [shownKey, setShownKey] = useState<string | null>(null)
+  if (state === 'yes' && shownKey !== key) {
+    setShownKey(key)
+  }
+  return shownKey === key ? 'yes' : state
 }
