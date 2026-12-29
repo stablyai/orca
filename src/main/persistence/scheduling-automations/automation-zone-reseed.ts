@@ -7,11 +7,15 @@ import {
   nextAutomationOccurrenceAfter
 } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+
 /**
  * An automation read in a saved zone (a server's, or one its owner named) whose next run an older
  * Orca saved on the host clock, or one that follows this computer's clock, saved before the
  * computer changed zones: that run is not one of its occurrences. Re-seed it on the zone instead
- * of letting catch-up read it as a miss or a late run; no run is recorded.
+ * of letting catch-up read it as a miss or a late run. On this computer's clock the run keeps its
+ * day, so one whose hour already passed here is catch-up's to run or report.
  */
 export function reseedOffZoneNextRuns(
   automations: readonly Automation[],
@@ -38,11 +42,17 @@ export function reseedOffZoneNextRuns(
         return automation
       }
       changed = true
-      // An hour that passed here since the last save is still owed: catch-up runs or reports it.
-      const reseeded =
-        timezone === undefined && automation.updatedAt < now
-          ? nextAutomationOccurrenceAfter(rrule, dtstart, automation.updatedAt, timezone)
+      // The saved slot on this clock: old zones from UTC-10 to UTC+13 all fit in this one day.
+      const sameSlot =
+        timezone === undefined
+          ? nextAutomationOccurrenceAfter(
+              rrule,
+              dtstart,
+              nextRunAt - 10 * HOUR_MS + new Date(nextRunAt).getTimezoneOffset() * MINUTE_MS - 1
+            )
           : upcoming
+      // With several runs a day, one before the saved time replaces a passed slot.
+      const reseeded = sameSlot <= now && upcoming < nextRunAt ? upcoming : sameSlot
       return { ...automation, nextRunAt: reseeded }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
