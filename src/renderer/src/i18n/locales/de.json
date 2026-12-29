@@ -37295,6 +37295,7 @@
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
     "whereSearch": "Arbeitsbereiche suchen",
+    "recentPlaces": "Zuletzt verwendet",
     "namedPlace": "{{place}} „{{name}}“",
     "findSource": "Issues, PRs und Branches suchen",
     "findGroupSource": "Issues und PRs suchen",
@@ -37375,5 +37376,13 @@
     },
     "alwaysStartNew": "Immer in einem neuen Arbeitsbereich starten?",
     "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?"
+  },
+  "tabMove": {
+    "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
+    "stays": "Dieser Tab gehört zu seinem Arbeitsbereich.",
+    "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
+    "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
+    "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
   }
 }

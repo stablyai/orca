@@ -204,6 +204,26 @@ describe('reconcileSerializedMarkdown', () => {
     ).toBe(`# T\n\n__x__\n\n${lists}\n\nEnd __bold__\n`)
   })
 
+  it.each([
+    ['a tab', '* a\n\t* b\n', '\t* new\n', '\t* c\n* d'],
+    ['four spaces', '- a\n    - b\n', '    - new\n', '    - c\n- d'],
+    ['a margin', '  * a\n    * b\n', '    * new\n', '    * c\n  * d'],
+    ['a tab below code', '    ```\n\n- a\n\t- b\n', '\t- new\n', '\t- c\n- d'],
+    ['a tab around a fence', '* a\n\n\t```\n\t* x\n\t```\n\n\t* b\n', '\t* new\n', '\t* c\n* d']
+  ])('changes nothing else when a list indented by %s gains an item', (_, before, added, after) => {
+    const originalSource = `# T\n\n${before}${after}\n\nEnd __bold__\n`
+    const baseCanonical = realRoundTrip(originalSource)
+
+    expect(
+      reconcileSerializedMarkdown({
+        originalSource,
+        baseCanonical,
+        edited: baseCanonical.replace('  - b\n', '  - b\n  - new\n'),
+        roundTrip: realRoundTrip
+      })
+    ).toBe(`# T\n\n${before}${added}${after}\n\nEnd __bold__\n`)
+  })
+
   it.each(['.', ')'])(
     'keeps nested steps marked %s aligned when their parent is indented',
     (mark) => {
