@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto'
 import { mkdir, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { availableParallelism, homedir, totalmem } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ContainerHostCreateResult } from '#shared/container-host/container-host-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { pinnedNodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
 import {
   addEnvironmentFromPairingCode,
   removeEnvironment
@@ -15,8 +14,6 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { parseOrcadReadinessOutput } from '../managed-server/install/orcad-remote-launch'
 import { tunneledOrcadPairingCode } from '../managed-server/lifecycle/orcad-tunneled-pairing'
-import { materializeCachedNodeRuntime } from '../node-runtime/pinned-runtime-materializer'
-import { materializeOrcadArtifact } from '../orcad/artifact-slots/orcad-artifact-materializer'
 import type { Store } from '../persistence/loading-store/store'
 import type { ServeReadiness } from '../server/serve-readiness'
 import {
@@ -28,6 +25,7 @@ import {
 import { ensureContainerImage } from './container-image'
 import { readGitAuthor, readProjectFolders } from './container-project-folders'
 import { CONTAINER_READY_FILE, containerRunArgs, projectMounts } from './container-run-args'
+import { readContainerServer } from './container-server'
 import {
   containerHostsAvailable,
   ensureContainerService,
@@ -36,7 +34,6 @@ import {
   runContainerTool
 } from './container-tool'
 
-const TARGET = 'linux-arm64-glibc'
 const READY_TIMEOUT_MS = 60_000
 
 const creating = new Map<string, Promise<ContainerHostCreateResult>>()
@@ -191,18 +188,8 @@ export async function startContainerHosts(): Promise<void> {
 
 async function currentBuild() {
   const image = await ensureContainerImage()
-  const serverDir = await materializeOrcadArtifact(TARGET)
-  const node = await materializeCachedNodeRuntime(TARGET, join(userData(), 'orcad-artifacts'), {})
-  return {
-    build: `${image} ${basename(serverDir)}`,
-    image,
-    server: {
-      serverDir,
-      nodeDir: dirname(node),
-      nodeName: basename(node),
-      nodeSha256: pinnedNodeRuntimeAsset(TARGET).executableSha256
-    }
-  }
+  const server = await readContainerServer(userData())
+  return { build: `${image} ${server.version}`, image, server }
 }
 
 async function runNewContainer(
