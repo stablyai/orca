@@ -208,7 +208,7 @@ export function MobileNativeChatPageList({
       // A coalesced event includes reader movement on both sides of a layout adjustment.
       const pending = layoutFrom === undefined ? 0 : layoutFrom - scrollMotion.current.top
       scrollMotion.current.top = own.current - pending
-    } else if (layoutFrom === undefined) {
+    } else if (layoutFrom === undefined && sendPin.easing()) {
       own.current = s.scrollTop
     }
   }, [])
