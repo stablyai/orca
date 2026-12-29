@@ -236,7 +236,7 @@ export function NewCommentForm({
               }
               onAdded(res.comment)
               return true
-            }).catch((err: unknown) => toast.error(errorMessage(err)))
+            }).catch((err: unknown) => console.error('Failed to post the comment:', err))
           }}
         >
           <Send className="mr-1 size-3.5" />{' '}
