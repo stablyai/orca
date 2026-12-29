@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { resolveItem } from '../../runtime/rpc/methods/bots-items-write-support'
+import { resolveItem } from '../../runtime/rpc/methods/bots/items/write-support'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
   botItemAccessOfCaller,
@@ -30,8 +30,12 @@ let directory = ''
 let db: OrchestrationDb
 let store: BotItemsStore
 const sources = {
-  getOrchestrationDb: () => db,
-  getExistingOrchestrationDb: () => db,
+  parts: {
+    orchestration: {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db
+    }
+  },
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('none')

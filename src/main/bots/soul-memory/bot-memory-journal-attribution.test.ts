@@ -2,7 +2,7 @@
 // work; each such line names whom its closing chat acted for, and an unknown one says so.
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { makeTestBot } from '../core/bot.test-fixture'
 import type { BotItemBotActor } from '../items/bot-items-input'
 import { BotItemsStore } from '../items/bot-items-store'
@@ -12,7 +12,11 @@ const CLOSED = new Date(2026, 10, 21, 15, 0).getTime()
 const FILE = join('/home', 'memory', 'journal', '2026-11.md')
 const HOME: BotItemBotActor = { kind: 'bot', botId: 'b1', chatId: 'home' }
 const OWNER: BotRequestAsker[] = [{ kind: 'owner' }]
-const person = (userId: string, name: string, role: 'owner' | 'member'): BotRequestAsker => ({
+const person = (
+  userId: string,
+  name: string,
+  role: 'owner' | 'member'
+): Extract<BotRequestAsker, { kind: 'person' }> => ({
   kind: 'person',
   source: 'slack',
   userId,
@@ -113,6 +117,9 @@ describe("the journal's attribution of each close", () => {
     // A close that kept no askers says it can't tell.
     store.set(add('Unattributed'), { status: 'done' }, HOME, now())
     store.set(add('Set by teammate'), { status: 'done', closedFor: [DANA] }, HOME, now())
+    // A teammate the owner shared the bot with asks from Orca itself.
+    const orcaTeammate = { ...person('acct-lee', 'Lee', 'member'), source: 'orca' } as const
+    store.set(add('Asked in Orca'), { status: 'done', closedFor: [orcaTeammate] }, HOME, now())
     const { pass, read } = journalOf(store)
     const journal = [
       '# Journal 2026-11',
@@ -123,6 +130,7 @@ describe("the journal's attribution of each close", () => {
       '- 2026-11-21 | item #5 | done | Owner closed',
       '- 2026-11-21 | item #6 | done | Unattributed | asker unknown, not known to be your owner',
       '- 2026-11-21 | item #7 | done | Set by teammate | for Dana via Slack, not your owner',
+      '- 2026-11-21 | item #8 | done | Asked in Orca | for Lee via Orca, not your owner',
       ''
     ].join('\n')
     expect(await pass()).toBe(journal)

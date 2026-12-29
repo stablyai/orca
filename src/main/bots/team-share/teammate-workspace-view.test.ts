@@ -20,6 +20,7 @@ import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-
 import { makeTestBot } from '../core/bot.test-fixture'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
 // worktree and folder beside it.
@@ -86,16 +87,17 @@ beforeEach(() => {
     getRepos: () => [repo('repo-agent', 'group-agent'), repo('repo-owner', 'group-owner')],
     getBots: () => [SHARED],
     getFolderWorkspaces: () => [folder('home-shared'), folder('owner-folder')],
+    getProjectGroups: () => [],
     // The worker was started from the bot's home: its record parents it there.
     getAllWorkspaceLineage: () => lineage,
     getSettings: () => ({})
   }
   scanned = [WORKER, OWNERS, OWNERS_IN_AGENT_REPO]
   lineage = { [`worktree:${WORKER}`]: workerRecord(WORKER) }
-  runtime = new OrcaRuntimeService(fake(store))
+  runtime = new OrcaRuntimeService(fake(withInMemorySessions(store)))
   // The host's cached worktree scan, which the set reads.
   vi.spyOn(
-    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.parts.catalog.worktreeCatalog),
     'snapshot'
   ).mockImplementation(async () => ({
     worktrees: scanned.map((id) => worktree(id, id.split('::')[0])),
@@ -103,7 +105,7 @@ beforeEach(() => {
   }))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
     fake(store.getFolderWorkspaces())
@@ -125,8 +127,8 @@ beforeEach(() => {
     })
   )
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
-  vi.spyOn(runtime.sessionTabsInventory, 'listAll').mockResolvedValue([
+  vi.spyOn(runtime.parts.tabs.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
+  vi.spyOn(runtime.parts.tabs.sessionTabsInventory, 'listAll').mockResolvedValue([
     tabs(HOME, [ALICES_CHAT, OWNERS_CHAT]),
     tabs(WORKER, [OWNERS_WORKSPACE_CHAT]),
     tabs(OWNERS, [])
@@ -277,9 +279,9 @@ describe('a workspace teammate on a shared agent', () => {
     const summarize = (event: z.infer<typeof StreamedEvent>) =>
       `${event.type}:${event.batch?.worktreeId ?? event.worktreeId ?? event.repoId}`
     // The host's own terminals, each in its workspace's host list.
-    runtime.registerPty('p1', HOME)
-    runtime.registerPty('p2', OWNERS)
-    runtime.registerPty('p3', WORKER)
+    runtime.parts.registry.registerPty('p1', HOME)
+    runtime.parts.registry.registerPty('p2', OWNERS)
+    runtime.parts.registry.registerPty('p3', WORKER)
     const events: RuntimeClientEvent[] = [
       { type: 'worktreesChanged', repoId: 'repo-agent' },
       { type: 'worktreesChanged', repoId: 'repo-owner' },
@@ -338,7 +340,7 @@ async function clientEvents(
     runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
-  runtime.cleanupSubscription(subscriptionId)
+  runtime.parts.events.subscriptions.cleanup(subscriptionId)
   await done
   return received.slice(0, -1)
 }

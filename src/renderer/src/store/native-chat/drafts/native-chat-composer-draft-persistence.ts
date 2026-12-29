@@ -160,7 +160,7 @@ export function flushNativeChatComposerDrafts(): void {
 }
 
 /** Storage settles asynchronously; journal unconfirmed and refused writes synchronously before the window leaves. */
-function journalUnconfirmed(): void {
+export function journalUnconfirmed(): void {
   flushNativeChatComposerDrafts()
   const changes = new Map(unconfirmed)
   for (const scope of dirtyScopes) {
@@ -189,13 +189,17 @@ function installFlushOnHide(): void {
 /** Before hydration, append atomically to storage’s current record and replay over the eventual loaded draft. */
 function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   load.appendSequence += 1
-  const entry: AppendBeforeLoad = { sequence: load.appendSequence, append, committed: false }
-  load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
   const { owner, savedAt: appendedAt = 0, launchReceipt } = records.get(scopeKey) ?? {}
+  const entry: AppendBeforeLoad = {
+    sequence: load.appendSequence,
+    append: (draft) => append(owner && !draft.owner ? { ...draft, owner } : draft),
+    committed: false
+  }
+  load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
   const merge = (stored: unknown) => {
     const base = parseStoredNativeChatComposerDraft(stored)
     return savedForm({
-      ...append({ text: '', images: [], savedAt: 0, owner, ...base }),
+      ...entry.append(base ?? { text: '', images: [], savedAt: 0 }),
       savedAt: nextSavedAt()
     })
   }

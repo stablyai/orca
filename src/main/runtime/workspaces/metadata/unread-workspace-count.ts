@@ -2,8 +2,8 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -16,6 +16,7 @@ type UnreadCountStore = Pick<
   | 'getRepos'
   | 'getProjectGroups'
   | 'getProjectGroup'
+  | 'getFolderWorkspace'
   | 'getFolderWorkspaces'
   | 'getSshTargets'
   | 'getProjectHostSetups'

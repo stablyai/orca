@@ -2,9 +2,9 @@ import { portableConversation, minimizeReceiptInputs } from './bot-a2a-history'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { writeOwnerOnlyFileDurable } from '../../filesystem/owner-only-durable-file-write'
-import { loadWindowsSecurityAsync } from '../../../shared/secure-storage/windows-security-addon'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 
 import {
   State,

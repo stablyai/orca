@@ -1,6 +1,6 @@
 import { UnsupportedOperationError } from '@a2a-js/sdk/errors'
-import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
-import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
+import { botA2aExecutionSupported } from '#shared/bots/bot-a2a-execution-policy'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startBotSession, runtimeBotChats } from '../chats/bot-chat-session'
 import { requireStructuredHostUnlessShuttingDown } from '../hosts/bot-structured-host'
@@ -11,7 +11,7 @@ import { bindBotA2aSession, matchesBotA2aAudience } from './bot-a2a-session-auth
 
 export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
   return async ({ botId, context, fresh, text, history, wanted, signal: interrupted }) => {
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     if (!bot || !wanted()) {
       throw new Error('Agent is unavailable')
     }
@@ -22,7 +22,7 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
     }
     const matchesAudience = () =>
       matchesBotA2aAudience(
-        runtime
+        runtime.parts.orchestration
           .getExistingOrchestrationDbForReceipts()
           ?.botConversationActsFor.getBotConversationActsFor(context.sessionId),
         context.clientId

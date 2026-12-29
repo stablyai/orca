@@ -7,10 +7,12 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -23,7 +25,11 @@ import type {
   BotChangeScope
 } from '../../../../../shared/bots/core/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
-import { onBotDocumentVisibilityChange } from '../core/bot-visibility-listener'
+import {
+  onBotDocumentVisibilityChange,
+  onBotSystemResumed,
+  onBotWindowFocus
+} from '@/lib/bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -33,8 +39,8 @@ export {
 } from './bot-host-read-store'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
 const CHAT_KINDS: readonly BotChangeKind[] = ['chats', 'status', 'threads']
 
@@ -106,7 +112,8 @@ export function useBotHostRead<T, S = T>(
   bot: Bot | null,
   select?: (value: T) => S,
   kinds?: readonly BotChangeKind[],
-  rereadHeld = true
+  rereadHeld = true,
+  revalidateOnReturnMs?: number
 ): S | null {
   const observedKinds = kinds ?? read.kinds
   const botId = bot?.id ?? null
@@ -136,7 +143,7 @@ export function useBotHostRead<T, S = T>(
         )
       : ''
   const threadsKey = useSyncExternalStore(
-    folderWorkspaceId ? subscribeToFolders : NO_SUBSCRIPTION,
+    folderWorkspaceId ? subscribeToFolders : subscribeToNothing,
     () => readThreads(selectFolderWorkspaces(useAppStore.getState())),
     () => readThreads(selectFolderWorkspaces(useAppStore.getInitialState()))
   )
@@ -148,7 +155,7 @@ export function useBotHostRead<T, S = T>(
   )
   const subscribe = useCallback(
     (listener: () => void) =>
-      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : NO_SUBSCRIPTION(),
+      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : subscribeToNothing(),
     [read, botId, hostId]
   )
   const getSnapshot = useCallback((): S | null => {
@@ -184,29 +191,8 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const ref = { hostId, id: botId }
-    let missed = false
-    const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
-      if (document.visibilityState === 'visible') {
-        read.request(ref, read.partsOf(scope, ref))
-      } else {
-        missed = true
-        read.noteMissed(ref)
-      }
-    }
-    const onVisible = (): void => {
-      if (missed && document.visibilityState === 'visible') {
-        missed = false
-        read.request(ref)
-      }
-    }
-    // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
-    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
-    const stopVisibility = onBotDocumentVisibilityChange(onVisible)
-    return () => {
-      stopListening()
-      stopVisibility()
-    }
-  }, [read, botId, hostId, observedKinds])
+    return watchBotHostRead(read, ref, observedKinds, revalidateOnReturnMs)
+  }, [read, botId, hostId, observedKinds, revalidateOnReturnMs])
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
@@ -216,10 +202,55 @@ export function useBotHostRead<T, S = T>(
       if (environmentId) {
         noteRelayedHostCatchUp(environmentId)
       }
-      read.request({ hostId, id: botId })
+      read.request({ hostId, id: botId }, 'poll')
     }
   }, [read, botId, hostId])
   usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
 
   return value
+}
+
+export function watchBotHostRead<T>(
+  read: BotHostRead<T>,
+  ref: BotRef,
+  observedKinds: readonly BotChangeKind[] = read.kinds,
+  revalidateOnReturnMs?: number
+): () => void {
+  const { id: botId, hostId } = ref
+  const entryKey = botRefKey(ref)
+  const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
+    const parts = read.partsOf(scope, ref)
+    if (document.visibilityState === 'visible') {
+      read.request(ref, parts)
+    } else {
+      read.noteMissed(ref, parts)
+    }
+  }
+  const watchReturn = hostId !== LOCAL_EXECUTION_HOST_ID && revalidateOnReturnMs !== undefined
+  const onReturn = (): void => {
+    if (document.visibilityState !== 'visible') {
+      return
+    }
+    const age = Date.now() - read.lastLandedAt(entryKey)
+    if (
+      read.hasMissed(entryKey) ||
+      (watchReturn &&
+        readBotHostState(hostId) === 'live' &&
+        !read.reading(entryKey) &&
+        (read.refreshFailed(entryKey) || age < 0 || age >= revalidateOnReturnMs))
+    ) {
+      read.request(ref, 'background')
+    }
+  }
+  // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
+  const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
+  const stopVisibility = onBotDocumentVisibilityChange(onReturn)
+  const stopFocus = watchReturn ? onBotWindowFocus(onReturn) : undefined
+  const stopResume = watchReturn ? onBotSystemResumed(onReturn) : undefined
+  return () => {
+    stopListening()
+    stopVisibility()
+    stopFocus?.()
+    stopResume?.()
+  }
 }

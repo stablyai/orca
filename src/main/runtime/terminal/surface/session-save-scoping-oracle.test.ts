@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { preserveMissingWorkspaceSessionTerminalBindings } from '../../../persistence/loading-store/workspace-sessions/workspace-session-terminal-binding-replay'
 import {
   verifyBindingReplayOracle,

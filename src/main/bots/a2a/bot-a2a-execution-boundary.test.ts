@@ -147,7 +147,7 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     }
     expect(() =>
       assertLookAroundMayCall(
-        { getExistingOrchestrationDbForReceipts: () => db },
+        { parts: { orchestration: { getExistingOrchestrationDbForReceipts: () => db } } },
         {
           method: 'bots.items.list',
           orchestrationCompatibilityEvidence: { agentSessionId: sessionId }
@@ -215,7 +215,6 @@ it('enforces the external boundary in final launch resolution without stripping 
         '/private/files',
         '--chrome'
       ],
-      attachmentDirectory: '/private/attachments',
       resolveCommand: () => ({ command: '/synthetic/claude', prefixArgs: [] }),
       resolveAuthPolicy: () => ({ account: 'system' as const }),
       promptSuggestions: () => true,
@@ -267,10 +266,7 @@ it('enforces the external boundary in final launch resolution without stripping 
     )
     expect(local.launch.backgroundCompaction).toBe(true)
     expect(local.launch.resumesTranscript).toBe(true)
-    expect(local.launch.options.additionalDirectories).toEqual([
-      '/private/files',
-      '/private/attachments'
-    ])
+    expect(local.launch.options.additionalDirectories).toEqual(['/private/files'])
     expect(local.launch.options.extraArgs).toMatchObject({
       'mcp-config': '/private/mcp.json',
       'plugin-dir': '/private/plugin',

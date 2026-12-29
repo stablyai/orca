@@ -20,7 +20,7 @@ export function botA2aIngress(
         .then(async ([service, { botA2aHttp }]) => {
           await botA2aHttp(service, (id) =>
             service.isAvailable(id)
-              ? runtime.bots.list().find((bot) => bot.id === id)?.name
+              ? runtime.parts.bots.records.list().find((bot) => bot.id === id)?.name
               : undefined
           )(request, response)
         })

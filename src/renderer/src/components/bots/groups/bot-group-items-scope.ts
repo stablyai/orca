@@ -17,8 +17,11 @@ import {
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { botAutomationCardRows, botNextRun } from '../automations/bot-automation-card'
-import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/use-bot-item-view'
-import type { BotItemsShownList, BotItemsShownReadState } from '../items/use-bot-items-shown-list'
+import { botItemOwnerCheckError, type OwnerCheckResult } from '../items/bot-item-owner-check'
+import type {
+  BotItemsShownList,
+  BotItemsShownReadState
+} from '../items/list/use-bot-items-shown-list'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
 import { useBotActivity } from '../work/use-bot-activity'
 import { useBotChatTree } from '../chat-tree/use-bot-chat-tree'
@@ -189,10 +192,14 @@ export function useGroupItemOwnerCheck(
     if (pending.current) {
       return pending.current
     }
-    const request = callBotRpc<{ item: BotItem }>({ hostId }, 'bots.items.owner.show', {
-      item: uid,
-      newest: true
-    })
+    const request = callBotRpc<'bots.items.owner.show', { item: object }>(
+      { hostId },
+      'bots.items.owner.show',
+      {
+        item: uid,
+        newest: true
+      }
+    )
       .then(({ item }): OwnerCheckResult => {
         if (pending.current === request && item.owner.botId !== botId) {
           onMoved({

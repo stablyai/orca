@@ -144,7 +144,7 @@ export async function reattachKeptPiSession(
   assertLive(signal)
   const release = () => {
     feedKeptPiLines(relayed.child, (frame) => dialogs.receive(frame))
-    return relayed.child.drainOutput()
+    return relayed.child.releaseOutput()
   }
   if (relayed.agentExited || relayed.child.exited !== null) {
     const prev = launch.previous

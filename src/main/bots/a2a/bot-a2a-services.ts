@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotA2aHandler } from './bot-a2a-handler'
 import type { BotA2aStore } from './bot-a2a-store'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 type Registration = {
   directory: string
@@ -77,20 +77,20 @@ export async function botA2aService(runtime: OrcaRuntimeService): Promise<BotA2a
         store,
         (botId) =>
           registration.accepting() &&
-          runtime.bots.enabled() &&
-          runtime.bots.list().some((bot) => bot.id === botId && !bot.paused),
+          runtime.parts.bots.records.enabled() &&
+          runtime.parts.bots.records.list().some((bot) => bot.id === botId && !bot.paused),
         botA2aExecution(runtime),
-        (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.agent ?? ''
+        (botId) => runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.agent ?? ''
       )
       const changed = () => {
         service.refreshAuthorization()
         void service.store
-          .pruneBots(new Set(runtime.bots.list().map((bot) => bot.id)))
+          .pruneBots(new Set(runtime.parts.bots.records.list().map((bot) => bot.id)))
           .catch(() => {
             service.stop()
           })
       }
-      registration.unsubscribe = runtime.onBotsWritten(changed)
+      registration.unsubscribe = runtime.parts.bots.onBotsWritten(changed)
       changed()
       return service
     })

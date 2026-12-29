@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const Client = lazyZodSchema(() =>
   z.object({ id: z.string(), name: z.string(), digest: z.string() })

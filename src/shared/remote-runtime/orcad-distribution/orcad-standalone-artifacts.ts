@@ -41,6 +41,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'google-pdf-character-maps.br',
   'claude-external-policy-worker-entry.js',
   'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',

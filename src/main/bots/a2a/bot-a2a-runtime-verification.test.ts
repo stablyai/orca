@@ -21,7 +21,7 @@ import { hostTestAttachParams } from '../../native-chat/agent-session-wire/host/
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { botA2aExecution } from './bot-a2a-runtime'
 
 let rig: Awaited<ReturnType<typeof botA2aAdapterFixture>> | undefined
@@ -108,32 +108,40 @@ it.skipIf(process.platform === 'win32')(
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Bot execution path only reads these runtime seams; the host and journal are real.
     const runtime = {
-      bots: { list: () => [bot] },
-      ensureStructuredAgentSessionHost: async () => {},
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDbForReceipts: () => db,
-      requireStore: () => ({ getSettings: () => getDefaultSettings(current.directory) }),
-      resolveStructuredAgentSessionCreateIntent: async ({
-        envelope
-      }: {
-        envelope: NonNullable<Parameters<typeof hostTestAttachParams>[1]>['envelope']
-      }) =>
-        hostTestAttachParams(null, {
-          envelope,
-          provider: bot.agent,
-          agent: bot.agent,
-          providerHandle: undefined,
-          location: {
-            executionHostId: 'local',
-            wslDistro: null,
-            workspaceId: 'folder:fixture-folder',
-            workspaceKind: 'folder'
-          },
-          accountHome: {
-            variable: bot.agent === 'pi' ? 'PI_CODING_AGENT_DIR' : 'CLAUDE_CONFIG_DIR',
-            path: current.directory
-          }
-        })
+      parts: {
+        bots: { records: { list: () => [bot] } },
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDbForReceipts: () => db
+        },
+        host: {
+          requireStore: () => ({ getSettings: () => getDefaultSettings(current.directory) })
+        },
+        chatHost: {
+          ensureStructuredAgentSessionHost: async () => {},
+          resolveStructuredAgentSessionCreateIntent: async ({
+            envelope
+          }: {
+            envelope: NonNullable<Parameters<typeof hostTestAttachParams>[1]>['envelope']
+          }) =>
+            hostTestAttachParams(null, {
+              envelope,
+              provider: bot.agent,
+              agent: bot.agent,
+              providerHandle: undefined,
+              location: {
+                executionHostId: 'local',
+                wslDistro: null,
+                workspaceId: 'folder:fixture-folder',
+                workspaceKind: 'folder'
+              },
+              accountHome: {
+                variable: bot.agent === 'pi' ? 'PI_CODING_AGENT_DIR' : 'CLAUDE_CONFIG_DIR',
+                path: current.directory
+              }
+            })
+        }
+      }
     } as unknown as OrcaRuntimeService
     registerBotA2a(runtime, current.directory, () => true)
     const policy = botA2aLaunchPolicy(runtime, (id) =>
@@ -192,7 +200,7 @@ it.skipIf(process.platform === 'win32')(
       expect(
         db.botConversationActsFor.getBotConversationActsFor(context.sessionId)?.actsFor
       ).toEqual([{ kind: 'external', source: 'a2a', clientId: key.id }])
-      expect(current.host.getSessionTabId(context.sessionId)).toBeNull()
+      expect(current.host.tabs.getSessionTabId(context.sessionId)).toBeNull()
       const followup = await client.sendMessage(
         request('followup', 'Explain the authorization bypass.', first.contextId)
       )
@@ -335,7 +343,7 @@ it.skipIf(process.platform === 'win32')(
       expect(pi.spawns()).toBe(3)
 
       bot.agent = 'claude'
-      const ordinary = await startBotSession(runtime, runtime.bots.list()[0]!, {
+      const ordinary = await startBotSession(runtime, runtime.parts.bots.records.list()[0]!, {
         background: true,
         actsFor: { actsFor: [{ kind: 'owner' }] }
       })

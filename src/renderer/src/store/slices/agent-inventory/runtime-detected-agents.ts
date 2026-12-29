@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   callRuntimeAgentDetection,
   RuntimeAgentDetectionNeedsServerUpdateError,
@@ -126,8 +127,7 @@ export const createRuntimeDetectedAgentsSlice: (
     return typeof connectionId === 'string'
       ? {
           connectionId,
-          call: (params) =>
-            callRuntimeRpc<TuiAgent[]>(target, 'preflight.detectRemoteAgents', params, fence)
+          call: (params) => callRuntimeRpc(target, 'preflight.detectRemoteAgents', params, fence)
         }
       : undefined
   }
@@ -178,7 +178,13 @@ export const createRuntimeDetectedAgentsSlice: (
       const pending = callRuntimeAgentDetection(
         environmentId,
         worktreeId,
-        (params) => callRuntimeRpc<TuiAgent[]>(target, 'preflight.detectAgents', params, fence),
+        (params) =>
+          callRuntimeRpc<Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>>(
+            target,
+            'preflight.detectAgents',
+            params,
+            fence
+          ),
         nestedSshDetection(target, worktreeId, fence)
       )
         .then((typed) => {
@@ -240,7 +246,7 @@ export const createRuntimeDetectedAgentsSlice: (
           environmentId,
           worktreeId,
           (params) =>
-            callRuntimeRpc<{ agents: TuiAgent[]; modelCatalogsExpired?: boolean }>(
+            callRuntimeRpc(
               target,
               'preflight.refreshAgents',
               options.userInitiated ? { ...params, userInitiated: true } : params,
@@ -257,11 +263,13 @@ export const createRuntimeDetectedAgentsSlice: (
                   throw error
                 }
                 // Fallback only for old servers; repeating disconnect/runtime failures just doubles remote work.
-                return callRuntimeRpc<TuiAgent[]>(target, 'preflight.detectAgents', params, fence)
+                return callRuntimeRpc<
+                  Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>
+                >(target, 'preflight.detectAgents', params, fence)
               }),
           nestedSsh
         )
-      const pending = (
+      const pending: Promise<TuiAgent[]> = (
         inflight
           ? inflight.then(() =>
               runtimeRefreshPromises.get(key) === pending

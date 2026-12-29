@@ -1,12 +1,12 @@
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { holdsUnsavedText } from '../../../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { holdsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
 import { isHostBoundOpenFile } from '../worktrees/orcad-source-draft-rename'
 import {
   orcadMigrationOwnerKeyIsAmbiguous,
@@ -19,7 +19,7 @@ import {
 import {
   paneBelongsToTabs,
   paneBelongsToTerminalLayout
-} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-session/workspace-session-pane-ownership'
 
 /** Name unsupported live work and remedies; stale/unowned rows stay in the retained profile. */
 export function collectUnsupportedSessionItems(

@@ -39,7 +39,11 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     sequenceChars = data.length,
     transformed = false
   ): number {
-    const { records, output, screens, views } = this.deps
+    const { records, output, screens, views, pruning } = this.deps
+    if (!output.outputSequences.has(ptyId)) {
+      // A new process can print before its spawn reply arrives.
+      pruning().resetStateLeftByExitedProcess(ptyId)
+    }
     const outputSequence = output.outputSequences.advance(ptyId, sequenceChars)
     output.scanProviderModeTrackers(ptyId, data)
     const { cwd, cwdChanged } = records.terminalCwds.recordOutput(ptyId, data)
@@ -61,12 +65,17 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     })
     this.chunkTails.record(ptyId, data, at)
     this.applyTitlesAndStatus(ptyId, statusChunk, titleScan, previousTitleTail)
-    output.terminalStreamConsumers.publish(ptyId, data, () => ({
-      seq: outputSequence,
-      rawLength: sequenceChars,
-      ...(transformed ? { transformed: true } : {}),
-      ...(cwdChanged && cwd !== null ? { cwd } : {})
-    }))
+    output.terminalStreamConsumers.publish(
+      ptyId,
+      data,
+      () => ({
+        seq: outputSequence,
+        rawLength: sequenceChars,
+        ...(transformed ? { transformed: true } : {}),
+        ...(cwdChanged && cwd !== null ? { cwd } : {})
+      }),
+      escapeTail
+    )
     return outputSequence
   }
 

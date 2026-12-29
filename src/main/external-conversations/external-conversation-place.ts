@@ -67,7 +67,8 @@ export function conversationPlaceLabel(
     case 'slack':
     case 'imessage':
     case 'lark':
-      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows icon only.
+    case 'teams':
+      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage and Teams show an icon only.
       return null
     case 'telegram': {
       if (place.kind === 'direct_message') {
@@ -237,15 +238,19 @@ export type LarkPlaceNameResolver = (
 
 /** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord via cached cloud refs. */
 export function createRuntimePlaceNamer(runtime: {
-  getConnectorCloud?: () => { refResolver(): ConnectorRefResolver | null } | null
-  larkHost?: { placeNames?: { resolve: LarkPlaceNameResolver } } | null
+  parts: {
+    bots: {
+      getConnectorCloud?: () => { refResolver(): ConnectorRefResolver | null } | null
+      larkHost?: { placeNames?: { resolve: LarkPlaceNameResolver } } | null
+    }
+  }
 }): ConversationPlaceNamer {
   const cloud = createCachedCloudPlaceNamer(
-    () => runtime.getConnectorCloud?.()?.refResolver() ?? null
+    () => runtime.parts.bots.getConnectorCloud?.()?.refResolver() ?? null
   )
   return (lookup) =>
     lookup.key.source === 'lark'
-      ? (runtime.larkHost?.placeNames?.resolve(
+      ? (runtime.parts.bots.larkHost?.placeNames?.resolve(
           lookup.key.externalId,
           lookup.place,
           lookup.asker?.userId

@@ -63,7 +63,7 @@ function toFileUriLink(uriText: string, startIndex: number): ParsedTerminalFileL
   } catch {
     return null
   }
-  const target = resolveTerminalFileUrlTarget(url)
+  const target = resolveTerminalFileUrlTarget(url, { positionAfterQuery: true })
   if (!target) {
     return null
   }

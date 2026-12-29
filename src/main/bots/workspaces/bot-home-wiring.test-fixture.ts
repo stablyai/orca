@@ -10,13 +10,18 @@ import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiri
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
 
 /** A real BotController and session wiring over one saved bot; the caller removes `tempDirs`. */
-export async function createBotHarness(initial: Bot, tempDirs: string[]) {
+export async function createBotHarness(
+  initial: Bot,
+  tempDirs: string[],
+  groupMemberBotId?: (sessionId: string) => string | undefined
+) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
   let flushCount = 0
+  let flushed = Promise.resolve()
   const rootCalls: string[] = []
   const store = {
     getBots: () => [savedBot],
@@ -32,6 +37,7 @@ export async function createBotHarness(initial: Bot, tempDirs: string[]) {
     getSettings: () => ({}),
     flushPendingOrThrowAsync: async () => {
       flushCount += 1
+      await flushed
     }
   }
   const bots = new BotController({
@@ -64,6 +70,7 @@ export async function createBotHarness(initial: Bot, tempDirs: string[]) {
       lookTurnIsQuiet: () => false
     },
     turnReplied: () => {},
+    groupMemberBotId,
     rootOfSession: (id) => {
       rootCalls.push(id)
       return rootBySession.get(id) ?? id
@@ -76,6 +83,9 @@ export async function createBotHarness(initial: Bot, tempDirs: string[]) {
     rootBySession,
     rootCalls,
     flushes: () => flushCount,
+    holdFlushes: (until: Promise<void>) => {
+      flushed = until
+    },
     agentChangedCalls,
     bot: () => savedBot
   }

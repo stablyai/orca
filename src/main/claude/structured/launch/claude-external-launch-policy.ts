@@ -1,4 +1,4 @@
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import {
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
   type ClaudeCliFlagSupport,

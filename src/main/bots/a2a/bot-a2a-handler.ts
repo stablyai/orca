@@ -1,4 +1,4 @@
-import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
+import { botA2aExecutionSupported } from '#shared/bots/bot-a2a-execution-policy'
 import { randomUUID } from 'node:crypto'
 import { type AgentCard, Message, Role, type SendMessageRequest } from '@a2a-js/sdk'
 import type { A2ARequestHandler } from '@a2a-js/sdk/server'

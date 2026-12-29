@@ -32,6 +32,7 @@ import {
 } from './native-chat-subagent-group-words-text'
 import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher-items'
 import {
+  NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE,
   NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE,
   type NativeChatSubagentSheetControls
 } from '@/lib/agent-session/navigation/native-chat-open-subagent'
@@ -227,6 +228,40 @@ export function NativeChatSubagentReadOnlyBar({
             </span>
           ) : null}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** A Retry that worked goes away; the sheet takes its focus, so Esc and Tab still reach it. */
+function handFocusToSheet(button: HTMLButtonElement): () => void {
+  const sheet = button.closest<HTMLElement>(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)
+  return () => {
+    if (document.activeElement === button) {
+      sheet?.focus({ preventScroll: true })
+    }
+  }
+}
+
+/** Above the read-only bar when a finished subagent's own rows could not be read. */
+export function NativeChatSubagentUnreadLine({
+  onRetry
+}: {
+  onRetry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="scrollbar-sleek shrink-0 overflow-y-auto px-4 pt-2 [scrollbar-gutter:stable_both-edges]">
+      <div
+        role="status"
+        className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center gap-2 px-[5px] text-xs text-chat-foreground-faint"
+      >
+        <span>
+          {t('components.native-chat.subagents.stepsUnread', 'Its steps couldn’t be read')}
+        </span>
+        <Button ref={handFocusToSheet} type="button" variant="ghost" size="xs" onClick={onRetry}>
+          {t('common.retry', 'Retry')}
+        </Button>
       </div>
     </div>
   )

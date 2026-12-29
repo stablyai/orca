@@ -10,6 +10,7 @@ import { RemoteBrowserStreamLiveness } from './remote-browser-stream-liveness'
 import { RemoteBrowserViewportUpdateTracker } from './remote-browser-viewport-update-tracker'
 import { openRemoteBrowserPage } from './remote-browser-stream-restart-attempt'
 import {
+  type RemoteBrowserStreamMessage,
   REMOTE_BROWSER_STREAM_LIVE,
   REMOTE_BROWSER_STREAM_OPENING,
   remoteBrowserStreamRetrying,
@@ -39,7 +40,7 @@ export class RemoteBrowserStreamLifecycle {
   private readonly restartScheduler: RemoteBrowserStreamRestartScheduler
   private subscription: RemoteBrowserStreamSubscription | null = null
   private readonly viewportUpdates: RemoteBrowserViewportUpdateTracker
-  private retryNotice: string | null = null
+  private retryNotice: RemoteBrowserStreamMessage | null = null
   private readonly recovery = createRemoteBrowserRecoveryTracker()
   private readonly liveness = new RemoteBrowserStreamLiveness()
 
@@ -219,10 +220,8 @@ export class RemoteBrowserStreamLifecycle {
     await assertRemoteBrowserScreencastSupported({
       environmentId: target.environmentId,
       supportsScreencast: deps.supportsScreencast,
-      callRpc: passive
-        ? (target, method, params, options) =>
-            deps.callRpc(target, method, params, { ...options, wake: false })
-        : deps.callRpc
+      callRpc: (target, method, params, options) =>
+        deps.callRpc(target, method, params, passive ? { ...options, wake: false } : options)
     })
     if (!tokens.isCurrent(operationToken)) {
       return null

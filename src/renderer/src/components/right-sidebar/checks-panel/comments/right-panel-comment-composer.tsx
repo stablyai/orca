@@ -4,7 +4,7 @@ import {
   type GitHubImageIntake
 } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bold, Code2, Italic, List, Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -95,7 +95,15 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const { body, setBody, sending: submitting, send, discard } = useUnsentReviewText(draftKey)
+  const {
+    body,
+    setBody,
+    setUploading,
+    discardBlank,
+    sending: submitting,
+    send,
+    discard
+  } = useUnsentReviewText(draftKey)
   const imagePending = useGitHubImagePending()
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -105,6 +113,23 @@ export function RightPanelCommentComposer({
     onPending: imagePending.onPending,
     enabled: !!imageUploadAddress && !disabled && !submitting
   })
+  // The box shows an upload's label that the body leaves out, until it ends or is erased.
+  const uploading = images.value !== body
+  // Layout cleanup clears the flag before the draft store drops a blank draft left on unmount.
+  useLayoutEffect(() => {
+    if (!uploading) {
+      return
+    }
+    const textarea = textareaRef.current
+    setUploading(true)
+    return () => {
+      setUploading(false)
+      // A failed upload must not leave an empty box behind, nor close one being typed in.
+      if (document.activeElement !== textarea) {
+        discardBlank()
+      }
+    }
+  }, [discardBlank, setUploading, uploading])
   const autoFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMac = navigator.userAgent.includes('Mac')

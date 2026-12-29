@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ResolvedSettings } from '@anthropic-ai/claude-agent-sdk'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { readExternalClaudePolicy } from './claude-external-policy-read'
 import { claudeManagedSettingsFile } from '../../configuration/claude-managed-settings-file'
 

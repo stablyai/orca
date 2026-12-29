@@ -1,13 +1,10 @@
-import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
-import type {
-  WindowOwnershipView,
-  WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
+import type { WindowClaimMutationResult } from '#shared/window-ownership/window-claim-mutations'
+import type { WindowOwnershipView, WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   TransferReason
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { commitOwnershipTransferSync, type CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
