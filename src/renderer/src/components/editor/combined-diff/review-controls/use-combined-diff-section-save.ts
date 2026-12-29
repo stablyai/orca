@@ -11,6 +11,7 @@ import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
 import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import {
   getStoredTextDiffContent,
@@ -55,8 +56,9 @@ export function useCombinedDiffSectionSave({
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
-  const writtenBySectionRef = useRef(
-    new Map<string, { operation: DiffSection['operation']; content: string }>()
+  // Keyed by the loaded result a save replaces, so it lasts exactly until the sections hold that save.
+  const writtenByLoadedResultRef = useRef(
+    new WeakMap<GitDiffResult, { operation: DiffSection['operation']; content: string }>()
   )
   const stoppedAutoSavesRef = useRef(new Map<string, string>())
   const runSectionSave = useCallback(
@@ -75,8 +77,10 @@ export function useCombinedDiffSectionSave({
       const modifiedEditor = modifiedEditorsRef.current.get(index)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
-      // Why first: a save earlier in this section's chain wrote it, maybe before state caught up.
-      const previousWrite = writtenBySectionRef.current.get(section.key)
+      // Why first: an earlier save of this section may have written it before state caught up.
+      const previousWrite = section.diffResult
+        ? writtenByLoadedResultRef.current.get(section.diffResult)
+        : undefined
       const writtenContent =
         previousWrite?.operation === operation ? previousWrite.content : undefined
       if (
@@ -176,7 +180,10 @@ export function useCombinedDiffSectionSave({
         if (savedIndex === -1) {
           return 'written'
         }
-        writtenBySectionRef.current.set(sectionKey, { operation, content })
+        const replacedResult = sectionsRef.current[savedIndex].diffResult
+        if (replacedResult) {
+          writtenByLoadedResultRef.current.set(replacedResult, { operation, content })
+        }
         setSections((prev) =>
           prev.map((s) => {
             if (s.key !== sectionKey || s.operation !== operation || isSavedWithoutText(s)) {
@@ -288,7 +295,6 @@ export function useCombinedDiffSectionSave({
       const tracked = next.finally(() => {
         if (chains.get(key) === tracked) {
           chains.delete(key)
-          writtenBySectionRef.current.delete(key)
         }
       })
       chains.set(key, tracked)

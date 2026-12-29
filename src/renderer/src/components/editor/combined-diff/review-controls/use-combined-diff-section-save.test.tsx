@@ -363,3 +363,33 @@ it.each([
     turnOffAutoSave()
   }
 })
+
+// Race: the next auto save compared the disk with the text before the last write, so it was refused.
+it('auto saves what was typed while the auto save before it was writing', async () => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  try {
+    const { result } = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    act(() =>
+      result.current.setSections((prev) =>
+        prev.map((s) => ({ ...s, modifiedContent: 'typed during the write\n' }))
+      )
+    )
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    // One act, so the queued save starts before React shows the first save's result.
+    await act(async () => {
+      finishWrite()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed during the write\n')
+    expect(result.current.sections).toMatchObject([
+      { modifiedContent: 'typed during the write\n', dirty: false, saveConflict: undefined }
+    ])
+  } finally {
+    turnOffAutoSave()
+  }
+})
