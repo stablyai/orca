@@ -1,4 +1,3 @@
-import type { AnimationOffloadState } from '../app-lifecycle/animation-offload-contract'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
@@ -106,7 +105,6 @@ export type BackendBootstrap = {
   pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
   desktopLaunchId?: string
-  animationOffloadState?: AnimationOffloadState
   browserHostClientId?: string
   backendRestarted?: boolean
   /** When the first runtime reached ready this launch, in milliseconds since the epoch. */

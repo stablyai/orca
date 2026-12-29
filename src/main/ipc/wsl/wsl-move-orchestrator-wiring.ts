@@ -24,7 +24,10 @@ import {
   readUnsettledWslMove,
   settleWslMoveOnly
 } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
-import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
+import {
+  wslMoveDistroKnownMappedDrives,
+  wslMoveDistroMappedDrivesLastKnown
+} from './wsl-move-mapped-drive-ports'
 import { mayHaveLocalWslMoveWork } from './wsl-move-local-work'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
@@ -47,7 +50,10 @@ import {
 import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
-import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
+import {
+  hasUnmovedWslProject,
+  isDistroInUse
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import {
   answerWslMoveSleptPanes,
   noteWslMoveSleptPanesAnswerer,
@@ -64,6 +70,7 @@ import { checkWslMovedDistro } from './wsl-move-distro-identity'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
+  checkEveryWslMoveDistro,
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
   startWslMoveOrchestratorWithHostService
@@ -117,6 +124,8 @@ function createOrchestrator(
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
       ),
+    hasUnmovedProject: (distro) =>
+      hasUnmovedWslProject(store, distro, wslMoveDistroKnownMappedDrives(store, distro).mapped),
     mayHaveWork: async (distro) => {
       const mayHaveWork = await mayHaveLocalWslMoveWork(store, userDataPath, distro)
       if (!mayHaveWork) {
@@ -304,6 +313,9 @@ export function registerWslMoveOrchestrator(
       store.onSettingsChanged((updates) => {
         if ('experimentalWslHosts' in updates && wslMoveAutoStartsEnabled(store.getSettings())) {
           created.resumeWaits()
+          if (ports.windows.mainWindow()) {
+            checkEveryWslMoveDistro()
+          }
         }
       })
       followWslMovedHostHealth(ports.userDataPath)

@@ -65,6 +65,7 @@ type WslHostHandlerArgs = {
   registrar: Pick<AgentHookIpcRegistrar, 'handle' | 'removeHandler'>
   broadcast?: (channel: string, payload: unknown) => void
   onFocus?: (recheck: () => Promise<void>) => void
+  hasWindow: () => boolean
   afterPaint: (task: () => void) => void
   hostInitialization?: Promise<void>
   store: Store
@@ -194,7 +195,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
       })
     }
   })
-  startWslHostServiceThenLaunchConnect(created, args.afterPaint, args.onFocus)
+  startWslHostServiceThenLaunchConnect(created, args.hasWindow, args.afterPaint, args.onFocus)
   return created
 }
 

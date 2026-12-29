@@ -1,3 +1,5 @@
+import { createDesktopPluginWslHosts } from '../../plugins/runtime/plugin-desktop-wsl-hosts'
+import { setPluginWslHosts } from '../../plugins/workers/host-api/plugin-wsl-hosts'
 import { app, nativeTheme, net } from 'electron'
 import { pluginHostVersion } from '#shared/plugins/installation/plugin-host-version'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
@@ -50,7 +52,11 @@ export const pluginStartupHost: PluginStartupHost = {
       setPluginFrameGuestLogSink(null)
       setPluginHostRendererRequest(null)
       setPluginViewForRpc(null)
+      setPluginWslHosts(null)
     })
+    setPluginWslHosts(
+      mainProcessState.isServeMode ? null : createDesktopPluginWslHosts(app.getPath('userData'))
+    )
     bindPluginDesktopViews(mainProcessState.isServeMode, plugins, mainWindow, runtime)
   },
   bindHostNotices: bindDesktopPluginNotices

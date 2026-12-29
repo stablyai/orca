@@ -68,6 +68,16 @@ const sleptPaneRequests = new Map<string, (panes: SleptPanes | null) => void>()
 
 /** The window's slept-pane bindings, which only it knows; a move without them misses their history. */
 export async function requestSleptPanes(windows: WslMoveWindows): Promise<SleptPanes> {
+  // Asked twice: a busy page can miss the first time limit, and a reload loses the question.
+  const panes = (await askForSleptPanes(windows)) ?? (await askForSleptPanes(windows))
+  if (!panes) {
+    throw new Error('wsl_move_window_unavailable')
+  }
+  return panes
+}
+
+/** Null when the window did not answer in time. */
+async function askForSleptPanes(windows: WslMoveWindows): Promise<SleptPanes | null> {
   const window = windows.mainWindow()
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
     throw new Error('wsl_move_window_unavailable')
@@ -77,16 +87,12 @@ export async function requestSleptPanes(windows: WslMoveWindows): Promise<SleptP
     throw new Error('wsl_move_window_unavailable')
   }
   const requestId = randomUUID()
-  return new Promise<SleptPanes>((resolve, reject) => {
+  return new Promise((resolve) => {
     const timer = setTimeout(() => answer(null), SLEPT_PANES_TIMEOUT_MS)
     function answer(panes: SleptPanes | null): void {
       clearTimeout(timer)
       sleptPaneRequests.delete(requestId)
-      if (panes) {
-        resolve(panes)
-      } else {
-        reject(new Error('wsl_move_window_unavailable'))
-      }
+      resolve(panes)
     }
     sleptPaneRequests.set(requestId, answer)
     window.webContents.send(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, { requestId })

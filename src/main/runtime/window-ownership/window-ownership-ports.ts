@@ -21,7 +21,7 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../terminal/pty/pty-window-holder-bridge'
 import type { ReportedEditorFile } from '../../../shared/workspace-layout/workspace-layout-reported-view'
 import type {
   OtherWindowTabOverview,

@@ -1,5 +1,3 @@
-import { trackGpuProcessCrash } from '../telemetry/animation-offload-telemetry'
-import { noteGpuCrashForAnimationOffload } from './animation-offload/animation-offload'
 import { app } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -92,8 +90,6 @@ export function startDesktopCrashObservers(): void {
     })
     if (details.type === 'GPU' && details.reason !== 'clean-exit') {
       noteGpuProcessGone()
-      void noteGpuCrashForAnimationOffload()
-      trackGpuProcessCrash(details.reason)
     }
     if (
       isGpuFallbackCrashCandidate({

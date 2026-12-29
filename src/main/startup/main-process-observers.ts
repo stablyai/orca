@@ -22,7 +22,6 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { startAnimationOffloadTelemetry } from '../telemetry/animation-offload-telemetry'
 import { initTelemetry } from '../telemetry/client'
 import { installTelemetryReporters, registerCodexServerTelemetry } from './telemetry-reporters'
 import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
@@ -30,7 +29,7 @@ import { initializeMainObservabilityAndHangReporting } from './main-observabilit
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 import { mainWindow } from '../window/app-window-registry'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 export { registerCodexServerTelemetry }
@@ -134,7 +133,6 @@ export function initializeMainProcessObservers(store: Store): void {
       ? { desktopCoreOwner: 'main_after_backend_failure' }
       : undefined
   )
-  startAnimationOffloadTelemetry(store)
   installTelemetryReporters(store, { profileStateStartup: state.profileStateStartup })
   initializeMainObservabilityAndHangReporting()
 }

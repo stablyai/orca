@@ -21,3 +21,5 @@ export function prepareRuntimeEnvironmentBrowserPlacement(
 ) {
   return prepare(userDataPath, args, loadDesktopPlacementHost)
 }
+
+export { lastKnownServerCanStream } from './prepare-browser-placement'

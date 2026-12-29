@@ -451,7 +451,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (method === BACKEND_DOCUMENT_OPEN && senderId) {
           documentLifecycle.open(senderId, connectionId)
         } else {
-          runtime.cleanupSubscriptionsForConnection(connectionId)
+          runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
           if (senderId) {
             documentLifecycle.close(senderId, connectionId)
           }

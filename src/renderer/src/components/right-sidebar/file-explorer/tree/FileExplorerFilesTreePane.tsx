@@ -140,8 +140,9 @@ export function FileExplorerFilesTreePane({
       )}
       ref={fileDropOwnerRef}
       viewportRef={scrollRef}
+      scrollbarClassName="w-2"
       viewportTabIndex={-1}
-      viewportClassName="h-full min-h-0 py-2"
+      viewportClassName="h-full min-h-0"
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragLeaveCapture={rootDragHandlers.onDragLeaveCapture}
       onDragOver={rootDragHandlers.onDragOver}

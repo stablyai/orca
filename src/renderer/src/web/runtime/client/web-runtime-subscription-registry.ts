@@ -52,6 +52,7 @@ export class WebRuntimeSubscriptionRegistry {
       this.subscriptions.delete(subscription.id)
       subscription.id = this.options.nextId()
       subscription.needsReplay = false
+      subscription.awaitingFirstResponse = true
       this.subscriptions.set(subscription.id, subscription)
       if (
         this.options.sendEncrypted({

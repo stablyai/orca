@@ -165,7 +165,10 @@ export function registerLazySecondaryIpcHandlers(
   registerLazyIpcHandleGroup(AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
     const { registerAvatarGenerationHandlers } =
       await import('../../avatar-generation/avatar-generation-ipc')
-    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+    registerAvatarGenerationHandlers(
+      () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      ipc
+    )
   })
 }
 

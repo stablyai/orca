@@ -298,4 +298,4 @@ export {
   type HeldInputRefusedNotice,
   type MainHeldPtyInputSegment,
   type MovePtyToWindowOptions
-} from './pty-window-holder-bridge'
+} from '../../../runtime/terminal/pty/pty-window-holder-bridge'

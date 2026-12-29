@@ -181,7 +181,6 @@ async function withHost(
   const telemetry = installBackendTelemetry({
     config: {
       desktopLaunchId: LAUNCH_ID,
-      animationOffloadState: 'active',
       backendRestarted: opts.backendRestarted,
       paths: { userData: '/tmp/orca-test-profile' }
     },
@@ -264,14 +263,7 @@ describe('backend telemetry host', () => {
       )
     })
     expect(relay.sent.filter((e) => e.event === 'app_opened')).toMatchObject([
-      {
-        uuid: expectedId,
-        properties: {
-          session_id: LAUNCH_ID,
-          desktop_core_owner: 'backend',
-          animation_offload: 'active'
-        }
-      }
+      { uuid: expectedId, properties: { session_id: LAUNCH_ID, desktop_core_owner: 'backend' } }
     ])
 
     // 2. Unpersisted replacement reuses the exact same event id and marks backend_restarted.

@@ -56,8 +56,11 @@ export function registerBackendSpeech({
       ensureSpeechServiceFactories(),
       import('../ipc/speech')
     ])
-    registerSpeechHandlers(store, runtime.getCommitMessageAgentEnvironmentResolvers(), ipc, () =>
-      callHost({ op: 'speechMicrophone' })
+    registerSpeechHandlers(
+      store,
+      runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      ipc,
+      () => callHost({ op: 'speechMicrophone' })
     )
   })
 }

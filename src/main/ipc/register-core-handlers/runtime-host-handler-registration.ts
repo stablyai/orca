@@ -1,3 +1,4 @@
+import { mainWindowWebContents } from '../../window/app-window-registry'
 import { app, ipcMain } from 'electron'
 import { runAfterFirstAppWindowPaint } from '../../startup/main-window/first-window-deferral'
 import type { Store } from '../../persistence/loading-store/store'
@@ -26,6 +27,7 @@ export async function registerRuntimeHostHandlers(
           store,
           hostInitialization,
           registrar: ipcMain,
+          hasWindow: () => !!mainWindowWebContents(),
           afterPaint: (task) => runAfterFirstAppWindowPaint(task, 15_000),
           onFocus: (recheck) =>
             app.on('browser-window-focus', () => void recheck().catch(() => {})),

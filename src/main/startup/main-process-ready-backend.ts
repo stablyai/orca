@@ -1,11 +1,7 @@
 import { installBackendWindowTelemetry } from './backend-window-telemetry'
 import { syncBackendChats } from './backend-chat'
-import { startAnimationOffloadTelemetry } from '../telemetry/animation-offload-telemetry'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
-import {
-  followAnimationOffload,
-  followHttp1CompatibilityMode
-} from './native-setting-subscriptions'
+import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
   installBackendBrowserLogin,
   installBackendCertificateHandler
@@ -140,7 +136,6 @@ export async function initializeBackendOwnedMainProcessReady(
     startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
     initializeBrowserClientHostId(profile.profileDirectory)
   ])
-  let stopAnimationSync: (() => void) | undefined
   let stopHttp1Sync: (() => void) | undefined
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
@@ -281,10 +276,6 @@ export async function initializeBackendOwnedMainProcessReady(
         setRolloutInstallId(next.telemetry?.installId ?? null)
         nativeSettings.applySettings(next)
         // Subscribe after hydration so restoring the preference never clears a crash pause.
-        if (!stopAnimationSync) {
-          stopAnimationSync = followAnimationOffload(nativeSettings, profile.profile.id)
-          startAnimationOffloadTelemetry(nativeSettings)
-        }
         stopHttp1Sync ??= followHttp1CompatibilityMode(
           nativeSettings,
           canonicalUserDataPath,
@@ -403,7 +394,6 @@ export async function initializeBackendOwnedMainProcessReady(
     disposePowerSignals()
     disposeFocusAndWslSignals()
     disposeUiChromeBridge()
-    stopAnimationSync?.()
     stopHttp1Sync?.()
     appearanceConnectionChanged(false)
     disposeNativeSettingsEffects()

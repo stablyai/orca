@@ -4,6 +4,7 @@ import { setWslHostConnectOnLaunch } from '#shared/remote-runtime/host-store/run
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { checkEveryWslMoveDistro } from './wsl-move-orchestrator-start'
 import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
 import {
   createWslFocusRecheck,
@@ -13,6 +14,7 @@ import {
 /** Adopts the holders, then connects at launch off the startup path, once the first window painted. */
 export function startWslHostServiceThenLaunchConnect(
   service: WslHostService,
+  hasWindow: () => boolean,
   afterPaint: (task: () => void) => void,
   onFocus?: (recheck: () => Promise<void>) => void
 ): void {
@@ -32,9 +34,12 @@ export function startWslHostServiceThenLaunchConnect(
     .catch(() => {})
     .then(() =>
       afterPaint(() => {
-        void service.connectRunningHostsAtLaunch().catch((error: unknown) => {
-          console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
-        })
+        void service
+          .connectRunningHostsAtLaunch()
+          .catch((error: unknown) => {
+            console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
+          })
+          .finally(() => hasWindow() && checkEveryWslMoveDistro())
       })
     )
 }

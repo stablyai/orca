@@ -86,6 +86,8 @@ export type WorktreeCreationRequest = {
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
+    /** A retry keeps the setup answer it already has. */
+    keepsSetupAnswer?: boolean
     confirmVmRecipe?: boolean
     issueCommand?: {
       provider: FolderWorkspaceLinkedTask['provider'] | null
@@ -93,8 +95,10 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
-  /** What the prepared issue command was made from, to check it again. */
+  /** What the issue command is made from; a retry reads and checks it again. */
   issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
+  /** The command text allowed with Run once: a retry does not ask about this same text again. */
+  issueCommandAllowedOnce?: string
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
@@ -346,12 +350,18 @@ export function getVisibleCheckoutProgress(
     : null
 }
 
+export function hasPendingCreationName({
+  request
+}: Pick<PendingWorktreeCreation, 'request'>): boolean {
+  return Boolean(request.displayName) || !request.nameWasGenerated
+}
+
 /** A generated name says nothing about the work, so creation surfaces never show it. */
 export function pendingCreationTitle(
   { status, request }: Pick<PendingWorktreeCreation, 'status' | 'request'>,
   t: Translate
 ): string {
-  if (request.displayName || !request.nameWasGenerated) {
+  if (hasPendingCreationName({ request })) {
     return request.displayName || request.name
   }
   return status === 'creating'

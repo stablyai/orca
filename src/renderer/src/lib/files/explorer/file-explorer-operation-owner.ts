@@ -16,6 +16,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
 import { translate } from '@/i18n/i18n'
+import { hostMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
   resolveOwner,
   runtimeEnvironmentIdForWorkspaceOwner
@@ -125,10 +126,12 @@ function thisAppFolderOwner(
 /** Preserve endpoint and nested SSH target so writes reach the owning host. */
 function operationOwnerFromAuthority({ endpoint, at }: HostAuthority): FileExplorerOperationOwner {
   if (endpoint.kind === 'environment') {
+    const hostId = toRuntimeExecutionHostId(endpoint.environmentId)
     return {
       kind: 'runtime',
       environmentId: endpoint.environmentId,
-      executionHostId: at === 'local' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
+      executionHostId: at === 'local' ? hostId : at,
+      ...(hostMemberReason(hostId) ? { readOnly: true } : {})
     }
   }
   const host = parseExecutionHostId(at)

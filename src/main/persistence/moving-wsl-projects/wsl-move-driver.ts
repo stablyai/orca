@@ -258,7 +258,7 @@ async function moveQuiesced(
   deps.progress({ distro, step: 'copying', migrationId, phase: quiesced.phase })
   const staged = await stageWslMove(deps, host, quiesced)
   stopIfCancelled()
-  const blobs = await collectWslMoveBlobs(deps, quiesced, again.worktrees, slept)
+  const blobs = await collectWslMoveBlobs(deps, quiesced, again, slept)
   const { snapshotBytes, bytesTotal } = wslMoveCopyBytes(quiesced, blobs.descriptors)
   deps.progress({
     distro,
