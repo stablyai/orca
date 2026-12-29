@@ -1,16 +1,23 @@
+import { useMemo } from 'react'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
-import { Activity, Brain, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
+import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
 import type {
   MuseUsageRange,
   MuseUsageScope
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import {
+  normalizeCustomModelPricingEntries,
+  resolveMuseUsageCosts
+} from '#shared/agent-usage/pricing/custom-model-pricing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { MuseUsageDetails } from './MuseUsageDetails'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
-import { formatTokens, formatUpdatedAt } from './usage-formatters'
+import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
+import { unpricedCostLabel } from './unpriced-cost-label'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -46,15 +53,32 @@ const RANGE_LABELS: Record<MuseUsageRange, string> = {
   }
 }
 
-export function MuseUsagePane(): React.JSX.Element {
+export function MuseUsagePane({
+  onConfigureModelPricing
+}: {
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const scanState = useAppStoreKey('museUsageScanState')
   const failure = useAppStoreKey('museUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStoreKey('museUsageSummary')
+  const rawSummary = useAppStoreKey('museUsageSummary')
   const daily = useAppStoreKey('museUsageDaily')
-  const modelBreakdown = useAppStoreKey('museUsageModelBreakdown')
+  const rawModelBreakdown = useAppStoreKey('museUsageModelBreakdown')
+  const rawCustomModelPricing = useAppStoreKey(
+    'settings',
+    (settings) => settings?.customModelPricing
+  )
+  const { summary, modelBreakdown, hasCustomPricing } = useMemo(
+    () =>
+      resolveMuseUsageCosts(
+        rawSummary,
+        rawModelBreakdown,
+        normalizeCustomModelPricingEntries(rawCustomModelPricing)
+      ),
+    [rawCustomModelPricing, rawModelBreakdown, rawSummary]
+  )
   const projectBreakdown = useAppStoreKey('museUsageProjectBreakdown')
   const recentSessions = useAppStoreKey('museUsageRecentSessions')
   const scope = useAppStoreKey('museUsageScope')
@@ -195,17 +219,34 @@ export function MuseUsagePane(): React.JSX.Element {
             value={`${(summary?.sessions ?? 0).toLocaleString(intlLocale)} / ${(summary?.events ?? 0).toLocaleString(intlLocale)}`}
             icon={<FolderKanban className="size-4" />}
           />
-          <StatCard
-            label={t('auto.components.stats.UsageOverviewPane.3887b94ce5', 'Total tokens')}
-            value={formatTokens(summary?.totalTokens ?? 0, intlLocale)}
-            icon={<Sigma className="size-4" />}
-          />
+          {hasCustomPricing ? (
+            <StatCard
+              label={unpricedCostLabel(
+                t('auto.components.stats.ClaudeUsagePane.b26d4ddb58', 'Est. API-equivalent cost'),
+                summary,
+                t
+              )}
+              value={formatCost(summary?.estimatedCostUsd ?? null)}
+              icon={<Coins className="size-4" />}
+            />
+          ) : (
+            <StatCard
+              label={t('auto.components.stats.UsageOverviewPane.3887b94ce5', 'Total tokens')}
+              value={formatTokens(summary?.totalTokens ?? 0, intlLocale)}
+              icon={<Sigma className="size-4" />}
+            />
+          )}
         </div>
         <p className="px-1 text-xs text-muted-foreground">
-          {t(
-            'auto.components.stats.MuseUsagePane.noCostNote',
-            'Muse session logs record tokens but not cost, so no cost estimate is shown.'
-          )}
+          {hasCustomPricing
+            ? t(
+                'stats.museUsage.customPricingNote',
+                'Estimated costs for Muse use your configured per-model pricing rates.'
+              )
+            : t(
+                'auto.components.stats.MuseUsagePane.noCostNote',
+                'Muse session logs record tokens but not cost, so no cost estimate is shown.'
+              )}
         </p>
 
         <MuseUsageDetails
@@ -214,6 +255,7 @@ export function MuseUsagePane(): React.JSX.Element {
           projectBreakdown={projectBreakdown}
           recentSessions={recentSessions}
           summary={summary}
+          onConfigureModelPricing={onConfigureModelPricing}
         />
       </>
     </UsageTrackingPaneShell>

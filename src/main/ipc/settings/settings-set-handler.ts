@@ -14,6 +14,7 @@ import { sanitizeNetworkSettings } from './network-settings-sanitization'
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
 import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
 import { normalizeTerminalCustomThemes } from '../../../shared/terminal-themes/terminal-custom-themes'
+import { normalizeCustomModelPricingEntries } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import { normalizeTerminalLineHeight } from '../../../shared/terminal/appearance/terminal-line-height-settings'
 import {
@@ -123,6 +124,9 @@ export async function handleSettingsSet(
   if ('terminalCustomThemes' in args) {
     sanitizedArgs.terminalCustomThemes = normalizeTerminalCustomThemes(args.terminalCustomThemes)
   }
+  if ('customModelPricing' in args) {
+    sanitizedArgs.customModelPricing = normalizeCustomModelPricingEntries(args.customModelPricing)
+  }
   if ('terminalScrollbackRows' in args) {
     sanitizedArgs.terminalScrollbackRows = normalizeDesktopTerminalScrollbackRows(
       args.terminalScrollbackRows
@@ -210,6 +214,7 @@ export async function handleSettingsSet(
     }
   } else if (
     hooks ||
+    'customModelPricing' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {

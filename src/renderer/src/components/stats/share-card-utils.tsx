@@ -27,6 +27,9 @@ export function formatCost(value: number | null): string {
   if (value === null) {
     return 'n/a'
   }
+  if (value === 0) {
+    return '$0.00'
+  }
   return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
 }
 

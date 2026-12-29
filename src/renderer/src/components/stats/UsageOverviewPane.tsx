@@ -2,6 +2,7 @@ import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
 import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
+import { normalizeCustomModelPricingEntries } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -9,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
+import { unpricedCostLabel } from './unpriced-cost-label'
 import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -28,18 +30,30 @@ export function UsageOverviewPane(): React.JSX.Element {
   const claudeScanState = useAppStoreKey('claudeUsageScanState')
   const claudeSummary = useAppStoreKey('claudeUsageSummary')
   const claudeDaily = useAppStoreKey('claudeUsageDaily')
+  const claudeModelBreakdown = useAppStoreKey('claudeUsageModelBreakdown')
   const codexFailure = useAppStoreKey('codexUsageFailure')
   const codexScanState = useAppStoreKey('codexUsageScanState')
   const codexSummary = useAppStoreKey('codexUsageSummary')
   const codexDaily = useAppStoreKey('codexUsageDaily')
+  const codexModelBreakdown = useAppStoreKey('codexUsageModelBreakdown')
   const openCodeFailure = useAppStoreKey('openCodeUsageFailure')
   const openCodeScanState = useAppStoreKey('openCodeUsageScanState')
   const openCodeSummary = useAppStoreKey('openCodeUsageSummary')
   const openCodeDaily = useAppStoreKey('openCodeUsageDaily')
+  const openCodeModelBreakdown = useAppStoreKey('openCodeUsageModelBreakdown')
   const museFailure = useAppStoreKey('museUsageFailure')
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
   const museDaily = useAppStoreKey('museUsageDaily')
+  const museModelBreakdown = useAppStoreKey('museUsageModelBreakdown')
+  const rawCustomModelPricing = useAppStoreKey(
+    'settings',
+    (settings) => settings?.customModelPricing
+  )
+  const customModelPricing = useMemo(
+    () => normalizeCustomModelPricingEntries(rawCustomModelPricing),
+    [rawCustomModelPricing]
+  )
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
@@ -61,39 +75,52 @@ export function UsageOverviewPane(): React.JSX.Element {
 
   const overview = useMemo(
     () =>
-      buildUsageOverview({
-        claude: {
-          scanState: claudeScanState,
-          summary: claudeSummary,
-          daily: claudeDaily
+      buildUsageOverview(
+        {
+          claude: {
+            scanState: claudeScanState,
+            summary: claudeSummary,
+            daily: claudeDaily,
+            modelBreakdown: claudeModelBreakdown
+          },
+          codex: {
+            scanState: codexScanState,
+            summary: codexSummary,
+            daily: codexDaily,
+            modelBreakdown: codexModelBreakdown
+          },
+          opencode: {
+            scanState: openCodeScanState,
+            summary: openCodeSummary,
+            daily: openCodeDaily,
+            modelBreakdown: openCodeModelBreakdown
+          },
+          muse: {
+            scanState: museScanState,
+            summary: museSummary,
+            daily: museDaily,
+            modelBreakdown: museModelBreakdown
+          }
         },
-        codex: {
-          scanState: codexScanState,
-          summary: codexSummary,
-          daily: codexDaily
-        },
-        opencode: {
-          scanState: openCodeScanState,
-          summary: openCodeSummary,
-          daily: openCodeDaily
-        },
-        muse: {
-          scanState: museScanState,
-          summary: museSummary,
-          daily: museDaily
-        }
-      }),
+        undefined,
+        customModelPricing
+      ),
     [
       claudeDaily,
+      claudeModelBreakdown,
       claudeScanState,
       claudeSummary,
       codexDaily,
+      codexModelBreakdown,
       codexScanState,
       codexSummary,
+      customModelPricing,
       museDaily,
+      museModelBreakdown,
       museScanState,
       museSummary,
       openCodeDaily,
+      openCodeModelBreakdown,
       openCodeScanState,
       openCodeSummary
     ]
@@ -256,7 +283,14 @@ export function UsageOverviewPane(): React.JSX.Element {
                 icon={<Sparkles className="size-4" />}
               />
               <StatCard
-                label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
+                label={unpricedCostLabel(
+                  t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost'),
+                  {
+                    estimatedCostUsd: overview.estimatedCostUsd,
+                    hasUnpricedModels: overview.hasPartialCost
+                  },
+                  t
+                )}
                 value={formatUsageCost(overview.estimatedCostUsd)}
                 icon={<Coins className="size-4" />}
               />

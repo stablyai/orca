@@ -1,5 +1,7 @@
+import type { ModelPricingSource } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { Button } from '../ui/button'
 import { formatCost, formatTokens } from './usage-formatters'
 
 export type UsageBreakdownRow = {
@@ -10,6 +12,9 @@ export type UsageBreakdownRow = {
   eventsOrTurns: number
   hasInferredPricing?: boolean
   estimatedCostUsd?: number | null
+  pricingSource?: ModelPricingSource
+  isExplicitZeroRate?: boolean
+  canConfigurePricing?: boolean
 }
 
 type UsageBreakdownSectionProps = {
@@ -18,6 +23,7 @@ type UsageBreakdownSectionProps = {
   topValue: string | null | undefined
   rows: UsageBreakdownRow[]
   eventsOrTurns: 'events' | 'turns'
+  onConfigureModelPricing?: (row: UsageBreakdownRow) => void
 }
 
 function sessionCountLabel(count: number, t: Translate = translate): string {
@@ -48,12 +54,33 @@ function usageRowCounts(row: UsageBreakdownRow, unit: 'events' | 'turns', t?: Tr
   return `${sessionCountLabel(row.sessions, t)} • ${activityCountLabel(row.eventsOrTurns, unit, t)}`
 }
 
+function rowCostSuffix(row: UsageBreakdownRow, t: Translate): string {
+  if (row.pricingSource === 'custom' && row.isExplicitZeroRate) {
+    return ` • ${t('stats.usageBreakdown.customZeroCost', '$0.00 est. (custom $0 rate)')}`
+  }
+  if (row.estimatedCostUsd !== null && row.estimatedCostUsd !== undefined) {
+    if (row.pricingSource === 'custom') {
+      return ` • ${t('stats.usageBreakdown.customCostEstimate', '{{cost}} est. (custom)', {
+        cost: formatCost(row.estimatedCostUsd)
+      })}`
+    }
+    return ` • ${t('stats.usageBreakdown.costEstimate', '{{cost}} est.', {
+      cost: formatCost(row.estimatedCostUsd)
+    })}`
+  }
+  if (row.pricingSource === 'unpriced') {
+    return ` • ${t('stats.usageBreakdown.unpriced', 'unpriced')}`
+  }
+  return ''
+}
+
 export function UsageBreakdownSection({
   title,
   topLabel,
   topValue,
   rows,
-  eventsOrTurns
+  eventsOrTurns,
+  onConfigureModelPricing
 }: UsageBreakdownSectionProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -75,14 +102,28 @@ export function UsageBreakdownSection({
                 {formatTokens(row.tokens, intlLocale)}
               </span>
             </div>
-            <div className="text-xs text-muted-foreground">
-              {usageRowCounts(row, eventsOrTurns, t)}
-              {row.hasInferredPricing
-                ? ` ${t('auto.components.stats.UsageBreakdownSection.247c93ca92', '• inferred pricing')}`
-                : ''}
-              {row.estimatedCostUsd !== null && row.estimatedCostUsd !== undefined
-                ? ` • ${formatCost(row.estimatedCostUsd)}`
-                : ''}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span>
+                {usageRowCounts(row, eventsOrTurns, t)}
+                {row.hasInferredPricing
+                  ? ` ${t('auto.components.stats.UsageBreakdownSection.247c93ca92', '• inferred pricing')}`
+                  : ''}
+                {rowCostSuffix(row, t)}
+              </span>
+              {onConfigureModelPricing && row.canConfigurePricing ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => onConfigureModelPricing(row)}
+                >
+                  {row.pricingSource === 'custom'
+                    ? t('stats.usageBreakdown.editPrice', 'Edit price')
+                    : row.pricingSource === 'unpriced'
+                      ? t('stats.usageBreakdown.setPrice', 'Set price')
+                      : t('stats.usageBreakdown.overridePrice', 'Override price')}
+                </Button>
+              ) : null}
             </div>
           </div>
         ))}

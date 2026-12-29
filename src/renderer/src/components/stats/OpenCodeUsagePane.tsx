@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sparkles } from 'lucide-react'
@@ -5,12 +6,18 @@ import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+import {
+  normalizeCustomModelPricingEntries,
+  resolveOpenCodeUsageCosts
+} from '#shared/agent-usage/pricing/custom-model-pricing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { OpenCodeUsageDetails } from './OpenCodeUsageDetails'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
 import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
+import { unpricedCostLabel } from './unpriced-cost-label'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -48,15 +55,32 @@ const RANGE_LABELS: Record<OpenCodeUsageRange, string> = {
   }
 }
 
-export function OpenCodeUsagePane(): React.JSX.Element {
+export function OpenCodeUsagePane({
+  onConfigureModelPricing
+}: {
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const scanState = useAppStoreKey('openCodeUsageScanState')
   const failure = useAppStoreKey('openCodeUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStoreKey('openCodeUsageSummary')
+  const rawSummary = useAppStoreKey('openCodeUsageSummary')
   const daily = useAppStoreKey('openCodeUsageDaily')
-  const modelBreakdown = useAppStoreKey('openCodeUsageModelBreakdown')
+  const rawModelBreakdown = useAppStoreKey('openCodeUsageModelBreakdown')
+  const rawCustomModelPricing = useAppStoreKey(
+    'settings',
+    (settings) => settings?.customModelPricing
+  )
+  const { summary, modelBreakdown, hasCustomPricing } = useMemo(
+    () =>
+      resolveOpenCodeUsageCosts(
+        rawSummary,
+        rawModelBreakdown,
+        normalizeCustomModelPricingEntries(rawCustomModelPricing)
+      ),
+    [rawCustomModelPricing, rawModelBreakdown, rawSummary]
+  )
   const projectBreakdown = useAppStoreKey('openCodeUsageProjectBreakdown')
   const recentSessions = useAppStoreKey('openCodeUsageRecentSessions')
   const scope = useAppStoreKey('openCodeUsageScope')
@@ -201,16 +225,27 @@ export function OpenCodeUsagePane(): React.JSX.Element {
             icon={<FolderKanban className="size-4" />}
           />
           <StatCard
-            label={t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost')}
+            label={unpricedCostLabel(
+              hasCustomPricing
+                ? t('auto.components.stats.ClaudeUsagePane.b26d4ddb58', 'Est. API-equivalent cost')
+                : t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost'),
+              summary,
+              t
+            )}
             value={formatCost(summary?.estimatedCostUsd ?? null)}
             icon={<Coins className="size-4" />}
           />
         </div>
         <p className="px-1 text-xs text-muted-foreground">
-          {t(
-            'auto.components.stats.OpenCodeUsagePane.e5bb23d85e',
-            'Cost comes from the local OpenCode database when the assistant message recorded one.'
-          )}
+          {hasCustomPricing
+            ? t(
+                'stats.openCodeUsage.customPricingNote',
+                'Custom model pricing overrides recorded OpenCode costs for matching models; other models use local OpenCode database costs when available.'
+              )
+            : t(
+                'auto.components.stats.OpenCodeUsagePane.e5bb23d85e',
+                'Cost comes from the local OpenCode database when the assistant message recorded one.'
+              )}
         </p>
 
         <OpenCodeUsageDetails
@@ -219,6 +254,7 @@ export function OpenCodeUsagePane(): React.JSX.Element {
           projectBreakdown={projectBreakdown}
           recentSessions={recentSessions}
           summary={summary}
+          onConfigureModelPricing={onConfigureModelPricing}
         />
       </>
     </UsageTrackingPaneShell>
