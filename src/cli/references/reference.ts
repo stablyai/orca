@@ -37,8 +37,13 @@ async function callReference<Method extends 'reference.list' | 'reference.find'>
   method: Method,
   params: RpcSendParamsExcept<Method, 'worktree'> & { worktree?: string }
 ): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>> {
+  // Resolve before a bare Linux path can select an SSH checkout with the same path.
+  const target =
+    params.worktree && getWslCallerDistro(cwd)
+      ? { ...params, worktree: await resolveCallerDistroPathSelector(params.worktree, cwd, client) }
+      : params
   try {
-    return await client.call<RpcResultByMethod[Method]>(method, params)
+    return await client.call<RpcResultByMethod[Method]>(method, target)
   } catch (error) {
     if (!(error instanceof RuntimeClientError)) {
       throw error
@@ -53,13 +58,6 @@ async function callReference<Method extends 'reference.list' | 'reference.find'>
     if (error.code === 'selector_ambiguous' && params.worktree === 'current') {
       const worktree = await resolveCurrentWorktreeSelector(cwd, client)
       return await client.call<RpcResultByMethod[Method]>(method, { ...params, worktree })
-    }
-    // A drive-letter cwd does not tell the runtime which distro owns a Linux path.
-    if (error.code === 'selector_not_found' && params.worktree && getWslCallerDistro(cwd)) {
-      const worktree = await resolveCallerDistroPathSelector(params.worktree, cwd, client)
-      if (worktree !== params.worktree) {
-        return await client.call<RpcResultByMethod[Method]>(method, { ...params, worktree })
-      }
     }
     throw error
   }
