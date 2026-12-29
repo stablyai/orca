@@ -32284,7 +32284,7 @@
       "telegram": "Converse com o bot em grupos do Telegram, tópicos de fórum e mensagens diretas.",
       "lark": "Converse com o bot em grupos e mensagens diretas do Feishu ou Lark.",
       "title": "Conectores",
-      "teams": "Converse com o assistente em canais, threads e mensagens diretas do Microsoft Teams."
+      "teams": "Converse com o bot em canais, threads e mensagens diretas do Microsoft Teams."
     },
     "files": {
       "tab": "Arquivos"
@@ -36499,8 +36499,12 @@
         "rateLimited": "Muitas tentativas. Espere um minuto e tente novamente.",
         "signedOut": "Entre no Orca Cloud para conectar o Microsoft Teams.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
-        "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
-        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
+        "unknownBot": "O Orca Cloud não conhece este bot. Tente de novo em um minuto.",
+        "otherHost": "Este bot pertence a outro computador. Conecte-o lá.",
+        "ownerSetsUp": "Por enquanto, só o proprietário deste bot pode configurá-lo no Teams.",
+        "signInBusy": "Outra pessoa está fazendo login no computador do proprietário deste bot. Tente de novo em alguns minutos.",
+        "ownerUpdates": "O proprietário deste bot precisa atualizar o Orca primeiro.",
+        "signInReplaced": "Seu login terminou porque outro começou para um bot deste proprietário. Tente de novo em alguns minutos."
       },
       "status": {
         "attention": "Precisa de atenção",
@@ -36541,7 +36545,7 @@
       },
       "itsMe": {
         "title": "Conecte sua conta da Microsoft",
-        "why": "para que seus assistentes reconheçam você no Teams",
+        "why": "para que seus bots reconheçam você no Teams",
         "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
         "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
         "goBack": "Volte ao Teams e pergunte de novo.",
@@ -36558,6 +36562,12 @@
       "unreadable": {
         "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
         "unnamed": "{{name}} não consegue ler mensagens anteriores em uma equipe. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo."
+      },
+      "owner": {
+        "signIn": "Entre na Microsoft uma vez para que {{name}} possa responder.",
+        "hasTo": "{{owner}} precisa entrar na Microsoft uma vez.",
+        "ask": "Peça a {{owner}} para entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams.",
+        "unnamed": "O proprietário deste bot precisa entrar na Microsoft uma vez. Até lá, {{name}} não pode responder no Teams."
       }
     }
   },
