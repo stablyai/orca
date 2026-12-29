@@ -236,8 +236,7 @@ export class PluginPanelBridge {
       )
       return refusal
     }
-    this.reveals.reveal(target, payload)
-    return null
+    return this.reveals.reveal(target, payload)
   }
 
   dropReveals(ownerKey: string): void {

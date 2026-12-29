@@ -46,9 +46,9 @@ export class PluginPanelReveals {
   ) {}
 
   /** Now to an open panel, else once one opens. A custom editor sharing the id never gets it. */
-  reveal(target: PluginPanelRevealTarget, payload: unknown): void {
+  reveal(target: PluginPanelRevealTarget, payload: unknown): PluginPanelRevealRefusal | null {
     if (this.revisionOf(target.pluginKey) !== target.revision) {
-      return
+      return { code: 'cancelled', reason: 'the plugin changed' }
     }
     const key = pendingKey(target.ownerKey, target.pluginKey, target.panelId)
     this.take(key)
@@ -72,6 +72,7 @@ export class PluginPanelReveals {
         expiry: setTimeout(() => this.pending.delete(key), PENDING_REVEAL_MS)
       })
     }
+    return null
   }
 
   /** A panel's channel opened. */
