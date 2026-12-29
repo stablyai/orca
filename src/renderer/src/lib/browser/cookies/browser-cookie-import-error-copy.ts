@@ -142,6 +142,8 @@ const COPY: Record<BrowserCookieImportFailureCode, (values: Values) => string | 
   },
   connectionEnded: () =>
     translate('browser.cookieImport.errors.connectionEnded', EN.connectionEnded),
+  sourceMachineChanged: () =>
+    translate('auto.lib.dropFailureReason.hostUnreachable', EN.sourceMachineChanged),
   serverRepaired: () => translate('browser.cookieImport.errors.serverRepaired', EN.serverRepaired),
   sshHostDisconnected: () =>
     translate('browser.cookieImport.errors.sshHostDisconnected', EN.sshHostDisconnected),
