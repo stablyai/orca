@@ -40,6 +40,17 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "java": {
+      "title": "语言 · Java (JDT LS)",
+      "trust": "为一个受信任的本地项目启用自动补全、诊断和快速修复。导入 Maven 或 Gradle 项目时可能会执行代码。需要 jdtls。",
+      "choose": "选择受信任的文件夹",
+      "off": "禁用",
+      "keyword": "自动补全",
+      "pickerTitle": "信任 Java 项目",
+      "pickerWarning": "请仅选择受信任的项目。导入 Maven 或 Gradle 项目时可能会执行项目代码。",
+      "directoryError": "请选择项目目录",
+      "busy": "Java 辅助功能已在其他编辑器中启用。请关闭该编辑器以在此处使用。"
+    },
     "pages": {
       "groups": {
         "agents": "智能体",

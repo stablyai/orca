@@ -1,3 +1,4 @@
+import { JavaSetting } from './JavaSetting'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type React from 'react'
@@ -59,6 +60,7 @@ export function GeneralEditorSettingsSection({
           onRequestFontSuggestions={onRequestFontSuggestions}
         />
         <EditorTypographySettings settings={settings} updateSettings={updateSettings} />
+        <JavaSetting />
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
         <EditorAmbiguousCharactersSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />

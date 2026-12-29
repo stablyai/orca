@@ -18,7 +18,10 @@ import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboar
 import type { DesktopCoreOwnerStatus } from '../../shared/backend/desktop-core-owner-contract'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
+import type { JavaEvent, JavaRequest, JavaResult } from '#shared/java-lsp'
 export type AppApi = {
+  java?: (request: JavaRequest) => Promise<JavaResult>
+  onJava?: (listener: (e: JavaEvent) => void) => () => void
   getSystemLanguageDetection?: (
     browserPreferences?: readonly string[]
   ) => Promise<UiLanguageDetection | null>

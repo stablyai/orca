@@ -154,6 +154,7 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    const javaShutdown = state.java.stop?.() ?? Promise.resolve()
     if (process.platform === 'win32') {
       recordDurableCrashBreadcrumb('main_process_quit_committed')
     }
@@ -253,6 +254,7 @@ function installWillQuitHandler(): void {
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
             ...coreTeardowns,
+            { name: 'java', promise: javaShutdown },
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             { name: 'speech', promise: stopSpeechBeforeExit() },

@@ -1,3 +1,4 @@
+import { getJavaSearchEntry } from './JavaSetting'
 import { getAmbiguousCharactersSearchEntry } from './EditorAmbiguousCharactersSetting'
 import { getAutoSaveSearchEntry } from './GeneralAutoSaveSetting'
 import { GENERAL_SETTING_ANCHORS, generalSetting } from '../general/general-setting-anchors'
@@ -45,6 +46,9 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   }),
   ...getVisibleEditorTypographySearchDescriptors(),
   generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
+  ...(typeof window !== 'undefined' && window.api?.app?.java
+    ? [generalSetting(GENERAL_SETTING_ANCHORS.java, getJavaSearchEntry())]
+    : []),
   generalSetting(GENERAL_SETTING_ANCHORS.ambiguousCharacters, getAmbiguousCharactersSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {
     title: translate(
