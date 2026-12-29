@@ -33,6 +33,11 @@ describe('MCP server arguments line', () => {
     expect(formatMcpLaunchArgs(['line1\nline2'], 'linux')).toBeNull()
   })
 
+  it('keeps a backslash a shell keeps inside double quotes', () => {
+    expect(parseMcpLaunchArgs('--exclude "\\.env$"', 'linux')).toEqual(['--exclude', '\\.env$'])
+    expect(parseMcpLaunchArgs('--exclude "\\.env$"', 'darwin')).toEqual(['--exclude', '\\.env$'])
+  })
+
   // Quote parsing is the shared tokenizer's; this line's own rule is refusing what a shell would run.
   it('refuses shell operators', () => {
     expect(parseMcpLaunchArgs('-y pkg && rm -rf /', 'linux')).toBeNull()

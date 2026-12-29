@@ -145,10 +145,15 @@ export function tokenizeCustomCommandTemplate(
     const ch = template[i]
     if (quote) {
       if (backslashEscapes && ch === '\\' && quote === '"' && i + 1 < template.length) {
-        // Shell double quotes consume escapes only before these characters; other escapes diverge from this tokenizer.
-        divergesFromShell ||= !'$`"\\'.includes(template[i + 1])
-        current += template[i + 1]
-        i += 2
+        const escaped = template[i + 1]
+        // A shell removes a double-quote backslash only before $ ` " \ or a line break; otherwise it stays.
+        if ('$`"\\\n'.includes(escaped)) {
+          current += escaped
+          i += 2
+          continue
+        }
+        current += '\\'
+        i++
         continue
       }
       // Expansion bodies can reopen nested shell quotes, invalidating tokenizer word boundaries.
