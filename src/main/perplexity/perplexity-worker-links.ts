@@ -3,8 +3,11 @@
 import { perplexityTaskId } from './perplexity-session-export'
 
 const MAX_LINK_TEXT = 2_000
+// A label can't contain `[`, so a run of them is scanned once, not once per bracket.
 const WORKER_LINK =
-  /\[([^\]\n]+)\]\((https:\/\/www\.perplexity\.ai\/computer\/tasks\/[0-9a-f-]{36})\)/gu
+  /\[([^[\]\n]+)\]\((https:\/\/www\.perplexity\.ai\/computer\/tasks\/[0-9a-f-]{36})\)/gu
+
+export type StartedPerplexityWorker = { id: string; label: string; callId: string }
 
 export type PerplexityWorkerLinks = {
   spawnCalled(label: string, callId: string): void
@@ -12,7 +15,7 @@ export type PerplexityWorkerLinks = {
 }
 
 export function createPerplexityWorkerLinks(
-  started: (worker: { id: string; label: string; callId: string }) => void
+  started: (worker: StartedPerplexityWorker) => void
 ): PerplexityWorkerLinks {
   /** Calls still waiting for their link, by the worker name the link repeats. */
   const calls = new Map<string, string>()

@@ -16,7 +16,10 @@ import {
   perplexityTaskId,
   type PerplexitySessionReader
 } from './perplexity-session-export'
-import { createPerplexityWorkerLinks } from './perplexity-worker-links'
+import {
+  createPerplexityWorkerLinks,
+  type StartedPerplexityWorker
+} from './perplexity-worker-links'
 
 const POLL_MS = 3_000
 const MAX_POLL_MS = 15_000
@@ -49,6 +52,16 @@ type Worker = {
   readAt: number
   recheckUntil: number
 }
+
+const newWorker = (id: string, label: string, from: Pick<Worker, 'parentId' | 'past'>): Worker => ({
+  id,
+  label,
+  ...from,
+  emitted: new Set(),
+  failures: 0,
+  readAt: 0,
+  recheckUntil: 0
+})
 
 const isDue = (worker: Worker): boolean =>
   worker.state === undefined || worker.state === 'working' || worker.recheckUntil > worker.readAt
@@ -119,25 +132,9 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
     report(worker, { type: 'status', state, ...(restarted ? { started: true } : {}) })
   }
 
-  const addWorker = (
-    id: string,
-    label: string,
-    from: Pick<Worker, 'parentId' | 'past'>
-  ): Worker => {
-    const known = workers.get(id)
-    if (known) {
-      return known
-    }
-    const worker: Worker = {
-      id,
-      label,
-      ...from,
-      emitted: new Set(),
-      failures: 0,
-      readAt: 0,
-      recheckUntil: 0
-    }
-    workers.set(id, worker)
+  const addWorker = (...args: Parameters<typeof newWorker>): Worker => {
+    const worker = workers.get(args[0]) ?? newWorker(...args)
+    workers.set(worker.id, worker)
     changedAt = now()
     return worker
   }
@@ -243,15 +240,24 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
     }
   }
 
-  const links = createPerplexityWorkerLinks(({ id, label, callId }) => {
-    // The CLI leaves the spawn call open, which would end as a failure with the turn.
-    emit('session/update', {
-      sessionId: providerSessionId,
-      update: { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed' }
-    })
-    setState(addWorker(id, label, {}), 'working')
-    schedule(POLL_MS)
-  })
+  // The chat's updates are followed while paused too, since they aren't sent again; only reports wait.
+  const unannounced: StartedPerplexityWorker[] = []
+  const announce = (): void => {
+    while (canEmit() && unannounced.length > 0) {
+      const { id, label, callId } = unannounced.shift()!
+      const worker = addWorker(id, label, {})
+      // The CLI leaves the spawn call open, which would end as a failure with the turn.
+      emit('session/update', {
+        sessionId: providerSessionId,
+        update: { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed' }
+      })
+      if (canEmit()) {
+        setState(worker, 'working')
+      }
+      schedule(POLL_MS)
+    }
+  }
+  const links = createPerplexityWorkerLinks((worker) => void unannounced.push(worker))
 
   if (saved.pending) {
     schedule(0)
@@ -260,12 +266,13 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
   return {
     observeUpdate(raw) {
       const update = rootUpdateSchema.safeParse(raw).data
-      if (!update || !canEmit()) {
+      if (!update) {
         return
       }
       const { sessionUpdate, name, title, toolCallId, status } = update
       if (sessionUpdate === 'agent_message_chunk') {
         links.replied(update.content?.text ?? '')
+        announce()
       } else if (sessionUpdate === 'tool_call') {
         if (!name && title && toolCallId && status === 'in_progress') {
           links.spawnCalled(title, toolCallId)
@@ -287,6 +294,7 @@ export const observePerplexityChildSessions: AcpChildSessionObserverFactory = (
     },
     resume() {
       paused = false
+      announce()
       schedule(0)
     },
     dispose() {
