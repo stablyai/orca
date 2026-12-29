@@ -10,7 +10,7 @@ import {
 import {
   readTerminalHistoryMetaFromDirAsync,
   updateTerminalHistoryProbedCwd,
-  writeTerminalHistoryMeta,
+  replaceTerminalHistoryMetaAsync,
   type SessionMeta
 } from './terminal-history-metadata'
 import { clearTerminalHistoryRecoveryProtectionAsync } from './terminal-history-recovery-quarantine'
@@ -124,7 +124,7 @@ export class TerminalHistorySessionWriter {
       await updateTerminalHistoryProbedCwd(this.dir, null)
     }
     if (this.damaged) {
-      writeTerminalHistoryMeta(this.dir, this.damaged.meta)
+      await replaceTerminalHistoryMetaAsync(this.dir, this.damaged.meta)
       await fsPromises.rm(join(this.dir, 'scrollback.bin'), { force: true })
       this.damaged = null
     }

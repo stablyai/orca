@@ -179,6 +179,13 @@ export function stampTerminalHistoryResizeModelAsync(
   )
 }
 
+/** Works beside damaged metadata too, which the updates above leave alone. */
+export function replaceTerminalHistoryMetaAsync(dir: string, meta: SessionMeta): Promise<void> {
+  return runSerializedMetaOp(dir, async () => {
+    await writeTerminalHistoryMetaAtomicallyAsync(join(dir, 'meta.json'), meta, () => true)
+  })
+}
+
 async function applySerializedMetaMutation(
   dir: string,
   transform: (meta: SessionMeta) => SessionMeta | null
