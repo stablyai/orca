@@ -247,7 +247,7 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
     let promptCaptured = !args.fullFirstUserPrompt
     for (const joined of openingUserPrompts(args, floorClause)) {
       if (!promptCaptured) {
-        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined)
+        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined, accumulator.agent)
         promptCaptured = true
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.
