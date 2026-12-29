@@ -99,7 +99,7 @@ export type WslMoveManifestExport = {
   /** User-facing reasons for state the manifest cannot carry. Non-empty: the driver refuses. */
   blockers: string[]
   /** With `blockers`, for telemetry. */
-  blockedBy?: Extract<WslMoveExportReason, 'saved_tabs_blocked' | 'unsupported_rows'>
+  blockedBy?: WslMoveExportReason
   /** Unfinished runs whose automations move once they end: the move waits on them, never parks. */
   inFlightAutomationRunIds: string[]
   /** Native chats of the scope, whose records stay on this computer. */

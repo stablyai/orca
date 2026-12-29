@@ -126,6 +126,17 @@ export function* sqlJournalStatusItems(
         indexedBy = 'INDEXED BY journal_items_stop_turn'
       }
       break
+    case 'assistant-after-turn':
+      // The kind index skips the tool rows of long turns.
+      predicates.push(
+        "kind IN ('message','tool-added','automation-saved')",
+        "(kind<>'message' OR (root=1 AND message_role='assistant' AND command_entry=0))",
+        'turn_item_id IS NOT ?',
+        'ordinal>?'
+      )
+      params.push(selection.turnItemId, selection.afterOrdinal)
+      indexedBy = 'INDEXED BY journal_items_kind'
+      break
     case 'async-question-candidates':
       // Newest first from the partial index; the shared rule decides which ones are questions.
       predicates.push(JOURNAL_ASYNC_QUESTION_ROWS)
@@ -229,7 +240,7 @@ export function* sqlJournalStatusItems(
     limit = 1
   }
   const columns =
-    selection.kind === 'reply-boundaries'
+    selection.kind === 'reply-boundaries' || selection.kind === 'assistant-after-turn'
       ? ['ordinal']
       : raw
         ? ['sequence', 'ordinal']
