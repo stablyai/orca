@@ -17,6 +17,7 @@ import { composio, instanceOf, setupBot } from './bots-composio'
 import { webhooksOf } from './composio-ingress'
 import { composioPresserHome, startComposioSetupHome } from '../chats/setup-home'
 import { ownerOnly } from '../access/caller-gates'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 // Every bot's events in one Composio project reach the same address; this keeps this bot's own.
 const USER_PATH = 'body.metadata.user_id'
@@ -57,7 +58,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     name: 'bots.composio.eventsStatus',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ComposioEventsStatus,
     handler: ({ botId, hookId, trigger }, context) => {
       composio(context, botId)
@@ -125,7 +126,7 @@ export async function keepToBotsOwnEvents(
     return undefined
   }
   const clause: WebhookWhere = { path: USER_PATH, op: '=', values: [user] }
-  await runtime.updateAutomation(automation.id, {
+  await runtime.parts.commands.automations.update(automation.id, {
     on: (automation.on ?? []).map((trigger) =>
       trigger === rule ? { ...rule, where: [...(rule.where ?? []), clause] } : trigger
     )

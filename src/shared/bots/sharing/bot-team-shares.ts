@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BOT_AGENTS } from '../core/bot-agents'
+import { BotShareViewerRoleFields } from './bot-share-role'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -94,6 +95,7 @@ export const BotSharePeopleFields = {
     z
       .object({
         accountId: z.string(),
+        ...BotShareViewerRoleFields,
         ownerName: z
           .string()
           .nullable()

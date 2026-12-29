@@ -13,7 +13,7 @@ import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
@@ -44,8 +44,9 @@ export function firstWorkRenameDeps(
       metadata: 'migrateWorktreeIdentity'
       sessions: 'getWorktreeIdForTab'
     }>,
-  runtime: Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'> & {
+  runtime: {
     parts: {
+      host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
       events: Pick<RuntimeEvents, 'notifyFolderWorkspaceChanged' | 'notifyBranchRenamed'>
       tabEdits: Pick<SessionTabEdits, 'notifyWorktreeFolderRenamed'>
     }
@@ -80,7 +81,7 @@ export function firstWorkRenameDeps(
     },
     getSettings: () => store.getSettings(),
     getRepo: (repoId) => store.getRepo(repoId),
-    getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
+    getAgentEnvResolvers: () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
     getGenerationRuntime: (worktreeId) => firstWorkGenerationRuntime(store, worktreeId),
     getCurrentDisplayName: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)

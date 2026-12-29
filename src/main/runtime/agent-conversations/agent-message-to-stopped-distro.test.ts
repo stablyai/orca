@@ -1,0 +1,402 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_NOW
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
+import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
+import { RpcDispatcher } from '../rpc/dispatcher'
+import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
+import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
+import { AGENT_LAUNCH_METHODS } from '../rpc/methods/agent-launch/agent-launch'
+import { TERMINAL_LIFECYCLE_METHODS } from '../rpc/methods/terminal/terminal-lifecycle-methods'
+import { WORKTREE_METHODS } from '../rpc/methods/workspaces/worktree'
+import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
+import { CHAT } from './agent-conversation-send-wait-turns.test-fixture'
+
+const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
+vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroCatalog>()),
+  listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(list, options)
+}))
+
+const FLOATING = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
+const ADDRESS = `orca_session_id:${CHAT}`
+const REQUEST = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
+const { platform } = process
+const h = createOrchestrationRpcHarness()
+let rig: QueuedMessageTestRig | undefined
+
+afterEach(async () => {
+  Object.defineProperty(process, 'platform', { value: platform })
+  setStructuredAgentSessionHost(null)
+  await rig?.dispose()
+  rig = undefined
+  h.cleanup()
+  vi.restoreAllMocks()
+})
+
+async function chatIn(distro: string) {
+  const current = await createQueuedMessageTestRig({
+    sessionId: CHAT,
+    // The agent runs on the Windows side, in a folder of the distro.
+    location: {
+      ...HOST_TEST_LOCATION,
+      workspaceId: `repo::\\\\wsl.localhost\\${distro}\\home\\dev\\repo`
+    }
+  })
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  await current.store.setSessionTabVisibility(CHAT, true)
+  const state = h.setup()
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined
+  )
+  list.mockReset().mockResolvedValue([])
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  return { ...state, rig: current }
+}
+
+it('refuses an agent’s send to a stopped distro, and the same request goes through once it runs', async () => {
+  const { runtime, rig: current } = await chatIn('agent-send')
+  const dispatcher = new RpcDispatcher({ runtime, methods: AGENT_CONVERSATION_METHODS })
+  const send = () =>
+    dispatcher.dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: 'agent.send',
+      params: { id: ADDRESS, text: 'hello' },
+      orchestrationRequestId: REQUEST,
+      orchestrationCompatibilityEvidence: { agentSessionId: '22222222-2222-4222-8222-222222222222' }
+    })
+
+  expect(await send()).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining('WSL distro agent-send, which is not running') }
+  })
+  expect(current.dispatch).not.toHaveBeenCalled()
+
+  // The user starts it, and nothing in Orca notices before the retry.
+  list.mockResolvedValue(['agent-send'])
+  expect(await send()).toMatchObject({ ok: true, result: { status: 'accepted' } })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+})
+
+it('sends a person’s message to a stopped distro', async () => {
+  const { runtime, rig: current } = await chatIn('person-send')
+  const dispatcher = new RpcDispatcher({ runtime, methods: AGENT_CONVERSATION_METHODS })
+  const answer = await dispatcher.dispatch({
+    id: 'rpc',
+    authToken: 'test-token',
+    method: 'agent.send',
+    params: { id: ADDRESS, text: 'hello' },
+    orchestrationRequestId: REQUEST
+  })
+  expect(answer).toMatchObject({ ok: true, result: { status: 'accepted' } })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+})
+
+it('keeps a Task ready when its chat’s distro is stopped', async () => {
+  const { db, ctx, rig: current } = await chatIn('agent-dispatch')
+  const task = db.tasks.createTask({ spec: 'inspect a file' })
+  const dispatch = () =>
+    h.call('orchestration.dispatch', { task: task.id, to: ADDRESS, inject: true }, ctx)
+
+  await expect(dispatch()).rejects.toThrow('WSL distro agent-dispatch, which is not running')
+  expect(db.tasks.getTask(task.id)?.status).toBe('ready')
+  expect(current.dispatch).not.toHaveBeenCalled()
+
+  list.mockResolvedValue(['agent-dispatch'])
+  const dispatched = dispatch()
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+  await current.settleAccepted(current.dispatch.mock.calls[0]![0].clientMessageId, 'item-1')
+  await dispatched
+  expect(db.tasks.getTask(task.id)?.status).toBe('dispatched')
+})
+
+const agentCaller: OrchestrationSessionCaller = {
+  sessionId: CHAT,
+  orcaSessionId: CHAT,
+  address: ADDRESS,
+  terminalHandle: null,
+  paneKey: null,
+  workspaceId: HOST_TEST_LOCATION.workspaceId
+}
+
+function placeIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['runtime']) {
+  const path = `\\\\wsl.localhost\\${distro}\\home\\dev\\repo`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+  const place = { id: `repo::${path}`, repoId: 'repo', path } as never
+  vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+    { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
+  )
+  vi.spyOn(runtime.parts.catalog, 'resolveGitWorktreeSelector').mockResolvedValue(place)
+  return { worktree: `id:repo::${path}` }
+}
+
+function floatingIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['runtime']) {
+  vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    id: FLOATING_TERMINAL_WORKTREE_ID,
+    path: `\\\\wsl.localhost\\${distro}\\home\\dev\\floating`,
+    connectionId: null,
+    repo: null,
+    folderWorkspace: null
+  })
+}
+
+it.each([
+  { worktree: 'existing', distro: 'worker-existing' },
+  { worktree: 'floating', distro: 'worker-floating' },
+  { worktree: 'new-top-level', distro: 'worker-new' }
+])('starts no agent’s worker in a stopped distro ($worktree worktree)', async (target) => {
+  const { db, ctx, runtime } = await chatIn(target.distro)
+  const { worktree } = placeIn(target.distro, runtime)
+  if (target.worktree === 'floating') {
+    floatingIn(target.distro, runtime)
+  }
+  const create = vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree')
+  const run = db.runs.createRun({
+    objective: 'Work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: CHAT
+  })
+  const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const start = h.call(
+    'orchestration.workerStart',
+    {
+      run: run.id,
+      task: task.id,
+      from: ADDRESS,
+      agent: 'codex',
+      ...(target.worktree === 'new-top-level'
+        ? { worktree: target.worktree, repo: 'id:repo' }
+        : { worktree: target.worktree === 'floating' ? FLOATING : worktree })
+    },
+    { ...ctx, orchestrationCaller: agentCaller }
+  )
+  await expect(start).rejects.toThrow(`WSL distro ${target.distro}, which is not running`)
+  expect(db.tasks.getTask(task.id)?.status).toBe('ready')
+  expect(create).not.toHaveBeenCalled()
+})
+
+it.each([
+  { method: 'worktree.create', distro: 'create-worktree', params: { repo: 'id:repo', name: 'x' } },
+  { method: 'terminal.create', distro: 'create-terminal', params: {} },
+  {
+    method: 'agent.launch',
+    distro: 'launch-new',
+    params: {
+      agent: 'codex',
+      target: { kind: 'create-worktree', create: { repo: 'id:repo', name: 'x' } }
+    }
+  },
+  { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } },
+  {
+    method: 'agent.launch',
+    distro: 'launch-floating',
+    params: { agent: 'codex', target: { kind: 'existing', worktree: FLOATING } }
+  }
+])('refuses an agent’s $method in a stopped distro before any effect ($distro)', async (target) => {
+  const { runtime } = await chatIn(target.distro)
+  const { worktree } = placeIn(target.distro, runtime)
+  const { workspaceCreation, launches, host, window } = runtime.parts
+  if (target.distro === 'launch-floating') {
+    floatingIn(target.distro, runtime)
+  }
+  // Creating the worktree, starting the terminal, recording the launch, and showing its tab.
+  const effects = [
+    vi.spyOn(workspaceCreation, 'createManagedWorktree'),
+    vi.spyOn(launches, 'createTerminal'),
+    vi.spyOn(host, 'openAgentSessionRecordStore'),
+    vi.spyOn(window, 'publishAgentLaunchTab')
+  ].map((effect) => effect.mockRejectedValue(new Error('reached')))
+  const call = (agentSessionId?: string) =>
+    new RpcDispatcher({
+      runtime,
+      methods: [...WORKTREE_METHODS, ...TERMINAL_LIFECYCLE_METHODS, ...AGENT_LAUNCH_METHODS]
+    }).dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: target.method,
+      params: {
+        ...(target.method === 'terminal.create' ? { worktree } : {}),
+        ...(target.method === 'agent.launch'
+          ? {
+              target: { kind: 'existing', worktree },
+              operationId: mintAgentSessionOperationId(HOST_TEST_NOW)
+            }
+          : {}),
+        ...target.params
+      },
+      ...(agentSessionId ? { orchestrationCompatibilityEvidence: { agentSessionId } } : {})
+    })
+
+  expect(await call(CHAT)).toMatchObject({
+    ok: false,
+    error: {
+      message: expect.stringContaining(`WSL distro ${target.distro}, which is not running`),
+      data: { effectsApplied: false }
+    }
+  })
+  expect(effects.some((effect) => effect.mock.calls.length > 0)).toBe(false)
+
+  // The same command typed by a person goes on to its first effect.
+  await call()
+  expect(effects.some((effect) => effect.mock.calls.length > 0)).toBe(true)
+})
+
+it('creates an agent’s worktree in an SSH project whatever the local workspace folder is', async () => {
+  const { runtime } = await chatIn('ssh-create')
+  placeIn('ssh-create', runtime)
+  vi.spyOn(runtime, 'showRepo').mockResolvedValue({
+    id: 'repo',
+    path: '\\\\wsl.localhost\\ssh-create\\srv\\repo',
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1,
+    executionHostId: 'ssh:box'
+  })
+  const create = vi
+    .spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree')
+    .mockRejectedValue(new Error('reached'))
+  await new RpcDispatcher({ runtime, methods: WORKTREE_METHODS }).dispatch({
+    id: 'rpc',
+    authToken: 'test-token',
+    method: 'worktree.create',
+    params: { repo: 'id:repo', name: 'x' },
+    orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+  })
+  expect(create).toHaveBeenCalledTimes(1)
+})
+
+const folderWorkspaceOn = (folderPath: string): FolderWorkspace => ({
+  id: 'f1',
+  projectGroupId: 'g1',
+  name: 'Work',
+  folderPath,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 1,
+  createdAt: 1,
+  updatedAt: 1
+})
+
+it.each([
+  { workspace: 'floating', distro: 'shell-floating' },
+  { workspace: 'folder', distro: 'shell-folder' }
+])(
+  'refuses an agent’s launch in a $workspace workspace on C: whose default shell is in a stopped distro',
+  async (target) => {
+    const { runtime } = await chatIn(target.distro)
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+      {
+        getSettings: () => ({
+          terminalWindowsShell: 'wsl.exe',
+          terminalWindowsWslDistro: target.distro
+        }),
+        getProjects: () => [],
+        getRepos: () => []
+      } as never
+    )
+    const id = target.workspace === 'floating' ? FLOATING_TERMINAL_WORKTREE_ID : 'folder:f1'
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id,
+      path: 'C:\\work',
+      connectionId: null,
+      repo: null,
+      folderWorkspace: target.workspace === 'floating' ? null : folderWorkspaceOn('C:\\work')
+    })
+    const showTab = vi.spyOn(runtime.parts.window, 'publishAgentLaunchTab')
+    const record = vi
+      .spyOn(runtime.parts.host, 'openAgentSessionRecordStore')
+      .mockRejectedValue(new Error('reached'))
+    const operationId = mintAgentSessionOperationId(HOST_TEST_NOW)
+    const launch = () =>
+      new RpcDispatcher({ runtime, methods: AGENT_LAUNCH_METHODS }).dispatch({
+        id: 'rpc',
+        authToken: 'test-token',
+        method: 'agent.launchReplay',
+        params: {
+          agent: 'codex',
+          surface: 'terminal',
+          target: { kind: 'existing', worktree: `id:${id}` },
+          operationId
+        },
+        orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+      })
+
+    expect(await launch()).toMatchObject({
+      ok: false,
+      error: {
+        code: 'wsl_distro_stopped',
+        message: expect.stringContaining(`WSL distro ${target.distro}, which is not running`)
+      }
+    })
+    expect(showTab).not.toHaveBeenCalled()
+    expect(record).not.toHaveBeenCalled()
+
+    // The same operation once the user started it.
+    list.mockResolvedValue([target.distro])
+    await launch()
+    expect(record).toHaveBeenCalled()
+  }
+)
+
+it('refuses an agent’s chat launch in a stopped distro without checking the agent’s program there', async () => {
+  const distro = 'shell-chat'
+  const { runtime } = await chatIn(distro)
+  const { worktree } = placeIn(distro, runtime)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+    {
+      getSettings: () => ({
+        terminalWindowsShell: 'wsl.exe',
+        terminalWindowsWslDistro: distro
+      }),
+      getProjects: () => [],
+      getRepos: () => []
+    } as never
+  )
+  // Runs `opencode --version` in the workspace folder.
+  const checkProgram = vi
+    .spyOn(runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport')
+    .mockRejectedValue(new Error('checked'))
+  const record = vi
+    .spyOn(runtime.parts.host, 'openAgentSessionRecordStore')
+    .mockRejectedValue(new Error('reached'))
+
+  expect(
+    await new RpcDispatcher({ runtime, methods: AGENT_LAUNCH_METHODS }).dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: 'agent.launchReplay',
+      params: {
+        agent: 'opencode',
+        surface: 'chat',
+        target: { kind: 'existing', worktree },
+        operationId: mintAgentSessionOperationId(HOST_TEST_NOW)
+      },
+      orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+    })
+  ).toMatchObject({ ok: false, error: { code: 'wsl_distro_stopped' } })
+  expect(checkProgram).not.toHaveBeenCalled()
+  expect(record).not.toHaveBeenCalled()
+})

@@ -59,7 +59,7 @@ export const sideChatOwesNothingSync = (
   const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return sideChatOwesNoRunsOrAutomations(
     db,
-    runtime.listAutomations?.() ?? [],
+    runtime.parts.commands.automations.list(),
     botId,
     fromIds,
     matchIds
