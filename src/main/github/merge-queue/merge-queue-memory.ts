@@ -23,6 +23,29 @@ export function setMergeQueueMemory(repoId: string, value: MergeQueueMemory): vo
   memory.set(repoId, value)
 }
 
+/** Saves a finished read, keeping dismissals made while it was in flight. */
+export function commitMergeQueueRead(
+  repoId: string,
+  startedFrom: MergeQueueMemory | undefined,
+  value: MergeQueueMemory
+): MergeQueueMemory {
+  const current = memory.get(repoId)
+  const kept = new Set(current?.departures.map((departure) => departure.prNumber))
+  const dismissed = new Set(
+    (startedFrom?.departures ?? [])
+      .filter((departure) => !kept.has(departure.prNumber))
+      .map((departure) => departure.prNumber)
+  )
+  const departures = value.departures.filter((departure) => !dismissed.has(departure.prNumber))
+  const committed = {
+    ...value,
+    departures,
+    last: value.last ? { ...value.last, departures } : null
+  }
+  memory.set(repoId, committed)
+  return committed
+}
+
 export function dismissMergeQueueDepartures(repoId: string, prNumbers: number[]): void {
   const current = memory.get(repoId)
   if (!current) {

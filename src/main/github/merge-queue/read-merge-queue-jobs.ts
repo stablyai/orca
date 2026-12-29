@@ -6,14 +6,15 @@ import type { LocalGitExecOptions } from '../repositories/github-repository-iden
 import type { HostedMergeQueueJob } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 
 /** Check runs of the commit the queue tests for one entry; [] when anything fails. */
+/** The jobs, or null when they could not be read. */
 export async function readMergeQueueJobs(args: {
   repoPath: string
   connectionId: string | null
   localGitOptions?: LocalGitExecOptions
   sha: string
-}): Promise<HostedMergeQueueJob[]> {
+}): Promise<HostedMergeQueueJob[] | null> {
   if (!/^[0-9a-f]{7,64}$/i.test(args.sha)) {
-    return []
+    return null
   }
   try {
     const execution = await resolveGitHubRepoExecution(
@@ -24,7 +25,7 @@ export async function readMergeQueueJobs(args: {
     )
     const ownerRepo = execution.ownerRepo
     if (!ownerRepo) {
-      return []
+      return null
     }
     const runs = await readRestPRCheckRuns(ownerRepo, args.sha, {
       ...execution.ghOptions,
@@ -45,6 +46,6 @@ export async function readMergeQueueJobs(args: {
     })
   } catch (error) {
     console.warn('readMergeQueueJobs', error instanceof Error ? error.message : error)
-    return []
+    return null
   }
 }

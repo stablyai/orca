@@ -8,7 +8,7 @@ type RepoArgs = { repoPath: string; repoId: string }
 
 export type MergeQueueApi = {
   read: (args: RepoArgs) => Promise<HostedMergeQueueReadResult>
-  jobs: (args: RepoArgs & { sha: string }) => Promise<HostedMergeQueueJob[]>
+  jobs: (args: RepoArgs & { sha: string }) => Promise<HostedMergeQueueJob[] | null>
   dismiss: (args: RepoArgs & { prNumbers: number[] }) => Promise<void>
 }
 

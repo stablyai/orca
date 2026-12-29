@@ -74,7 +74,7 @@ function EntryRow({
       {entry.testCommitSha && (
         <CollapsibleContent>
           <div className="ms-4 border-s border-border/60">
-            <MergeQueueEntryJobs repo={repo} sha={entry.testCommitSha} />
+            <MergeQueueEntryJobs key={entry.testCommitSha} repo={repo} sha={entry.testCommitSha} />
           </div>
         </CollapsibleContent>
       )}

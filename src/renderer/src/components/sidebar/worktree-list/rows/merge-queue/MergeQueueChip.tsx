@@ -16,6 +16,12 @@ import {
 } from './use-merge-queue-polling'
 
 const stopHeaderGesture = (event: React.SyntheticEvent): void => event.stopPropagation()
+// Why: portaled events still bubble to the header, whose Enter/Space toggle would swallow the press.
+const stopHeaderActivationKey = (event: React.KeyboardEvent): void => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.stopPropagation()
+  }
+}
 
 type MergeQueueChipProps = {
   repo: Repo
@@ -73,11 +79,10 @@ function MergeQueueChipBody({
       .filter((departure) => departure.kind === 'merged')
       .map((departure) => departure.prNumber)
     if (merged.length > 0) {
-      void window.api.mergeQueue?.dismiss({
-        repoPath: repo.path,
-        repoId: repo.id,
-        prNumbers: merged
-      })
+      void window.api.mergeQueue
+        ?.dismiss({ repoPath: repo.path, repoId: repo.id, prNumbers: merged })
+        .then(() => useMergeQueueStore.getState().dropDepartures(repo.id, merged))
+        .catch(() => {})
     }
   }
 
@@ -132,6 +137,7 @@ function MergeQueueChipBody({
         className="w-[26rem] max-w-[calc(100vw-1rem)]"
         onClick={stopHeaderGesture}
         onPointerDown={stopHeaderGesture}
+        onKeyDown={stopHeaderActivationKey}
       >
         <MergeQueuePopoverContent repo={repo} snapshot={snapshot} />
       </PopoverContent>

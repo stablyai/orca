@@ -1,9 +1,10 @@
-import { defineFixture } from '../../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { useMergeQueueStore } from '@/store/merge-queue/merge-queue-store'
 import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedMergeQueueDeparture,
   HostedMergeQueueEntry,
+  HostedMergeQueueJob,
   HostedMergeQueueSnapshot
 } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import { MergeQueueChip } from './MergeQueueChip'
@@ -111,8 +112,27 @@ export const othersOnly = defineFixture({
   render: () => <HeaderRow />
 })
 
+const jobs: HostedMergeQueueJob[] = [
+  { name: 'build-linux', status: 'completed', conclusion: 'success', url: null },
+  { name: 'test-unit', status: 'in_progress', conclusion: null, url: null }
+]
+
+/** Serves the seeded queue and sample jobs, so an expanded entry shows its jobs. */
+function stubMergeQueueApi(value: HostedMergeQueueSnapshot): void {
+  const mergeQueue: NonNullable<typeof window.api.mergeQueue> = {
+    read: async () => ({ status: 'ok', snapshot: value }),
+    jobs: async () => jobs,
+    dismiss: async () => {}
+  }
+  Reflect.set(window.api, 'mergeQueue', mergeQueue)
+}
+
 export const popoverOpen = defineFixture({
   width: 480,
-  setup: () => seed(snapshot(queue, [removed]), true),
+  setup: () => {
+    const value = snapshot(queue, [removed])
+    stubMergeQueueApi(value)
+    seed(value, true)
+  },
   render: () => <HeaderRow />
 })

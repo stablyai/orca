@@ -53,10 +53,10 @@ export function registerMergeQueueHandlers(store: Store, ipc: IpcHandleRegistrar
 
   ipc.handle(
     'mergeQueue:jobs',
-    async (_event, args: RepoArgs & { sha: string }): Promise<HostedMergeQueueJob[]> => {
+    async (_event, args: RepoArgs & { sha: string }): Promise<HostedMergeQueueJob[] | null> => {
       const repo = assertRegisteredGitHubRepo(args, store)
       if (!isSupported(repo)) {
-        return []
+        return null
       }
       return readMergeQueueJobs({
         repoPath: repo.path,

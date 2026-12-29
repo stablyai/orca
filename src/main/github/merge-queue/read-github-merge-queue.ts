@@ -6,7 +6,8 @@ import type { LocalGitExecOptions } from '../repositories/github-repository-iden
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import type {
   HostedMergeQueueEntry,
-  HostedMergeQueueReadResult
+  HostedMergeQueueReadResult,
+  HostedMergeQueueSnapshot
 } from '#shared/source-control/merge-queue/hosted-merge-queue-types'
 import type { GhExecOptions } from '../client/github-exec-scope'
 import {
@@ -21,7 +22,7 @@ import {
   staleOrError,
   type DepartureClassification
 } from './merge-queue-departures'
-import { getMergeQueueMemory, setMergeQueueMemory } from './merge-queue-memory'
+import { commitMergeQueueRead, getMergeQueueMemory } from './merge-queue-memory'
 
 export type MergeQueueReadArgs = {
   repoId: string
@@ -61,7 +62,9 @@ async function graphql(
 
 async function readOnce(args: MergeQueueReadArgs): Promise<HostedMergeQueueReadResult> {
   const memory = getMergeQueueMemory(args.repoId)
-  const last = memory?.last ?? null
+  // Read at fallback time: a dismissal may have changed it since this read began.
+  const latest = (): HostedMergeQueueSnapshot | null =>
+    getMergeQueueMemory(args.repoId)?.last ?? null
   try {
     const execution = await resolveGitHubRepoExecution(
       args.repoPath,
@@ -75,7 +78,7 @@ async function readOnce(args: MergeQueueReadArgs): Promise<HostedMergeQueueReadR
     }
     const ghOptions: GhExecOptions = { ...execution.ghOptions, ...githubHostExecOptions(ownerRepo) }
     if (repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions).blocked) {
-      return staleOrError(last)
+      return staleOrError(latest())
     }
     const repoVars = { owner: ownerRepo.owner, repo: ownerRepo.repo }
     let branch = memory?.branch ?? null
@@ -92,7 +95,7 @@ async function readOnce(args: MergeQueueReadArgs): Promise<HostedMergeQueueReadR
     })
     const parsed = parseGitHubMergeQueueResponse(stdout, branch)
     if (!parsed.queue) {
-      setMergeQueueMemory(args.repoId, {
+      commitMergeQueueRead(args.repoId, memory, {
         branch,
         entries: [],
         pending: [],
@@ -115,11 +118,17 @@ async function readOnce(args: MergeQueueReadArgs): Promise<HostedMergeQueueReadR
       now
     })
     const snapshot = { ...parsed.queue, departures, readAt: now, stale: false }
-    setMergeQueueMemory(args.repoId, { branch, entries: next, pending, departures, last: snapshot })
-    return { status: 'ok', snapshot }
+    const committed = commitMergeQueueRead(args.repoId, memory, {
+      branch,
+      entries: next,
+      pending,
+      departures,
+      last: snapshot
+    })
+    return { status: 'ok', snapshot: committed.last ?? snapshot }
   } catch (error) {
     console.warn('readGitHubMergeQueue', error instanceof Error ? error.message : error)
-    return staleOrError(last)
+    return staleOrError(latest())
   }
 }
 

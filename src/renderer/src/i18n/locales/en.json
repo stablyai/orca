@@ -37685,6 +37685,8 @@
       "unmergeable": "Cannot merge",
       "waiting": "Waiting"
     },
-    "title": "{{repo}} merge queue ({{count}})"
+    "title": "{{repo}} merge queue ({{count}})",
+    "jobsFailed": "Couldn't load jobs.",
+    "retry": "Retry"
   }
 }

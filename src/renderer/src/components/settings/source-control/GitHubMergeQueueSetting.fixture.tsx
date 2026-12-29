@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GitHubMergeQueueSetting } from './GitHubMergeQueueSetting'
 

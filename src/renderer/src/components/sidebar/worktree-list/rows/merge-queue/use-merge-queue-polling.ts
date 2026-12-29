@@ -79,16 +79,12 @@ function readRecently(id: string, intervalMs: number): boolean {
   return result?.status === 'ok' && Date.now() - result.snapshot.readAt < intervalMs / 2
 }
 
-/** Reads this repo's queue on mount, then at a cadence set by what the last read found. */
+/** Reads this repo's queue when shown (unless known to have none), then at a cadence set by the last read. */
 export function useMergeQueuePolling(repo: Repo): void {
   const { id, path, kind, executionHostId } = repo
   const cadence = useMergeQueueStore((state) =>
     cadenceFor(state.byRepo[id], state.openRepoId === id)
   )
-
-  useEffect(() => {
-    void refreshMergeQueue({ id, path, kind, executionHostId })
-  }, [id, path, kind, executionHostId])
 
   useEffect(() => {
     if (cadence === 'off' || !canReadMergeQueue({ id, path, kind, executionHostId })) {

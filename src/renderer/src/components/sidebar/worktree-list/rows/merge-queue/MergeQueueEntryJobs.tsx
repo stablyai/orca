@@ -40,20 +40,24 @@ function jobMinutes(job: HostedMergeQueueJob): number | null {
 /** CI jobs of the commit the queue tests for one entry; a failed job opens its log excerpt. */
 export function MergeQueueEntryJobs({ repo, sha }: { repo: Repo; sha: string }): React.JSX.Element {
   const t = useTranslate()
-  const [jobs, setJobs] = useState<HostedMergeQueueJob[] | null>(null)
+  // null while loading; 'failed' when the read failed, which differs from no jobs yet.
+  const [jobs, setJobs] = useState<HostedMergeQueueJob[] | 'failed' | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [opened, setOpened] = useState<{ key: string; log: PRCheckJob | null | 'loading' } | null>(
     null
   )
 
   useEffect(() => {
     let live = true
+    setJobs(null)
     void window.api.mergeQueue
       ?.jobs({ repoPath: repo.path, repoId: repo.id, sha })
-      .then((next) => live && setJobs(next))
+      .then((next) => live && setJobs(Array.isArray(next) ? next : 'failed'))
+      .catch(() => live && setJobs('failed'))
     return () => {
       live = false
     }
-  }, [repo.id, repo.path, sha])
+  }, [repo.id, repo.path, sha, attempt])
 
   const openLog = (job: HostedMergeQueueJob, key: string): void => {
     if (opened?.key === key) {
@@ -82,6 +86,20 @@ export function MergeQueueEntryJobs({ repo, sha }: { repo: Repo; sha: string }):
       <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground">
         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
         {t('mergeQueue.loadingJobs', 'Loading jobs…')}
+      </div>
+    )
+  }
+  if (jobs === 'failed') {
+    return (
+      <div className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+        {t('mergeQueue.jobsFailed', "Couldn't load jobs.")}
+        <button
+          type="button"
+          className="rounded-sm text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => setAttempt((count) => count + 1)}
+        >
+          {t('mergeQueue.retry', 'Retry')}
+        </button>
       </div>
     )
   }
