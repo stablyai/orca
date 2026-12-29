@@ -136,7 +136,7 @@ export class TabDragPointerSensor implements SensorInstance {
   }
 
   private scheduleLostReleaseCancel(timeStamp: number): void {
-    if (this.releaseWaitTimeoutId !== null) {
+    if (this.ended || this.releaseWaitTimeoutId !== null) {
       return
     }
     this.releaseWaitSince = timeStamp
@@ -208,24 +208,25 @@ export class TabDragPointerSensor implements SensorInstance {
     if (this.ended) {
       return
     }
-    if ((event.buttons & 1) === 0) {
-      if (!this.activated) {
-        // Why: a press whose release never reached the page must not start a drag.
-        if (event.timeStamp - this.props.event.timeStamp >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS) {
-          this.handleCancel()
-          return
-        }
-        this.scheduleLostReleaseCancel(event.timeStamp)
+    const primaryButtonReleased = (event.buttons & 1) === 0
+    if (primaryButtonReleased && !this.activated) {
+      // Why: a press whose release never reached the page must not start a drag.
+      if (event.timeStamp - this.props.event.timeStamp >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS) {
+        this.handleCancel()
         return
       }
-      // Why: macOS can report no button on the last move before pointerup; hold still briefly, then cancel if lost.
       this.scheduleLostReleaseCancel(event.timeStamp)
       return
     }
-    this.clearReleaseWait()
+    if (!primaryButtonReleased) {
+      this.clearReleaseWait()
+    }
     const coordinates = getPointerCoordinates(event)
     const { activationConstraint } = this.props.options
     if (!coordinates) {
+      if (primaryButtonReleased) {
+        this.scheduleLostReleaseCancel(event.timeStamp)
+      }
       return
     }
     recordTabDragPointer(coordinates)
@@ -276,6 +277,10 @@ export class TabDragPointerSensor implements SensorInstance {
       this.initialCoordinates
     )
     this.props.onMove(coordinates)
+    if (primaryButtonReleased && !this.ended) {
+      // Why: macOS can report no button on the last move before pointerup; forward the move, then cancel if release never arrives.
+      this.scheduleLostReleaseCancel(event.timeStamp)
+    }
   }
 
   private handleEnd(pointer: PointerEvent): void {

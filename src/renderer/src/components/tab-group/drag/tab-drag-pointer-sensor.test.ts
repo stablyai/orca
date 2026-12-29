@@ -144,19 +144,29 @@ describe('TabDragPointerSensor', () => {
     expect(intentional.onCancel).not.toHaveBeenCalled()
   })
 
-  it('cancels an active drag whose release was missed instead of sticking to the cursor', () => {
-    const { onStart, onMove, onEnd, onCancel } = createSensor(document.body)
+  it('cancels an active drag whose release was missed after the lost-release wait expires', () => {
+    const onPointerMove = vi.fn()
+    const { onStart, onMove, onEnd, onCancel } = createSensor(document.body, {
+      activationConstraint: { distance: getTabDragActivationDistance(true) },
+      onPointerMove
+    })
     dispatchMove(130, 20, 60, 1)
     expect(onStart).toHaveBeenCalledTimes(1)
 
-    // After a missed pointerup, buttonless moves must neither chase the cursor nor commit a drop.
+    // Buttonless moves still update coordinates during the wait window, then cancel if no pointerup arrives.
     dispatchMove(160, 80, 90, 0)
     dispatchMove(180, 120, 110, 0)
-    expect(onMove).not.toHaveBeenCalled()
+    expect(onPointerMove).toHaveBeenCalledTimes(2)
+    expect(onMove).toHaveBeenNthCalledWith(1, { x: 160, y: 80 })
+    expect(onMove).toHaveBeenNthCalledWith(2, { x: 180, y: 120 })
 
     vi.advanceTimersByTime(100)
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onEnd).not.toHaveBeenCalled()
+
+    // Once cancelled, further moves are ignored.
+    dispatchMove(200, 140, 220, 0)
+    expect(onMove).toHaveBeenCalledTimes(2)
   })
 
   it('cancels an orphaned drag on a new primary press before its pointerup can commit a drop', () => {
@@ -187,13 +197,24 @@ describe('TabDragPointerSensor', () => {
     expect(clicked).toHaveBeenCalledTimes(1)
   })
 
-  it('still drops at the release coordinates when macOS sends a buttonless move right before pointerup', () => {
-    const { props, onStart, onMove, onEnd, onCancel } = createSensor(document.body)
+  it('forwards moves and still drops cleanly when macOS sends a buttonless move right before pointerup', () => {
+    const onPointerMove = vi.fn()
+    const { props, onStart, onMove, onEnd, onCancel } = createSensor(document.body, {
+      activationConstraint: { distance: getTabDragActivationDistance(true) },
+      onPointerMove
+    })
     dispatchMove(130, 20, 60, 1)
     expect(onStart).toHaveBeenCalledTimes(1)
 
     dispatchMove(165, 95, 75, 0)
-    expect(onMove).not.toHaveBeenCalled()
+    expect(onPointerMove).toHaveBeenCalledTimes(1)
+    expect(onPointerMove).toHaveBeenCalledWith(
+      expect.objectContaining({ clientX: 165, clientY: 95, buttons: 0 }),
+      undefined,
+      { x: 100, y: 20 }
+    )
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalledWith({ x: 165, y: 95 })
 
     vi.advanceTimersByTime(20)
     dispatchUp(document, 170, 100, 95)
