@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'

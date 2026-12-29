@@ -171,6 +171,41 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
     )
     expect(groupUse?.importedName).toBe('PaymentService')
     expect(groupUse?.candidates).toContain('src/Services/PaymentService.php')
+
+    // PHP keywords (`use`, `function`, `const`, `as`, `require_once`, `__DIR__`) are case-insensitive.
+    const mixedCaseUse = `<?php\nUSE App\\Services\\PaymentService AS Pay;\n`
+    const singleMixedCase = await findPhpLocalSymbolImport(
+      '/repo',
+      'src/app.php',
+      mixedCaseUse,
+      mixedCaseUse,
+      'Pay',
+      host.readFile
+    )
+    expect(singleMixedCase?.importedName).toBe('PaymentService')
+    expect(singleMixedCase?.candidates).toContain('src/Services/PaymentService.php')
+
+    const mixedCaseGroupUse = `<?php\nUse App\\Services\\{PaymentService AS GroupPay};\n`
+    const groupMixedCase = await findPhpLocalSymbolImport(
+      '/repo',
+      'src/app.php',
+      mixedCaseGroupUse,
+      mixedCaseGroupUse,
+      'GroupPay',
+      host.readFile
+    )
+    expect(groupMixedCase?.importedName).toBe('PaymentService')
+    expect(groupMixedCase?.candidates).toContain('src/Services/PaymentService.php')
+
+    const mixedCaseRequire = await findPhpLocalSymbolImport(
+      '/repo',
+      'src/app.php',
+      `<?php REQUIRE_ONCE __dir__ . '/helpers.php';`,
+      '',
+      'fn',
+      host.readFile
+    )
+    expect(mixedCaseRequire?.candidates).toEqual(['src/helpers.php'])
   })
 
   it('resolves Rust root-level grouped use trees and use statements with comments', () => {

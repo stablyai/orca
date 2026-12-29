@@ -123,6 +123,8 @@ function createSidebarFacts(
     resolveWorkspaceIdentity: (...workspace) => catalog.resolveWorkspaceIdentity(...workspace),
     resolveWorkspaceOwner: (...tab) => window.windowOwnership.groups.ownerOfTab(...tab),
     agentTransitions: agents.agentTransitions,
+    dispatchOf: (paneKey) =>
+      agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId,
     terminalActivity: agents.terminalActivity,
     terminalRunFacts: records.terminalRunFacts,
     onClientEvent: (...args) => events.clientEvents.on(...args),

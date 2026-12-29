@@ -96,6 +96,8 @@ export async function closeWebRuntimeSessionTab(args: {
   expectedPairingRevision?: number
   /** The user confirmed closing a pinned tab; sent only to hosts that honour it. */
   force?: boolean
+  /** The user confirmed only the pin; the host still refuses to drop unsaved text. */
+  pinConfirmed?: boolean
   /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
   replay?: true
 }): Promise<WebRuntimeSessionTabCloseOutcome> {
@@ -122,7 +124,8 @@ export async function replayWebSessionTabCloses(
       ...(replay.owner.pairingRevision !== undefined
         ? { expectedPairingRevision: replay.owner.pairingRevision }
         : {}),
-      ...(replay.force ? { force: true } : {})
+      ...(replay.force ? { force: true } : {}),
+      ...(replay.pinConfirmed ? { pinConfirmed: true } : {})
     })
     const settled = settleWebSessionCloseReplay(
       appPairedTerminalTabCloseIntentStore,
@@ -139,7 +142,8 @@ export async function replayWebSessionTabCloses(
     // The host kept failing the close and its tab is shown again rather than hidden forever.
     // The unchanged snapshot that made this replay due would otherwise be refused as stale.
     await refreshWebRuntimeSessionTabsSnapshot(environmentId, replay.worktreeId, {
-      acceptCurrentSnapshot: true
+      acceptCurrentSnapshot: true,
+      background: true
     })
   }
 }
@@ -165,6 +169,7 @@ async function callWebRuntimeSessionTabMethod(
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
     force?: boolean
+    pinConfirmed?: boolean
     replay?: true
   }
 ): Promise<TabOutcome> {
@@ -175,7 +180,7 @@ async function callWebRuntimeSessionTabMethod(
         captureWebSessionIntentOwner(environmentId),
         args.worktreeId,
         [toHostSessionTabId(args.tabId)],
-        args.force
+        args
       )
     }
     return 'failed'
@@ -184,7 +189,12 @@ async function callWebRuntimeSessionTabMethod(
     args.expectedPairingRevision !== undefined
       ? { environmentId, pairingRevision: args.expectedPairingRevision }
       : captureWebSessionIntentOwner(environmentId)
-  const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
+  const background = args.replay === true
+  const callEnvironment = captureRuntimeEnvironmentCall(
+    environmentId,
+    intentOwner.pairingRevision,
+    { background }
+  )
   const closeIntentTabIds = new Set<string>()
   let activationHostTabId: string | null = null
 
@@ -281,7 +291,8 @@ async function callWebRuntimeSessionTabMethod(
         acceptReplayedWebSessionTabsSnapshot(environmentId, args.worktreeId)
       }
       await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
-        expectedEnvironmentPairingRevision: intentOwner.pairingRevision
+        expectedEnvironmentPairingRevision: intentOwner.pairingRevision,
+        background
       })
     }
     return 'applied'
@@ -306,7 +317,7 @@ async function callWebRuntimeSessionTabMethod(
         intentOwner,
         args.worktreeId,
         frameDrawn ? [closeHostTabId] : [...closeIntentTabIds].toReversed(),
-        args.force
+        args
       )
     } else {
       for (const hostTabId of closeIntentTabIds) {

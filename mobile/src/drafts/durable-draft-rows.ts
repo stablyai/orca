@@ -127,11 +127,13 @@ export function workspaceDraftRowKey(
   )
 }
 
-/** `clearOverCap`: write a value past the store's cap as a clear, encoding it once, for owners that don't pre-fit. */
+type DeviceStoreDraftOptions = { shrinkOverCap?: (value: unknown) => unknown }
+
+/** `shrinkOverCap`: what to store instead of a value past the store's cap (null clears), for owners that don't pre-fit. */
 export function deviceStoreDraftBackend(
   store: PageDeviceStore,
   key: string,
-  options: { clearOverCap?: boolean } = {}
+  options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
   return {
     read: async () => {
@@ -149,10 +151,14 @@ export function deviceStoreDraftBackend(
       return { ok: true, value }
     },
     write: async (value, signal) => {
-      const encoded = value === null ? null : encodeDeviceStoreValue(value)
-      // A value past the cap is refused and would leave an older one behind, so it is cleared instead.
-      const clear = options.clearOverCap && (encoded?.length ?? 0) > DEVICE_STORE_MAX_VALUE_LENGTH
-      return (await store.write('draft', [{ key, value: clear ? null : encoded }], signal)).written
+      let kept = value
+      let encoded = kept === null ? null : encodeDeviceStoreValue(kept)
+      // A value past the cap is refused and would leave an older one behind, so it is shrunk or cleared instead.
+      while (options.shrinkOverCap && (encoded?.length ?? 0) > DEVICE_STORE_MAX_VALUE_LENGTH) {
+        kept = options.shrinkOverCap(kept)
+        encoded = kept === null ? null : encodeDeviceStoreValue(kept)
+      }
+      return (await store.write('draft', [{ key, value: encoded }], signal)).written
     }
   }
 }
@@ -166,7 +172,7 @@ const MEMORY_BACKEND: DurableDraftRowBackend = {
 /** The device store when the shell grants it, else memory only, as before the store existed. */
 export function pageDraftRowBackend(
   key: string,
-  options: { clearOverCap?: boolean } = {}
+  options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
   const store = readPageDeviceStore()
   return store?.available() ? deviceStoreDraftBackend(store, key, options) : MEMORY_BACKEND

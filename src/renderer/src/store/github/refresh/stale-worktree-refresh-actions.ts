@@ -41,16 +41,16 @@ export const createStaleWorktreeRefreshActions = (
     if ((state.worktreeCardProperties ?? []).includes('issue') && worktree.linkedIssue) {
       const ownerRepo = getWorktreeGitHubIssueRepository(worktree)
       const ownerSettings = settingsForGitHubRepoOwner(state.settings, repo)
-      const issueKey = issueCacheKey(
-        repo.path,
-        repo.id,
-        worktree.linkedIssue,
-        ownerSettings,
-        repo.connectionId,
-        repo.executionHostId,
-        true,
+      const issueKey = issueCacheKey({
+        repoPath: repo.path,
+        repoId: repo.id,
+        issueNumber: worktree.linkedIssue,
+        settings: ownerSettings,
+        connectionId: repo.connectionId,
+        executionHostId: repo.executionHostId,
+        hasRepoOwner: true,
         ownerRepo
-      )
+      })
       const issueEntry = state.issueCache[issueKey]
       if (!issueEntry || now - issueEntry.fetchedAt >= CACHE_TTL) {
         void get().fetchIssue(repo.path, worktree.linkedIssue, {

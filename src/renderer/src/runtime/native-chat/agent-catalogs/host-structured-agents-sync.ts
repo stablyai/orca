@@ -29,7 +29,7 @@ import {
   localStructuredChatsInUse,
   newAgentLaunchesMayOpenChats
 } from '../local-sessions/local-structured-chats'
-import { onHostCustomAcpAgentsChanged } from '../../rpc/subscriptions/runtime-client-events'
+import { onHostCustomAcpAgentsChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 
 // Older hosts install structured storage just to answer; ask only with chats in use so unused profiles avoid that cost.
 function launchesMayOpenChats(state: Pick<AppState, 'settings'>): boolean {
