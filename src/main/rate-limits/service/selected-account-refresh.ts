@@ -41,7 +41,7 @@ function isWorthKeeping(
   )
 }
 
-/** Moves the Claude and Codex readings when their selected account, runtime or OAuth setting changes. */
+/** Moves a provider's readings when its selected account, runtime or OAuth setting changes. */
 export class SelectedAccountRefresh {
   constructor(
     private readonly deps: {
@@ -190,6 +190,20 @@ export class SelectedAccountRefresh {
     if (!claude.login) {
       void queue.fetchClaude({ force: true })
     }
+  }
+
+  /** Another Perplexity home is another account: a failed first read must not leave the old one's figures up. */
+  discardPerplexityUsage(): void {
+    const { backoff, gate, readings } = this.deps
+    gate.abort('perplexity')
+    gate.clearSuspendedReading('perplexity')
+    backoff.streaks.perplexity = 0
+    readings.set(
+      'perplexity',
+      gate.isEnabled('perplexity')
+        ? withFetchingStatus(null, 'perplexity')
+        : providerDisabledUsageSnapshot('perplexity')
+    )
   }
 
   syncMuseAccountSelection(

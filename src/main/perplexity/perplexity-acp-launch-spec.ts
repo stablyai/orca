@@ -1,6 +1,7 @@
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { PERPLEXITY_ACP_DIALECT } from '../acp/acp-dialects/perplexity-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { withoutAgentSubcommand } from '#shared/agent-launch/startup/agent-command-subcommand'
 import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { perplexityInstallDirectories } from './perplexity-install-directories'
 import {
@@ -21,7 +22,8 @@ export const PERPLEXITY_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'perplexity',
   command: 'perplexity',
   // The Command setting may already carry the terminal session's `computer` subcommand.
-  commandSettingArgs: (prefixArgs) => prefixArgs.filter((arg) => arg !== 'computer'),
+  commandSettingArgs: (prefixArgs, program) =>
+    withoutAgentSubcommand([program, ...prefixArgs], 'perplexity', 'computer').slice(1),
   args: () => ['computer', 'acp', '--stdio'],
   env: {},
   dialect: PERPLEXITY_ACP_DIALECT,

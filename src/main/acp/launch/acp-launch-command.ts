@@ -36,7 +36,7 @@ import type {
 
 const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
   spec.commandSettingArgs
-    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
+    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs, resolved.command) }
     : resolved
 
 const acpSearchPath = (

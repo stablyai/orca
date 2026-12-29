@@ -1,4 +1,5 @@
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../agent-launch/catalog/tui-agent-display-names'
+import { withoutAgentSubcommand } from '../../../agent-launch/startup/agent-command-subcommand'
 import type { AgentSessionAccountKind } from '../../failures/agent-session-availability'
 import {
   quoteStartupArg,
@@ -239,7 +240,7 @@ function signInOverrideHead(
 ): string[] | null {
   const head = resolveSignInOverrideHead(options)
   return head && 'commandSubcommand' in entry
-    ? head.filter((word, index) => index === 0 || word !== entry.commandSubcommand)
+    ? withoutAgentSubcommand(head, entry.loginCommand[0], entry.commandSubcommand)
     : head
 }
 
