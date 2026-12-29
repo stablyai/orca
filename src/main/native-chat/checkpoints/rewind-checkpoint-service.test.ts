@@ -649,6 +649,36 @@ describe('RewindCheckpointService', () => {
     ).toBe(false)
   })
 
+  it('puts back a file that Git removed before the rewind failed', async () => {
+    const repo = await createRepo()
+    await writeFile(path.join(repo, '.gitattributes'), '*.flt filter=broken\n', 'utf8')
+    await writeFile(path.join(repo, 'z.flt'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'filtered file'])
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      cwd: repo,
+      wslDistro: null
+    })
+    await writeFile(path.join(repo, 'tracked.txt'), 'edited\n', 'utf8')
+    await writeFile(path.join(repo, 'z.flt'), 'edited\n', 'utf8')
+    await git(repo, ['config', 'filter.broken.smudge', 'exit 1'])
+    await git(repo, ['config', 'filter.broken.required', 'true'])
+
+    const restored = await service.restoreForRewind({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      operationId: 'op-1',
+      isWorkspaceBusy: notBusy
+    })
+    expect(await readFile(path.join(repo, 'z.flt'), 'utf8').catch(() => 'missing')).toBe('edited\n')
+    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('edited\n')
+    expect(restored).toEqual({ ok: false, reason: 'file-restore-failed' })
+  })
+
   it('reports non-git folders cleanly and refuses restore when another chat is busy in the workspace', async () => {
     const folder = await mkdtemp(path.join(tmpdir(), 'orca-nongit-'))
     cleanupDirs.push(folder)
