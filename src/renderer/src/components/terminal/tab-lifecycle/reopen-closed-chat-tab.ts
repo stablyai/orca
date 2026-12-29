@@ -17,7 +17,8 @@ export type ClosedChatReopen = 'opened' | 'gone' | 'failed' | 'superseded'
 /** Shows the same conversation again, as opening it from Session History does, where its tab was. */
 export async function reopenClosedChatTab(
   worktreeId: string,
-  chat: ClosedChatTabSnapshot
+  chat: ClosedChatTabSnapshot,
+  current?: () => boolean
 ): Promise<ClosedChatReopen> {
   const target = ipcOrRuntimeTargetForHostId(chat.executionHostId) ?? undefined
   const intent = watchChatOpenIntent()
@@ -27,7 +28,7 @@ export async function reopenClosedChatTab(
       // A close the host is still running would take the reopened tab with it.
       await settledStructuredAgentSessionTabRetirement(target, worktreeId, chat.sessionId)
     }
-    if (intent.moved()) {
+    if (intent.moved() || current?.() === false) {
       return 'superseded'
     }
     const opened = await activateAiVaultStructuredSession(
@@ -37,6 +38,7 @@ export async function reopenClosedChatTab(
         executionHostId: chat.executionHostId
       },
       {
+        current,
         feedback: {
           ...structuredSessionOpenFeedback,
           // The next closed tab reopens instead.

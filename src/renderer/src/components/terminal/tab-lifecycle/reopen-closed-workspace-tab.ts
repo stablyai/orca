@@ -33,6 +33,7 @@ type ReopenRequest = {
   pick?: ReturnType<typeof createClosedTabPicker>
   inPanel: boolean
   skipped: Set<string>
+  skippedOrders: Set<number>
   localOnly: Set<string>
   through?: number
   current: () => boolean
@@ -73,6 +74,7 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
         pick: acrossWorkspaces ? createClosedTabPicker() : undefined,
         inPanel,
         skipped: new Set(),
+        skippedOrders: new Set(),
         localOnly: new Set(),
         current: () => !expired && !movedOn(navigation.state, useAppStore.getState()),
         didNavigate: () => {
@@ -167,13 +169,22 @@ function reopenNewest(request: ReopenRequest): Promise<void> | void {
     const state = useAppStore.getState()
     const nextWorkspace = pick
       ? (history: AppState['recentlyClosedTabKindsByWorktree']) =>
-          pick(history, (id) => !skipped.has(id) && listedWorkspace(state, id))
+          pick(
+            history,
+            (id) => !skipped.has(id) && listedWorkspace(state, id),
+            request.skippedOrders
+          )
       : undefined
     const worktreeId = nextWorkspace?.(state.recentlyClosedTabKindsByWorktree) ?? fallback
     if (!worktreeId || skipped.has(worktreeId)) {
       return
     }
-    const entry = state.recentlyClosedTabKindsByWorktree[worktreeId]?.[0]
+    const entries = state.recentlyClosedTabKindsByWorktree[worktreeId]
+    const index = entries?.findIndex(({ order }) => !request.skippedOrders.has(order)) ?? -1
+    const entry = entries?.[index]
+    if (!entry && entries?.length) {
+      return
+    }
     // A late server reply must not consume a close that happened during this press.
     request.through ??= entry?.order ?? 0
     if (entry && entry.order > request.through) {
@@ -189,7 +200,11 @@ function reopenNewest(request: ReopenRequest): Promise<void> | void {
           ? source.environmentId !== owner.environmentId
           : source && source.id !== getKnownExecutionHostIdForWorktree(state, worktreeId))
       ) {
-        skipped.add(worktreeId)
+        if (entry) {
+          request.skippedOrders.add(entry.order)
+        } else {
+          skipped.add(worktreeId)
+        }
         continue
       }
       const environmentId = owner.environmentId?.trim()
@@ -213,7 +228,7 @@ function reopenNewest(request: ReopenRequest): Promise<void> | void {
     if (!entry) {
       return
     }
-    const taken = state.reopenClosedTab(worktreeId, nextWorkspace)
+    const taken = state.reopenClosedTab(worktreeId, nextWorkspace, index)
     if (typeof taken === 'object') {
       return reopenChat(request, worktreeId, taken, entry.order)
     }
@@ -236,7 +251,7 @@ async function reopenChat(
   if (!request.current()) {
     return
   }
-  const outcome = await reopenClosedChatTab(worktreeId, chat)
+  const outcome = await reopenClosedChatTab(worktreeId, chat, request.current)
   if (outcome === 'superseded') {
     return
   }

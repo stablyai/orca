@@ -52,11 +52,12 @@ export function prependClosedTabEntries(
 /** Scan heads once on success. Only a miss needs the remaining closes in order. */
 export function createClosedTabPicker(): (
   history: CloseHistory,
-  accepts: (id: string) => boolean
+  accepts: (id: string) => boolean,
+  skippedOrders: ReadonlySet<number>
 ) => string | null {
   let retries: { id: string; order: number }[] | undefined
   let first = true
-  return (history, accepts) => {
+  return (history, accepts, skippedOrders) => {
     if (first) {
       first = false
       let newest: string | null = null
@@ -79,7 +80,11 @@ export function createClosedTabPicker(): (
     while (candidate) {
       const { id, order } = candidate
       // An unsupported server retries the same entry locally. Other misses remove or skip it.
-      if (history[id]?.[0]?.order === order && accepts(id)) {
+      if (
+        !skippedOrders.has(order) &&
+        history[id]?.some((entry) => entry.order === order) &&
+        accepts(id)
+      ) {
         return id
       }
       retries.pop()
@@ -103,7 +108,8 @@ export type RecentlyClosedTabsSlice = {
   /** Try one entry. After a stale entry the caller chooses the next workspace again. */
   reopenClosedTab: (
     worktreeId: string,
-    nextWorkspace?: (history: CloseHistory) => string | null
+    nextWorkspace?: (history: CloseHistory) => string | null,
+    index?: number
   ) => boolean | ClosedChatTabSnapshot
 }
 
@@ -161,27 +167,49 @@ export const createRecentlyClosedTabsSlice: StateCreator<
       if (!target) {
         return s
       }
+      const kept = kinds.filter(
+        ({ kind, order, hostId }) =>
+          kind === 'chat' ||
+          (hostId && hostId !== target.hostId) ||
+          (dropped === 'newest' ? order !== through : order > through)
+      )
+      const terminals = s.recentlyClosedTerminalTabsByWorktree[worktreeId]
+      const remaining = terminals?.filter((snapshot) =>
+        kept.some((entry) => entry.order === snapshot.order)
+      )
       return {
         recentlyClosedTabKindsByWorktree: {
           ...s.recentlyClosedTabKindsByWorktree,
-          [worktreeId]: kinds.filter(
-            ({ kind, order, hostId }) =>
-              kind === 'chat' ||
-              (hostId && hostId !== target.hostId) ||
-              (dropped === 'newest' ? order !== through : order > through)
-          )
-        }
+          [worktreeId]: kept
+        },
+        ...(remaining && remaining.length !== terminals.length
+          ? {
+              recentlyClosedTerminalTabsByWorktree: {
+                ...s.recentlyClosedTerminalTabsByWorktree,
+                [worktreeId]: remaining
+              }
+            }
+          : {})
       }
     }),
 
-  reopenClosedTab: (worktreeId, nextWorkspace) => {
+  reopenClosedTab: (worktreeId, nextWorkspace, index = 0) => {
     const state = get()
     const entries = state.recentlyClosedTabKindsByWorktree[worktreeId]
-    const kind = entries?.[0]?.kind
+    const kind = entries?.[index]?.kind
     if (!kind) {
       return false
     }
     if (kind === 'chat') {
+      if (index > 0) {
+        // Only non-chat entries with a different owner can precede this chat.
+        const chat = state.recentlyClosedChatTabsByWorktree[worktreeId]?.[0]
+        if (chat && !findChatTabOnHost(state, worktreeId, chat.sessionId, chat.executionHostId)) {
+          return chat
+        }
+        state.takeClosedChatTab(worktreeId, entries[index].order)
+        return false
+      }
       // Session History may have brought several chats back. Publish their removal once.
       let id: string | null = worktreeId
       const history = state.recentlyClosedTabKindsByWorktree
@@ -210,16 +238,17 @@ export const createRecentlyClosedTabsSlice: StateCreator<
       })
       return false
     }
+    if (kind === 'terminal') {
+      return state.reopenClosedTerminalTab(worktreeId, entries[index].order)
+    }
     set({
       recentlyClosedTabKindsByWorktree: {
         ...state.recentlyClosedTabKindsByWorktree,
-        [worktreeId]: entries.slice(1)
+        [worktreeId]: entries.toSpliced(index, 1)
       }
     })
-    return kind === 'terminal'
-      ? get().reopenClosedTerminalTab(worktreeId)
-      : kind === 'browser'
-        ? get().reopenClosedBrowserTab(worktreeId) !== null
-        : get().reopenClosedEditorTab(worktreeId)
+    return kind === 'browser'
+      ? get().reopenClosedBrowserTab(worktreeId) !== null
+      : get().reopenClosedEditorTab(worktreeId)
   }
 })
