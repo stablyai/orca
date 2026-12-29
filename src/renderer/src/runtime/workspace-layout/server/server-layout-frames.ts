@@ -258,7 +258,8 @@ function openServerFrames(
     // A file waiting on its owner may close or move.
     const next = [
       ...routingInputs(state, statuses),
-      handover.waitsOnFiles() ? state.openFiles : null
+      handover.waitsOnFiles() ? state.openFiles : null,
+      handover.waitsOnBrowserTabs() ? state.unifiedTabsByWorktree : null
     ]
     if (sameValues(next, routing)) {
       return

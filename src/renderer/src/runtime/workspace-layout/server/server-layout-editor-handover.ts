@@ -91,6 +91,7 @@ export type ServerEditorHandover = {
   keepsOnMirror: (key: string) => boolean
   /** Closing or moving a file waiting on its owner may free the gate. */
   waitsOnFiles: () => boolean
+  waitsOnBrowserTabs: () => boolean
   /** True while any workspace still has pending desktop-only tab handovers, reowns, or refusals. */
   hasPending: () => boolean
   /** The stream is gone: answers still to come change nothing. */
@@ -173,6 +174,7 @@ export function createServerEditorHandover(options: {
   const handedOver = new Map<string, Map<string, HandedOver>>()
   const waiting = new Map<string, number>()
   const notGateable = new Set<string>()
+  const refusedBrowsers = new Map<string, Set<string>>()
   /** A file's route or its owning server is not ready to take it yet. */
   const awaitingRoute = new Set<string>()
   const slots = new PrioritySemaphore(MAX_CONCURRENT_HANDOVERS)
@@ -219,7 +221,13 @@ export function createServerEditorHandover(options: {
         handedOver.set(key, tabs.set(open.tabId, open))
       } else {
         console.warn('[layout-owner] a tab stays on this desktop:', reply?.code ?? 'call_failed')
-        notGateable.add(key)
+        const first = open.commands[0]
+        if (first?.type === 'openBrowserTab' || first?.type === 'openBrowserPage') {
+          const refused = refusedBrowsers.get(key) ?? new Set<string>()
+          refusedBrowsers.set(key, refused.add(open.tabId))
+        } else {
+          notGateable.add(key)
+        }
       }
       answered(key)
     }
@@ -275,6 +283,18 @@ export function createServerEditorHandover(options: {
       const state = options.getState()
       const editorsOnly = scope === 'owned-editors'
       const layout = options.serverLayout(key)
+      // Browser refusals hold this host's own layout, not another host waiting on its editors.
+      // A partially accepted browser must not reappear after the desktop closes it.
+      const refused = refusedBrowsers.get(key)
+      if (!editorsOnly && refused) {
+        if (
+          state.unifiedTabsByWorktree[key]?.some((tab) => refused.has(tab.id)) ||
+          layout?.tabs.some((tab) => refused.has(tab.id))
+        ) {
+          return false
+        }
+        refusedBrowsers.delete(key)
+      }
       if (editorsOnly && !layout) {
         return false
       }
@@ -341,9 +361,15 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
-    keepsOnMirror: (key) => notGateable.has(key) || awaitingRoute.has(key),
+    keepsOnMirror: (key) =>
+      notGateable.has(key) || refusedBrowsers.has(key) || awaitingRoute.has(key),
     waitsOnFiles: () => awaitingRoute.size > 0,
-    hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,
+    waitsOnBrowserTabs: () => refusedBrowsers.size > 0,
+    hasPending: () =>
+      waiting.size > 0 ||
+      notGateable.size > 0 ||
+      refusedBrowsers.size > 0 ||
+      awaitingRoute.size > 0,
     close: () => {
       closed = true
       abort.abort()
