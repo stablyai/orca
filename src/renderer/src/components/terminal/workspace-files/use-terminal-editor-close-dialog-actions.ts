@@ -35,6 +35,7 @@ export type TerminalEditorCloseDialogActionsInput = Pick<
   | 'queueEditorCloseRequests'
   | 'releaseCloseDialogGuardAfterDebounce'
   | 'saveDialogFileId'
+  | 'setSaveDialogError'
   | 'setSaveDialogFileId'
   | 'settleQueuedClose'
   | 'waitForFileClosed'
@@ -74,6 +75,7 @@ export function useTerminalEditorCloseDialogActions(
     queueEditorCloseRequests,
     releaseCloseDialogGuardAfterDebounce,
     saveDialogFileId,
+    setSaveDialogError,
     setSaveDialogFileId,
     settleQueuedClose,
     waitForFileClosed,
@@ -85,6 +87,7 @@ export function useTerminalEditorCloseDialogActions(
     }
     isClosingRef.current = true
     const fileId = saveDialogFileId
+    setSaveDialogError(null)
     const tabId = queuedEditorCloseTabId(fileId)
     const file = useAppStore.getState().openFiles.find((candidate) => candidate.id === fileId)
     if (!file) {
@@ -122,7 +125,7 @@ export function useTerminalEditorCloseDialogActions(
         releaseCloseDialogGuardAfterDebounce()
         return
       }
-      toast.error(
+      const errorMessage =
         notClosedReason === 'blocked-stale'
           ? translate('auto.components.editor.editor.save.stale.notice', EDITOR_STALE_SAVE_MESSAGE)
           : notClosedReason === 'not-utf8'
@@ -134,10 +137,13 @@ export function useTerminalEditorCloseDialogActions(
                 'auto.components.Terminal.a2a279b32a',
                 'Save timed out or failed. Fix errors before closing.'
               )
-      )
       // The window close may have ended while the save ran.
       if (!keepsTab || windowCloseAfterDirtyRef.current) {
+        // Why: the reopened z-[80] dialog covers toasts (max z-60), so show the failure inline instead.
+        setSaveDialogError({ fileId, message: errorMessage })
         setSaveDialogFileId(fileId)
+      } else {
+        toast.error(errorMessage)
       }
       isClosingRef.current = false
       return
@@ -155,6 +161,7 @@ export function useTerminalEditorCloseDialogActions(
     isClosingRef,
     releaseCloseDialogGuardAfterDebounce,
     saveDialogFileId,
+    setSaveDialogError,
     setSaveDialogFileId,
     settleQueuedClose,
     waitForFileClosed,
@@ -167,6 +174,7 @@ export function useTerminalEditorCloseDialogActions(
     }
     isClosingRef.current = true
     const fileId = saveDialogFileId
+    setSaveDialogError(null)
     setSaveDialogFileId(null)
     if (isWindowClosePrompt(fileId)) {
       dropEditsOnClose(fileId)
@@ -194,6 +202,7 @@ export function useTerminalEditorCloseDialogActions(
     isClosingRef,
     releaseCloseDialogGuardAfterDebounce,
     saveDialogFileId,
+    setSaveDialogError,
     setSaveDialogFileId,
     settleQueuedClose
   ])
@@ -208,6 +217,7 @@ export function useTerminalEditorCloseDialogActions(
     if (windowCloseAfterDirtyRef.current) {
       cancelNativeWindowClose()
     }
+    setSaveDialogError(null)
     setSaveDialogFileId(null)
     releaseCloseDialogGuardAfterDebounce()
   }, [
@@ -216,6 +226,7 @@ export function useTerminalEditorCloseDialogActions(
     isClosingRef,
     pendingEditorCloseQueueRef,
     releaseCloseDialogGuardAfterDebounce,
+    setSaveDialogError,
     setSaveDialogFileId,
     windowCloseAfterDirtyRef
   ])

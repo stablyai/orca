@@ -28,9 +28,17 @@ export function useTerminalEditorCloseFoundation(
 ) {
   const { openFiles } = controller
   const [saveDialogFileId, setSaveDialogFileId] = useState<string | null>(null)
+  const [saveDialogErrorState, setSaveDialogError] = useState<{
+    fileId: string
+    message: string
+  } | null>(null)
   const saveDialogFile = saveDialogFileId
     ? openFiles.find((file) => file.id === saveDialogFileId)
     : null
+  const saveDialogError =
+    saveDialogErrorState && saveDialogErrorState.fileId === saveDialogFileId
+      ? saveDialogErrorState.message
+      : null
   const pendingEditorCloseQueueRef = useRef<string[]>([])
   // Why: a close request can carry what to do once its file actually closes; cancel drops it.
   const closedReactionsRef = useRef(new Map<string, () => void>())
@@ -60,6 +68,7 @@ export function useTerminalEditorCloseFoundation(
     if (pendingClose && pendingEditorCloseQueueRef.current.length === 0) {
       restoreViewBeforeClosePrompts(useAppStore.getState(), pendingClose.stateBefore)
       setSaveDialogFileId(null)
+      setSaveDialogError(null)
     }
   }, [])
 
@@ -108,6 +117,8 @@ export function useTerminalEditorCloseFoundation(
     saveDialogFileId,
     setSaveDialogFileId,
     saveDialogFile,
+    saveDialogError,
+    setSaveDialogError,
     pendingEditorCloseQueueRef,
     closedReactionsRef,
     inFlightSaveFileIdRef,
