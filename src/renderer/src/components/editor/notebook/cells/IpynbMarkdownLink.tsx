@@ -43,7 +43,8 @@ export function IpynbMarkdownLink({
   children,
   ...props
 }: React.ComponentProps<'a'> & ExtraProps): React.JSX.Element {
-  const { filePath, runtimeContext } = useContext(MarkdownPreviewImageContext).imageContext
+  const { imageContext, sourceRuntimeEnvironmentId } = useContext(MarkdownPreviewImageContext)
+  const { filePath, runtimeContext } = imageContext
   const openLink = (event: React.MouseEvent<HTMLAnchorElement>): void => {
     // The anchor itself opens web links, and in the web client the browser opens mail.
     if (!href || (isWebClientLocation() ? /^(https?|mailto):/i : /^https?:/i).test(href)) {
@@ -56,7 +57,8 @@ export function IpynbMarkdownLink({
       void appStoreActions.activateMarkdownLink(href, {
         sourceFilePath: filePath,
         worktreeId: runtimeContext.worktreeId,
-        worktreeRoot: runtimeContext.worktreePath ?? null
+        worktreeRoot: runtimeContext.worktreePath ?? null,
+        runtimeEnvironmentId: sourceRuntimeEnvironmentId
       })
     }
   }

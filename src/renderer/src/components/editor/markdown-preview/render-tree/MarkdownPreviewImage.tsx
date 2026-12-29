@@ -6,6 +6,8 @@ import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
 export type MarkdownPreviewImageContextValue = {
   imageContext: MarkdownCarouselImageContext
+  /** The open document's own runtime, which its file links open on. */
+  sourceRuntimeEnvironmentId?: string | null
   onModifierClick?: (event: React.MouseEvent<HTMLImageElement>, src?: string) => boolean
 }
 
