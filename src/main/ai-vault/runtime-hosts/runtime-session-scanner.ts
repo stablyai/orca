@@ -40,6 +40,7 @@ import {
   runtimeAiVaultDeleteSessionParams
 } from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 // Zod strips undeclared keys; keep the repinned home so resume uses the correct account.
@@ -119,6 +120,8 @@ export async function scanRuntimeAiVaultSessions(
         return parsed
       }
       const result = withRuntimeExecutionHost(parsed, executionHostId, pairingRevision)
+      // The caller copies the list to the renderer in one block: give that its own turn.
+      await yieldToEventLoop()
       if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
         return result
       }
