@@ -11,6 +11,7 @@ import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-en
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
+import { emitOwnerMessagesChangedWindowEvent } from '@/lib/owner-messages-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -109,6 +110,7 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
+    emitOwnerMessagesChangedWindowEvent(hostId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {
@@ -188,6 +190,7 @@ function isRuntimeClientEvent(
     message.type === 'agentOrchestrationChanged' ||
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
+    message.type === 'ownerMessagesChanged' ||
     message.type === 'mcpServersChanged' ||
     message.type === 'codexHistorySizeChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||

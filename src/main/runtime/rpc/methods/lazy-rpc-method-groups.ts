@@ -100,6 +100,13 @@ const SERVICE_GROUPS = [
       ...MOBILE_WEB_BUNDLE_METHODS
     ]
   }),
+  group(['ownerMessages.'], async () => {
+    const [{ OWNER_MESSAGE_METHODS }] = await Promise.all([
+      import('./owner-messages/owner-message-methods'),
+      loadOrchestrationDbClass()
+    ])
+    return OWNER_MESSAGE_METHODS
+  }),
   group(
     ['orchestration.'],
     async () => {

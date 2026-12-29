@@ -6,7 +6,10 @@ import {
   readShownTabSpot,
   subscribeShownTabSpot
 } from '@/components/tab-group/drag/tab-spot-tracker'
-import { keepHeldWorkspace } from '@/components/tab-group/drag/workspace-hold-preview'
+import {
+  isWorkspaceShown,
+  keepHeldWorkspace
+} from '@/components/tab-group/drag/workspace-hold-preview'
 import type { HoveredTabSpot } from '@/components/tab-group/drag/tab-workspace-spot'
 import { cn } from '@/lib/class-names'
 
@@ -36,7 +39,7 @@ function answerOtherWindows(): (() => void) | undefined {
     }
     const { seq, x, y, from, dropping } = question
     const spot = followTabSpot(x, y, from)?.spot ?? null
-    if (dropping && spot && !spot.opening) {
+    if (dropping && spot && isWorkspaceShown(spot)) {
       keepHeldWorkspace()
     }
     ownership.answerTabSpot?.(seq, spot)

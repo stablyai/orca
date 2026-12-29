@@ -1,0 +1,47 @@
+import { useMemo } from 'react'
+import { isOwnerMessageWebClient } from '@/lib/owner-messages/owner-message-hosts'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import {
+  FILE_LINK_CONTEXT_INPUT_KEYS,
+  resolveNativeChatFileLinkContextForOwner,
+  type NativeChatFileLinkContext
+} from '@/components/native-chat/links/actions/native-chat-file-link-context'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+
+type State = Parameters<typeof resolveNativeChatFileLinkContextForOwner>[0] &
+  Pick<AppState, (typeof FILE_LINK_CONTEXT_INPUT_KEYS)[number]>
+
+function createOwnerMessageFileLinkContextSelector(worktreeId: string, hostId: ExecutionHostId) {
+  let inputs: unknown[] | null = null
+  let context: NativeChatFileLinkContext | null = null
+  return (state: State): NativeChatFileLinkContext | null => {
+    const next = FILE_LINK_CONTEXT_INPUT_KEYS.map((key) => state[key])
+    if (!inputs || next.some((input, index) => input !== inputs?.[index])) {
+      inputs = next
+      context =
+        resolveNativeChatFileLinkContextForOwner(state, '', worktreeId, hostId) ??
+        (isOwnerMessageWebClient()
+          ? resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
+          : null)
+    }
+    return context
+  }
+}
+
+const noContext = (): null => null
+
+export function useOwnerMessageFileLinkContext(
+  worktreeId: string | null,
+  hostId: ExecutionHostId | null
+): NativeChatFileLinkContext | null {
+  const select = useMemo(
+    () =>
+      worktreeId && hostId
+        ? createOwnerMessageFileLinkContextSelector(worktreeId, hostId)
+        : noContext,
+    [worktreeId, hostId]
+  )
+  return useAppStoreFields(FILE_LINK_CONTEXT_INPUT_KEYS, useShallow(select))
+}

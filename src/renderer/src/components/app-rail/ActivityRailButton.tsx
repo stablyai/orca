@@ -7,6 +7,7 @@ import {
   setActivityInboxLoudBotKeys,
   useActivityInboxAttention
 } from '@/components/activity/inbox/use-activity-inbox-dot'
+import { useHasOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { preloadActivityInbox } from '@/components/sidebar/sidebar-activity-body'
 import {
   APP_RAIL_ICON_SIZE,
@@ -88,7 +89,10 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
   id: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { hasActivity, checkBotKeys, unreadMarkBotKeys } = useActivityInboxAttention()
+  const attention = useActivityInboxAttention()
+  const { checkBotKeys, unreadMarkBotKeys } = attention
+  const messages = useHasOwnerMessages()
+  const hasActivity = attention.hasActivity || messages
   return (
     <>
       {/* Mounted while the inbox is open too (it stands down then), so closing the inbox re-reads nothing. */}

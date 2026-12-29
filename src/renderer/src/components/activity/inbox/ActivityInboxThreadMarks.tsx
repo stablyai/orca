@@ -1,4 +1,5 @@
 import React from 'react'
+import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { Folder, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -22,11 +23,21 @@ export function ThreadProjectMark({ thread }: { thread: AgentPaneThread }): Reac
   return <Icon className="size-3.5 text-muted-foreground" aria-hidden />
 }
 
-export function ThreadAgentMark({ thread }: { thread: AgentPaneThread }): React.JSX.Element {
-  const label = formatAgentTypeLabel(thread.agentType)
+export function AgentTypeMark({
+  agentType,
+  size = 12
+}: {
+  agentType: AgentType
+  size?: number
+}): React.JSX.Element {
+  const label = formatAgentTypeLabel(agentType)
   return (
     <span role="img" aria-label={label} title={label} className="inline-flex">
-      <AgentTypeIcon agentType={thread.agentType} size={12} />
+      <AgentTypeIcon agentType={agentType} size={size} />
     </span>
   )
+}
+
+export function ThreadAgentMark({ thread }: { thread: AgentPaneThread }): React.JSX.Element {
+  return <AgentTypeMark agentType={thread.agentType} />
 }

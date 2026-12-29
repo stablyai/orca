@@ -1,6 +1,9 @@
 // Pure status and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type {
+  ActivityInboxStatusFilter,
+  ActivityInboxView
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import {
   type ComposedSearchQuery,
@@ -19,11 +22,13 @@ export function filterActivityInboxEntries(
   {
     unreadsOnly,
     openedKey,
+    view,
     statusFilter,
     searchQuery
   }: {
     unreadsOnly: boolean
     openedKey: string | null
+    view: ActivityInboxView
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
   }
@@ -32,8 +37,10 @@ export function filterActivityInboxEntries(
     if (unreadsOnly && !isListedUnderUnreads(entry, openedKey)) {
       return false
     }
+    const status = effectiveStatusFilter(view, statusFilter)
     return (
-      matchesActivityInboxStatusFilter(entry, statusFilter) &&
+      matchesActivityInboxView(entry, view) &&
+      matchesActivityInboxStatusFilter(entry, status) &&
       matchesActivityInboxSearch(entry, searchQuery)
     )
   })
@@ -44,12 +51,30 @@ export function isListedUnderUnreads(entry: ActivityInboxEntry, openedKey: strin
   return (!entry.gone && needsActivityInboxAttention(entry)) || entry.key === openedKey
 }
 
+/** The Messages view shows no status menu, so a saved status would hide rows with no way to undo it. */
+export function effectiveStatusFilter(
+  view: ActivityInboxView,
+  statusFilter: ActivityInboxStatusFilter
+): ActivityInboxStatusFilter {
+  return view === 'messages' ? 'all' : statusFilter
+}
+
+export function matchesActivityInboxView(
+  entry: ActivityInboxEntry,
+  view: ActivityInboxView
+): boolean {
+  return view === 'all' || (view === 'messages') === (entry.kind === 'message')
+}
+
 export function matchesActivityInboxStatusFilter(
   entry: ActivityInboxEntry,
   filter: ActivityInboxStatusFilter
 ): boolean {
   if (filter === 'all') {
     return true
+  }
+  if (entry.kind === 'message') {
+    return filter === 'attention' && entry.message.kind === 'question'
   }
   if (entry.kind === 'access' || entry.kind === 'item') {
     return filter === 'attention'
@@ -71,6 +96,19 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
     return true
   }
   switch (entry.kind) {
+    case 'message': {
+      const { thread, bot } = entry
+      if (includesComposedSearchText(entry.searchText, searchQuery)) {
+        return true
+      }
+      return includesQuery(searchQuery, [
+        bot?.name,
+        thread?.paneTitle,
+        thread?.tab.title,
+        thread?.repo?.displayName,
+        thread?.worktree.displayName
+      ])
+    }
     case 'agent': {
       const { thread, bot } = entry
       return includesQuery(searchQuery, [

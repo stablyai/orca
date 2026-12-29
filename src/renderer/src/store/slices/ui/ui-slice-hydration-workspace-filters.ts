@@ -14,8 +14,9 @@ import {
   normalizeActivityInboxGroupBy,
   normalizeActivityInboxStatusFilter,
   normalizeActivitySourceLevel,
+  normalizeActivityInboxView,
   normalizeThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
 import {
   normalizeHydratedVisibleWorkspaceHostIds,
@@ -98,6 +99,7 @@ export function hydrateWorkspaceFilters(
       normalizeActivityHiddenSources(ui.activityInboxHiddenSources)
     ),
     activityInboxSourceLevel: normalizeActivitySourceLevel(ui.activityInboxSourceLevel),
-    activityInboxGroupBy: normalizeActivityInboxGroupBy(ui.activityInboxGroupBy)
+    activityInboxGroupBy: normalizeActivityInboxGroupBy(ui.activityInboxGroupBy),
+    activityInboxView: normalizeActivityInboxView(ui.activityInboxView)
   }
 }

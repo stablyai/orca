@@ -7,7 +7,10 @@ import {
 } from '@/runtime/files/workspace-file-host-routing'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   parseWslUncPath,
   toWindowsWslPath,
@@ -19,6 +22,7 @@ import { terminalFileSourceHost } from '../links/files/terminal-worktree-path-li
 export type TerminalFileContext = RuntimeFileOperationArgs & {
   /** False when no single owner names the terminal's host; file operations must refuse, not go local. */
   sourceHostResolved: boolean
+  sourceHostId?: ExecutionHostId
 }
 
 export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFileContext): boolean {
@@ -30,9 +34,19 @@ export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFil
 export function getTerminalFileContext(
   worktreeId: string,
   worktreePath: string,
-  runtimeEnvironmentId?: string | null
+  runtimeEnvironmentId?: string | null,
+  hostId?: ExecutionHostId
 ): TerminalFileContext {
   const state = useAppStore.getState()
+  const named = parseExecutionHostId(hostId)
+  if (named && named.kind !== 'runtime') {
+    return {
+      ...buildWorkspaceFileContext(worktreeId, worktreePath, runtimeEnvironmentId ?? null),
+      connectionId: named.kind === 'ssh' ? named.targetId : undefined,
+      sourceHostId: named.id,
+      sourceHostResolved: true
+    }
+  }
   if (
     runtimeEnvironmentId === undefined &&
     worktreeId &&

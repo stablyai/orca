@@ -5,6 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/items/bot-items'
+import { OWNER_MESSAGE_AGENT_METHOD_NAMES } from '#shared/owner-messages/owner-message'
 import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -57,7 +58,8 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'worktree.create',
   'worktree.rm',
   'bots.update',
-  'settings.update'
+  'settings.update',
+  ...OWNER_MESSAGE_AGENT_METHOD_NAMES
 ])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)

@@ -96,6 +96,12 @@ export function installSharedBotHostCatalog(
   }
 }
 
+export function relistSharedBotHosts(): void {
+  if (!hydrated && !isPairedWebClientWindow()) {
+    void window.api.sharedBotHosts.list().then(setState, () => {})
+  }
+}
+
 /** Whether main has said which agents are shared with this account, so a missing one is gone. */
 export function sharedBotHostsHydrated(): boolean {
   return hydrated

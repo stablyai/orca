@@ -6,7 +6,9 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
-  isActivityInboxEntryUnread
+  isActivityInboxEntryPickable,
+  isActivityInboxEntryUnread,
+  needsActivityInboxAttention
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
 import { isListedUnderUnreads } from './activity-inbox-filters'
@@ -149,7 +151,7 @@ export function useActivityInboxActions(inputs: Inputs) {
 
   const pickPreset = useCallback((preset: ActivityInboxPickPreset) => {
     const { selection, shownEntries } = ref.current
-    const pickable = shownEntries.filter(isActivityInboxEntryNews)
+    const pickable = shownEntries.filter(isActivityInboxEntryPickable)
     if (preset === 'none') {
       selection.clear()
       return
@@ -157,7 +159,8 @@ export function useActivityInboxActions(inputs: Inputs) {
     selection.set(
       pickable
         .filter(
-          (entry) => preset === 'all' || (preset === 'unread') === isActivityInboxEntryUnread(entry)
+          (entry) =>
+            preset === 'all' || (preset === 'unread') === needsActivityInboxAttention(entry)
         )
         .map((entry) => entry.key)
     )
@@ -165,7 +168,7 @@ export function useActivityInboxActions(inputs: Inputs) {
 
   const pickAll = useCallback(() => {
     const { selection, shownEntries } = ref.current
-    const pickable = shownEntries.filter(isActivityInboxEntryNews)
+    const pickable = shownEntries.filter(isActivityInboxEntryPickable)
     if (pickable.length > 0 && pickable.every((entry) => selection.keys().has(entry.key))) {
       selection.clear()
     } else {
@@ -204,6 +207,7 @@ export function useActivityInboxActions(inputs: Inputs) {
         const leaves =
           unreadsOnly &&
           entry.kind !== 'access' &&
+          entry.kind !== 'message' &&
           !entry.read &&
           !isListedUnderUnreads({ ...entry, read: true }, openedKey)
         toggleRead(entry)
@@ -220,7 +224,7 @@ export function useActivityInboxActions(inputs: Inputs) {
     ),
     pickByKey: useCallback((key: string, range: boolean) => {
       const entry = byKey(key)
-      if (entry && isActivityInboxEntryNews(entry)) {
+      if (entry && isActivityInboxEntryPickable(entry)) {
         ref.current.selection.toggle(key, range)
       }
     }, []),

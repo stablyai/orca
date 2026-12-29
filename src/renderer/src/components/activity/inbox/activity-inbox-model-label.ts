@@ -1,0 +1,14 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
+
+type NamedAgent = { agent: string | null; model: string | null }
+
+export function activityInboxModelLabel({ agent, model }: NamedAgent): string | null {
+  if (model) {
+    const listed = agent ? launchModelLabel(agent, model) : undefined
+    return listed && listed !== model ? listed : unlistedModelLabel(agent ?? '', model)
+  }
+  return isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : null
+}

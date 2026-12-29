@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -27,6 +28,7 @@ export type TerminalFileOpenDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  hostId?: ExecutionHostId
   wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean
@@ -191,6 +193,7 @@ type LiveCwdLinkFields = Pick<
   | 'worktreeId'
   | 'worktreePath'
   | 'runtimeEnvironmentId'
+  | 'hostId'
   | 'relativeLinkPath'
   | 'terminalHandle'
   | 'relativeLinkCwd'

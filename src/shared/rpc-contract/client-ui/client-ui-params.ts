@@ -20,6 +20,7 @@ import {
   ACTIVITY_INBOX_GROUP_BY_VALUES,
   ACTIVITY_INBOX_STATUS_FILTER_VALUES,
   ACTIVITY_SOURCE_LEVELS,
+  ACTIVITY_INBOX_VIEW_VALUES,
   THREAD_READ_FILTER_VALUES
 } from '../../agent-status/presentation/agents-view-thread-filters'
 import { isReleaseChannel } from '../../updater/release-channel'
@@ -174,6 +175,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       activityInboxHiddenSources: StringArray.optional(),
       activityInboxSourceLevel: z.enum(ACTIVITY_SOURCE_LEVELS).optional(),
       activityInboxGroupBy: z.enum(ACTIVITY_INBOX_GROUP_BY_VALUES).optional(),
+      activityInboxView: z.enum(ACTIVITY_INBOX_VIEW_VALUES).optional(),
       workspaceHostOrder: z.array(z.string()).optional(),
       automationHostFilter: z
         .union([

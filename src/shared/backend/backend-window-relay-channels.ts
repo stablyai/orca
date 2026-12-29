@@ -7,6 +7,7 @@ export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'bots:changed',
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',
+  'runtime:ownerMessagesChanged',
   'runtime:mcpServersChanged',
   'ui:sleepingMailChanged',
   'claudeAccounts:selectedElsewhere',

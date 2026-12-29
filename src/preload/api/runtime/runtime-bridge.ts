@@ -162,6 +162,10 @@ export const runtimeApi = {
     const listener = (): void => callback()
     return subscribeToIpc('runtime:peerMailReturned', listener)
   },
+  onOwnerMessagesChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('runtime:ownerMessagesChanged', listener)
+  },
   onMcpServersChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc('runtime:mcpServersChanged', listener)

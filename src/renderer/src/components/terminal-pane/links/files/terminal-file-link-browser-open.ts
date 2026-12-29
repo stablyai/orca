@@ -41,7 +41,10 @@ async function openResolvedHtmlFileInBrowser(
     )
   }
   if (params.worktreeId) {
-    activateAndRevealWorkspace(params.worktreeId, { providesInitialSurface: true })
+    activateAndRevealWorkspace(params.worktreeId, {
+      providesInitialSurface: true,
+      executionHostId: params.fileExecutionHostId
+    })
   }
   state.createBrowserTab(params.worktreeId, url, {
     title,

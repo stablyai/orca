@@ -222,6 +222,8 @@ export class AgentMailPart implements AgentMail {
     if (restored) {
       // Changes sent while the reload held notifications were dropped; the kept window needs the whole set.
       this.deps.resume().resendSleepingMailWorktrees()
+      // The caller resumes the kept window's sender only after this returns.
+      queueMicrotask(() => this.deps.window.notifier?.ownerMessagesChanged?.())
     }
   }
 

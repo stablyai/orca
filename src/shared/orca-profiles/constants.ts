@@ -23,6 +23,7 @@ import {
   DEFAULT_ACTIVITY_INBOX_GROUP_BY,
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_ACTIVITY_SOURCE_LEVEL,
+  DEFAULT_ACTIVITY_INBOX_VIEW,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../agent-status/presentation/agents-view-thread-filters'
@@ -176,6 +177,7 @@ export function getDefaultUIState(): PersistedUIState {
     activityInboxHiddenSources: [],
     activityInboxSourceLevel: DEFAULT_ACTIVITY_SOURCE_LEVEL,
     activityInboxGroupBy: DEFAULT_ACTIVITY_INBOX_GROUP_BY,
+    activityInboxView: DEFAULT_ACTIVITY_INBOX_VIEW,
     collapsedGroups: [],
     uiZoomLevel: 0,
     editorFontZoomLevel: 0,

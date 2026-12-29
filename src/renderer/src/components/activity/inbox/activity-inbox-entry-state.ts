@@ -2,22 +2,41 @@
 // are answered, not read or cleared; a row kept only because you opened it (`gone`) has nothing left to mark.
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
-/** Read/unread, clear and select apply: news, not a to-do. */
+type ReadableEntry = Exclude<ActivityInboxEntry, { kind: 'access' | 'message' }>
+
+export function hasReadState(entry: ActivityInboxEntry): entry is ReadableEntry {
+  return entry.kind !== 'access' && entry.kind !== 'message'
+}
+
+/** Read/unread apply, and clear and select for rows other than messages: news, not a to-do. */
 export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
-  return entry.kind !== 'access' && !entry.todo && !entry.gone
+  return hasReadState(entry) && !entry.todo && !entry.gone
+}
+
+/** Rows a bulk action can take: news rows and agent messages. */
+export function isActivityInboxEntryPickable(entry: ActivityInboxEntry): boolean {
+  return entry.kind === 'message' || isActivityInboxEntryNews(entry)
 }
 
 export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
-  return entry.kind !== 'access' && !entry.read
+  return hasReadState(entry) && !entry.read
 }
 
-/** To-dos have no read control and stay until resolved. */
-export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
-  return entry.kind === 'access' || entry.todo === true || !entry.read
+export type ActivityInboxCountedRow = Pick<ActivityInboxEntry, 'gone' | 'openedOnly'> & {
+  read?: boolean
+  todo?: true
+}
+
+/** Unreads lists it: a to-do, an unread row, or one with no read state (an access request, a message). */
+export function needsActivityInboxAttention(entry: ActivityInboxCountedRow): boolean {
+  return entry.todo === true || entry.read !== true
 }
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */
 export function isActivityInboxEntryClearable(entry: ActivityInboxEntry): boolean {
+  if (entry.kind === 'message') {
+    return true
+  }
   if (!isActivityInboxEntryNews(entry)) {
     return false
   }

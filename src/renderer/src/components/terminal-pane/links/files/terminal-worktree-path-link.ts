@@ -104,8 +104,11 @@ function routeExecutionHostId(route: WorktreeOperationRoute): ExecutionHostId | 
 
 export function terminalFileSourceHost(
   state: WorktreeOperationRouteState,
-  context: RuntimeFileOperationArgs | undefined
+  context: (RuntimeFileOperationArgs & { sourceHostId?: ExecutionHostId }) | undefined
 ): ExecutionHostId | null {
+  if (context?.sourceHostId) {
+    return context.sourceHostId
+  }
   const target = context?.target
   if (target?.kind === 'environment') {
     const sourceRoute = context?.worktreeId
@@ -139,7 +142,7 @@ export function terminalFileSourceHost(
 export function resolveKnownWorktreeRootPathLink(
   path: string,
   state: WorktreeRootPathState = useAppStore.getState(),
-  fileContext?: RuntimeFileOperationArgs
+  fileContext?: RuntimeFileOperationArgs & { sourceHostId?: ExecutionHostId }
 ): WorktreeRootPathLink | null {
   const pathComparisonKey = getWorktreeRootPathComparisonKey(path)
   const roots = getWorktreeRootPathIndex(state.worktreesByRepo).get(pathComparisonKey)

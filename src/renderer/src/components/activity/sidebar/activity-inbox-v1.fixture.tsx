@@ -17,14 +17,21 @@ import {
   type SidebarActivityCounts
 } from './sidebar-activity-badge'
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
+import { STUDIO_HOST } from './activity-inbox-messages-data-fixture'
+import { ActivityInboxMessagesReadFailed } from '../inbox/ActivityInboxMessagesReadFailed'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
+import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
+import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
+import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
 import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
 import { orderActivityInboxEntries } from '../inbox/activity-inbox-order'
 import {
-  isActivityInboxEntryNews,
+  hasReadState,
+  isActivityInboxEntryPickable,
   needsActivityInboxAttention
 } from '../inbox/activity-inbox-entry-state'
 
@@ -110,8 +117,12 @@ const NO_PICKS: readonly string[] = []
 
 function InboxPreview({
   picked = NO_PICKS,
-  unreadsOnly = false
+  unreadsOnly = false,
+  view = 'all',
+  failedHosts
 }: {
+  view?: ActivityInboxView
+  failedHosts?: readonly OwnerMessageHost[]
   picked?: readonly string[]
   unreadsOnly?: boolean
 }) {
@@ -120,23 +131,27 @@ function InboxPreview({
     selection.set(picked)
     return { selection, toggleRead: noop, clear: noop }
   })
-  const ordered = orderActivityInboxEntries(INBOX_ENTRIES)
+  const ordered = orderActivityInboxEntries(INBOX_ENTRIES).filter((entry) =>
+    matchesActivityInboxView(entry, view)
+  )
   const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
-  const pickable = shown.filter(isActivityInboxEntryNews)
+  const pickable = shown.filter(isActivityInboxEntryPickable)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
     <>
+      <ActivityInboxViewSwitch view={view} onChange={noop} />
+      {failedHosts ? <ActivityInboxMessagesReadFailed hosts={failedHosts} /> : null}
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
-        readCount={pickable.filter((entry) => entry.kind !== 'access' && entry.read).length}
-        pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
-        pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+        readCount={pickable.filter((entry) => hasReadState(entry) && entry.read).length}
+        pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
+        pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
         pickedHasClearable={pickedEntries.length > 0}
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}
         statusFilter="all"
-        onStatusFilterChange={noop}
+        onStatusFilterChange={view === 'messages' ? undefined : noop}
         searchQuery=""
         onSearchQueryChange={noop}
         onPickAll={noop}
@@ -261,14 +276,43 @@ export const inbox = defineFixture({
   )
 })
 
-/** Two rows picked: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
+export const inboxMessages = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={560}>
+      <ActivityHeader />
+      <InboxPreview view="messages" />
+    </RailFrame>
+  )
+})
+
+export const inboxMessagesReadFailed = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={560}>
+      <ActivityHeader />
+      <InboxPreview view="messages" failedHosts={[STUDIO_HOST]} />
+    </RailFrame>
+  )
+})
+
+/** Three rows picked, one an agent message: the toolbar turns into the bulk bar and every pickable row shows its checkbox. */
 export const inboxPicking = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),
   render: () => (
     <RailFrame height={860}>
       <ActivityHeader />
-      <InboxPreview picked={['item-2', INBOX_ENTRIES.find((e) => e.kind === 'agent')?.key ?? '']} />
+      <InboxPreview
+        picked={[
+          'item-2',
+          ...['agent', 'message'].map(
+            (kind) => INBOX_ENTRIES.find((e) => e.kind === kind)?.key ?? ''
+          )
+        ]}
+      />
     </RailFrame>
   )
 })

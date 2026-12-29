@@ -36,6 +36,7 @@ import type {
   ActivityInboxGroupBy,
   ActivityInboxStatusFilter,
   ActivitySourceLevel,
+  ActivityInboxView,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
@@ -158,6 +159,7 @@ export type PersistedUIState = {
   activityInboxSourceLevel?: ActivitySourceLevel
   /** Group by in the Activity inbox; absent means a flat list. */
   activityInboxGroupBy?: ActivityInboxGroupBy
+  activityInboxView?: ActivityInboxView
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

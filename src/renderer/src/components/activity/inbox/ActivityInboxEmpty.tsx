@@ -8,10 +8,12 @@ import { useTranslate } from '@/i18n/use-translate'
  * `onShowHidden` when only hidden sources do.
  */
 export function ActivityInboxEmpty({
+  messagesOnly = false,
   onShowRead,
   onClearFilters,
   onShowHidden
 }: {
+  messagesOnly?: boolean
   onShowRead?: () => void
   onClearFilters?: () => void
   onShowHidden?: () => void
@@ -23,7 +25,9 @@ export function ActivityInboxEmpty({
       <span className="text-[13px] font-medium text-foreground">
         {onClearFilters || onShowHidden || onShowRead
           ? t('activityInbox.noMatchingActivity', 'No matching activity')
-          : t('activityInbox.caughtUp', 'You’re all caught up')}
+          : messagesOnly
+            ? t('activityInbox.noMessages', 'No messages from agents')
+            : t('activityInbox.caughtUp', 'You’re all caught up')}
       </span>
       {onClearFilters ? (
         <Button type="button" variant="link" size="inlineText" onClick={onClearFilters}>
@@ -39,7 +43,12 @@ export function ActivityInboxEmpty({
         </Button>
       ) : (
         <span className="self-stretch -mx-2 text-balance text-xs leading-relaxed text-muted-foreground">
-          {t('activityInbox.caughtUpDetail', 'Agent notifications appear here.')}
+          {messagesOnly
+            ? t(
+                'activityInbox.noMessagesDetail',
+                'Notes and questions agents send you appear here.'
+              )
+            : t('activityInbox.caughtUpDetail', 'Agent notifications appear here.')}
         </span>
       )}
     </div>

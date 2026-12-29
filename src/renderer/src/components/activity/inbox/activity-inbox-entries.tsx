@@ -29,6 +29,8 @@ import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -39,6 +41,8 @@ import {
 } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
+import { ActivityInboxMessageRow } from './ActivityInboxMessageRow'
+import { hasReadState } from './activity-inbox-entry-state'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
@@ -47,6 +51,18 @@ import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
+  | {
+      kind: 'message'
+      key: string
+      at: number
+      message: OwnerMessage
+      host: OwnerMessageHost
+      thread: AgentPaneThread | null
+      bot: Bot | null
+      searchText: string
+      gone?: never
+      openedOnly?: never
+    }
   | {
       kind: 'agent'
       key: string
@@ -118,10 +134,19 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
   if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
     return false
   }
-  if (a.kind !== 'access' && b.kind !== 'access' && a.read !== b.read) {
+  if (hasReadState(a) && hasReadState(b) && a.read !== b.read) {
     return false
   }
   switch (a.kind) {
+    case 'message':
+      return (
+        b.kind === 'message' &&
+        a.message.id === b.message.id &&
+        a.message.paneKey === b.message.paneKey &&
+        a.host === b.host &&
+        a.bot === b.bot &&
+        a.thread === b.thread
+      )
     case 'agent':
       return (
         b.kind === 'agent' &&
@@ -163,6 +188,15 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   onOpenThread
 }: EntryRowProps): React.JSX.Element {
   switch (entry.kind) {
+    case 'message':
+      return (
+        <ActivityInboxMessageRow
+          entry={entry}
+          selected={selected}
+          onOpened={onOpened}
+          onOpenThread={onOpenThread}
+        />
+      )
     case 'agent':
       return (
         <AgentEntryRow

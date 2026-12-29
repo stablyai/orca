@@ -7,7 +7,7 @@ import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { textCollapses } from '../../../../../../shared/list-overflow'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 
-const CLAMP_LINES = 3
+const DEFAULT_CLAMP_LINES = 3
 // Fallback when computed line-height is "normal" or unavailable (matches BotItemMarkdown's leading-[19px]).
 const FALLBACK_LINE_HEIGHT_PX = 19
 
@@ -19,12 +19,16 @@ function measuredLineHeight(node: HTMLElement): number {
 export function BotItemClampedText({
   text,
   clampClassName,
+  clampLines = DEFAULT_CLAMP_LINES,
   onToggle,
-  variant = 'default'
+  variant = 'default',
+  markdownClassName
 }: {
   text: string
+  markdownClassName?: string
   /** The cut's max height. */
   clampClassName: string
+  clampLines?: number
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
@@ -44,12 +48,12 @@ export function BotItemClampedText({
     }
     const measure = (): void => {
       const lineHeight = measuredLineHeight(node)
-      setClamped(textCollapses(node.scrollHeight, CLAMP_LINES * lineHeight, lineHeight))
+      setClamped(textCollapses(node.scrollHeight, clampLines * lineHeight, lineHeight))
     }
     measure()
     const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
     return observeElementsResize(targets, measure)
-  }, [text, open])
+  }, [text, open, clampLines])
   const label = open
     ? t('bots.items.view.showLess', 'Show less')
     : t('bots.items.view.showMore', 'Show more')
@@ -82,7 +86,7 @@ export function BotItemClampedText({
         }
         className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
-        <BotItemMarkdown text={text} />
+        <BotItemMarkdown text={text} className={markdownClassName} />
       </div>
       {clamped || open ? (
         variant === 'underlined' ? (

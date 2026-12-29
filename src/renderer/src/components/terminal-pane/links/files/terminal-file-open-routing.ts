@@ -49,7 +49,7 @@ export function openDetectedFilePath(
   column: number | null,
   deps: TerminalFileOpenDeps
 ): void {
-  const { runtimeEnvironmentId } = deps
+  const { runtimeEnvironmentId, hostId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
@@ -84,8 +84,9 @@ export function openDetectedFilePath(
 
   void (async () => {
     let statResult
-    let fileContext = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+    let fileContext = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId, hostId)
     const sourceFileHostId =
+      hostId ??
       terminalFileSourceHost(useAppStore.getState(), fileContext) ??
       getConnectionExecutionHostId(fileContext.connectionId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
@@ -248,7 +249,7 @@ export function openDetectedFilePath(
           placementWorkspaceId: deps.worktreeId,
           clientLocal,
           canOpenWithSystemDefault,
-          ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
+          ...((linkContext || hostId) && !clientLocal ? { fileExecutionHostId } : {}),
           linkContext,
           ...(explicitGroupRequest
             ? { refuseOpenInSourceGroup: refuseExplicitNonEditorRoute }

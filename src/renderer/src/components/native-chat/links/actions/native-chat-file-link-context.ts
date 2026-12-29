@@ -2,6 +2,7 @@ import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/file
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WslMovedChatFolder } from './wsl-moved-chat-folder'
 import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
 import {
@@ -20,6 +21,7 @@ export type NativeChatFileLinkContext = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId: string | null
+  hostId?: ExecutionHostId
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
   /** Where relative paths resolve when not worktreePath: a group member's own folder, a
@@ -93,12 +95,18 @@ export function createNativeChatFileLinkContextSelector(tabId: string) {
 export function resolveNativeChatFileLinkContextForOwner(
   state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
   terminalTabId: string,
-  worktreeId: string | null
+  worktreeId: string | null,
+  hostId?: ExecutionHostId
 ): NativeChatFileLinkContext | null {
   if (!worktreeId) {
     return null
   }
-  const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  const directory = resolveNativeChatTabDirectoryResolution(
+    state,
+    terminalTabId,
+    worktreeId,
+    hostId
+  )
   if (directory.status !== 'resolved') {
     return null
   }
@@ -109,11 +117,16 @@ export function resolveNativeChatFileLinkContextForOwner(
     resolveNativeChatSessionFolder(state, terminalTabId, worktreeId),
     directory.taskFolderRoot
   )
+  const host = parseExecutionHostId(hostId)
   return {
     worktreeId,
     worktreePath,
-    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    sourceTabId: terminalTabId,
+    runtimeEnvironmentId: host
+      ? host.kind === 'runtime'
+        ? host.environmentId
+        : null
+      : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+    ...(host ? { hostId: host.id } : { sourceTabId: terminalTabId }),
     ...(pathBase ? { pathBase } : {})
   }
 }

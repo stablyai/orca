@@ -102,6 +102,7 @@ export function mergeHostWebUIState(
     activityInboxHiddenSources: local.activityInboxHiddenSources,
     activityInboxSourceLevel: local.activityInboxSourceLevel,
     activityInboxGroupBy: local.activityInboxGroupBy,
+    activityInboxView: local.activityInboxView,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
     teammateActivityMarks: local.teammateActivityMarks,
