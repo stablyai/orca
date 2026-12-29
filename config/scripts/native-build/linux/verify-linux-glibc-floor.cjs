@@ -370,6 +370,13 @@ function readImportedSymbols(filePath, objdumpPath) {
   return parseImportedSymbols(runObjdump(objdumpPath, '-T', filePath))
 }
 
+// The embedded deployment template ships beside the desktop's own binaries: its riscv64 target carries the riscv64 slot
+// floor (the unofficial riscv64 Node needs GLIBC_2.38), everything else keeps the caller's floor.
+function floorForBinary(filePath, rootDir, defaultFloor) {
+  const declared = declaredArchFromPath(rootDir ? relative(rootDir, filePath) : filePath)
+  return declared === 'riscv64' ? RISCV64_SLOT_GLIBC_FLOOR : defaultFloor
+}
+
 // Gate all native binaries under root with selected/default desktop floor; missing objdump on Linux must throw rather than silently skip.
 function verifyLinuxGlibcFloor(rootDir, options = {}) {
   const binaries = collectNativeBinaries(rootDir)
@@ -412,28 +419,32 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
 
   const offenders = []
   for (const filePath of binaries) {
+    const floor = floorForBinary(filePath, rootDir, glibcFloor)
     const { versionNeeds, neededLibraries, isStatic } = readDynamicInfo(filePath, objdumpPath)
     const isMuslTarget = isMuslElfBinary(neededLibraries, versionNeeds)
     // Remote musl payloads use their host's C++ runtime, not Ubuntu's libstdc++ or libutil.
-    const floorViolations = findFloorViolations(versionNeeds, glibcFloor).filter(
+    const floorViolations = findFloorViolations(versionNeeds, floor).filter(
       (need) => !isMuslTarget || !isLibstdcxxNode(need.name)
     )
+    // The PTY-provider exception belongs to the binary's own ELF machine: the desktop scan also sees the riscv64
+    // terminal host inside the shipped template. A null machine keeps the check active.
+    const binaryArch = ARCH_BY_ELF_MACHINE[readElfMachine(filePath)]
     // Inspect dynamic symbols only if relocated provider is absent from DT_NEEDED; healthy case avoids extra objdump.
     const providerViolations =
       !isStatic &&
       !isMuslTarget &&
-      !ARCHS_WITH_PTY_SYMBOLS_IN_LIBC.has(targetArch) &&
+      !ARCHS_WITH_PTY_SYMBOLS_IN_LIBC.has(binaryArch) &&
       Object.values(RELOCATED_SYMBOL_PROVIDERS).some((library) => !neededLibraries.has(library))
         ? findMissingProviderDeps(readImportedSymbols(filePath, objdumpPath), neededLibraries)
         : []
     if (floorViolations.length > 0 || providerViolations.length > 0) {
-      offenders.push({ filePath, floorViolations, providerViolations })
+      offenders.push({ filePath, floor, floorViolations, providerViolations })
     }
   }
 
   if (offenders.length > 0) {
     const detail = offenders
-      .map(({ filePath, floorViolations, providerViolations }) => {
+      .map(({ filePath, floor, floorViolations, providerViolations }) => {
         const reasons = []
         if (floorViolations.length > 0) {
           const nodes = [...new Set(floorViolations.map((v) => v.name))].sort()
@@ -445,19 +456,27 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
         for (const { symbol, library } of providerViolations) {
           reasons.push(`imports ${symbol} but ${library} is not in DT_NEEDED`)
         }
-        return `  ${relative(rootDir, filePath) || filePath} ${reasons.join('; ')}`
+        return `  ${relative(rootDir, filePath) || filePath} [${floor.label}] ${reasons.join('; ')}`
       })
       .join('\n')
     throw new Error(
       `[verify-linux-glibc-floor] ${offenders.length} bundled native binar${offenders.length === 1 ? 'y' : 'ies'} ` +
-        `will not load on ${glibcFloor.label}, so the app will crash on startup there:\n${detail}\n` +
+        `will not load on their glibc floors (${[...new Set(offenders.map(({ floor }) => floor.label))].join('; ')}), ` +
+        `so the app will crash on startup there:\n${detail}\n` +
         'See docs/reference/linux-glibc-compatibility.md — rebuild the offending module against an older ' +
         'toolchain or pin the relocated symbols (as config/patches/node-pty@1.1.0.patch does).'
     )
   }
 
+  const floorsUsed = [
+    ...new Set(binaries.map((filePath) => floorForBinary(filePath, rootDir, glibcFloor).label))
+  ]
+  const floorSummary =
+    floorsUsed.length === 1
+      ? `${floorsUsed[0]} requirements`
+      : `glibc-floor requirements (${floorsUsed.join('; ')})`
   console.log(
-    `[verify-linux-glibc-floor] OK — ${binaries.length} bundled native binaries meet applicable ${glibcFloor.label} requirements`
+    `[verify-linux-glibc-floor] OK — ${binaries.length} bundled native binaries meet applicable ${floorSummary}`
   )
 }
 
@@ -466,6 +485,7 @@ module.exports = {
   ELF_MACHINE_BY_ARCH,
   readElfMachine,
   declaredArchFromPath,
+  floorForBinary,
   findArchViolation,
   VERSION_FLOORS,
   FLOOR_LABEL,
