@@ -1,9 +1,11 @@
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import { shallow } from '@/store/shallow'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
 } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentSubagentsEqual } from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { mainAgentStatusEqual } from '../../../../../shared/agent-status/lifecycle/main-agent-status'
 import { programStatusFacetsEqual } from '../../../../../shared/program-status/facet'
@@ -33,6 +35,7 @@ export function sameAgentStateHistory(
       entry.state === b[index]?.state &&
       entry.prompt === b[index]?.prompt &&
       entry.startedAt === b[index]?.startedAt &&
+      entry.attentionTurnAt === b[index]?.attentionTurnAt &&
       entry.interrupted === b[index]?.interrupted &&
       mainAgentStatusEqual(entry.mainAgent, b[index]?.mainAgent)
   )
@@ -51,7 +54,14 @@ export function agentStatusEntryEqual(
     a.prompt === b.prompt &&
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
+    a.attentionTurnAt === b.attentionTurnAt &&
     a.turnStartedAt === b.turnStartedAt &&
+    a.personSentAt === b.personSentAt &&
+    a.promptInteractionDigest === b.promptInteractionDigest &&
+    shallow(a.mirroredSubmission, b.mirroredSubmission) &&
+    a.turnFaultId === b.turnFaultId &&
+    agentSubagentsEqual(a.subagents, b.subagents) &&
+    shallow(a.pendingPromptIds, b.pendingPromptIds) &&
     a.turnEndedAt === b.turnEndedAt &&
     a.turnEndDisposition === b.turnEndDisposition &&
     a.agentType === b.agentType &&

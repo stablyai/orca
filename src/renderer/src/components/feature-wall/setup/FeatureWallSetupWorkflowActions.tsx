@@ -5,8 +5,6 @@ import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAppStore } from '@/store/index'
-import { selectOpenCreateFormData } from '@/store/slices/ui/start-page-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -17,10 +15,7 @@ import type { RepoHookSettings } from '../../../../../shared/workspace-setup/orc
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { getRepositoryLocalCommandsSectionId } from '../../settings/repository/repository-settings-targets'
-import {
-  requestContextualTourWhenReady,
-  type RequestContextualTourWhenReadyArgs
-} from '../../contextual-tours/request-contextual-tour-when-ready'
+import { prepareSetupGuideWorkspaceTour } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -74,7 +69,6 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
       size="sm"
       className="w-fit gap-2"
       onClick={() => {
-        cancelPendingSetupGuideTourRequest()
         if (!repo) {
           promptForSetupGuideProject(openModal)
           return
@@ -87,12 +81,7 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
           contextualTourSource: 'setup_guide_parallel_work',
           setupGuideTourRequestId: tourRequestId
         })
-        requestSetupGuideTourWhenReady({
-          id: 'workspace-creation',
-          source: 'setup_guide_parallel_work',
-          wasFeaturePreviouslyInteracted: false,
-          shouldContinue: () => isSetupGuideWorkspaceComposerRequestCurrent(tourRequestId)
-        })
+        prepareSetupGuideWorkspaceTour(tourRequestId)
       }}
     >
       <ArrowUpRight className="size-3.5" />
@@ -265,24 +254,9 @@ export function useSetupTargetWorktree(): Worktree | null {
   )
 }
 
-let pendingSetupGuideTourCancel: (() => void) | null = null
 let setupGuideTourRequestSequence = 0
 
 function createSetupGuideTourRequestId(): string {
   setupGuideTourRequestSequence += 1
   return `setup-guide-tour-${setupGuideTourRequestSequence}`
-}
-
-export function cancelPendingSetupGuideTourRequest(): void {
-  pendingSetupGuideTourCancel?.()
-  pendingSetupGuideTourCancel = null
-}
-
-export function requestSetupGuideTourWhenReady(args: RequestContextualTourWhenReadyArgs): void {
-  cancelPendingSetupGuideTourRequest()
-  pendingSetupGuideTourCancel = requestContextualTourWhenReady(args)
-}
-
-export function isSetupGuideWorkspaceComposerRequestCurrent(requestId: string): boolean {
-  return selectOpenCreateFormData(useAppStore.getState())?.setupGuideTourRequestId === requestId
 }

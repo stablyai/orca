@@ -180,7 +180,11 @@ export function useSourceControlHostedReviewCreation({
             { ...result, provider: hostedReviewCreateProvider },
             context
           )
-          if (context.openChecks && currentDefaults.openAfterCreate) {
+          if (
+            context.openChecks &&
+            currentDefaults.openAfterCreate &&
+            createdReviewIsForeground(context.worktreeId)
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           return

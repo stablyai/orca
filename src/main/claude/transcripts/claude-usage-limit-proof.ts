@@ -50,9 +50,9 @@ export function scanClaudeUsageLimitProof(
       openCalls.clear()
     }
     if (p && !p.ignored) {
-      if (p.decoded && !q) {
+      if (p.imageOnlyPrompt || (p.decoded && !p.continuesTurn)) {
         openCalls.clear()
-        tr.setInTurn(match(p.decoded.id))
+        tr.setInTurn(match(String(row.uuid)))
       } else if (
         !p.decoded &&
         (p.internalTurnStart || (openCalls.size === 0 && isClaudeDeliveredTurnStart(row)))
