@@ -350,12 +350,18 @@ export function getVisibleCheckoutProgress(
     : null
 }
 
+export function hasPendingCreationName({
+  request
+}: Pick<PendingWorktreeCreation, 'request'>): boolean {
+  return Boolean(request.displayName) || !request.nameWasGenerated
+}
+
 /** A generated name says nothing about the work, so creation surfaces never show it. */
 export function pendingCreationTitle(
   { status, request }: Pick<PendingWorktreeCreation, 'status' | 'request'>,
   t: Translate
 ): string {
-  if (request.displayName || !request.nameWasGenerated) {
+  if (hasPendingCreationName({ request })) {
     return request.displayName || request.name
   }
   return status === 'creating'
