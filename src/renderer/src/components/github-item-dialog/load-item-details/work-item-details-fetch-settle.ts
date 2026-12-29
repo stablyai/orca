@@ -24,7 +24,7 @@ import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/gi
 import {
   type WorkItemDetailsCacheEntry,
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
-  UNLISTED_COMMENT_MS,
+  forgetListedComments,
   WORK_ITEM_DETAILS_FRESH_MS,
   markUserActionWorkItemDetailsRead,
   touchWorkItemDetailsCache,
@@ -156,6 +156,10 @@ export async function settleWorkItemDetailsFetch(
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
   const details = keepLoadedDescription(result, prev.details)
+  // An issue's read can stop early without saying so; a pull request's says it.
+  if (result.item.type === 'pr' && result.commentsLoaded !== false) {
+    forgetListedComments(detailsCacheKey)
+  }
   touchWorkItemDetailsCache(detailsCacheKey, {
     ...prev,
     details,
@@ -251,9 +255,7 @@ export function getAcceptedWorkItemDetails({
     return cachedDetails
   }
   const ids = new Set(cachedDetails.comments.map((c) => c.id))
-  // An older comment that the read leaves out was deleted on GitHub.
-  const maybeUnlistedSince = (cachedEntry?.fetchedAt ?? 0) - UNLISTED_COMMENT_MS
-  const missing = opt.filter((c) => !ids.has(c.id) && Date.parse(c.createdAt) > maybeUnlistedSince)
+  const missing = opt.filter((c) => !ids.has(c.id))
   if (missing.length === 0) {
     return cachedDetails
   }

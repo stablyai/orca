@@ -18,8 +18,6 @@ import { createListenerSet } from '../../../../../shared/collections/listener-se
 // Bound cached details for instant reopen; refresh stale entries on open.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
 export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
-/** A read can leave out a comment sent this long before it ended: `gh` caches the list for a minute. */
-export const UNLISTED_COMMENT_MS = 90_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
 export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
@@ -286,4 +284,16 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
         }
       : null
   })
+}
+
+/** After a read of all comments: one sent more than a moment ago is in it, or was deleted on GitHub. */
+export function forgetListedComments(key: string): void {
+  const aMomentAgo = Date.now() - 30_000
+  const sent = optimisticWorkItemComments.get(key)
+  if (sent) {
+    optimisticWorkItemComments.set(
+      key,
+      sent.filter((comment) => Date.parse(comment.createdAt) > aMomentAgo)
+    )
+  }
 }
