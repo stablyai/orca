@@ -168,14 +168,14 @@ export class QuestionStore extends OrchestrationStore {
       | { consumerGeneration: number }
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
-      /** The chat outside the Run that it was addressed to. */
-      | { addressee: string }
+      /** The chat outside the Run that it was addressed to, and where the asker reads mail when not its Dispatch. */
+      | { addressee: string; asker?: { to: string; runId: string | undefined } }
     )
   ): {
     question: QuestionRow
     message: MessageRow
     duplicate: boolean
-    /** Answered after its worker's clean report, so the answer is that worker's follow-up mail. */
+    /** Answered after its worker finished, so an answer no ask takes is that worker's follow-up mail. */
     continuesWorker: boolean
   } {
     return this.notifyCrewAfter('answerQuestion', params, () =>
@@ -215,10 +215,11 @@ export class QuestionStore extends OrchestrationStore {
             )
           }
         }
+        // Still pending on a finished Dispatch: its worker asked after reporting.
         const continuesWorker =
-          question.status !== 'pending' &&
-          generation !== null &&
-          reportedCleanly(this.orchestration, question.dispatch_id)
+          question.status === 'pending'
+            ? addressee === null && !this.dispatchIsActive(question.dispatch_id)
+            : generation !== null && reportedCleanly(this.orchestration, question.dispatch_id)
         if (question.status === 'closed' && !continuesWorker) {
           throw new OrchestrationError(
             'dispatch_inactive',
@@ -264,16 +265,17 @@ export class QuestionStore extends OrchestrationStore {
         }
 
         this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
+        const asker = 'asker' in params ? params.asker : undefined
         const message = this.orchestration.messages.insertMessage({
           from:
             addressee ?? (byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`),
-          to: `dispatch:${question.dispatch_id}`,
+          to: asker?.to ?? `dispatch:${question.dispatch_id}`,
           subject: 'Re: Question',
           answerSenderSnapshot: params.captureSender?.(),
           body: params.body,
           threadId: question.message_id,
           replyTo: question.message_id,
-          runId: params.runId
+          runId: asker ? asker.runId : params.runId
         })
         // A later answer is only mail: the question keeps its first.
         this.db
@@ -305,6 +307,11 @@ export class QuestionStore extends OrchestrationStore {
     )
   }
 
+  private dispatchIsActive(dispatchId: string): boolean {
+    const status = this.orchestration.dispatches.getDispatchContextById(dispatchId)?.status
+    return status === 'pending' || status === 'dispatched'
+  }
+
   /** Only a Run answer can be followed by another reply to the same question. */
   private takesLaterAnswer(
     { dispatch_id: id, answered_by_generation }: QuestionRow,
@@ -313,9 +320,8 @@ export class QuestionStore extends OrchestrationStore {
     if (answered_by_generation === null) {
       return false
     }
-    const { dispatches, workerDispatches, workerStops } = this.orchestration
-    const status = dispatches.getDispatchContextById(id)?.status
-    if (status !== 'pending' && status !== 'dispatched') {
+    const { workerDispatches, workerStops } = this.orchestration
+    if (!this.dispatchIsActive(id)) {
       return reportedCleanly(this.orchestration, id)
     }
     if (workerStops.isWorkerStopRequested(id)) {
