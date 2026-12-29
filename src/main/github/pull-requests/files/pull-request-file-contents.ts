@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { hasPdfHeader } from '#shared/file-preview/binary-buffer'
+import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { subprojectCommitText } from '../../../git/source-control/submodules/submodule-gitlink-oid'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -118,6 +120,12 @@ async function fetchContentAtRef(args: {
         // Git diffs a symlink as its target path, so show the link blob like GitHub does.
         // Invalid UTF-8 mismatches too, so a failed read must not hide a regular file.
         response = await readRaw(`git/blobs/${linkBlob}`).catch(() => response)
+      }
+      if (
+        filePreviewExtension(args.path) === '.pdf' &&
+        hasPdfHeader(Buffer.from(response.body.slice(0, 1024)))
+      ) {
+        return { content: '', isBinary: true }
       }
       return { content: response.body, isBinary: false }
     } catch (error) {
