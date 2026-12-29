@@ -5,6 +5,8 @@ import {
   isRowAboveReader,
   markLayoutCommitted,
   observeLiveOffset,
+  noteReaderTravel,
+  readerMovedBeforeCommit,
   scrollForInnerGrowth
 } from './live-scroll-adjustment'
 
@@ -57,7 +59,7 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
   }
   const virtualizer = new Virtualizer<HTMLDivElement, Element>(options())
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    isRowAboveReader(item, instance)
+    !readerMovedBeforeCommit(instance) && isRowAboveReader(item, instance)
   virtualizer._willUpdate()
   virtualizer.getTotalSize()
   markLayoutCommitted(virtualizer)
@@ -84,6 +86,7 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
       scroller.scrollHeight += older.length * 100
     },
     commit() {
+      noteReaderTravel(virtualizer)
       virtualizer._willUpdate()
       markLayoutCommitted(virtualizer)
     },
@@ -198,5 +201,30 @@ describe('scroll compensation while the reader is moving', () => {
     chat.resize('old-0', 70)
     chat.scrollEvent()
     expect(chat.scroller.scrollTop).toBe(630)
+  })
+
+  it('counts older rows shorter than expected when the reader is at the very top', () => {
+    const chat = transcript({ scrollTop: 0 })
+    chat.renderOlder(['old-0', 'old-1', 'old-2'])
+    chat.resize('old-2', 76)
+    chat.resize('old-1', 110)
+    chat.resize('old-0', 76)
+    chat.commit()
+    expect(chat.scroller.scrollTop).toBe(262)
+  })
+  it('adds a scroll not reported yet to where older rows land', () => {
+    const chat = transcript({ scrollTop: 80 })
+    chat.scroller.scrollTop = 60
+    chat.renderOlder(['old-0', 'old-1', 'old-2'])
+    chat.resize('old-2', 76)
+    chat.resize('old-1', 110)
+    chat.commit()
+    expect(chat.scroller.scrollTop).toBe(346)
+
+    const unmeasured = transcript({ scrollTop: 80 })
+    unmeasured.scroller.scrollTop = 60
+    unmeasured.renderOlder(['old-0'])
+    unmeasured.commit()
+    expect(unmeasured.scroller.scrollTop).toBe(160)
   })
 })

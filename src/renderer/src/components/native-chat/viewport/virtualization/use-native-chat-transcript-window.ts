@@ -1,15 +1,15 @@
 // Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import {
   observeLiveOffset,
   readerScrollOffset,
   createLiveScrollToFn,
-  hasUnseenScroll,
-  isLayoutCommitted,
   isRowAboveReader,
-  markLayoutCommitted
+  markLayoutCommitted,
+  noteReaderTravel,
+  readerMovedBeforeCommit
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -109,6 +109,13 @@ export function useNativeChatTranscriptWindow({
       }),
     [programmaticScrollMarks]
   )
+  const virtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null)
+  // Declared before the virtualizer's own layout effect, to run before it.
+  useLayoutEffect(() => {
+    if (virtualizerRef.current) {
+      noteReaderTravel(virtualizerRef.current)
+    }
+  })
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -133,12 +140,15 @@ export function useNativeChatTranscriptWindow({
     // Route measurement/prepend writes through one adapter to track scroll provenance.
     scrollToFn
   })
+  // Right after the virtualizer's landing: the effects below may write a position of their own.
+  useLayoutEffect(() => markLayoutCommitted(virtualizer))
   syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
   const virtualItems = windowRange.items(
     virtualizer,
     isVisible && !unfoldedForFind && revealIndex < 0
   )
   useLayoutEffect(() => {
+    virtualizerRef.current = virtualizer
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
   useNativeChatKeptRowSizesEffects({
@@ -178,13 +188,14 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  useLayoutEffect(() => markLayoutCommitted(virtualizer))
   // Compensate any resize of a row entirely above the reader, in either scroll direction, except a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
+    // First: it notes how far the reader scrolled before any correction moves the offset.
+    const isReaderAway = readerMovedBeforeCommit(instance)
     if (pinsGrowth(item, instance)) {
       return true
     }
-    if (!isLayoutCommitted(instance) && hasUnseenScroll(instance)) {
+    if (isReaderAway) {
       return false
     }
     if (instance.itemSizeCache.has(item.key)) {

@@ -39,34 +39,63 @@ export const observeLiveOffset: ObserveOffset = (instance, report) => {
 const attachedVirtualizers = new WeakMap<HTMLElement, ScrollVirtualizer>()
 const innerGrowths = new WeakMap<ScrollVirtualizer, InnerGrowth>()
 const committedOptions = new WeakMap<ScrollVirtualizer, ScrollVirtualizer['options']>()
+/** How far the reader scrolled, unreported, before a prepend's commit; held until that commit lands. */
+const readerTravels = new WeakMap<ScrollVirtualizer, number>()
 
 /** Call in a layout effect after the virtualizer's own, which writes the shift a prepend made. */
 export function markLayoutCommitted(instance: ScrollVirtualizer): void {
   committedOptions.set(instance, instance.options)
+  readerTravels.delete(instance)
 }
 
 /** Until then the scroller's offset belongs to the layout before this render. */
-export function isLayoutCommitted(instance: ScrollVirtualizer): boolean {
+function isLayoutCommitted(instance: ScrollVirtualizer): boolean {
   return committedOptions.get(instance) === instance.options
 }
 
-function hasUnseenMovement(expected: number, element: HTMLElement): boolean {
+function unseenMovement(expected: number, element: HTMLElement): number {
   const written = element.scrollTop
   // A shrink above the reader clamps the DOM offset to the new end; that is no unseen movement.
   const clamped =
     expected > written && written >= element.scrollHeight - element.clientHeight - UNSEEN_SCROLL_PX
-  return Math.abs(written - expected) > UNSEEN_SCROLL_PX && !clamped
+  return clamped ? 0 : written - expected
 }
+
+const hasUnseenMovement = (expected: number, element: HTMLElement): boolean =>
+  Math.abs(unseenMovement(expected, element)) > UNSEEN_SCROLL_PX
 
 // Private in virtual-core 3.20: the correction a wheel or touch hold defers, which the DOM trails by.
 const heldOffset = (instance: ScrollVirtualizer): number => instance['_holdOffset']
 
-export function hasUnseenScroll(instance: ScrollVirtualizer): boolean {
+// Also private: a prepend's shift, already in `scrollOffset` but not written to the DOM until the commit.
+function unwrittenShift(instance: ScrollVirtualizer): number {
+  const anchor = instance['pendingScrollAnchor']
+  return anchor?.kind === 'anchor' ? anchor.delta : 0
+}
+
+function hasUnseenScroll(instance: ScrollVirtualizer): boolean {
   const element = instance.scrollElement
   return (
     element !== null &&
     hasUnseenMovement((instance.scrollOffset ?? 0) - heldOffset(instance), element)
   )
+}
+
+/** Call in a layout effect before the virtualizer's own, whose landing would undo an unreported scroll. */
+export function noteReaderTravel(instance: ScrollVirtualizer): void {
+  const element = instance.scrollElement
+  const shift = unwrittenShift(instance)
+  if (element && shift !== 0 && !readerTravels.has(instance)) {
+    const drawnOffset = (instance.scrollOffset ?? 0) - heldOffset(instance) - shift
+    readerTravels.set(instance, unseenMovement(drawnOffset, element))
+  }
+}
+
+/** Whether a correction made while this render commits would act on a scroll the list has not heard of. */
+export function readerMovedBeforeCommit(instance: ScrollVirtualizer): boolean {
+  // Rows measure before any layout effect, and their corrections move the scroller.
+  noteReaderTravel(instance)
+  return !isLayoutCommitted(instance) && !readerTravels.has(instance) && hasUnseenScroll(instance)
 }
 
 function isAwaitingMeasure(instance: ScrollVirtualizer, { key, size }: InnerGrowth): boolean {
@@ -92,14 +121,17 @@ export function readerScrollOffset(instance: ScrollVirtualizer): number {
   const offset =
     instance.scrollElement && isLayoutCommitted(instance) && hasUnseenScroll(instance)
       ? instance.scrollElement.scrollTop + heldOffset(instance)
-      : (instance.scrollOffset ?? 0)
+      : (instance.scrollOffset ?? 0) + (readerTravels.get(instance) ?? 0)
   return offset - (unmeasuredInnerGrowth(instance)?.moved ?? 0)
 }
 
 /** Whether a resize of this row moves everything the reader sees, and nothing scrolled for it yet. */
 export function isRowAboveReader(item: VirtualItem, instance: ScrollVirtualizer): boolean {
+  // At the very top, the last older row ends inside the space above the first row the reader had.
+  const isOlderRowLanding = unwrittenShift(instance) !== 0 && !instance.itemSizeCache.has(item.key)
   return (
-    item.end <= readerScrollOffset(instance) && unmeasuredInnerGrowth(instance)?.key !== item.key
+    (isOlderRowLanding ? item.start : item.end) <= readerScrollOffset(instance) &&
+    unmeasuredInnerGrowth(instance)?.key !== item.key
   )
 }
 
@@ -136,7 +168,8 @@ export function createLiveScrollToFn(
     attachedVirtualizers.set(element, instance)
     const previous = element.scrollTop
     const isStale = options.adjustments !== undefined && hasUnseenMovement(offset, element)
-    elementScroll(isStale ? previous : offset, options, instance)
+    const travel = options.adjustments === undefined ? (readerTravels.get(instance) ?? 0) : 0
+    elementScroll(isStale ? previous : offset + travel, options, instance)
     // Capture the clamped landing before later growth changes the height; its scroll event is asynchronous.
     if (element.scrollTop !== previous) {
       marks.mark(element.scrollTop)
