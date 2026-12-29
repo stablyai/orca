@@ -10,6 +10,7 @@ import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { teamGivesAsMuch } from '#shared/bots/sharing/bot-team-everyone'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
@@ -152,8 +153,8 @@ export function useBotTeamShareList(
       return true
     }
     if (!isTeamShareId(person.key)) {
-      // The team gives its owners and admins as much.
-      return !beyondTeam || (everyone.roles[person.key] ?? 'member') === 'member'
+      const accepted = !teamSharePersonWaiting(person)
+      return !beyondTeam || !teamGivesAsMuch(everyone, { shareId: person.key, accepted })
     }
     // Who declined is listed only to be asked again, once the host says they can be; who was asked
     // again and has not answered, only in People.

@@ -25,6 +25,7 @@ import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
+import { teamAccessNow } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotTeamEveryoneRow } from '../team-share/use-bot-team-everyone'
 import {
   teamSharePersonName,
@@ -397,14 +398,12 @@ function teamAccessLabel(
   if (!shareId || !everyone?.on) {
     return ''
   }
-  if (!isTeamShareId(shareId)) {
-    return t('bots.teamShare.fullAccess', 'Full access')
-  }
-  return everyone.roles[shareId] === 'member'
+  const access = teamAccessNow(everyone, shareId)
+  return access === 'member'
     ? t('bots.teamShare.member', 'Member')
-    : everyone.paused
-      ? ''
-      : t('bots.teamShare.fullAccess', 'Full access')
+    : access === 'full'
+      ? t('bots.teamShare.fullAccess', 'Full access')
+      : ''
 }
 
 /** Built like the Connectors tab's empty state: marks, one line, one button. */
