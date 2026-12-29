@@ -79,13 +79,13 @@ export default function activate(orca: OrcaWorkerApi) {
                   signal
                 })
           ),
-        openDirect: (person, signal) =>
+        openDirect: ({ person }, signal) =>
           answer(chat, async () => {
             const body = [me.id, person]
             return { chat: (await api.call<Channel>('/channels/direct', { body, signal })).id }
           }),
-        find: (text, signal) => answer(chat, () => reader.find(text, signal)),
-        canSee: (person, channel, signal) =>
+        find: (asked, signal) => answer(chat, () => reader.find(asked, signal)),
+        isMember: ({ person, chat: channel }, signal) =>
           answer(chat, async () => {
             const members = await api.call<{ user_id: string }[]>(
               `/channels/${channel}/members/ids`,
@@ -96,7 +96,7 @@ export default function activate(orca: OrcaWorkerApi) {
             if (!isIn(me.id)) {
               throw new ApiError('The bot is not in this channel.', 403, '')
             }
-            return { sees: isIn(person) }
+            return { member: isIn(person) }
           }),
         async close() {
           socket.close()
@@ -247,17 +247,19 @@ class Reader {
     }
   }
 
-  /** The people of the server, and the channels the bot is in. */
-  async find(text: string, signal: AbortSignal): Promise<{ people: Person[]; chats: Place[] }> {
+  /** People of the whole server, or the channels the bot is in. */
+  async find(
+    { text, want }: { text: string; want: 'people' | 'groups' },
+    signal: AbortSignal
+  ): Promise<{ people?: Person[]; chats?: (Place & { kind: 'group' })[] }> {
     const term = text.trim().replace(/^@/, '')
-    const [users, channels] = await Promise.all([
-      term
-        ? this.api.call<User[]>('/users/search', { body: { term, limit: MOST_FOUND }, signal })
-        : [],
-      this.api.call<Channel[]>(`/users/${this.me.id}/channels`, { signal })
-    ])
+    if (want === 'people') {
+      const body = { term, limit: MOST_FOUND }
+      const users = await this.api.call<User[]>('/users/search', { body, signal })
+      return { people: users.map((user) => this.person(user)) }
+    }
+    const channels = await this.api.call<Channel[]>(`/users/${this.me.id}/channels`, { signal })
     return {
-      people: users.filter(({ id }) => id !== this.me.id).map((user) => this.person(user)),
       chats: channels
         .filter(({ type }) => type !== 'D')
         .filter(({ display_name }) => display_name.toLowerCase().includes(term.toLowerCase()))
