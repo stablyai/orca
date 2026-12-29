@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { AgentSessionOperationRow } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
   admitAgentSessionOperationInto,
   insertAcceptedAgentSessionOperationInto

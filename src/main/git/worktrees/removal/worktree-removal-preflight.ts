@@ -1,11 +1,14 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import {
   DIRTY_WORKTREE_REMOVAL_DETAIL,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
-  SUBMODULE_REMOVAL_REFUSAL
+  SUBMODULE_REMOVAL_REFUSAL,
+  UNCHECKED_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
@@ -82,7 +85,10 @@ export async function assertRemovableSubmodules(
         }
       }
     }
-    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    // Callers take a plain "not a git repository" error for an orphan and delete on; a refusal stops them.
+    throw new WorktreeStatusRefusal(
+      `${UNCHECKED_REMOVAL_REFUSAL} Git reported: ${readGitCommandFailureStderr(error)?.trim() || errorMessage(error)}`
+    )
   }
   if (
     hasSubmodule &&
@@ -208,6 +214,15 @@ export const REMOVAL_STAT_ARGS = [
   'core.trustctime=true'
 ] as const
 
+// Git's own check obeys status.showUntrackedFiles, so "no" would let it delete new files.
+export const UNFORCED_WORKTREE_REMOVE_ARGS = [
+  ...REMOVAL_STAT_ARGS,
+  '-c',
+  'status.showUntrackedFiles=normal',
+  'worktree',
+  'remove'
+] as const
+
 function cleanStatusArgs(nullTerminated: boolean): string[] {
   return [
     ...REMOVAL_STAT_ARGS,
@@ -294,13 +309,13 @@ async function hasSubmoduleCheckoutLocalWork(
     return true
   }
   if (hasHiddenFiles) {
-    const edits = await listHiddenTrackedEdits(
+    const { paths } = await listHiddenTrackedEdits(
       checkout,
       execution,
       WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
       'require-complete'
     )
-    if (edits.length) {
+    if (paths.length) {
       return true
     }
   }

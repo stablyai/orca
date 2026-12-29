@@ -97,7 +97,7 @@ export function useTerminalPaneCloseActions({
       } else {
         syncPanePtyLayoutBinding(paneId, null)
       }
-      manager.closePane(paneId, reason === 'user')
+      manager.closePane(paneId, { closedByUser: reason === 'user' })
     },
     [
       clearSessionRestoredBannerForPane,

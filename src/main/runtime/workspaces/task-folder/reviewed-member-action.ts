@@ -3,6 +3,12 @@ import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
+import {
+  isBeyondSymlinkRefusal,
+  pathsBehindLinkedFolders,
+  stageDeletionsBehindLinks
+} from '../../../git/source-control/mutations/linked-folder-stage-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { runTaskFolderGit } from './task-folder-git'
@@ -90,6 +96,34 @@ async function unchangedGitlinks(
   return gitlinks
 }
 
+async function stageReviewedPaths(
+  member: TaskFolderMemberCheckout,
+  addArgs: string[],
+  selected: readonly string[]
+): Promise<void> {
+  const { checkoutPath } = member
+  try {
+    for (const command of bulkPathspecCommands(addArgs, selected, checkoutPath, {}, 'git')) {
+      await assertMemberIdentity(member)
+      await runTaskFolderGit(checkoutPath, command)
+    }
+  } catch (error) {
+    if (!isBeyondSymlinkRefusal(error)) {
+      throw error
+    }
+    const wslDistro = parseWslUncPath(checkoutPath)?.distro
+    const options = wslDistro ? { wslDistro } : {}
+    const behindLinks = await pathsBehindLinkedFolders(checkoutPath, selected, error, options)
+    await assertMemberIdentity(member)
+    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
+    await stageReviewedPaths(
+      member,
+      addArgs,
+      selected.filter((file) => !behindLinks.has(file))
+    )
+  }
+}
+
 export async function prepareReviewedCommit(
   member: TaskFolderMemberCheckout,
   args: { expectedStatus?: string; selectedPaths?: string[]; stageAllIfIndexEmpty?: boolean }
@@ -109,22 +143,17 @@ export async function prepareReviewedCommit(
       throw new Error('Select files from the current changes before committing.')
     }
     const untracked = new Set(status.changes.filter((c) => c.untracked).map((c) => c.path))
-    const addCommands = (args: string[], files: string[]) =>
-      bulkPathspecCommands(args, files, member.checkoutPath, {}, 'git')
     // Plain add exits 1 for a tracked file inside an ignored folder; --update stages it cleanly.
-    for (const command of [
-      ...addCommands(
-        ['add', '--update', '--'],
-        [...selected].filter((f) => !untracked.has(f))
-      ),
-      ...addCommands(
-        ['add', '--'],
-        [...selected].filter((f) => untracked.has(f))
-      )
-    ]) {
-      await assertMemberIdentity(member)
-      await runTaskFolderGit(member.checkoutPath, command)
-    }
+    await stageReviewedPaths(
+      member,
+      ['add', '--update', '--'],
+      [...selected].filter((file) => !untracked.has(file))
+    )
+    await stageReviewedPaths(
+      member,
+      ['add', '--'],
+      [...selected].filter((file) => untracked.has(file))
+    )
     // Reject concurrent staging or a reviewed file replaced by a directory.
     const staged = await runTaskFolderGit(member.checkoutPath, [
       'diff',

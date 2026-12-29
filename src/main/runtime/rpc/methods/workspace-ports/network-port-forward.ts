@@ -7,12 +7,12 @@ import {
 } from '../../../../browser/network/tunnels/browser-network-tunnel-stream-state'
 import { connectNativeLoopbackTarget } from '../../../../browser/network/execution-routes/browser-network-execution-route'
 import { BrowserTunnelDestinationBlockedError } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
-import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import {
   NetworkPortForwardAttachParams,
   loopbackPortForwardDialHost
-} from '../../../../../shared/workspace/ports/port-forward-loopback-host'
+} from '#shared/workspace/ports/port-forward-loopback-host'
 import { defineStreamingMethod, type RpcContext } from '../../core'
 import { holdForwardConnection } from './paired-forward-connections'
 
@@ -126,7 +126,7 @@ export function createNetworkPortForwardMethods(
             }
           })
           unregisterBinary = registerBinaryMessageHandler((bytes) => session?.handleBinary(bytes))
-          runtime.registerSubscriptionCleanup(
+          runtime.parts.events.subscriptions.register(
             JSON.stringify(['network-port-forward', connectionId, tunnelGeneration]),
             cleanup,
             connectionId

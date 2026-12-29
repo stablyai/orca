@@ -105,9 +105,15 @@ export async function createUntitledMarkdownFile(
         try {
           assertCurrent()
           // Why guarded: only the empty file this create made may be filled, never another writer's.
-          written = await writeRuntimeFile(context, filePath, content, undefined, {
-            expectedSignature: getDiskBaselineSignature('')
-          })
+          written = await writeRuntimeFile(
+            context,
+            filePath,
+            content,
+            undefined,
+            { expectedSignature: getDiskBaselineSignature('') },
+            undefined,
+            { recoverLostReply: true }
+          )
         } catch (error) {
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.

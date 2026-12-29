@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { app, session, webFrameMain } from 'electron'
-import { ORCA_BROWSER_PARTITION } from '../../../shared/browser/browser-session-partition'
-import { DOC_PREVIEW_PARTITION } from '../../../shared/document-preview/doc-preview-scheme'
+import { ORCA_BROWSER_PARTITION } from '#shared/browser/browser-session-partition'
+import { DOC_PREVIEW_PARTITION } from '#shared/document-preview/doc-preview-scheme'
 import {
   initializeBrowserProcessUserAgent,
   isBrowserProcessUserAgentInitialized
@@ -573,6 +573,35 @@ describe('main window webview guest renderer arguments', () => {
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(webPreferences.additionalArguments).toEqual([
       '--blink-settings=dnsPrefetchingEnabled=false'
+    ])
+  })
+})
+
+describe('main window webview console message forwarding', () => {
+  // Uncapped text in Electron's own forwarder aborts the app on Windows (#75736).
+  it('caps the text a forwarder attached before did-attach-webview receives', () => {
+    const host = createWindowWithWebviewSecurity()
+    const guest = new FakeWebContents(session.fromPartition(ORCA_BROWSER_PARTITION), {
+      url: 'https://example.com'
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: guest models the WebContents surface touched by did-attach-webview.
+    guest.hostWebContents = host.mainWebContents as unknown as Electron.WebContents
+    const forwarded: unknown[][] = []
+    guest.on('console-message', (...args: unknown[]) => forwarded.push(args))
+    host.mainWebContents.emit('did-attach-webview', {}, guest)
+
+    guest.emit('console-message', { message: 'hi', sourceId: 'a.js' }, 1, 'hi', 7, 'a.js')
+    const message = 'm'.repeat(70_000)
+    const sourceId = 's'.repeat(70_000)
+    guest.emit('console-message', { message, sourceId }, 1, message, 7, sourceId)
+    guest.close()
+    host.dispose()
+
+    const cappedMessage = `${'m'.repeat(65_536)}\u2026`
+    const cappedSourceId = `${'s'.repeat(65_536)}\u2026`
+    expect(forwarded).toEqual([
+      [{ message: 'hi', sourceId: 'a.js' }, 1, 'hi', 7, 'a.js'],
+      [{ message: cappedMessage, sourceId: cappedSourceId }, 1, cappedMessage, 7, cappedSourceId]
     ])
   })
 })

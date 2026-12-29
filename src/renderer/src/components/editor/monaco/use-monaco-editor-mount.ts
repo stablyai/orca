@@ -256,6 +256,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           target.line,
           target.column,
           reveal.matchLength,
+          reveal.diskMatch,
           () => {
             reveal.onApplied?.()
             if (useAppStore.getState().pendingEditorReveal === reveal) {

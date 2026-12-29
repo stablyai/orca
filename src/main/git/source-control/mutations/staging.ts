@@ -6,6 +6,12 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
+import {
+  findPathsBehindLinkedFolders,
+  isBeyondSymlinkRefusal,
+  pathsBehindLinkedFolders,
+  stageDeletionsBehindLinks
+} from './linked-folder-stage-paths'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
@@ -52,9 +58,6 @@ async function addPathspecsFromStdin(
   filePaths: readonly string[],
   options: GitRuntimeOptions
 ): Promise<void> {
-  if (filePaths.length === 0) {
-    return
-  }
   await gitExecFileAsync(['add', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'], {
     ...gitOptionsForWorktree(worktreePath, options),
     stdin: encodeGitPathspecs(
@@ -71,15 +74,24 @@ export async function stageFile(
   invalidateGitReadCaches()
   try {
     const { trackedPaths } = await partitionTrackedStagePaths(worktreePath, [filePath], options)
-    await gitExecFileAsync(
-      [
-        'add',
-        ...(trackedPaths.length > 0 ? ['--update'] : []),
-        '--',
-        literalPathspec(filePath, worktreePath, options)
-      ],
-      gitOptionsForWorktree(worktreePath, options)
-    )
+    try {
+      await gitExecFileAsync(
+        [
+          'add',
+          ...(trackedPaths.length > 0 ? ['--update'] : []),
+          '--',
+          literalPathspec(filePath, worktreePath, options)
+        ],
+        gitOptionsForWorktree(worktreePath, options)
+      )
+    } catch (error) {
+      if (!isBeyondSymlinkRefusal(error)) {
+        throw error
+      }
+      const behindLinks = await pathsBehindLinkedFolders(worktreePath, [filePath], error, options)
+      await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
+      return
+    }
     await redoWriteForDriveCheckoutSuspects(worktreePath, [filePath], STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
@@ -141,10 +153,14 @@ export function resolveConflict(
         await stageFile(worktreePath, filePath, executionOptions)
         return
       }
+      // Plain rm deletes through a linked folder. Git reports no file behind a symlink, but follows a junction.
+      const keepWorktree =
+        record.split(' ')[6] === '000000' ||
+        (await findPathsBehindLinkedFolders(worktreePath, [filePath], executionOptions)).size > 0
       invalidateGitReadCaches()
       try {
         await gitExecFileAsync(
-          ['rm', '--force', '--quiet', '--', pathspec],
+          ['rm', '--force', '--quiet', ...(keepWorktree ? ['--cached'] : []), '--', pathspec],
           gitOptionsForWorktree(worktreePath, executionOptions)
         )
       } finally {
@@ -190,23 +206,34 @@ export async function bulkStageFiles(
       filePaths,
       options
     )
-    await addPathspecsFromStdin(worktreePath, ['--update'], trackedPaths, options)
-    let remaining = untrackedPaths
-    while (remaining.length > 0) {
-      try {
-        await addPathspecsFromStdin(worktreePath, [], remaining, options)
-        break
-      } catch (error) {
-        // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
-        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+    let behindLinks = new Set<string>()
+    const addAll = async (flags: readonly string[], paths: string[]): Promise<string[]> => {
+      let remaining = paths
+      while (remaining.length > 0) {
+        try {
+          await addPathspecsFromStdin(worktreePath, flags, remaining, options)
+          break
+        } catch (error) {
+          if (isBeyondSymlinkRefusal(error)) {
+            const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
+            behindLinks = behindLinks.union(behind)
+            remaining = remaining.filter((filePath) => !behind.has(filePath))
+            continue
+          }
+          // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
+          remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+        }
       }
+      return remaining
     }
-    await redoWriteForDriveCheckoutSuspects(
-      worktreePath,
-      [...trackedPaths, ...remaining],
-      STAGE_WRITE,
-      options
-    )
+    const added = [
+      ...(await addAll(['--update'], trackedPaths)),
+      ...(await addAll([], untrackedPaths))
+    ]
+    if (behindLinks.size > 0) {
+      await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
+    }
+    await redoWriteForDriveCheckoutSuspects(worktreePath, added, STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
   }

@@ -152,6 +152,7 @@ export function buildAgentStatusLiveEntry(
     stateStartedAt,
     stateObservedAt,
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+    ...(payload.personSentAt !== undefined ? { personSentAt: payload.personSentAt } : {}),
     ...turnEnd,
     agentType: identity.agentType,
     ...resolveLiveEntryModel(existing, identity.agentType, payload),

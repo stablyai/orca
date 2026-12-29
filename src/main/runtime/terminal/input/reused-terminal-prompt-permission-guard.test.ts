@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 const FIXED_NOW = 1_796_000_000_000
 const MOVED_PANE_KEY = 'tab-orig:22222222-2222-4222-8222-222222222222'
@@ -27,7 +27,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
   const size = { cols: 120, rows: 40 }
   const runtime = new OrcaRuntimeService(undefined, undefined, deps)
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data === '\r') {
@@ -101,13 +101,17 @@ describe('reused idle terminal prompt permission guard', () => {
           receivedAt: doneAt
         })
       ])
-      const sent = await ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Carry out round 2.', {
-        inputKind: 'orchestration',
-        acceptQueued: true,
-        observationTimeoutMs: 0,
-        requestId: 'req-hook-handle',
-        withholdSubmitOnDialog: true
-      })
+      const sent = await ctx.runtime.parts.input.sendTerminalAgentPrompt(
+        ctx.handle,
+        'Carry out round 2.',
+        {
+          inputKind: 'orchestration',
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          requestId: 'req-hook-handle',
+          withholdSubmitOnDialog: true
+        }
+      )
       expect(sent.accepted).toBe(true)
       expect(ctx.writes.filter((chunk) => chunk === '\r')).toHaveLength(1)
 
@@ -115,7 +119,7 @@ describe('reused idle terminal prompt permission guard', () => {
       ctx.writes.length = 0
       await ctx.feed(`\x1b[2J\x1b[H${AGY_IDLE_COMPOSER}`, doneAt + 1_000)
       await expect(
-        ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Must be blocked.', {
+        ctx.runtime.parts.input.sendTerminalAgentPrompt(ctx.handle, 'Must be blocked.', {
           inputKind: 'orchestration',
           acceptQueued: true,
           observationTimeoutMs: 0,

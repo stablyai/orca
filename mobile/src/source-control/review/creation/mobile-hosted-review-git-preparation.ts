@@ -114,7 +114,12 @@ export function stageMobileHostedReviewPaths(
   filePaths: string[]
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitBulkStageRun.request(client, { worktree: `id:${worktreeId}`, filePaths }),
+    () =>
+      gitBulkStageRun.request(
+        client,
+        { worktree: `id:${worktreeId}`, filePaths },
+        { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      ),
     (reply) => gitBulkStageRun.interpret(reply),
     translate('sourceControl.hostedReviewGitPreparation.stageFailed', 'Failed to stage changes')
   )
@@ -131,11 +136,11 @@ export function stageAllMobileHostedReviewChanges(
   return settleMobileHostedReviewMutation(
     // No paths: older hosts strip scope, so they stage nothing and fail the receipt check.
     () =>
-      gitBulkStageRun.request(client, {
-        worktree: `id:${worktreeId}`,
-        filePaths: [],
-        scope: 'all'
-      }),
+      gitBulkStageRun.request(
+        client,
+        { worktree: `id:${worktreeId}`, filePaths: [], scope: 'all' },
+        { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      ),
     (reply) => {
       const result = gitBulkStageRun.interpret(reply)
       try {

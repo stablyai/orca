@@ -3,6 +3,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
 import { RuntimeNativeChatDraftResolutions } from '../../agent-session/launch/runtime-native-chat-draft-resolutions'
+import { readAgentSubmitInput } from '../../terminal/input/agent-submit-input'
 import {
   readPtyFreshComposerHold,
   type FreshComposerPtyHost,
@@ -66,6 +67,7 @@ export class StartupPromptsPart implements StartupPrompts {
           records.ptysById.get(ptyId)?.connectionId
             ? agents.readCommandMarkForeground(ptyId, agent)
             : agents.readLaunchedAgentForeground(ptyId, agent),
+        readSubmitInput: (ptyId) => readAgentSubmitInput(this.deps, ptyId),
         assertRewrittenAllowed: (text) =>
           records.terminalResumeScopes.assertRewrittenTextAllowed(text)
       },

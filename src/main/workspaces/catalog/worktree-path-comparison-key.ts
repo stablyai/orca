@@ -2,7 +2,7 @@ import { win32 } from 'node:path'
 import {
   isPosixAbsolutePath,
   isWindowsAbsolutePathLike
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 /** Persisted namespace bytes are frozen, including WSL case folding; use areWorktreePathsEqual for equality. */

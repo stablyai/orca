@@ -173,13 +173,13 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     // Speech is held from the tap, so a stop before the host answers finishes once it does.
     if (statusRef.current === 'starting') {
       stopWhenStartedRef.current = true
-      return
+    } else if (statusRef.current === 'recording') {
+      await finishDictation(dictationSessionErrorMessage('no-speech'))
     }
-    await finishDictation(dictationSessionErrorMessage('no-speech'))
   }, [finishDictation])
 
   const start = useCallback(
-    async (startClient?: RpcClient | null) => {
+    async (startClient?: RpcClient | null, setupIfHost = false) => {
       // The caller's client, set before the next render commits it: one hook serves whichever session starts.
       if (startClient !== undefined) {
         clientRef.current = startClient
@@ -195,7 +195,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
       // A new dictation replaces a failed one's kept recording.
       setKeptFailure(null)
       recordingRef.current.clear()
-      await startMobileDictation(run, capture)
+      await startMobileDictation(run, capture, setupIfHost)
     },
     [capture, run, setKeptFailure]
   )

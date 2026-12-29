@@ -17,7 +17,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
-import type { BotToolProblem } from '../../../../../shared/bot-tools'
+import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   removeMcpServer,
@@ -211,7 +211,7 @@ export function McpServerPage({
   }
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
-  const [checkedConnection, setCheckedConnection] = useState(false)
+  const [checkedServer, setCheckedServer] = useState<McpServerView | null>(null)
   const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
   const mounted = useMountedRef()
@@ -345,12 +345,12 @@ export function McpServerPage({
           server={server}
           hostName={hostName}
           problem={problems[server.id]}
-          checked={checkedConnection}
+          checked={checkedServer !== null && sameBotToolSettings(checkedServer, server)}
           checking={checkingProblems}
           onCheck={() => {
             void checkProblems([server.id]).then((result) => {
               if (result !== null) {
-                setCheckedConnection(true)
+                setCheckedServer(server)
               }
             })
           }}
@@ -365,7 +365,7 @@ export function McpServerPage({
         onSaved={(updated) => {
           onTitle(mcpServerTitle(updated.name))
           forgetProblem(updated.id)
-          setCheckedConnection(false)
+          setCheckedServer(null)
         }}
       />
       {agents && agents.length > 0 ? (
