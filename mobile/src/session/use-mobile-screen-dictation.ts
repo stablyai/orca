@@ -90,6 +90,8 @@ export function useMobileScreenDictation(
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
+      // The host reports here only what keeps nothing for Retry, such as no words, so the run ends.
+      autoSend?.withdraw()
       const message = errorMessage(err)
       if (isDictationSetupRequiredError(message)) {
         setShowDictationSetup(true)
@@ -102,7 +104,7 @@ export function useMobileScreenDictation(
         action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null
       })
     },
-    [hostUpdate, setShowDictationSetup, showToast]
+    [autoSend, hostUpdate, setShowDictationSetup, showToast]
   )
 
   const clipboard = useClipboardWriter()
@@ -124,7 +126,9 @@ export function useMobileScreenDictation(
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
   const insertHere = (text: string, heard: { partial: boolean }): boolean => {
     if (destination.landsInChat(showNativeChatRef.current)) {
-      if (destination.insertInChat(text)) {
+      const insert = (): boolean => destination.insertInChat(text)
+      // Through the countdown's owner, so its draft watch knows these words are the dictation's own.
+      if (autoSend?.insert(insert) ?? insert()) {
         // One announcement for the insert and the countdown it starts, if this dictation sends itself.
         host.announce(dictationAnnounceCopy.inserted(autoSend?.start(heard)?.delayMs))
       } else {

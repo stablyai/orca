@@ -5,14 +5,23 @@ import {
   readMobileNativeChatDraftText,
   setMobileNativeChatDraftText
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
-import { subscribeMobileNativeChatDrafts } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
+import {
+  answerInMobileNativeChatBox,
+  readMobileNativeChatBoxQuestion,
+  subscribeMobileNativeChatDrafts
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
 import { subscribeModalShown } from '../components/sheets/modal-shown-signal'
 import {
   emitPageAppInactive,
   onPageAppInactive
 } from '../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 
-const readChatA = () => readMobileNativeChatDraftText('chat-a')
+// What a chat composer registers: where its Send goes in the chat, and what it would send.
+const readDraftOf = (scope: string) => () => ({
+  question: readMobileNativeChatBoxQuestion(scope),
+  text: readMobileNativeChatDraftText(scope)
+})
+const readChatA = readDraftOf('chat-a')
 
 describe('MobileDictationAutoSend', () => {
   let autoSend: MobileDictationAutoSend
@@ -86,6 +95,29 @@ describe('MobileDictationAutoSend', () => {
     expect(sent).toEqual([])
   })
 
+  it('counts down while the fresh read of the switch is out, and sends only on its own "on" back by the end', async () => {
+    const answers: ((delayMs: number | null) => void)[] = []
+    const readLater = () =>
+      new Promise<number | null>((resolve) => {
+        answers.push(resolve)
+      })
+    autoSend.arm('chat-a', 2000, readLater)
+    expect(autoSend.start({ partial: false })?.scope).toBe('chat-a')
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual([])
+    autoSend.arm('chat-a', 2000, readLater)
+    autoSend.arm('chat-a', 2000, readLater)
+    // An earlier dictation's late "off" is not this one's answer.
+    answers[1](null)
+    await Promise.resolve()
+    autoSend.start({ partial: false })
+    vi.advanceTimersByTime(1000)
+    answers[2](2000)
+    await Promise.resolve()
+    vi.advanceTimersByTime(1000)
+    expect(sent).toEqual(['chat-a'])
+  })
+
   it('never sends a draft whose composer registers no Send, like a queued-message edit or a group room', async () => {
     await arm('queued-edit:1')
     expect(autoSend.start({ partial: false })).toBeNull()
@@ -93,18 +125,45 @@ describe('MobileDictationAutoSend', () => {
     expect(sent).toEqual([])
   })
 
-  it('keeps the draft when something besides the field edits it mid-countdown, like a queued edit handing text back', async () => {
+  it('keeps the draft when anything but its dictation edits it after Start, like a queued send handing text back', async () => {
     const chat = 'host\0worktree-1\0tab-1'
-    autoSend.register(
-      chat,
-      () => sent.push(readMobileNativeChatDraftText(chat)),
-      () => readMobileNativeChatDraftText(chat)
-    )
-    setMobileNativeChatDraftText(chat, 'what was dictated')
+    autoSend.register(chat, () => sent.push(readMobileNativeChatDraftText(chat)), readDraftOf(chat))
+    const dictate = (words: string) =>
+      autoSend.insert(() => {
+        editMobileNativeChatDraft(chat, (draft) => `${draft}${words}`)
+        return true
+      })
     await arm(chat)
+    dictate('first words')
     autoSend.start({ partial: false })
-    // A queued message's edit returns its text to the chat's draft, outside the field's handlers.
-    editMobileNativeChatDraft(chat, (draft) => `${draft}\n\nthe queued message`)
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual(['first words'])
+    setMobileNativeChatDraftText(chat, '')
+    await arm(chat)
+    editMobileNativeChatDraft(chat, 'the queued message')
+    dictate(' and more words')
+    expect(autoSend.start({ partial: false })).toBeNull()
+    await arm(chat)
+    dictate(' and the rest')
+    autoSend.start({ partial: false })
+    editMobileNativeChatDraft(chat, (draft) => `${draft}\n\nanother queued message`)
+    expect(autoSend.getSnapshot()).toBeNull()
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual(['first words'])
+  })
+
+  it("keeps the draft when the chat's Send would go elsewhere, like its own message instead of the answer dictated", async () => {
+    const chat = 'host\0worktree-1\0tab-2'
+    autoSend.register(chat, () => sent.push(readMobileNativeChatDraftText(chat)), readDraftOf(chat))
+    setMobileNativeChatDraftText(chat, 'Yes')
+    const stopAnswering = answerInMobileNativeChatBox(chat, 'question-1')
+    await arm(chat)
+    autoSend.insert(() => {
+      editMobileNativeChatDraft(chat, 'Yes')
+      return true
+    })
+    autoSend.start({ partial: false })
+    stopAnswering()
     expect(autoSend.getSnapshot()).toBeNull()
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])

@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useSyncExternalStore } from 'react
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
+import { readMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-table'
 import { MobileNativeChatComposerHiddenContext } from '../MobileNativeChatComposerSlot'
 
 const NO_COUNTDOWN = () => null
@@ -64,11 +65,15 @@ export function useMobileNativeChatSendWhenDictationEnds(
     if (!autoSend || !draftScopeKey || sendHeld || hidden) {
       return
     }
-    // Writes outside the field's own handlers, like a queued edit's returned text, take over too.
+    // Writes outside the field's own handlers, like a queued edit's returned text, take over too, and so
+    // does the box switching between a question's answer and the chat's message.
     return autoSend.register(
       draftScopeKey,
       () => sendRef.current(),
-      () => readMobileNativeChatDraftText(draftScopeKey)
+      () => ({
+        question: readMobileNativeChatBoxQuestion(draftScopeKey),
+        text: readMobileNativeChatDraftText(draftScopeKey)
+      })
     )
   }, [autoSend, draftScopeKey, sendHeld, hidden])
   return (intent, keepFocus) => {
