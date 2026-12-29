@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import type { ItemDetailMetadataEffectsModel as ItemDetailLoadingModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useEffect, useLayoutEffect } from 'react'
+import type { ProjectBoard } from './use-project-board'
 import type { ProjectRowEditorState } from './use-project-row-editor-state'
 import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import { githubProjectRowDetailRead } from './mobile-task-project-board-operations'
@@ -8,9 +9,7 @@ import { githubProjectRowDetailRead } from './mobile-task-project-board-operatio
 export function useMobileTasksProjectDetailLoading<
   Model extends Pick<
     ItemDetailLoadingModel,
-    | 'activeGitHubProjectHost'
     | 'client'
-    | 'githubProjectTable'
     | 'projectRowDetailRefreshSeq'
     | 'projectRowItem'
     | 'setExpandedPrFilePath'
@@ -21,11 +20,14 @@ export function useMobileTasksProjectDetailLoading<
     | 'setProjectRowDetailLoading'
     | 'tasksSupported'
   >
->(model: Model, resetProjectRowDrafts: ProjectRowEditorState['resetProjectRowDrafts']) {
+>(
+  model: Model,
+  board: Pick<ProjectBoard, 'activeGitHubProjectHost' | 'githubProjectTable'>,
+  resetProjectRowDrafts: ProjectRowEditorState['resetProjectRowDrafts']
+) {
+  const { activeGitHubProjectHost, githubProjectTable } = board
   const {
-    activeGitHubProjectHost,
     client,
-    githubProjectTable,
     projectRowDetailRefreshSeq,
     projectRowItem,
     setExpandedPrFilePath,

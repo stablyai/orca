@@ -96,8 +96,8 @@ async function switchRoom() {
   })
   const power = { on: true }
   const made = setup({
+    bots: { records: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] } },
     parts: {
-      bots: { records: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] } },
       host: { requireStore: () => ({ getSettings: () => ({}) }) },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} }
     },

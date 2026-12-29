@@ -7265,6 +7265,7 @@
       "loadMoreWorkspaces": "Загрузить ещё рабочие пространства",
       "installAndEnableAnAgentOnThisHostThenRetry": "Установите и включите агента на этом хосте, затем повторите попытку.",
       "loadingAutomations": "Загрузка автоматизаций…",
+      "automationGone": "Эта автоматизация больше не существует",
       "recentRuns": "Недавние запуски",
       "outcome": "Результат",
       "allOutcomes": "Все результаты",

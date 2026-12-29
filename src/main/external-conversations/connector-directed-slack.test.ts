@@ -150,6 +150,17 @@ function installBotRuntime(
   return {
     parts: {
       bots: {
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        getConnectorCloud: () => cloud,
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: CHANNEL },
+            turnId: NOW,
+            worktreeId: folderWorkspaceKey('workspace'),
+            bot: { kind: 'bot' as const, botId: 'bot' },
+            place: 'Slack'
+          })
+        }),
         records: {
           enabled: () => true,
           list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
@@ -160,18 +171,7 @@ function installBotRuntime(
         servesWithoutWindow: () => false
       },
       browser: noClientBrowserPages
-    },
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    getConnectorCloud: () => cloud,
-    getExternalConversationSeam: () => ({
-      replyTarget: () => ({
-        key: { source: 'slack', externalId: CHANNEL },
-        turnId: NOW,
-        worktreeId: folderWorkspaceKey('workspace'),
-        bot: { kind: 'bot' as const, botId: 'bot' },
-        place: 'Slack'
-      })
-    })
+    }
   }
 }
 
