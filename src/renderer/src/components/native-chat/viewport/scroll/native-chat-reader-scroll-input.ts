@@ -70,14 +70,28 @@ function gestureLeavesEnd(gesture: ReaderGesture, transcript: HTMLElement): bool
   })
 }
 
-function disclosureOverflows(details: HTMLDetailsElement, viewport: HTMLElement): boolean {
-  if (viewport.scrollHeight > viewport.clientHeight) {
-    return true
+/** The tallest a section can open with its summary still in view at the end of the transcript. */
+function disclosureRoomAtEnd(details: HTMLElement, transcript: HTMLElement): number {
+  // scrollHeight would count the blank space under a transcript shorter than its viewport.
+  const content = transcript.lastElementChild ?? details
+  const below = content.getBoundingClientRect().bottom - details.getBoundingClientRect().bottom
+  const { paddingBottom, scrollPaddingTop } = getComputedStyle(transcript)
+  const insets =
+    (Number.parseFloat(paddingBottom) || 0) + (Number.parseFloat(scrollPaddingTop) || 0)
+  return transcript.clientHeight - insets - below
+}
+
+function openedHeight(details: HTMLElement): number {
+  // The opening transition still clips the box, so measure the children, a nested closed section as closed.
+  const text = details.ownerDocument.createRange()
+  const { top, bottom } = details.getBoundingClientRect()
+  let end = bottom
+  for (const child of details.childNodes) {
+    text.selectNode(child)
+    const box = child instanceof Element ? child : text
+    end = Math.max(end, box.getBoundingClientRect().bottom)
   }
-  // The opening transition still clips the box. A range includes the content underneath the clip.
-  const content = details.ownerDocument.createRange()
-  content.selectNodeContents(details)
-  return content.getBoundingClientRect().bottom > viewport.getBoundingClientRect().bottom
+  return end - top
 }
 
 type ReaderScrollCallbacks = {
@@ -132,12 +146,9 @@ export function nativeChatReaderScrollInputHandlers({
         '.native-chat-markdown details:not([open]) > summary'
       )?.parentElement
       if (details instanceof HTMLDetailsElement) {
+        const room = disclosureRoomAtEnd(details, currentTarget)
         requestAnimationFrame(() => {
-          if (
-            details.open &&
-            currentTarget.contains(details) &&
-            disclosureOverflows(details, currentTarget)
-          ) {
+          if (details.open && currentTarget.contains(details) && openedHeight(details) > room) {
             onLeaveEnd()
           }
         })
