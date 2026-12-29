@@ -15,6 +15,8 @@ export type NativeChatSessionOptionDispatchCommand = (
     detectAgentInteraction?: CatalogAgentInteractionDetection
     expectedChoiceLabel?: string
     delivery?: CatalogCommandDelivery
+    /** Refuse the command rather than clear text the user has not sent. */
+    keepUnsentText?: boolean
   }
 ) =>
   | Promise<NativeChatSessionOptionDispatchResult | void>

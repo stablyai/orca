@@ -30,13 +30,18 @@ function parseWindowDropLabel(raw: unknown): WindowDropLabel | null {
     : null
 }
 
-function parseWindowDropTab(raw: unknown): WindowDropTab | null {
+export function parseWindowDropTab(raw: unknown): WindowDropTab | null {
   if (!isPlainRecord(raw) || typeof raw.workspaceKey !== 'string') {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
   return hostId && typeof raw.canMoveToNewWindow === 'boolean'
-    ? { hostId, workspaceKey: raw.workspaceKey, canMoveToNewWindow: raw.canMoveToNewWindow }
+    ? {
+        hostId,
+        workspaceKey: raw.workspaceKey,
+        canMoveToNewWindow: raw.canMoveToNewWindow,
+        ...(raw.canChangeWorkspace === true ? { canChangeWorkspace: true as const } : {})
+      }
     : null
 }
 

@@ -224,6 +224,7 @@ export async function activateBackendRuntime(
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     desktopHost: host.desktopTerminal,
     skillTransactionRecovery: host.startSkillTransactionRecovery?.(),
+    // No onPtyStopped: a stopped terminal reports its exit here, which already clears its state.
     ptyHost: {
       canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
@@ -254,7 +255,7 @@ export async function activateBackendRuntime(
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =
     await import('../orcad/account-launch/orcad-host-account-launch-env-store')
-  restoreOrcadHostAccountLaunchEnv(runtime, runtimeUserDataPath)
+  restoreOrcadHostAccountLaunchEnv(runtime.parts.host.accounts, runtimeUserDataPath)
   featureReadiness.open('accounts')
   sessionSearch = await startOrcadHostSearchAndModels(profileStore, runtimeUserDataPath)
   featureReadiness.open('sessionSearch')

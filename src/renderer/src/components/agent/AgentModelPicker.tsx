@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -8,6 +9,8 @@ import {
   type Ref
 } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
+import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -16,23 +19,24 @@ import {
   AgentModelPickerSkeleton,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPickerSetup'
+import { AgentModelPickerSetup } from './AgentModelPickerSetup'
+import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
 import { AgentPickerRowIcon } from './AgentPickerRowIcon'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { keepOpenedSurface, ownDraft } from './agent-model-own-draft'
+import { ownDraft, rememberDraft, switchSurface } from './agent-model-own-draft'
 import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
 import { agentModelSearchSections } from './agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
-import { usePickerHighlight } from './use-picker-highlight'
+import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
+import { useGroupedAgents } from './use-picker-grouped-agents'
 import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
-  agentPickerGroupedAgents,
   agentPickerListsModels,
   agentPickerModelRowKey,
   orderAgentPickerGroups
@@ -40,6 +44,7 @@ import {
 import { listAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   agentPickerDraft,
+  agentPickerEffectiveChoices,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
   type AgentPickerEntry
@@ -49,37 +54,8 @@ import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-l
 
 const NO_CHOICES: readonly AgentPickerChoice[] = []
 const TAB_STOPS = 'input, button, [role="slider"]'
-/** Saved lists answer within this; past it the list shows with what is known. */
-const SETTLE_MS = 400
 /** Long enough to cross the gap between the list and the setup card. */
 const LEAVE_MS = 200
-
-const unanswered = ({ catalog, catalogRead }: AgentPickerEntry): boolean =>
-  (catalogRead === undefined || catalogRead === 'pending') &&
-  catalog.origin === 'unknown' &&
-  !catalog.unavailable &&
-  !catalog.listingInProgress
-
-/** The agents that get a group, decided once the first answers are in; undefined until then. */
-function useGroupedAgents(
-  entries: readonly AgentPickerEntry[],
-  agent: TuiAgent | null,
-  loading: boolean
-): ReadonlySet<TuiAgent> | undefined {
-  const [grouped, setGrouped] = useState<ReadonlySet<TuiAgent>>()
-  const [waited, setWaited] = useState(false)
-  useEffect(() => {
-    if (loading) {
-      return
-    }
-    const timer = setTimeout(() => setWaited(true), SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [loading])
-  if (!grouped && !loading && (waited || !entries.some(unanswered))) {
-    setGrouped(agentPickerGroupedAgents(entries, agent))
-  }
-  return grouped
-}
 
 /** One search over the user's bots and every agent's models, grouped by agent. */
 export function AgentModelPicker({
@@ -113,6 +89,25 @@ export function AgentModelPicker({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const menu = useContext(OverlayFocusScope)
+  useEffect(() => {
+    // A control can stop pointerdown before Radix sees it. The portaled setup belongs to this menu.
+    const dismissOutside = ({ target }: PointerEvent): void => {
+      const content = menu?.current
+      if (
+        content?.dataset.state === 'open' &&
+        content.style.pointerEvents !== 'none' &&
+        target instanceof Element &&
+        target.closest('[data-agent-launch-picker-trigger]')?.getAttribute('aria-controls') !==
+          content.id &&
+        !overlayFocusContains(content, target)
+      ) {
+        onClose()
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside, true)
+    return () => document.removeEventListener('pointerdown', dismissOutside, true)
+  }, [menu, onClose])
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const browsed = useRef(false)
@@ -151,7 +146,6 @@ export function AgentModelPicker({
     () => orderAgentPickerGroups(listAgentPickerEntries(entries, '', [agent])),
     [entries, agent]
   )
-  const grouped = useGroupedAgents(listed, agent, loading)
   const startModels = useMemo(
     () =>
       new Map(
@@ -163,13 +157,18 @@ export function AgentModelPicker({
       ),
     [listed, value, draftScope, disabled]
   )
+  const groups = useGroupedAgents(listed, agent, loading, startModels)
+  const grouped = groups?.grouped
 
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
     if (disabled) {
       return
     }
     onSelectAgent(next.agent)
-    keepOpenedSurface(draftScope, next.agent, picked.surface)
+    if (entry && draft) {
+      rememberDraft(draftScope, entry, draft)
+    }
+    rememberDraft(draftScope, next, picked)
     onPick(next.agent, picked, next, picked.surface)
   }
   const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices | null): void => {
@@ -212,7 +211,7 @@ export function AgentModelPicker({
         entries,
         query,
         currentKey,
-        currentEffort: draft?.choices.options?.effort,
+        currentEffort: entry && draft && agentPickerEffectiveChoices(entry, draft).options?.effort,
         edited,
         choices,
         blankTerminal,
@@ -221,10 +220,11 @@ export function AgentModelPicker({
         pick,
         t
       })
-    : grouped
+    : groups
       ? agentModelHomeSections({
           entries: listed,
-          grouped,
+          grouped: groups.grouped,
+          pendingGroups: groups.pendingGroups,
           current,
           kept: keptFrom ?? current,
           startModels,
@@ -273,7 +273,11 @@ export function AgentModelPicker({
   /** False inside a menu the card opened, whose keys only bubble through here. */
   const isOurs = (target: EventTarget): boolean =>
     target instanceof Node &&
-    Boolean(root.current?.contains(target) || setupPanel.current?.contains(target))
+    Boolean(
+      root.current?.contains(target) ||
+      // A click on the card's text focuses its popover, around the card.
+      setupPanel.current?.closest('[data-slot="popover-content"]')?.contains(target)
+    )
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
 
@@ -334,7 +338,9 @@ export function AgentModelPicker({
   }
   // Before the card's own popover, which would keep Tab inside the card.
   const onKeyDownCapture = (event: KeyboardEvent): void => {
-    clearTimeout(leaving.current)
+    if (movesHighlight(event)) {
+      clearTimeout(leaving.current)
+    }
     if (event.key !== 'Tab' || isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return
     }
@@ -346,7 +352,8 @@ export function AgentModelPicker({
     const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
     event.preventDefault()
     event.stopPropagation()
-    stops.at((at + (event.shiftKey ? -1 : 1)) % stops.length)?.focus({ preventScroll: true })
+    const next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1
+    stops.at(next % stops.length)?.focus({ preventScroll: true })
   }
   const onKeyDown = (event: KeyboardEvent): void => {
     highlight.endKey()
@@ -391,12 +398,12 @@ export function AgentModelPicker({
       >
         <AgentModelPickerSetup
           draftScope={draftScope}
-          immediate={shown?.current || shown?.key === edited}
+          selected={shown?.current || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
           disabled={disabled}
           onEdit={(edit) => editShown(applyAgentPickerEdit(shownEntry, shownDraft, edit))}
-          onSurface={(surface) => editShown({ ...shownDraft, surface })}
+          onSurface={(surface) => editShown(switchSurface(shownEntry, shownDraft, surface))}
           onDone={onClose}
         />
       </div>
@@ -503,7 +510,10 @@ export function AgentModelPicker({
         beside={beside}
         rootRef={root}
         anchorRef={shownRow}
-        anchorKey={shown ? `${searching ? 's' : 'h'}:${shown.key}` : undefined}
+        // Rows that load above the shown one move it, so its place counts too.
+        anchorKey={
+          shown ? `${searching ? 's' : 'h'}:${rows.indexOf(shown)}:${shown.key}` : undefined
+        }
         label={shown?.label}
         hasQuery={Boolean(query)}
         onClose={onClose}

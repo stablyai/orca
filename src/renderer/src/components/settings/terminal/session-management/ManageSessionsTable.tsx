@@ -13,6 +13,7 @@ type ManageSessionsTableProps = {
   sessions: PtyManagementSession[]
   olderHosts: PtyManagementOlderHost[]
   hasLoadedOnce: boolean
+  listingIncomplete?: boolean
   sessionCount: number
   degraded?: boolean
   isBusy: boolean
@@ -30,6 +31,7 @@ export function ManageSessionsTable({
   sessions,
   olderHosts,
   hasLoadedOnce,
+  listingIncomplete,
   sessionCount,
   degraded,
   isBusy,
@@ -63,7 +65,9 @@ export function ManageSessionsTable({
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">
             {t('auto.components.settings.ManageSessionsSection.a795a9552a', 'Sessions')}
-            {hasLoadedOnce ? <span className="ml-1 tabular-nums">({sessionCount})</span> : null}
+            {hasLoadedOnce && (sessionCount > 0 || !listingIncomplete) ? (
+              <span className="ml-1 tabular-nums">({sessionCount})</span>
+            ) : null}
           </span>
           <Button
             variant="ghost"
@@ -144,8 +148,13 @@ export function ManageSessionsTable({
           {t('auto.components.settings.ManageSessionsSection.39c53d6d74', 'Loading…')}
         </div>
       ) : sessions.length === 0 ? (
-        <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
-          {t('auto.components.settings.ManageSessionsSection.e26a60d9eb', 'No sessions.')}
+        <div className="flex items-center justify-center px-3 py-8 text-center text-xs text-muted-foreground">
+          {listingIncomplete
+            ? t(
+                'auto.components.settings.ManageSessionsSection.c535cbdd09',
+                'Couldn’t load sessions.'
+              )
+            : t('auto.components.settings.ManageSessionsSection.e26a60d9eb', 'No sessions.')}
         </div>
       ) : (
         // Caps at about five and a half rows, like other Settings lists.

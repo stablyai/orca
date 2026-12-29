@@ -29,7 +29,6 @@ import { handleGuestWindowCloseMessage } from './components/browser-pane/host-gu
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { applyWindowMaterialToDocument } from './app-shell/appearance/window-material-runtime'
-import { markDocumentAnimationOffload } from './app-shell/appearance/animation-offload-document'
 import {
   trackPageFocusLossForTerminalIme,
   trackWindowMoveTerminalFocusRelease
@@ -41,7 +40,8 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics()
-installFocusedHostGestureWake()
+const disposeFocusedHostGestureWake = installFocusedHostGestureWake()
+import.meta.hot?.dispose(disposeFocusedHostGestureWake)
 const disposeRelayedWslHostStatuses = installRelayedWslHostStatuses()
 import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
 installAppKeyboardRouter()
@@ -52,7 +52,6 @@ trackPageFocusLossForTerminalIme()
 trackWindowMoveTerminalFocusRelease()
 
 applyWindowMaterialToDocument()
-markDocumentAnimationOffload()
 const cachedPluginTheme = readCachedPluginAppTheme()
 applyDocumentTheme(cachedPluginTheme?.base ?? 'system', { disableTransitions: false })
 if (cachedPluginTheme) {
