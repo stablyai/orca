@@ -20,14 +20,18 @@ export const ROLLOUT_FLAG_NAMES = [
   'shared-codex-servers',
   'journal-stored-output-writes',
   'journal-text-tail-writes',
-  'legacy-journal-delete'
+  'legacy-journal-delete',
+  'settings-file',
+  'animation-offload'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
 // A flag on everywhere has only its kill switch: `on` at any percent changes nothing.
 const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
   'journal-stored-output-writes',
-  'journal-text-tail-writes'
+  'journal-text-tail-writes',
+  // Still needs the user's opt-in.
+  'animation-offload'
 ])
 
 // Irreversible work: off on every build, prerelease included, until the block admits a share.
@@ -95,7 +99,12 @@ function parseRolloutPatch(payload: unknown): RolloutPatch | null {
     const raw = campaign.data.rollout.flags[name]
     if (raw !== undefined) {
       const parsed = rolloutFlagEntrySchema.safeParse(raw)
-      patch[name] = parsed.success ? parsed.data : 'keep'
+      if (parsed.success) {
+        patch[name] = parsed.data
+      } else if (!BAKED_OFF.has(name)) {
+        // Irreversible work drops to its baked off instead: the entry may be a revocation.
+        patch[name] = 'keep'
+      }
     }
   }
   return patch
@@ -217,6 +226,11 @@ export function cachedRolloutConfig(): RolloutConfig | null {
 }
 
 let receivedConfig: RolloutConfig | null = null
+
+/** The newest block this process received, for work a stale saved admission must not start. */
+export function receivedRolloutConfig(): RolloutConfig | null {
+  return receivedConfig
+}
 
 /** The newest block this process holds, received or saved, for flags that apply mid-run. */
 export function latestRolloutConfig(): RolloutConfig | null {

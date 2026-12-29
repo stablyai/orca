@@ -1,27 +1,25 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { ArrowRight, Loader2, Share2 } from 'lucide-react'
+import { useRef, useState, type RefObject } from 'react'
+import { Loader2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactPublishedLinkPanel } from './ArtifactPublishedLinkPanel'
-import { getPublishedArtifactLink } from './artifact-published-link-client'
+import { ArtifactSharingOffNotice } from './ArtifactSharingOffNotice'
+import { ArtifactSignInPrompt } from './ArtifactSignInPrompt'
+import { useDismissOnEmbeddedPageFocus } from './use-dismiss-on-embedded-page-focus'
+import { usePublishedArtifactLink } from './use-published-artifact-link'
 import {
   publishArtifactFromSurface,
   type ArtifactRequestSource,
   type PreparedArtifactRequest
 } from './artifact-publish-flow'
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
-
-type PublishedLinkLookup = {
-  key: string
-  status: 'loading' | 'loaded' | 'error'
-  shareUrl: string | null
-}
+import { OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
+import { appStoreActions } from '@/store/actions'
 
 export function ArtifactPublishButton({
   sourceKey,
@@ -63,15 +61,11 @@ export function ArtifactPublishButton({
   const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
   const setHeld = (prepared: PreparedArtifactRequest | null): void =>
     setHeldFor(prepared ? { sourceKey, prepared } : null)
-  const [lookupRevision, setLookupRevision] = useState(0)
-  const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
-  const lookupSequence = useRef(0)
   const popoverContentRef = useRef<HTMLDivElement>(null)
-  const dismissedByExternalFocusRef = useRef(false)
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const settings = useAppStore((state) => state.settings)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const settings = useAppStoreKey('settings')
   const signedIn = authStatus?.state === 'connected'
   const teamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
   const sharingEnabled = !teamBlocked && settings?.artifactSharingEnabled === true
@@ -85,66 +79,13 @@ export function ArtifactPublishButton({
         ])
       : null
   const lookupKey = accountKey ? JSON.stringify([accountKey, sourceKey]) : null
-  const currentLookup = linkLookup?.key === lookupKey ? linkLookup : null
-  const checkingLink =
-    signedIn && currentLookup?.status !== 'loaded' && currentLookup?.status !== 'error'
-  const publishedLink = currentLookup?.status === 'loaded' ? currentLookup.shareUrl : null
   const busy = publishing
   const blocked = disabled || busy
 
-  useEffect(() => {
-    const sequence = ++lookupSequence.current
-    if (!open || !lookupKey) {
-      setLinkLookup(null)
-      return
-    }
-    setLinkLookup({ key: lookupKey, status: 'loading', shareUrl: null })
-    void getPublishedArtifactLink(sourceKey)
-      .then((shareUrl) => {
-        if (lookupSequence.current === sequence) {
-          setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl })
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('Failed to check published artifact link:', error)
-        if (lookupSequence.current === sequence) {
-          setLinkLookup({ key: lookupKey, status: 'error', shareUrl: null })
-        }
-      })
-    return () => {
-      lookupSequence.current += 1
-    }
-  }, [lookupKey, lookupRevision, open, sourceKey])
-
-  // Why: out-of-process <webview> and <iframe> clicks bypass Radix's document pointerdown outside-dismiss.
-  useEffect(() => {
-    if (!open || busy) {
-      return
-    }
-    dismissedByExternalFocusRef.current = false
-    const isEmbeddedPageElement = (target: EventTarget | null): boolean =>
-      target instanceof HTMLElement && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
-    const dismiss = (): void => {
-      dismissedByExternalFocusRef.current = true
-      setOpen(false)
-    }
-    const handleWindowBlur = (): void => {
-      if (isEmbeddedPageElement(document.activeElement)) {
-        dismiss()
-      }
-    }
-    const handleFocusIn = (event: FocusEvent): void => {
-      if (isEmbeddedPageElement(event.target)) {
-        dismiss()
-      }
-    }
-    window.addEventListener('blur', handleWindowBlur)
-    document.addEventListener('focusin', handleFocusIn, true)
-    return () => {
-      window.removeEventListener('blur', handleWindowBlur)
-      document.removeEventListener('focusin', handleFocusIn, true)
-    }
-  }, [busy, open, setOpen])
+  const publishedLinkLookup = usePublishedArtifactLink({ sourceKey, lookupKey, open })
+  const { status: lookupStatus, shareUrl: publishedLink } = publishedLinkLookup
+  const checkingLink = signedIn && lookupStatus !== 'loaded' && lookupStatus !== 'error'
+  const dismissedByExternalFocusRef = useDismissOnEmbeddedPageFocus(open && !busy, setOpen)
 
   const publish = async (): Promise<void> => {
     if (blocked || !signedIn || !sharingEnabled) {
@@ -158,9 +99,7 @@ export function ArtifactPublishButton({
         ? await publishArtifactFromSurface(async () => confirmed.request)
         : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {
-        if (lookupKey) {
-          setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
-        }
+        publishedLinkLookup.recordPublished(result.item.shareUrl)
       }
     } finally {
       setPublishing(false)
@@ -253,74 +192,19 @@ export function ArtifactPublishButton({
 
         <div className="space-y-3 p-4">
           {!signedIn ? (
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-xs font-medium">
-                  {t(
-                    'auto.components.artifacts.ArtifactPublishButton.accountTitle',
-                    'Orca account'
-                  )}
-                </p>
-                <p className="text-[11px] leading-4 text-muted-foreground">
-                  {t(
-                    'auto.components.artifacts.ArtifactPublishButton.accountDescription',
-                    'Sign in to create and manage this link.'
-                  )}
-                </p>
-              </div>
-              <OrcaSignInButton
-                variant="outline"
-                size="xs"
-                disabled={authStatus?.configured !== true}
-              >
-                {authStatus?.state === 'reconnect-required'
-                  ? t(
-                      'auto.components.artifacts.ArtifactPublishButton.signInAgain',
-                      'Sign in again'
-                    )
-                  : t('auto.components.artifacts.ArtifactPublishButton.signIn', 'Sign in')}
-              </OrcaSignInButton>
-            </div>
+            <ArtifactSignInPrompt
+              configured={authStatus?.configured === true}
+              reconnectRequired={authStatus?.state === 'reconnect-required'}
+            />
           ) : null}
           {!signedIn ? <OrcaSignInWaitNotice /> : null}
 
           {!sharingEnabled ? (
-            <div className={cn('space-y-2', !signedIn && 'border-t border-border/60 pt-3')}>
-              <div className="space-y-0.5">
-                <p className="text-xs font-medium">
-                  {teamBlocked
-                    ? t(
-                        'settings.artifacts.teamDisabled',
-                        'Artifact sharing is turned off by your team.'
-                      )
-                    : t(
-                        'auto.components.artifacts.ArtifactPublishButton.publishingOffTitle',
-                        'Artifact sharing is off'
-                      )}
-                </p>
-                {!teamBlocked && (
-                  <p className="text-[11px] leading-4 text-muted-foreground">
-                    {t(
-                      'auto.components.artifacts.ArtifactPublishButton.publishingOffDescription',
-                      'Learn about public links and enable sharing in Settings.'
-                    )}
-                  </p>
-                )}
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={openArtifactsSettings}
-              >
-                {t(
-                  'auto.components.artifacts.ArtifactPublishButton.openSettings',
-                  'Open Artifacts settings'
-                )}
-                <ArrowRight />
-              </Button>
-            </div>
+            <ArtifactSharingOffNotice
+              teamBlocked={teamBlocked}
+              signedIn={signedIn}
+              onOpenSettings={openArtifactsSettings}
+            />
           ) : null}
 
           {checkingLink ? (
@@ -331,7 +215,7 @@ export function ArtifactPublishButton({
                 'Checking for an existing link…'
               )}
             </div>
-          ) : currentLookup?.status === 'error' ? (
+          ) : lookupStatus === 'error' ? (
             <div className="space-y-2">
               <p className="text-xs leading-5 text-muted-foreground">
                 {t(
@@ -344,7 +228,7 @@ export function ArtifactPublishButton({
                 variant="outline"
                 size="sm"
                 className="w-full"
-                onClick={() => setLookupRevision((current) => current + 1)}
+                onClick={publishedLinkLookup.retry}
               >
                 {t('auto.components.artifacts.ArtifactPublishButton.tryAgain', 'Try again')}
               </Button>

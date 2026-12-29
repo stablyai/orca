@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
+import type { SkillSourceLabelCode } from '../../host-copy/host-copy'
 
 export type SkillProvider = 'codex' | 'claude' | 'agent-skills'
 
@@ -10,6 +11,8 @@ export type SkillSourceKind = 'home' | 'repo' | 'bundled' | 'plugin'
 export type DiscoveredSkill = {
   id: string
   name: string
+  /** The file declares no name, so agents invoke the skill by its folder. */
+  unnamed?: true
   /** Hash-verified bundled identity for an installation under a former name. */
   bundledName?: string
   description: string | null
@@ -21,15 +24,32 @@ export type DiscoveredSkill = {
   rootPath: string
   /** Retain co-owning roots during canonical-path dedup or symlinked skills lose agents. */
   rootPaths?: string[]
+  /** Folder names OpenCode finds the skill under, links included. Absent on older hosts, or when every one is `name`. */
+  skillFolders?: { rootPath: string; name: string }[]
+  /** What the viewing agent invokes the skill by, when that is not `name`. */
+  invocationName?: string
   directoryPath: string
   skillFilePath: string
+  /** Every account's copy, this one included, when the row stands for several. */
+  copies?: DiscoveredSkillCopy[]
   installed: boolean
   updatedAt: number | null
 }
 
+export type DiscoveredSkillCopy = Pick<
+  DiscoveredSkill,
+  'id' | 'directoryPath' | 'skillFilePath' | 'updatedAt'
+> & {
+  /** Every file as listed; equal for all copies of the row. Deleting refuses the row when one differs. */
+  folderDigest?: string
+}
+
 export type SkillDiscoverySource = {
   id: string
+  /** English; readers translate `labelCode` with `labelParams` when they know the code. */
   label: string
+  labelCode?: SkillSourceLabelCode
+  labelParams?: Record<string, string>
   path: string
   sourceKind: SkillSourceKind
   /** Claude plugin namespace for the skills under this root. */
@@ -64,6 +84,12 @@ export type SkillDiscoveryTarget = {
   /** Optional inventory filter for callers that only need known installed skills. */
   names?: string[]
   sourceKinds?: SkillSourceKind[]
+  /** Filter discovered skills to those visible to this native-chat agent (used with `compact`). */
+  agent?: AgentType
+  /** Opt into the bounded, deduplicated mobile composer wire shape (`skills.discover-compact.v1`). */
+  compact?: boolean
+  /** Revalidate a held compact snapshot; host answers `{ unchanged: true, snapshotId }` when equal. */
+  afterSnapshotId?: string | null
 }
 
 const ResolvedProjectRuntimeSchema = lazyZodSchema(() =>
@@ -124,11 +150,15 @@ export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = lazyZ
     sourceKinds: z
       .array(z.enum(['home', 'repo', 'bundled', 'plugin']))
       .max(4)
-      .optional()
+      .optional(),
+    agent: z.string().trim().min(1).max(128).optional(),
+    compact: z.boolean().optional(),
+    afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )
 
 export type SkillFrontmatterSummary = {
   name: string | null
+  nameFromHeading?: true
   description: string | null
 }

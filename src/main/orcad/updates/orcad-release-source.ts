@@ -4,6 +4,7 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
 import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
 
 export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'
 
@@ -14,11 +15,7 @@ const MAX_REDIRECT_HOPS = 10
 const FETCH_TIMEOUT_MS = 60_000
 
 const SAFE_TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
-const GITHUB_RELEASE_HOSTS = new Set([
-  'github.com',
-  'release-assets.githubusercontent.com',
-  'objects.githubusercontent.com'
-])
+const GITHUB_RELEASE_HOSTS = new Set(['github.com', ...GITHUB_RELEASE_STORAGE_HOSTS])
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export type LinuxServerArch = 'x64' | 'arm64'
@@ -29,6 +26,33 @@ export type OrcadReleaseTarget = {
   assetName: string
   tarballUrl: string
   expectedSha256: string
+}
+
+/** Version alone is not identity: a tag can be republished, and two releases can list one checksum. */
+function isSameOrcadRelease(staged: OrcadReleaseTarget, checked: OrcadReleaseTarget): boolean {
+  return (
+    staged.tag === checked.tag &&
+    staged.version === checked.version &&
+    staged.assetName === checked.assetName &&
+    staged.tarballUrl === checked.tarballUrl &&
+    staged.expectedSha256 === checked.expectedSha256
+  )
+}
+
+/**
+ * Whether a staged build still answers a check, so the next download need not stage it again:
+ * only the same published archive, still in its slot. A slot that cannot be probed does not stand.
+ */
+export async function stagedOrcadReleaseStands(
+  staged: { release: OrcadReleaseTarget; remoteDir: string } | null,
+  checked: OrcadReleaseTarget,
+  isSlotComplete: (remoteDir: string) => Promise<boolean>
+): Promise<boolean> {
+  return (
+    staged !== null &&
+    isSameOrcadRelease(staged.release, checked) &&
+    (await isSlotComplete(staged.remoteDir).catch(() => false))
+  )
 }
 
 export type OrcadReleaseResolution =

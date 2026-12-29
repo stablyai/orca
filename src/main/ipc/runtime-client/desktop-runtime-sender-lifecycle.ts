@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeSubscriptionRegistry } from '../../runtime/client/runtime-subscription-registry'
 
 type SenderState = {
   connectionId: string
@@ -7,13 +7,14 @@ type SenderState = {
   subscriptions: Map<string, AbortController>
 }
 
-type CleanupRuntime = Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection'>
-
 export class DesktopRuntimeSenderLifecycle {
   private readonly senders = new Map<number, SenderState>()
   private nextConnectionGeneration = 1
 
-  constructor(private readonly runtime: CleanupRuntime) {}
+  constructor(
+    private readonly subscriptions: Pick<RuntimeSubscriptionRegistry, 'cleanupForConnection'>,
+    private readonly onSenderRetired?: (connectionId: string, senderId: number) => void
+  ) {}
 
   connectionIdFor(sender: WebContents): string {
     return this.stateFor(sender).connectionId
@@ -63,7 +64,8 @@ export class DesktopRuntimeSenderLifecycle {
       controller.abort()
     }
     state.subscriptions.clear()
-    this.runtime.cleanupSubscriptionsForConnection(retiredConnectionId)
+    this.subscriptions.cleanupForConnection(retiredConnectionId)
+    this.onSenderRetired?.(retiredConnectionId, state.sender.id)
   }
 
   private mintConnectionId(senderId: number): string {

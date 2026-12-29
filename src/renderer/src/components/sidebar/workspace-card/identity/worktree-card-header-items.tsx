@@ -4,7 +4,7 @@ import { FolderMinus, House, Star, Trash2 } from 'lucide-react'
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -44,6 +44,7 @@ export function WorktreeCardRepoChip({
           value0: repo.displayName
         })}
         data-worktree-card-identity-indicator=""
+        data-window-marker-avatar=""
         // Why: the card activates on pointerdown; pressing the mark opens its editor instead.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerMove={(event) => {
@@ -63,6 +64,83 @@ export function WorktreeCardRepoChip({
         <RepoMark repo={repo} />
       </button>
     </ProjectPeekPopover>
+  )
+}
+
+export function WorktreeCardProjectNameBadge({
+  repo,
+  card,
+  hasHoverDetails = false
+}: {
+  repo: Repo
+  card: IdentityBadgeProps['card']
+  hasHoverDetails?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const hover = identityIndicatorHoverHandlers({ card, hasHoverDetails })
+  const [editorOpen, setEditorOpen] = React.useState(false)
+  return (
+    <Tooltip>
+      <ProjectPeekPopover
+        repo={repo}
+        onOpenChange={(open) => {
+          setEditorOpen(open)
+          if (open) {
+            hover.onPointerEnter()
+          }
+        }}
+      >
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={t('auto.components.sidebar.WorktreeCard.35ccfe2475', 'Project {{value0}}', {
+              value0: repo.displayName
+            })}
+            data-worktree-card-project-name=""
+            data-worktree-card-identity-indicator=""
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onPointerMove={(event) => {
+              if (editorOpen) {
+                event.stopPropagation()
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.stopPropagation()
+              }
+            }}
+            onPointerEnter={hover.onPointerEnter}
+            onPointerLeave={(event) => {
+              if (!editorOpen) {
+                hover.onPointerLeave(event)
+              }
+            }}
+            onFocus={hover.onFocus}
+            className={cn(
+              badgeVariants({ variant: 'projectName' }),
+              'max-w-full has-[~[data-worktree-card-branch-slot]]:max-w-[min(100%,55cqi)] cursor-pointer outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring'
+            )}
+          >
+            <span dir="auto" className="min-w-0 truncate">
+              {repo.displayName}
+            </span>
+          </button>
+        </TooltipTrigger>
+      </ProjectPeekPopover>
+      <TooltipContent
+        side="right"
+        sideOffset={8}
+        className={cn(
+          (editorOpen ||
+            (card.newCardStyle && hasHoverDetails && card.detailsHoverControl.hoverOpen)) &&
+            'hidden'
+        )}
+      >
+        {repo.displayName}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -97,7 +175,9 @@ export function createIndicatorHoverHandlers(
       next instanceof Element &&
       root.contains(next) &&
       !next.closest('[data-worktree-card-identity-indicator]') &&
-      !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
+      !root.querySelector(
+        '[data-worktree-card-identity-indicator]:focus-visible, [data-worktree-card-identity-indicator] :focus-visible'
+      )
     ) {
       onHoverOpenChange(true)
     }
@@ -288,10 +368,11 @@ export function WorktreeCardDeleteQuickAction({
         <button
           type="button"
           data-workspace-board-preserve-open=""
+          data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}
           className={cn(
-            'inline-flex size-4 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
+            'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
             'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}

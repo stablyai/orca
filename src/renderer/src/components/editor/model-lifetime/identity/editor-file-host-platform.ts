@@ -14,7 +14,7 @@ import {
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { resolveEditorModelOwner } from './editor-model-owner'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 
 type EditorFileHostRef = Pick<
   OpenFile,

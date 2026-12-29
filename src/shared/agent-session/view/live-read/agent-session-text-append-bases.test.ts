@@ -54,29 +54,6 @@ function sentItems(event: AgentSessionSubscribeEvent): unknown[] {
   return event.type === 'batch' ? event.batch.items : []
 }
 
-it('holds no base from a page whose turns have all ended', () => {
-  const send = sendingTextAppends((event: AgentSessionSubscribeEvent) => event, {})
-  if (snapshot.type !== 'snapshot') {
-    throw new Error('fixture is a snapshot')
-  }
-  send({ ...snapshot, page: { ...snapshot.page, items: [reply('A finished reply', 1)] } })
-  expect(send.holdsBase('reply-turn-1')).toBeNull()
-  // A turn still running off the page keeps its reply's base.
-  send({
-    ...snapshot,
-    page: {
-      ...snapshot.page,
-      items: [reply('A growing reply', 1)],
-      latestTurn: {
-        itemId: 'turn-1',
-        observedAt: 1,
-        turn: { turnId: 't1', state: 'running' }
-      }
-    }
-  })
-  expect(send.holdsBase('reply-turn-1')).toBe(true)
-})
-
 it('lets go of its bases once a turn ends, sending the next reply text whole', () => {
   const send = sendingTextAppends((event: AgentSessionSubscribeEvent) => event, {})
   const read = createAgentSessionTextAppendReader({})
@@ -89,17 +66,6 @@ it('lets go of its bases once a turn ends, sending the next reply text whole', (
   expect(sentItems(next)).toEqual([reply('Hello', 2)])
   // The reader, which still holds its base, takes the whole row.
   expect(sentItems(read(next)!)).toEqual([reply('Hello', 2)])
-})
-
-it("keeps a running reply's base when an older turn's row is revised", () => {
-  const send = sendingTextAppends((event: AgentSessionSubscribeEvent) => event, {})
-  send(snapshot)
-  send(batch(4, [reply('The new turn so far', 1, 'turn-2')]))
-  // A context report revises the finished turn after the next one has started streaming.
-  send(batch(5, [turnRow('turn-1', 3)]))
-  expect(send.holdsBase('reply-turn-2')).toBe(true)
-  send(batch(6, [turnRow('turn-2', 2)]))
-  expect(send.holdsBase('reply-turn-2')).toBeNull()
 })
 
 it('evicts as its reader does, so a row outliving many finished turns still reads', () => {

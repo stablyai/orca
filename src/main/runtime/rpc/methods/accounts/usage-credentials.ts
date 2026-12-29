@@ -23,6 +23,7 @@ import {
   getDeepSeekCredentialsStatus,
   saveDeepSeekApiKeyCredential
 } from '../../../../deepseek/deepseek-credential-commands'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Host pollers own these keys; replies expose presence/protection only. Hosts without pollers refuse calls (including WSL).
 // Never overwrite keys sealed by another Orca app; forgetting them is allowed.
@@ -31,8 +32,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (
+      _,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.minimaxCredentialsStatus']> => {
       runtime.requireUsageRateLimits()
       return getMiniMaxCredentialsStatus()
     }
@@ -41,8 +46,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
-    handler: async ({ apiKey }, { runtime }) => {
+    handler: async (
+      { apiKey },
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.minimaxSaveApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       await assertMiniMaxCredentialOpensHere('apiKey')
       return saveMiniMaxApiKeyCredential(rateLimits, apiKey)
@@ -52,8 +61,9 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (_, { runtime }): Promise<RpcResultByMethod['accounts.minimaxClearApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearMiniMaxApiKeyCredential(rateLimits)
     }
@@ -62,8 +72,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxSaveSessionCookie',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialSessionCookieParams,
-    handler: async ({ cookie }, { runtime }) => {
+    handler: async (
+      { cookie },
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.minimaxSaveSessionCookie']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       await assertMiniMaxCredentialOpensHere('cookie')
       return saveMiniMaxSessionCookieCredential(rateLimits, cookie)
@@ -73,8 +87,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.minimaxClearSessionCookie',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (
+      _,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.minimaxClearSessionCookie']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearMiniMaxSessionCookieCredential(rateLimits)
     }
@@ -83,8 +101,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (
+      _,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.zcodePlanCredentialsStatus']> => {
       runtime.requireUsageRateLimits()
       return getZcodePlanCredentialsStatus()
     }
@@ -93,8 +115,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
-    handler: async ({ apiKey }, { runtime }) => {
+    handler: async (
+      { apiKey },
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.zcodePlanSaveApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       await assertZcodePlanApiKeyOpensHere()
       return saveZcodePlanApiKeyCredential(rateLimits, apiKey)
@@ -104,8 +130,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.zcodePlanClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (
+      _,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.zcodePlanClearApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearZcodePlanApiKeyCredential(rateLimits)
     }
@@ -114,8 +144,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.deepseekCredentialsStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (
+      _,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.deepseekCredentialsStatus']> => {
       runtime.requireUsageRateLimits()
       return getDeepSeekCredentialsStatus()
     }
@@ -124,8 +158,12 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.deepseekSaveApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCredentialApiKeyParams,
-    handler: async ({ apiKey }, { runtime }) => {
+    handler: async (
+      { apiKey },
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.deepseekSaveApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       await assertDeepSeekApiKeyOpensHere()
       return saveDeepSeekApiKeyCredential(rateLimits, apiKey)
@@ -135,8 +173,9 @@ export const USAGE_CREDENTIAL_METHODS = [
     name: 'accounts.deepseekClearApiKey',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => {
+    handler: async (_, { runtime }): Promise<RpcResultByMethod['accounts.deepseekClearApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearDeepSeekApiKeyCredential(rateLimits)
     }

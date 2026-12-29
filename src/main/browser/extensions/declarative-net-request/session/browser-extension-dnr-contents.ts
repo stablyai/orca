@@ -6,10 +6,14 @@ export function observeBrowserExtensionDnrContents(contents: Electron.WebContent
   const { id, session } = contents
   contents.on(
     'did-frame-navigate',
-    (_event, url, _code, _status, _isMainFrame, processId, routingId) => {
+    (_event, url, _code, _status, isMainFrame, processId, routingId) => {
       const runtime = getDnrSessionRuntime(session)
-      const frame = runtime ? webFrameMain.fromId(processId, routingId) : undefined
-      if (runtime && frame && !frame.isDestroyed()) {
+      // Before the first rules engine, only the top origin is needed for a later extension.
+      if (!runtime || (!isMainFrame && !runtime.engine)) {
+        return
+      }
+      const frame = webFrameMain.fromId(processId, routingId)
+      if (frame && !frame.isDestroyed()) {
         runtime.frames.commit(runtime.inUse ? runtime.engine : null, id, frame, url)
       }
     }

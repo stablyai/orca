@@ -30,6 +30,7 @@ import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/pl
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -126,8 +127,8 @@ function CommandRow({
   onOpenShortcuts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const overrides = useAppStore((state) => state.keybindings)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const overrides = useAppStoreKey('keybindings')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()

@@ -1,6 +1,7 @@
-import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import { createHash } from 'node:crypto'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -14,15 +15,19 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { pairedRuntimeConnectionIdentity } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
-export type RemoteOwnedRuntime = Pick<
-  OrcaRuntimeService,
-  | 'getOrchestrationDb'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
-  | 'readMachineName'
-  | 'getRuntimeId'
-  | 'notifyMessageArrived'
->
+export type RemoteOwnedRuntime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'readMachineName' | 'getRuntimeId'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      | 'getOrchestrationDb'
+      | 'resolveOrchestrationWorkerServer'
+      | 'callOrchestrationWorkerServer'
+      | 'coordinatorApprovalsEnabled'
+    >
+    mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+  }
+}
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's
@@ -37,11 +42,14 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     requestId?: string
+    asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
-  const db = runtime.getOrchestrationDb()
-  const server = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    link.environment_id
+  )
   const pairingChanged = (now: OrchestrationWorkerServer): OrchestrationError =>
     new OrchestrationError(
       'server_pairing_changed',
@@ -49,7 +57,7 @@ export async function callRemoteOwnedServer(
       { effectsApplied: false, server: now.name }
     )
   const requireLink = (now: OrchestrationWorkerServer): void => {
-    if (runtime.getOrchestrationDb() !== db) {
+    if (runtime.parts.orchestration.getOrchestrationDb() !== db) {
       throw new OrchestrationError(
         'remote_link_closed',
         'This Run was reset on this Orca. No effects were applied.',
@@ -63,7 +71,7 @@ export async function callRemoteOwnedServer(
         db,
         current.conversation_id,
         `The pairing with ${now.name} was re-made.`,
-        (handle, type) => runtime.notifyMessageArrived(handle, type)
+        (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
       )
       throw pairingChanged(now)
     }
@@ -82,7 +90,9 @@ export async function callRemoteOwnedServer(
     }
   }
   const prepareGuard: RuntimeRequestGuard = async (connection) => {
-    const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+    const now = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+      link.environment_id
+    )
     const generation = environmentStoreWriteCount()
     const peers = pairedOrchestrationPeers(
       connection.hostPublicKeyB64,
@@ -103,22 +113,32 @@ export async function callRemoteOwnedServer(
       return true
     }
   }
-  requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
-  return runtime.callOrchestrationWorkerServer(
+  const checked = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    link.environment_id
+  )
+  requireLink(checked)
+  const coordinatorApprovalsEnabled =
+    call.method === 'orchestration.approvalAnswer' &&
+    !call.asPerson &&
+    runtime.parts.orchestration.coordinatorApprovalsEnabled()
+  return runtime.parts.orchestration.callOrchestrationWorkerServer(
     link.environment_id,
     call.method,
     call.params,
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
-      }
+      orchestrationPeerRun: call.asPerson
+        ? undefined
+        : {
+            runId: link.run_id,
+            conversationId: link.conversation_id,
+            label: runtime.parts.host.readMachineName(),
+            ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {})
+          }
     },
     {
-      expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,
+      expectedEnvironmentPairingRevision: checked.pairingRevision,
       prepareGuard
     }
   )
@@ -127,22 +147,4 @@ export async function callRemoteOwnedServer(
 /** The server sees every caller here as one pairing, so the key is scoped to the caller first: two callers reusing an ID never collide there, and one caller retrying gets its first answer. */
 export function remoteForwardRequestId(callerNamespace: string, requestId: string): string {
   return `fwd:${createHash('sha256').update(`${callerNamespace}\n${requestId}`).digest('hex').slice(0, 40)}`
-}
-
-/** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
- *  caller made itself, stay here. */
-export function serverStartOptions(params: WorkerStartInput) {
-  const {
-    from: _from,
-    run: _run,
-    on: _on,
-    task: _task,
-    deps: _deps,
-    parent: _parent,
-    chatLineage: _chatLineage,
-    inheritedLaunchPreferences: _inheritedLaunchPreferences,
-    inheritedWorktree: _inheritedWorktree,
-    ...options
-  } = params
-  return options
 }

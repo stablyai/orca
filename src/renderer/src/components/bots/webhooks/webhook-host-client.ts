@@ -3,52 +3,32 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  WEBHOOK_ERROR_CODES,
-  type WebhookCallRow,
-  type WebhookCardParams,
-  type WebhookCallsParams,
-  type WebhookDeleteParams,
-  type WebhookKey,
-  type WebhookPauseParams,
-  type WebhookRevealParams,
-  type WebhookRotateParams,
-  type WebhookSampleParams,
-  type WebhookSecretParams,
-  type WebhooksListParams,
-  type WebhookSummary
-} from '../../../../../shared/rpc-contract/webhooks-params'
+import { WEBHOOK_ERROR_CODES } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
-type WebhookMethods = {
-  'webhooks.card': [WebhookCardParams, WebhookSummary]
-  'webhooks.list': [WebhooksListParams, { hooks: WebhookSummary[] }]
-  'webhooks.calls': [WebhookCallsParams, { calls: WebhookCallRow[] }]
-  'webhooks.reveal': [WebhookRevealParams, WebhookKey]
-  'webhooks.rotate': [WebhookRotateParams, { cancelledCalls: number }]
-  'webhooks.secret': [WebhookSecretParams, { secret?: string }]
-  'webhooks.sample': [WebhookSampleParams, { callId: string }]
-  'webhooks.pause': [WebhookPauseParams, { paused: boolean; pending: boolean }]
-  'webhooks.delete': [WebhookDeleteParams, { removed: boolean; pending: boolean }]
-}
+export type WebhookMethod = Exclude<
+  Extract<TypedReplyMethod, `webhooks.${string}`>,
+  'webhooks.call' | 'webhooks.check'
+>
 
-export type WebhookMethod = keyof WebhookMethods
-
-type Transport = <M extends WebhookMethod>(
+type Transport = <Method extends WebhookMethod>(
   target: RuntimeClientTarget,
-  method: M,
-  params: WebhookMethods[M][0]
-) => Promise<WebhookMethods[M][1]>
+  method: Method,
+  params: NonNullable<RpcSendParams<Method>>
+) => Promise<RpcResultByMethod[Method]>
 
 const runtimeTransport: Transport = (target, method, params) =>
-  callRuntimeRpc(target, method, params)
+  callRuntimeRpc<RpcResultByMethod[typeof method]>(target, method, params)
 
 let transport: Transport = runtimeTransport
 
-export function callWebhookHost<M extends WebhookMethod>(
+export function callWebhookHost<Method extends WebhookMethod>(
   target: RuntimeClientTarget,
-  method: M,
-  params: WebhookMethods[M][0]
-): Promise<WebhookMethods[M][1]> {
+  method: Method,
+  params: NonNullable<RpcSendParams<Method>>
+): Promise<RpcResultByMethod[Method]> {
   return transport(target, method, params)
 }
 

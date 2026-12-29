@@ -1,5 +1,10 @@
 import { toAiVaultProjectKey } from '../../../shared/ai-vault/scanning/ai-vault-project-key'
+import { aiVaultWorkspaceScopeRoot } from '../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
 import type { AiVaultSearchScopeIdentity } from '../../../shared/ai-vault/search/ai-vault-search-scope'
+import { buildFolderHostGroupIndex } from '../../../shared/folder-workspaces/folder-host-group-index'
+import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
@@ -30,6 +35,19 @@ export function resolveSessionSearchScope(
 
 // Transcripts retain the working directory used before a workspace rename.
 function resolveWorkspaceScope(worktreeId: string, catalog: SessionSearchScopeCatalog): string[] {
+  const workspaceKey = parseWorkspaceKey(worktreeId)
+  if (workspaceKey?.type === 'folder') {
+    const paths = new ScopePathSet()
+    const result = resolveQualifiedFolderWorkspaceResult(
+      catalog.readFolderHostState(),
+      workspaceKey.folderWorkspaceId,
+      catalog.executionHostId
+    )
+    if (result.kind === 'selected') {
+      paths.add(result.value.workspace.folderPath)
+    }
+    return paths.folded()
+  }
   const repo = repoById(catalog, getRepoIdFromWorktreeId(worktreeId))
   if (!repo) {
     return []
@@ -39,8 +57,7 @@ function resolveWorkspaceScope(worktreeId: string, catalog: SessionSearchScopeCa
     return []
   }
   const paths = new ScopePathSet()
-  paths.add(splitWorktreeIdForFilesystem(registeredId)?.worktreePath)
-  addPriorWorktreePaths(paths, registeredId, catalog)
+  addWorkspacePaths(paths, registeredId, catalog)
   return paths.folded()
 }
 
@@ -82,7 +99,13 @@ function resolveProjectScope(projectKey: string, catalog: SessionSearchScopeCata
     }
   }
   if (projectKey.startsWith('repo:')) {
-    repoIds.add(projectKey.slice('repo:'.length))
+    const repoId = projectKey.slice('repo:'.length)
+    repoIds.add(repoId)
+    // A folder workspace's project is its group, sent as a synthetic repo id.
+    const projectGroupId = projectGroupIdFromRepoId(repoId)
+    if (projectGroupId) {
+      addGroupFolderPaths(paths, projectGroupId, catalog)
+    }
   }
   for (const worktreeId in catalog.worktreeMeta) {
     if (!Object.hasOwn(catalog.worktreeMeta, worktreeId)) {
@@ -103,6 +126,36 @@ function resolveProjectScope(projectKey: string, catalog: SessionSearchScopeCata
   return paths.folded()
 }
 
+// Resolve hosts only for the group's rows; a row with a duplicated id must be the selected one.
+function addGroupFolderPaths(
+  paths: ScopePathSet,
+  projectGroupId: string,
+  catalog: SessionSearchScopeCatalog
+): void {
+  const state = catalog.readFolderHostState()
+  const folders = state.folderWorkspaces.filter((row) => row.projectGroupId === projectGroupId)
+  if (folders.length === 0) {
+    return
+  }
+  // Collect each member's id copies once; resolving against the whole catalog rescans it per member.
+  const copiesById = new Map<string, typeof folders>(folders.map((folder) => [folder.id, []]))
+  for (const row of state.folderWorkspaces) {
+    copiesById.get(row.id)?.push(row)
+  }
+  const index = buildFolderHostGroupIndex(state.projectGroups)
+  for (const folder of folders) {
+    const result = resolveQualifiedFolderWorkspaceResult(
+      { ...state, folderWorkspaces: copiesById.get(folder.id) },
+      folder.id,
+      catalog.executionHostId,
+      index
+    )
+    if (result.kind === 'selected' && result.value.workspace === folder) {
+      paths.add(folder.folderPath)
+    }
+  }
+}
+
 function addRepoScopePaths(
   paths: ScopePathSet,
   repo: ScopeRepo,
@@ -119,9 +172,21 @@ function addRepoScopePaths(
     ) {
       continue
     }
-    paths.add(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath)
-    addPriorWorktreePaths(paths, worktreeId, catalog)
+    addWorkspacePaths(paths, worktreeId, catalog)
   }
+}
+
+function addWorkspacePaths(
+  paths: ScopePathSet,
+  worktreeId: string,
+  catalog: SessionSearchScopeCatalog
+): void {
+  const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  if (worktreePath) {
+    const taskFolderRoot = catalog.worktreeMeta[worktreeId]?.taskFolderRoot
+    paths.add(aiVaultWorkspaceScopeRoot({ path: worktreePath, taskFolderRoot }))
+  }
+  addPriorWorktreePaths(paths, worktreeId, catalog)
 }
 
 // A prior ID registered again belongs to its current workspace, not its former owner.

@@ -1,3 +1,4 @@
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -6,6 +7,8 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
+  OrchestrationWorkspaceProvenance,
+  WorkspaceBotOwner,
   WorkspaceLinkedItem,
   WorkspaceAttachment,
   Worktree
@@ -27,12 +30,15 @@ export type RuntimeManagedWorktreeCreateArgs = {
   signal?: AbortSignal
   /** A create someone asked for (UI, CLI, agent or paired client): its terminals may start a stopped WSL distro. */
   wslUserAct?: true
+  /** Local desktop window that initiated the create; absent for CLI, agent, and remote callers. */
+  creatorWindowKey?: string
   repoSelector: RuntimeRepoSelector
   name: string
   nameWasGenerated?: boolean
   navigation?: RuntimeNavigationTarget
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   compareBaseRef?: string
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
@@ -63,6 +69,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   runHooks?: boolean
   activate?: boolean
   setupDecision?: 'run' | 'skip' | 'inherit'
+  setupAgentStartupPolicy?: SetupAgentStartupPolicy
   /** SHA-256 of the setup content the client approved; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
@@ -70,12 +77,18 @@ export type RuntimeManagedWorktreeCreateArgs = {
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent
+  /** The client starts this agent after the create: checked before it, and nothing else reads it. */
+  agentStartedLater?: TuiAgent
   /** Transient intent: this create will be followed by an agent chat surface. */
   promisedAgentChat?: boolean
   /** Keys the host's in-progress creation; minted when the caller sends none. */
   creationId?: string
   /** Main-internal launch registration before catalog notification or activation. */
   onWorkspaceCreated?: (worktreeId: string) => void
+  /** Main-internal: a local create failed before registration but left files or a branch behind. */
+  onUnregisteredCheckoutLeft?: (worktreeId: string) => void
+  /** Main-internal: a local create failed before registration and a branch, or something at its path, may remain. */
+  onUnregisteredBranchLeft?: () => void
   startupAgent?: TuiAgent
   terminalImageViewerSupported?: boolean
   startupSessionOptions?: Readonly<Record<string, SessionOptionValue>>
@@ -107,7 +120,9 @@ export type RuntimeManagedWorktreeCreateArgs = {
   /** Host-only opt-in for user-initiated offline creates to use the remote base's named local branch; never sent over wire. */
   allowLocalBaseFallback?: boolean
   cliProvenance?: CliWorkspaceProvenance
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']
+  botOwner?: WorkspaceBotOwner
   startup?: WorktreeStartupLaunch
   startupDraft?: string
   /** Reuse the launch-selected draft agent without changing caller-requested createdWithAgent. */

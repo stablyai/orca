@@ -33,12 +33,30 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform !== 'win32')(
-  'preserves a Windows SSH verifier native exit code and stderr',
+  'stops the Windows SSH verifier job after its root exits and preserves the exit code',
   async () => {
-    const script = `& ${quotePowerShellLiteral(process.execPath)} -e "process.stderr.write('check failed'); process.exit(7)"`
-    const [program, ...args] = windowsVerificationCommand(tmpdir(), script, 5_000).split(' ')
-    const result = await runProcess({ program, args, timeoutMs: 15_000 })
+    const worker = `
+      const { spawn } = require('node:child_process')
+      const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], {
+        stdio: ['ignore', 'inherit', 'inherit'],
+        windowsHide: true
+      })
+      child.unref()
+      process.stdout.write('pid=' + child.pid + '\\n')
+      process.stderr.write('check failed\\n')
+      process.exitCode = 7
+    `
+    const script = `& ${quotePowerShellLiteral(process.execPath)} -e ${quotePowerShellLiteral(worker)}`
+    const cleanup = '__test_verified_cleanup__'
+    const [program, ...args] = windowsVerificationCommand(tmpdir(), script, 8_000, cleanup).split(
+      ' '
+    )
+    const result = await runProcess({ program, args, timeoutMs: 25_000 })
+    const pid = result.stdout.match(/pid=(\d+)/)?.[1]
+    expect(pid).toBeDefined()
     expect(result.code).toBe(7)
     expect(result.stderr).toContain('check failed')
+    expect(result.stderr).toContain(cleanup)
+    expect(() => process.kill(Number(pid), 0)).toThrow()
   }
 )

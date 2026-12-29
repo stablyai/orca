@@ -25,6 +25,7 @@ import {
   automationOutcomeUnknownMessage,
   automationUpdateRefusal
 } from './automation-error'
+import { useRowsWithPausedBots } from './use-paused-automation-bots'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 type AutomationCatalog = {
@@ -37,7 +38,7 @@ type AutomationCatalog = {
 const NO_INPUT = {}
 // The paired desktop's list carries its SSH-owned automations too.
 const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
-// Server automation events are not relayed to phones yet (D16), so a visible server list polls.
+// Server automation events are not relayed to phones yet, so a visible server list polls.
 const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
@@ -97,6 +98,7 @@ export function useAutomationCatalog(
     NO_INPUT,
     { refetchInterval: server ? SERVER_POLL_MS : false }
   )
+  const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
   // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
   const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   const [busy, setBusy] = useState(false)
@@ -226,7 +228,7 @@ export function useAutomationCatalog(
         ? null
         : actionWarning.failure
   return {
-    rows: catalog.data?.rows ?? NO_ROWS,
+    rows,
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
@@ -254,14 +256,15 @@ export function useAutomationCatalog(
 const NO_ROWS: MobileAutomationRow[] = []
 const NO_CAPABILITIES: readonly string[] = []
 
-/** Opens the automation a link asked for once a list holds it; a fresh read without it drops the ask. */
+/** Opens the automation a link asked for once a list holds it; true once a fresh read lacks it. */
 export function useStartOnAutomation(
   catalog: Pick<ReturnType<typeof useAutomationCatalog>, 'loaded' | 'rows' | 'revision'>,
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
-): void {
+): boolean {
   // A cached list from an earlier visit may predate the automation, so only a newer read settles it.
   const ask = useRef(automationId ? { id: automationId, after: catalog.revision } : null)
+  const [missing, setMissing] = useState(false)
   useEffect(() => {
     const pending = ask.current
     if (!pending || !catalog.loaded) {
@@ -272,7 +275,10 @@ export function useStartOnAutomation(
       ask.current = null
       if (found) {
         open(found)
+      } else {
+        setMissing(true)
       }
     }
   })
+  return missing
 }

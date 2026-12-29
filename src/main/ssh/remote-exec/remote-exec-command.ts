@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 import type {
   RemoteCommandChannel,
   RemoteInstallTransport
@@ -6,7 +7,9 @@ import type {
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'
 import {
   REMOTE_COMMAND_DECODER_UNAVAILABLE,
-  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT
+  REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT,
+  REMOTE_COMMAND_STDIN_INCOMPLETE,
+  REMOTE_COMMAND_STDIN_INCOMPLETE_EXIT
 } from './ssh-posix-command-wrapper'
 import {
   redactRelayInstallMarkerError,
@@ -14,6 +17,7 @@ import {
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
 const COMMAND_CLOSE_GRACE_MS = 5_000
@@ -50,7 +54,7 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-type SshCommandExitError = Error & { exitCode: number; stdout: string; stderr?: string }
+export type SshCommandExitError = Error & { exitCode: number; stdout: string; stderr?: string }
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -62,6 +66,17 @@ export function isSshCommandExitError(error: unknown): error is SshCommandExitEr
   )
 }
 
+// Launch scripts run to ~30k characters; quoting one whole would bury the output in the shown error.
+const MAX_QUOTED_COMMAND_CHARS = 300
+
+/** The command as an error quotes it: short ones whole, long ones by their start and length. */
+export function quotedCommandForError(command: string): string {
+  const redacted = redactRelayInstallMarkerTokens(command)
+  return redacted.length <= MAX_QUOTED_COMMAND_CHARS
+    ? redacted
+    : `${redacted.slice(0, MAX_QUOTED_COMMAND_CHARS)}... (${redacted.length} characters)`
+}
+
 export function sshCommandExitError(
   command: string,
   code: number,
@@ -69,7 +84,7 @@ export function sshCommandExitError(
   output = stdout.trim(),
   stderr = ''
 ): SshCommandExitError {
-  const message = `Command "${redactRelayInstallMarkerTokens(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
+  const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
     stdout: redactRelayInstallMarkerTokens(stdout),
@@ -82,39 +97,6 @@ type ExecTransport = Pick<
   'exec' | 'execWithClosedStdin' | 'usesSystemSshTransport'
 >
 
-// Remember missing decoders across reconnect by target id; transports without ids use object identity.
-const targetsWithoutCommandDecoder = new Set<string>()
-const transportsWithoutCommandDecoder = new WeakSet<ExecTransport>()
-
-function commandDecoderTargetId(conn: ExecTransport): string | null {
-  if (!('getTarget' in conn) || typeof conn.getTarget !== 'function') {
-    return null
-  }
-  const target: unknown = conn.getTarget()
-  return typeof target === 'object' &&
-    target !== null &&
-    'id' in target &&
-    typeof target.id === 'string'
-    ? target.id
-    : null
-}
-
-function lacksCommandDecoder(conn: ExecTransport): boolean {
-  const id = commandDecoderTargetId(conn)
-  return id === null
-    ? transportsWithoutCommandDecoder.has(conn)
-    : targetsWithoutCommandDecoder.has(id)
-}
-
-function rememberLacksCommandDecoder(conn: ExecTransport): void {
-  const id = commandDecoderTargetId(conn)
-  if (id === null) {
-    transportsWithoutCommandDecoder.add(conn)
-  } else {
-    targetsWithoutCommandDecoder.add(id)
-  }
-}
-
 function isCommandDecoderUnavailable(error: unknown): boolean {
   return (
     isSshCommandExitError(error) &&
@@ -123,7 +105,31 @@ function isCommandDecoderUnavailable(error: unknown): boolean {
   )
 }
 
+function isCommandStdinIncomplete(error: unknown): boolean {
+  return (
+    isSshCommandExitError(error) &&
+    error.exitCode === REMOTE_COMMAND_STDIN_INCOMPLETE_EXIT &&
+    error.message.includes(REMOTE_COMMAND_STDIN_INCOMPLETE)
+  )
+}
+
 export async function execCommand(
+  conn: ExecTransport,
+  command: string,
+  options?: ExecCommandOptions
+): Promise<string> {
+  try {
+    return await execCommandWithDecoderFallback(conn, command, options)
+  } catch (error) {
+    // The stdin reader rejects a short script before running it, so the exec-request wrapper can retry safely.
+    if (options?.commandOverStdin === false || !isCommandStdinIncomplete(error)) {
+      throw error
+    }
+    return execCommandWithDecoderFallback(conn, command, { ...options, commandOverStdin: false })
+  }
+}
+
+async function execCommandWithDecoderFallback(
   conn: ExecTransport,
   command: string,
   options?: ExecCommandOptions
@@ -171,7 +177,10 @@ async function execCommandOnce(
     // Use closed stdin only when no input will be piped.
     channel =
       !stdin && conn.execWithClosedStdin
-        ? await conn.execWithClosedStdin(fence?.command ?? command, execOptions)
+        ? await conn.execWithClosedStdin(fence?.command ?? command, {
+            ...execOptions,
+            commandOverStdin: execOptions.commandOverStdin ?? true
+          })
         : await conn.exec(fence?.command ?? command, execOptions)
   } catch (error) {
     // Preserve identity/classifier fields while removing install-owner tokens.
@@ -181,6 +190,9 @@ async function execCommandOnce(
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    // SSH packets can end mid-character; decoders carry partial bytes into the next packet.
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     let terminationError: SshCommandTerminationError | null = null
     let closeGraceTimer: ReturnType<typeof setTimeout> | null = null
@@ -244,12 +256,14 @@ async function execCommandOnce(
     }
     const onAbort = (): void => requestTermination(createSshOperationAbortError())
     const onStdoutData = (data: Buffer): void => {
-      stdout = appendExecOutputTail(stdout, data.toString('utf-8'))
+      stdout = appendExecOutputTail(stdout, stdoutDecoder.write(data))
     }
     const onStderrData = (data: Buffer): void => {
-      stderr = appendExecOutputTail(stderr, data.toString('utf-8'))
+      stderr = appendExecOutputTail(stderr, stderrDecoder.write(data))
     }
     const onClose = (code: number): void => {
+      stdout = appendExecOutputTail(stdout, stdoutDecoder.end())
+      stderr = appendExecOutputTail(stderr, stderrDecoder.end())
       if (
         !terminationError &&
         openedWithSystemSsh &&
@@ -281,9 +295,7 @@ async function execCommandOnce(
       requestTermination(
         Object.assign(
           new Error(
-            `Command "${redactRelayInstallMarkerTokens(command)}" timed out after ${
-              timeoutMs / 1000
-            }s`
+            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
           ),
           { code: SSH_EXEC_TIMEOUT_CODE }
         )

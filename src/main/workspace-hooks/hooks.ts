@@ -1,112 +1,24 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { access, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
+import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
-import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
-import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
-import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
-import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
-import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
-import { toLinuxPath } from '../../shared/file-access/wsl-paths'
-import { runWslProcess } from '../wsl/execution/wsl-runner'
-import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { orcaYamlPath } from './orca-yaml-path'
 import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
-import { spawn } from 'node:child_process'
-import {
-  forceTerminateProcessTree,
-  signalProcessTree
-} from '@orca/process-host/process-tree-termination'
-import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-
-const HOOK_TIMEOUT = 120_000
-
-type HookProcessOutcome = { success: boolean; output: string; exitCode?: number }
-
-/** Timed-out hooks cannot prove completion, even if their SIGTERM handler exits 0 (#19334). */
-function classifyHookProcessResult(
-  result: { code: number | null; stdout: string; stderr: string; timedOut: boolean },
-  context: { hookName: string; cwd: string; timeoutMs: number }
-): HookProcessOutcome {
-  const streams = `${result.stdout}\n${result.stderr}`
-  if (result.timedOut) {
-    const message = `Hook timed out after ${context.timeoutMs}ms.`
-    console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-    return { success: false, output: `${streams}\n${message}`.trim() }
-  }
-  if (result.code !== 0) {
-    // A signaled exit has no code for the removal gate to verify.
-    const message =
-      result.code === null
-        ? 'Command was terminated without reporting an exit code.'
-        : `Command failed with exit code ${result.code}.`
-    console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-    return {
-      success: false,
-      output: `${streams}\n${message}`.trim(),
-      ...(typeof result.code === 'number' ? { exitCode: result.code } : {})
-    }
-  }
-  console.log(`[hooks] ${context.hookName} hook completed in ${context.cwd}`)
-  return { success: true, output: streams.trim() }
-}
-
-const SIGTERM_GRACE_MS = 2_000
-
-/** Bound retained output without failing chatty hooks that otherwise succeed. */
-const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
-
-function readSink(sink: ReturnType<typeof createOutputSink>): string {
-  return sink.truncated()
-    ? `${sink.text()}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]`
-    : sink.text()
-}
-
-function hookProcessError(
-  error: Error,
-  stdout: string,
-  stderr: string,
-  context: { hookName: string; cwd: string }
-): HookProcessOutcome {
-  const code = 'code' in error ? error.code : undefined
-  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, error.message)
-  return {
-    success: false,
-    output: `${stdout}\n${stderr}\n${error.message}`.trim(),
-    ...(typeof code === 'number' ? { exitCode: code } : {})
-  }
-}
-
-function hookSpawnFailure(
-  error: unknown,
-  context: { hookName: string; cwd: string }
-): HookProcessOutcome {
-  const message = error instanceof Error ? error.message : String(error)
-  console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-  return { success: false, output: message }
-}
-
-async function getHookShell(): Promise<string> {
-  if (process.platform === 'win32') {
-    return process.env.ComSpec || 'cmd.exe'
-  }
-  // Why: keep /bin/bash wherever it exists; non-FHS Linux (NixOS) has bash only on PATH.
-  return access('/bin/bash').then(
-    () => '/bin/bash',
-    () => 'bash'
-  )
-}
+import { runWorkspaceScript, type WorkspaceScriptOptions } from './run-workspace-script'
 
 // A UNC drive-mount repo's file opens only through its drive path.
-export function orcaYamlPath(repoPath: string): string {
-  return windowsFsPath(join(repoPath, 'orca.yaml'))
-}
-
 export function loadHooks(repoPath: string): OrcaHooks | null {
+  // An offline bridge project's orca.yaml is reached only over 9P: it has no hooks now.
+  if (wslBridgeOfflineDistroOfPath(repoPath)) {
+    return null
+  }
   const yamlPath = orcaYamlPath(repoPath)
   if (!existsSync(yamlPath)) {
     return null
@@ -120,25 +32,42 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
   }
 }
 
+/** Single async read returning both presence and parsed hooks; only ENOENT means no file. */
+export async function readHooksFileAsync(
+  repoPath: string,
+  beforeOpen?: () => void,
+  invalidVersion?: string
+) {
+  if (wslBridgeOfflineDistroOfPath(repoPath)) {
+    return { exists: false, hooks: null }
+  }
+  try {
+    const options = { regularFileOnly: true, beforeOpen }
+    const { buffer, stats } = await readNodeFileWithinLimit(
+      orcaYamlPath(repoPath),
+      MAX_ORCA_YAML_BYTES,
+      options
+    )
+    const version = [stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
+    const hooks =
+      invalidVersion === version ? undefined : parseOrcaYamlFile(buffer.toString('utf-8'))
+    return hooks === undefined
+      ? { exists: true, hooks: null, unreadable: true as const, invalidVersion: version }
+      : { exists: true, hooks }
+  } catch (error) {
+    return isENOENT(error)
+      ? { exists: false, hooks: null }
+      : { exists: true, hooks: null, unreadable: true as const }
+  }
+}
+
 /** `loadHooks` off the main thread's sync fs: a missing or unreadable file is no hooks either way. */
 export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
-  try {
-    return parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
-  } catch {
-    return null
-  }
+  return (await readHooksFileAsync(repoPath)).hooks
 }
 
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
-}
-
-export function getEffectiveHooks(
-  repo: WorkspaceHookOwner,
-  worktreePath?: string
-): OrcaHooks | null {
-  const hooksRoot = worktreePath ?? repo.path
-  return getEffectiveHooksFromConfig(repo, loadHooks(hooksRoot))
 }
 
 export async function getEffectiveHooksAsync(
@@ -148,198 +77,45 @@ export async function getEffectiveHooksAsync(
   return getEffectiveHooksFromConfig(repo, await loadHooksAsync(worktreePath ?? repo.path))
 }
 
-export function getSetupCommandSource(
+function resolveSetupCommandSource(
   repo: WorkspaceHookOwner,
-  worktreePath?: string
+  yamlHooks: OrcaHooks | null
 ): { source: 'yaml' | 'local' | 'both'; command: string } | null {
-  const hooksRoot = worktreePath ?? repo.path
-  const yamlHooks = loadHooks(hooksRoot)
   const yamlSetup = yamlHooks?.scripts.setup?.trim()
   const localSetup = repo.hookSettings?.scripts.setup?.trim()
-  const rawPolicy = repo.hookSettings?.commandSourcePolicy
-  const policy = resolveHookCommandSourcePolicy(rawPolicy, {
+  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(localSetup)
   })
-
   if (policy === 'local-only') {
     return localSetup ? { source: 'local', command: localSetup } : null
   }
-
   if (policy === 'run-both' && yamlSetup && localSetup) {
     return { source: 'both', command: `${yamlSetup}\n${localSetup}` }
   }
-
-  if (yamlSetup) {
-    return { source: 'yaml', command: yamlSetup }
-  }
-
-  return null
+  return yamlSetup ? { source: 'yaml', command: yamlSetup } : null
 }
 
-export function runHook(
+export async function getSetupCommandSourceAsync(
+  repo: WorkspaceHookOwner,
+  worktreePath?: string
+): Promise<{ source: 'yaml' | 'local' | 'both'; command: string } | null> {
+  return resolveSetupCommandSource(repo, await loadHooksAsync(worktreePath ?? repo.path))
+}
+
+export async function runHook(
   hookName: 'setup' | 'archive',
   cwd: string,
   repo: WorkspaceHookOwner,
   hooksPath?: string,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
-  options: {
-    identity?: HookWorkspaceIdentity
-    timeoutMs?: number
-    hooks?: OrcaHooks
-    extraEnv?: Record<string, string>
-  } = {}
+  options: WorkspaceScriptOptions & { hooks?: OrcaHooks } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
-  const hooks = options.hooks ?? getEffectiveHooks(repo, hooksPath)
+  const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
   const script = hooks?.scripts[hookName]
 
   return script
     ? runWorkspaceScript(hookName, script, cwd, repo, projectRuntime, options)
-    : Promise.resolve({ success: true, output: '' })
-}
-
-export function runWorkspaceScript(
-  hookName: string,
-  script: string,
-  cwd: string,
-  repo: WorkspaceHookOwner,
-  projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
-  options: {
-    identity?: HookWorkspaceIdentity
-    timeoutMs?: number
-    extraEnv?: Record<string, string>
-    outputTailBytes?: number
-  } = {}
-): Promise<HookProcessOutcome> {
-  const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
-  const tailBytes = options.outputTailBytes
-  const runtimeTarget = getHookRuntimeTarget(projectRuntime)
-  const wslInfo = getHookWslContext(cwd, runtimeTarget)
-
-  if (wslInfo) {
-    // WSL hooks need Linux paths for ORCA_* values, including Windows UNC paths.
-    const envVars = getSetupEnvVars(repo, cwd, options.identity)
-    const wslEnv: Record<string, string> = {}
-    for (const [key, value] of Object.entries(envVars)) {
-      wslEnv[key] = toLinuxPath(value)
-    }
-    // Forward unattended Git flags to WSL; keep host askpass out of the guest.
-    const guardedEnv = promptGuardShellEnv(wslEnv)
-    const wslCli = wslHookOrcaCliEnv()
-    const guestEnv: Record<string, string> = {
-      ...options.extraEnv,
-      ...wslCli.env,
-      ...wslEnv
-    }
-    for (const [key, value] of Object.entries(guardedEnv)) {
-      if (value !== undefined && (key === 'GIT_TERMINAL_PROMPT' || key === 'GCM_INTERACTIVE')) {
-        guestEnv[key] = value
-      }
-    }
-
-    return runWslProcess({
-      distro: wslInfo.distro ?? undefined,
-      loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${tailBytes !== undefined ? 'exec 2>&1\n' : ''}${script}`,
-      // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
-      shell: 'bash',
-      cwd: wslInfo.linuxPath,
-      env: guestEnv,
-      timeoutMs,
-      maxOutputBytes: tailBytes,
-      outputCapture: tailBytes === undefined ? undefined : 'tail'
-    })
-      .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
-      .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
-  }
-
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...options.extraEnv }
-  applyHostHookOrcaCliEnv(shellHookEnv)
-  Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
-  dropIncoherentCondaActivationEnv(shellHookEnv)
-
-  return getHookShell().then(
-    (shell) =>
-      new Promise<HookProcessOutcome>((resolve) => {
-        // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
-        let settled = false
-        let deadline: NodeJS.Timeout | undefined
-        const settle = (result: HookProcessOutcome): void => {
-          if (settled) {
-            return
-          }
-          settled = true
-          if (deadline) {
-            clearTimeout(deadline)
-          }
-          resolve(result)
-        }
-        // exec ignores detached; spawn creates the process group needed for tree termination.
-        let child: ReturnType<typeof spawn>
-        try {
-          child = spawn(script, {
-            cwd,
-            shell,
-            // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
-            env: promptGuardShellEnv(shellHookEnv),
-            stdio: ['ignore', 'pipe', 'pipe'],
-            // Hide Windows hook consoles to prevent flashes and focus theft.
-            windowsHide: true,
-            // POSIX groups let signals reach descendants; Windows detached would create a new console.
-            ...(process.platform === 'win32' ? {} : { detached: true })
-          })
-        } catch (error) {
-          settle(hookSpawnFailure(error, { hookName, cwd }))
-          return
-        }
-        const stdout = createOutputSink(
-          tailBytes ?? HOOK_OUTPUT_LIMIT_BYTES,
-          tailBytes === undefined ? 'head' : 'tail'
-        )
-        const stderr = tailBytes === undefined ? createOutputSink(HOOK_OUTPUT_LIMIT_BYTES) : stdout
-        const captured = () =>
-          tailBytes === undefined
-            ? { stdout: readSink(stdout), stderr: readSink(stderr) }
-            : { stdout: stdout.text(), stderr: '' }
-        child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))
-        child.stderr?.on('data', (chunk: Buffer | string) => stderr.write(chunk))
-        // Unhandled stream errors crash main; retain exit reporting even when output fails.
-        for (const stream of [child.stdin, child.stdout, child.stderr]) {
-          stream?.on('error', () => {})
-        }
-        child.on('error', (error) => {
-          const output = captured()
-          settle(hookProcessError(error, output.stdout, output.stderr, { hookName, cwd }))
-        })
-        child.on('close', (code, signal) => {
-          settle(
-            classifyHookProcessResult(
-              {
-                code: signal ? null : code,
-                ...captured(),
-                timedOut: false
-              },
-              { hookName, cwd, timeoutMs }
-            )
-          )
-        })
-        // Arming after settlement could later signal a reused PID.
-        if (!settled) {
-          deadline = setTimeout(() => {
-            settle(
-              classifyHookProcessResult(
-                { code: null, ...captured(), timedOut: true },
-                { hookName, cwd, timeoutMs }
-              )
-            )
-            // Terminate descendants too, with a SIGTERM grace period for cooperative hooks to clean up.
-            void signalProcessTree(child, 'SIGTERM')
-            setTimeout(() => {
-              void forceTerminateProcessTree(child)
-            }, SIGTERM_GRACE_MS).unref?.()
-          }, timeoutMs)
-        }
-      })
-  )
+    : { success: true, output: '' }
 }

@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import * as React from 'react'
 import * as ReactJsxRuntime from 'react/jsx-runtime'
 import { sha256 } from '@noble/hashes/sha256'
@@ -56,13 +55,14 @@ export function nativeMountingSubstitutes(): Map<string, unknown> {
       partialNativeModule('expo-crypto', {
         getRandomBytes: (length: number) =>
           globalThis.crypto.getRandomValues(new Uint8Array(length)),
+        getRandomValues: <T extends ArrayBufferView<ArrayBuffer>>(typedArray: T): T =>
+          globalThis.crypto.getRandomValues(typedArray),
+        randomUUID: () => globalThis.crypto.randomUUID(),
         // Hashed before it resolves, as the native module's synchronous digest is.
         CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
         digest: async (_algorithm: string, data: Uint8Array) => sha256(data).buffer
       })
     ],
-    // The RN polyfill mobile bundles is this same pure implementation of the same encoding.
-    ['buffer', partialNativeModule('buffer', { Buffer })],
     [
       'react-native',
       partialNativeModule('react-native', {

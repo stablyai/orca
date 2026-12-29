@@ -4,16 +4,27 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { CalendarClock } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
-import { MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
+import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { BoldMatches } from '../bots/MobileBotPreviewMatches'
+import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
 import { automationScheduleText } from './automation-schedule-label'
+import { automationBotPausedLabel } from './automation-next-run-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
+  /** Opened on one automation: no rows, just whether it's gone. Offline, the notes above say why
+   *  it can't load, so no spinner waits on it. */
+  focused?: { missing: boolean; offline: boolean }
   rows: MobileAutomationRow[]
   loaded: boolean
+  search: AutomationListSearch
   disabled: boolean
   projectName: (automation: MobileAutomationRow['automation']) => string | undefined
   onCreate: () => void
@@ -23,13 +34,34 @@ export function AutomationList(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const { rows, projectName } = props
+  const { query, setQuery } = props.search
+  const index = useMemo(
+    () =>
+      buildAutomationSearchIndex(rows, (row) => ({
+        name: row.automation.name,
+        subtitle: automationRowSubtitle(row, projectName(row.automation), t, intlLocale).subtitle,
+        agent: mobileTuiAgentLabel(row.automation.agentId),
+        prompt: row.automation.prompt
+      })),
+    [rows, projectName, t, intlLocale]
+  )
+  const matches = useMemo(() => searchAutomations(index, query), [index, query])
   if (!props.loaded) {
-    return (
+    return props.focused?.offline ? null : (
       <MobileStateView
         loading
         title={t('automations.mobile.loadingAutomations', 'Loading automations…')}
       />
     )
+  }
+  if (props.focused) {
+    return props.focused.missing ? (
+      <MobileStateView
+        icon={CalendarClock}
+        title={t('automations.mobile.automationGone', 'This automation no longer exists')}
+      />
+    ) : null
   }
   if (props.rows.length === 0) {
     return (
@@ -48,28 +80,40 @@ export function AutomationList(props: {
       />
     )
   }
+  // Only a query empties a list that has rows.
+  if (matches.length === 0) {
+    return <MobileNoMatchState onClear={() => setQuery('')} />
+  }
   return (
     <ListGroup>
-      {props.rows.map((row) => {
+      {matches.map((match) => {
+        const { row, promptSnippet: snippet } = match
         const { automation } = row
-        const { subtitle, orphan } = automationRowSubtitle(
-          row,
-          props.projectName(automation),
-          t,
-          intlLocale
-        )
+        const orphan = row.item.selector.kind === 'orphan'
+        const line = snippet?.text ?? match.fields.subtitle
+        const lineRanges = snippet?.ranges ?? match.subtitleRanges
         return (
           <ListRow
             emphasis="content"
             key={automation.id}
             title={automation.name}
-            subtitle={subtitle}
-            subtitleLines={1}
-            subtitleColor={orphan ? colors.statusRed : undefined}
-            subtitleIcon={
-              orphan ? undefined : <MobileAgentIcon agentId={automation.agentId} size={12} />
+            titleContent={
+              match.nameRanges.length > 0 ? (
+                <BoldMatches text={automation.name} ranges={match.nameRanges} />
+              ) : undefined
             }
-            accessibilityLabel={`${automation.name}, ${subtitle}`}
+            subtitle={line}
+            subtitleContent={
+              lineRanges.length > 0 ? <BoldMatches text={line} ranges={lineRanges} /> : undefined
+            }
+            subtitleLines={1}
+            subtitleColor={orphan && !snippet ? colors.statusRed : undefined}
+            subtitleIcon={
+              orphan || snippet ? undefined : (
+                <MobileAgentIcon agentId={automation.agentId} size={12} />
+              )
+            }
+            accessibilityLabel={`${automation.name}, ${line}`}
             onPress={() => props.onOpen(row)}
             accessory={
               <MobileSwitch
@@ -90,6 +134,47 @@ export function AutomationList(props: {
   )
 }
 
+/** The Automations tab's search: its query, and the height its bar covers while the bar shows. */
+export function useAutomationListSearch(
+  catalog: { loaded: boolean; rows: readonly unknown[] },
+  tab: 'automations' | 'runs'
+) {
+  const [query, setQuery] = useState('')
+  const [coveredHeight, setCoveredHeight] = useState(0)
+  // Only once there are automations to search, as on Home's Bots tab.
+  const shown = tab === 'automations' && catalog.loaded && catalog.rows.length > 0
+  return { query, setQuery, shown, barHeight: shown ? coveredHeight : null, setCoveredHeight }
+}
+type AutomationListSearch = ReturnType<typeof useAutomationListSearch>
+
+/** The Automations tab's bar under the thumb: search alone, as New automation stays on top. */
+export function AutomationListBar({
+  search,
+  covered
+}: {
+  search: AutomationListSearch
+  /** A page is open over the list: the field lets go of the keyboard. */
+  covered: boolean
+}) {
+  const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
+  if (!search.shown) {
+    return null
+  }
+  return (
+    <BottomSearchBar
+      grouped
+      value={search.query}
+      onChangeText={search.setQuery}
+      placeholder={t('automations.mobile.searchAutomations', 'Search automations')}
+      bottomInset={insets.bottom}
+      aboveNavigationBar
+      onCoveredHeightChange={search.setCoveredHeight}
+      hidden={covered}
+    />
+  )
+}
+
 /** A row's one line: its schedule and project, or what broke its owner. Shared with Home's tab. */
 export function automationRowSubtitle(
   row: MobileAutomationRow,
@@ -97,11 +182,15 @@ export function automationRowSubtitle(
   t: Translate,
   intlLocale: string
 ): { subtitle: string; orphan: boolean } {
-  const { automation, item } = row
+  const { automation, item, pausedBot } = row
   return item.selector.kind === 'orphan'
     ? { subtitle: automationOrphanIssueText(item.selector.issue, t), orphan: true }
     : {
-        subtitle: [automationScheduleText(automation, t, intlLocale), project]
+        subtitle: [
+          automationScheduleText(automation, t, intlLocale),
+          pausedBot && automationBotPausedLabel(pausedBot, t),
+          project
+        ]
           .filter(Boolean)
           .join(' · '),
         orphan: false

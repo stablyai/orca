@@ -1,6 +1,7 @@
 // One English table for Orca-authored chat auto-name failures: main builds the wire `message`, the renderer translates by code.
 export const CHAT_NAMING_FAILURE_COPY = {
   noName: 'The chat-name agent returned no name.',
+  chatNameEmptyAfterSanitization: 'Generated chat name was empty after sanitization.',
   agentNotRun: 'Orca could not run the chat-name agent.',
   noAgentAvailable: 'No chat-name agent can run in this workspace.',
   grokFailed: 'Grok could not name this chat. Try generating the name again.',

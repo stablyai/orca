@@ -4,7 +4,7 @@ import type { AutomationBotResultsTo } from '../../../../src/shared/automation-b
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName
-} from '../../../../src/shared/bots/webhook-card-view'
+} from '../../../../src/shared/bots/connectors/webhook-card-view'
 import type {
   WebhookAdapterId,
   WebhookFilters,
@@ -12,6 +12,7 @@ import type {
 } from '../../../../src/shared/connector-webhook-contract'
 import { WEBHOOK_ERROR_CODES } from '../../../../src/shared/rpc-contract/webhooks-params'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { formatList } from '../../i18n/list-format'
 import { commentRelativeTime } from '../../source-control/review/pull-request/comments/pr-comment-relative-time'
 import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations'
 
@@ -47,7 +48,10 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo, t: Translate
 }
 
 export function webhookStarts(hook: PhoneWebhook, t: Translate): string {
-  return `“${hook.automationName}” · ${webhookResultsTo(hook.resultsTo, t)}`
+  return t('bots.webhooks.startsAutomation', '“{{automation}}” · {{results}}', {
+    automation: hook.automationName,
+    results: webhookResultsTo(hook.resultsTo, t)
+  })
 }
 
 export function webhookChecks(adapter: WebhookAdapterId | null, t: Translate): string {
@@ -61,7 +65,7 @@ export function webhookChecks(adapter: WebhookAdapterId | null, t: Translate): s
 }
 
 function whereWords(where: WebhookWhere, t: Translate, intlLocale: string): string {
-  const values = new Intl.ListFormat(intlLocale, { type: 'disjunction' }).format(where.values ?? [])
+  const values = formatList(t, where.values ?? [], intlLocale, { type: 'disjunction' })
   switch (where.op) {
     case '=':
     case 'in':

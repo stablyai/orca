@@ -1,16 +1,16 @@
 import { ArrowLeft, Bell } from 'lucide-react'
 
-import { useAppStore } from '@/store'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useActivityUnreadCount } from './events/useActivityUnreadCount'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function ActivityTitlebarControls(): React.JSX.Element {
   const t = useTranslate()
   const unreadCount = useActivityUnreadCount()
-  const closeActivityPage = useAppStore((s) => s.closeActivityPage)
+  const closeActivityPage = appStoreActions.closeActivityPage
 
   return (
     <div className="flex h-full min-w-0 flex-1 items-center gap-3 border-l border-border px-3">

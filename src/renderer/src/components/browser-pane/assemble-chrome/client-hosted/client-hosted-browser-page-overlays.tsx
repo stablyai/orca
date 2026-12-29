@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import {
   BrowserPageFeedbackBadge,
   type BrowserPageFeedbackBadgeHandle
@@ -7,7 +7,7 @@ import { BrowserLinkStatusBubble } from '../feedback/browser-link-status-bubble'
 import BrowserFind from '../find/BrowserFind'
 import { BrowserPasswordFillDropdown } from '../../passwords/BrowserPasswordFillDropdown'
 
-/** What the desktop draws over a This-device page: zoom badge, saved logins, find bar, link status. */
+/** Isolated z-10 overlay layer over a client-hosted page so overlays sit above the body-mounted webview and below shell chrome. */
 export function ClientHostedBrowserPageOverlays({
   browserPageId,
   isActive,
@@ -16,7 +16,8 @@ export function ClientHostedBrowserPageOverlays({
   feedbackBadgeRef,
   findOpen,
   onCloseFind,
-  guestGeneration
+  guestGeneration,
+  children
 }: {
   browserPageId: string
   isActive: boolean
@@ -26,9 +27,14 @@ export function ClientHostedBrowserPageOverlays({
   findOpen: boolean
   onCloseFind: () => void
   guestGeneration: number | null
+  children?: ReactNode
 }): React.JSX.Element {
   return (
-    <>
+    <div
+      ref={containerRef}
+      data-client-hosted-browser-overlays=""
+      className="pointer-events-none absolute inset-0 z-10 isolate"
+    >
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       <BrowserPasswordFillDropdown
         isActive={isActive}
@@ -44,6 +50,7 @@ export function ClientHostedBrowserPageOverlays({
         guestGeneration={guestGeneration}
       />
       <BrowserLinkStatusBubble browserPageId={browserPageId} />
-    </>
+      {children}
+    </div>
   )
 }

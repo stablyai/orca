@@ -2,13 +2,13 @@ import { recordBrowserExtensionUsed } from '../../../telemetry/browser-extension
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
 import { webContents } from 'electron'
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
-import type { BrowserExtensionActionResult } from '../../../../shared/browser/extensions/browser-extension-types'
+import type { BrowserExtensionActionResult } from '#shared/browser/extensions/browser-extension-types'
 import {
   BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL,
   type BrowserExtensionAnchorRect,
   type BrowserExtensionToolbarAction,
   type BrowserExtensionToolbarState
-} from '../../../../shared/browser/extensions/browser-extension-toolbar-types'
+} from '#shared/browser/extensions/browser-extension-toolbar-types'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {
   emitBrowserExtensionEvent,
@@ -47,10 +47,12 @@ import {
 import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { getPinnedBrowserExtensionIds } from './browser-extension-toolbar-pins'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
+import { sendToAllFullWindowsOrFallback } from '../../../window/app-window-routing'
 import {
   parseChromeExtensionUrl,
   resolveBrowserExtensionRequestedUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
+import { errorMessage } from '#shared/errors/error-message'
 
 const TOOLBAR_CHANGED_DELAY_MS = 50
 
@@ -221,7 +223,7 @@ export function activateBrowserExtensionAction(args: {
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 
@@ -270,7 +272,7 @@ export function installBrowserExtensionToolbarNotifications(): void {
       changedTimer = null
       const mainWindow = getBrowserExtensionMainWindow()
       for (const changed of changedProfiles) {
-        mainWindow?.webContents.send(BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
+        sendToAllFullWindowsOrFallback(mainWindow, BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
           profileId: changed
         })
       }

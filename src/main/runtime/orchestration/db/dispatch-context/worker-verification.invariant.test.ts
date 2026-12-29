@@ -1,13 +1,60 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { expect, it } from 'vitest'
-import { runWorkspaceScript } from '../../../../workspace-hooks/hooks'
+import { runWorkspaceScript } from '../../../../workspace-hooks/run-workspace-script'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
+import { configuredVerificationCommand } from '../../workers/reports/worker-verification-config'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import { getWorkerVerification, type WorkerVerification } from '../worker-verification-store'
+
+it('does not run a path-only verifier when two SSH projects share that path', () => {
+  const one = { id: 'repo_one', path: '/srv/project', displayName: 'Project', connectionId: 'one' }
+  const two = { ...one, id: 'repo_two', connectionId: 'two' }
+  const config = JSON.stringify({
+    'ssh:one|/srv/project': { test: 'test-one' },
+    '/srv/project': { test: 'test-unqualified' }
+  })
+
+  expect(configuredVerificationCommand(config, one, 'ssh:one', 'test', () => [one, two])).toBe(
+    'test-one'
+  )
+  expect(
+    configuredVerificationCommand(config, two, 'ssh:two', 'test', () => [one, two])
+  ).toBeUndefined()
+  expect(configuredVerificationCommand(config, two, 'ssh:two', 'test', () => [two])).toBe(
+    'test-unqualified'
+  )
+})
+
+it.skipIf(process.platform === 'win32')(
+  'waits for a TERM-ignoring verifier descendant to exit before returning a timeout',
+  async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'orca-native-verify-'))
+    try {
+      const result = await runWorkspaceScript(
+        'verify',
+        'trap "" TERM; sleep 60 & printf "child=%s\n" "$!"; wait',
+        cwd,
+        { path: cwd, id: 'repo_verify', displayName: 'Verify' },
+        undefined,
+        { timeoutMs: 1_000, outputTailBytes: 1_024 }
+      )
+      const pid = result.output.match(/child=(\d+)/)?.[1]
+      expect(pid).toBeDefined()
+      expect(result.success).toBe(false)
+      expect(result.terminationUnconfirmed).toBeUndefined()
+      const processState = await runProcess({ program: 'ps', args: ['-o', 'stat=', '-p', pid!] })
+      expect(processState.stdout.trim()).toMatch(/^(?:Z.*)?$/)
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  },
+  10_000
+)
 
 it.each([false, true])(
   'requires a passing check before releasing dependents (stalled prompt: %s)',
@@ -18,20 +65,24 @@ async function checkDependentRelease(stalledPrompt: boolean) {
   const cwd = await mkdtemp(join(tmpdir(), 'orca-worker-verify-'))
   const db = new OrchestrationDb(':memory:')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Verify the worker result',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
-    const task = db.createTask({ runId: run.id, spec: 'Run the checks', verify: 'test' })
-    const dependent = db.createTask({ runId: run.id, spec: 'Consume results', deps: [task.id] })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId: run.id, spec: 'Run the checks', verify: 'test' })
+    const dependent = db.tasks.createTask({
+      runId: run.id,
+      spec: 'Consume results',
+      deps: [task.id]
+    })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       taskId: task.id,
       startOptions: {},
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: 'term_worker',
       paneKey: null,
@@ -41,15 +92,19 @@ async function checkDependentRelease(stalledPrompt: boolean) {
       setupState: 'skipped'
     })
     if (stalledPrompt) {
-      db.failWorkerStart(dispatch.id, 'awaiting_agent_input', AGENT_PROMPT_STALLED_ERROR)
+      db.workerDispatches.failWorkerStart(
+        dispatch.id,
+        'awaiting_agent_input',
+        AGENT_PROMPT_STALLED_ERROR
+      )
     } else {
-      db.markWorkerDispatchReady(dispatch.id)
+      db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     }
     const report = (verification?: WorkerVerification) =>
-      db.commitWorkerDoneMessageMutation(() =>
+      db.messages.commitMessageMutation(() =>
         reconcileLifecycleMessage(
           db,
-          db.insertMessage({
+          db.messages.insertMessage({
             from: 'term_worker',
             to: `run:${run.id}`,
             subject: 'Tests finished',
@@ -86,8 +141,8 @@ async function checkDependentRelease(stalledPrompt: boolean) {
         outputTail: check.output
       })
     ).toMatchObject({ action: 'rejected', code: 'verification_failed' })
-    expect(db.getTask(task.id)?.status).toBe(stalledPrompt ? 'failed' : 'dispatched')
-    expect(db.getTask(dependent.id)?.status).toBe('pending')
+    expect(db.tasks.getTask(task.id)?.status).toBe(stalledPrompt ? 'failed' : 'dispatched')
+    expect(db.tasks.getTask(dependent.id)?.status).toBe('pending')
     expect(getWorkerVerification(db, task.id)).toMatchObject({
       dispatchId: dispatch.id,
       status: 'failed',
@@ -105,8 +160,8 @@ async function checkDependentRelease(stalledPrompt: boolean) {
     expect(report({ status: 'passed', exitCode: 0, outputTail: passed.output })).toMatchObject({
       action: 'completed'
     })
-    expect(db.getTask(task.id)?.status).toBe('completed')
-    expect(db.getTask(dependent.id)?.status).toBe('ready')
+    expect(db.tasks.getTask(task.id)?.status).toBe('completed')
+    expect(db.tasks.getTask(dependent.id)?.status).toBe('ready')
   } finally {
     db.close()
     await rm(cwd, { recursive: true, force: true })
@@ -116,17 +171,17 @@ async function checkDependentRelease(stalledPrompt: boolean) {
 it('keeps the accepted circuit-break report when the coordinator reads it again', () => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Recheck before completing',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: null
     })
-    const task = db.createTask({ runId: run.id, spec: 'Run the checks', verify: 'test' })
+    const task = db.tasks.createTask({ runId: run.id, spec: 'Run the checks', verify: 'test' })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
     let finalMessageId = ''
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const checked = db.commitWorkerDoneMessageMutation(() => {
-        const message = db.insertMessage({
+      const checked = db.messages.commitMessageMutation(() => {
+        const message = db.messages.insertMessage({
           from: 'term_worker',
           to: `run:${run.id}`,
           subject: 'Tests finished',
@@ -147,10 +202,10 @@ it('keeps the accepted circuit-break report when the coordinator reads it again'
       })
       expect(checked.action).toBe(attempt === 3 ? 'failed' : 'rejected')
     }
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('circuit_broken')
-    const message = db.getMessageById(finalMessageId)!
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('circuit_broken')
+    const message = db.inbox.getMessageById(finalMessageId)!
     expect(reconcileLifecycleMessage(db, message).action).toBe('failed')
-    expect(db.getMessageById(finalMessageId)?.subject).toBe('Tests finished')
+    expect(db.inbox.getMessageById(finalMessageId)?.subject).toBe('Tests finished')
   } finally {
     db.close()
   }

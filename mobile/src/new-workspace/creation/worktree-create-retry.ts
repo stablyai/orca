@@ -25,9 +25,13 @@ import {
 } from '../../session/agent-launch/agent-launch-request'
 import { isAgentLaunchReplayUnsupportedRefusal } from '../../../../src/shared/agent-launch/contracts/agent-launch-replay-refusal'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
-import { hostCreateCapacityMessage } from './runtime/new-workspace-create-copy'
+import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../src/shared/orchestration/orchestration-retry-request-id'
+import {
+  hostCreateCapacityMessage,
+  uncertainCreateMessage
+} from './runtime/new-workspace-create-copy'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
-import type { WorkspaceCreateParams } from './workspace-create-params'
+import type { RepoChoices, WorkspaceCreateParams } from './workspace-create-params'
 import type {
   WorktreeCreateIdempotencyProbe,
   WorktreeCreateIdempotencySupport
@@ -50,8 +54,8 @@ export type WorktreeCreateResult =
       warning?: string
       setupTrustMismatch?: SetupTrustMismatch
     }
-  /** `replayed`: the refusal answered a resend after a lost reply, so the first send may have created it. */
-  | { error: string; replayed?: true }
+  /** `replayed`: the refusal answered a resend after a lost reply; `outcomeUnknown`: host could not confirm the prior attempt. */
+  | { error: string; replayed?: true; outcomeUnknown?: true }
 
 export type WorktreeCreateParent = Required<
   Pick<WorkspaceCreateParams, 'parentWorkspace' | 'parentWorkspaceOrigin'>
@@ -67,6 +71,7 @@ export type CreateWorktreeWithNameRetryArgs = {
   agentLaunch?: WorktreeCreateAgentLaunch
   maxAttempts?: number
   /** The workspace the new worktree is attached to, on every attempt. */
+  repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
   /** Pins setup to the content the user approved; repo trust sends none. */
   approvedSetupHash?: string
@@ -87,20 +92,24 @@ export async function createWorktreeWithNameRetry(
   const mintLaunchOperationId = args.mintLaunchOperationId ?? structuredSessionOperationId
   let lastError: string | null = null
   let lastReplayed = false
+  let lastOutcomeUnknown = false
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const candidateName = args.nameWasGenerated
       ? getGeneratedWorktreeCreateRetryCandidate(baseName, attempt)
       : getClientWorktreeCreateCandidate(baseName, attempt)
     const candidateParams = {
       ...buildParams(candidateName, attempt),
+      ...args.repoChoices,
       ...args.parent,
       ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {})
     }
-    if (attempt === 0 && candidateParams.branchIntent) {
-      if ((await args.branchIntentSupported) !== true) {
-        return {
-          error: BRANCH_CHOICE_NEEDS_NEWER_HOST
-        }
+    if (
+      attempt === 0 &&
+      candidateParams.branchIntent &&
+      (await args.branchIntentSupported) !== true
+    ) {
+      return {
+        error: BRANCH_CHOICE_NEEDS_NEWER_HOST
       }
     }
     // Only advertised idempotency permits replay; use one key per candidate and a new key for each collision suffix.
@@ -160,6 +169,11 @@ export async function createWorktreeWithNameRetry(
     }
     lastError = response.error.message
     lastReplayed = replayed
+    if (response.error.code === RETRY_NOT_REPLAYABLE_CODE) {
+      lastError = uncertainCreateMessage(false)
+      lastOutcomeUnknown = true
+      break
+    }
     // The host's capacity text is English-only; replayed still marks an earlier send as uncertain.
     if (response.error.code === 'mutation_ledger_full') {
       lastError = hostCreateCapacityMessage()
@@ -179,7 +193,8 @@ export async function createWorktreeWithNameRetry(
     error:
       lastError ??
       translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace'),
-    ...(lastReplayed ? { replayed: true as const } : {})
+    ...(lastReplayed ? { replayed: true as const } : {}),
+    ...(lastOutcomeUnknown ? { outcomeUnknown: true as const } : {})
   }
 }
 
@@ -265,7 +280,7 @@ function sendWorktreeCreateResilient(
       : null
   return sendReplayingAmbiguousDelivery(
     client,
-    () =>
+    ({ replayOnly }) =>
       launchAgent
         ? launchOperationId
           ? agentLaunchReplayRun.request(
@@ -281,9 +296,13 @@ function sendWorktreeCreateResilient(
               agentLaunchCreateParams(launchAgent, params, launchOperationId, launchPrompt),
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
-        : worktreeCreateRun.request(client, params, {
-            timeoutMs: WORKTREE_CREATE_TIMEOUT_MS
-          }),
+        : worktreeCreateRun.request(
+            client,
+            replayOnly && worktreeCreateIdempotency && worktreeCreateIdempotency.replayOnly
+              ? { ...params, clientMutationReplayOnly: true }
+              : params,
+            { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
+          ),
     replay
   )
 }

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   FILL_ELEMENT_FUNCTION,
@@ -21,6 +20,7 @@ import {
   type AgentBrowserStep,
   type ExternalChromiumBrowserSession
 } from './external-chromium-browser-session'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type PageInputSession = Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps'>
 
@@ -208,14 +208,14 @@ function readAttrString(result: unknown): string {
   if (typeof result === 'string') {
     return result
   }
-  return isRecord(result) && typeof result.value === 'string' ? result.value : ''
+  return isPlainRecord(result) && typeof result.value === 'string' ? result.value : ''
 }
 
 function maskPasswordGetValue(valueResult: unknown): unknown {
   if (typeof valueResult === 'string') {
     return valueResult.length > 0 ? PASSWORD_VALUE_MASK : ''
   }
-  if (isRecord(valueResult) && typeof valueResult.value === 'string') {
+  if (isPlainRecord(valueResult) && typeof valueResult.value === 'string') {
     return { ...valueResult, value: valueResult.value.length > 0 ? PASSWORD_VALUE_MASK : '' }
   }
   return valueResult

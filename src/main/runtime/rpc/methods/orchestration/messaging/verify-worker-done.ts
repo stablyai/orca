@@ -9,17 +9,14 @@ import {
 } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { parseRemoteWorkerPayload } from './message-payload'
 import { lifecycleRefusal } from './worker-lifecycle-send-refusal'
-import {
-  sendPointToPointMessage,
-  type PointToPointArgs,
-  type PointToPointReceipt
-} from './send-point-to-point'
+import { sendPointToPointMessage, type PointToPointArgs } from './send-point-to-point'
 
 const checksInFlight = new Set<string>()
+const checksWithUnconfirmedShutdown = new Set<string>()
 
 export async function sendPointToPointWithWorkerVerification(
   args: PointToPointArgs
-): Promise<PointToPointReceipt> {
+): Promise<ReturnType<typeof sendPointToPointMessage>> {
   const { params, runtime, db, from, dispatchId, senderPaneKey, resolveProcessIncarnation } = args
   args.revalidateLegacyCoordinator?.()
   if (params.type !== 'worker_done') {
@@ -28,7 +25,7 @@ export async function sendPointToPointWithWorkerVerification(
   const report = parseRemoteWorkerPayload(params.payload)
   const candidate =
     dispatchId && report?.outcome === 'succeeded'
-      ? db.getDispatchContextById(dispatchId)
+      ? db.dispatches.getDispatchContextById(dispatchId)
       : undefined
   const taskVerification = candidate && getWorkerVerification(db, candidate.task_id)
   const check =
@@ -57,22 +54,29 @@ export async function sendPointToPointWithWorkerVerification(
     })
       ? { dispatchId: candidate.id, command: taskVerification.command }
       : undefined
-  if (check && checksInFlight.has(check.dispatchId)) {
-    throw new OrchestrationError(
-      'verification_pending',
-      'Verification is already running for this Dispatch.'
-    )
-  }
   const checkedProcess = check && resolveProcessIncarnation()
   const verificationWorkspace = (id: string) =>
-    db.getWorkerDispatch(id)?.worktree_id ??
-    runtime.getOrchestrationDispatchAuthority(from)?.worktreeId
-  if (check) {
-    checksInFlight.add(check.dispatchId)
+    db.workerDispatches.getWorkerDispatch(id)?.worktree_id ??
+    runtime.parts.orchestration.getOrchestrationDispatchAuthority(from)?.worktreeId
+  const workspaceId = check && verificationWorkspace(check.dispatchId)
+  const checkKey = workspaceId ?? check?.dispatchId
+  if (checkKey && checksWithUnconfirmedShutdown.has(checkKey)) {
+    throw new OrchestrationError(
+      'verification_termination_unconfirmed',
+      'Orca could not confirm that the previous verifier stopped. Confirm it has stopped before restarting Orca and retrying.'
+    )
+  }
+  if (checkKey && checksInFlight.has(checkKey)) {
+    throw new OrchestrationError(
+      'verification_pending',
+      'Verification is already running for this workspace.'
+    )
+  }
+  if (checkKey) {
+    checksInFlight.add(checkKey)
   }
 
   try {
-    const workspaceId = check && verificationWorkspace(check.dispatchId)
     const verification = check
       ? workspaceId
         ? await runWorkerVerification(runtime, workspaceId, check.command)
@@ -82,6 +86,16 @@ export async function sendPointToPointWithWorkerVerification(
             outputTail: 'The Dispatch has no managed workspace.'
           }
       : undefined
+    if (verification?.status === 'termination_unconfirmed') {
+      if (checkKey) {
+        checksWithUnconfirmedShutdown.add(checkKey)
+      }
+      throw new OrchestrationError(
+        'verification_termination_unconfirmed',
+        'Orca could not confirm that the verification process tree stopped.',
+        { outputTail: verification.outputTail }
+      )
+    }
     if (
       check &&
       (resolveProcessIncarnation() !== checkedProcess ||
@@ -94,8 +108,8 @@ export async function sendPointToPointWithWorkerVerification(
     }
     return sendPointToPointMessage(args, verification)
   } finally {
-    if (check) {
-      checksInFlight.delete(check.dispatchId)
+    if (checkKey) {
+      checksInFlight.delete(checkKey)
     }
   }
 }

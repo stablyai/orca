@@ -5,15 +5,16 @@ import {
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type {
-  AgentSessionRewindCheckpointAvailability,
-  AgentSessionRewindResult
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindCheckpointAvailability } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
+  agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
+  queuedMessagesBlockRewind,
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import { isBotGroupMemberSession } from '../../../../../src/shared/bots/groups/bot-group'
+import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
@@ -39,6 +40,8 @@ const rewindCheckpointSchema = z.discriminatedUnion('canRestoreFiles', [
       'no-checkpoint',
       'capture-failed',
       'workspace-busy',
+      'folder-changed',
+      'folder-unverified',
       'checkpoint-unavailable'
     ])
   })
@@ -56,7 +59,7 @@ const rewindCheckpointRead = bindDeferredRpcOperation(
 
 const useAgentSessionRewind = createAgentSessionRewindHook(
   { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState },
-  sayMobileNativeChatRewind
+  (notice, left) => sayMobileNativeChatRewind(notice, undefined, left)
 )
 const presentation = () => () => true
 
@@ -84,7 +87,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     backgroundTasks: MobileStructuredBackgroundTasks
     sendsOut: MobileStructuredSendsOut
     commandPendingRef: { readonly current: boolean }
-    queuedMessages: readonly unknown[] | null
+    queuedMessages: Parameters<typeof queuedMessagesBlockRewind>[0]
     send: (...input: A) => Promise<MobileNativeChatSendOutcome>
   }
 ) {
@@ -98,14 +101,14 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const filesForwarded = useRouteRelaysCapability(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY)
   const offered = args.hostSupport?.phoneRewind === true && forwarded
   const supportsFileRewind = offered && args.hostSupport?.rewindFiles === true && filesForwarded
-  // Desktop's busy facts: the host refuses a rewind behind any of them, queued cards included.
+  // Desktop's busy facts.
   const blocked =
     args.turnId !== null ||
     args.backgroundTasks.view.isMonitoring ||
     actionableStructuredPrompts(state).length > 0 ||
     args.sendsOut.sending() ||
     args.commandPendingRef.current ||
-    (args.queuedMessages?.length ?? 0) > 0
+    queuedMessagesBlockRewind(args.queuedMessages)
   const checkCheckpoint = useCallback(
     async (
       itemId: string,
@@ -138,7 +141,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
         return { kind: 'dropped' }
       }
       const { itemId, expectedEpoch, restoreFiles } = fields
-      const result = await requestStructuredAgentSessionMutation<AgentSessionRewindResult>({
+      const result = await requestStructuredAgentSessionMutation({
         client,
         method: 'agentSession.rewind',
         fingerprintMethod: 'agentSession.rewind',
@@ -170,8 +173,13 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       capturePresentation: presentation,
       ...(composerScopeKey
         ? {
-            returnToComposer: (itemId, blocks) =>
-              returnMobileNativeChatMessageToComposer(composerScopeKey, `rewound-${itemId}`, blocks)
+            returnToComposer: (itemId, message) =>
+              returnMobileNativeChatMessageToComposer(
+                composerScopeKey,
+                `rewound-${itemId}`,
+                message.blocks,
+                message.skills
+              )
           }
         : {}),
       // A dropped link (the app in the background) reads nothing, so a late reset isn't a failure.
@@ -203,11 +211,30 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     ]
   )
   const { admitsSend, surface } = useAgentSessionRewind(input)
+  const rewindUnavailable = useMemo<MobileNativeChatRewindUnavailable | null>(
+    () =>
+      surface
+        ? null
+        : isBotGroupMemberSession(sessionId)
+          ? { kind: 'notice', notice: 'unsupported' }
+          : !args.enabled || !connected
+            ? { kind: 'notice', notice: 'unavailable' }
+            : args.hostSupport != null && !offered
+              ? { kind: 'host-update' }
+              : {
+                  kind: 'notice',
+                  notice:
+                    rewindSupport?.support.supported === false
+                      ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+                      : 'unavailable'
+                },
+    [args.enabled, args.hostSupport, connected, offered, rewindSupport, sessionId, surface]
+  )
   const { send } = args
   const sendWithOutcome = useCallback(
     (...sent: A): Promise<MobileNativeChatSendOutcome> =>
       admitsSend() ? send(...sent) : Promise.resolve('rejected'),
     [admitsSend, send]
   )
-  return { rewind: surface, sendWithOutcome }
+  return { rewind: surface, rewindUnavailable, sendWithOutcome }
 }

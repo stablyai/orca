@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo, WorktreeOwnership } from '../../../../shared/worktree/types'
 import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
+import { folderUpgradeBridgeOffline } from '../folder-upgrade-worktree-path'
 import type { WorktreeVisibilitySourceMatch } from '../../../../shared/worktree/visibility/visibility-sources'
 
 export const META_FLAG_EXISTS = 1
@@ -24,7 +25,10 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     externalWorktreeVisibilityLegacy: r.externalWorktreeVisibilityLegacy,
     agentWorktreeVisibility: r.agentWorktreeVisibility,
     customWorktreeVisibilitySources: r.customWorktreeVisibilitySources,
-    worktreeVisibilitySourcePreferences: r.worktreeVisibilitySourcePreferences
+    worktreeVisibilitySourcePreferences: r.worktreeVisibilitySourcePreferences,
+    forgottenWorktreePaths: r.forgottenWorktreePaths,
+    // Decided in main: the worker has no offline state of its own.
+    wslBridgeOffline: folderUpgradeBridgeOffline(r)
   }
 }
 

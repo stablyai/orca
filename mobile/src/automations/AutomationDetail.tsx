@@ -179,7 +179,11 @@ export function AutomationDetail(props: {
         />
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
-        <ListRow title={automation.prompt} wrapTitle {...drill('prompt')} />
+        <ListRow
+          title={automation.prompt}
+          wrapTitle
+          onPress={editable ? () => props.onEdit('prompt') : undefined}
+        />
       </SettingsSection>
     </>
   )
@@ -203,7 +207,7 @@ export function automationDetailBar(
   return {
     page: {
       title: row.automation.name,
-      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale),
+      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale, row.pausedBot),
       onBack
     },
     trailing: <AutomationDetailMenu {...actions} name={row.automation.name} />

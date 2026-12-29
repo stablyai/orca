@@ -1,6 +1,11 @@
 import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import { isManagedPaneDisplayNone } from '../terminal-fit/pane-display-visibility'
-import { requestFullViewportPresent } from './terminal-render-pause-release'
+import {
+  cancelPendingSyncPresent,
+  presentFullViewportNow,
+  presentWhenSyncCloses,
+  requestFullViewportPresent
+} from './terminal-render-pause-release'
 
 /** Viewport presentation also serves DOM panes; keep visibility retries separate from WebGL lifecycle. */
 
@@ -11,6 +16,7 @@ const pendingDisplayedPresentRetries = new WeakMap<ManagedPaneInternal, Displaye
 const presentRetryCancellations = new WeakMap<ManagedPane['terminal'], Set<() => void>>()
 
 export function cancelPendingTerminalViewportPresents(terminal: ManagedPane['terminal']): void {
+  cancelPendingSyncPresent(terminal)
   for (const cancel of presentRetryCancellations.get(terminal) ?? []) {
     cancel()
   }
@@ -71,9 +77,9 @@ function schedulePresentWhenDisplayed(pane: ManagedPaneInternal): void {
 }
 
 /** Retain the coherent canvas during DEC 2026: mid-frame forced painting exposes erase/repaint flashes (#32198). Reveal/atlas recovery waits, bounded by xterm’s synchronized-output safety timeout. */
-export function presentPaneViewport(pane: ManagedPane): void {
+export function presentPaneViewport(pane: ManagedPane, synchronous = false): void {
   const internal = pane as ManagedPaneInternal
-  if (internal.webglDisabledAfterContextLoss) {
+  if (internal.webglDisabledAfterContextLoss && internal.webglAddon != null) {
     return
   }
   try {
@@ -84,11 +90,34 @@ export function presentPaneViewport(pane: ManagedPane): void {
       schedulePresentWhenDisplayed(internal)
       return
     }
+    if (synchronous) {
+      presentSynchronousViewport(pane)
+      return
+    }
     if (!requestFullViewportPresent(pane.terminal)) {
       // DOM panes can retain stale pixels too; refresh without requiring WebGL.
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }
   } catch {
     /* ignore — pane may have been disposed in the meantime */
+  }
+}
+
+function presentSynchronousViewport(pane: ManagedPane): void {
+  const { terminal } = pane
+  const presentNow = (): void => {
+    if (!presentFullViewportNow(terminal)) {
+      terminal.refresh(0, terminal.rows - 1)
+    }
+  }
+  presentNow()
+  const view = terminal.element?.ownerDocument.defaultView
+  if (view) {
+    presentWhenSyncCloses(terminal, view, () => {
+      // A hide can beat both suspension and the next ResizeObserver entry.
+      if (terminal.element?.isConnected && !isManagedPaneDisplayNone(pane)) {
+        presentNow()
+      }
+    })
   }
 }

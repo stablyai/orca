@@ -104,6 +104,7 @@ function baseResult(
   )
   return {
     ...(executionHostId ? { executionHostId } : {}),
+    ...(entry.ownerWindowKey ? { ownerWindowKey: entry.ownerWindowKey } : {}),
     paletteIdentity: encodePaletteIdentity([
       'simulator-tab',
       executionHostId ?? '',

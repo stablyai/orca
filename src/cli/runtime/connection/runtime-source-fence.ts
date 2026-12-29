@@ -8,13 +8,15 @@ import type {
   ExpectedRuntimeSource,
   RuntimeRpcResponse
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getDefaultUserDataPath, getPlatformUserDataPath } from '../profile/metadata'
 import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import { sendRequest } from './transport'
 import { RuntimeClientError } from './types'
 
-type StatusProbe = (metadata: RuntimeMetadata) => Promise<RuntimeRpcResponse<RuntimeStatus>>
+type StatusProbe = (
+  metadata: RuntimeMetadata
+) => Promise<RuntimeRpcResponse<RpcResultByMethod['status.get']>>
 
 /** A different nondefault profile opts out of the inherited runtime fence. */
 export function resolveFencedRuntimeSource(
@@ -160,6 +162,6 @@ export function createRuntimeSourceFence(
   probeTimeoutMs: number
 ): RuntimeSourceFence {
   return new RuntimeSourceFence(resolveEnvRuntimeSource(env, userDataPath), (metadata) =>
-    sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, probeTimeoutMs)
+    sendRequest<RpcResultByMethod['status.get']>(metadata, 'status.get', undefined, probeTimeoutMs)
   )
 }

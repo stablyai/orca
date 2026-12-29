@@ -7,15 +7,6 @@ import { PickerModal, type PickerOption } from '../../components/sheets/PickerMo
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HostProfile } from '../../host-catalog/host-profile'
-
-/** The desktop a per-desktop tab shows; it stays put until the user picks another or it is unpaired. */
-export function useHomeTabHost(hosts: readonly HostProfile[], preferred: readonly HostProfile[]) {
-  const [picked, setPicked] = useState<string | null>(null)
-  const host =
-    hosts.find((candidate) => candidate.id === picked) ?? preferred[0] ?? hosts[0] ?? null
-  return { host, pick: setPicked }
-}
 
 /** The computer a Home tab shows, named under its title; `choose` is absent with nothing to choose from. */
 export type HomeTabComputer = {

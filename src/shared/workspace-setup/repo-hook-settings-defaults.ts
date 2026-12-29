@@ -1,4 +1,4 @@
-import { DEFAULT_SETUP_AGENT_STARTUP_POLICY } from '../agent-launch/startup/setup-agent-startup-policy'
+import { DEFAULT_SETUP_AGENT_STARTUP_POLICY } from './setup-agent-startup-policy'
 import type { RepoHookSettings, SetupAgentStartupPolicy } from './orca-yaml-hook-types'
 
 export function getDefaultRepoHookSettings(): RepoHookSettings {
@@ -17,6 +17,16 @@ export function getRepoSetupAgentStartupPolicy(repo?: {
   hookSettings?: Pick<RepoHookSettings, 'setupAgentStartupPolicy'>
 }): SetupAgentStartupPolicy {
   return repo?.hookSettings?.setupAgentStartupPolicy ?? DEFAULT_SETUP_AGENT_STARTUP_POLICY
+}
+
+/** The owner as saved, or with the startup policy chosen for one create. */
+export function withRequestedStartupPolicy<T extends { hookSettings?: RepoHookSettings }>(
+  owner: T,
+  requested: SetupAgentStartupPolicy | undefined
+): T {
+  return requested
+    ? { ...owner, hookSettings: buildSetupAgentStartupHookSettings(owner.hookSettings, requested) }
+    : owner
 }
 
 /** The repo's whole hook settings with a new startup policy, as repo.update replaces them. */

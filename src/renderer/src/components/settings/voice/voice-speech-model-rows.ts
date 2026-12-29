@@ -31,7 +31,8 @@ export function voiceSpeechModelRows(
   catalog: readonly SpeechModelManifest[],
   modelStates: readonly SpeechModelState[],
   tab: VoiceSpeechModelTab,
-  language: string
+  language: string,
+  selectedModelId?: string
 ): VoiceSpeechModelRowData[] {
   const supported: VoiceSpeechModelRowData[] = []
   const unsupported: VoiceSpeechModelRowData[] = []
@@ -41,6 +42,13 @@ export function voiceSpeechModelRows(
       continue
     }
     const state = modelStates.find((s) => s.id === manifest.id)
+    if (
+      manifest.hiddenByDefault &&
+      manifest.id !== selectedModelId &&
+      (!state || (state.status === 'not-downloaded' && !state.needsUpdate))
+    ) {
+      continue
+    }
     if (!isOfferedSpeechModel(manifest)) {
       // Retired models stay listed only while their files are on disk.
       if (manifest.provider === 'local' && (state?.status === 'ready' || state?.needsUpdate)) {

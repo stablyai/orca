@@ -9,6 +9,8 @@ import { readProviderRelayKeepSpec } from './provider-relay-keep-spec'
 /** Kept lines share the record's memory budget with held requests; past these one is dropped. */
 const MAX_KEPT_LINE_CHARS = 1024 * 1024
 const MAX_KEPT_CHARS = 2 * 1024 * 1024
+const PER_SESSION_KEPT_BUDGET_CHARS = 1024 * 1024
+const MAX_SHARED_SERVER_KEPT_CHARS = 16 * 1024 * 1024
 /** Markers name a message kind, which comes before its payload; only a bounded head is scanned. */
 const MARKER_SCAN_CHARS = 64 * 1024
 /** Client requests awaited for keeping or listing; a client that never gets answers can't grow the map. */
@@ -282,6 +284,35 @@ export class ProviderRelayKeptState {
     }
   }
 
+  private maxKeptChars(sid?: string): number {
+    if (!this.spec?.perSession) {
+      return MAX_KEPT_CHARS
+    }
+    const sessions = this.sessionKeys.size + (sid && !this.sessionKeys.has(sid) ? 1 : 0)
+    return Math.min(
+      MAX_SHARED_SERVER_KEPT_CHARS,
+      Math.max(MAX_KEPT_CHARS, sessions * PER_SESSION_KEPT_BUDGET_CHARS)
+    )
+  }
+
+  private evictReplaceableLinesFor(neededChars: number, budget: number): void {
+    for (const [keptName, keptRecord] of this.kept) {
+      if (this.chars + neededChars <= budget) {
+        return
+      }
+      if (!keptName.startsWith('l:')) {
+        continue
+      }
+      this.kept.delete(keptName)
+      this.chars -= keptRecord.line.length
+      for (const [sessionId, keys] of this.sessionKeys) {
+        if (keys.delete(keptName) && keys.size === 0) {
+          this.sessionKeys.delete(sessionId)
+        }
+      }
+    }
+  }
+
   private keepLine(name: string, record: ProviderRelayRecord, sid?: string): void {
     const previous = this.kept.get(name)
     if (previous) {
@@ -291,11 +322,16 @@ export class ProviderRelayKeptState {
         this.sessionKeys.get(sid)?.delete(name)
       }
     }
-    // A line too large to keep drops the stale one: an older state is worse than none.
+    const budget = this.maxKeptChars(sid)
     if (
-      record.line.length > MAX_KEPT_LINE_CHARS ||
-      this.chars + record.line.length > MAX_KEPT_CHARS
+      record.line.length <= MAX_KEPT_LINE_CHARS &&
+      this.chars + record.line.length > budget &&
+      !name.startsWith('l:')
     ) {
+      this.evictReplaceableLinesFor(record.line.length, budget)
+    }
+    // A line too large to keep drops the stale one: an older state is worse than none.
+    if (record.line.length > MAX_KEPT_LINE_CHARS || this.chars + record.line.length > budget) {
       if (sid && this.sessionKeys.get(sid)?.size === 0) {
         this.sessionKeys.delete(sid)
       }

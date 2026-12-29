@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs'
 import { open, mkdir, rm, stat } from 'node:fs/promises'
 import { threadId } from 'node:worker_threads'
 import { dirname } from 'node:path'
@@ -16,25 +17,55 @@ export const MIN_GZIP_PLAIN_BYTES = 64 * 1024
 export const MAX_GZIP_PLAIN_BYTES = 1024 * 1024 * 1024
 const CHUNK_BYTES = 256 * 1024
 
+async function readExact(
+  handle: Awaited<ReturnType<typeof open>>,
+  buffer: Buffer,
+  position: number
+): Promise<number> {
+  let offset = 0
+  while (offset < buffer.length) {
+    const { bytesRead } = await handle.read(
+      buffer,
+      offset,
+      buffer.length - offset,
+      position + offset
+    )
+    if (bytesRead === 0) {
+      break
+    }
+    offset += bytesRead
+  }
+  return offset
+}
+
 /** Plain or gzip cache text; keep magic, declared length and body on the same opened generation. */
-export async function* decodedUsageCacheText(path: string): AsyncGenerator<string> {
+export async function* decodedUsageCacheText(
+  path: string,
+  onGzip?: (info: Stats) => void,
+  onGzipLength?: (bytes: number) => void
+): AsyncGenerator<string> {
   const handle = await open(path, 'r')
   try {
     const magic = Buffer.alloc(2)
-    await handle.read(magic, 0, 2, 0)
-    const gzip = magic[0] === 0x1f && magic[1] === 0x8b
+    const magicRead = await readExact(handle, magic, 0)
+    const gzip = magicRead === 2 && magic[0] === 0x1f && magic[1] === 0x8b
+    let info: Stats | undefined
     let expected = 0
     if (gzip) {
-      const { size } = await handle.stat()
+      info = await handle.stat()
+      const { size } = info
       if (size < 18) {
         throw new Error('Saved usage cache gzip stream is truncated.')
       }
       const footer = Buffer.alloc(4)
-      await handle.read(footer, 0, 4, size - 4)
+      if ((await readExact(handle, footer, size - 4)) < 4) {
+        throw new Error('Saved usage cache gzip stream is truncated.')
+      }
       expected = footer.readUInt32LE(0)
       if (expected < MIN_GZIP_PLAIN_BYTES || expected > MAX_GZIP_PLAIN_BYTES) {
         throw new Error('Saved usage cache gzip length is invalid.')
       }
+      onGzipLength?.(expected)
     }
     const input = handle.createReadStream({
       start: 0,
@@ -59,6 +90,9 @@ export async function* decodedUsageCacheText(path: string): AsyncGenerator<strin
       const remaining = decoder.end()
       if (remaining) {
         yield remaining
+      }
+      if (info) {
+        onGzip?.(info)
       }
     } finally {
       input.destroy()
@@ -86,8 +120,11 @@ export async function publishGzipUsageCache(
     if (next.done) {
       return false
     }
-    head.push(next.value)
     plainBytes += Buffer.byteLength(next.value)
+    if (plainBytes > maxPlainBytes) {
+      return false
+    }
+    head.push(next.value)
   }
   function* counted(): Generator<string> {
     yield* head

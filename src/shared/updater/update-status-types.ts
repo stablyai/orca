@@ -157,3 +157,18 @@ export type ReleaseBuildListResult =
       messageCode?: string
       messageParams?: Record<string, string | number>
     }
+
+export type InstallRefusalReason =
+  | 'busy'
+  | 'team-policy'
+  | 'unsupported-install'
+  | 'version-mismatch'
+
+/** Main's synchronous answer to a restart-to-update request; later aborts still arrive as events. */
+export type QuitAndInstallAdmission =
+  /** `deferred`: main restarts later, after macOS installer staging or an install already admitted. */
+  { accepted: true; deferred?: true } | { accepted: false; reason: InstallRefusalReason }
+
+export type InstallReadiness =
+  | { ok: true }
+  | { ok: false; reason: InstallRefusalReason | 'wsl-move-hold' }

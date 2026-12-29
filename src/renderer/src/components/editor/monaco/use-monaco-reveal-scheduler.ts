@@ -1,6 +1,8 @@
 import { useCallback, useRef } from 'react'
 import type { editor } from 'monaco-editor'
+import type { DiskMatch } from '@/store/slices/editor/types/pending-editor-reveal'
 import { MAX_REVEAL_CONTENT_WAIT_FRAMES, performReveal } from './monaco-reveal'
+import { locateDiskMatch } from './monaco-reveal-range'
 
 export type MonacoRevealScheduler = {
   clearTransientRevealHighlight: () => void
@@ -10,8 +12,10 @@ export type MonacoRevealScheduler = {
     line: number,
     column: number,
     matchLength: number,
+    diskMatch?: DiskMatch,
     onApplied?: () => void,
-    canApply?: () => boolean
+    canApply?: () => boolean,
+    canFocus?: () => boolean
   ) => void
 }
 
@@ -48,8 +52,10 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
       line: number,
       column: number,
       matchLength: number,
+      diskMatch?: DiskMatch,
       onApplied?: () => void,
-      canApply?: () => boolean
+      canApply?: () => boolean,
+      canFocus?: () => boolean
     ) => {
       cancelScheduledReveal()
       let waitFrames = 0
@@ -63,7 +69,8 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
             if (canApply?.() === false) {
               return
             }
-            const modelLineCount = editorInstance.getModel()?.getLineCount() ?? 0
+            const model = editorInstance.getModel()
+            const modelLineCount = model?.getLineCount() ?? 0
             if (line > 1 && modelLineCount < line && waitFrames < MAX_REVEAL_CONTENT_WAIT_FRAMES) {
               // Async opens can mount an empty model; wait before the target line is clamped to 1.
               waitFrames += 2
@@ -71,14 +78,20 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
               return
             }
 
+            const position = { line, column, matchLength }
+            const target =
+              model && diskMatch
+                ? locateDiskMatch(model.getLinesContent(), position, diskMatch)
+                : position
             performReveal(
               editorInstance,
-              line,
-              column,
-              matchLength,
+              target.line,
+              target.column,
+              target.matchLength,
               clearTransientRevealHighlight,
               revealDecorationRef,
-              revealHighlightTimerRef
+              revealHighlightTimerRef,
+              canFocus
             )
             onApplied?.()
           })

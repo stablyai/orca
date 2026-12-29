@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SlugRepo } from './github-repo-target-params'
-import { OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalPlainString,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 
 export const SlugAssignableUsers = lazyZodSchema(() =>
@@ -87,7 +92,9 @@ export const SlugPullRequestUpdate = lazyZodSchema(() =>
     updates: z.object({
       state: z.enum(['open', 'closed']).optional(),
       title: OptionalString,
-      body: OptionalString
+      body: OptionalPlainString,
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional()
     })
   })
 )
@@ -108,7 +115,8 @@ export const SlugIssueComment = lazyZodSchema(() =>
     repo: requiredString('Missing repo'),
     host: OptionalString,
     number: z.number().int().positive(),
-    body: requiredString('Comment body required')
+    body: requiredString('Comment body required'),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

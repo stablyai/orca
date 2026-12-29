@@ -1,15 +1,22 @@
+import type { ProcessTerminationBarrier } from '@orca/process-host/process-spec'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import {
   commandLineLength,
   MAX_COMMAND_LINE_CHARS
 } from '../../../shared/shell/launch/windows-command-line-budget'
 import { runProcess } from '@orca/process-host'
-import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
-import { resolveWslExecutablePath } from './wsl-executable-path'
+import {
+  getWslGuestEnvironment,
+  peekWslGuestEnvironment,
+  type WslGuestEnvironment
+} from './wsl-guest-environment'
+import { resolveWslExecutablePathAsync } from './wsl-executable-path'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
-/** Shared WSL argv/environment/payload rules; see docs/reference/wsl-command-execution.md. */
+/** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
 /** Choose login PATH needs explicitly; separating this from failure handling avoids contradictory lane/opt-out flags. */
 export type WslLoginPath =
@@ -48,7 +55,10 @@ export type WslSpec = WslCommand & {
   timeoutMs?: number
   maxOutputBytes?: number
   outputCapture?: 'head' | 'tail'
+  termination?: ProcessTerminationBarrier & { wrapGuestArgs: (args: readonly string[]) => string[] }
   signal?: AbortSignal
+  /** Asked right before each wsl.exe start (PATH probe, command); false skips it, so a stopped distro stays stopped. */
+  canStart?: () => Promise<boolean>
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -62,6 +72,7 @@ export type WslResult = {
   timedOut: boolean
   /** True when stdout or stderr hit `maxOutputBytes` and was clipped. */
   outputTruncated?: boolean
+  terminationConfirmed?: boolean
 }
 
 export const DEFAULT_WSL_TIMEOUT_MS = 30_000
@@ -87,12 +98,38 @@ function assertNotShellString(program: string): void {
 
 /** Always request UTF-8 for wsl.exe's own error messages; default UTF-16 would corrupt stderr even when guest output is ASCII (#9010). */
 function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
-  const merged: NodeJS.ProcessEnv = { ...process.env, ...env, WSL_UTF8: '1' }
-  // Exclude path-shaped variables from WSLENV translation or Windows values replace the guest's own paths.
+  const merged: NodeJS.ProcessEnv = { ...process.env }
+  let hasWslEnvOverride = false
+  if (process.platform === 'win32') {
+    const overridden = new Set([...Object.keys(env ?? {}), 'WSL_UTF8'].map((k) => k.toUpperCase()))
+    hasWslEnvOverride = overridden.has('WSLENV')
+    for (const key of Object.keys(merged)) {
+      const upper = key.toUpperCase()
+      if (overridden.has(upper)) {
+        delete merged[key]
+      } else if (key !== 'WSLENV' && upper === 'WSLENV') {
+        merged.WSLENV ??= merged[key]
+        delete merged[key]
+      }
+    }
+    const seenUpper = new Set<string>(['WSL_UTF8'])
+    for (const [key, value] of Object.entries(env ?? {})) {
+      const upper = key.toUpperCase()
+      // Keep all supplied lists until addWslEnvKeys combines their entries.
+      if (upper === 'WSLENV' || !seenUpper.has(upper)) {
+        merged[key] = value
+        seenUpper.add(upper)
+      }
+    }
+    merged.WSL_UTF8 = '1'
+  } else {
+    Object.assign(merged, env, { WSL_UTF8: '1' })
+  }
+  // Exclude path-shaped and interop control variables from WSLENV translation.
   const crossable = Object.keys(env ?? {}).filter(
-    (key) => !['PATH', 'HOME', 'TMP', 'TEMP'].includes(key)
+    (key) => !['PATH', 'HOME', 'TMP', 'TEMP', 'WSLENV', 'WSL_UTF8'].includes(key.toUpperCase())
   )
-  if (crossable.length > 0) {
+  if (crossable.length > 0 || hasWslEnvOverride) {
     addWslEnvKeys(merged, crossable)
   }
   return merged
@@ -159,6 +196,17 @@ async function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Prom
   }
 }
 
+function notStartedResult(environmentResolved: boolean, timedOut = false): WslResult {
+  return {
+    environmentResolved,
+    code: null,
+    stdout: '',
+    stderr: '',
+    timedOut,
+    outputTruncated: false
+  }
+}
+
 /** Missing preferred login PATH is nonfatal: use distro defaults and return environmentResolved=false. */
 export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.program !== undefined) {
@@ -169,41 +217,57 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   }
   const wantsEnvironment = spec.loginPath === 'preferred'
   if (spec.signal?.aborted) {
-    return {
-      environmentResolved: !wantsEnvironment,
-      code: null,
-      stdout: '',
-      stderr: '',
-      timedOut: false,
-      outputTruncated: false
-    }
+    return notStartedResult(!wantsEnvironment)
   }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
+  // canStart may take longer than the whole run has; a command started then is only killed.
+  const isTooLate = (): boolean => Date.now() >= deadline
+  // Neither lookup has a limit of its own.
+  const lookups = await raceWithAbort(
+    awaitWithinDeadline(
+      Promise.all([resolveWslExecutablePathAsync(), resolveWslInteropSpawnCwdAsync()]),
+      deadline,
+      Date.now
+    ),
+    spec.signal
+  )
+  if (spec.signal?.aborted || !lookups?.ok) {
+    return notStartedResult(!wantsEnvironment, !spec.signal?.aborted)
+  }
+  // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
+  const [program, hostCwd] = lookups.value
+
+  const mayProbe =
+    !wantsEnvironment ||
+    !spec.canStart ||
+    peekWslGuestEnvironment(spec.distro) !== undefined ||
+    (await spec.canStart())
+  if (spec.signal?.aborted || !mayProbe || isTooLate()) {
+    return notStartedResult(!wantsEnvironment, !spec.signal?.aborted && isTooLate())
+  }
 
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
+    ? await raceWithAbort(
+        getWslGuestEnvironment(spec.distro, probeBudgetMs, { program, cwd: hostCwd }),
+        spec.signal
+      )
     : null
-  if (spec.signal?.aborted) {
-    return {
-      environmentResolved: !wantsEnvironment || environment !== null,
-      code: null,
-      stdout: '',
-      stderr: '',
-      timedOut: false,
-      outputTruncated: false
-    }
+  const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
+  if (spec.signal?.aborted || !mayStart || isTooLate()) {
+    return notStartedResult(
+      !wantsEnvironment || environment !== null,
+      !spec.signal?.aborted && isTooLate()
+    )
   }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
-  const argvForm = buildGuestArgv(environment, spec, 'argv')
+  const wrapGuestArgs = spec.termination?.wrapGuestArgs ?? ((args: string[]) => args)
+  const argvForm = wrapGuestArgs(buildGuestArgv(environment, spec, 'argv'))
   // Windows counts executable, distro and --exec prefix in the same command-line budget.
-  const fullLine = [
-    resolveWslExecutablePath(),
-    ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })
-  ]
+  const fullLine = [program, ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })]
   // Prefer argv to preserve stdin; oversized unbounded hooks must use stdin or fail to spawn.
   const delivery: 'argv' | 'stdin' =
     spec.script !== undefined && commandLineLength(fullLine) > MAX_COMMAND_LINE_CHARS
@@ -212,24 +276,36 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (delivery === 'stdin' && spec.input !== undefined) {
     throw new Error('WSL script is too long to run beside stdin input')
   }
-  const argv = delivery === 'argv' ? argvForm : buildGuestArgv(environment, spec, 'stdin')
+  const argv =
+    delivery === 'argv' ? argvForm : wrapGuestArgs(buildGuestArgv(environment, spec, 'stdin'))
 
   // Probe and command share one deadline; never add an independent probe timeout.
   const remainingMs = Math.max(1, deadline - Date.now())
+  let terminationConfirmed = false
   const result = await runProcess(
     {
-      program: resolveWslExecutablePath(),
+      program,
       args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
-      // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
-      cwd: resolveWslInteropSpawnCwd(),
+      cwd: hostCwd,
       env: buildHostEnv(spec.env),
       input: delivery === 'stdin' ? spec.script : spec.input,
       timeoutMs: remainingMs,
       maxOutputBytes: spec.maxOutputBytes,
-      signal: spec.signal
+      signal: spec.signal,
+      ...(spec.termination
+        ? {
+            onTreeTerminationVerified: () => {
+              terminationConfirmed = true
+            }
+          }
+        : {}),
+      // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+      terminationBarrier: spec.termination ?? true
     },
     spec.outputCapture
   )
+  // Any run starts its distro; a background gate must stop holding "stopped" for it.
+  signalWslDistroLaunched(spec.distro)
 
   return {
     environmentResolved: !wantsEnvironment || environment !== null,
@@ -237,6 +313,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     stdout: result.stdout,
     stderr: result.stderr,
     timedOut: result.timedOut,
-    outputTruncated: result.outputTruncated ?? false
+    outputTruncated: result.outputTruncated ?? false,
+    ...(spec.termination ? { terminationConfirmed } : {})
   }
 }

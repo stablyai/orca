@@ -1,12 +1,14 @@
+import {
+  RELAY_CUT_KEYS_MAX,
+  RELAY_CUT_KEYS_OVERFLOW
+} from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
 import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import { AcpRelayAckFloor, type AcpInheritedCut } from './acp-relay-ack-floor'
 import { AcpRelayItemContinuation } from './acp-relay-item-continuation'
 import { acpSessionUpdateFields } from './acp-session-update-fields'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import type { AcpUpdateNormalization } from '../acp-dialects/acp-update-normalization-dialect'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /**
  * A relayed ACP agent's prompt turns, as the app sends, adopts and settles its prompts, read by
@@ -17,10 +19,13 @@ export class AcpRelayTurns {
   private current: AcpRelayAckFloor | null = null
   /** Running prompts' request ids (more than one while a prompt-steered turn overlaps). */
   private readonly promptIds = new Set<number>()
-  /** Told when no turn running at an attach can resume: an agent turn's end, a send, an answer. */
+  /** Told when no turn running at an attach can resume: the agent answered a prompt. One it refused
+   *  may be refused for that turn's sake, and an agent turn's end or a send is only the app's. */
   onAgentTurnOver: (() => void) | null = null
   /** Optional hook notified when a prompt request id starts or ends tracking. */
   onPromptId: ((id: number, active: boolean) => void) | null = null
+
+  constructor(private readonly readUpdate = acpSessionUpdateFields) {}
 
   get active(): boolean {
     return this.activeCount > 0
@@ -29,6 +34,7 @@ export class AcpRelayTurns {
   /** A fresh floor for each attach, holding a prompt that runs across it. */
   readonly ackFloor = (): AcpRelayAckFloor => {
     this.current = new AcpRelayAckFloor(this.activeCount > 0)
+    this.current.readUpdate = this.readUpdate
     if (this.activeCount > 0 && this.promptIds.size > 0) {
       this.current.promptIds = this.promptIds
     }
@@ -43,12 +49,9 @@ export class AcpRelayTurns {
     if (first) {
       this.current?.startTurn(adopted)
     }
-    if (!adopted) {
-      this.onAgentTurnOver?.()
-    }
     let ended = false
     let myId: number | null = null
-    const end = (): void => {
+    const end = (answers: boolean): void => {
       if (ended) {
         return
       }
@@ -63,8 +66,10 @@ export class AcpRelayTurns {
         if (this.current) {
           this.current.promptIds = null
         }
-        this.current?.endTurn(true)
-        this.onAgentTurnOver?.()
+        this.current?.endTurn(true, answers)
+        if (answers) {
+          this.onAgentTurnOver?.()
+        }
       }
     }
     const answered = send((id) => {
@@ -77,7 +82,10 @@ export class AcpRelayTurns {
         }
       }
     })
-    void answered.then(end, end)
+    void answered.then(
+      () => end(true),
+      () => end(false)
+    )
     return answered
   }
 
@@ -94,16 +102,15 @@ export class AcpRelayTurns {
   readonly agentTurnEnded = (): void => {
     if (this.activeCount === 0) {
       this.current?.endAgentTurn()
-      this.onAgentTurnOver?.()
     }
   }
 
   /** Every session update's params the connection parsed: a call's final status lets the floor
    *  past it. Acks follow the save barrier, so the parse is in before the floor is next read. */
   observeSessionUpdate(params: unknown): void {
-    const update = isRecord(params) ? params.update : undefined
+    const update = isPlainRecord(params) ? params.update : undefined
     if (
-      isRecord(update) &&
+      isPlainRecord(update) &&
       (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
       (update.status === 'completed' || update.status === 'failed') &&
       typeof update.toolCallId === 'string'
@@ -114,10 +121,14 @@ export class AcpRelayTurns {
 }
 
 /** One relayed agent's ack floors and its replay continuation, wired so each attach's floor
- *  carries on the cuts the last one named. */
-export function acpRelayFloors(childSessions: boolean) {
-  const turns = new AcpRelayTurns()
-  const continuation = new AcpRelayItemContinuation(childSessions, turns.inheritCuts)
+ *  carries on the cuts the last one named. `rowId`: the dialect's `messageRowId`. */
+export function acpRelayFloors(
+  childSessions: boolean,
+  rowId?: AcpUpdateNormalization['messageRowId']
+) {
+  const readUpdate = (line: string) => acpSessionUpdateFields(line, rowId)
+  const turns = new AcpRelayTurns(readUpdate)
+  const continuation = new AcpRelayItemContinuation(childSessions, turns.inheritCuts, readUpdate)
   turns.onAgentTurnOver = () => continuation.agentTurnEnded()
   const ackFloor = () => {
     continuation.reset()
@@ -217,7 +228,23 @@ export function acpRelayFloorsBySession(childSessions: boolean) {
       },
       released: (seq) => floors.forEach((f) => f.released(seq)),
       tookCut: () => [...floors.values()].some((f) => f.tookCut()),
-      cutKeys: (through) => [...floors.values()].flatMap((f) => f.cutKeys(through)),
+      cutKeys: (through) => {
+        const keys = new Set<string>()
+        let overflow = false
+        for (const floor of floors.values()) {
+          for (const key of floor.cutKeys(through)) {
+            if (key === RELAY_CUT_KEYS_OVERFLOW) {
+              overflow = true
+            } else {
+              keys.add(key)
+            }
+          }
+        }
+        if (!overflow && keys.size <= RELAY_CUT_KEYS_MAX) {
+          return [...keys]
+        }
+        return [...[...keys].slice(0, RELAY_CUT_KEYS_MAX - 1), RELAY_CUT_KEYS_OVERFLOW]
+      },
       wake: (ack) => {
         wakeAck = ack
         floors.forEach((f) => f.wake(ack))

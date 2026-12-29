@@ -1,10 +1,4 @@
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
-import type {
-  RuntimeStatus,
-  RuntimeSyncWindowGraph,
-  RuntimeSyncWindowGraphResult
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readTerminalTailPreview } from '../terminal/output/tail/terminal-tail-state'
 import type { ScopedTitleAuthorityObserver } from '../construction/runtime-session-state-types'
 
@@ -106,6 +100,7 @@ export type StaleWindowGraphLeavesContext = {
   onProcesslessLeafDropped: (leafKey: string) => void
   unbindLeaf: (leafKey: string) => void
   carrySleptLeafHandle: (leafKey: string, nextLeaves: Map<string, RuntimeLeafRecord>) => boolean
+  onReloadPreservedLeaf?: (leafKey: string) => void
   invalidateLeafHandle: (leafKey: string) => void
 }
 
@@ -135,6 +130,7 @@ export function reconcileStaleWindowGraphLeaves(ctx: StaleWindowGraphLeavesConte
       // CLI agents retain their exported handles while the reloaded renderer rebinds panes.
       ctx.nextLeaves.set(oldLeafKey, oldLeaf)
       ctx.nextPtyIds.add(oldLeaf.ptyId)
+      ctx.onReloadPreservedLeaf?.(oldLeafKey)
     } else if (oldLeaf.ptyId && ctx.nextPtyIds.has(oldLeaf.ptyId)) {
       // The new live leaf owns this PTY; drop the stale alias to avoid duplicate handles/React keys.
       // Preserve any shared PTY handle; invalidate leaf-unique handles so old waiters fail instead of hanging.
@@ -156,7 +152,9 @@ export function reconcileStaleWindowGraphLeaves(ctx: StaleWindowGraphLeavesConte
 
 /** Adopts pre-allocated handles, issues dispatch handles, and delivers queued mailbox messages for newly writable leaves. */
 export function settleInstalledWindowGraphLeaves(args: {
-  leaves: ReadonlyMap<string, RuntimeLeafRecord>
+  leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>
+  settledLeaves?: Iterable<RuntimeLeafRecord>
+  getLeafKey: (tabId: string, leafId: string) => string
   previousLeaves: ReadonlyMap<string, RuntimeLeafRecord>
   graphWasReady: boolean
   hasOrchestrationDb: boolean
@@ -166,7 +164,9 @@ export function settleInstalledWindowGraphLeaves(args: {
   deliverPendingMessagesForPty: (ptyId: string) => void
 }): void {
   const {
-    leaves,
+    leavesByPtyId,
+    settledLeaves,
+    getLeafKey,
     previousLeaves,
     graphWasReady,
     hasOrchestrationDb,
@@ -175,77 +175,53 @@ export function settleInstalledWindowGraphLeaves(args: {
     issueHandle,
     deliverPendingMessagesForPty
   } = args
-  for (const [leafKey, leaf] of leaves) {
+  const settleLeaf = (leaf: RuntimeLeafRecord): void => {
+    if (!leaf.ptyId) {
+      return
+    }
     adoptPreAllocatedHandle(leaf)
-    if (leaf.ptyId && hasDispatchContexts) {
+    if (hasDispatchContexts) {
       issueHandle(leaf)
     }
-    const previousLeaf = previousLeaves.get(leafKey)
+    const previousLeaf = previousLeaves.get(getLeafKey(leaf.tabId, leaf.leafId))
     // A pane newly showing a terminal can bind it to the pane's Run or Dispatch mailbox.
     if (
       hasOrchestrationDb &&
-      leaf.ptyId &&
       leaf.writable &&
       (!graphWasReady || previousLeaf?.ptyId !== leaf.ptyId || !previousLeaf.writable)
     ) {
       deliverPendingMessagesForPty(leaf.ptyId)
     }
   }
-}
-
-/** Builds the deferred reply reader for an installed window graph, rejecting superseded publishers. */
-export function createWindowGraphSyncReplyReader(args: {
-  windowId: number
-  windowGraph: number
-  includeAgentSenders: boolean | undefined
-  graph: RuntimeSyncWindowGraph
-  mobileSessionResyncWorktrees: ReadonlySet<string>
-  isCurrent: () => boolean
-  getNativeChatLaunchDraftResolutions: () => readonly {
-    tabId: string
-    text: string
-    createdAt: number
-  }[]
-  getStatus: () => RuntimeStatus
-  agentSenderGraphReply: (
-    base: RuntimeSyncWindowGraph['agentSenderBase']
-  ) => Partial<RuntimeSyncWindowGraphResult>
-  orchestrationReplySince: (
-    base: RuntimeSyncWindowGraph['agentOrchestrationBase']
-  ) => Partial<RuntimeSyncWindowGraphResult>
-  withPreparedSenders: (
-    fn: () => RuntimeSyncWindowGraphResult
-  ) => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult>
-}): () => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult> {
-  const {
-    windowId,
-    includeAgentSenders,
-    graph,
-    mobileSessionResyncWorktrees,
-    isCurrent,
-    getNativeChatLaunchDraftResolutions,
-    getStatus,
-    agentSenderGraphReply,
-    orchestrationReplySince,
-    withPreparedSenders
-  } = args
-  const skipSenders = includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
-  const consume = (): RuntimeSyncWindowGraphResult => {
-    if (!isCurrent()) {
-      throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
+  if (settledLeaves !== undefined) {
+    for (const leaf of settledLeaves) {
+      settleLeaf(leaf)
     }
-    const nativeChatLaunchDraftResolutions = getNativeChatLaunchDraftResolutions().map(
-      ({ tabId, text, createdAt }) => ({ tabId, text, createdAt })
-    )
-    return {
-      ...getStatus(),
-      ...(skipSenders ? {} : agentSenderGraphReply(graph.agentSenderBase)),
-      ...orchestrationReplySince(graph.agentOrchestrationBase),
-      ...(nativeChatLaunchDraftResolutions.length > 0 ? { nativeChatLaunchDraftResolutions } : {}),
-      ...(mobileSessionResyncWorktrees.size > 0
-        ? { mobileSessionResyncWorktrees: [...mobileSessionResyncWorktrees] }
-        : {})
+    return
+  }
+  for (const group of leavesByPtyId.values()) {
+    for (const leaf of group) {
+      settleLeaf(leaf)
     }
   }
-  return () => (skipSenders ? consume() : withPreparedSenders(consume))
+}
+
+/** Resolves effective ptyId and generation for an incoming leaf, preserving reload-remounting live PTYs. */
+export function resolveIncomingLeafPty(
+  leaf: { ptyId: string | null },
+  existing: RuntimeLeafRecord | undefined,
+  preserveLivePtysDuringReload: boolean,
+  isRemountingLive: (ptyId: string) => boolean
+): { ptyId: string | null; ptyGeneration: number } {
+  const ptyId =
+    leaf.ptyId === null &&
+    existing?.ptyId &&
+    (preserveLivePtysDuringReload || isRemountingLive(existing.ptyId))
+      ? existing.ptyId
+      : leaf.ptyId
+  const ptyGeneration =
+    existing && existing.ptyId !== ptyId
+      ? existing.ptyGeneration + 1
+      : (existing?.ptyGeneration ?? 0)
+  return { ptyId, ptyGeneration }
 }

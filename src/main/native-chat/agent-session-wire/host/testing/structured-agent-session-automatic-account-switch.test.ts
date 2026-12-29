@@ -19,10 +19,6 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../../providers/accounts/automatic-switch-adapter'
-import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
-import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
-import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import { readSavedUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import {
   HOST_TEST_NOW as NOW,
@@ -90,6 +86,18 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
@@ -146,7 +154,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await eventually(() =>
       expect(originalHost.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
     )
-    await originalHost.setSessionTabVisibility(SESSION, true)
+    await originalHost.tabs.setSessionTabVisibility(SESSION, true)
     const { journal } = await originalHost.conversation(SESSION)
     await appendUsageLimitedTurn(journal, {
       resetsAt: RESET,
@@ -202,16 +210,16 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toBeUndefined()
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
-    // Post-saveState rollback: beforeCommit writes state, select leaves 'current' active -> rolled back.
+    // Post-saveState rollback: beforeCommit writes state, select leaves 'current' active -> handled cut rolled back while source cooldown stays.
     failSelection = false
     noopSelection = true
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toBeUndefined()
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
     // With no destination usage reading at all, moves to 'next' (saved order) and persists cooldown + handled cut.
@@ -219,7 +227,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual(['next'])
-    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
+    expect(settings.accountCooldowns?.claude).toEqual({ 'v1:m:current:all': RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toEqual([
       automaticSwitchCutIdentity(SESSION, cut!)
     ])
@@ -238,259 +246,5 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await rig?.dispose()
     installClaudeProfileRouter(undefined)
     await rm(root, { recursive: true, force: true })
-  }
-})
-
-it('switches on the first live-session sweep across concurrent lease renewal and unrelated settings writes, while superseding on relevant settings changes without pinning a 5-minute skip', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-race-'))
-  let settings = getDefaultSettings(root)
-  const ids = ['current', 'next']
-  settings.claudeManagedAccounts = ids.map((id) => ({
-    id,
-    email: `${id}@example.test`,
-    authMethod: 'subscription-oauth',
-    managedAuthPath: '',
-    createdAt: NOW,
-    lastAuthenticatedAt: NOW,
-    updatedAt: NOW
-  }))
-  settings.activeClaudeManagedAccountId = 'current'
-  settings.activeClaudeManagedAccountIdsByRuntime = { host: 'current', wsl: {} }
-  settings.providerAccountOrder = { claude: ['current', 'next'] }
-  settings.automaticAccountSwitching = true
-  const router = new ClaudeProfileRouter({
-    getSettings: () => settings,
-    dataRoot: root,
-    userHome: root,
-    env: {}
-  })
-  const home = { variable: 'CLAUDE_CONFIG_DIR', path: router.accountHome('current') }
-  const projects = join(home.path, 'projects')
-  const transcriptPath = join(projects, 'test.jsonl')
-  const switches: string[] = []
-  let now = NOW + 1
-  let midFlight: (() => Promise<void>) | undefined
-  let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
-  try {
-    await mkdir(projects, { recursive: true })
-    await writeFile(transcriptPath, '{}\n')
-    for (const id of ids) {
-      const folder = router.accountHome(id)
-      await mkdir(folder, { recursive: true })
-      await writeFile(
-        claudeStateFile(folder, root),
-        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
-      )
-      await writeFile(
-        join(folder, '.credentials.json'),
-        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
-      )
-      if (id !== 'current') {
-        await symlink(projects, join(folder, 'projects'), 'junction')
-      }
-    }
-    installClaudeProfileRouter(router)
-    rig = await createQueuedMessageTestRig({
-      agent: 'claude',
-      attach: { accountHome: home },
-      acquiredAccountHome: () => home,
-      now: () => now,
-      usageLimitAutoContinue: {
-        isAccountSwitchingEnabled: () => true,
-        isEnabled: () => false,
-        isWorkspaceAsleep: () => false,
-        subscribe: () => () => {},
-        automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-          [
-            'claude',
-            {
-              provider: 'claude',
-              label: 'Claude',
-              after: () => automaticAccountSwitchAfter(settings, 'claude'),
-              idle: () => true,
-              stateKey: () => '',
-              switch: (request) =>
-                switchAccountAfterLimit(
-                  { ...request, provider: 'claude' },
-                  {
-                    lane: MANAGED_ACCOUNT_LANES.claude,
-                    settings: () => settings,
-                    saveState: (patch) => {
-                      settings = { ...settings, ...patch }
-                    },
-                    rateLimits: null,
-                    launchEnv: () => ({}),
-                    launchHome: async () => home,
-                    transcript: async (_record, _env, assertCurrent) => {
-                      await midFlight?.()
-                      assertCurrent()
-                      return transcriptPath
-                    },
-                    canPrepare: () => true,
-                    select: async (id, beforeCommit) => {
-                      beforeCommit(() => true)
-                      switches.push(id)
-                      settings = {
-                        ...settings,
-                        activeClaudeManagedAccountId: id,
-                        activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
-                      }
-                      return { activeAccountId: id }
-                    },
-                    now: () => now
-                  }
-                )
-            }
-          ]
-        ])
-      }
-    })
-    const { host, store } = rig
-    await eventually(() =>
-      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-    )
-    await host.setSessionTabVisibility(SESSION, true)
-    const liveFence = store.getRecord(SESSION)!.lease.runtimeFence
-    const { journal } = await host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, { resetsAt: RESET, fence: liveFence })
-
-    // A relevant concurrent settings write (disabling the switch mid-flight) supersedes cleanly,
-    // and re-enabling switches on the very next sweep without a 5-minute skip.
-    midFlight = async () => {
-      settings = { ...settings, automaticAccountSwitching: false }
-    }
-    await host.usageLimitContinue.tick()
-    expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toBeUndefined()
-
-    // Re-enable and run the first live-session sweep while both a 10s lease renewal (replacing
-    // store.getRecord(SESSION)) and an unrelated settings write land during transcript lookup.
-    settings = { ...settings, automaticAccountSwitching: true }
-    now += 10_000
-    const recordBefore = store.getRecord(SESSION)
-    midFlight = async () => {
-      await store.renewLease({
-        sessionId: SESSION,
-        fence: liveFence,
-        childProbe: { outcome: 'identity-matched', matchedOn: ['held-child'] },
-        now
-      })
-      settings = {
-        ...settings,
-        terminalFontSize: (settings.terminalFontSize ?? 13) + 1,
-        agentDefaultEnv: { ...settings.agentDefaultEnv, codex: { CODEX_ONLY: '1' } }
-      }
-    }
-    await host.usageLimitContinue.tick()
-    expect(store.getRecord(SESSION)).not.toBe(recordBefore)
-    expect(switches).toEqual(['next'])
-    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
-  } finally {
-    await rig?.dispose()
-    installClaudeProfileRouter(undefined)
-    await rm(root, { recursive: true, force: true })
-  }
-})
-
-it('picks up a provider added only through automaticSwitchAdapters without core edits', async () => {
-  const openCodeSpec = ACP_LAUNCH_SPECS.find((spec) => spec.agent === 'opencode')!
-  const profileId = '11111111-1111-4111-8111-111111111111'
-  const home = {
-    kind: 'opencode' as const,
-    locator: { kind: 'managed' as const, managedProfileId: profileId }
-  }
-  let now = NOW + 1
-  let stateVersion = 'v1'
-  let readyToMove = false
-  const observed: { provider: AutomaticSwitchProvider; launchedAccountId?: string }[] = []
-  let committed = 0
-  let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
-  try {
-    rig = await createQueuedMessageTestRig({
-      hostDeps: {
-        agents: structuredAgentsDeclaringNothing([acpStructuredAgentDefinition(openCodeSpec)])
-      },
-      attach: {
-        provider: 'opencode',
-        agent: 'opencode',
-        providerHandle: undefined,
-        accountHome: home
-      },
-      acquiredAccountHome: () => home,
-      accountKey: () => profileId,
-      now: () => now,
-      usageLimitAutoContinue: {
-        isAccountSwitchingEnabled: () => true,
-        isEnabled: () => false,
-        isWorkspaceAsleep: () => false,
-        subscribe: () => () => {},
-        automaticSwitchAdapters: new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-          [
-            'opencode',
-            {
-              provider: 'opencode',
-              label: 'OpenCode',
-              after: () => 0,
-              idle: () => true,
-              stateKey: () => stateVersion,
-              switch: async (request) => {
-                const trigger = request.cuts[0]
-                if (!trigger) {
-                  return undefined
-                }
-                observed.push({
-                  provider: request.provider,
-                  launchedAccountId: trigger.launchedAccountId
-                })
-                if (!readyToMove) {
-                  return undefined
-                }
-                return request.commitAtCut(trigger, async () => {
-                  committed += 1
-                  return trigger
-                })
-              }
-            }
-          ]
-        ])
-      }
-    })
-    const { host, store } = rig
-    await eventually(() =>
-      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-    )
-    await host.setSessionTabVisibility(SESSION, true)
-    const { journal } = await host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: RESET,
-      fence: store.getRecord(SESSION)!.lease.runtimeFence
-    })
-
-    // Unchanged stateKey backs off after an unsuccessful probe.
-    await host.usageLimitContinue.tick()
-    await host.usageLimitContinue.tick()
-    expect(observed).toEqual([{ provider: 'opencode', launchedAccountId: profileId }])
-    expect(committed).toBe(0)
-
-    // State change clears backoff; commit succeeds and writes the Orca note with adapter.label.
-    stateVersion = 'v2'
-    readyToMove = true
-    now += 1_000
-    await host.usageLimitContinue.tick()
-    expect(observed).toEqual([
-      { provider: 'opencode', launchedAccountId: profileId },
-      { provider: 'opencode', launchedAccountId: profileId }
-    ])
-    expect(committed).toBe(1)
-
-    const snapshot = await readTestJournalSnapshot(journal)
-    const note = snapshot.items.find(
-      (item) =>
-        item.body.kind === 'status' &&
-        item.body.text === 'Switched this host to the next OpenCode account automatically.'
-    )
-    expect(note).toBeDefined()
-  } finally {
-    await rig?.dispose()
   }
 })

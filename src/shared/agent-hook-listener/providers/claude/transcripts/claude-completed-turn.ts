@@ -1,9 +1,9 @@
-import { isRecord } from '../../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { isClaudeToolResultContent } from './claude-tool-content'
 import {
   claudeMessageWithoutSyntheticText,
   isClaudeTranscriptErrorRow
 } from './claude-synthetic-message'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 const NOT_A_PROMPT = /^\s*<[a-z][\w-]*[\s>]|^\[Request interrupted by user/
 
@@ -17,13 +17,13 @@ export function isCompletedClaudeTurn(record: Record<string, unknown>): boolean 
     if (!stripped) {
       return false
     }
-    const stopReason = isRecord(stripped.message) ? stripped.message.stop_reason : undefined
+    const stopReason = isPlainRecord(stripped.message) ? stripped.message.stop_reason : undefined
     return typeof stopReason === 'string'
   }
   if (record.type !== 'user' || record.isMeta === true || record.isCompactSummary === true) {
     return false
   }
-  const content: unknown = isRecord(record.message) ? record.message.content : undefined
+  const content: unknown = isPlainRecord(record.message) ? record.message.content : undefined
   const texts: unknown[] = typeof content === 'string' ? [content] : []
   if (Array.isArray(content)) {
     if (content.some(isClaudeToolResultContent)) {

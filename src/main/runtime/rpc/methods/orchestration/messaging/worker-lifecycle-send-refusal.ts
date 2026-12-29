@@ -12,7 +12,7 @@ type LifecycleRefusal = {
 
 export function lifecycleRefusal(args: {
   db: OrchestrationDb
-  dispatch: ReturnType<OrchestrationDb['getDispatchContextById']>
+  dispatch: ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>
   from: string
   paneKey: string | undefined
   processIncarnation: string | undefined
@@ -54,10 +54,10 @@ export function lifecycleRefusal(args: {
   const refusal = workerReportRefusal({
     dispatchId: dispatch.id,
     from,
-    workerState: db.getWorkerDispatch(dispatch.id)?.state,
+    workerState: db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
     processCurrent:
       !dispatch.process_incarnation ||
-      db.isDispatchProcessCurrent({
+      db.workerStops.isDispatchProcessCurrent({
         dispatchId: dispatch.id,
         paneKey: paneKey ?? null,
         processIncarnation: processIncarnation ?? null
@@ -67,7 +67,7 @@ export function lifecycleRefusal(args: {
     return refusal
   }
   return !coordinatorMutation ||
-    db.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
+    db.dispatchLookup.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
     ? null
     : {
         code: 'sender_not_assignee',

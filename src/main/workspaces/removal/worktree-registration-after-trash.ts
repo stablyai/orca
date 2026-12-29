@@ -1,5 +1,6 @@
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { distroWorktreeWorkMayStart } from '../../git/worktrees/catalog/worktree-list-from-records'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
@@ -11,8 +12,6 @@ import { parseWorktreeList } from '../../../shared/git/worktrees/git-worktree-po
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { checkoutIdentityVerdict } from './worktree-removal-path-identity'
 
-/** Above this many listed worktrees, identity I/O is skipped and the check stays unknown. */
-const REGISTRATION_IDENTITY_ENTRY_CAP = 512
 const WORKTREE_HEADER = 'worktree '
 const AMBIENT_GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE'] as const
 // Windows paths must be drive-rooted or UNC-rooted (`\\?\` namespaces included); drive-relative `C:x` is not.
@@ -51,9 +50,6 @@ export async function checkoutRegistrationAfterTrash(
     }
     if (worktrees.some((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))) {
       return 'registered'
-    }
-    if (worktrees.length > REGISTRATION_IDENTITY_ENTRY_CAP) {
-      return 'unknown'
     }
     const identity = checkoutIdentityVerdict(record, worktrees, signal)
     // A hung native fs call is abandoned at the deadline; its late rejection must stay handled.
@@ -102,6 +98,10 @@ async function readCertifiedWorktreeGraph(
     !isHostNativeAbsolutePath(record.repoPath) ||
     !isHostNativeAbsolutePath(record.worktreePath)
   ) {
+    return null
+  }
+  // Listing could start that distro, and its WSL path would settle unknown anyway.
+  if (await distroWorktreeWorkMayStart(record.repoPath)) {
     return null
   }
   // Ambient repository overrides would make Git list some other repository.
