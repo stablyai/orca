@@ -22,7 +22,7 @@ export function useMobileTasksLinearItemActions<
     | 'commentSendNotice'
     | 'detailPayload'
     | 'invalidateTaskStreams'
-    | 'isOtherItemOpen'
+    | 'claimItemResult'
     | 'linearCommentDraft'
     | 'linearSubIssueTitle'
     | 'requestDetailRefresh'
@@ -30,6 +30,7 @@ export function useMobileTasksLinearItemActions<
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
+    | 'clearErrors'
     | 'setLinearCommentDraft'
     | 'setLinearSubIssueTitle'
   > &
@@ -45,7 +46,7 @@ export function useMobileTasksLinearItemActions<
     client,
     clientRef,
     invalidateTaskStreams,
-    isOtherItemOpen,
+    claimItemResult,
     linearCommentDraft,
     linearSubIssueTitle,
     loadTasks,
@@ -56,6 +57,7 @@ export function useMobileTasksLinearItemActions<
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setLinearCommentDraft,
     setLinearSubIssueTitle
   } = model
@@ -89,7 +91,7 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
@@ -139,7 +141,8 @@ export function useMobileTasksLinearItemActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment')
+            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment'),
+          item
         )
       } finally {
         finish()
@@ -160,8 +163,9 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(parent)
       const isCurrent = claimPublication(parent)
+      const result = claimItemResult(parent)
       try {
         const reply = await linearIssueRead.request(
           client,
@@ -180,7 +184,7 @@ export function useMobileTasksLinearItemActions<
           setActionItem(opened)
         }
       } catch (err) {
-        if (isOtherItemOpen(parent)) {
+        if (!result.isSameHost()) {
           return
         }
         setError(
@@ -189,13 +193,14 @@ export function useMobileTasksLinearItemActions<
             : translate(
                 'tasks.itemActions.loadLinearSubIssueFailed',
                 'Failed to load Linear sub-issue'
-              )
+              ),
+          parent
         )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, isOtherItemOpen, tryBeginMutation]
+    [claimItemResult, claimPublication, client, tryBeginMutation]
   )
 
   const createLinearSubIssue = useCallback(
@@ -212,7 +217,7 @@ export function useMobileTasksLinearItemActions<
         return
       }
       const generation = client.getGeneration?.()
-      setError('')
+      clearErrors(item)
       try {
         const reply = await linearIssueCreate.request(
           client,
@@ -268,7 +273,8 @@ export function useMobileTasksLinearItemActions<
             : translate(
                 'tasks.itemActions.createLinearSubIssueFailed',
                 'Failed to create Linear sub-issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()

@@ -1,8 +1,10 @@
 // @protected-copy
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import {
   DELETE_WORKTREE_FAILURE_TOAST_MS,
   deleteWorktreeFailureToastId,
@@ -79,6 +81,78 @@ function useWorktreeStillListed(
   )
 }
 
+const WORKSPACE_NAME_TOKEN = '\u0000'
+
+function DeleteWorktreeFailureWorkspaceBadge({ name }: { name: string }): React.JSX.Element {
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
+
+  const handleOpenChange = (nextOpen: boolean): void => {
+    if (!nextOpen) {
+      setTooltipOpen(false)
+      return
+    }
+    const label = labelRef.current
+    if (label && label.scrollWidth > label.clientWidth) {
+      setTooltipOpen(true)
+    }
+  }
+
+  return (
+    <Tooltip open={tooltipOpen} onOpenChange={handleOpenChange}>
+      <TooltipTrigger asChild>
+        <Badge variant="inlineEntity" tabIndex={0}>
+          <span ref={labelRef} className="truncate">
+            {name}
+          </span>
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        sideOffset={6}
+        wrap="normal"
+        className="max-w-[min(24rem,calc(100vw-2rem))]"
+      >
+        <span className="break-all">{name}</span>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function DeleteWorktreeFailureToastTitle({
+  worktreeName
+}: {
+  worktreeName: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const trimmedName = worktreeName.trim()
+  if (!trimmedName) {
+    return (
+      <>
+        {t('auto.components.sidebar.delete.worktree.flow.ae57cbf6e4', 'Failed to delete workspace')}
+      </>
+    )
+  }
+
+  const template = t(
+    'auto.components.sidebar.delete.worktree.toast.1d0fa5c0a5',
+    'Failed to delete workspace {{value0}}',
+    { value0: WORKSPACE_NAME_TOKEN }
+  )
+  const tokenIndex = template.indexOf(WORKSPACE_NAME_TOKEN)
+  if (tokenIndex === -1) {
+    return <>{template}</>
+  }
+
+  return (
+    <span className="leading-6">
+      {template.slice(0, tokenIndex)}
+      <DeleteWorktreeFailureWorkspaceBadge name={trimmedName} />
+      {template.slice(tokenIndex + WORKSPACE_NAME_TOKEN.length)}
+    </span>
+  )
+}
+
 function DeleteWorktreeFailureToastBody({
   worktreeId,
   executionHostId,
@@ -139,9 +213,11 @@ function DeleteWorktreeFailureToastBody({
   }
 
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div className="flex w-full min-w-0 flex-col gap-3">
       {description ? (
-        <p className="text-sm leading-5 text-popover-foreground/80">{description}</p>
+        <p className="min-w-0 max-w-full break-words text-sm leading-5 text-popover-foreground/80">
+          {description}
+        </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         {showViewChanges ? (
@@ -226,7 +302,7 @@ export function showDeleteWorktreeFailureToast({
     !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
-  showToast(toastCopy.title, {
+  showToast(<DeleteWorktreeFailureToastTitle worktreeName={worktreeName} />, {
     id,
     description: (
       <DeleteWorktreeFailureToastBody

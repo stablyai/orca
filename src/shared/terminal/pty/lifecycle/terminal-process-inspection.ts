@@ -107,7 +107,6 @@ export function classifyTerminalProcessInspectionFailure(
     return 'timeout'
   }
   if (
-    code === 'method_not_found' ||
     code === 'rpc_method_not_found' ||
     code === 'unsupported_method' ||
     /(?:method|inspectProcess).*not found|unsupported.*(?:method|inspect)/i.test(message)

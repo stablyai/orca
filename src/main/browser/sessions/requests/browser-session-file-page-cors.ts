@@ -87,15 +87,29 @@ export function isFilePageCrossOriginFetch(details: {
   )
 }
 
+function isFilePageCredentialedCrossOriginRequest(details: {
+  url: string
+  resourceType?: string
+  initiatorOrigin?: string
+}): boolean {
+  return (
+    details.initiatorOrigin === 'file://' &&
+    (details.resourceType === 'xhr' ||
+      details.resourceType === 'webSocket' ||
+      details.resourceType === 'ping') &&
+    /^(?:https?|wss?):/i.test(details.url)
+  )
+}
+
 /**
- * Strips ambient cookies and sets `Origin: null` on `file://`-initiated `fetch`/`XHR` requests,
- * matching standard Chromium behavior when Electron's `file://` extra privileges are active.
+ * Strips ambient cookies and sets `Origin: null` on `file://`-initiated `fetch`/`XHR`, WebSocket,
+ * and `sendBeacon` requests, matching standard Chromium behavior under Electron's `file://` rules.
  */
 export function sanitizeFilePageCorsRequestHeaders(
   details: { url: string; resourceType?: string; initiatorOrigin?: string },
   headers: Record<string, string>
 ): Record<string, string> {
-  if (!isFilePageCrossOriginFetch(details)) {
+  if (!isFilePageCredentialedCrossOriginRequest(details)) {
     return headers
   }
   const next: Record<string, string> = {}
