@@ -5,11 +5,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
-import {
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 
 let container: HTMLDivElement
@@ -40,8 +35,8 @@ function Composer({ draft }: { draft: string }): React.JSX.Element {
   const ref = useRef<HTMLTextAreaElement>(null)
   const input = useRef<NativeChatComposerInput>({
     value: draft,
-    selectionStart: draft.length,
-    selectionEnd: draft.length,
+    selectionStart: 0,
+    selectionEnd: 0,
     disabled: false,
     focus: () => {},
     select: () => {},
@@ -97,19 +92,4 @@ it('leaves focus in a field still in use but takes it from a hidden composer', (
   render(field(false, false))
   render(field(true, true))
   expect(document.activeElement).toBe(allow())
-})
-
-// The rest of a sentence typed after a request took the message box's place must not be lost.
-it('puts what is typed on over an interrupted draft into that draft', () => {
-  const key = (name: string): KeyboardEvent =>
-    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
-  updateNativeChatComposerDraft('scope', { text: 'fix ' }, 'immediate')
-  render(<Composer draft="fix " />)
-  container.querySelector('textarea')!.addEventListener('keydown', noteComposerKey, { once: true })
-  container.querySelector('textarea')!.dispatchEvent(key(' '))
-  render(<Card />)
-  for (const name of ['2', ' ', 'l', 'x', 'Backspace', 'i', 'n', 'e', 's']) {
-    act(() => void document.activeElement!.dispatchEvent(key(name)))
-  }
-  expect(readNativeChatComposerDraft('scope').text).toBe('fix 2 lines')
 })

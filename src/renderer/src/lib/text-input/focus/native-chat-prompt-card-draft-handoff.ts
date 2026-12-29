@@ -19,9 +19,22 @@ type InterruptedMessage = {
   typedAt: number
   /** Typed since the card opened. */
   typed: string
+  /** Characters of the draft that Backspace took. */
+  erased: number
   /** Puts `typed` after the draft; undefined where it would not follow what was typed before. */
-  goOn: ((typed: string) => void) | undefined
+  goOn: GoOnWithDraft | undefined
 }
+type GoOnWithDraft = (typed: string, erased: number) => void
+// Any other key may move the caret, so what follows it does not belong at the end.
+const KEYS_THAT_TYPE_NOTHING = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'AltGraph',
+  'Meta',
+  'CapsLock',
+  'Dead'
+])
 // The message a card interrupted; not per card, which can remount as it opens.
 const interruptedMessages = new WeakMap<Element, InterruptedMessage>()
 
@@ -38,7 +51,7 @@ export function noteComposerKey(event: KeyboardRedirectEvent): void {
 export function noteComposerLeavingWithDraft(
   active: Element | null,
   draft: string,
-  goOn?: (typed: string) => void
+  goOn?: GoOnWithDraft
 ): void {
   const root = active?.closest(NATIVE_CHAT_ROOT_SELECTOR)
   if (!root || draft.trim() === '') {
@@ -51,6 +64,7 @@ export function noteComposerLeavingWithDraft(
     interruptedMessages.set(root, {
       typedAt: last.at,
       typed: '',
+      erased: 0,
       goOn: last.inIme ? undefined : goOn
     })
     // Used once: the next card in a run must not revive a wait the person has ended.
@@ -80,12 +94,16 @@ export function passInterruptedMessageKeys(card: HTMLElement): () => void {
       return
     }
     const now = performance.now()
-    const erases = event.key === 'Backspace'
-    const breaksLine = event.key === 'Enter' && event.shiftKey
-    if (
-      now - message.typedAt >= TYPING_QUIET_MS ||
-      !(erases || breaksLine || shouldRedirectNativeChatTyping(event, isMacPlatform()))
-    ) {
+    if (now - message.typedAt >= TYPING_QUIET_MS) {
+      return
+    }
+    const isPlain = !event.ctrlKey && !event.metaKey && !event.altKey
+    const erases = isPlain && event.key === 'Backspace'
+    const breaksLine = isPlain && event.key === 'Enter' && event.shiftKey
+    if (!erases && !breaksLine && !shouldRedirectNativeChatTyping(event, isMacPlatform())) {
+      if (!KEYS_THAT_TYPE_NOTHING.has(event.key)) {
+        message.goOn = undefined
+      }
       return
     }
     event.preventDefault()
@@ -93,11 +111,14 @@ export function passInterruptedMessageKeys(card: HTMLElement): () => void {
     if (!/^[1-9]$/.test(event.key)) {
       message.typedAt = now
     }
-    const typed = breaksLine ? '\n' : event.key
-    if (erases || typed.length === 1) {
-      message.typed = erases ? message.typed.slice(0, -1) : message.typed + typed
-      message.goOn?.(message.typed)
+    if (!erases) {
+      message.typed += breaksLine ? '\n' : event.key.length === 1 ? event.key : ''
+    } else if (message.typed) {
+      message.typed = message.typed.slice(0, -1)
+    } else {
+      message.erased++
     }
+    message.goOn?.(message.typed, message.erased)
   }
   // A click on the question's text leaves focus on the card, so the next key cannot tell.
   const onPointerDown = (): void => endInterruptedMessage(card)

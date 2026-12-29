@@ -4,7 +4,10 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { appendPromptDocumentText } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import {
+  appendPromptDocumentText,
+  slicePromptDocument
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 type MountedComposerInput = Pick<
   HTMLTextAreaElement,
@@ -20,16 +23,19 @@ const panes = new Map<string, Set<() => boolean>>()
 const listeners = new Set<() => void>()
 
 /** Puts what is typed after a composer went away on the end of the draft it left. */
-function goOnWithDraft(scopeKey: string): (typed: string) => void {
+function goOnWithDraft(scopeKey: string): (typed: string, erased: number) => void {
   const left = readNativeChatComposerDraft(scopeKey)
   let { text } = left
-  return (typed) => {
+  return (typed, erased) => {
     // Anything else that changed the draft since then keeps it.
     if (readNativeChatComposerDraft(scopeKey).text !== text) {
       return
     }
-    text = `${left.text}${typed}`
-    const document = appendPromptDocumentText(left.document, left.text, text)
+    const characters = [...left.text]
+    const kept = characters.slice(0, Math.max(0, characters.length - erased)).join('')
+    text = `${kept}${typed}`
+    const keptDocument = left.document && slicePromptDocument(left.document, 0, kept.length)
+    const document = appendPromptDocumentText(keptDocument, kept, text)
     updateNativeChatComposerDraft(scopeKey, { text, document }, 'deferred')
   }
 }
