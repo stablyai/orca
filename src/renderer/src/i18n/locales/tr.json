@@ -29095,6 +29095,7 @@
       "runFailed": "Kurulum başlatılamadı.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
       "checkFailed": "Kurulum çalıştırılmadı: Orca, {{repo}} için kurulumu denetleyemedi.",
+      "unreadable": "{{repo}} için orca.yaml dosyasındaki kurulum çalıştırılmadı: dosya bozuk veya okunamıyor.",
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "reviewAction": "Kurulumu incele",
       "branchDiffersTitle": "Bu çalışma alanının branch'inde farklı kurulum komutları var",

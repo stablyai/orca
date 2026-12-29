@@ -29113,6 +29113,7 @@
       "runFailed": "Could not start setup.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
       "checkFailed": "Setup didn't run: Orca couldn't check the setup for {{repo}}.",
+      "unreadable": "Setup from orca.yaml didn't run for {{repo}}: the file is broken or can't be read.",
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "reviewAction": "Review setup",
       "branchDiffersTitle": "This workspace's branch has different setup commands",

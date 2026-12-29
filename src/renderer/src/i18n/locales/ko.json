@@ -29031,6 +29031,7 @@
       "runFailed": "설정을 시작할 수 없습니다.",
       "changedAgain": "설정이 실행되지 않았습니다. 검토한 이후 이 워크스페이스의 orca.yaml이 다시 변경되었습니다.",
       "checkFailed": "설정이 실행되지 않았습니다. Orca가 {{repo}}의 설정을 확인할 수 없었습니다.",
+      "unreadable": "{{repo}}의 orca.yaml 설정이 실행되지 않았습니다. 파일이 손상되었거나 읽을 수 없습니다.",
       "hostUnsupported": "승인했습니다. 기존 워크스페이스의 설정을 실행하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "reviewAction": "설정 검토",
       "branchDiffersTitle": "이 워크스페이스의 브랜치에 다른 설정 명령이 있습니다",
