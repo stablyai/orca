@@ -164,6 +164,7 @@ export function projectStructuredSessionSummaryFields(
     summary.turnOutcome === 'failure' ||
     summary.turnOutcome === 'unconfirmed' ||
     summary.turnOutcome === 'interruption'
+  const displayModel = summary.reportedModel ?? summary.model
   return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
@@ -182,7 +183,7 @@ export function projectStructuredSessionSummaryFields(
     }),
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
-    ...(summary.model ? { model: summary.model } : {}),
+    ...(displayModel ? { model: displayModel } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),

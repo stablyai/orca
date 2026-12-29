@@ -108,7 +108,9 @@ export class StructuredStatusIngest {
       interrupted: mainAgentTurnInterrupted(mainAgent),
       prompt: summary.latestPrompt,
       agentType: summary.agent,
-      ...(summary.model ? { model: summary.model } : {}),
+      ...((summary.reportedModel ?? summary.model)
+        ? { model: summary.reportedModel ?? summary.model }
+        : {}),
       ...(summary.toolName ? { toolName: summary.toolName } : {}),
       ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
       ...(summary.lastAssistantMessage

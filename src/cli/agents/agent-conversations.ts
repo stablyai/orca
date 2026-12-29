@@ -9,8 +9,8 @@ import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-fl
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import { formatAgentConversationRow } from './agent-conversation-text'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { agentOutcomeSuffix, oneLine } from '../workspaces/worktree-ps-format'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   annotateOmittedHostScope,
@@ -19,7 +19,6 @@ import {
 } from '../hosts/omitted-host-scope-selectors'
 import {
   AGENT_READ_MAX_LIMIT,
-  type AgentConversationRow,
   type AgentListResult,
   type AgentReadEntry,
   type AgentReadResult,
@@ -120,32 +119,12 @@ async function callAgentMethod(
   })
 }
 
-function address(row: { orcaSessionId: string | null }): string {
-  return row.orcaSessionId
-    ? `${ORCA_SESSION_ADDRESS_PREFIX}${row.orcaSessionId}`
-    : 'none yet (Orca names a terminal agent after its first report)'
-}
-
-function formatAgentRow(row: AgentConversationRow): string {
-  const { state, mainAgentState = state, mainAgentOutcome } = row
-  const suffix = agentOutcomeSuffix({
-    state,
-    mainAgent: { state: mainAgentState, outcome: mainAgentOutcome }
-  })
-  return [
-    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${state}${suffix}`,
-    `  id: ${address(row)}`,
-    ...(row.title ? [`  title: ${row.title}`] : []),
-    ...(row.lastAssistantMessage?.trim()
-      ? [`  last reply: ${oneLine(row.lastAssistantMessage)}`]
-      : [])
-  ].join('\n')
-}
-
 function formatAgentList(result: WithAnnotatedHostScope<AgentListResult>): string {
   const scope = result.hostScope
   const lines = [
-    result.agents.length === 0 ? 'No open agents.' : result.agents.map(formatAgentRow).join('\n\n')
+    result.agents.length === 0
+      ? 'No open agents.'
+      : result.agents.map(formatAgentConversationRow).join('\n\n')
   ]
   if (result.truncated) {
     lines.push(
@@ -165,7 +144,7 @@ function formatAgentShow(result: AgentShowResult): string {
   if (result.places.length === 0) {
     return `Agent ${id} (${result.kind}) isn't open in any workspace right now.`
   }
-  return result.places.map(formatAgentRow).join('\n\n')
+  return result.places.map(formatAgentConversationRow).join('\n\n')
 }
 
 function formatTool(tool: AgentReadTool): string {

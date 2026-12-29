@@ -81,6 +81,7 @@ export function structuredAgentSessionOptionStamp(
     | Pick<
         AgentSessionStatusSummary,
         | 'model'
+        | 'savedModel'
         | 'fallbackModel'
         | 'steering'
         | 'permissionMode'
@@ -93,7 +94,8 @@ export function structuredAgentSessionOptionStamp(
     | undefined
 ): string {
   return [
-    summary?.model,
+    // The saved pick, not the display model, so a stale reported model cannot hide another device's change.
+    summary?.savedModel ?? summary?.model,
     summary?.fallbackModel,
     summary?.steering,
     summary?.permissionMode,
