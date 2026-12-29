@@ -193,6 +193,26 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
+  it('keeps summary and closing tags that appear only inside inline code', () => {
+    const source =
+      '<details><summary>Outer</summary>\n\n`<summary>x</summary>` `</details>`\n\n</details>'
+    const saved = markdownAfterTextReplace(source, 'Outer', 'Edited')
+    expect(saved).toBe(
+      '<details>\n<summary>Edited</summary>\n\n`<summary>x</summary>` `</details>`\n\n</details>'
+    )
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
+  it('keeps a fenced summary example inside a collapsible section', () => {
+    const source =
+      '<details><summary>Outer</summary>\n\n```\n<summary>x</summary>\n</details>\n```\n\n</details>'
+    const saved = markdownAfterTextReplace(source, 'Outer', 'Edited')
+    expect(saved).toBe(
+      '<details>\n<summary>Edited</summary>\n\n```\n<summary>x</summary>\n</details>\n```\n\n</details>'
+    )
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('keeps tags in quoted and list code inside a collapsible section', () => {
     for (const code of [
       '> ~~~html\n> <p>one<br>two</p>\n> ~~~',

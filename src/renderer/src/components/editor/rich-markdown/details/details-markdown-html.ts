@@ -123,21 +123,36 @@ export function createDetailsMatcher(content: string): (start: number) => Detail
 
 // A details title is its own inline context, so backticks must not pair across </summary>.
 function maskDetailsHtmlCodeTags(content: string, inlineOnly = false): string {
+  const fenceRanges = getMarkdownFenceRanges(content)
   let masked = ''
   let index = 0
   while (index < content.length) {
-    const summaryStart = indexOfAsciiIgnoreCase(content, '<summary', index)
-    if (summaryStart === -1) {
-      return masked + maskMarkdownCodeTags(content.slice(index), inlineOnly)
+    const segment = content.slice(index)
+    const maskedSegment = maskMarkdownCodeTags(segment, inlineOnly)
+    let searchFrom = 0
+    let summaryStart = -1
+    for (;;) {
+      const found = indexOfAsciiIgnoreCase(segment, '<summary', searchFrom)
+      if (found === -1) {
+        break
+      }
+      if (!isInsideMarkdownFenceRange(index + found, fenceRanges) && maskedSegment[found] === '<') {
+        summaryStart = found
+        break
+      }
+      searchFrom = found + 1
     }
-    const summary = extractDetailsSummaryHtml(content.slice(summaryStart))
+    if (summaryStart === -1) {
+      return masked + maskedSegment
+    }
+    const summary = extractDetailsSummaryHtml(segment.slice(summaryStart))
     if (!summary) {
-      return masked + maskMarkdownCodeTags(content.slice(index), inlineOnly)
+      return masked + maskedSegment
     }
     const summaryEnd = summaryStart + summary.rawLength
-    masked += maskMarkdownCodeTags(content.slice(index, summaryStart), inlineOnly)
-    masked += maskMarkdownCodeTags(content.slice(summaryStart, summaryEnd), inlineOnly)
-    index = summaryEnd
+    masked += maskMarkdownCodeTags(segment.slice(0, summaryStart), inlineOnly)
+    masked += maskMarkdownCodeTags(segment.slice(summaryStart, summaryEnd), inlineOnly)
+    index += summaryEnd
   }
   return masked
 }
