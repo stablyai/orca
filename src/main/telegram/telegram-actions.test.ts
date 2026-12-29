@@ -556,6 +556,25 @@ describe('orca telegram actions via connector.act', () => {
     for (const more of [{}, relabelled]) {
       await expect(edit(UNSEEN_MEMBER, more)).rejects.toThrow("Orca can't tell that whoever asks")
     }
+    // The owner gives it to another bot, which must be in that group itself.
+    const other = { ...bot, id: 'bot-relay', name: 'Relay' }
+    const giveTo = (telegramBots: Bot['telegramBots']) => {
+      const to = { ...other, telegramBots }
+      const moved = { bot: { ...target, botId: other.id } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the bot reads.
+      const asked = [
+        lookups,
+        { getBots: () => [bot, to], getSettings: () => ({}) },
+        { id: 'auto-1', agentId: 'claude', bot: target },
+        moved,
+        { ...moved }
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      return patchBotAutomationUpdate(...asked)
+    }
+    await expect(giveTo([])).rejects.toThrow("Relay isn't connected to Telegram")
+    await expect(giveTo([{ telegramBotId: RELAY, botUsername: 'relay_bot' }])).rejects.toThrow(
+      "in none of this bot's Telegram connections"
+    )
   })
 
   it('looks up a changed ref again, whatever it looks like', async () => {

@@ -5,6 +5,7 @@ import type { AutomationBotTarget } from '#shared/automations/automation-definit
 import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../core'
+import { readBotWriteTurn } from '../bots/access/write-turn'
 import { callerActsIn } from '../orchestration/messaging/peer-mail-sending-askers'
 
 /** Whom the calling turn acts for when it names a channel for results and that isn't the owner alone, so
@@ -22,11 +23,15 @@ export async function resultPlaceAskers(
   const terminal = { address: evidence?.terminalHandle ?? '', paneKey: evidence?.paneKey ?? null }
   try {
     const acting = await callerActsIn(runtime, orchestrationCaller, terminal, caller)
-    if (acting) {
-      const { carried = [] } = acting.turn
-      const byOwner =
-        turnActsForOwner(acting.turn) && (carried.length === 0 || actsForOwner(carried))
-      return byOwner ? {} : { askers: [...requestAskersOf(acting.turn), ...carried] }
+    // A worker asks for whom its chat works for now, as a call from that chat does.
+    const turn =
+      acting?.worker && acting.sessionId
+        ? (await readBotWriteTurn(runtime, acting.sessionId, undefined))?.turn
+        : acting?.turn
+    if (turn) {
+      const { carried = [] } = turn
+      const byOwner = turnActsForOwner(turn) && (carried.length === 0 || actsForOwner(carried))
+      return byOwner ? {} : { askers: [...requestAskersOf(turn), ...carried] }
     }
   } catch (error) {
     console.warn('[automations] could not read whom a result place is for', error)

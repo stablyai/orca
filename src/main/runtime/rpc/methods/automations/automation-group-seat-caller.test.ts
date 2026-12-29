@@ -10,6 +10,7 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
@@ -24,6 +25,9 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { withInMemorySessions } from '../../../construction/test-context/in-memory-session-store-fixture'
 import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
+import { readBotTurn } from '../orchestration/messaging/bot-turn-read'
+
+vi.mock('../orchestration/messaging/bot-turn-read', { spy: true })
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 const BOT_A_HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -127,7 +131,11 @@ describe('group room seat automation caller authorization', () => {
     const lookAround = { botOfLook: () => null, botOfTidyUp: () => null }
     const bots = {
       lookAround,
-      records: { list: () => [BOT_A, BOT_B], shareRoles: { teamOf: () => undefined } }
+      records: {
+        enabled: () => true,
+        list: () => [BOT_A, BOT_B],
+        shareRoles: { teamOf: () => undefined }
+      }
     }
     const bare = { listRuns: () => [], ownerPrecondition: () => null }
     const commands = { automations: { ...bare, ...automations } }
@@ -350,6 +358,35 @@ describe('group room seat automation caller authorization', () => {
     expect(updateAutomation.mock.lastCall?.[1]).toMatchObject(unknown)
     await update({ id: 'saved-1', updates: { enabled: false } }, cli, worker)
     expect(updateAutomation.mock.lastCall?.[1]).not.toHaveProperty('askers')
+    // The owner opened the chat; Sam asks in it now, or Sam's message was carried into the turn.
+    const owner = { kind: 'owner' as const }
+    const sam = {
+      kind: 'person' as const,
+      source: 'telegram' as const,
+      userId: '6001',
+      workspaceId: null,
+      role: 'member' as const
+    }
+    const asksNow = (askers: BotRequestAsker[], carried?: BotRequestAsker[]) => {
+      const turn = { askers, askedBy: askers, carried, rootItemId: null, request: null }
+      vi.mocked(readBotTurn).mockResolvedValue({
+        turn: { ...turn, actingOnRequestId: null, requestIds: [], wokenAt: null },
+        conversation: null,
+        actsFor: [owner],
+        triggeredBy: null
+      })
+    }
+    for (const [askers, carried] of [[[sam]], [[owner], [sam]]]) {
+      asksNow(askers!, carried)
+      await create({ bot }, cli, worker)
+      expect(createAutomation.mock.lastCall?.[0]).toMatchObject({
+        askers: expect.arrayContaining([sam])
+      })
+    }
+    asksNow([owner])
+    await create({ bot }, cli, worker)
+    expect(createAutomation.mock.lastCall?.[0]).not.toHaveProperty('askers')
+    vi.mocked(readBotTurn).mockReset()
     // The owner's own shell is nobody else's worker.
     await create({ bot }, cli)
     expect(createAutomation.mock.lastCall?.[0]).not.toHaveProperty('askers')
