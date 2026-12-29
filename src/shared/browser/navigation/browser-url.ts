@@ -152,7 +152,7 @@ export function normalizeKagiSessionLink(rawLink: string): string | null {
   }
   try {
     const parsed = new URL(trimmed)
-    const hostname = parsed.hostname.toLowerCase()
+    const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '')
     const token = parsed.searchParams.get('token')?.trim()
     // Reject credentials/nondefault ports in saved Kagi session URLs; accept /search and /search/ emitted by settings.
     const pathOk = parsed.pathname === '/search' || parsed.pathname === '/search/'
@@ -189,7 +189,7 @@ export function redactKagiSessionToken(rawUrl: string): string {
   }
   try {
     const parsed = new URL(normalizeBrowserNavigationUrl(rawUrl) ?? rawUrl)
-    const hostname = parsed.hostname.toLowerCase()
+    const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '')
     if (
       parsed.protocol === 'https:' &&
       (hostname === 'kagi.com' || hostname === 'www.kagi.com') &&
