@@ -188,6 +188,10 @@ function seeStep(
   const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
   const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
+    // A hidden chat can outlive the timer that would have revealed this command.
+    if (seen.previousPauseStart !== undefined && Date.now() >= seen.startedAt + COMMAND_DELAY_MS) {
+      return { ...seen, previousPauseStart: undefined }
+    }
     return seen
   }
   let hostStart = tail.kind === 'quiet' && seen?.key !== holdKey ? tail.startedAt : undefined
