@@ -34,6 +34,7 @@ const LOADING_DELAY_MS = 250
 
 export type ImageViewerActionsProps = {
   uri: string
+  label?: string
   buttonStyle: StyleProp<ViewStyle>
   toastInset: number
 }
@@ -176,6 +177,7 @@ export function MobileImageViewer({
         {Actions && uri && state === 'loaded' ? (
           <Actions
             uri={uri}
+            label={label}
             buttonStyle={[
               styles.close,
               {

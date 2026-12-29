@@ -1,3 +1,4 @@
+import { File as FsFile, FileMode } from 'expo-file-system'
 import { getMediaLibraryPermissionsAsync, PermissionStatus } from 'expo-image-picker'
 import { useMemo } from 'react'
 import { Platform } from 'react-native'
@@ -8,9 +9,27 @@ import { videoSaveParamsSchema } from '../../mobile-web-shell/bridge/native-capa
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
+import { clearCachedHandoff } from '../host-file-handoff/native-host-file-handoff-cache'
+import { resolveShareAttachment, UNKNOWN_SHARE_MIME } from './mobile-share-file-metadata'
 
-// Android's share intent needs a type; iOS reads it from the file's extension.
-const UNKNOWN_FILE_MIME = 'application/octet-stream'
+const SHARE_FOLDER = 'orca-file-share'
+const SHARE_HEADER_SNIFF_BYTES = 32
+
+async function readShareHeaderBytes(file: FsFile): Promise<Uint8Array | null> {
+  if (!file.exists) {
+    return null
+  }
+  const handle = file.open(FileMode.ReadOnly)
+  try {
+    return typeof handle.readBytes === 'function'
+      ? await handle.readBytes(SHARE_HEADER_SNIFF_BYTES)
+      : null
+  } catch {
+    return null
+  } finally {
+    handle.close()
+  }
+}
 
 // Serves native.file.share: the system share sheet (Save to Files on iOS) for any workspace file up to the download cap.
 export function createNativeFileSharer(
@@ -18,14 +37,43 @@ export function createNativeFileSharer(
   isFocused: () => boolean
 ) {
   const handoff = createNativeHostFileHandoff({
-    folder: 'orca-file-share',
+    folder: SHARE_FOLDER,
     noun: 'file',
     outdatedHostCode: 'native_file_host_outdated',
     allowEmpty: true,
     readClient,
     isFocused,
     // The image share's native code takes any file: iOS hands the URL to the activity sheet, Android sends the content URI.
-    present: (uri, file) => shareFile(uri, file.type || UNKNOWN_FILE_MIME)
+    present: async (uri, file) => {
+      let resolved = resolveShareAttachment({
+        originalName: file.name,
+        knownMimeType: file.type
+      })
+      if (resolved.mimeType === UNKNOWN_SHARE_MIME) {
+        const headerBytes = await readShareHeaderBytes(file)
+        if (headerBytes) {
+          resolved = resolveShareAttachment({
+            originalName: file.name,
+            knownMimeType: file.type,
+            headerBytes
+          })
+        }
+      }
+      let shareUri = uri
+      if (
+        resolved.fileName !== file.name &&
+        file.parentDirectory &&
+        typeof file.move === 'function'
+      ) {
+        const renamed = new FsFile(file.parentDirectory, resolved.fileName)
+        if (renamed.uri !== file.uri) {
+          await file.move(renamed)
+          clearCachedHandoff(SHARE_FOLDER)
+          shareUri = Platform.OS === 'android' ? renamed.contentUri : renamed.uri
+        }
+      }
+      await shareFile(shareUri, resolved.mimeType)
+    }
   })
   return {
     serve: async (params: unknown): Promise<Record<string, never>> => {

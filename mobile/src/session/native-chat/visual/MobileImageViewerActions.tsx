@@ -59,13 +59,14 @@ function refusalMessage(t: Translate, error: ImageActionRefusedError): string {
 /** The viewer's Share button and sheet: copy, save to the photo library, or the system share sheet. Absent on shells without native.image.act and for images the phone cannot act on. */
 export function MobileImageViewerActions({
   uri,
+  label,
   buttonStyle,
   toastInset
 }: ImageViewerActionsProps): React.JSX.Element | null {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const actionsFor = useImageActions()
-  const act = useMemo(() => actionsFor?.(uri) ?? null, [actionsFor, uri])
+  const act = useMemo(() => actionsFor?.(uri, label) ?? null, [actionsFor, uri, label])
   const [menuOpen, setMenuOpen] = useState(false)
   const { message, showToast } = useTransientToast()
   if (!act) {

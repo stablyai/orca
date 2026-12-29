@@ -25,9 +25,12 @@ const imageStageParamsSchema = z.strictObject({
     .regex(/^[A-Za-z0-9+/]*={0,2}$/)
 })
 
+const imageFileNameSchema = z.string().min(1).max(255)
+
 const imageRunParamsSchema = z.strictObject({
   action: z.literal('run'),
   operation: z.enum(BRIDGE_IMAGE_OPERATIONS),
+  fileName: imageFileNameSchema.optional(),
   source: z.discriminatedUnion('kind', [
     z.strictObject({
       kind: z.literal('staged'),

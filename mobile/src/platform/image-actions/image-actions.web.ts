@@ -16,6 +16,7 @@ import {
   type NativeVerbReason,
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
+import { sanitizeShareFileName } from '../file-sharing/mobile-share-file-metadata'
 import {
   ImageActionRefusedError,
   type ImageAction,
@@ -65,11 +66,12 @@ function isWebRaster(uri: string): boolean {
 let previous: Promise<unknown> = Promise.resolve()
 
 // The page holds host and inline images as base64 data URIs and stages them; the shell downloads web images itself.
-function imageAction(verbs: NativeVerbs, uri: string): ImageAction | null {
+function imageAction(verbs: NativeVerbs, uri: string, fileName?: string): ImageAction | null {
   const inline = isRasterDataUri(uri)
   if (!inline && !isWebRaster(uri)) {
     return null
   }
+  const safeFileName = sanitizeShareFileName(fileName)
   const act = async (operation: BridgeImageOperation) => {
     const data = inline ? readRasterImageDataUri(uri) : null
     if (inline && !data) {
@@ -83,7 +85,23 @@ function imageAction(verbs: NativeVerbs, uri: string): ImageAction | null {
             byteLength: await stageInChunks(verbs, data.base64)
           }
         : { kind: 'url', url: uri }
-      await verbs.runImageAction({ operation, source })
+      const params: BridgeImageRunParams = safeFileName
+        ? { operation, fileName: safeFileName, source }
+        : { operation, source }
+      try {
+        await verbs.runImageAction(params)
+      } catch (error) {
+        // Older native shells validate native.image.act strictly without fileName; retry without it while staged bytes remain intact.
+        if (
+          safeFileName &&
+          error instanceof NativeVerbError &&
+          error.reason === 'native_verb_params'
+        ) {
+          await verbs.runImageAction({ operation, source })
+        } else {
+          throw error
+        }
+      }
     } catch (error) {
       throw refusal(error)
     }
@@ -99,7 +117,10 @@ function imageAction(verbs: NativeVerbs, uri: string): ImageAction | null {
 export function useImageActions(): ImageActionsFor | null {
   const verbs = useNativeVerbs()
   return useMemo(
-    () => (verbs.canActOnImages ? (uri: string) => imageAction(verbs, uri) : null),
+    () =>
+      verbs.canActOnImages
+        ? (uri: string, fileName?: string) => imageAction(verbs, uri, fileName)
+        : null,
     [verbs]
   )
 }
