@@ -28890,8 +28890,6 @@
       "title": "Claude Code를 Orca 테마에 맞출까요?",
       "description": "이 컴퓨터의 Claude Code가 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 따라갑니다. 설정에서 바꿀 수 있습니다.",
       "accept": "테마 맞추기",
-      "accepted": "Claude Code 테마 동기화 켜짐",
-      "acceptedDescription": "이 컴퓨터의 새 Claude Code 세션이 Orca 테마를 사용합니다.",
       "decline": "괜찮습니다",
       "failed": "Claude Code 테마 동기화를 켤 수 없습니다",
       "failedDescription": "설정에서 켜세요."

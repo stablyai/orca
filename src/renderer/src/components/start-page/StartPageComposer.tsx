@@ -211,7 +211,6 @@ export function StartPageComposer({
     >
       <ComposerAgentPicker
         {...props}
-        onCreate={submit}
         onPicked={focusOpenStartPage}
         inline="chip"
         disabled={uploading}
