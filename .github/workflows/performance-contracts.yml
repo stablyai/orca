@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure preflight package checks on Windows with a file URL
+run-name: Verify desktop build reuse with private Linux file copies
 on:
   workflow_dispatch:
 
@@ -9,18 +9,15 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify package checks on ${{ matrix.os }}, current and missing outputs
+    name: Verify cached renderer copies on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - os: windows-2022
-            order: head-first
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
     timeout-minutes: 20
     env:
-      PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
@@ -33,20 +30,26 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 84e60feec20730b1a1fcaad5d7a78e17ba533838
+          ref: 503ff854770706604b41d2c76af0ef3c0bc69cb5
           fetch-depth: 2
+      - uses: actions/setup-node@v6
+        if: runner.os != 'Linux'
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - uses: ./.github/actions/install-node-dependencies
+        if: runner.os == 'Linux'
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Verify arguments, failure output, current package checks and actual rebuilds
+      - name: Check cache behavior and compare renderer copies
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 84e60feec20730b1a1fcaad5d7a78e17ba533838
-          test "$(git rev-parse HEAD^)" = ebc60d740e5db18974e1f77bd2561d1d0ec2590b
-          export RUNDIR="$RUNNER_TEMP/package-check"
+          test "$(git rev-parse HEAD)" = 503ff854770706604b41d2c76af0ef3c0bc69cb5
+          test "$(git rev-parse HEAD^)" = dc85db101f77da0402d8c11a9ac3e484e8f774da
+          export RUNDIR="$RUNNER_TEMP/copy-comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -104,135 +107,254 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          d="$RUNDIR"
-          test "$GITHUB_ACTIONS" = true
-          target=config/scripts/preflight/changed-checks/check-changed.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$target"
-          git show "HEAD^:$target" >"$d/before.mjs"
-          git show "HEAD:$target" >"$d/after.mjs"
-          if [ "$PAIR" = head-first ]; then first=after;second=before;else first=before;second=after;fi
-          for mode in "$first" "$second";do
-           pnpm exec node "$d/time.mjs" "$mode" control
-          done
-          measure() {
-           local mode=$1 label=$2
-           if [[ "$RUNNER_OS" = Linux ]];then
-             pnpm exec python3 "$d/meter.py" "$mode" "$label" node "$d/time.mjs" "$mode" "$label"
-           else
-             pnpm exec node "$d/time.mjs" "$mode" "$label"
-           fi
-          }
-          measure "$first" warm1; measure "$second" warm1
-          measure "$second" warm2; measure "$first" warm2
-          for mode in "$second" "$first";do
-           node "$d/outputs.mjs" "$mode"
-           measure "$mode" repair
-           node "$d/outputs.mjs" "$mode" restored
-          done
-          node "$d/report.mjs"
-          git diff --exit-code -- "$target" package.json
-          PROBE
-          cat > "$RUNDIR/outputs.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {readFileSync,writeFileSync,unlinkSync,readdirSync} from 'node:fs'
-          import {resolve,join} from 'node:path'
-          import {hash} from 'node:crypto'
-          assert.equal(process.env.GITHUB_ACTIONS,'true')
-          const repo=resolve('src/packages/process-host/dist'),d=process.env.RUNDIR
-          const [mode,restored]=process.argv.slice(2)
-          const snapshot=()=>readdirSync(repo,{recursive:true,withFileTypes:true}).filter(x=>x.isFile()).map(x=>join(x.parentPath,x.name)).sort().map(p=>[p,hash('sha256',readFileSync(p))])
-          const saved=join(d,'outputs-'+mode+'.json')
-          if(!restored){
-           writeFileSync(saved,JSON.stringify(snapshot()))
-           unlinkSync(join(repo,'run-process.d.ts.map'))
-          }else{
-           const actual=snapshot()
-           assert.deepEqual(actual,JSON.parse(readFileSync(saved,'utf8')))
-           console.log('PASS',mode,'restored',actual.length,'byte-identical package files')
-          }
-          PROBE
-          cat > "$RUNDIR/report.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {readFileSync,appendFileSync,existsSync} from 'node:fs'
-          import {join} from 'node:path'
-          const d=process.env.RUNDIR
-          const outputs=['before','after'].flatMap(mode=>['warm1','warm2','repair'].map(action=>JSON.parse(readFileSync(join(d,mode+'-'+action+'.json'),'utf8'))))
-          for (const {rows} of outputs)assert.deepEqual(rows,outputs[0].rows)
-          const metrics=existsSync(join(d,'metrics'))?readFileSync(join(d,'metrics'),'utf8').trim().split('\n').map(t=>JSON.parse(t)):[]
-          const emit=s=>{console.log(s);appendFileSync(process.env.GITHUB_STEP_SUMMARY,s+'\n')}
-          const mean=ns=>ns.reduce((a,b)=>a+b,0)/ns.length
-          emit('### Workspace package check on '+process.platform+' '+process.arch)
-          emit('')
-          emit('The same checkout, Node binary and installed packages run both versions. Two warm pairs reverse order. Each version also rebuilds the same missing declaration map. Package fingerprints and rebuilt contents match. The check time covers the package step only. Linux CPU and peak PSS include the probe, its verification and all children.')
-          emit('')
-          emit('| Case | Before ms | After ms | Before CPU ms | After CPU ms | Before peak MiB | After peak MiB |')
-          emit('|---|---:|---:|---:|---:|---:|---:|')
-          for(const group of ['warm','repair']){
-           const take=(key,kind)=>{
-            const values=key==='elapsed'?outputs.filter(x=>x.mode===kind&&x.action.startsWith(group)).map(x=>x.elapsed):metrics.filter(x=>x.kind===kind&&x.label.startsWith(group)).map(x=>x[key]*(key==='cpu'?1000:1))
-            return values.length?mean(values).toFixed(1):'—'
-           }
-           emit('| '+group+' | '+['elapsed','cpu','pss'].flatMap(k=>['before','after'].map(m=>take(k,m))).join(' | ')+' |')
-          }
-          PROBE
-          cat > "$RUNDIR/time.mjs" <<'PROBE'
+          cat > "$RUNDIR/cache.mjs" <<'PROBE'
           import {registerHooks} from 'node:module'
-          import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
-          import {join,resolve,dirname} from 'node:path'
           import {pathToFileURL} from 'node:url'
-          import {strict as assert} from 'node:assert'
-          const d=process.env.RUNDIR, root=process.cwd()
-          const [mode,action]=process.argv.slice(2)
-          const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed.mjs')).href
-          const script='config/scripts/workspace-package-build/build-workspace-packages.mjs'
-          const manifest=JSON.parse(readFileSync(resolve('package.json'),'utf8'))
-          assert.equal(manifest.scripts['build:packages'],'node '+script)
-          for(const stage of ['pre','post'])assert.equal(manifest.scripts[stage+'build:packages'],undefined)
-          const hook=registerHooks({load(u,ctx,next){
-           if (u!==url) return next(u,ctx)
-           return {source:readFileSync(join(d,mode+'.mjs'),'utf8')+'\nexport {buildWorkspacePackages}',shortCircuit:true,format:'module'}
-          }})
-          const {buildWorkspacePackages}=await import(url)
-          hook.deregister()
-          const call=(cwd,env={})=>buildWorkspacePackages(cwd,{...process.env,ORCA_BACKGROUND_LAUNCH:'1',...env})
-          if(action==='control'){
-           const other=mkdtempSync(join(d,'space & 漢字 '))
-           try{
-            mkdirSync(dirname(join(other,script)),{recursive:true})
-            writeFileSync(join(other,'package.json'),JSON.stringify({name:'workspace-build-probe',private:true,packageManager:manifest.packageManager,scripts:{'build:packages':'node '+script}}))
-            writeFileSync(join(other,script),`import {writeFileSync} from 'node:fs'
-          writeFileSync('received',JSON.stringify([process.env.ORCA_BACKGROUND_LAUNCH,process.env.ORCA_PROBE_ARG,...process.argv.slice(2)]))
-          if(process.env.PROBE_FAIL){console.error('expected-setup-failure');process.exitCode=23}`)
-            call(other,{ORCA_PROBE_ARG:'spaces=a b'})
-            assert.deepEqual(JSON.parse(readFileSync(join(other,'received'),'utf8')),['1','spaces=a b'])
-            const out=[],err=console.error
-            console.error=(...line)=>out.push(line.join(' '))
-            try{assert.throws(()=>call(other,{PROBE_FAIL:'1'}),/failed/i)}
-            finally{console.error=err}
-            assert(out.join('\n').includes('expected-setup-failure'))
-            console.log('PASS',mode,'spaces, Unicode, metacharacters, arguments, working directory, environment, setup failure and its output')
-           }finally{rmSync(other,{recursive:true,force:true})}
-          }else{
-           const t=performance.now()
-           call(root)
-           const elapsed=performance.now()-t
-           const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(pathToFileURL(resolve(script)).href)
-           const rows=PACKAGES.map(p=>{
-            const folder=resolve(p.dir)
-            const inputs=hashPackageInputs(folder,p)
-            assert(isPackageBuildCurrent(folder,inputs,p),p.name)
-            return [p.name,inputs]
-           })
-           writeFileSync(join(d,mode+'-'+action+'.json'),JSON.stringify({mode,action,rows,elapsed}))
-           console.log('MEASURE',mode,action,Math.round(elapsed),'ms,',rows.length,'packages current')
+          import {join,resolve}from'node:path'
+          import {readFileSync}from'node:fs'
+          import assert from 'node:assert/strict'
+          const filename='config/scripts/desktop-build/execution/build-output-cache.mjs'
+          export async function cache(which,cp){
+           const url=pathToFileURL(resolve(filename)).href+'?view='+which+Math.random()
+           const hooks=registerHooks({load(u,context,next){
+             if(u!==url)return next(u,context)
+             let source=readFileSync(join(process.env.RUNDIR,which+'.mjs'),'utf8')
+             if(cp){
+              globalThis.probeCopy=cp
+              const edited=source.replace("execFileSync('/bin/cp',","globalThis.probeCopy('/bin/cp',")
+              assert.notEqual(source,edited)
+              source=edited
+             }
+             return {source:source+'\nexport {copyTree}',shortCircuit:true,format:'module'}
+           }})
+           try{return await import(url)}
+           finally{hooks.deregister()}
           }
+          PROBE
+          cat > "$RUNDIR/contract.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path,{join,dirname} from 'node:path'
+          import {execFileSync} from 'node:child_process'
+          import {setTimeout as delay} from 'node:timers/promises'
+          import {cache} from './cache.mjs'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const linux=process.platform==='linux', win=process.platform==='win32'
+          const scratch=fs.realpathSync(fs.mkdtempSync(join(process.env.TESTDIR,'space & 漢字-')))
+          const write=(p,content,mode)=>{fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,content,{mode})}
+          const digest=folder=>{
+           const h=createHash('sha256')
+           for(const name of fs.readdirSync(folder,{recursive:true}).sort()){
+            const p=join(folder,name),st=fs.lstatSync(p)
+            h.update(JSON.stringify([name,st.mode,st.isFile()?st.size:0]))
+            if(st.isFile())h.update(fs.readFileSync(p))
+            if(st.isSymbolicLink())h.update(fs.readlinkSync(p))
+           }
+           return h.digest('hex')
+          }
+          try{
+           const original=await cache('before')
+           const candidate=await cache('after')
+           const root=join(scratch,'fixture')
+           fs.mkdirSync(root)
+           let calls=0
+           const wrapped=await cache('after',(command,args,opts)=>{
+            calls++
+            return execFileSync(command,args,opts)
+           })
+           const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false','-c','gc.auto=0',...args],{cwd:root,encoding:'utf8'}).trim()
+           git('init','-q')
+           write(join(root,'.gitignore'),'out/\nnode_modules/\n')
+           write(join(root,'node_modules/.pnpm/lock.yaml'),'temporary lock')
+           const input=join(root,'src/renderer/app.ts')
+           write(input,'export const answer=1')
+           write(join(root,'src/packages/q/index.ts'),'export const name="q"')
+           git('add','-A');git('commit','-qm','initial')
+           const head=git('rev-parse','HEAD')
+           const out=join(root,'out/renderer')
+           const buildFile=join(out,'nested & 旋/boot.js')
+           write(buildFile,head+'\n'+head+'\n',0o755)
+           write(join(out,'binary'),Buffer.from([0,255,34,11,2,91]))
+           fs.mkdirSync(join(out,'empty'))
+           const originalBytes=digest(out)
+           const open=api=>api.openBuildOutput(root,'renderer',[],{ORCA_ELECTRON_VITE_TARGET:'renderer'})
+           assert.equal(candidate.openBuildOutput(root,'renderer',[],{CI:'true'}),null)
+           delete process.env.CI
+           await delay(240)
+           const store=open(wrapped)
+           fs.writeFileSync(store.modulesFile,input)
+           store.store()
+           const directory=join(root,'.git/orca-cache/desktop-build-v2')
+           const entries=fs.readdirSync(directory)
+           assert.equal(entries.length,1)
+           const stored=join(directory,entries[0],'output')
+           assert.equal(digest(stored),originalBytes)
+           fs.rmSync(join(root,'out'),{recursive:true})
+           assert(open(original).restore())
+           assert.equal(digest(out),originalBytes)
+           fs.rmSync(join(root,'out'),{recursive:true})
+           assert(open(wrapped).restore())
+           assert.equal(digest(out),originalBytes)
+           assert.equal(calls,linux?2:0)
+           fs.writeFileSync(buildFile,'modified')
+           write(join(out,'orphan'),'x')
+           assert.equal(digest(stored),originalBytes)
+           assert(open(candidate).restore())
+           assert.equal(digest(out),originalBytes)
+           git('commit','-qm','new head','--allow-empty')
+           const changed=git('rev-parse','HEAD')
+           assert.notEqual(changed,head)
+           assert(open(candidate).restore())
+           assert.equal(fs.readFileSync(buildFile,'utf8'),changed+'\n'+changed+'\n')
+           assert.equal(digest(stored),originalBytes)
+           write(input,'export const answer=2')
+           assert.equal(open(candidate).restore(),false)
+           const source=join(scratch,'links'),oldCopy=join(scratch,'old'),newCopy=join(scratch,'new')
+           write(join(source,'target'),'store')
+           if(!win){
+            fs.symlinkSync('target',join(source,'sym'))
+            fs.symlinkSync('dangling',join(source,'broken'))
+            fs.mkdirSync(join(source,'dir'))
+            fs.symlinkSync('dir',join(source,'link-directory'))
+           }
+           original.copyTree(source,oldCopy)
+           wrapped.copyTree(source,newCopy)
+           assert.equal(digest(oldCopy),digest(newCopy))
+           assert.equal(calls,linux?2:0)
+           if(linux) {
+            const fault=await cache('after',(_p,args)=>{
+             const dest=args.at(-1)
+             write(join(dest,'partial'),'not a complete copy')
+             throw new Error('unsupported clone')
+            })
+            const retried=join(scratch,'fallback')
+            fault.copyTree(stored,retried)
+            assert.equal(digest(retried),originalBytes)
+           }
+           console.log('PASS store, cross-version restore, missing parent, mode, Unicode, spaces, symbols, independent edits, restamp, failing clone, invalidation')
+          }finally{fs.rmSync(scratch,{recursive:true,force:true})}
+          PROBE
+          cat > "$RUNDIR/artifacts.py" <<'PROBE'
+          from pathlib import Path
+          import sys,subprocess as sp,os,json,time,stat
+          d=Path(os.environ['RUNDIR']);tmp=Path(os.environ['TESTDIR']);source=Path(sys.argv[1])
+          dest=tmp/'cache-block';label=sys.argv[2]
+          assert not dest.exists() and source.is_dir()
+          def compare(a,b):
+           ss=a.lstat();ts=b.lstat()
+           assert stat.S_IMODE(ss.st_mode)==stat.S_IMODE(ts.st_mode)
+           assert a.is_file() and b.is_file() and ss.st_ino!=ts.st_ino and not a.is_symlink() and not b.is_symlink()
+           with a.open('rb')as original,b.open('rb')as copied:
+            while True:
+             data=original.read(65536)
+             assert copied.read(65536)==data
+             if not data:return
+          def paths(root):return {p.relative_to(root) for p in root.rglob('*')}
+          wanted=paths(source)
+          size=sum((source/p).stat().st_size for p in wanted if (source/p).is_file())
+          print('Artifact',len(wanted),round(size/2**20,3),'MiB')
+          for mode in sys.argv[3:]:
+           out=sp.check_output([sys.executable,d/'meter.py',mode,label,'node',d/'output.mjs',mode,source,dest],text=True,timeout=120)
+           print(out.splitlines()[0],flush=True)
+           assert paths(dest)==wanted
+           files=0
+           for p in sorted(wanted):
+            if (source/p).is_dir():
+             assert (dest/p).is_dir() and (source/p).stat().st_mode==(dest/p).stat().st_mode
+            else:
+             compare(source/p,dest/p)
+             files+=1
+           print('PASS',mode,files,'files identical, same modes, independent inodes')
+           import shutil;shutil.rmtree(dest)
+          PROBE
+          cat > "$RUNDIR/output.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import {join,resolve} from 'node:path'
+          import {cache} from './cache.mjs'
+          import assert from 'node:assert/strict'
+          const [mode,source,destination]=process.argv.slice(2)
+          const {copyTree}=await cache(mode)
+          assert(!fs.existsSync(destination))
+          const start=performance.now()
+          copyTree(resolve(source),resolve(destination))
+          console.log('COPIED',mode,Math.round((performance.now()-start)*10)/10,'ms')
+          PROBE
+          cat > "$RUNDIR/results.py" <<'PROBE'
+          import json,os
+          from pathlib import Path
+          from statistics import mean
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
+          def report(s):
+           print(s)
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f: print(s,file=f)
+          report('### Cache copies of an actual E2E renderer build')
+          report('')
+          report('Each revision ran twice with the order reversed. The same source tree was used in both runs on each filesystem. File bytes, permissions, distinct inodes and directory contents were checked after each copy. Resource usage covers Node startup, copy logic and any child process. Writes are the kernel block output counters for the process tree.')
+          report('')
+          report('| Filesystem | Mode | Wall ms | CPU ms | Peak PSS MiB | Writes MiB |')
+          report('|---|---|---:|---:|---:|---:|')
+          for name in sorted({r['label']for r in rows}):
+           results={}
+           for mode in ['before','after']:
+            data=[r for r in rows if r['label']==name and r['kind']==mode]
+            assert len(data)==2
+            results[mode]=[mean(r[key] for r in data)*scale for key,scale in [('wall',1000),('cpu',1000),('pss',1),('writes',1)]]
+            report('| '+name+' | '+mode+' | '+' | '.join(f'{x:.2f}'for x in results[mode])+' |')
+           if name=='btrfs':
+            assert results['after'][-1] < results['before'][-1]
+          PROBE
+          cat > "$RUNDIR/both.sh" <<'PROBE'
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          d=$RUNDIR
+          export TESTDIR="$d"
+          cache=config/scripts/desktop-build/execution/build-output-cache.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = "$cache"
+          git show "HEAD^:$cache" > "$d/before.mjs"
+          git show "HEAD:$cache" > "$d/after.mjs"
+          node "$d/contract.mjs"
+          if [ "$RUNNER_OS" != Linux ];then exit 0;fi
+          timeout 540s node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=renderer --serial --mode e2e >"$d/build.log" 2>&1 || { tail -18 "$d/build.log" | cut -c1-196;exit 1; }
+          test -s out/renderer/index.html
+          compare_disk(){
+           local label="$1" src="$2"
+           stat -f -c 'Type %T' "$TESTDIR"
+           python3 "$d/artifacts.py" "$src" "$label" before after after before
+          }
+          compare_disk default out/renderer
+          if [ "$RUNNER_ARCH" = X64 ];then
+           image="$d/scratch.btrfs"
+           temporary=$(mktemp -d "$RUNNER_TEMP/copy-test-XXXXXXXX")
+           cleanup_disk(){
+              if mountpoint -q "$temporary";then sudo -n umount "$temporary";fi
+              rmdir "$temporary"
+              rm -f "$image"
+           }
+           trap cleanup_disk EXIT
+           if ! command -v mkfs.btrfs >/dev/null;then
+             sudo -n apt-get -qq update
+             sudo -n apt-get -qq install --no-install-recommends btrfs-progs
+           fi
+           test ! -e "$image"
+           truncate -s 2G "$image"
+           test -f "$image" && ! test -b "$image"
+           mkfs.btrfs -q "$image"
+           sudo -n mount -o loop,nodev,nosuid,noexec -t btrfs "$image" "$temporary"
+           sudo -n chown "$(id -u):$(id -g)" "$temporary"
+           test "$(stat -f -c %T "$temporary")" = btrfs
+           export TESTDIR="$temporary"
+           cp -R out/renderer "$temporary/renderer"
+           compare_disk btrfs "$temporary/renderer"
+           cleanup_disk
+           trap - EXIT
+          fi
+          python3 "$d/results.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 930s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 935s taskset -c "$cpus" bash "$RUNDIR/both.sh"
           else
-            bash "$RUNDIR/paired.sh"
+            bash "$RUNDIR/both.sh"
           fi
