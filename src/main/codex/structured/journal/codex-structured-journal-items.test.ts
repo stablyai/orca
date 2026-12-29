@@ -127,6 +127,27 @@ it('preserves a refused opener across reattach without failing a refused steer',
   ])
 })
 
+it('keeps a terminal refusal distinct from the disconnect Codex retried', () => {
+  const { send, rows } = textTurnRecorder()
+  const message =
+    'stream disconnected before completion: example-model refused this request (safety filter: cyber_policy)'
+  send('error', {
+    willRetry: true,
+    error: {
+      message: 'Reconnecting... 1/5',
+      additionalDetails: message,
+      codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+    }
+  })
+  const error = { message, codexErrorInfo: 'other' }
+  send('error', { error, willRetry: false })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  expect([...rows.values()].map((row) => JSON.parse(row).failure?.kind).filter(Boolean)).toEqual([
+    'providerRetrying',
+    'providerSafetyStopped'
+  ])
+})
+
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {
     willRetry: true,
