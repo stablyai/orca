@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import {
   agentSessionAttentionAssistantMessage,
   type AgentSessionAttentionEdge
@@ -195,6 +196,41 @@ it('alerts with a reply whose turn end was never observed before the next turn r
     write('tool-4', toolCall('call-4'), 'turn-4')
     expect(alertText()).toBeUndefined()
     expect(edges).toHaveLength(2)
+    close()
+  } finally {
+    db.close()
+  }
+})
+
+it("keeps a bot's report as its preview when a wakeup past its quiet marker runs a tool", () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, close } = openAlertedChat(db)
+
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('reply-2', message('assistant', 'CI green, merged'), 'turn-2')
+    write('quiet-2', message('assistant', 'NO_REPLY'), 'turn-2')
+    write(
+      'boundary-2',
+      {
+        kind: 'status',
+        text: '',
+        providerFrame: {
+          ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+          payload: { head: '', byteLength: 0, digest: '', truncated: false }
+        }
+      },
+      'turn-2'
+    )
+    write('tool-2', toolCall('call-2'), 'turn-2')
+    const state = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(state.summary.lastAssistantMessage).toBe('CI green, merged')
+    expect(state.quietAnswer).toBe(true)
     close()
   } finally {
     db.close()

@@ -5,6 +5,7 @@ import {
 } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import { isStructuredAgentSessionCommandRow } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isQuietAssistantRow } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { questionAskedWithoutWaiting } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
@@ -28,6 +29,12 @@ function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
     }
   }
   return suffix?.kind === 'lookup'
+}
+
+const END_OF_JOURNAL: JournalStatusPosition = {
+  sequence: Number.MAX_SAFE_INTEGER,
+  sequenceIndex: Number.MAX_SAFE_INTEGER,
+  ordinal: Number.MAX_SAFE_INTEGER
 }
 
 export function resolveQuietSqlAssistant(input: {
@@ -102,6 +109,8 @@ export function resolveQuietSqlAssistant(input: {
   /** The quiet marker ending the turn being read; prose before its work there is not an answer. */
   let marker = assistantRow
   let asked = ''
+  /** An unsuccessful turn keeps its newest words when nothing in it counts. */
+  let unfinished = ''
   let onlyCommentary = false
   let nextTurn: JournalStatusItem | undefined
   let nextTurnLoaded = false
@@ -124,8 +133,7 @@ export function resolveQuietSqlAssistant(input: {
       scope?.kind === 'turn' &&
       item.turnScope?.kind === 'turn' &&
       item.turnScope.turnItemId === scope.turnItemId
-    // A question asked without waiting is never commentary.
-    if (!sameTurn && asked) {
+    if (!sameTurn && (asked || unfinished)) {
       break
     }
     if (isQuietAssistantRow(item, prose)) {
@@ -160,10 +168,11 @@ export function resolveQuietSqlAssistant(input: {
           })
         )
         if (!answer) {
+          // A wakeup after the marker can end the reply's step too.
           boundaries = selects({
             kind: 'reply-boundaries',
             turnItemId: scope.turnItemId,
-            before: marker.position,
+            before: nextTurn?.position ?? END_OF_JOURNAL,
             ...(latestTurnOrdinal?.itemId === scope.turnItemId
               ? { afterOrdinal: latestTurnOrdinal.ordinal }
               : {}),
@@ -195,14 +204,21 @@ export function resolveQuietSqlAssistant(input: {
     }
     if (answer) {
       assistant = prose
-      if (marker === assistantRow) {
+      // Only a boundary ahead of the marker unquiets the turn; a later wakeup stays quiet.
+      if (
+        marker === assistantRow &&
+        (!nextBoundary || compareJournalStatusPositions(nextBoundary, marker.position) < 0)
+      ) {
         quietAnswer = false
       }
       break
     }
-    if (questionAskedWithoutWaiting(item.body) !== undefined) {
+    if (readAgentJournalTurn(bodyOf(scope.turnItemId) ?? undefined)?.outcome !== 'success') {
+      unfinished ||= prose
+    } else if (questionAskedWithoutWaiting(item.body) !== undefined) {
+      // A question asked without waiting is never commentary.
       asked ||= prose
     }
   }
-  return { assistant: keepAssistant ? asked || assistant : '', quietAnswer }
+  return { assistant: keepAssistant ? asked || assistant || unfinished : '', quietAnswer }
 }

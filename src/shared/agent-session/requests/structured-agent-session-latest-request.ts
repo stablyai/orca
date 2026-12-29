@@ -29,7 +29,6 @@ import {
 } from './structured-agent-session-command-entry'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
 import { isQuietAssistantRow, rootAssistantProse } from './structured-agent-session-assistant-prose'
-import { structuredAgentSessionTurnLatestAnswer } from './structured-agent-session-turn-reply'
 import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
 import { stripQuietBotMarker } from '../../bot-quiet-result'
@@ -316,34 +315,14 @@ export function latestStructuredAgentSessionReportedMessage(
   if (!isQuietAssistantRow(latest.item, latest.prose)) {
     return stripQuietBotMarker(latest.prose)
   }
-  /** Each turn's end, met walking back. */
-  const turnEnds = new Map<string, number>()
-  let quietTurn: string | undefined
-  let judged: string | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (!item || isStructuredAgentSessionCommandRow(item, commandTurns)) {
       continue
     }
-    const turn = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
-    if (turn !== undefined && !turnEnds.has(turn)) {
-      turnEnds.set(turn, index + 1)
-    }
     const prose = rootAssistantProse(item)
-    if (!prose.trim()) {
-      continue
-    }
-    if (isQuietAssistantRow(item, prose)) {
-      quietTurn = turn
-    } else if (turn === undefined || turn !== quietTurn) {
+    if (prose.trim() && !isQuietAssistantRow(item, prose)) {
       return stripQuietBotMarker(prose)
-    } else if (turn !== judged) {
-      // A quiet turn holds an answer only where the chat's reply rule finds one.
-      judged = turn
-      const answer = structuredAgentSessionTurnLatestAnswer(items, turn, turnEnds.get(turn)!)
-      if (answer) {
-        return answer
-      }
     }
   }
   return ''

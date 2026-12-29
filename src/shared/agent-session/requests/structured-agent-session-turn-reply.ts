@@ -7,7 +7,7 @@ import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply
 import { plainReplyText } from '../../native-chat/transcript/folding/native-chat-repeated-bot-answer'
 import { isWordlessProviderFrame } from '../../native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
-import { rootAssistantProse } from './structured-agent-session-assistant-prose'
+import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
 import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
 import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
@@ -105,26 +105,6 @@ export function structuredAgentSessionTurnReply(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
 ): { prose: string; botProse: string; toolsRan: boolean } {
-  const { parts: _parts, ...reply } = readTurnReply(items, turnItemId, items.length)
-  return reply
-}
-
-/** The newest message of a bot's answer, empty when the turn stayed quiet. `end` is where to read
- *  back from, so a walk over many turns need not rescan the newer ones. */
-export function structuredAgentSessionTurnLatestAnswer(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string,
-  end: number
-): string {
-  return readTurnReply(items, turnItemId, end).parts[0]?.text ?? ''
-}
-
-/** `parts`: the bot's answer, newest first. */
-function readTurnReply(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string,
-  end: number
-): { prose: string; botProse: string; toolsRan: boolean; parts: readonly ReplyPart[] } {
   let prose = ''
   let stepProse = ''
   const parts: ReplyPart[] = []
@@ -145,7 +125,7 @@ function readTurnReply(
       addPart(said, question)
     }
   }
-  for (let index = end - 1; index >= 0; index -= 1) {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (item?.turnScope?.kind !== 'turn') {
       continue
@@ -224,7 +204,6 @@ function readTurnReply(
   return {
     prose: hasAnswer ? stepProse : prose,
     botProse: joinReplyParts(parts.toReversed()) || quiet,
-    toolsRan,
-    parts
+    toolsRan
   }
 }
