@@ -66,6 +66,11 @@ export class AcpToolTimeline {
     this.storeImages = false
   }
 
+  /** Whether a running call is still awaiting approval across status-less partial updates. */
+  isPending(toolCallId: string): boolean {
+    return this.tools.get(toolCallId)?.pending === true
+  }
+
   /** Close running calls as launched; each that `detaches` continues as a background task.
    *  The call row reads completed because the call itself returned, and a settled call row cannot
    *  be revised; the task row carries the run's outcome. */

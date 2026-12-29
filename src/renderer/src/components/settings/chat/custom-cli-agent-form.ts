@@ -21,7 +21,6 @@ export type CustomCliAgentFormState = {
   idTouched: boolean
   command: string
   argsText: string
-  resumeArgsText: string
   envText: string
   detectCmd: string
   expectedProcess: string
@@ -102,7 +101,6 @@ export function initialCustomCliAgentFormState(
       idTouched: false,
       command: '',
       argsText: '',
-      resumeArgsText: '',
       envText: '',
       detectCmd: '',
       expectedProcess: '',
@@ -118,7 +116,6 @@ export function initialCustomCliAgentFormState(
     idTouched: true,
     command: initial.command,
     argsText: formatCustomAcpArgsText(initial.args),
-    resumeArgsText: formatCustomAcpArgsText(initial.resumeArgs ?? []),
     envText: formatCustomAcpEnvText(initial.env),
     detectCmd: initial.detectCmd ?? '',
     expectedProcess: initial.expectedProcess ?? '',
@@ -131,7 +128,6 @@ export function initialCustomCliAgentFormState(
 
 export function hasCustomCliAdvancedFields(initial?: CustomCliAgentConfig | null): boolean {
   return Boolean(
-    initial?.resumeArgs?.length ||
     initial?.detectCmd ||
     initial?.expectedProcess ||
     (initial?.promptInjectionMode && initial.promptInjectionMode !== 'stdin-after-start') ||
@@ -219,13 +215,11 @@ export function parseCustomCliAgentForm(
   const effectiveIconUrl = iconUrlInput || (preserveDataIcon ? initial?.iconUrl : undefined)
   const effectiveIconMonochrome =
     effectiveIconUrl && effectiveIconUrl === initial?.iconUrl ? initial.iconMonochrome : undefined
-  const resumeArgs = parseCustomAcpArgsText(form.resumeArgsText)
   const parsed = customCliAgentConfigSchema.safeParse({
     id,
     name,
     command,
     args: parseCustomAcpArgsText(form.argsText),
-    ...(resumeArgs.length > 0 ? { resumeArgs } : {}),
     ...(form.detectCmd.trim() ? { detectCmd: form.detectCmd.trim() } : {}),
     ...(form.expectedProcess.trim() ? { expectedProcess: form.expectedProcess.trim() } : {}),
     ...(Object.keys(env).length > 0 ? { env } : {}),

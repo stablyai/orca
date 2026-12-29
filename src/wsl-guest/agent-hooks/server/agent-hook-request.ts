@@ -97,7 +97,12 @@ export async function handleRelayHookRequest(
     }
     const mergedBody = mergeAgentHookRequestHeaders(body, req.headers)
     const hookBody = customRoute?.translateStatusPayload
-      ? translateCustomStatusHookBody(mergedBody)
+      ? translateCustomStatusHookBody(mergedBody, {
+          isTurnActive: (paneKey) => {
+            const state = options.state.lastStatusByPaneKey.get(paneKey)?.payload.state
+            return state === 'working' || state === 'waiting'
+          }
+        })
       : mergedBody
     if (await options.ingestTmuxHook?.(source, hookBody)) {
       res.writeHead(204)

@@ -31,8 +31,7 @@ export function CustomCliAdvancedFields({
       : form.hookPreset === 'http-status'
         ? t(
             'settings.chat.customCli.hookHintHttpStatus',
-            'POST JSON { status: "working" | "waiting" | "done" | "stopped" | "error" } to http://127.0.0.1:$ORCA_AGENT_HOOK_PORT/hook/custom/status/{{id}}.',
-            { id: derivedId || 'my-agent' }
+            'POST JSON { "paneKey": "$ORCA_PANE_KEY", "status": "working" | "waiting" | "done" | "stopped" | "error" } to http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH with header X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.'
           )
         : form.hookPreset === 'claude-hooks'
           ? t(
@@ -115,7 +114,7 @@ export function CustomCliAdvancedFields({
         </div>
       </div>
 
-      {hookHint ? <p className="text-xs text-muted-foreground">{hookHint}</p> : null}
+      {hookHint ? <p className="text-xs text-muted-foreground wrap-anywhere">{hookHint}</p> : null}
 
       {form.promptInjectionMode === 'flag-prompt' ? (
         <div className="space-y-1.5">
@@ -172,22 +171,6 @@ export function CustomCliAdvancedFields({
             spellCheck={false}
           />
         </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor={`${baseId}-resume-args`}>
-          {t('settings.chat.customCli.resumeArgsLabel', 'Resume arguments (optional)')}
-        </Label>
-        <Input
-          id={`${baseId}-resume-args`}
-          variant="code"
-          value={form.resumeArgsText}
-          onChange={(event) => setForm((prev) => ({ ...prev, resumeArgsText: event.target.value }))}
-          placeholder={t('settings.chat.customCli.resumeArgsPlaceholder', 'resume {{sessionId}}')}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-        />
       </div>
 
       <div className="space-y-1.5">

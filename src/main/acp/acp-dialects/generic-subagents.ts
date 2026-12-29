@@ -173,7 +173,8 @@ function firstNonEmpty(values: readonly (string | undefined)[]): string | undefi
 /** Recognizes explicit subagent tool metadata and standard Task/Agent subagent calls in generic ACP. */
 export function genericToolSubagents(
   update: ToolCallUpdate,
-  tool: AgentJournalToolCallItem
+  tool: AgentJournalToolCallItem,
+  context?: { pending?: boolean }
 ): AcpSubagentUpdate[] {
   const meta = subagentMetaSchema.safeParse(update._meta).data
   const hasExplicitMeta = Boolean(meta?.subagent_session_info || meta?.subagent)
@@ -197,8 +198,9 @@ export function genericToolSubagents(
   if (update.status === 'completed') {
     return [{ id, state: 'completed', ...(output ? { reply: output } : {}) }]
   }
-  // Pending calls may still wait for permission approval unless explicit child metadata proves start.
-  if (update.status === 'pending' && !hasExplicitMeta) {
+  // Pending calls (including status-less partial updates before approval) have not started yet.
+  const isPending = context?.pending ?? update.status === 'pending'
+  if (isPending && !hasExplicitMeta) {
     return []
   }
   const label = firstNonEmpty([
@@ -207,5 +209,5 @@ export function genericToolSubagents(
     input?.description,
     input?.subagent_type
   ])
-  return [{ id, state: 'working', ...(label ? { label } : {}) }]
+  return [{ id, state: 'working', stoppable: false, ...(label ? { label } : {}) }]
 }

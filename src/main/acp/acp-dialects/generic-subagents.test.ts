@@ -191,7 +191,8 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
     )
     expect(translator.subagents.anyStarted).toBe(false)
 
-    // Pending Task that gets refused before starting must not leave a ghost subagent
+    // Pending Task followed by a status-less input update (claude-agent-acp pattern) stays pending until approved,
+    // and refusal must not emit a failed subagent run.
     translator.notification(
       'session/update',
       {
@@ -201,12 +202,25 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
           toolCallId: 'call-refused',
           title: 'Task',
           status: 'pending',
-          rawInput: { description: 'Run migrations', subagent_type: 'worker' }
+          rawInput: {}
         }
       },
       310
     )
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-tools',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'call-refused',
+          rawInput: { description: 'Run migrations', subagent_type: 'worker' }
+        }
+      },
+      312
+    )
     expect(translator.subagents.has('call-refused')).toBe(false)
+    expect(translator.subagents.drainEvidence()).toHaveLength(0)
     translator.notification(
       'session/update',
       {
@@ -221,8 +235,9 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
       315
     )
     expect(translator.subagents.has('call-refused')).toBe(false)
+    expect(translator.subagents.drainEvidence()).toHaveLength(0)
 
-    // Started Agent tool call opens and settles a subagent with its reply
+    // Started Agent tool call opens a non-stoppable subagent and settles with its reply
     translator.notification(
       'session/update',
       {
@@ -241,7 +256,7 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
     expect(toolLive).toHaveLength(1)
     expect(toolLive[0]).toMatchObject({
       type: 'live',
-      child: { description: 'Trace memory leak', state: 'working' }
+      child: { description: 'Trace memory leak', state: 'working', stoppable: false }
     })
     expect(translator.subagents.has('call-agent-1')).toBe(true)
     expect(translator.subagents.hasOpen).toBe(true)

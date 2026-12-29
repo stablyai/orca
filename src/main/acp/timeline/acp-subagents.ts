@@ -256,8 +256,8 @@ function subagentEvidence(
         ...(update.label !== undefined ? { description: boundSubagentLabel(update.label) } : {}),
         ...(update.tokens !== undefined ? { totalTokens: update.tokens } : {}),
         ...(update.ownerId !== undefined ? { ownerId: subagentHandle(update.ownerId).id } : {}),
-        // Hashed handles cannot address provider cancellation.
-        stoppable: handle.id === update.id
+        // Hashed handles and tool-call subagents cannot address provider cancellation.
+        stoppable: update.stoppable !== false && handle.id === update.id
       },
       ...(update.restart ? { restart: true } : {})
     }

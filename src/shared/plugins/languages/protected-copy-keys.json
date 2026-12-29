@@ -2629,8 +2629,6 @@
     "settings.chat.customCli.promptFlagPlaceholder",
     "settings.chat.customCli.promptModeLabel",
     "settings.chat.customCli.promptStdin",
-    "settings.chat.customCli.resumeArgsLabel",
-    "settings.chat.customCli.resumeArgsPlaceholder",
     "settings.deleteAccount.blocker.emailSupport",
     "settings.deleteAccount.blocker.manualSupportDetail",
     "settings.deleteAccount.blocker.memberDetail",

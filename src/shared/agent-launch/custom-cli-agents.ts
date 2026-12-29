@@ -64,8 +64,6 @@ export type CustomCliAgentConfig = {
   command: string
   /** Default CLI arguments passed on launch. */
   args: string[]
-  /** Optional CLI arguments template for resuming a session (substitutes `{{sessionId}}`). */
-  resumeArgs?: string[]
   /** Optional executable name probed on PATH for installed detection; defaults to command. */
   detectCmd?: string
   /** Optional foreground process name recognized in terminal panes; defaults to detectCmd/command basename. */
@@ -107,7 +105,6 @@ export const customCliAgentConfigSchema = lazyZodSchema(() =>
       .max(1024)
       .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines'),
     args: z.array(z.string().max(4096)).max(MAX_CUSTOM_CLI_ARGS).default([]),
-    resumeArgs: z.array(z.string().max(4096)).max(MAX_CUSTOM_CLI_ARGS).optional(),
     detectCmd: z
       .string()
       .trim()
@@ -173,7 +170,6 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
       name: entry.name,
       command: entry.command,
       args: entry.args,
-      ...(entry.resumeArgs && entry.resumeArgs.length > 0 ? { resumeArgs: entry.resumeArgs } : {}),
       ...(entry.detectCmd ? { detectCmd: entry.detectCmd } : {}),
       ...(entry.expectedProcess ? { expectedProcess: entry.expectedProcess } : {}),
       ...(entry.env && Object.keys(entry.env).length > 0 ? { env: entry.env } : {}),
@@ -217,7 +213,6 @@ export function buildCustomCliStartupPlan(
     platform: NodeJS.Platform
     shell?: AgentStartupShell
     extraArgs?: readonly string[]
-    resumeSessionId?: string
     prompt?: string
     promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   }
@@ -227,16 +222,7 @@ export function buildCustomCliStartupPlan(
   const hasPrompt = trimmedPrompt.length > 0
   const mode: CustomCliPromptInjectionMode = config.promptInjectionMode ?? 'stdin-after-start'
   const delivery = options.promptDelivery ?? 'auto-submit'
-  const trimmedResumeId = options.resumeSessionId?.trim() ?? ''
-  const validResumeId =
-    trimmedResumeId.length > 0 && !/[\0\r\n]/.test(trimmedResumeId) ? trimmedResumeId : ''
-  const baseArgs =
-    validResumeId && config.resumeArgs && config.resumeArgs.length > 0
-      ? config.resumeArgs.some((token) => token.includes('{{sessionId}}'))
-        ? config.resumeArgs.map((token) => token.replaceAll('{{sessionId}}', validResumeId))
-        : [...config.resumeArgs, validResumeId]
-      : config.args
-  const argvTokens: string[] = [config.command, ...baseArgs, ...(options.extraArgs ?? [])]
+  const argvTokens: string[] = [config.command, ...config.args, ...(options.extraArgs ?? [])]
   let pasteDraftAfterLaunch: string | null = null
   let submitPastedPrompt = false
 

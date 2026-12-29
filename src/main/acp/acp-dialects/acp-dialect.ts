@@ -131,6 +131,8 @@ export type AcpSubagentUpdate = {
   restart?: true
   /** The subagent that spawned this one; absent for the main agent's. */
   ownerId?: string
+  /** Tool-call subagents cannot be stopped via child-session close. */
+  stoppable?: false
 }
 
 /** A subagent's own report, relayed on its root session; it never opens or ends the root's turns. */
@@ -322,7 +324,11 @@ export type AcpDialect = AcpDialectBase & {
   /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   agentTaskKill?: AcpAgentTaskKill
-  toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  toolSubagents?(
+    update: ToolCallUpdate,
+    tool: AgentJournalToolCallItem,
+    context?: { pending?: boolean }
+  ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,

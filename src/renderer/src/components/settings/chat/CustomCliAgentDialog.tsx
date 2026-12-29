@@ -275,7 +275,6 @@ export function CustomCliAgentForm({
       idTouched: false,
       command: preset.command,
       argsText: preset.argsText,
-      resumeArgsText: '',
       envText: preset.envText,
       promptInjectionMode: preset.promptInjectionMode,
       promptFlag: preset.promptFlag || '-p',

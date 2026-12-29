@@ -192,12 +192,17 @@ export class HookRequestHandler {
     agentTypeOverride?: string,
     translateStatusPayload?: true
   ): Promise<void> {
-    const mergedBody = mergeAgentHookRequestHeaders(body, req.headers)
-    const hookBody = readWindowsHookAgentProcess(
-      translateStatusPayload ? translateCustomStatusHookBody(mergedBody) : mergedBody
-    )
+    const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, req.headers))
     trackEmptyPaneKeyHook(hookBody, this.parts.attributionDiagnostics)
-    const aliasedBody = this.parts.aliases.normalizeHookBody(hookBody)
+    const normalizedAliased = this.parts.aliases.normalizeHookBody(hookBody)
+    const aliasedBody = translateStatusPayload
+      ? translateCustomStatusHookBody(normalizedAliased, {
+          isTurnActive: (paneKey) => {
+            const state = this.parts.rows.state.lastStatusByPaneKey.get(paneKey)?.payload.state
+            return state === 'working' || state === 'waiting'
+          }
+        })
+      : normalizedAliased
     if (await this.parts.tmuxStatus.ingest(source, aliasedBody)) {
       respond(res, 204)
       return

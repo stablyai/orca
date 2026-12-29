@@ -26,7 +26,10 @@ function readTrimmedString(
   return undefined
 }
 
-function translateStatusPayload(payload: Record<string, unknown>): Record<string, unknown> | null {
+function translateStatusPayload(
+  payload: Record<string, unknown>,
+  turnActive: boolean
+): Record<string, unknown> | null {
   // Pass full Claude-format payloads through untouched.
   if (typeof payload.hook_event_name === 'string' && payload.hook_event_name.trim().length > 0) {
     return payload
@@ -57,6 +60,10 @@ function translateStatusPayload(payload: Record<string, unknown>): Record<string
         tool_name: toolName,
         ...(toolInput !== undefined ? { tool_input: toolInput } : {})
       }
+    }
+    // Keep the active turn's prompt and start time when a plain `working` repeats or follows `waiting`.
+    if (!prompt && turnActive) {
+      return { ...shared, hook_event_name: 'PreToolUse' }
     }
     return { ...shared, hook_event_name: 'UserPromptSubmit' }
   }
@@ -109,15 +116,20 @@ function translateStatusPayload(payload: Record<string, unknown>): Record<string
 }
 
 /** Normalizes both header-wrapped (`{ paneKey, payload }`) and flat (`{ paneKey, status }`) webhook bodies. */
-export function translateCustomStatusHookBody(body: unknown): unknown {
+export function translateCustomStatusHookBody(
+  body: unknown,
+  options?: { isTurnActive?: (paneKey: string) => boolean }
+): unknown {
   if (!isPlainRecord(body)) {
     return body
   }
+  const rawPaneKey = typeof body.paneKey === 'string' ? body.paneKey.trim() : ''
+  const turnActive = rawPaneKey ? options?.isTurnActive?.(rawPaneKey) === true : false
   if (isPlainRecord(body.payload)) {
-    const translated = translateStatusPayload(body.payload)
+    const translated = translateStatusPayload(body.payload, turnActive)
     return translated ? { ...body, payload: translated } : body
   }
-  const translated = translateStatusPayload(body)
+  const translated = translateStatusPayload(body, turnActive)
   if (!translated) {
     return body
   }
