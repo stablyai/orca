@@ -1,13 +1,13 @@
 # LAB ONLY. parts.py <arm>   in a checkout: sets src/packages/xterm to main (base), the PR (fix) or main plus one part of the PR.
 import re, subprocess, sys
-BASE, FIX, X = '936d16c9b179710a104ad5d117e773a95efef05b', 'e771668370112e1ac4f8abfa259a58676eebc413', 'src/packages/xterm/'
+BASE, FIX, X = '936d16c9b179710a104ad5d117e773a95efef05b', '028ed5d535217ecd02554746c7445efb9042270c', 'src/packages/xterm/'
 arm = sys.argv[1]
 git = lambda *a: subprocess.run(('git',) + a, check=True, capture_output=True, encoding='utf-8').stdout
 S = X + 'src/common/'
 PARTS = {
     'lines': [S + 'buffer/BufferLine.ts', S + 'buffer/Buffer.ts', S + 'services/BufferService.ts', S + 'fast/LineCells.ts', S + 'fast/FastPath.ts'],
     'options': [S + 'services/OptionsService.ts', S + 'CoreTerminal.ts', X + 'src/headless/public/Terminal.ts'],
-    'lazy': [S + 'Event.ts', S + 'Lifecycle.ts'],
+    'lazy': [S + 'Lifecycle.ts'],
     'parser': [S + 'parser/' + f for f in ('ApcParser.ts', 'DcsParser.ts', 'EscapeSequenceParser.ts', 'OscParser.ts', 'Params.ts')],
 }
 MIXED = {

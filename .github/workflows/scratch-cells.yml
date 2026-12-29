@@ -33,7 +33,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
-        with: { persist-credentials: false, ref: e771668370112e1ac4f8abfa259a58676eebc413 }
+        with: { persist-credentials: false, ref: 028ed5d535217ecd02554746c7445efb9042270c }
       - run: git fetch -q --depth=1 origin "$BASE"
       - uses: ./.github/actions/install-node-dependencies
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -42,7 +42,7 @@ jobs:
         with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/cells }
       - run: |
           set -euo pipefail
-          mkdir -p ~/w; pnpm build:packages; bash lab-src/lab/cells/bundles.sh $PWD/lab-src/lab/cells ~/w base fix lines options lazy parser
+          mkdir -p ~/w; pnpm build:packages; bash lab-src/lab/cells/bundles.sh $PWD/lab-src/lab/cells ~/w base fix
           node node_modules/electron/install.js; cp -R node_modules/electron/dist ~/w/electron; tar -C ~ -czf ~/w.tar.gz w
       - uses: actions/upload-artifact@v7
         with:
@@ -58,7 +58,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 8,
+        max-parallel: 6,
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).linux }}',
@@ -74,7 +74,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 4,
+        max-parallel: 2,
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).mac }}',
@@ -90,7 +90,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 4,
+        max-parallel: 3,
         matrix:
           {
             runner: '${{ fromJSON(needs.plan.outputs.j).windows }}',
