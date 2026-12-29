@@ -8,6 +8,8 @@ import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
+// Smaller: one overlap renders and parses its whole list again after every edit.
+const MAX_EMPHASIS_BLOCK_CODE_UNITS = 16_000
 const LITERAL_BLOCK_TYPES = new Set([
   'paragraph',
   'heading',
@@ -139,7 +141,12 @@ export function preserveLiteralMarkdownSource(
   manager.renderNodeToMarkdown = (node, ...args) => {
     const markdown = render(node, ...args)
     const block = blocks?.get(node)
-    if (!block || !(OPTIONAL_ESCAPE.test(markdown) || HTML_EMPHASIS.test(markdown))) {
+    if (!block) {
+      return markdown
+    }
+    const hasHtmlEmphasis =
+      markdown.length <= MAX_EMPHASIS_BLOCK_CODE_UNITS && HTML_EMPHASIS.test(markdown)
+    if (!hasHtmlEmphasis && !OPTIONAL_ESCAPE.test(markdown)) {
       return markdown
     }
     // Retain existing large paragraph/heading fidelity; cap only the expanded validation.
@@ -154,7 +161,7 @@ export function preserveLiteralMarkdownSource(
     }
     let result = markdown
     let renderBlock = () => render(node, ...args)
-    if (HTML_EMPHASIS.test(markdown)) {
+    if (hasHtmlEmphasis) {
       const renderMarked = renderBlock
       const candidate = renderWithoutHtmlEmphasis(renderMarked)
       // Beside punctuation the markers merge into a run that CommonMark readers, such as the preview, pair differently.
