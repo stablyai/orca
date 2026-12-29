@@ -28572,7 +28572,6 @@
     "pathInstructions": "從存放庫挑選資料夾，或輸入任何相對於存放庫的路徑。",
     "retryLoad": "重試載入預設集",
     "fullCheckout": "完整簽出",
-    "checkoutPreset": "簽出預設集",
     "search": "查詢預設集…",
     "noMatches": "沒有符合的預設集。",
     "allFiles": "存放庫中的所有檔案",
