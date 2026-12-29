@@ -74,7 +74,7 @@ export function prepareClosingBotSideChatHandover(
     return null
   }
   const rec = host.deps.store.getConversation(sessionId)
-  if (isBotBackgroundRun(rt.lookAround, rec ?? { sessionId })) {
+  if (isBotBackgroundRun(rt.parts.bots.lookAround, rec ?? { sessionId })) {
     return null
   }
   const opts = {
@@ -192,7 +192,9 @@ export async function handOverBotChatToHome(
       questions = readSideChatOpenQuestions(db, fromIds)
       handedOver = runs.runIds.length > 0 && move(target)
     } else {
-      const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
+      const store = !isRep
+        ? await rt.parts.bots.botItems?.existingStore?.().catch(() => null)
+        : null
       const chatIds = [...matchIds]
       const listed = await store?.openInChats(bot.id, chatIds, LIMIT).catch(() => null)
       if (suppressed.has(bot.id)) {

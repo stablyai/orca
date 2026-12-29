@@ -1,5 +1,6 @@
 // One transport-neutral layout.subscribe client for local/paired main. Caller owns read-only cache; this client stores no layout.
 
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isKnownWorkspaceLayoutFrameType,
@@ -14,12 +15,9 @@ import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscri
 
 /** `lost`: the stream ended without a refusal and the client stopped. `refused`: the host answered
  *  that it will never serve this stream, so the client stopped. */
-export type RuntimeLayoutStreamStatus =
-  | { state: 'connecting' | 'live' | 'lost' | 'closed' }
-  | { state: 'refused'; code: string }
-
-// An older host without the method, or a caller scope denied it: a retry gets the same answer.
-const REFUSAL_CODES = ['method_not_found', 'forbidden'] as const
+export type RuntimeLayoutStreamStatus = {
+  state: 'connecting' | 'live' | 'lost' | 'closed' | 'refused'
+}
 
 /** First wait before a lost stream reopens; it doubles to the cap until a snapshot comes. */
 const REOPEN_DELAY_MS = 1_000
@@ -82,10 +80,11 @@ export function subscribeRuntimeLayout(
     if (error !== undefined) {
       console.warn('[workspace-layout] layout stream lost:', error)
     }
-    const refusal = REFUSAL_CODES.find((code) => hasRuntimeRpcErrorCode(error, code))
-    stop(refusal ? { state: 'refused', code: refusal } : { state: 'lost' })
+    // The host lacks the method or denied the caller: a retry gets the same answer.
+    const refused = isRefusedByHost(error) || hasRuntimeRpcErrorCode(error, 'forbidden')
+    stop({ state: refused ? 'refused' : 'lost' })
     // Main still accepts layout.apply during stream loss; resubscribe or local changes stay invisible until relaunch (paired changes until reconnect).
-    if (!refusal) {
+    if (!refused) {
       reopenTimer = setTimeout(() => {
         reopenTimer = null
         void open()

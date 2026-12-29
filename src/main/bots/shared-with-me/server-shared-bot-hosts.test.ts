@@ -151,9 +151,10 @@ function keep(dir: string, { connector }: ReturnType<typeof cloud>) {
   const server = keepServerSharedBotHosts(dir, { getBots: () => [] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a server's shares use only these members of the runtime.
   const runtime = {
-    getConnectorCloud: () => connector,
-    parts: { host: { botShareDevices: null } },
-    onBotShareHostKeyReady: () => () => {}
+    parts: {
+      host: { botShareDevices: null },
+      bots: { getConnectorCloud: () => connector, onBotShareHostKeyReady: () => () => {} }
+    }
   } as unknown as Runtime
   cleanups.push(() => server.hosts.stop())
   return {

@@ -21,6 +21,7 @@ import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/us
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import { pickPaletteViewFields } from './palette-view-fields'
 import { useCallback, useMemo, useState } from 'react'
 import { usePaletteChatHistory } from './results/use-palette-chat-history'
 
@@ -239,23 +240,35 @@ export function useWorktreeJumpPaletteController({
   })
 
   return {
-    ...storeState,
-    ...localState,
-    ...taskUrl,
+    visible,
+    resultsReady: storeState.resultsReady,
+    paletteStatusInputsActive: storeState.paletteStatusInputsActive,
+    activeWorktreeId: storeState.activeWorktreeId,
+    activeWorkspaceExecutionHostId: storeState.activeWorkspaceExecutionHostId,
+    lastVisitedAtByWorktreeId: storeState.lastVisitedAtByWorktreeId,
+    settingsStatus: storeState.settingsStatus,
+    waitingForSettings: storeState.waitingForSettings,
+    settingsUnavailable: storeState.settingsUnavailable,
+    ...pickPaletteViewFields({
+      localState,
+      taskUrl,
+      filter,
+      worktrees,
+      openTabs,
+      recentTabs,
+      projectTargets,
+      quickActions,
+      extraResults,
+      sections,
+      listEntries,
+      selectionLifecycle
+    }),
     ...taskSearch,
-    ...filter,
-    ...worktrees,
-    ...openTabs,
-    ...recentTabs,
-    ...projectTargets,
-    ...quickActions,
-    ...extraResults,
-    ...sections,
-    ...listEntries,
-    ...selectionLifecycle,
-    ...selectionActions,
+    handleSelectItem: selectionActions.handleSelectItem,
+    handleSelectTask: selectionActions.handleSelectTask,
     botScope,
     botScopeNote: botScopeEntries.botScopeNote,
+    chatHistoryItems,
     chatProjectLimit,
     paletteNowMs: worktrees.hasQuery ? paletteSearchContext.nowMs : storeState.paletteNowMs,
     emojiInput,
