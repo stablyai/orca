@@ -1,29 +1,29 @@
 {
-  "note": "the published 1.4.327: upgrade and back, Linux",
+  "note": "the published 1.4.327: upgrade and back, Windows",
   "jobs": [
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6301 6302 6303 6304 6305",
+      "os": "windows-2025",
+      "rounds": "6401 6402 6403 6404 6405",
       "kinds": "upgrade reverse",
-      "control": "6301 6302"
+      "control": "6401 6402"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6306 6307 6308 6309 6310",
+      "os": "windows-2025",
+      "rounds": "6406 6407 6408 6409 6410",
       "kinds": "upgrade reverse",
-      "control": "6306"
+      "control": "6406"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6311 6312 6313 6314 6315",
+      "os": "windows-2025",
+      "rounds": "6411 6412 6413 6414 6415",
       "kinds": "upgrade reverse",
-      "control": "6311"
+      "control": "6411"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "6316 6317 6318 6319 6320",
+      "os": "windows-2025",
+      "rounds": "6416 6417 6418 6419 6420",
       "kinds": "upgrade reverse",
-      "control": "6316"
+      "control": "6416"
     }
   ]
 }

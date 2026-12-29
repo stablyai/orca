@@ -169,3 +169,6 @@ service and no leftover after each last quit.
 v1.4.327 (34283ef696c) was published without #92215. NEW: 1.4.327; everything else, and the rule, as in the section above, rounds 6301 on.
 Repeats are expected here and are counted, since the fix is not in it; what the run is for is anything else: a missing line, a lost shell, chat,
 message or session, a leftover process, an app that doesn't open or quit. Linux first, then Windows and the Mac when their jobs on main end.
+
+Main with the fix on Windows x64 (52576727949): not blocking. Nothing repeated or missing in 20 upgrade, 20 reverse, 5 control; every step passed; one
+service and no leftover after each last quit. v1.4.327 on Windows: rounds 6401 on, same rule, started before any result of v1.4.327 was read.
