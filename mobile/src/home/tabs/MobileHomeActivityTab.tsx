@@ -67,6 +67,7 @@ export function MobileHomeActivityTab(props: {
   const { data, agentHandlers, pickedHost, onPickHost } = props
   const hosts = data.sortedHosts
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [includeWorking, setIncludeWorking] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const moreRef = useRef<HostInstance>(null)
@@ -98,10 +99,11 @@ export function MobileHomeActivityTab(props: {
           itemsByBot.get(bot.key)?.filter((item) => !isActivityItemCleared(clears, bot, item)),
         {
           hostFilter,
+          includeWorking,
           now: agentList.now
         }
       ),
-    [agentList, askingBots, clears, itemsByBot, hostFilter]
+    [agentList, askingBots, clears, itemsByBot, hostFilter, includeWorking]
   )
   const ordered = useActivityOrder(list.entries, props.active)
   const entries = useMemo(
@@ -130,6 +132,14 @@ export function MobileHomeActivityTab(props: {
     [entries]
   )
   const menuGroups: ActionSheetAction[][] = [
+    [
+      {
+        id: 'include-working',
+        label: t('activity.options.includeWorking', 'Show working sessions'),
+        checked: includeWorking,
+        onPress: () => setIncludeWorking((current) => !current)
+      }
+    ],
     [
       {
         id: 'mark-all-read',
