@@ -2,7 +2,6 @@
 // sender's island can show the work running in the chat it handed work to. Written in the mail's own
 // savepoint; bot handoffs from before this existed are backfilled once, in bounded pages.
 import type { OrchestrationDb } from '../db/orchestration-db'
-import type { DispatchContextRow } from '../db/orchestration-records'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
@@ -117,17 +116,21 @@ function upsert(
   return Number(written.changes) > 0
 }
 
-/** A worker started for a handoff: its sender's island looks again, however old the handoff is. */
-export function refreshHandoffSenderDock(
+/** Records that a chat starts a worker for a handoff, in the start's own transaction. The pair can be
+ *  missing: pruned since, or the handoff moved to a Home Chat that replaced the one it was sent to. */
+export function recordHandoffWorker(
   db: OrchestrationDb,
-  dispatch: Pick<DispatchContextRow, 'handoff_message_id'>
+  handoffMessageId: string | null,
+  startedBy: string | null
 ): void {
-  const handoff = dispatch.handoff_message_id
-    ? db.inbox.getMessageById(dispatch.handoff_message_id)
-    : undefined
-  const sender = handoff && root(parseOrcaSessionAddress(handoff.from_handle))
-  if (sender) {
-    db.workerDockSources?.invalidate(sender)
+  const handoff = handoffMessageId ? db.inbox.getMessageById(handoffMessageId) : undefined
+  const source = handoff && root(parseOrcaSessionAddress(handoff.from_handle))
+  const target = root(startedBy)
+  if (handoff && source && target && source !== target) {
+    const at = Date.parse(exposeUtcTimestamp(handoff.created_at) ?? '')
+    upsert(db, source, target, at || 0, handoff.id)
+    // However old the handoff is, its sender's island looks again.
+    db.workerDockSources?.invalidate(source)
   }
 }
 

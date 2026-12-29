@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
-import { botChat, runningTurnItems } from '../../federation/sending-bot-turn.test-fixture'
+import { botChat } from '../../federation/sending-bot-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -18,12 +18,13 @@ const CEDAR_CLEARED = testOrcaSessionId('00000004')
 const h = createOrchestrationRpcHarness()
 let db: OrchestrationDb
 let runtime: OrcaRuntimeService
-let journals: Record<string, AgentJournalRenderItem[]>
+/** Each chat's running turn: the message that opened it, then those it took later. */
+let turns: Record<string, AgentJournalRenderItem[]>
 let cleared: boolean
 
 beforeEach(() => {
   ;({ db, runtime } = h.setup(false))
-  journals = {}
+  turns = {}
   cleared = false
   const records = () =>
     [MAPLE, CEDAR, BIRCH, CEDAR_CLEARED].map((id) => {
@@ -46,14 +47,15 @@ beforeEach(() => {
         listConversations: records
       }
     },
-    journalReads: async (id: string) => ({
-      operationWindow: async () => ({
-        complete: true,
-        snapshot: { items: journals[id] ?? [], submissions: [] }
-      })
-    })
+    journalReads: async (id: string) => {
+      const [opener = null, ...later] = turns[id] ?? []
+      return {
+        newestTurn: async () => ({ turnId: 'p1', state: 'running' }),
+        turnAttribution: async () => ({ opener, messages: opener ? [opener, ...later] : [] })
+      }
+    }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the record store and the journal window are read.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the record store and the running turn are read.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
 })
@@ -71,24 +73,36 @@ const handOver = (from: string, to = CEDAR) =>
     type: 'handoff'
   }).id
 
-/** Cedar's running turn: the mail it took, or its owner's own message with none. */
+/** Has a chat's running turn opened by one card of this mail, or by its owner's own message with none. */
 function turn(session: string, ...mail: string[]) {
-  journals[session] = runningTurnItems({
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: 'go' }],
-    ...(mail.length > 0
-      ? {
-          from: {
-            kind: 'agent',
-            orchestration: {
-              message: 'mail-notice',
-              messages: mail.map((messageId) => ({ messageId }))
+  turns[session] = [message('u1', mail)]
+}
+
+function message(itemId: string, mail: string[]): AgentJournalRenderItem {
+  const item = {
+    itemId,
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'go' }],
+      ...(mail.length > 0
+        ? {
+            from: {
+              kind: 'agent',
+              orchestration: {
+                message: 'mail-notice',
+                messages: mail.map((messageId) => ({ messageId }))
+              }
             }
           }
-        }
-      : {})
-  })
+        : {})
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a journal row with only the fields read here.
+  return item as AgentJournalRenderItem
 }
 
 /** A start as worker-start makes it: a follow-up or retry never reads the turn. */
@@ -161,6 +175,10 @@ it('keeps two open handoffs apart, and counts for neither when one turn took bot
   await start()
   turn(CEDAR, maple, birch)
   await start()
+  // An owner's message, or another handoff, that joined the running turn leaves it unclear too.
+  turns[CEDAR] = [message('u1', [maple]), message('u2', [])]
+  await start()
+  turns[CEDAR] = [message('u1', []), message('u2', [birch])]
   await start()
   expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
   expect(pill(BIRCH)).toEqual([[CEDAR, 1]])
@@ -197,6 +215,15 @@ it('counts a worker on an item handed to this chat, through its Run too, until t
   turn(CEDAR)
   await start({ item: { messageId, chatId: `run:${run.id}` } })
   await start({ item: { messageId, chatId: BIRCH } })
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+})
+
+it('counts once the handoff is worked on by a chat it was moved to, or after its pair was cleaned up', async () => {
+  const handoff = handOver(MAPLE)
+  db.db.prepare('DELETE FROM worker_dock_delegations').run()
+  // Cedar's Home Chat was replaced: the open handoff is sent to the new one under the same id.
+  turn(CEDAR, handoff)
+  await start()
   expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
 })
 

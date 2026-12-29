@@ -5,7 +5,7 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { storedRecipient } from '../../../../../orchestration/dock/worker-dock-delegations'
 import { workerDockSourceOfSession } from '../../../../../orchestration/dock/worker-dock-source'
 import { mailIdsOf } from '../../../../../../bots/turns/bot-turn-window'
-import { readNewestTurn } from '../../messaging/bot-turn-origin'
+import { requireStructuredHost } from '../../../../../../bots/chats/bot-chat-session'
 
 export async function handoffOfWorkerStart(
   runtime: OrcaRuntimeService,
@@ -19,7 +19,7 @@ export async function handoffOfWorkerStart(
   try {
     return (item && itemHandoff(db, sessionId, item)) ?? (await turnHandoff(runtime, db, sessionId))
   } catch {
-    // Only a count depends on it: a turn no index reaches, or any failed read, never holds up a start.
+    // Only a count depends on it, so a failed read never holds up a start.
     return undefined
   }
 }
@@ -40,15 +40,24 @@ function itemHandoff(
     : undefined
 }
 
-/** The handoff that opened the running turn, when the turn took nothing else. */
+/** The handoff that opened the running turn, when the turn took nothing else. Reads only that turn's
+ *  own rows, each by index. */
 async function turnHandoff(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string
 ): Promise<string | undefined> {
-  const { newestWindow } = await readNewestTurn(runtime, db, sessionId, null)
-  const mail = newestWindow.length === 1 ? mailIdsOf(newestWindow[0]!.body) : []
-  return mail.length === 1 && db.inbox.getMessageById(mail[0]!)?.type === 'handoff'
-    ? mail[0]
+  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
+  const turn = await reads.newestTurn()
+  if (turn?.state !== 'running') {
+    return undefined
+  }
+  const { opener, messages } = await reads.turnAttribution(turn.turnId, Number.MAX_SAFE_INTEGER)
+  if (!opener || messages?.length !== 1 || messages[0]!.itemId !== opener.itemId) {
+    return undefined
+  }
+  const [mail, ...more] = mailIdsOf(opener.body)
+  return mail && more.length === 0 && db.inbox.getMessageById(mail)?.type === 'handoff'
+    ? mail
     : undefined
 }
