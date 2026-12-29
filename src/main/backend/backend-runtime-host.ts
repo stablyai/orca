@@ -1,3 +1,4 @@
+import { createBackendAppearance, startBackendThemeSync } from './backend-appearance'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host-contract'
 export type { DesktopBackendRuntimeHost } from './backend-runtime-host-contract'
 import {
@@ -167,6 +168,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs, dispatch)
   })
   registerCleanup(() => coreIpcHost.dispose())
+  const appearance = createBackendAppearance(
+    coreIpcHost.registrar,
+    config.systemPrefersDark ?? true
+  )
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
@@ -267,7 +272,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
       desktopPairing: createDesktopPairing(placementHost, hostedBrowser),
-      desktopTerminal: terminalIpcHost.desktopTerminal,
+      desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
       options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -375,6 +380,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
+  startBackendThemeSync(
+    appearance,
+    coreIpcHost.registrar,
+    store,
+    config.paths.userData,
+    abortSignal
+  )
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   registerCleanup(installBackendJiraBridge(control, abortSignal))

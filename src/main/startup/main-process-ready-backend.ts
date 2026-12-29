@@ -2,6 +2,7 @@ import {
   installBackendBrowserLogin,
   installBackendCertificateHandler
 } from './backend-browser-auth'
+import { forwardBackendAppearance } from '../ipc/runtime-client/backend-appearance'
 import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
 import {
   setInstalledBunAotRuntimePath,
@@ -356,11 +357,13 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
+  const appearanceConnectionChanged = forwardBackendAppearance(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     if (!connected) {
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
     notifications.connectionChanged(connected)
@@ -443,6 +446,7 @@ export async function initializeBackendOwnedMainProcessReady(
     disposePowerSignals()
     disposeFocusAndWslSignals()
     disposeUiChromeBridge()
+    appearanceConnectionChanged(false)
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()

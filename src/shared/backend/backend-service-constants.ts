@@ -98,6 +98,7 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
+  systemPrefersDark?: boolean
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   windowRestore?: BackendWindowRestore
