@@ -38,6 +38,10 @@ it.each(['abort', 'restore', 'restore unasked', 'switch'])(
       }
     }, true)
     if (outcome === 'switch') {
+      // An invalidated manual check must not wake idle chats when a later launch aborts.
+      await notifications.track(async () => {
+        expect(checks[0]!()).toBe(false)
+      }, true)
       expect(checks).toHaveLength(1)
       expect(checks[0]!()).toBe(false)
     } else if (outcome === 'restore unasked') {

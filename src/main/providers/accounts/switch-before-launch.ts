@@ -56,15 +56,17 @@ export async function switchManagedAccountBeforeLaunch(
   const observations = service.cachedAccountUsage(provider)
   const revision = service.cachedUsageRevision()
   const cooldowns = effectiveProviderCooldowns(settings, provider, observations, now)
-  const floor = automaticAccountSwitchAfter(settings, provider)
+  const floor = Math.max(
+    automaticAccountSwitchAfter(settings, provider),
+    finiteTimestamp(settings.proactiveSwitchFloors?.[provider])
+  )
   const demand = deriveAccountQuotaDemand({ provider, model })
-  const selectionFloor = finiteTimestamp(settings.proactiveSwitchFloors?.[provider])
   const activeReading = service.usageReading(provider)
   const currentUsage = (at: number) => {
     if (
       !activeReading ||
       activeReading !== latestAccountReading(observations, activeId) ||
-      activeReading.updatedAt <= Math.max(floor, selectionFloor)
+      activeReading.updatedAt <= floor
     ) {
       return undefined
     }
@@ -85,7 +87,7 @@ export async function switchManagedAccountBeforeLaunch(
       to.reached ||
       to.peak >= from.peak ||
       !reading ||
-      reading.updatedAt <= selectionFloor
+      reading.updatedAt <= floor
     ) {
       return false
     }

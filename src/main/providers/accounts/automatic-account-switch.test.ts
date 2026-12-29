@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -15,6 +16,7 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { switchManagedAccountBeforeLaunch } from './switch-before-launch'
 import {
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
@@ -114,6 +116,54 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
     }
   }
 }
+
+it('skips usage at or before a manual pick when launching on a newly busy account', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-launch-pick-'))
+  try {
+    const { accounts, settings } = makeCodexFixture(root, ['a', 'b', 'c'])
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const reading = (id: string, updatedAt: number, used: number) =>
+      makeReading('codex', id, {
+        session: [used, NOW + HOUR],
+        weekly: [20, NOW + HOUR],
+        updatedAt
+      })
+    const active = reading('a', NOW, 95)
+    const observations = indexAccountUsageObservations(active, [
+      { accountId: 'b', rateLimits: reading('b', NOW - 1, 10) },
+      { accountId: 'c', rateLimits: reading('c', NOW, 30) }
+    ])
+    const usage = {
+      cachedAccountUsage: () => observations,
+      cachedUsageRevision: () => 1,
+      usageReading: () => active
+    }
+    let selected = 'a'
+    const selection = {
+      accountMutationIdle: () => true,
+      selectHostAccountIfIdle: async (id: string, beforeCommit: (idle: () => boolean) => void) => {
+        beforeCommit(() => true)
+        selected = id
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only host launch, cached usage and selection ports are needed.
+    await switchManagedAccountBeforeLaunch('codex', {
+      settings: () => ({
+        ...settings,
+        automaticAccountFiveHourPercent: 90,
+        automaticAccountSwitchFloors: { codex: NOW - 1 }
+      }),
+      usageRateLimits: () => usage,
+      hostAccountSelection: () => selection,
+      structuredAgentLaunchEnv: () => ({}),
+      hostLaunchHome: async () => ({ variable: 'CODEX_HOME', path: accounts[0].managedHomePath })
+    } as unknown as Parameters<typeof switchManagedAccountBeforeLaunch>[1])
+    expect(selected).toBe('c')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick & late rollback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-auto-switch-ban-safety-'))

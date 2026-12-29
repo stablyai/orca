@@ -56,7 +56,11 @@ export class RuntimeAgentLaunchPreparation {
       (agent === 'claude' || agent === 'codex') &&
       !workspace.connectionId &&
       resolvedLaunch.launchRuntime?.platform === process.platform &&
-      !resolvedLaunch.launchRuntime.pty.terminalWindowsWslDistro &&
+      store &&
+      // A WSL shell can start before its default distro is known.
+      (process.platform !== 'win32' ||
+        (!isWslShellName(resolvedLaunch.launchRuntime.pty.shellOverride) &&
+          !resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)) &&
       !opts.accountEnv &&
       !opts.resumeProviderSession &&
       !opts.resumeOrigin &&
@@ -70,7 +74,7 @@ export class RuntimeAgentLaunchPreparation {
       const model = resolvedLaunch.appliedSessionOptions?.model ?? sessionOptions?.model
       await switchAccountForNewLaunch(
         () => this.host.getAutomaticSwitchRuntime(),
-        store?.getSettings(),
+        store.getSettings(),
         agent,
         typeof model === 'string' ? model : undefined
       )

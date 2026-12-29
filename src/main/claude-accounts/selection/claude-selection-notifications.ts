@@ -62,11 +62,14 @@ export class ClaudeSelectionNotifications {
     }
     const revision = this.selectionRevision
     const committed = () => {
+      if (this.selectionRevision !== revision) {
+        return false
+      }
       if (this.selectionPending) {
         this.selectionRecheckOwed = true
         return false
       }
-      return this.selectionRevision === revision
+      return true
     }
     for (const listener of this.selectionListeners) {
       try {
