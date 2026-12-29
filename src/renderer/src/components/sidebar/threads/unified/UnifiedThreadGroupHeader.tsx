@@ -22,7 +22,7 @@ import {
 import { SectionHeaderCollapseAffordance } from '../../worktree-list/rows/SectionHeaderCollapseAffordance'
 import { SectionHeaderIcon } from '../../worktree-list/rows/SectionHeaderIcon'
 import type { ProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
-import { FolderGroupWslBridgeOfflineIndicator } from '../../worktree-list/rows/FolderGroupWslBridgeOfflineIndicator'
+import { FolderGroupWslBridgeOfflineIndicator } from '@/components/sidebar/worktree-list/rows/FolderGroupWslBridgeOfflineIndicator'
 import { ThreadHeadingWslMark } from './ThreadWslMarks'
 import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 import { isSectionKey, type ThreadListHeader } from './unified-thread-rows'

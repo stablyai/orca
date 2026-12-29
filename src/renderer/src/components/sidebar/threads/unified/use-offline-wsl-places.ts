@@ -56,13 +56,14 @@ export function useOfflineWslPlaces(
     const localRepoIds = new Set(repos.filter(localPath).map(({ id }) => id))
     const paths = [
       ...repos.map(localPath),
+      ...projectGroups.map((group) => localPath({ ...group, path: group.parentPath })),
       ...workspaces.map((worktree) =>
         localRepoIds.has(worktree.repoId) ? worktree.path : localPath(folderOwner(worktree))
       )
     ]
     const letters = paths.flatMap((path) => (path && wslMappedDriveLetterOf(path)) || [])
     return [...new Set(letters)].filter((letter) => letter !== 'C').sort()
-  }, [offline, repos, workspaces])
+  }, [offline, repos, projectGroups, workspaces])
   const shares = useWslMappedDriveShares(letters)
   return useMemo(() => {
     if (!offline) {

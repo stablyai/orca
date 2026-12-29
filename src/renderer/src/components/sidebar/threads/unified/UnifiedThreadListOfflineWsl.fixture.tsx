@@ -5,8 +5,8 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { stubBots } from '../../../../component-fixtures/fixture-bots'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { stubBots } from '@/component-fixtures/fixture-bots'
 import type { SidebarThread } from '../thread-record'
 import {
   FOLDER,
