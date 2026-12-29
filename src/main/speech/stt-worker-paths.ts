@@ -1,11 +1,11 @@
 import { access } from 'node:fs/promises'
-import transcribeCppPackages from '#shared/speech/native-recognizer/transcribe-cpp-packages.json'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   hasSpeechEnginePackage,
-  SPEECH_RECOGNIZER_DIR_ENV
-} from '../../shared/speech/native-recognizer/speech-recognizer-package'
+  SPEECH_RECOGNIZER_DIR_ENV,
+  TRANSCRIBE_CPP_PACKAGES
+} from '#shared/speech/native-recognizer/speech-recognizer-package'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -50,8 +50,7 @@ export async function resolveSpeechProbeDirectory(): Promise<string | null> {
   if (speechEngineModulesDir !== undefined) {
     return speechEngineModulesDir
   }
-  const packages: Record<string, string> = transcribeCppPackages
-  const native = packages[`${process.platform}-${process.arch}`]
+  const native = TRANSCRIBE_CPP_PACKAGES[`${process.platform}-${process.arch}`]
   if (!native) {
     return null
   }

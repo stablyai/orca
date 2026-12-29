@@ -8,7 +8,7 @@ import transcribeCppPackages from './transcribe-cpp-packages.json'
 export const SPEECH_RECOGNIZER_DIR_ENV = 'ORCA_SPEECH_RECOGNIZER_DIR'
 
 // Packaging reads the same table. Intel Macs run transcribe-cpp on the CPU (its x64 build has no GPU backend).
-const TRANSCRIBE_CPP_PACKAGES: Record<string, string> = transcribeCppPackages
+export const TRANSCRIBE_CPP_PACKAGES: Readonly<Record<string, string>> = transcribeCppPackages
 
 /** Whether `nodeModulesDir` holds transcribe-cpp and this host's native package for it. */
 export function hasSpeechEnginePackage(
