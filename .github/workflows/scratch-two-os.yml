@@ -48,7 +48,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'no build' }
           $e = Get-ChildItem "$o\app\*.exe" | Select-Object -First 1
           Start-Process $e.FullName -ArgumentList '/S' -Wait
-          ssh-keygen -q -t ed25519 -N '""' -f "$o\key"
+          ssh-keygen -q -t ed25519 -N '' -f "$o\key"
           & lab/two/host-win.ps1 "$o\key.pub"
           Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" '127.0.0.1 raw.githubusercontent.com'
           $x = (Get-ChildItem "$env:LOCALAPPDATA\Programs", 'C:\Program Files' -Recurse -Filter Orca.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName

@@ -319,6 +319,8 @@ const METER = `function () {
   }
   const tick = () => {
     if (m.on) {
+      // A reconnect can draw the terminal into new elements.
+      const screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
       const under = rows.innerText, a = read(under)
       if (a.empty) m.blank++
       if (a.n !== null) { m.seen = true; if (a.n < m.top) m.back++; m.top = a.n }

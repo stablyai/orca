@@ -28,3 +28,8 @@ PART 2. The packaged app of both on macOS and on Windows in CI, unsigned, agains
 
 TRIAL of part 1: the same jobs with 1, 2+2, 2, 2+2 and 2+2 rounds. It is not counted; a fault in it is read and reported all the same. The run is judged once.
 At most 16 jobs at once.
+
+TRIAL 1 (run 52614253841, not counted): with both, 0 lines wrong in all 4 jobs. Changed in the test before any counted run, no limit moved:
+  a stand-still over the end began too late to lose anything, it now begins 3.6 s into the flood; the longest pause was not measured in a window after its own reconnect; the resized viewer now types the flood, because the viewer
+  that types owns the terminal's size, and the phone opens the terminal as a person does.
+ADDED PROOF: in a resize round the terminal's size on the host must really change and change back; in at least 5 of 6 rounds for each viewer, else VOID for that case. A viewer that nobody disturbed must have a measured pause above 0.

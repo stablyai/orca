@@ -10617,7 +10617,7 @@ var require_nacl_fast = __commonJS({
   }
 });
 
-// ../../../../../../../tmp/tmp.AYz3mCBsxU/phone.ts
+// ../../../../../../../tmp/tmp.ForcC22Umq/phone.ts
 var import_headless = __toESM(require_xterm_headless());
 
 // src/shared/execution-host/execution-host.ts
@@ -20934,7 +20934,7 @@ function isTerminalStreamOpcode(value) {
   return value === 1 /* Output */ || value === 2 /* SnapshotStart */ || value === 3 /* SnapshotChunk */ || value === 4 /* SnapshotEnd */ || value === 5 /* Resized */ || value === 6 /* Error */ || value === 7 /* Input */ || value === 8 /* Resize */ || value === 9 /* Subscribe */ || value === 10 /* Unsubscribe */ || value === 11 /* SnapshotRequest */ || value === 12 /* Metadata */ || value === 13 /* Ack */ || value === 14 /* ClaimViewport */ || value === 15 /* OutputSpan */ || value === 16 /* SetOutputPaused */ || value === 17 /* WriteUnavailable */ || value === 18 /* InputAck */ || value === 19 /* PausedOutputDropped */ || value === 20 /* SetOutputCadence */;
 }
 
-// ../../../../../../../tmp/tmp.AYz3mCBsxU/phone.ts
+// ../../../../../../../tmp/tmp.ForcC22Umq/phone.ts
 var now = () => Math.round(performance.now());
 var decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 var pairing;
@@ -21173,7 +21173,7 @@ var ops = {
     resume = createTerminalStreamResumeCursor(resumeState, handle, true);
     const before = c.scrollbacks + c.resumed;
     subId = `s${++nextId}`;
-    socket.send(JSON.stringify({ id: subId, deviceToken: pairing.deviceToken, method: "terminal.subscribe", params: { terminal: handle, client: { id: pairing.deviceToken, type: "mobile" }, viewport: size, capabilities: ack.capabilities, ...resume.params }, executionHost: host }));
+    socket.send(JSON.stringify({ id: subId, deviceToken: pairing.deviceToken, method: "terminal.subscribe", params: { terminal: handle, client: { id: pairing.deviceToken, type: "mobile" }, viewport: size, intent: "user", capabilities: ack.capabilities, ...resume.params }, executionHost: host }));
     for (let i = 0; i < 300 && c.scrollbacks + c.resumed === before; i++) {
       if (gone) throw new Error("refused: " + JSON.stringify(c.log.slice(-2)));
       await new Promise((r) => setTimeout(r, 50));

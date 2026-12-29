@@ -137,7 +137,7 @@ const ops: Record<string, (...a: any[]) => any> = {
     resume = createTerminalStreamResumeCursor(resumeState, handle, true)
     const before = c.scrollbacks + c.resumed
     subId = `s${++nextId}`
-    socket.send(JSON.stringify({ id: subId, deviceToken: pairing.deviceToken, method: 'terminal.subscribe', params: { terminal: handle, client: { id: pairing.deviceToken, type: 'mobile' }, viewport: size, capabilities: ack.capabilities, ...resume.params }, executionHost: host }))
+    socket.send(JSON.stringify({ id: subId, deviceToken: pairing.deviceToken, method: 'terminal.subscribe', params: { terminal: handle, client: { id: pairing.deviceToken, type: 'mobile' }, viewport: size, intent: 'user', capabilities: ack.capabilities, ...resume.params }, executionHost: host }))
     for (let i = 0; i < 300 && c.scrollbacks + c.resumed === before; i++) { if (gone) throw new Error('refused: ' + JSON.stringify(c.log.slice(-2))); await new Promise((r) => setTimeout(r, 50)) }
     if (c.scrollbacks + c.resumed === before) throw new Error('no first picture')
     return { resumed: c.resumed, cols: term.cols, rows: term.rows, asked: Object.keys(resume.params) }

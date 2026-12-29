@@ -59,8 +59,8 @@ function phoneViewer() {
 const flood = { paced: 'python3 /usr/local/bin/pace.py 1', slow: 'python3 /usr/local/bin/pace.py 0.35', natural: 'seq 1 1000000', repeats: 'seq 1 999500; seq 999490 1000000', missing: 'seq 1 999500; seq 999510 1000000' }
 const faults = (r) => r.lines.repeats + r.lines.missing + r.lines.changed + (r.nearRepeats ?? 0) + (r.nearMissing ?? 0) + (r.nearEvicted ?? 0) + (r.nearBehind ?? 0) + (r.textRepeats ?? 0) + (r.textMissing ?? 0) + (r.textChanged ?? 0)
 let a, b, count = 0
-async function round(kind, output, { victim = null, act = null, cutsBoth = false } = {}) {
-  const n = ++count, id = `r${n}x${Date.now().toString(36)}`, typist = ALONE || n % 2 || b.kind === 'phone' ? a : b
+async function round(kind, output, { victim = null, act = null, cutsBoth = false, by = null } = {}) {
+  const n = ++count, id = `r${n}x${Date.now().toString(36)}`, typist = by ?? (ALONE || n % 2 || b.kind === 'phone' ? a : b)
   const r = { n, kind, victim, typist: typist.name, id, viewers: {} }
   const vs = ALONE ? [a] : [a, b]
   try {
@@ -91,14 +91,18 @@ async function round(kind, output, { victim = null, act = null, cutsBoth = false
   return r
 }
 const standStill = (v, over) => (r, at) => (async () => {
-  await at(over ? 5500 : 1500)
+  await at(over ? 3600 : 1500)
   if (v.kind === 'window') { await v.stand(4000); await sleep(4000) } else { await v.stand(true); await sleep(4000); await v.stand(false) }
 })()
 const resizeTwice = (v) => async (r, at) => {
+  // The terminal's real size on the host, before, between and after.
+  const real = () => hx('h1', `stty -F $(ls /dev/pts/[0-9]* | head -1) size`, { ok: false })
+  r.sizes = [real()]
   await at(1500)
   v.kind === 'window' ? await v.size(1200, 760) : await v.size(40, 30)
-  await sleep(2000)
+  await sleep(1200); r.sizes.push(real()); await sleep(800)
   v.kind === 'window' ? await v.size(1600, 1000) : await v.size(48, 40)
+  await sleep(1200); r.sizes.push(real())
 }
 const leave = (v) => async (r, at) => {
   await at(1500)
@@ -159,7 +163,7 @@ try {
   for (let i = 0; i < SIZE.control; i++) await round('nobody disturbed', 'paced')
   for (const v of [a, b].filter(Boolean)) for (let i = 0; i < SIZE.still; i++) await round(i % 2 ? 'stands still over the end' : 'stands still', 'paced', { victim: v.name, act: standStill(v, i % 2) })
   for (let i = 0; i < SIZE.natural; i++) await round('natural', 'natural')
-  for (const v of [a, b].filter(Boolean)) for (let i = 0; i < SIZE.resize; i++) await round('resized', 'paced', { victim: v.name, act: resizeTwice(v) })
+  for (const v of [a, b].filter(Boolean)) for (let i = 0; i < SIZE.resize; i++) await round('resized', 'paced', { victim: v.name, by: v, act: resizeTwice(v) })
   for (const v of [b, a].filter(Boolean)) for (let i = 0; i < SIZE.leave; i++) await round('away and back', 'slow', { victim: v.name, act: leave(v), cutsBoth: v === a && b.kind === 'phone' })
   S.hostAfter = proof(); must(S.hostAfter.pid === S.host.pid, 'the server is another process')
   R.done = ok = true

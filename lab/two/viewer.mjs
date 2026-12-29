@@ -44,6 +44,7 @@ const ops = {
   type: (t) => ui.type(t),
   // The page's own thread stands still, as when the app is busy.
   stand(ms) { void p().evaluate((ms) => { const e = performance.now() + ms; while (performance.now() < e); }, ms).catch((e) => log('stand', e.message)) },
+  // What the person's window really is, since the app picks the terminal's size from it.
   size: (w, h) => p().setViewportSize({ width: w, height: h }),
   offer: () => p().evaluate(() => window.api.mobile.getPairingQR({ address: '127.0.0.1', connectionMode: 'local-only' })),
   screen: () => ui.screen(),
