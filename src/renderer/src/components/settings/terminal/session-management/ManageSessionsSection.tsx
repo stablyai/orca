@@ -31,6 +31,7 @@ export function ManageSessionsSection(): React.JSX.Element {
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
   const [olderHosts, setOlderHosts] = useState<PtyManagementOlderHost[]>([])
   const [degraded, setDegraded] = useState(false)
+  const [listingIncomplete, setListingIncomplete] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [pendingKill, setPendingKill] = useState<PendingSessionKill | null>(null)
@@ -96,10 +97,12 @@ export function ManageSessionsSection(): React.JSX.Element {
       setSessions(result.sessions)
       setOlderHosts(result.olderHosts)
       setDegraded(result.degraded)
+      setListingIncomplete(result.listingIncomplete === true)
       return result.sessions
     } catch (err) {
       console.error('[manage-sessions] listSessions failed', err)
       if (isMounted.current && !mutationInFlight.current) {
+        setListingIncomplete(true)
         toast.error(
           translate(
             'auto.components.settings.ManageSessionsSection.c535cbdd09',
@@ -242,6 +245,7 @@ export function ManageSessionsSection(): React.JSX.Element {
           sessions={sessions}
           olderHosts={olderHosts}
           hasLoadedOnce={hasLoadedOnce}
+          listingIncomplete={listingIncomplete}
           sessionCount={sessionCount}
           isBusy={isBusy}
           isRefreshing={isRefreshing}
