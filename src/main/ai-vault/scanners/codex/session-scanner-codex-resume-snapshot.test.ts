@@ -34,7 +34,10 @@ function foldedSnapshot(): unknown {
   return state.snapshot?.()
 }
 
-function imageResponse(text = '[Image #1] describe this'): string {
+function imageResponse(
+  text = '[Image #1] describe this',
+  openTag = '<image name=[Image #1]>'
+): string {
   return JSON.stringify({
     timestamp: '2026-12-08T10:00:01Z',
     type: 'response_item',
@@ -42,7 +45,7 @@ function imageResponse(text = '[Image #1] describe this'): string {
       type: 'message',
       role: 'user',
       content: [
-        { type: 'input_text', text: '<image name=[Image #1]>' },
+        { type: 'input_text', text: openTag },
         { type: 'input_image', image_url: 'data:image/png;base64,iVBORw0KGgo=' },
         { type: 'input_text', text: '</image>' },
         { type: 'input_text', text }
@@ -51,12 +54,21 @@ function imageResponse(text = '[Image #1] describe this'): string {
   })
 }
 
-function imageEvent(message: string, localImages: string[]): string {
+function userEvent(message: string, localImages: string[] = []): string {
   return JSON.stringify({
     timestamp: '2026-12-08T10:00:02Z',
     type: 'event_msg',
     payload: { type: 'user_message', message, images: [], local_images: localImages }
   })
+}
+
+function textResponse(role: 'user' | 'assistant', text: string): string {
+  const content = [{ type: role === 'user' ? 'input_text' : 'output_text', text }]
+  return JSON.stringify({ type: 'response_item', payload: { type: 'message', role, content } })
+}
+
+function agentEvent(message: string): string {
+  return JSON.stringify({ type: 'event_msg', payload: { type: 'agent_message', message } })
 }
 
 describe('Codex resume snapshots', () => {
@@ -86,7 +98,7 @@ describe('Codex resume snapshots', () => {
       resume = result.resume
       return result.session
     }
-    const event = imageEvent('[Image #1] describe this', ['/tmp/shot one.png'])
+    const event = userEvent('[Image #1] describe this', ['/tmp/shot one.png'])
     const prompt = {
       role: 'user',
       text: '[Image #1] describe this',
@@ -97,23 +109,18 @@ describe('Codex resume snapshots', () => {
       expect(messages).toEqual([])
       expect(await append('\n')).toMatchObject({
         messageCount: 1,
-        previewMessages: [
-          { role: 'user', text: '<image name=[Image #1]> </image> [Image #1] describe this' }
-        ]
+        previewMessages: [prompt]
       })
       expect(messages).toEqual([prompt])
       expect(await append(`${event}\n`)).toMatchObject({
         messageCount: 1,
-        previewMessages: [{ role: 'user', text: '[Image #1] describe this' }]
+        previewMessages: [prompt]
       })
       expect(messages).toEqual([prompt])
       expect(await append(`${imageResponse()}\n${event}\n`)).toMatchObject({
         title: '[Image #1] describe this',
         messageCount: 2,
-        previewMessages: [
-          { role: 'user', text: '[Image #1] describe this' },
-          { role: 'user', text: '[Image #1] describe this' }
-        ]
+        previewMessages: [prompt, prompt]
       })
       expect(messages).toEqual([prompt, prompt])
     } finally {
@@ -122,21 +129,55 @@ describe('Codex resume snapshots', () => {
     }
   })
 
-  it('keeps a paired image-only prompt once in the preview and transcript', async () => {
+  it('skips both legacy text event copies across scanner restarts', async () => {
+    const messages: TranscriptMessage[] = []
+    const sink = { active: true, push: (message: TranscriptMessage) => messages.push(message) }
+    let state = createSnapshottableCodexResumeState(FILE, null, sink)
+    function restart() {
+      const snapshot = JSON.parse(JSON.stringify(state.snapshot?.()))
+      const restored = restoreCodexSessionResumeState(FILE, null, sink, snapshot)
+      if (!restored) {
+        throw new Error('Could not resume between message copies')
+      }
+      state = restored
+    }
+    state.consumeLine(textResponse('user', 'question'))
+    restart()
+    state.consumeLine(userEvent('question'))
+    state.consumeLine(textResponse('assistant', 'answer'))
+    restart()
+    state.consumeLine(agentEvent('answer'))
+    const expected = [
+      { role: 'user', text: 'question' },
+      { role: 'assistant', text: 'answer' }
+    ]
+    expect(await state.finalize('linux')).toMatchObject({
+      messageCount: 2,
+      lastUserPrompt: 'question',
+      previewMessages: expected
+    })
+    expect(messages).toMatchObject(expected)
+  })
+
+  it('keeps an image-only prompt and the reply when their events arrive first', async () => {
     const messages: TranscriptMessage[] = []
     const state = createSnapshottableCodexResumeState(FILE, null, {
       active: true,
       push: (message) => messages.push(message)
     })
-    state.consumeLine(imageResponse(''))
-    state.consumeLine(imageEvent('', ['one.png']))
+    state.consumeLine(userEvent(' ', ['one.png']))
+    state.consumeLine(imageResponse(' ', '<image>'))
+    state.consumeLine(agentEvent('a cat'))
+    state.consumeLine(textResponse('assistant', 'a cat'))
+    const expected = [
+      { role: 'user', text: '[Image #1]' },
+      { role: 'assistant', text: 'a cat' }
+    ]
     expect(await state.finalize('linux')).toMatchObject({
-      messageCount: 1,
-      previewMessages: [{ role: 'user', text: '[Image #1]' }]
+      messageCount: 2,
+      previewMessages: expected
     })
-    expect(messages).toEqual([
-      { role: 'user', text: '[Image #1]', timestamp: '2026-12-08T10:00:01.000Z' }
-    ])
+    expect(messages).toMatchObject(expected)
   })
 
   it.each([
@@ -154,11 +195,11 @@ describe('Codex resume snapshots', () => {
       expect(messages).toEqual([
         { role: 'user', text: '[Image #1] describe this', timestamp: '2026-12-08T10:00:01.000Z' }
       ])
-      state.consumeLine(imageEvent(message, paths))
+      state.consumeLine(userEvent(message, paths))
       expect(await state.finalize('linux')).toMatchObject({
         messageCount: 2,
         previewMessages: [
-          { role: 'user', text: '<image name=[Image #1]> </image> [Image #1] describe this' },
+          { role: 'user', text: '[Image #1] describe this' },
           { role: 'user', text: message }
         ]
       })

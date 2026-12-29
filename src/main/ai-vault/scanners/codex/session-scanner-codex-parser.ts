@@ -22,8 +22,7 @@ import {
 import {
   consumeCodexCompletedMessage,
   consumeCodexLegacyEventMessage,
-  consumeCodexResponseMessage,
-  consumeLegacyImageResponse
+  consumeCodexResponseMessage
 } from './session-scanner-codex-message-records'
 import type {
   CodexUsageSnapshot,
@@ -81,7 +80,7 @@ export type CodexSessionParseState = {
   sawSessionMeta: boolean
   inInitialContext: boolean
   historyMode: string | null
-  pendingImage?: ReturnType<typeof consumeLegacyImageResponse>
+  expectedLegacyCopy?: string
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
 }
@@ -145,51 +144,30 @@ function consumeCodexSessionMeta(
   accumulator.branch = extractGitBranch(payload.git) ?? accumulator.branch
 }
 
-function flushImage(
-  state: CodexSessionParseState,
-  next?: Record<string, unknown> | null
-): string | null {
-  const pending = state.pendingImage
-  if (!pending) {
-    return null
-  }
-  state.pendingImage = undefined
-  const event = next?.type === 'event_msg' ? asRecord(next.payload) : null
-  if (
-    event?.type === 'user_message' &&
-    event.message === pending.message &&
-    Array.isArray(event.local_images) &&
-    event.local_images.length === pending.imageCount
-  ) {
-    return pending.displayText
-  }
-  if (
-    consumeCodexResponseMessage(
-      state.accumulator,
-      pending.payload,
-      pending.timestamp,
-      null,
-      'previewOnly'
-    )
-  ) {
-    state.titleSource = 'user'
-  }
-  return null
-}
-
 function consumeCodexRecordLine(state: CodexSessionParseState, line: string): void {
   if (state.nonUserOrigin) {
     return
   }
   const record = parseJsonObject(line)
-  const matchedImageText = flushImage(state, record)
   if (!record) {
+    state.expectedLegacyCopy = undefined
     return
   }
   const { accumulator } = state
   updateTimeline(accumulator, extractString(record.timestamp))
 
   const payload = asRecord(record.payload)
+  const messageEvent =
+    record.type === 'event_msg' &&
+    (payload?.type === 'user_message' || payload?.type === 'agent_message')
+  if (
+    !messageEvent &&
+    !(record.type === 'response_item' && payload?.type === 'message') &&
+    !(record.type === 'event_msg' && payload?.type === 'token_count')
+  ) {
+    state.expectedLegacyCopy = undefined
+  }
+
   // Forks may copy parent metadata later; the first session_meta defines this thread.
   if (record.type === 'session_meta' && payload && !state.sawSessionMeta) {
     consumeCodexSessionMeta(state, payload)
@@ -214,12 +192,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     if (state.historyMode === 'paginated') {
       return
     }
-    state.pendingImage = consumeLegacyImageResponse(accumulator, payload, record.timestamp)
-    if (state.pendingImage) {
-      return
-    }
-    const initialCwd = state.inInitialContext ? accumulator.cwd : null
-    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp, initialCwd)) {
+    if (consumeCodexResponseMessage(state, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
     return
@@ -244,9 +217,9 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     return
   }
 
-  if (payload.type === 'user_message' || payload.type === 'agent_message') {
+  if (messageEvent) {
     state.inInitialContext = false
-    if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp, matchedImageText)) {
+    if (consumeCodexLegacyEventMessage(state, payload, record.timestamp)) {
       state.titleSource = 'user'
     }
     return
@@ -297,7 +270,6 @@ async function finalizeCodexParseState(
   }
   // Finalize a snapshot: the live state keeps accumulating appended lines.
   const snapshot = cloneCodexParseState(state)
-  flushImage(snapshot)
   // Recheck the signature-cached index: a title can arrive after the transcript stops growing.
   let titleKind: AiVaultSessionTitleKind =
     snapshot.titleSource === 'meta' && snapshot.accumulator.title ? 'named' : 'fallback'
@@ -332,7 +304,7 @@ export function codexResumeStateFromParseState(
         state.accumulator.messages.active && state.historyMode !== 'paginated'
       )
       if (timelineOnlyRecord) {
-        flushImage(state)
+        state.expectedLegacyCopy = undefined
         updateTimeline(state.accumulator, timelineOnlyRecord.timestamp)
       } else {
         consumeCodexRecordLine(state, line.toString('utf8'))

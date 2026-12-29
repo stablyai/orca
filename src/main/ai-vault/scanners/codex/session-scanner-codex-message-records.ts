@@ -1,12 +1,12 @@
+import { hash } from 'node:crypto'
+import type { CodexSessionParseState } from './session-scanner-codex-parser'
 import {
   publishCodexResponseTool,
   publishCodexCompletedTool
 } from './session-scanner-codex-tool-records'
 import { normalizePromptField } from '#shared/agent-status/contracts/agent-status-field-normalization'
-import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import type { SessionAccumulator } from '../../session-scanner-types'
-import { transcriptMessagesFromContent } from '../../transcripts/session-transcript-message-content'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   extractContentText,
@@ -17,93 +17,99 @@ import {
   codexUserShellCommand
 } from './session-scanner-codex-request-text'
 
-export function consumeLegacyImageResponse(
-  accumulator: SessionAccumulator,
-  payload: Record<string, unknown>,
-  timestamp: unknown
-) {
-  const { content } = payload
-  if (payload.type !== 'message' || payload.role !== 'user' || !Array.isArray(content)) {
-    return
+function imageLabels(imageCount: number): string {
+  return Array.from({ length: imageCount }, (_, i) => `[Image #${i + 1}]`).join(' ')
+}
+
+function responseText(content: unknown) {
+  if (typeof content === 'string') {
+    return { text: content, imageCount: 0 }
   }
-  const imageCount = (content.length - 1) / 3
-  if (imageCount < 1 || !Number.isInteger(imageCount)) {
-    return
+  if (!Array.isArray(content)) {
+    return null
   }
-  const prompt = asRecord(content.at(-1))
-  if (prompt?.type !== 'input_text' || typeof prompt.text !== 'string') {
-    return
-  }
-  // Keep the standalone response's text without retaining inline image data.
-  const text = []
-  for (let i = 0; i < imageCount; i++) {
-    const open = asRecord(content[3 * i])
-    const close = asRecord(content[3 * i + 2])
-    if (
-      open?.type !== 'input_text' ||
-      open.text !== `<image name=[Image #${i + 1}]>` ||
-      asRecord(content[3 * i + 1])?.type !== 'input_image' ||
-      close?.type !== 'input_text' ||
-      close.text !== '</image>'
+  const parts: string[] = []
+  let imageCount = 0
+  for (let i = 0; i < content.length; i++) {
+    const block = asRecord(content[i])
+    if (typeof content[i] === 'string') {
+      parts.push(content[i])
+    } else if (block?.type === 'input_image') {
+      imageCount++
+    } else if (
+      block?.type === 'input_text' &&
+      (block.text === '<image>' || block.text === `<image name=[Image #${imageCount + 1}]>`) &&
+      asRecord(content[i + 1])?.type === 'input_image' &&
+      asRecord(content[i + 2])?.type === 'input_text' &&
+      asRecord(content[i + 2])?.text === '</image>'
     ) {
-      return
-    }
-    text.push(open, close)
-  }
-  text.push(prompt)
-  const displayText =
-    prompt.text || Array.from({ length: imageCount }, (_, i) => `[Image #${i + 1}]`).join(' ')
-  // Publish at the response's byte boundary, while the reader still mutes partial lines.
-  if (accumulator.messages.active) {
-    for (const message of transcriptMessagesFromContent(
-      'user',
-      displayText,
-      timestampIso(timestamp)
-    )) {
-      accumulator.messages.push(message)
+      imageCount++
+      i += 2
+    } else if (
+      (block?.type === 'input_text' || block?.type === 'output_text' || block?.type === 'text') &&
+      typeof block.text === 'string'
+    ) {
+      parts.push(block.text)
+    } else {
+      return null
     }
   }
-  return {
-    message: prompt.text,
-    displayText,
-    imageCount,
-    timestamp,
-    payload: { ...payload, content: text }
-  }
+  const text = parts.join('\n')
+  return { text: imageCount > 0 && !text.trim() ? imageLabels(imageCount) : text, imageCount }
+}
+
+// Publish the first complete line immediately. Only its opposite-source copy can consume this key.
+function isLegacyCopy(
+  state: CodexSessionParseState,
+  source: 'response_item' | 'event_msg',
+  role: 'user' | 'assistant',
+  text: string,
+  imageCount: number
+): boolean {
+  const key = `${role}:${imageCount}:${hash('sha256', text)}`
+  const matched = state.expectedLegacyCopy === `${source}:${key}`
+  const other = source === 'response_item' ? 'event_msg' : 'response_item'
+  state.expectedLegacyCopy = matched ? undefined : `${other}:${key}`
+  return matched
 }
 
 export function consumeCodexResponseMessage(
-  accumulator: SessionAccumulator,
+  state: CodexSessionParseState,
   payload: Record<string, unknown>,
-  timestamp: unknown,
-  initialCwd: string | null,
-  mode: 'full' | 'previewOnly' = 'full'
+  timestamp: unknown
 ): boolean {
+  const { accumulator } = state
   publishCodexResponseTool(accumulator, payload, timestamp)
   if (payload.type !== 'message') {
     return false
   }
-  accumulator.messageCount++
   const role =
     payload.role === 'assistant' ? 'assistant' : payload.role === 'user' ? 'user' : 'unknown'
-  const transcriptContent = mode === 'previewOnly' ? null : payload.content
-  const shellCommand = role === 'user' ? codexUserShellCommand(payload.content) : null
+  const message = role === 'unknown' ? null : responseText(payload.content)
+  if (role === 'unknown' || !message) {
+    state.expectedLegacyCopy = undefined
+  } else if (isLegacyCopy(state, 'response_item', role, message.text, message.imageCount)) {
+    return false
+  }
+  accumulator.messageCount++
+  const content = role === 'user' && message?.imageCount ? message.text : payload.content
+  const shellCommand = role === 'user' ? codexUserShellCommand(content) : null
   if (shellCommand) {
     // Names the session only until a real prompt does.
     accumulator.fallbackTitle ??= extractContentText(shellCommand)
-    addSessionContent(accumulator, role, transcriptContent, timestamp, {
+    addSessionContent(accumulator, role, content, timestamp, {
       displayContent: shellCommand,
       seedFirstUserPrompt: false
     })
     return false
   }
   const setTitle = role === 'user' && !accumulator.title
-  const request =
-    role === 'user' ? codexUserRequestContent(payload.content, initialCwd) : payload.content
+  const initialCwd = state.inInitialContext ? accumulator.cwd : null
+  const request = role === 'user' ? codexUserRequestContent(content, initialCwd) : content
   if (setTitle) {
     accumulator.title = extractContentText(request)
   }
-  addSessionContent(accumulator, role, transcriptContent, timestamp, {
+  addSessionContent(accumulator, role, content, timestamp, {
     displayContent: request,
     titleFromPrompt: setTitle
   })
@@ -145,35 +151,46 @@ export function consumeCodexCompletedMessage(
 }
 
 export function consumeCodexLegacyEventMessage(
-  accumulator: SessionAccumulator,
+  state: CodexSessionParseState,
   payload: Record<string, unknown>,
-  timestamp: unknown,
-  matchedImageText: string | null
+  timestamp: unknown
 ): boolean {
+  const { accumulator } = state
   const isUser = payload.type === 'user_message'
-  accumulator.messageCount++
-  const setTitle = isUser && !accumulator.title
-  const request = isUser
-    ? codexUserRequestContent(matchedImageText ?? payload.message)
-    : payload.message
+  const role = isUser ? 'user' : 'assistant'
+  const imageCount =
+    isUser && state.historyMode !== 'paginated'
+      ? (Array.isArray(payload.local_images) ? payload.local_images.length : 0) +
+        (Array.isArray(payload.images) ? payload.images.length : 0)
+      : 0
+  const content =
+    imageCount > 0 &&
+    (!payload.message || (typeof payload.message === 'string' && !payload.message.trim()))
+      ? imageLabels(imageCount)
+      : payload.message
+  const request = isUser ? codexUserRequestContent(content) : content
   if (isUser) {
     const prompt = normalizePromptField(request)
     if (prompt) {
       accumulator.lastUserPrompt = prompt
     }
-    if (setTitle) {
-      accumulator.title = extractContentText(request)
-    }
   }
-  addSessionContent(
-    accumulator,
-    isUser ? 'user' : 'assistant',
-    matchedImageText !== null ? null : payload.message,
-    timestamp,
-    {
-      displayContent: request,
-      titleFromPrompt: setTitle
-    }
-  )
+  if (typeof content !== 'string') {
+    state.expectedLegacyCopy = undefined
+  } else if (
+    state.historyMode !== 'paginated' &&
+    isLegacyCopy(state, 'event_msg', role, content, imageCount)
+  ) {
+    return false
+  }
+  accumulator.messageCount++
+  const setTitle = isUser && !accumulator.title
+  if (setTitle) {
+    accumulator.title = extractContentText(request)
+  }
+  addSessionContent(accumulator, role, content, timestamp, {
+    displayContent: request,
+    titleFromPrompt: setTitle
+  })
   return setTitle && Boolean(accumulator.title)
 }
