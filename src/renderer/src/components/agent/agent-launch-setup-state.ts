@@ -39,7 +39,8 @@ import {
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 import {
   agentLaunchSetupCatalogState,
-  agentLaunchSetupOptionRows
+  agentLaunchSetupOptionRows,
+  type EffortDefaultStop
 } from './agent-launch-setup-option-rows'
 
 /** What the setup pane shows for one agent's draft: its models, current model and option rows. */
@@ -86,7 +87,7 @@ export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   disabled?: boolean,
-  effortDefault?: boolean
+  effortDefault?: EffortDefaultStop
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)

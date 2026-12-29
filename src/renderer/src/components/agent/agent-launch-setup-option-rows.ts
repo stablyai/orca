@@ -40,8 +40,11 @@ type AgentLaunchSetupOptionRowsInput = {
   defaultsPending: boolean | undefined
   disabled: boolean | undefined
   argumentsKnown: boolean
-  effortDefault?: boolean
+  effortDefault?: EffortDefaultStop
 }
+
+/** Whether the levels lead with Default: always, never, or only where the model's own level is not known. */
+export type EffortDefaultStop = boolean | 'unless-known'
 
 function argumentsOwnedRow(
   id: string,
@@ -199,7 +202,11 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
-  return withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
+  const offersDefault =
+    effortDefault === 'unless-known'
+      ? !models.find((model) => model.id === currentModel)?.defaultEffort
+      : effortDefault !== false
+  return withLaunchEffortDefault(rows, entry, draft, t, offersDefault)
 }
 
 export function agentLaunchSetupCatalogState(

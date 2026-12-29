@@ -276,7 +276,7 @@ export function AgentModelPickerSetup({
   onDone: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const state = useAgentLaunchSetupState(entry, draft, disabled, false)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, 'unless-known')
   const { currentModel, models } = state
   const unavailable = !state.hasModels && entry.catalog.unavailable !== undefined
   const modelIgnored =
