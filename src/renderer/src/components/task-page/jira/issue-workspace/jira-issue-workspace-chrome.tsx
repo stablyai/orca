@@ -9,8 +9,8 @@ import { JiraIssueAssigneeControl } from '@/components/task-page/jira/issue-work
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type {
   JiraIssue,
   JiraIssueUpdate,
@@ -33,7 +33,6 @@ export function JiraIssueWorkspaceHeader({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   // Label the site by host: siteName is the connected account's name and read as the last editor.
   const siteHost = URL.parse(displayed.url)?.host
   return (
@@ -44,7 +43,9 @@ export function JiraIssueWorkspaceHeader({
             <span className="font-mono">{displayed.key}</span>
             {siteHost ? <span>{siteHost}</span> : null}
             <span>{displayed.project.key}</span>
-            <span>{formatUiRelativeTimeFromDate(displayed.updatedAt, undefined, intlLocale)}</span>
+            <span>
+              <RelativeTimeLabel at={displayed.updatedAt} />
+            </span>
             {issueLoading ? <LoaderCircle className="size-3 animate-spin" /> : null}
           </div>
           <h2 className="mt-1 text-[20px] font-semibold leading-tight text-foreground">
@@ -101,6 +102,7 @@ export function JiraIssueMetadataBar({
   transitionsLoading,
   transitionsError,
   reloadTransitions,
+  issueScope,
   priorities,
   sourceContext,
   owner,
@@ -113,6 +115,7 @@ export function JiraIssueMetadataBar({
   transitionsLoading: boolean
   transitionsError: string | null
   reloadTransitions: () => void
+  issueScope: string | null
   priorities: JiraPriority[]
   sourceContext?: TaskSourceContext | null
   owner: RuntimeClientTarget
@@ -135,6 +138,7 @@ export function JiraIssueMetadataBar({
         error={transitionsError}
         pending={pendingField !== null}
         onRetry={reloadTransitions}
+        issueScope={issueScope}
         onTransition={(updates, transition) =>
           mutateIssue('transition', updates, { status: transition.to })
         }

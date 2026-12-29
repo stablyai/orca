@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -36,11 +37,13 @@ import {
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
   runtimeClientSettingsUpdateMovesWorktreeRoots,
-  type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
-  type RuntimeHostDisplayLabelOverrides,
   type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
+import type {
+  RuntimeClientSettings,
+  RuntimeHostDisplayLabelOverrides
+} from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
@@ -58,7 +61,7 @@ export class RuntimeClientSettingsController {
     private readonly isHeadless: () => boolean = () => false
   ) {}
 
-  get(): RuntimeClientSettings {
+  get(): RuntimeClientSettings & { voice: { modelsDir?: never; microphoneDeviceId?: never } } {
     if (!this.store?.getSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -104,6 +107,7 @@ export class RuntimeClientSettingsController {
       nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
+      newChatsStartIn: unifiedSidebarView(settings)?.newChatsStartIn ?? 'new',
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),

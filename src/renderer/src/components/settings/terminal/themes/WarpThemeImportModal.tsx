@@ -14,6 +14,7 @@ import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import type { UseWarpThemeImportReturn } from './useWarpThemeImport'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
 const SKIPPED_FILES_SHOWN = 8
@@ -78,10 +79,17 @@ export function WarpThemeImportModal({
   const selectedCount = selectedThemeIds.size
   const skippedCount = preview?.skippedFiles.length ?? 0
   const skippedListed = visibleWithOverflow(preview?.skippedFiles ?? [], SKIPPED_FILES_SHOWN)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => preview?.found === true && selectedThemeIds.size !== themes.length
+  )
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-2xl">
+      <DialogContent
+        className="max-w-2xl sm:max-w-2xl"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {mode === 'yaml'

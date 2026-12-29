@@ -1,3 +1,5 @@
+import type { NativeChatLaunchToolbar } from './composer/native-chat-composer-types'
+import type { ImeDeferredSubmission } from './composer/editor/use-deferred-ime-clear'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -64,6 +66,8 @@ export type NativeChatComposerFieldProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   imeEnterGesture: ReturnType<typeof useImeEnterGestureOwnership>
+  /** Text an accepted send took while an IME composition owned the field. */
+  composingSubmissionRef?: React.RefObject<ImeDeferredSubmission | null>
   onDraftChange: (value: string, element: NativeChatComposerInput) => void
   onTextareaSelect: (element: NativeChatComposerInput) => void
   onKeyDown: React.KeyboardEventHandler<HTMLElement>
@@ -93,7 +97,7 @@ export type NativeChatComposerFieldProps = {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   goalMode?: NativeChatComposerGoalMode
   agent?: string
-  launchPrompt?: { placeholder: string }
+  launchPrompt?: { placeholder: string; toolbar?: NativeChatLaunchToolbar }
   workspaceFooter?: React.ReactNode
   /** Send opens `/btw` and `/side` drafts as side chats here. */
   sideChat?: boolean

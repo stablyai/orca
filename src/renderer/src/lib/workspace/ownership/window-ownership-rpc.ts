@@ -25,7 +25,7 @@ export async function claimWindowItem(
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
   }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.claim', {
     item,
     target,
     cause: 'user',
@@ -53,7 +53,7 @@ export async function claimWindowItems(
   if (items.length === 1) {
     return await claimWindowItem(items[0], target, options)
   }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.claim', {
     items,
     target,
     cause: 'user',
@@ -71,7 +71,7 @@ export async function releaseWindowItem(
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return false
   }
-  const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
+  const result = await callRuntimeRpc(LOCAL_TARGET, 'window.release', {
     windowKey,
     ...(item ? { item } : {}),
     ...options
@@ -91,7 +91,7 @@ export async function releaseWindowItemToTarget(
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
   }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.release', {
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.release', {
     windowKey,
     item,
     targetWindowKey: options.targetWindowKey,
@@ -110,7 +110,7 @@ export async function releaseWindowItems(
   if (items.length === 0) {
     return true
   }
-  const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
+  const result = await callRuntimeRpc(LOCAL_TARGET, 'window.release', {
     items,
     ...(sourceWindowKey ? { sourceWindowKey } : {})
   })
@@ -131,7 +131,7 @@ export async function releaseWindowItemsToTarget(
   if (items.length === 0) {
     return { ok: false, code: 'item_not_found' }
   }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.release', {
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.release', {
     items,
     targetWindowKey: options.targetWindowKey,
     ...(options.sourceWindowKey ? { sourceWindowKey: options.sourceWindowKey } : {}),
@@ -143,7 +143,7 @@ export async function focusWindowByKey(windowKey: string): Promise<boolean> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return false
   }
-  const result = await callRuntimeRpc<{ focused: boolean }>(LOCAL_TARGET, 'window.focus', {
+  const result = await callRuntimeRpc(LOCAL_TARGET, 'window.focus', {
     windowKey
   })
   return result.focused === true
