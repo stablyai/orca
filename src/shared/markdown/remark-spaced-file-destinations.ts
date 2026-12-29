@@ -3,17 +3,19 @@ import type { Construct, State } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import {
   isSpacedFileDestination,
-  spacedDestinationReader
+  isWindowsRouteDestination,
+  spacedDestinationReader,
+  WINDOWS_DRIVE_PREFIX
 } from './markdown-spaced-file-destination'
 
 const OPEN_PAREN = 40
 const CLOSE_BRACKET = 93
 
-/** `(/Application Support/a.png)`, as the tokens Markdown gives `(</Application Support/a.png>)`. */
-const spacedResource: Construct = {
+const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
   partial: true,
   tokenize(effects, ok, nok) {
     const read = spacedDestinationReader()
+    let prefix = ''
     let start = this.now()
     const marker = (code: number): void => {
       effects.enter('resourceMarker')
@@ -26,10 +28,17 @@ const spacedResource: Construct = {
         return nok(code)
       }
       if (step === 'more') {
+        if (kind === 'windowsRoute' && prefix.length < 3) {
+          prefix += String.fromCharCode(code)
+          if (prefix.length === 3 && !WINDOWS_DRIVE_PREFIX.test(prefix)) {
+            return nok(code)
+          }
+        }
         effects.consume(code)
         return destination
       }
-      if (!isSpacedFileDestination(this.sliceSerialize({ start, end: this.now() }))) {
+      const accepts = kind === 'windowsRoute' ? isWindowsRouteDestination : isSpacedFileDestination
+      if (!accepts(this.sliceSerialize({ start, end: this.now() }))) {
         return nok(code)
       }
       effects.exit('chunkString')
@@ -59,9 +68,12 @@ const spacedResource: Construct = {
       }
     }
   }
-}
+})
 
-/** Markdown's own `]`, which tries a spaced file path only where `(…)` is no Markdown destination. */
+const windowsRouteResource = fileResource('windowsRoute')
+const spacedResource = fileResource('spaced')
+
+// Only Windows route groups take precedence over a valid Markdown destination.
 const labelEndWithSpacedFiles: Construct = {
   ...labelEnd,
   name: 'labelEndWithSpacedFiles',
@@ -70,8 +82,11 @@ const labelEndWithSpacedFiles: Construct = {
       this,
       {
         ...effects,
-        attempt: (constructs, found, missing) =>
-          effects.attempt(constructs, found, effects.attempt(spacedResource, found, missing))
+        attempt: (constructs, found, missing) => {
+          const fallback = effects.attempt(spacedResource, found, missing)
+          const markdown = effects.attempt(constructs, found, fallback)
+          return effects.attempt(windowsRouteResource, found, markdown)
+        }
       },
       ok,
       nok

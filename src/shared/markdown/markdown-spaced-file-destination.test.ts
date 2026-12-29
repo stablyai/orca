@@ -30,6 +30,29 @@ it.each([
 })
 
 it.each([
+  [
+    String.raw`[page](C:\repo\app\(auth)\login\page.tsx:12)`,
+    String.raw`C:\repo\app\(auth)\login\page.tsx:12`
+  ],
+  [String.raw`[home](D:\app\(tabs)\index.tsx)`, String.raw`D:\app\(tabs)\index.tsx`]
+])('keeps the whole Windows route in %s without spilling text', (markdown, url) => {
+  expect(chat.parse(`${markdown} here`).children).toMatchObject([
+    {
+      children: [
+        { type: 'link', url },
+        { type: 'text', value: ' here' }
+      ]
+    }
+  ])
+})
+
+it('keeps the route separator but unescapes parentheses in the file name', () => {
+  expect(destinations(String.raw`![a](C:\repo\(auth)/a\(1\).png)`)).toEqual([
+    String.raw`C:\repo\(auth)/a(1).png`
+  ])
+})
+
+it.each([
   ['![a](/docs/a(b).png "hello)world")', ['/docs/a(b).png (hello)world)']],
   ['[a](/x/y and [b](/z/w.png))', ['/z/w.png']],
   ['[a](/x/y z.png "title") [b](foo bar) `[c](/x/y z.png)`', []],

@@ -18,6 +18,12 @@ it.each([
   expect(imagePaths(`![a](${path})`, false)).toEqual([])
 })
 
+it('keeps the full Windows image path after a route group in chat', () => {
+  expect(imagePaths(String.raw`![a](C:\repo\app\(auth)\login\page.png)`)).toMatchObject([
+    { kind: 'file', pathText: String.raw`C:\repo\app\(auth)\login\page.png` }
+  ])
+})
+
 it('keeps the Markdown rules for titles and definitions', () => {
   expect(imagePaths('![a](/docs/a(b).png "hello)world")')).toMatchObject([
     { pathText: '/docs/a(b).png' }

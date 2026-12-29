@@ -1,18 +1,20 @@
 import type MarkdownIt from 'markdown-it'
 import {
   isSpacedFileDestination,
-  spacedDestinationReader
+  isWindowsRouteDestination,
+  spacedDestinationReader,
+  WINDOWS_DRIVE_PREFIX
 } from '../../../../../src/shared/markdown/markdown-spaced-file-destination'
 
 type ParseLinkDestination = MarkdownIt['helpers']['parseLinkDestination']
 
-/** Where the spaced file path at `start` meets its `)`, or -1. */
-function spacedFileEnd(src: string, start: number, max: number): number {
+/** Where the file path at `start` meets its `)`, or -1. */
+function fileEnd(src: string, start: number, max: number): number {
   const read = spacedDestinationReader()
   for (let pos = start; pos < max; pos += 1) {
     const step = read(src.charCodeAt(pos))
     if (step !== 'more') {
-      return step === 'end' && isSpacedFileDestination(src.slice(start, pos)) ? pos : -1
+      return step === 'end' ? pos : -1
     }
   }
   return -1
@@ -39,12 +41,21 @@ export function withSpacedFileDestinations(
   return (src, start, max) => {
     const link = parseLinkDestination(src, start, max)
     // `(` leaves out `[label]: destination` definitions, which read through here too.
-    if (src[start - 1] !== '(' || (link.ok && isClosed(src, link.pos, max))) {
+    if (src[start - 1] !== '(') {
       return link
     }
-    const end = spacedFileEnd(src, start, max)
-    return end === -1
-      ? link
-      : { ...link, ok: true, pos: end, str: unescapeAll(src.slice(start, end)) }
+    const closed = link.ok && isClosed(src, link.pos, max)
+    if (closed && !WINDOWS_DRIVE_PREFIX.test(src.slice(start, start + 3))) {
+      return link
+    }
+    const end = fileEnd(src, start, max)
+    if (end === -1) {
+      return link
+    }
+    const path = src.slice(start, end)
+    if (!isWindowsRouteDestination(path) && (closed || !isSpacedFileDestination(path))) {
+      return link
+    }
+    return { ...link, ok: true, pos: end, str: unescapeAll(path) }
   }
 }

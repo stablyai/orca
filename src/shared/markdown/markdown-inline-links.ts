@@ -1,7 +1,9 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
 import {
   isSpacedFileDestination,
-  spacedDestinationReader
+  spacedDestinationReader,
+  WINDOWS_DRIVE_PREFIX,
+  WINDOWS_ROUTE_GROUP
 } from './markdown-spaced-file-destination'
 
 // Why: brackets in a label pair up at most two deep (`app/[[...slug]]/page.tsx`) and never hold a link,
@@ -17,7 +19,7 @@ const DESTINATION_STOP_RE = /[\s\uE000]/g
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
 const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
-const WINDOWS_ROUTE_GROUP_RE = /\\\([^()<>/\\\s]+\)(?=[\\/])/y
+const WINDOWS_ROUTE_GROUP_RE = new RegExp(WINDOWS_ROUTE_GROUP, 'y')
 // Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
 const ESCAPED_PAREN_RE = /\\([()])/g
 
@@ -34,7 +36,7 @@ function matchParens(text: string) {
       if (
         open === undefined ||
         text[open - 1] !== ']' ||
-        !/^[A-Za-z]:\\/.test(text.slice(open + 1, open + 4))
+        !WINDOWS_DRIVE_PREFIX.test(text.slice(open + 1, open + 4))
       ) {
         continue
       }
