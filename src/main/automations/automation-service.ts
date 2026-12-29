@@ -1,4 +1,4 @@
-import { manualRunPlaces, type AutomationRunPlace } from './dispatch/automation-run-place'
+import { automationRunPlaces, type AutomationRunPlace } from './dispatch/automation-run-place'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -127,7 +127,7 @@ export class AutomationService {
   manualRunPlaces(automationId: string): AutomationRunPlace[] {
     const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
     const target = automation && this.resolveTarget(automation)
-    return automation && target?.ok ? manualRunPlaces(this.store, automation, target) : []
+    return automation && target?.ok ? automationRunPlaces(this.store, automation, target) : []
   }
 
   /** With `rerunRunId`, retries that finished run for its own time and event. */
@@ -272,12 +272,12 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
+      describeRefusal: (target, automation) => {
         const canDispatch = canDispatchTo(
           { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
           target
         )
-        return describeScheduledTickRefusal(this.store, { target, canDispatch })
+        return describeScheduledTickRefusal(this.store, automation, { target, canDispatch })
       },
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>

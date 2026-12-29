@@ -152,7 +152,7 @@ export async function requestAutomationDispatch(
   // The distro may have stopped since the tick decided; a manual run may start it.
   const stopped =
     run.trigger === 'scheduled'
-      ? await describeStoppedWslDistroRefusal(ctx.store, target)
+      ? await describeStoppedWslDistroRefusal(ctx.store, automation, target)
       : describeOfflineWslRefusal(target)
   if (stopped) {
     return refuse(stopped)

@@ -644,3 +644,47 @@ it('refuses an agent’s chat launch in a stopped distro without checking the ag
   expect(checkProgram).not.toHaveBeenCalled()
   expect(record).not.toHaveBeenCalled()
 })
+
+it('skips a scheduled run whose new workspace goes into a stopped distro', async () => {
+  const distro = 'scheduled-workspace'
+  await chatIn(distro)
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const store = createStore()
+  store.addRepo({
+    id: 'repo',
+    path: 'C:\\code\\proj',
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1
+  })
+  store.updateSettings({ workspaceDir: `\\\\wsl.localhost\\${distro}\\home\\dev\\work` })
+  const automation = store.createAutomation({
+    name: 'Check',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'repo',
+    workspaceMode: 'new_per_run',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: HOST_TEST_NOW
+  })
+  const launch = vi.fn().mockRejectedValue(new Error('reached'))
+  const service = new AutomationService(store, {
+    terminalLauncher: { available: () => true, launch }
+  })
+  const spread = store.parts.automations.getAutomationScheduleSpreadMs(
+    automation,
+    automation.nextRunAt
+  )
+  const now = vi.spyOn(Date, 'now').mockReturnValue(automation.nextRunAt + spread + 1)
+  await service.evaluateDueRuns()
+  now.mockRestore()
+
+  expect(store.listAutomationRuns(automation.id)).toMatchObject([
+    {
+      status: 'skipped_unavailable',
+      error: expect.stringContaining(`The WSL distro ${distro} is stopped, so this scheduled run`)
+    }
+  ])
+  expect(launch).not.toHaveBeenCalled()
+})
