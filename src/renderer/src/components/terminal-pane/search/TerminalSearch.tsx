@@ -112,10 +112,13 @@ export default function TerminalSearch({
       if (inputRef) {
         inputRef.current = input
       }
-      input?.focus()
-      input?.select()
+      // The bar remounts in the active pane; only opening it takes the keyboard.
+      if (!searchStateRef.current.isOpen) {
+        input?.focus()
+        input?.select()
+      }
     },
-    [inputRef]
+    [inputRef, searchStateRef]
   )
 
   // One addon subscription tracks both panel and keyboard navigation.
@@ -136,7 +139,7 @@ export default function TerminalSearch({
   useEffect(() => {
     // Global match-navigation shortcuts read the same query as the panel.
     const previousSearch = searchStateRef.current
-    searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex }
+    searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex, isOpen }
 
     if (!isOpen || !requestQuery) {
       if (hasSearchedRef.current) {
