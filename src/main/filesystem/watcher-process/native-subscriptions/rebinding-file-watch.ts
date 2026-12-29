@@ -5,8 +5,8 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 // macOS file watches avoid recursive FSEvents churn, but bind an inode; refresh after events/sweeps to follow atomic replacement or creation.
 
 export type RebindingFileWatch = {
-  /** Re-stats the path, rebinding and reporting a change if it differs from the last look. */
-  refresh: () => Promise<void>
+  /** Re-stats and rebinds the path. Returns true only if the file was found missing. */
+  refresh: () => Promise<boolean>
   isBound: () => boolean
   close: () => Promise<void>
 }
@@ -58,7 +58,7 @@ export function watchFileAcrossReplacement(
   let lastSeen: FileSnapshot | null = null
   let seeded = !options?.deferInitialBind
   let closed = false
-  let refreshing: Promise<void> | null = null
+  let refreshing: Promise<boolean> | null = null
   let refreshAgain = false
   let coalesceTimer: ReturnType<typeof setTimeout> | undefined
   let coalesceMs = EVENT_COALESCE_MS
@@ -126,20 +126,21 @@ export function watchFileAcrossReplacement(
     }
   }
 
-  const refreshOnce = async (): Promise<void> => {
+  const refreshOnce = async (): Promise<boolean> => {
     const current = await readSnapshot()
     if (closed) {
-      return
+      return false
     }
     if (!seeded) {
       seeded = true
       if (current !== 'unreadable') {
         lastSeen = current && bind(current.identity) === 'missing' ? null : current
+        return lastSeen === null
       }
-      return
+      return false
     }
     if (current === 'unreadable') {
-      return
+      return false
     }
     const previous = lastSeen
     let next = current
@@ -151,7 +152,7 @@ export function watchFileAcrossReplacement(
       }
     }
     if (closed) {
-      return
+      return false
     }
     const changed = next?.identity !== previous?.identity || next?.stamp !== previous?.stamp
     lastSeen = next
@@ -161,18 +162,21 @@ export function watchFileAcrossReplacement(
         previous === null ? 'create' : next === null ? 'delete' : 'update'
       onChange(changeType)
     }
+    return next === null
   }
 
-  const refresh = (): Promise<void> => {
+  const refresh = (): Promise<boolean> => {
     if (refreshing) {
       refreshAgain = true
       return refreshing
     }
     refreshing = (async () => {
+      let missing: boolean
       do {
         refreshAgain = false
-        await refreshOnce()
+        missing = await refreshOnce()
       } while (refreshAgain && !closed)
+      return missing
     })().finally(() => {
       refreshing = null
     })

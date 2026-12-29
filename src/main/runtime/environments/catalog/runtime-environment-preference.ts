@@ -103,7 +103,11 @@ export function watchRuntimeEnvironmentRegistry(
         storePath,
         () => {
           stopWaiting = undefined
-          void watch.refresh()
+          void watch.refresh().then((missing) => {
+            if (missing && listeners.size > 0) {
+              waitForCreation()
+            }
+          })
         },
         (stats) => stats.isFile()
       )
