@@ -14,12 +14,17 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import {
   noteWslBridgeOffline,
-  resetWslBridgeOfflineForTests
+  resetWslBridgeOfflineForTests,
+  setWslBridgeOfflineProjectRoots,
+  wslBridgeOfflineProjectRoots
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   admitClonePath,
   admitNestedImport
 } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
+import { ManagedWorktreeCreation } from '../../runtime/workspaces/creation/managed-worktree-creation'
+import { registerWorktreeCreateHandlers } from '../worktrees/create/register-worktree-create-handlers'
 import { addLocalRepoFromPath } from './local-repo-registration'
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -127,4 +132,45 @@ it('uses the drive path once a folder is saved there, also for an import below i
     projectPaths: [`${share}\\api`]
   })
   expect(args).toEqual({ parentPath: 'C:\\src\\app', projectPaths: ['C:\\src\\app\\api'] })
+})
+
+it('saves no workspace in an offline distro project, from the window, a client or a project group', async () => {
+  const store = createSqliteTestStore(Store)
+  await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')
+  const [repo] = store.getRepos()
+  const group = store.createProjectGroup({
+    name: 'dev',
+    parentPath: '\\\\wsl.localhost\\Ubuntu\\home\\dev',
+    createdFrom: 'manual'
+  })
+  setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+  noteWslBridgeOffline(true)
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused create reads only what each stub holds.
+  const stub = (parts: object = {}) => parts as never
+  const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  registerWorktreeCreateHandlers(
+    stub({ store, mainWindow: null, runtime: { parts: { workspaces: {} } } }),
+    stub({ handle: handlers.set.bind(handlers) }),
+    stub()
+  )
+  const managed = new ManagedWorktreeCreation(
+    stub({ requireStore: () => store, resolveRepo: async () => repo, getLifecycle: () => null }),
+    stub(),
+    stub(),
+    stub(),
+    stub()
+  )
+  const groups = new RuntimeProjectGroupController(
+    stub({ getStore: () => store, notifyReposChanged: () => {} })
+  )
+  for (const create of [
+    () => handlers.get('worktrees:create')?.({}, { repoId: repo.id, name: 'task' }),
+    () => managed.create({ repoSelector: `id:${repo.id}`, name: 'task' }),
+    () => groups.createFolderWorkspace({ projectGroupId: group.id, name: 'task' })
+  ]) {
+    await expect(create()).rejects.toThrow("WSL_BRIDGE_OFFLINE 'Ubuntu'")
+  }
+  expect(Object.keys(store.getAllWorktreeMeta())).toEqual([])
+  expect(store.getFolderWorkspaces()).toEqual([])
 })

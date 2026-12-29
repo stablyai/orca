@@ -9,6 +9,7 @@ import {
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
@@ -75,6 +76,10 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
 
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
+  // An app page shows one screen; even its own path with other params is another entry on the app's stack.
+  if (readPageComputers() !== null) {
+    return false
+  }
   const pathname = pathnameOf(target)
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
