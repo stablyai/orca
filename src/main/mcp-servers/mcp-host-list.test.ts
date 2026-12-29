@@ -18,8 +18,10 @@ import {
   setMcpAgentFileAllowed,
   setMcpServerAgentEnabled,
   setMcpServerWorkspaces,
+  setMcpUseInAllBots,
   updateMcpServer
 } from './mcp-host-list'
+import { readMcpUseInAllBots } from './mcp-host-list-file-reads'
 import { addMcpServers } from './mcp-host-list-add'
 
 const SECRET = 'sk-live-secret-value'
@@ -190,5 +192,33 @@ describe("a host's MCP server list", () => {
 
     const reenabled = await setMcpServerAgentEnabled(added!.id, 'opencode', true, folder)
     expect(reenabled.agentsOff).toEqual([])
+  })
+
+  it('persists the host-wide useInAllBots default and defaults to false when absent', async () => {
+    const folder = tempDir('mcp-host-list-')
+    expect(await readMcpUseInAllBots(folder)).toBe(false)
+    expect((await readMcpHostList(folder)).useInAllBots).toBe(false)
+
+    await addMcpServers(
+      [{ name: 'linear', url: 'https://mcp.linear.app/mcp', transport: 'http' }],
+      { nameGiven: true },
+      folder
+    )
+    expect(await readMcpUseInAllBots(folder)).toBe(false)
+    expect((await readMcpHostList(folder)).useInAllBots).toBe(false)
+
+    expect(await setMcpUseInAllBots(true, folder)).toBe(true)
+    expect(await readMcpUseInAllBots(folder)).toBe(true)
+    expect((await readMcpHostList(folder)).useInAllBots).toBe(true)
+
+    // Preserved across agent-file and server edits.
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    await changeBotToolServers(folder, (servers) => [...servers])
+    expect(await readMcpUseInAllBots(folder)).toBe(true)
+    expect((await readMcpHostList(folder)).useInAllBots).toBe(true)
+
+    expect(await setMcpUseInAllBots(false, folder)).toBe(false)
+    expect(await readMcpUseInAllBots(folder)).toBe(false)
+    expect((await readMcpHostList(folder)).useInAllBots).toBe(false)
   })
 })

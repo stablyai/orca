@@ -6,6 +6,7 @@ import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/tools/bot-tool-credentials'
 import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
+import { setMcpUseInAllBots } from './mcp-host-list'
 import { mcpServerConnection } from './mcp-server-connection'
 import { sessionMcpLaunchTools } from './session-mcp-launch'
 
@@ -126,5 +127,103 @@ describe('the MCP servers a chat launches with', () => {
         { relay: tokenRelay, folder: hostFolder }
       )
     ).toEqual({ on: true, command: 'npx', args: ['only-a-mcp'], env: {} })
+  })
+
+  it('honors host useInAllBots default for unset bots while letting per-bot overrides win', async () => {
+    const hostFolder = tempDir('mcp-host-default-')
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: { name: 'shared-mcp', command: 'npx', args: ['shared-mcp'] },
+        extras: { id: 'id-shared-1', workspaces: { later: true, on: [], off: [] } }
+      }
+    ])
+
+    // Default off: unset bot gets nothing, explicit true gets host servers, explicit false gets nothing.
+    const unsetOff = await sessionMcpLaunchTools(
+      { id: 'bot-unset', hostMcpServers: undefined },
+      session('claude', 'folder:unset'),
+      tempDir('bot-unset-home-'),
+      { relay, hostFolder }
+    )
+    expect(unsetOff.tools.servers).toEqual([])
+
+    const explicitOnWhenDefaultOff = await sessionMcpLaunchTools(
+      { id: 'bot-on', hostMcpServers: true },
+      session('claude', 'folder:on'),
+      tempDir('bot-on-home-'),
+      { relay, hostFolder }
+    )
+    expect(explicitOnWhenDefaultOff.tools.servers.map((server) => server.name)).toEqual([
+      'shared-mcp'
+    ])
+
+    // Turn host default ON: unset bots (existing and newly created) get host servers; explicit false still stays off.
+    await setMcpUseInAllBots(true, hostFolder)
+
+    const unsetOn = await sessionMcpLaunchTools(
+      { id: 'bot-unset', hostMcpServers: undefined },
+      session('claude', 'folder:unset'),
+      tempDir('bot-unset-home-2-'),
+      { relay, hostFolder }
+    )
+    expect(unsetOn.tools.servers.map((server) => server.name)).toEqual(['shared-mcp'])
+
+    const explicitOffWhenDefaultOn = await sessionMcpLaunchTools(
+      { id: 'bot-off', hostMcpServers: false },
+      session('claude', 'folder:off'),
+      tempDir('bot-off-home-'),
+      { relay, hostFolder }
+    )
+    expect(explicitOffWhenDefaultOn.tools.servers).toEqual([])
+
+    const botUnset = makeTestBot({
+      id: 'bot-unset',
+      name: 'Unset',
+      folder: 'unset',
+      folderWorkspaceId: 'unset',
+      hostMcpServers: undefined
+    })
+    const botOff = makeTestBot({
+      id: 'bot-off',
+      name: 'OptOut',
+      folder: 'off',
+      folderWorkspaceId: 'off',
+      hostMcpServers: false
+    })
+    const runtime = {
+      parts: {
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          records: { enabled: () => true, list: () => [botUnset, botOff] }
+        },
+        catalog: { listRepos: () => [] }
+      }
+    }
+    const tokenRelay = {
+      ...relay,
+      botOf: (token: string) =>
+        token === 'token-unset' ? 'bot-unset' : token === 'token-off' ? 'bot-off' : null
+    }
+
+    expect(
+      await mcpServerConnection(
+        runtime,
+        {
+          id: 'id-shared-1',
+          agent: 'claude',
+          workspaceId: 'folder:unset',
+          botToken: 'token-unset'
+        },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).toEqual({ on: true, command: 'npx', args: ['shared-mcp'], env: {} })
+
+    await expect(
+      mcpServerConnection(
+        runtime,
+        { id: 'id-shared-1', agent: 'claude', workspaceId: 'folder:off', botToken: 'token-off' },
+        { relay: tokenRelay, folder: hostFolder }
+      )
+    ).rejects.toThrow('OptOut doesn’t use this host’s MCP servers.')
   })
 })

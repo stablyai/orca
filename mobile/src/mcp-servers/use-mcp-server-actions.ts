@@ -18,6 +18,7 @@ import {
   mcpServerRemove,
   mcpServerSetAgentEnabled,
   mcpServerSetSharedProcess,
+  mcpServerSetUseInAllBots,
   mcpServerSetWorkspaces,
   mcpServerSignOut,
   mcpServerUpdate,
@@ -45,15 +46,18 @@ export function useMcpServerActions(args: {
   list: PhoneMcpServerList | null
   applyServer: (server: PhoneMcpServer | null, removedId?: string) => void
   applyAgentFiles: (agentFiles: PhoneMcpServerList['agentFiles']) => void
+  applyUseInAllBots: (useInAllBots: boolean) => void
   showToast: (message: string, action?: McpToastAction) => void
   t: Translate
 }) {
-  const { client, list, applyServer, applyAgentFiles, showToast, t } = args
+  const { client, list, applyServer, applyAgentFiles, applyUseInAllBots, showToast, t } = args
   const [confirm, setConfirm] = useState<McpConfirm | null>(null)
   const [agentsBusy, setAgentsBusy] = useState(false)
   const agentsLocked = useRef(false)
   const [sharedBusy, setSharedBusy] = useState(false)
   const sharedLocked = useRef(false)
+  const [useInAllBotsBusy, setUseInAllBotsBusy] = useState(false)
+  const useInAllBotsLocked = useRef(false)
 
   const run = useCallback(
     async <T>(work: (client: RpcClient) => Promise<T>): Promise<T | null> => {
@@ -301,14 +305,36 @@ export function useMcpServerActions(args: {
     [change, t]
   )
 
+  const setUseInAllBots = useCallback(
+    (enabled: boolean) => {
+      if (!client || useInAllBotsLocked.current) {
+        return
+      }
+      useInAllBotsLocked.current = true
+      setUseInAllBotsBusy(true)
+      void run(async (live) => {
+        const answer = mcpServerSetUseInAllBots.interpret(
+          await mcpServerSetUseInAllBots.request(live, { enabled }, WRITE)
+        )
+        applyUseInAllBots(answer.useInAllBots)
+      }).finally(() => {
+        useInAllBotsLocked.current = false
+        setUseInAllBotsBusy(false)
+      })
+    },
+    [applyUseInAllBots, client, run]
+  )
+
   return {
     confirm,
     closeConfirm: () => setConfirm(null),
     agentsBusy,
     sharedBusy,
+    useInAllBotsBusy,
     setAgents,
     setWorkspaces,
     setShared,
+    setUseInAllBots,
     update,
     signOut,
     remove,

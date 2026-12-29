@@ -67,6 +67,7 @@ const AgentProblemsSchema = z
 const ListSchema = z.looseObject({
   servers: z.array(McpServerSchema),
   agentFiles: AgentFilesSchema,
+  useInAllBots: z.boolean().optional().catch(undefined),
   agentProblems: AgentProblemsSchema,
   projectBoundBotHomeKeys: z.array(z.string()).optional().catch(undefined)
 })
@@ -143,6 +144,10 @@ export const mcpServerSetWorkspaces = operation(
 export const mcpServerSetSharedProcess = operation(
   'mcpServers.setSharedProcess',
   changed('mcp-server-shared')
+)
+export const mcpServerSetUseInAllBots = operation(
+  'mcpServers.setUseInAllBots',
+  rpcResultVariant('mcp-use-in-all-bots', z.looseObject({ useInAllBots: z.boolean() }))
 )
 export const mcpServerSignOut = operation('mcpServers.signOut', changed('mcp-server-signed-out'))
 export const mcpServerAgentFilesAllow = operation(

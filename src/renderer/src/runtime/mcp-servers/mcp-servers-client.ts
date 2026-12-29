@@ -30,6 +30,7 @@ export type McpAgentProblem = { kind: 'blocked' | 'terminal-off'; detail: string
 export type McpServerList = {
   servers: McpServerView[]
   agentFiles: McpAgentFiles
+  useInAllBots?: boolean
   agentProblems?: Record<string, McpAgentProblem>
   projectBoundBotHomeKeys?: string[]
 }
@@ -178,6 +179,13 @@ export async function setMcpServerSharedProcess(
   enabled: boolean
 ): Promise<McpServerView> {
   return served(await change(target, 'setSharedProcess', { id, enabled }))
+}
+
+export async function setMcpUseInAllBots(
+  target: RuntimeClientTarget,
+  enabled: boolean
+): Promise<boolean> {
+  return (await change(target, 'setUseInAllBots', { enabled })).useInAllBots
 }
 
 export async function signOutMcpServer(target: RuntimeClientTarget, id: string): Promise<void> {

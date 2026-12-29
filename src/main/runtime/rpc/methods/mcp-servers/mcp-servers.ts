@@ -10,20 +10,22 @@ import {
   McpServerSessions,
   McpServerSetAgentEnabled,
   McpServerSetSharedProcess,
+  McpServerSetUseInAllBots,
   McpServerSetWorkspaces,
   McpServerTarget,
   McpServerUpdate,
   McpServersList
 } from '../../../../../shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../../bots/tools/bot-tools-host'
+import { botHomeFolder } from '../../../../bots/workspaces/bot-home'
 import { listProjectBoundBotHomeKeys } from '../../../../bots/workspaces/bot-project-session-context'
-import { botToolsEpoch } from '../../../../bots/tools/bot-tools-revision'
+import { advanceBotToolsEpoch, botToolsEpoch } from '../../../../bots/tools/bot-tools-revision'
 import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
 } from '../../../../mcp-servers/mcp-host-list-health-checks'
 import { resolveBotToolInput } from '../../../../bots/tools/bot-tool-details'
-import { MCP_HOST_LIST_RELAY_OWNER } from '../../../../bots/tool-relay/bot-tool-relay'
+import { botToolRelay, MCP_HOST_LIST_RELAY_OWNER } from '../../../../bots/tool-relay/bot-tool-relay'
 import {
   readMcpHostList,
   mcpServerDetails,
@@ -31,15 +33,18 @@ import {
   setMcpServerAgentEnabled,
   setMcpServerSharedProcess,
   setMcpServerWorkspaces,
+  setMcpUseInAllBots,
   updateMcpServer
 } from '../../../../mcp-servers/mcp-host-list'
+import { readMcpUseInAllBots } from '../../../../mcp-servers/mcp-host-list-file-reads'
 import { mcpServerProblemTargets } from '../../../../mcp-servers/mcp-host-list-launch'
 import { addMcpServers } from '../../../../mcp-servers/mcp-host-list-add'
 import { mcpHostListFolder } from '../../../../mcp-servers/mcp-host-list-folder'
 import { withMcpAgentProblems } from '../../../../mcp-servers/mcp-agent-problems'
 import { mcpServerConnection } from '../../../../mcp-servers/mcp-server-connection'
 import { sharedMcpProcesses } from '../../../../mcp-servers/shared-process/shared-mcp-processes'
-import { defineMethod, type RpcContext, notShared } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext, notShared } from '../../core'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from '../bots/tools/bots-tools'
 import { problemsClient } from '../problems-client'
@@ -254,6 +259,38 @@ export const MCP_SERVER_METHODS = [
       onHost(
         context,
         async () => changed(await setMcpServerSharedProcess(params.id, params.enabled)),
+        'written'
+      )
+  }),
+  defineMethod({
+    name: 'mcpServers.setUseInAllBots',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: McpServerSetUseInAllBots,
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.setUseInAllBots']> =>
+      onHost(
+        context,
+        async () => {
+          if (!context.caller || isAgentRpcCaller(context.caller)) {
+            throw new InvalidArgumentError('Change which servers bots get in Orca.')
+          }
+          const wasEnabled = await readMcpUseInAllBots()
+          const useInAllBots = await setMcpUseInAllBots(params.enabled)
+          if (useInAllBots !== wasEnabled) {
+            const inheriting = context.runtime.parts.bots.records
+              .list()
+              .filter((bot) => bot.hostMcpServers === undefined)
+            for (const bot of inheriting) {
+              const home = botHomeFolder(bot)
+              advanceBotToolsEpoch(home)
+              if (!useInAllBots) {
+                await botToolRelay.revokeHostMcp(bot.id, home)
+              }
+            }
+            context.runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
+          }
+          return { useInAllBots }
+        },
         'written'
       )
   }),

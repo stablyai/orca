@@ -337,6 +337,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
             <BotHostMcpServersRow
               bot={bot}
               enabled={hostMcpServers}
+              source={tools.hostMcpServersSource}
               refreshing={refreshing}
               workspaceKey={tools.hostMcpWorkspaceKey ?? null}
             />

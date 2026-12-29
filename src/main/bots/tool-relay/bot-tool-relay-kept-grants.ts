@@ -16,7 +16,7 @@ import {
 } from '../../runtime/agent-session/environment/shared-tool-process-callers'
 import { RelayGrants, type RelayFolders, type RelayGrant } from './bot-tool-relay-grants'
 import { ToolRelayFronts, type ToolRelayKeep } from './bot-tool-relay-fronts'
-import { keptGrantOwnerFolders } from './kept-tool-grants'
+import { keptGrantOwnerFolders, readKeptGrantHostMcpDefault } from './kept-tool-grants'
 
 const REVOKE_TIMEOUT_MS = 5_000
 
@@ -70,9 +70,10 @@ export class KeptRelayGrants {
           () => socket.destroy()
         )
       },
-      (client, kept) => this.adopt(client, kept),
+      (client, kept, hostMcpDefault) => this.adopt(client, kept, hostMcpDefault),
       (client, relayId) => this.keptEnded(client, relayId),
-      () => void this.retireGone()
+      () => void this.retireGone(),
+      readKeptGrantHostMcpDefault
     )
   }
 
@@ -224,8 +225,12 @@ export class KeptRelayGrants {
    * The grants a daemon start holds for the agents it keeps. A deleted bot's are dropped there too;
    * the rest reach their folders as the current config names them.
    */
-  adopt(client: DaemonClient, kept: readonly ToolRelayFrontKeptRelay[]): void {
-    const configured = keptGrantOwnerFolders()
+  adopt(
+    client: DaemonClient,
+    kept: readonly ToolRelayFrontKeptRelay[],
+    hostMcpDefault = false
+  ): void {
+    const configured = keptGrantOwnerFolders(hostMcpDefault)
     const ownerFolders = (owner: string) => {
       const folders = configured(owner)
       // Gone from the config, the bot needs no tombstone.

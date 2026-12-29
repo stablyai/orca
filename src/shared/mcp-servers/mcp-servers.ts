@@ -101,6 +101,8 @@ export type McpAgentProblem = {
 export type McpHostList = {
   servers: McpServer[]
   agentFiles: McpAgentFiles
+  /** Whether bots on this host without their own setting take these MCP servers; absent from an older host. */
+  useInAllBots?: boolean
   /** By agent id; an agent with no problem is absent. */
   agentProblems?: Record<string, McpAgentProblem>
   /** Home folder keys (`folder:<id>`) of bots whose host MCP servers are controlled by a bound project repo. */

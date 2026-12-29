@@ -41,6 +41,7 @@ import { McpAddServerRow, McpDiscoveredRow, McpServerListRow } from './McpServer
 import { McpServerSignInDialog, type McpSignInServer } from './McpServerSignInDialog'
 import { McpServersAddDialog } from './McpServersAddDialog'
 import { McpEmptyHost } from './McpEmptyHost'
+import { McpUseInAllBotsGroup } from './McpUseInAllBotsGroup'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
 
@@ -395,6 +396,9 @@ export function McpServersPane({
           {firstRun ? null : foundGroup}
         </>
       )}
+      {list.useInAllBots !== undefined ? (
+        <McpUseInAllBotsGroup target={target} hostName={hostName} enabled={list.useInAllBots} />
+      ) : null}
       <McpServersAddDialog
         target={target}
         servers={list.servers}

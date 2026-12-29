@@ -7,7 +7,7 @@ import { BotToolServerSchema, type BotToolServer } from '../../shared/bot-tools'
 import type { McpAgentFiles, McpServer } from '../../shared/mcp-servers/mcp-servers'
 import { parseJsonObject } from '../../shared/workspace-setup/setup-script-import-parsers'
 import { botToolsPath } from '../bots/tools/bot-tools-path'
-import { agentFilesOf, storedView } from './mcp-host-list'
+import { agentFilesOf, mcpUseInAllBotsOf, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { pluginMarkOf } from './mcp-plugin-server-mark'
 
@@ -22,6 +22,11 @@ async function readHostFile(folder: string): Promise<Record<string, unknown>> {
 /** Which agents' own MCP file the user let Orca keep its servers in. */
 export async function readMcpAgentFiles(folder = mcpHostListFolder()): Promise<McpAgentFiles> {
   return agentFilesOf(await readHostFile(folder))
+}
+
+/** Whether bots without an explicit per-bot override inherit this host's MCP servers. */
+export async function readMcpUseInAllBots(folder = mcpHostListFolder()): Promise<boolean> {
+  return mcpUseInAllBotsOf(await readHostFile(folder))
 }
 
 /**

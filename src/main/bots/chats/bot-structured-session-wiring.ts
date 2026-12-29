@@ -15,6 +15,8 @@ import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
+import { resolveBotHostMcpSetting } from '#shared/mcp-servers/bot-host-mcp-setting'
+import { readMcpUseInAllBots } from '../../mcp-servers/mcp-host-list-file-reads'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -289,7 +291,15 @@ export function botStructuredSessionWiring(
       const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
-        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
+        isHostMcpEnabled: async () => {
+          const current = botOfRecord(record)
+          if (!current) {
+            return false
+          }
+          const hostDefault =
+            current.hostMcpServers === undefined ? await readMcpUseInAllBots() : false
+          return resolveBotHostMcpSetting(current.hostMcpServers, hostDefault).enabled
+        },
         ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
       })
       launchedTools.set(record.sessionId, launched)

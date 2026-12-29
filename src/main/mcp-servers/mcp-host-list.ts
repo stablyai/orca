@@ -114,6 +114,11 @@ export function agentFilesOf(file: Readonly<Record<string, unknown>>): McpAgentF
   return mcpAgentFilesFrom((agent) => stored[agent] === true)
 }
 
+/** Whether bots without an explicit per-bot override inherit this host's MCP servers. */
+export function mcpUseInAllBotsOf(file: Readonly<Record<string, unknown>>): boolean {
+  return file.useInAllBots === true
+}
+
 export async function entryById(folder: string, id: string): Promise<HostEntry> {
   const entry = (await readHostEntries(folder)).entries.find((candidate) => candidate.id === id)
   if (!entry) {
@@ -161,16 +166,28 @@ export async function listMcpServers(folder = mcpHostListFolder()): Promise<McpS
   return (await readMcpHostList(folder)).servers
 }
 
-/** What mcpServers.list answers: the servers, and the agents whose own file Orca may keep them in. */
+/** What mcpServers.list answers: the servers, agent-file consent, and the host-wide bot default. */
 export async function readMcpHostList(
   folder = mcpHostListFolder()
-): Promise<{ servers: McpServer[]; agentFiles: McpAgentFiles }> {
+): Promise<{ servers: McpServer[]; agentFiles: McpAgentFiles; useInAllBots: boolean }> {
   const { entries, file } = await readHostEntries(folder)
   const tools = await listedHostTools(entries, folder)
   return {
     servers: entries.map((entry, i) => viewOf(entry, tools[i]!)),
-    agentFiles: agentFilesOf(file)
+    agentFiles: agentFilesOf(file),
+    useInAllBots: mcpUseInAllBotsOf(file)
   }
+}
+
+/** Whether bots on this host without their own setting take the host's MCP servers by default. */
+export async function setMcpUseInAllBots(
+  enabled: boolean,
+  folder = mcpHostListFolder()
+): Promise<boolean> {
+  await changeHostEntries(folder, (entries) => entries, {
+    topLevel: (file) => ({ ...file, useInAllBots: enabled })
+  })
+  return mcpUseInAllBotsOf((await readHostEntries(folder)).file)
 }
 
 /** The user's consent, or its withdrawal, for Orca to keep its servers in `agent`'s own MCP file. */

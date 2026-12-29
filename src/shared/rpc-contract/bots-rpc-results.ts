@@ -13,6 +13,7 @@ import type {
   BotToolProblem,
   BotTools
 } from '../bot-tools'
+import type { BotHostMcpSource } from '../mcp-servers/bot-host-mcp-setting'
 import type { BotChatTreeRead } from '../bots/chat-tree/bot-chat-tree'
 import type { BotChatCloseOutcome, BotChatRow } from '../bots/chats/bot-chat-row'
 import type { BotChatSearchResult } from '../bots/chats/bot-chat-search'
@@ -285,7 +286,10 @@ export type BotRpcResults = {
   'bots.tools.list': BotTools
   'bots.tools.problems': { problems: Record<string, BotToolProblem> }
   'bots.tools.remove': { removed: string }
-  'bots.tools.setHostMcpServers': { hostMcpServers: boolean }
+  'bots.tools.setHostMcpServers': {
+    hostMcpServers: boolean
+    hostMcpServersSource?: BotHostMcpSource
+  }
   'bots.tools.signIn.cancel': BotToolSignInAttemptView
   'bots.tools.signIn.finish': BotToolSignInAttemptView
   'bots.tools.signIn.start': BotToolSignInAttemptView

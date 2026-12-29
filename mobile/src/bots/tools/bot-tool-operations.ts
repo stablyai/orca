@@ -25,6 +25,8 @@ export type PhoneOwnTool = z.output<typeof OwnToolSchema>
 
 const InheritedToolSchema = z.looseObject({ name: z.string(), plugin: z.literal(true).optional() })
 
+const HostMcpSourceSchema = z.enum(['bot', 'hostDefault', 'default']).optional().catch(undefined)
+
 export const botToolsListRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.tools.list',
@@ -38,6 +40,7 @@ export const botToolsListRead = bindDeferredRpcOperation(
         own: z.array(OwnToolSchema).optional(),
         inherited: z.array(InheritedToolSchema).optional(),
         hostMcpServers: z.boolean().optional().catch(undefined),
+        hostMcpServersSource: HostMcpSourceSchema,
         hostMcpWorkspaceKey: z.string().min(1).optional().catch(undefined)
       })
     )
@@ -73,7 +76,13 @@ export const botToolSetHostMcpServers = bindDeferredRpcOperation(
     method: 'bots.tools.setHostMcpServers',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-host-mcp-servers', z.looseObject({ hostMcpServers: z.boolean() }))
+    read: rpcResultVariant(
+      'bot-host-mcp-servers',
+      z.looseObject({
+        hostMcpServers: z.boolean(),
+        hostMcpServersSource: HostMcpSourceSchema
+      })
+    )
   })
 )
 

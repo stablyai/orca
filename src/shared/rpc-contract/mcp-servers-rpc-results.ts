@@ -24,6 +24,7 @@ export type McpServerRpcResults = {
   'mcpServers.sessions.stale': { count: number; restartable: number; busy?: number }
   'mcpServers.setAgentEnabled': { server: McpServer }
   'mcpServers.setSharedProcess': { server: McpServer }
+  'mcpServers.setUseInAllBots': { useInAllBots: boolean }
   'mcpServers.setWorkspaces': { server: McpServer }
   'mcpServers.signIn.cancel': BotToolSignInAttemptView
   'mcpServers.signIn.finish': BotToolSignInAttemptView

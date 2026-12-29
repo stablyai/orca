@@ -89,7 +89,9 @@ export function formatBotTools(
       ? [
           "Your MCP servers: off. Host MCP servers reach this bot only when it's on (Bot settings › Tools)."
         ]
-      : [])
+      : tools.hostMcpServers === true && tools.hostMcpServersSource === 'hostDefault'
+        ? ['Your MCP servers: on (On for all bots).']
+        : [])
   ].join('\n')
 }
 

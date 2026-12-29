@@ -205,6 +205,7 @@ export function MobileBotToolsPage(props: {
     }
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
+    const hostMcpSource = page.tools?.hostMcpServersSource
     const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
     const showHostMcp = hostMcp !== undefined && mcpServersRelayed && maySetUpBotTools(props.bot)
     return (
@@ -219,6 +220,7 @@ export function MobileBotToolsPage(props: {
               agent={props.bot.agent}
               workspaceKey={hostMcpWorkspaceKey}
               enabled={hostMcp}
+              source={hostMcpSource}
               online={props.online}
               onChanged={() => page.reread()}
               showToast={props.showToast}

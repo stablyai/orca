@@ -235,6 +235,17 @@ export function useMcpServersData(
     [hostId, queryClient, target]
   )
 
+  const applyUseInAllBots = useCallback(
+    (useInAllBots: boolean) => {
+      const key = hostQueryKey(hostId, mcpServersQuery.family, target, NO_HOST_LIST_INPUT)
+      queryClient.setQueryData<PhoneMcpServerList>(key, (held) =>
+        held ? { ...held, useInAllBots } : held
+      )
+      scheduleRefetch()
+    },
+    [hostId, queryClient, scheduleRefetch, target]
+  )
+
   const workspaces = useMemo((): McpWorkspace[] => {
     const excludedKeys = list.data?.projectBoundBotHomeKeys
     const excluded = excludedKeys && excludedKeys.length > 0 ? new Set(excludedKeys) : null
@@ -277,7 +288,8 @@ export function useMcpServersData(
     reread,
     applyServer,
     applyServers,
-    applyAgentFiles
+    applyAgentFiles,
+    applyUseInAllBots
   }
 }
 

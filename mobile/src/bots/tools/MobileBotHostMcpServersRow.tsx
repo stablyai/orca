@@ -3,6 +3,11 @@
 import { useEffect, useState } from 'react'
 import { Server } from 'lucide-react-native'
 import {
+  nextBotHostMcpOverride,
+  resolveBotHostMcpUiState,
+  type BotHostMcpSource
+} from '../../../../src/shared/mcp-servers/bot-host-mcp-setting'
+import {
   isMcpServerOnInWorkspace,
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
@@ -26,6 +31,7 @@ export function MobileBotHostMcpServersRow(props: {
   agent: string
   workspaceKey: string | null
   enabled: boolean
+  source?: BotHostMcpSource
   online: boolean
   onChanged: () => void | Promise<void>
   showToast: (message: string) => void
@@ -41,16 +47,18 @@ export function MobileBotHostMcpServersRow(props: {
     agent: string
     workspaceKey: string | null
     names: string[]
+    useInAllBots?: boolean
   } | null>(null)
   // The flip shows at once; the tools read after it confirms or puts it back.
   const [pending, setPending] = useState<boolean | null>(null)
-  const names =
+  const matched =
     loaded &&
     loaded.client === client &&
     loaded.agent === canonicalAgent &&
     loaded.workspaceKey === workspaceKey
-      ? loaded.names
+      ? loaded
       : null
+  const names = matched ? matched.names : null
   const loadedForCurrent = names !== null
   useEffect(() => {
     // Skip when workspaceKey is unknown (shared view or older host) so we never show a `later`-only list.
@@ -60,19 +68,28 @@ export function MobileBotHostMcpServersRow(props: {
     let live = true
     void mcpServersListRead
       .request(client, {})
-      .then((reply) =>
-        mcpServersListRead
-          .interpret(reply)
-          .servers.filter(
-            (server) =>
-              !server.agentsOff.includes(canonicalAgent) &&
-              isMcpServerOnInWorkspace(server.workspaces, workspaceKey)
-          )
-          .map(mcpServerTitle)
-      )
+      .then((reply) => {
+        const list = mcpServersListRead.interpret(reply)
+        return {
+          names: list.servers
+            .filter(
+              (server) =>
+                !server.agentsOff.includes(canonicalAgent) &&
+                isMcpServerOnInWorkspace(server.workspaces, workspaceKey)
+            )
+            .map(mcpServerTitle),
+          useInAllBots: list.useInAllBots
+        }
+      })
       .then((read) => {
         if (live) {
-          setLoaded({ client, agent: canonicalAgent, workspaceKey, names: read })
+          setLoaded({
+            client,
+            agent: canonicalAgent,
+            workspaceKey,
+            names: read.names,
+            useInAllBots: read.useInAllBots
+          })
         }
       })
       .catch(() => {})
@@ -84,33 +101,47 @@ export function MobileBotHostMcpServersRow(props: {
     return null
   }
   const label = t('bots.tools.hostMcpServers', 'Your MCP servers')
+  const ui = resolveBotHostMcpUiState(props.enabled, props.source, matched?.useInAllBots)
   const set = (enabled: boolean) => {
     if (!client) {
       return
     }
     setPending(enabled)
     void botToolSetHostMcpServers
-      .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
+      .request(
+        client,
+        { botId: props.botId, enabled: nextBotHostMcpOverride({ kind: 'toggle', next: enabled }) },
+        { failWhenDisconnected: true }
+      )
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
       .catch((caught: unknown) => props.showToast(errorMessage(caught)))
       .finally(() => setPending(null))
   }
+  const sourceLabel =
+    ui.statusKind === 'on-for-all-bots'
+      ? t('bots.tools.hostMcpOnForAllBots', 'On for all bots')
+      : ui.statusKind === 'off-for-bot'
+        ? t('bots.tools.hostMcpOffForBot', 'Off for this bot')
+        : ui.statusKind === 'on-for-bot'
+          ? t('bots.tools.hostMcpOnForBot', 'On for this bot')
+          : null
+  const namesLabel =
+    names === null
+      ? null
+      : names.length === 0
+        ? t('bots.tools.none', 'None')
+        : formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
+  const subtitle = [sourceLabel, namesLabel].filter(Boolean).join(' · ') || undefined
   return (
     <ListRow
       title={label}
-      subtitle={
-        names === null
-          ? undefined
-          : names.length === 0
-            ? t('bots.tools.none', 'None')
-            : formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
-      }
+      subtitle={subtitle}
       subtitleLines={1}
       leading={<Server size={17} color={colors.textMuted} />}
       accessory={
         <MobileSwitch
-          value={pending ?? props.enabled}
+          value={pending ?? ui.checked}
           disabled={!props.online || pending !== null}
           accessibilityLabel={label}
           onValueChange={set}

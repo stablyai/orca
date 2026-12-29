@@ -1100,6 +1100,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'mcpServers.sessions.stale': CALLERS_1,
   'mcpServers.setAgentEnabled': CALLERS_1,
   'mcpServers.setSharedProcess': CALLERS_1,
+  'mcpServers.setUseInAllBots': CALLERS_1,
   'mcpServers.setWorkspaces': CALLERS_1,
   'mcpServers.signIn.cancel': CALLERS_1,
   'mcpServers.signIn.finish': CALLERS_1,

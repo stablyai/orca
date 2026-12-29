@@ -411,7 +411,8 @@ export function botShareTools(tools: BotTools): BotTools {
     agent: tools.agent,
     own: tools.own.map(ownTool),
     inherited: tools.inherited.map((tool) => ({ name: tool.name, plugin: tool.plugin })),
-    hostMcpServers: tools.hostMcpServers
+    hostMcpServers: tools.hostMcpServers,
+    ...(tools.hostMcpServersSource ? { hostMcpServersSource: tools.hostMcpServersSource } : {})
   }
 }
 

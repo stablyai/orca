@@ -2,12 +2,14 @@
 // tools in its home folder, and the host's list for every session (a bot only when it opts in),
 // filtered by the session's agent and workspace.
 import { BoundedMap } from '../../shared/collections/bounded-map'
+import { resolveBotHostMcpSetting } from '#shared/mcp-servers/bot-host-mcp-setting'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Bot } from '../../shared/bot-types'
 import { currentBotToolsRevision, readBotLaunchServers } from '../bots/tools/bot-tools-file'
 import { botToolsEpoch, type BotLaunchedTools } from '../bots/tools/bot-tools-revision'
 import './mcp-host-list-epoch-sync'
 import { botToolRelay, type BotToolRelay } from '../bots/tool-relay/bot-tool-relay'
+import { readMcpUseInAllBots } from './mcp-host-list-file-reads'
 import {
   isHostMcpConfigDirAbsent,
   mcpHostListAtEpoch,
@@ -91,7 +93,7 @@ export async function sessionMcpLaunchTools(
     /** The launch attempt the tools are for; its front pin is its own. */
     spawnToken?: string
     /** Live check for whether the bot is still opted in to host MCP right before granting. */
-    isHostMcpEnabled?: () => boolean
+    isHostMcpEnabled?: () => boolean | Promise<boolean>
     /** Optional override workspace key (e.g., bound Project primary repo ID for project-bound bots). */
     workspaceKey?: string | null
   } = {}
@@ -115,13 +117,16 @@ export async function sessionMcpLaunchTools(
     const botWorkspace: HostWorkspace = {
       key: deps.workspaceKey !== undefined ? deps.workspaceKey : defaultKey
     }
-    const read = bot.hostMcpServers
+    const hostDefault =
+      bot.hostMcpServers === undefined ? await readMcpUseInAllBots(deps.hostFolder) : false
+    const initialEnabled = resolveBotHostMcpSetting(bot.hostMcpServers, hostDefault).enabled
+    const read = initialEnabled
       ? await hostServersFor(record.provider, botWorkspace, deps.hostFolder)
       : undefined
     // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
     const stillEnabled =
-      bot.hostMcpServers === true &&
-      (deps.isHostMcpEnabled ? deps.isHostMcpEnabled() : true) &&
+      initialEnabled &&
+      (deps.isHostMcpEnabled ? await deps.isHostMcpEnabled() : true) &&
       (hostGen === undefined || relay.hostRevocationGeneration?.(bot.id) === hostGen)
     // A list it can't read keeps the token's reach, so the bot's running chats keep theirs.
     const host = stillEnabled ? (read?.host ?? botHostMcpAccess(true, deps.hostFolder)) : undefined

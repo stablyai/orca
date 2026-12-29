@@ -2,7 +2,9 @@
 // startup trigger that serves those daemon starts' fronts. Light on purpose: the relay itself loads
 // only when a daemon start says it keeps an agent's grants, or a chat launches.
 import type { Bot } from '#shared/bot-types'
+import { resolveBotHostMcpSetting } from '#shared/mcp-servers/bot-host-mcp-setting'
 import { botHomeFolder } from '../workspaces/bot-home'
+import { readMcpUseInAllBots } from '../../mcp-servers/mcp-host-list-file-reads'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import {
   MCP_HOST_LIST_RELAY_OWNER,
@@ -24,11 +26,18 @@ export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
   config = installed
 }
 
+/** Reads the host-wide "Use in all bots" default asynchronously before adopting kept grants. */
+export function readKeptGrantHostMcpDefault(): Promise<boolean> {
+  return readMcpUseInAllBots()
+}
+
 /**
  * Each owner's reach from the current config, read once for a whole serve reply: null for a bot
  * that no longer exists, undefined while the bots can't be read.
  */
-export function keptGrantOwnerFolders(): (owner: string) => RelayFolders | null | undefined {
+export function keptGrantOwnerFolders(
+  hostDefault = false
+): (owner: string) => RelayFolders | null | undefined {
   const bots = config?.bots()
   if (!bots) {
     return (owner) =>
@@ -47,7 +56,9 @@ export function keptGrantOwnerFolders(): (owner: string) => RelayFolders | null 
     }
     return verifiedRelayFolders({
       bot: botHomeFolder(bot),
-      ...(bot.hostMcpServers ? { host: mcpHostListFolder() } : {})
+      ...(resolveBotHostMcpSetting(bot.hostMcpServers, hostDefault).enabled
+        ? { host: mcpHostListFolder() }
+        : {})
     })
   }
 }
