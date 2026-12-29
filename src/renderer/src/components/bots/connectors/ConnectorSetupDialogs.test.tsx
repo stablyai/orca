@@ -125,8 +125,8 @@ it.each<[string, Partial<typeof inSlack>, string | null, string]>([
   ['asked to link', { needsOwner: true }, null, 'maya']
 ])('never takes the installer for the owner: %s', async (_case, extra, ownerId, shown) => {
   const slack = { ...inSlack, ...extra }
-  const onMayas = 'runtime:env-maya' as string as typeof scout.hostId
-  const shared = { ...scout, hostId: onMayas, shareViewer: MAYAS }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stored bot is typed local; the catalog stamps its real host
+  const shared = { ...scout, hostId: 'runtime:env-maya' as never, shareViewer: MAYAS }
   stubSlack(slack)
   render(<BotSlackSection bot={shared} slack={slack} />, { wrapper: ConfirmationDialogProvider })
   expect(screen.getByText(shown)).toBeTruthy()
