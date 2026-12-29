@@ -101,9 +101,7 @@ function findOpenSyntax(
         }
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         const isQuotedDefault =
-          readsQuotedDefaults &&
-          (inside === '"' || inside === '"${') &&
-          startsParameterDefault(line, index)
+          readsQuotedDefaults && startsQuotedParameterDefault(line, index, inside)
         index += 1
         open.push(isQuotedDefault ? '"${' : line[index])
       } else if (inside === '"') {
@@ -248,7 +246,14 @@ function startsHashComment(line: string, index: number): boolean {
   return HASH_COMMENT_START_RE.test(line)
 }
 
-function startsParameterDefault(line: string, index: number): boolean {
+function startsQuotedParameterDefault(
+  line: string,
+  index: number,
+  inside: string | undefined
+): boolean {
+  if (inside !== '"' && inside !== '"${') {
+    return false
+  }
   PARAMETER_DEFAULT_START_RE.lastIndex = index
   return PARAMETER_DEFAULT_START_RE.test(line)
 }
