@@ -1,6 +1,7 @@
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
 import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
+import { windowUsesUnifiedSidebar } from '@/lib/sidebar-section-visibility'
 import { useAppStore } from '@/store'
 import {
   NO_START_PAGES,
@@ -19,6 +20,7 @@ import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending
 import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
+import { StartPageSidebarTour } from '../components/contextual-tours/StartPageSidebarTour'
 import Sidebar from '../components/sidebar/index'
 import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
@@ -187,6 +189,7 @@ function ActivePage({
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotDialogMounts />
+      {windowUsesUnifiedSidebar(unifiedSidebar) && startPageShown ? <StartPageSidebarTour /> : null}
       {startPages.map((page) =>
         page.resting ? null : (
           <Suspense key={page.id} fallback={null}>
@@ -278,6 +281,7 @@ export function AppWorkspaceShell(props: {
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
         data-unified-sidebar={unifiedSidebar ? '' : undefined}
+        data-sidebar-layout={windowUsesUnifiedSidebar(unifiedSidebar) ? 'unified' : 'classic'}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}

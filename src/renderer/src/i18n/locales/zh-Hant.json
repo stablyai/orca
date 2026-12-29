@@ -134,7 +134,7 @@
       "fullPageView": "此頁面在側邊欄中沒有對應的列",
       "archived": "封存的工作區不會列在側邊欄中",
       "botsOff": "側邊欄未顯示 Bots，因此不會列出此 bot",
-      "projectsHidden": "請先顯示「專案」區塊，才能找到此工作區",
+      "projectsHidden": "請先顯示「{{section}}」區塊，才能找到此工作區",
       "botHidden": "此 bot 已暫停，並被 Bot 選項隱藏",
       "renameBotPage": "bot 或群組的頁面不是工作樹。若要重新命名，請使用其列選單中的「重新命名」。",
       "renameUnlisted": "此工作區目前未列在側邊欄中，因此無法在那裡重新命名。"
@@ -1202,8 +1202,8 @@
       "open": "側邊欄設定",
       "intro": {
         "title": "打造你專屬的側邊欄",
-        "body": "只顯示你會用到的區塊：專案、Bots，或全新的討論串檢視。",
-        "bodyWithoutThreads": "只顯示你會用到的區塊：專案或 Bots。",
+        "body": "只顯示你會用到的區塊。試試全新的討論串檢視。",
+        "bodyWithoutThreads": "只顯示你會用到的區塊。",
         "notNow": "稍後再說",
         "preview": "試試看",
         "previewTitle": "選擇要顯示的區塊",
@@ -27195,6 +27195,15 @@
           "title": "需要更多空間？把導覽列收起來",
           "body": "按一下導覽列邊緣的把手即可切換自動隱藏。導覽結束後，將游標移到視窗左緣就能叫出隱藏的導覽列。",
           "action": "完成"
+        }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "選擇側邊欄檢視",
+          "threads": "扁平的代理程式清單",
+          "workspaces": "依 git worktree 分組的代理程式",
+          "example": "範例",
+          "done": "完成"
         }
       }
     },
