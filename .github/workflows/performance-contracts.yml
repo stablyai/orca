@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare SQLite test startup with matched transform cache states
+run-name: Validate Node compatibility and measure Bun SQLite discovery and paired startup
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure SQLite startup on ${{ matrix.os }}
+    name: Verify SQLite discovery on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,6 +20,10 @@ jobs:
             order: head-first
           - os: ubuntu-24.04
             order: parent-first
+          - os: macos-15
+            order: parent-first
+          - os: windows-2022
+            order: head-first
     timeout-minutes: 32
     env:
       PAIR: ${{ matrix.order }}
@@ -35,19 +39,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 9ad5b140a08ea4a071afe42c69a4d9cbf0f248b2
-          fetch-depth: 2
+          ref: dabea650e1885f43a6a4614d857c107bf19c42c7
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Time the same test cold, after a change, and untouched with each policy
+      - name: Compare imports on all test files and run an edited SQLite test on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 9ad5b140a08ea4a071afe42c69a4d9cbf0f248b2
-          test "$(git rev-parse HEAD^)" = feaba8b4a1d98e6acf3d95ce28fdd21a88c016f3
+          test "$(git rev-parse HEAD)" = dabea650e1885f43a6a4614d857c107bf19c42c7
+          test "$(git rev-parse HEAD~2)" = feaba8b4a1d98e6acf3d95ce28fdd21a88c016f3
           export RUNDIR="$RUNNER_TEMP/sqlite-discovery"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
@@ -106,6 +110,94 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
+          cat > "$RUNDIR/scan.mjs" <<'PROBE'
+          import {join,resolve} from 'node:path'
+          import {readFileSync,writeFileSync}from'node:fs'
+          import {pathToFileURL}from'node:url'
+          import assert from 'node:assert/strict'
+          import {createRequire} from 'node:module'
+          const root=process.cwd()
+          const dir=process.env.RUNDIR
+          const [kind,scope]=process.argv.slice(2)
+          const file=resolve('config/scripts/test-runtime/sqlite-admission/seed-'+kind+'.mjs')
+          const ref=createRequire(file)
+          const scan=await import(pathToFileURL(file).href)
+          const records = scope==='full'?scan.listUnitTestFiles().sort():JSON.parse(readFileSync(join(dir,'targets'),'utf8')).slice(0,scope==='one'?1:24)
+          const t=performance.now(),b=process.cpuUsage()
+          const selected=records.filter(f=>scan.importsSqliteRuntime(f,readFileSync(f,'utf8')))
+          const ms=performance.now()-t,cpu=process.cpuUsage(b)
+
+          const ts=Object.keys(ref.cache).some(v=>v.endsWith('/typescript.js')||v.endsWith('\\typescript.js'))
+          console.log(kind,scope,'n',records.length,'hits',selected.length,'wall',Math.round(ms),'cpu',Math.round((cpu.user+cpu.system)/1000),'rss',Math.round(process.resourceUsage().maxRSS/1024),'ts',ts)
+          if (scope==='full')writeFileSync(join(dir,kind+'.data'),JSON.stringify(selected))
+          assert.ok(selected.length>0)
+
+          if(!process.versions.bun){
+            assert.equal(ts,true,'a Node scanner must keep using TypeScript')
+            assert.equal(ref.cache[ref.resolve('rolldown/utils')],undefined,'do not require the parser utility on Node')
+          } else if(scope==='one'){
+            assert.equal(ts,kind==='before')
+          }
+          PROBE
+          cat > "$RUNDIR/edges.mjs" <<'PROBE'
+          import { join, resolve } from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          import { readFileSync } from 'node:fs'
+          import assert from 'node:assert/strict'
+          const directory = resolve('config/scripts/test-runtime/sqlite-admission')
+          const before = (await import(pathToFileURL(join(directory, 'seed-before.mjs')).href)).importsSqliteRuntime
+          const after = (await import(pathToFileURL(join(directory, 'seed-after.mjs')).href)).importsSqliteRuntime
+          const mark = "'./sync-database'"
+          let count = 0
+          function scenario(source, expected, file = 'src/main/sqlite/bench.test.ts') {
+            const baseline = before(file, source)
+            if(expected!==undefined)assert.equal(baseline, expected, 'baseline '+source)
+            assert.equal(after(file, source), baseline, file+' '+source)
+            count++
+          }
+          for (const [clause, expected] of [
+            ['type T', false], ['type { T }', false], ['type {}', false], ['type * as T', false],
+            ['{}', true], ['type', true], ['{type}', true], ['{ type as id }',true],
+            ['{type X, type Y as A}',false], ['{type X, x as Y}',true], ['{ read, type Foo }',true],
+            ['defaultName, { type X }',true], ['defaultName, {}',true], ['defaultName',true],
+            ['* as imp',true], ['{default as Foo}',true], ['{ "read" as f }',true], ['type /*c*/ {}',false],
+            ['{ type /* hello */ T }',false], ['{ /* hello */ type T as Read }',false]
+          ]) {
+            for(const spec of [mark,'"./sync-database.js"',"'../persistence-test-harness.ts'","'@/anything/last-status.test-fixtures'"]) {
+              const source='// 🚀\r\nimport '+clause+' from '+spec+';'
+              scenario(source,expected)
+              scenario(source+'\nimport '+mark+';',true)
+              scenario(source+'\nconst x=<div/>;',expected,'src/main/sqlite/edge.test.tsx')
+            }
+          }
+          for (const prefix of ['// import ', 'void import(', 'require(', 'const text = ', 'export * from ', 'export { q } from ', 'import q = require(']) {
+            scenario(prefix+mark+(prefix.endsWith('(')?')':''),false)
+          }
+          scenario("import './sync-database'",true)
+          scenario("import type {} from './sync-database'; import {} from './sync-database.js'",true)
+          scenario("import {} from './sync-database'; import type {} from './sync-database.js'",true)
+          scenario("import type {} from './sync-database'; import 'no/sync-database'",false)
+          scenario("import '../sync-database'",false)
+          scenario("import './sync-database'",false,'src/main/other/bench.test.ts')
+          scenario("import './persistence-test-harness.cjs'",true)
+          scenario("import { db } from './db.mts'",true,'src/main/runtime/orchestration/db.test.mts')
+          scenario("import { db } from './db.mts'",false)
+          scenario("import {} from './db'",true,'src/main/runtime/orchestration/db.test.cts')
+          scenario("declare module 'example' { import { db } from './sync-database' }",false)
+          scenario("type Q = typeof import('./sync-database')",false)
+          scenario("import db from './sync-database'; const v = ;",true)
+          scenario("const v = ; import type {} from './sync-database';",false)
+          scenario("import type /* @vite-ignore */ {} from './sync-database'",false)
+          scenario("import './sync-database' with { type: 'json' }",true)
+          scenario("import q from './sync-database' assert { type: 'json' }",true)
+          scenario("import 'x'; import type * as x from './sync-database'; import './sync-database'",true)
+          for (const ext of ['js','cjs','mjs','tsx','cts','mts','ts','jsx']) {
+           for (const clause of ['defer * as T','source f','{ type as type }','{ type X }','type {}','type * as T','{type T as X, type as value}', 'type type','module matches','{ "type" as type }','defaultValue, {type As}']) {
+              scenario('import '+clause+' from '+mark,undefined,'src/main/sqlite/test.test.'+ext)
+           }
+          }
+          console.log('PASS parser edges',count)
+          PROBE
           cat > "$RUNDIR/cycle.py" <<'PROBE'
           from pathlib import Path
           import os, json, subprocess as sp, sys, hashlib, re
@@ -115,15 +207,18 @@ jobs:
           blobs={'before':(d/'parent').read_bytes(),'after':script.read_bytes()}
           assert blobs['before']!=blobs['after']
           initial=target.stat()
+          original=target.read_bytes()
           order=['after','before']if os.environ['PAIR']=='head-first'else['before','after']
           env=dict(os.environ,NO_COLOR='1')
           for key in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED']:
            env.pop(key,None)
           def go(kind,label,step=0):
            script.write_bytes(blobs[kind])
-           if step:os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns+step*2_000_000_000))
+           if step:
+            target.write_bytes(original+b'\n// Simulate the same small edit for both compilers '+str((step+1)//2).encode()+b'\n')
+            os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns+step*2_000_000_000))
            cmd=['pnpm','test',str(target),'--maxWorkers=2']
-           cmd=[sys.executable,str(d/'meter.py'),kind,label,*cmd]
+           if label!='priming':cmd=[sys.executable,str(d/'meter.py'),kind,label,*cmd]
            log=d/(kind+'.'+label+'.out')
            with log.open('w')as out:
             p=sp.run(cmd,env=env,stdout=out,stderr=sp.STDOUT,timeout=210)
@@ -139,6 +234,9 @@ jobs:
           try:
            for build in ['config/scripts/workspace-package-build/build-workspace-packages.mjs','config/scripts/native-build/node-addons/ensure-native-runtime.mjs']:
             sp.run(['node',build]+(['--runtime=node']if 'ensure-native'in build else []),env=env,check=True,timeout=180)
+           env['ORCA_LOCAL_MODULE_CACHE']='0'
+           go(order[1],'priming')
+           env.pop('ORCA_LOCAL_MODULE_CACHE')
            for i,k in enumerate(order):
             go(k,'cold',i+1)
            for i,k in enumerate(reversed(order)):
@@ -148,6 +246,7 @@ jobs:
             go(k,'edited2',i+5)
           finally:
            script.write_bytes(blobs['after'])
+           target.write_bytes(original)
            os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns))
           assert not sp.check_output(['git','diff','--name-only'])
           rows=[json.loads(l) for l in (d/'metrics').read_text().splitlines()]
@@ -159,8 +258,30 @@ jobs:
           d="$RUNDIR"
           sub=config/scripts/test-runtime/sqlite-admission
           name=vitest-sqlite-runtime-scan.mjs
-          git show "HEAD^:$sub/$name" > "$d/parent"
-          python3 -u "$d/cycle.py"
+          test ! -e "$sub/seed-before.mjs";test ! -e "$sub/seed-after.mjs"
+          git show "HEAD~2:$sub/$name" > "$sub/seed-before.mjs"
+          cp "$sub/$name" "$sub/seed-after.mjs"
+          bun=$(node --input-type=module -e 'import {resolvePinnedBunExecutable} from "./config/scripts/tool-invocation/pinned-bun-executable.mjs";const b=resolvePinnedBunExecutable(process.cwd()); if(!b)throw Error("no pinned Bun");process.stdout.write(b)')
+          if [[ $RUNNER_OS = Windows ]]; then bun=$(cygpath -u "$bun");fi
+          order=(before after)
+          if [[ $PAIR = head-first ]]; then order=(after before);fi
+          for exe in node "$bun";do
+           "$exe" --version
+           "$exe" "$d/edges.mjs"
+           for label in "${order[@]}";do "$exe" "$d/scan.mjs" "$label" full;done
+           cmp "$d/before.data" "$d/after.data"
+           cp "$d/before.data" "$d/targets"
+           for label in "${order[@]}";do "$exe" "$d/scan.mjs" "$label" one;done
+           if [[ "$exe" = node ]];then
+             for label in "${order[1]}" "${order[0]}";do "$exe" "$d/scan.mjs" "$label" full;done
+             cmp "$d/before.data" "$d/after.data"
+           fi
+          done
+          mv "$sub/seed-before.mjs" "$d/parent"
+          mv "$sub/seed-after.mjs" "$d/head"
+          if [[ "$RUNNER_OS" = Linux ]];then
+           python3 -u "$d/cycle.py"
+          fi
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
