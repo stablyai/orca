@@ -3065,7 +3065,6 @@
       "inFiles": "In Dateien",
       "loadFailed": "Dateien konnten nicht geladen werden.",
       "title": "Dateien",
-      "truncatedList": "{{worktreeLabel}} – Erste 5000 werden angezeigt",
       "newEntry": "Neu",
       "add": "Hinzufügen"
     },
@@ -4403,7 +4402,7 @@
       "forkOriginalLatestOnly": "{{agent}} kann im ursprünglichen Chat nur die neueste Antwort abzweigen. Den Chat öffnen und nach Abschluss die neueste Antwort abzweigen.",
       "forkOriginalLatestOnlyNamed": "{{agent}} kann in „{{detail}}“ nur die neueste Antwort abzweigen. Diesen Chat öffnen und nach Abschluss die neueste Antwort abzweigen.",
       "accountSwitchInProgress": "{{agent}}: Die Einrichtung auf diesem Host wird geändert. Nach Abschluss erneut versuchen.",
-      "agentCommandNotRunnable": "Der Befehl für {{agent}} unter Einstellungen → Agenten muss ein Programmpfad oder -name sein, den Orca finden kann, ohne Argumente oder Variablen. Den Befehl ändern oder zurücksetzen.",
+      "agentCommandNotRunnable": "Der Befehl für {{agent}} unter Einstellungen → Agenten muss mit dem Namen oder Pfad eines Programms beginnen, das Orca finden kann. Variablen, Pipes und andere Shell-Syntax werden nicht unterstützt; verwende für Variablen die Einstellung „Umgebung“. Den Befehl ändern oder zurücksetzen.",
       "agentCommandFailed": "Der Befehl für {{agent}} unter Einstellungen → Agenten hat {{agent}} nicht gestartet: {{detail}}. Den Befehl ändern oder zurücksetzen.",
       "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
       "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
@@ -7094,7 +7093,6 @@
       "actionFailed": "Diese Aktion konnte auf dem Host nicht abgeschlossen werden. Aktualisiere und versuche es erneut.",
       "dispatched": "Übermittelt",
       "skippedPrecheck": "Übersprungen · Vorprüfung",
-      "skippedMissedSchedule": "Übersprungen · Termin verpasst",
       "skippedHostUnavailable": "Übersprungen · Host nicht verfügbar",
       "skippedSignInNeeded": "Übersprungen · Anmeldung erforderlich",
       "unknownResult": "Unbekanntes Ergebnis",
@@ -7207,6 +7205,7 @@
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
+      "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -7259,6 +7258,7 @@
       "resultsToLinear": "Ein Linear-Issue",
       "resultsToNone": "Nirgendwohin",
       "channelPlaceholder": "#kanal oder ein Slack-Link",
+      "anyChannelPlaceholder": "Name eines Kanals oder einer Gruppe",
       "channelLabel": "Kanal",
       "linearIssuePlaceholder": "Issue-Schlüssel (z. B. ENG-123) oder ein Linear-Link",
       "linearIssueLabel": "Linear-Issue",
@@ -9295,6 +9295,10 @@
       },
       "telegram": {
         "message": "Bei einer Telegram-Nachricht"
+      },
+      "teams": {
+        "mentioned": "Wenn du in Microsoft Teams erwähnt wirst",
+        "message": "Bei einer Microsoft Teams-Nachricht"
       }
     },
     "chatStartFailed": "Chat konnte nicht gestartet werden",
@@ -10402,6 +10406,13 @@
         "groupsHeading": "{{service}}-Gruppen",
         "peopleIn": "Personen in {{org}}",
         "noMatchWithGroups": "Keine Gruppe oder Person für „{{query}}“ gefunden"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "den Teams von {{name}}",
+        "notYet": "Schließe zuerst die Einrichtung ab, um auszuwählen, wer {{name}} in Teams fragen kann.",
+        "noMatchDetail": "Nur Personen aus einem Team, in dem du mit {{name}} bist, können hinzugefügt werden. Alle anderen erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten."
       }
     }
   },
