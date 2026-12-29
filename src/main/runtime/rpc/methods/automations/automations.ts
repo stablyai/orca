@@ -29,6 +29,8 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
+import { isAgentCommand } from '../../callers/agent-command'
+import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
@@ -221,7 +223,13 @@ export const AUTOMATION_METHODS = [
           run: await context.runtime.runAutomationNow(
             params.id,
             mutationOwner(params.id, params.expectedOwner, context),
-            caller ? { sessionId: caller } : undefined
+            caller ? { sessionId: caller } : undefined,
+            (await isAgentCommand(context))
+              ? (place) =>
+                  refuseStartInStoppedDistro('This automation would run in', async () =>
+                    place ? [place] : []
+                  )
+              : undefined
           )
         }
       })

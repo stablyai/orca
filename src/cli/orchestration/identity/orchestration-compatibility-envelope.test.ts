@@ -34,9 +34,18 @@ describe('the session a connector call names', () => {
     ).toBeUndefined()
   })
 
-  it('names the assistant or worker behind a change only the owner may make or a new worktree', () => {
+  it('names the assistant or worker behind a change only the owner may make, a new worktree or a start in a distro', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
-    for (const method of ['bots.update', 'settings.update', 'worktree.create']) {
+    for (const method of [
+      'bots.update',
+      'settings.update',
+      'worktree.create',
+      'repo.add',
+      'projectHostSetup.setupExistingFolder',
+      'projectHostSetup.clone',
+      'automation.runNow',
+      'worktree.rm'
+    ]) {
       expect(
         new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(method, opts)
           .orchestrationCompatibilityEvidence

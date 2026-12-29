@@ -1,19 +1,26 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { withoutWin32Namespace } from '../../../../filesystem/win32-namespaced-project-path'
 import { resolveLocalWorkspaceRuntime } from '../../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getWorktreeCreationLayout } from '../../../../workspaces/paths/worktree-logic'
 import { blockedWslDistroForPath } from '../../../../wsl/filesystem/wsl-path-blocked-distro'
+import { admitProjectFolder } from '../../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import type { BackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
 import { stoppedDistroRefusal } from '../../../agent-session/records/agent-triggered-start-refusal'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import type { ResolvedWorktree } from '../../../workspaces/catalog/runtime-worktree-path-identity'
+import { worktreeRemovalTargetHost } from '../../../workspaces/catalog/runtime-worktree-selection'
 
 /** A folder a start touches, with the distro its programs run in. */
-type StartPlace = { path: string; wslDistro: string | undefined }
+export type StartPlace = { path: string; wslDistro: string | undefined }
 
 /** Before anything is created or probed: an agent's start must not boot a stopped distro.
  *  `placed` opens the sentence that names the distro. */
@@ -89,6 +96,38 @@ export async function creationPlaces(
     { path: repo.path, wslDistro },
     { path: getWorktreeCreationLayout(repo, store.getSettings()).path, wslDistro }
   ]
+}
+
+/** A folder to add as a project, or to clone into. */
+export async function newProjectPlaces(
+  runtime: OrcaRuntimeService,
+  path: string
+): Promise<StartPlace[]> {
+  const store = runtime.parts.host.requireStore()
+  const { folder, saved } = await admitProjectFolder(store, withoutWin32Namespace(path))
+  return saved ? [] : [{ path: folder, wslDistro: undefined }]
+}
+
+/** Deleting runs Git in the project and reads the checkout. */
+export async function removalPlaces(
+  runtime: OrcaRuntimeService,
+  selector: string,
+  hostId: ExecutionHostId | undefined
+): Promise<StartPlace[]> {
+  // The checkout guard would read the folder, which starts its distro.
+  const target = await runtime.parts.workspaces.resolveWorktreeRemovalTarget(selector, hostId, {
+    skipCheckoutGuard: true
+  })
+  if (
+    (worktreeRemovalTargetHost(target, hostId) ?? LOCAL_EXECUTION_HOST_ID) !==
+    LOCAL_EXECUTION_HOST_ID
+  ) {
+    return []
+  }
+  const places = worktreePlaces(runtime, target)
+  return target.owner?.kind === 'resolved'
+    ? [...places, { path: target.owner.repo.path, wslDistro: undefined }]
+    : places
 }
 
 function distroOf(resolution: ProjectExecutionRuntimeResolution | undefined): string | undefined {

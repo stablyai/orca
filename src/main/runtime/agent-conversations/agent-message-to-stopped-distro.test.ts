@@ -17,6 +17,8 @@ import type { OrchestrationSessionCaller } from '../orchestration/addressing/orc
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import { AGENT_LAUNCH_METHODS } from '../rpc/methods/agent-launch/agent-launch'
+import { AUTOMATION_METHODS } from '../rpc/methods/automations/automations'
+import { REPO_METHODS } from '../rpc/methods/projects/repo'
 import { TERMINAL_LIFECYCLE_METHODS } from '../rpc/methods/terminal/terminal-lifecycle-methods'
 import { WORKTREE_METHODS } from '../rpc/methods/workspaces/worktree'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
@@ -193,28 +195,78 @@ it.each([
       target: { kind: 'create-worktree', create: { repo: 'id:repo', name: 'x' } }
     }
   },
-  { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } }
+  { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } },
+  {
+    method: 'repo.add',
+    distro: 'add-folder',
+    params: { path: '\\\\?\\UNC\\wsl.localhost\\add-folder\\home\\dev\\other' }
+  },
+  {
+    method: 'projectHostSetup.setupExistingFolder',
+    distro: 'add-setup',
+    params: { projectId: 'p', hostId: 'local', path: '\\\\wsl$\\add-setup\\home\\dev\\other' }
+  },
+  {
+    method: 'projectHostSetup.clone',
+    distro: 'add-clone',
+    params: {
+      projectId: 'p',
+      hostId: 'local',
+      url: 'https://example.com/a/b.git',
+      destination: '\\\\wsl.localhost\\add-clone\\home\\dev'
+    }
+  },
+  { method: 'worktree.rm', distro: 'remove-worktree', params: {} },
+  { method: 'automation.runNow', distro: 'run-automation', params: { id: 'automation' } }
 ])('refuses an agent’s $method in a stopped distro before any effect ($distro)', async (target) => {
   const { runtime } = await chatIn(target.distro)
   const { worktree } = placeIn(target.distro, runtime)
-  const { workspaceCreation, launches, host, window } = runtime.parts
-  // Creating the worktree, starting the terminal, recording the launch, and showing its tab.
+  const path = worktree.slice('id:repo::'.length)
+  const { workspaceCreation, launches, host, window, workspaces } = runtime.parts
+  vi.spyOn(workspaces, 'resolveWorktreeRemovalTarget').mockResolvedValue({
+    id: worktree.slice('id:'.length),
+    repoId: 'repo',
+    path
+  })
+  vi.spyOn(runtime, 'showAutomation').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its move check reads it.
+    { id: 'automation' } as never
+  )
+  const runNow = vi.fn()
+  runtime.setAutomationService(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a manual run calls only these.
+    { runPlace: () => ({ path, wslDistro: undefined }), runNow } as never
+  )
+  // The first thing each command does.
   const effects = [
     vi.spyOn(workspaceCreation, 'createManagedWorktree'),
     vi.spyOn(launches, 'createTerminal'),
     vi.spyOn(host, 'openAgentSessionRecordStore'),
-    vi.spyOn(window, 'publishAgentLaunchTab')
+    vi.spyOn(window, 'publishAgentLaunchTab'),
+    vi.spyOn(runtime, 'addRepo'),
+    vi.spyOn(runtime, 'setupProjectExistingFolder'),
+    vi.spyOn(runtime, 'setupProjectClone'),
+    vi.spyOn(workspaces, 'removeManagedWorktree'),
+    runNow
   ].map((effect) => effect.mockRejectedValue(new Error('reached')))
   const call = (agentSessionId?: string) =>
     new RpcDispatcher({
       runtime,
-      methods: [...WORKTREE_METHODS, ...TERMINAL_LIFECYCLE_METHODS, ...AGENT_LAUNCH_METHODS]
+      methods: [
+        ...WORKTREE_METHODS,
+        ...TERMINAL_LIFECYCLE_METHODS,
+        ...AGENT_LAUNCH_METHODS,
+        ...REPO_METHODS,
+        ...AUTOMATION_METHODS
+      ]
     }).dispatch({
       id: 'rpc',
       authToken: 'test-token',
       method: target.method,
       params: {
-        ...(target.method === 'terminal.create' ? { worktree } : {}),
+        ...(target.method === 'terminal.create' || target.method === 'worktree.rm'
+          ? { worktree }
+          : {}),
         ...(target.method === 'agent.launch'
           ? {
               target: { kind: 'existing', worktree },

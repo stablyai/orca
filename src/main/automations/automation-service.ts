@@ -1,3 +1,4 @@
+import { automationRunPlace, type AutomationRunPlace } from './dispatch/automation-run-place'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -120,6 +121,13 @@ export class AutomationService {
     this.completionWatcher?.dispose()
     clearInterval(this.timer ?? undefined)
     this.timer = null
+  }
+
+  /** Where a manual run would start; null when that is not on this computer or has no valid target. */
+  runPlace(automationId: string): AutomationRunPlace | null {
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    const target = automation && this.resolveTarget(automation)
+    return target?.ok ? automationRunPlace(this.store, target) : null
   }
 
   /** With `rerunRunId`, retries that finished run for its own time and event. */
