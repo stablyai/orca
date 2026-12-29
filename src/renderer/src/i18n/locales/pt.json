@@ -22235,7 +22235,6 @@
         "9b11cd233f": "MR !{{value0}} fechado",
         "60c13320c4": "Comentário inline adicionado",
         "ffdd9a78e1": "As refs de diff do MR não estão disponíveis para comentários inline.",
-        "00d0d25825": "Arquivo, linha e comentário são obrigatórios.",
         "ceaf7c30c7": "O ID do revisor não está disponível para este usuário do GitLab.",
         "f7cb495a12": "{{value0}} tentado novamente",
         "98718490e4": "O título do MR é obrigatório.",
@@ -31094,7 +31093,8 @@
       "title": "Antes que estes projetos possam ser movidos",
       "inProjects": "Em {{names}}",
       "skipOne": "Pular {{name}}",
-      "skipMany": "Pular {{n}} projetos"
+      "skipMany": "Pular {{n}} projetos",
+      "usableUntilRestart": "Você pode usar estes projetos até o Orca ser reiniciado. Quando este trabalho terminar, escolha Mover novamente."
     },
     "repair": {
       "action": "Reparar",
