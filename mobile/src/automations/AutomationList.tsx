@@ -15,6 +15,7 @@ import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import { BoldMatches } from '../bots/MobileBotPreviewMatches'
 import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
 import { automationScheduleText } from './automation-schedule-label'
+import { automationBotPausedLabel } from './automation-next-run-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
@@ -170,11 +171,15 @@ export function automationRowSubtitle(
   t: Translate,
   intlLocale: string
 ): { subtitle: string; orphan: boolean } {
-  const { automation, item } = row
+  const { automation, item, pausedBot } = row
   return item.selector.kind === 'orphan'
     ? { subtitle: automationOrphanIssueText(item.selector.issue, t), orphan: true }
     : {
-        subtitle: [automationScheduleText(automation, t, intlLocale), project]
+        subtitle: [
+          automationScheduleText(automation, t, intlLocale),
+          pausedBot && automationBotPausedLabel(pausedBot, t),
+          project
+        ]
           .filter(Boolean)
           .join(' · '),
         orphan: false
