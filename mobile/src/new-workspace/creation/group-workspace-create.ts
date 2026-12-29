@@ -14,7 +14,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import { agentLaunchRun } from './mobile-workspace-create-operations'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 
-const folderWorkspaceCreateRun = bindDeferredRpcOperation(
+export const folderWorkspaceCreateRun = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'folderWorkspace.create',
     method: 'folderWorkspace.create',
