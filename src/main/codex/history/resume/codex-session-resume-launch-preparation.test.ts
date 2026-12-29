@@ -10,11 +10,12 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
+import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-guard'
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
 import {
@@ -177,7 +178,55 @@ describe('R1490 real-start Codex resume routing', () => {
         target: { runtime: 'host' }
       })
     ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
+    env.setSettings({ codexShareHistoryAcrossAccounts: false })
+    const system = join(env.systemHome, 'sessions', DAY_REL)
+    await mkdir(dirname(system), { recursive: true })
+    await rename(env.rolloutA, system)
+    expect(
+      await prepare({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' }
+      })
+    ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
   })
+
+  it.each(['compressed', 'archived', 'blocked'])(
+    'keeps the account after unsharing with %s history',
+    async (kind) => {
+      const env = await setupSeededHomes({
+        automaticAccountSwitching: false,
+        codexShareHistoryAcrossAccounts: false
+      })
+      const tail =
+        kind === 'archived'
+          ? join('archived_sessions', basename(DAY_REL))
+          : join('sessions', DAY_REL + (kind === 'compressed' ? '.zst' : ''))
+      const system = join(env.systemHome, tail)
+      await mkdir(dirname(system), { recursive: true })
+      await rename(env.rolloutA, system)
+
+      const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+        getRuntimeHome: () => env.runtimeHome,
+        getSettings: env.getSettings
+      })
+      const launch = () =>
+        prepareCodexSessionResumeForLaunch({
+          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+          target: { runtime: 'host' }
+        })
+      if (kind === 'blocked') {
+        const release = await holdCodexRolloutForDeletion(system)
+        try {
+          await expect(launch()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+        } finally {
+          release()
+        }
+        return
+      }
+      expect(await launch()).toMatchObject({ outcome: 'resume', codexHomePath: env.homeA })
+      expect(await readFile(join(env.homeA, tail), 'utf8')).toBe(ROLLOUT_BYTES)
+    }
+  )
 
   it('restores the missing account name after sharing stops and warns if both names are gone', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
@@ -253,7 +302,6 @@ describe('R1490 real-start Codex resume routing', () => {
     expect(await readFile(rolloutB, 'utf8')).toBe(ROLLOUT_BYTES)
     expect(
       resolveCodexPaneLaunchAccount({
-        pinnedByResume: true,
         launchCodexHomePath: env.homeB,
         systemCodexHomePath: env.systemHome,
         settings: env.getSettings(),
