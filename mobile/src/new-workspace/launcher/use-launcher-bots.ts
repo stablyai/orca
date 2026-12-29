@@ -1,3 +1,6 @@
+import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { useWorkspacePeerRouteSupport } from '../../navigation/use-workspace-peer-route-support'
+import { peerBoundRpcClient } from '../../worktree/execution-hosts/peer-bound-rpc-client'
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
@@ -32,6 +35,7 @@ export type LauncherBot = {
   name: string
   bot: ListedBots[number]
   hostKey: string
+  expectedPeerFingerprint?: string
   executionHost: ExecutionHostId
   /** The server it runs on; undefined on the paired computer. */
   computer: string | undefined
@@ -41,6 +45,7 @@ export const launcherBotFullName = ({ name, computer }: LauncherBot): string =>
   [name, computer].filter(Boolean).join(', ')
 
 type BotListing = {
+  peer?: string
   /** The computer's Bots switch. */
   enabled: boolean | undefined
   bots: ListedBots
@@ -49,14 +54,19 @@ type BotListing = {
 }
 
 // Each computer answers for itself, so a slow server never holds back the others' bots.
-const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListing>({
+const launcherBotsQuery = defineHostQuery<
+  { server: ExecutionHostId; bindPeer: boolean },
+  BotListing
+>({
   family: 'bots.launcher',
-  fetch: async (client, _target, { server }, _previous, { hostId, live }) => {
+  fetch: async (client, _target, { server, bindPeer }, _previous, { hostId, live }) => {
     const epoch = hostConnectionEpoch(client)
     const read = await readHostBots(
       server === LOCAL_EXECUTION_HOST_ID ? client : scopeRpcClientToExecutionHost(client, server),
       hostBotsKey(hostId, server),
-      live ? { failWhenDisconnected: true } : undefined
+      live ? { failWhenDisconnected: true } : undefined,
+      undefined,
+      bindPeer ? { bindPeer } : undefined
     )
     if (hostConnectionEpoch(client) !== epoch) {
       throw new ReadCrossedReconnectError()
@@ -66,6 +76,7 @@ const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListin
     }
     return read.kind === 'bots'
       ? {
+          peer: bindPeer ? read.listedPeer : undefined,
           enabled: read.enabled,
           bots: read.bots,
           needsYou: read.needsYou,
@@ -131,6 +142,7 @@ const listings = (
 /** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
   enabled: boolean
+  desktopCapabilities: readonly string[] | undefined
   /** The bots are on screen or being typed; otherwise one read an opening is enough. */
   browsing: boolean
   client: RpcClient | null
@@ -141,12 +153,18 @@ export function useLauncherBots(args: {
   rows: readonly Pick<Worktree, 'worktreeId' | 'lastActivityAt'>[] | undefined
 }) {
   const { enabled, hostId, serverClients, hostLabelById, rows } = args
+  const peerRoutes = useWorkspacePeerRouteSupport()
+  const bindPeer =
+    args.desktopCapabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY) === true
   const inputs = useMemo(() => {
     const servers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, ...(serverClients?.keys() ?? [])]
-    return servers.map((server: ExecutionHostId) => ({ server }))
-  }, [serverClients])
+    return servers.map((server: ExecutionHostId) => ({
+      server,
+      bindPeer: server !== LOCAL_EXECUTION_HOST_ID && bindPeer
+    }))
+  }, [serverClients, bindPeer])
   const [picked, setPicked] = useState<LauncherBot | null>(null)
-  const serversKey = [hostId, ...inputs.map(({ server }) => server)].join('\n')
+  const serversKey = [hostId, bindPeer, ...inputs.map(({ server }) => server)].join('\n')
   const [readServers, setReadServers] = useState<string | null>(null)
   const reads = args.browsing || picked !== null || readServers !== serversKey
   const queryClient = useQueryClient()
@@ -183,7 +201,8 @@ export function useLauncherBots(args: {
   // What this page already listed shows while the first read is out.
   const held = useListedHostBots(enabled && hostId ? hostBotsKey(hostId) : null)
   const { bots, answered } = useMemo(() => {
-    const own = answers[0] ?? (held && { enabled: true, bots: held, needsYou: {} })
+    const own: BotListing | null | undefined =
+      answers[0] ?? (held && { enabled: true, bots: held, needsYou: {} })
     const answered = new Set<string>()
     if (!enabled || !hostId) {
       return { bots: [], answered }
@@ -196,10 +215,13 @@ export function useLauncherBots(args: {
         answered.add(hostKey)
       }
       // The computer's Bots switch covers its servers too, as on Home.
-      return listing?.enabled && (index === 0 || answers[0]?.enabled === true)
+      return listing?.enabled &&
+        (!listing.peer || peerRoutes) &&
+        (index === 0 || answers[0]?.enabled === true)
         ? listing.bots.map((bot) => ({
             bot: {
-              key: `${hostKey}\n${bot.id}`,
+              key: JSON.stringify([hostKey, listing.peer, bot.id]),
+              expectedPeerFingerprint: listing.peer,
               name: bot.name,
               bot,
               hostKey,
@@ -219,7 +241,7 @@ export function useLauncherBots(args: {
         b.at - a.at
     )
     return { bots: ranked.map(({ bot }): LauncherBot => bot), answered }
-  }, [answers, enabled, held, hostId, hostLabelById, inputs, rows])
+  }, [answers, peerRoutes, enabled, held, hostId, hostLabelById, inputs, rows])
   const listedNow = picked && bots.find(({ key }) => key === picked.key)
   // Its message must never go to a coding agent instead, whatever became of it.
   const missing = picked !== null && !listedNow && answered.has(picked.hostKey)
@@ -254,7 +276,7 @@ export async function startLauncherBotChat(args: {
       launcherBotsQuery,
       { hostId, client: desktopClient },
       HOST_LIST_TARGET,
-      { server: LOCAL_EXECUTION_HOST_ID },
+      { server: LOCAL_EXECUTION_HOST_ID, bindPeer: false },
       { replace: true }
     ).catch(() => null)
     if (!desktop?.enabled) {
@@ -269,7 +291,9 @@ export async function startLauncherBotChat(args: {
             )
       }
     }
-    client = scopeRpcClientToExecutionHost(desktopClient, executionHost)
+    const scoped = scopeRpcClientToExecutionHost(desktopClient, executionHost)
+    const peer = args.bot.expectedPeerFingerprint
+    client = peer ? peerBoundRpcClient(scoped, peer) : scoped
   }
   const text = args.text.trim()
   let sessionId: string
@@ -302,8 +326,21 @@ export async function startLauncherBotChat(args: {
     thread: {
       worktreeId,
       name: bot.name,
+      expectedPeerFingerprint: args.bot.expectedPeerFingerprint,
       paneKey: chatPaneKey(sessionId),
-      ...(problem ? { warning: problem } : {})
+      ...(problem
+        ? {
+            warning: handedOver
+              ? problem
+              : [
+                  translate(
+                    'newWorkspace.launcher.draftKept',
+                    'Reopen New workspace to find your draft.'
+                  ),
+                  problem
+                ].join(' ')
+          }
+        : {})
     }
   }
 }

@@ -72,14 +72,16 @@ export function LauncherPickerHome(props: {
         <ListRow
           key="agent"
           title={props.title}
-          value={notice ?? (pickedBot ? undefined : props.agent?.label)}
+          value={notice ?? (pickedBotKey ? undefined : props.agent?.label)}
           valueIcon={
-            notice || pickedBot ? undefined : <MobileAgentIcon agentId={props.agentId} size={16} />
+            notice || pickedBotKey ? undefined : (
+              <MobileAgentIcon agentId={props.agentId} size={16} />
+            )
           }
           navigates
           onPress={props.onOpenAgent}
         />
-        {pickedBot || notice ? null : props.children}
+        {pickedBotKey || notice ? null : props.children}
       </ListGroup>
       {bots.length > 0 ? (
         <>

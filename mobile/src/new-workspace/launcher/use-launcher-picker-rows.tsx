@@ -78,6 +78,9 @@ export function useLauncherPickerRows(args: {
       // A hidden alias is not offered, so picking it would start the default model.
       const agent = model.hidden ? undefined : agentById.get(entry.agent)
       const effort = choices.options?.effort
+      if (effort && entry.agent === 'antigravity' && !models.antigravityEffort) {
+        return []
+      }
       const effortLabel = model.efforts.find(({ value }) => value === effort)?.label
       return agent
         ? [

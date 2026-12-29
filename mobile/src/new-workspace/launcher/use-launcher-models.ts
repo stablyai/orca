@@ -1,17 +1,36 @@
-import { useMemo, useState } from 'react'
+import {
+  AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
+} from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { nativeChatPreferenceFor } from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../src/shared/agent-session/options/agent-session-option-catalog'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import { loadNewAgentSurface } from '../../storage/session-view-preferences'
+import { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
+import { useEffect, useMemo, useState } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentPickerEntry } from '../../../../src/shared/agent-launch/picker/agent-launch-picker'
 import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { agentPickerModels } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
 import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useHostModelCatalogs } from '../../session/native-chat/input/session-options/mobile-host-model-catalog-query'
 import { buildTargetSessionOptions } from '../../session/native-chat/input/session-options/target-session-options'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
+
+const modelCapability: Partial<Record<TuiAgent, string>> = {
+  pi: AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
+  dsh: AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  opencode2: AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY
+}
 
 type Picked = { agent: string; model?: string; modelLabel?: string; effort?: string }
 
@@ -53,6 +72,9 @@ export function useLauncherModels(args: {
   hostId: string | undefined
   client: RpcClient | null
   executionHostId: ExecutionHostId
+  settingsPending: boolean
+  hostSettings: unknown
+  capabilities: readonly string[] | undefined
   savedModelLists: boolean | undefined
   agents: readonly NewWorktreeAgentOption[]
   selectedAgent: NewWorktreeAgentOption
@@ -70,22 +92,66 @@ export function useLauncherModels(args: {
   if (browsing && !browsed) {
     setBrowsed(true)
   }
-  const listed = useMemo(
-    () =>
+  const { capabilities, hostSettings, executionHostId } = args
+  const [surface, setSurface] = useState<'chat' | 'terminal' | null>()
+  useEffect(() => {
+    let current = true
+    void loadNewAgentSurface().then((value) => {
+      if (current) {
+        setSurface(value)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [])
+  const listed = useMemo(() => {
+    const host = parseExecutionHostId(executionHostId)
+    // A desktop's account catalog says nothing about a CLI installed on its SSH target.
+    if (host?.kind !== 'local' && host?.kind !== 'runtime') {
+      return []
+    }
+    const defaults = nativeChatDefaultsOf(hostSettings)
+    const offersOptions = (agent: TuiAgent) => {
+      if (createsWorktree && agent === 'opencode') {
+        return false
+      }
+      const required = modelCapability[agent]
+      if (required && !capabilities?.includes(required)) {
+        return false
+      }
+      const catalog = getAgentSessionOptionLaunchCatalog(agent)
+      const chatOnly = catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs
+      return (
+        !chatOnly ||
+        (surface === null
+          ? defaults === null || nativeChatPreferenceFor(defaults, agent)
+          : surface === 'chat')
+      )
+    }
+    return (
       // While another project's agents are still being found, the picked one is missing from them.
-      (!browsing
-        ? browsed
-          ? [selectedAgent]
-          : []
-        : agents.some(({ id }) => id === selectedAgent.id)
-          ? agents
-          : [...agents, selectedAgent]
-      ).flatMap(({ id, label }) =>
-        // The host refuses an OpenCode choice on a launch that also makes the worktree.
-        isTuiAgent(id) && !(createsWorktree && id === 'opencode') ? [{ id, label }] : []
-      ),
-    [agents, browsed, browsing, createsWorktree, selectedAgent]
-  )
+      (
+        !browsing
+          ? browsed
+            ? [selectedAgent]
+            : []
+          : agents.some(({ id }) => id === selectedAgent.id)
+            ? agents
+            : [...agents, selectedAgent]
+      ).flatMap(({ id, label }) => (isTuiAgent(id) && offersOptions(id) ? [{ id, label }] : []))
+    )
+  }, [
+    agents,
+    browsed,
+    browsing,
+    createsWorktree,
+    selectedAgent,
+    capabilities,
+    executionHostId,
+    hostSettings,
+    surface
+  ])
   const ids = useMemo(() => listed.map(({ id }) => id), [listed])
   const hostLists = useHostModelCatalogs({
     hostId: args.hostId,
@@ -94,6 +160,8 @@ export function useLauncherModels(args: {
     agents: ids,
     savedOnly: args.savedModelLists
   })
+  const antigravityEffort =
+    capabilities?.includes(AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY) === true
   const lists = useMemo(
     () =>
       listed.map(({ id, label }, index) => {
@@ -109,7 +177,12 @@ export function useLauncherModels(args: {
   const list = lists.find(({ entry }) => entry.agent === selectedAgent.id)
   const listsModel = list?.models.some(({ id }) => id === picked?.model) === true
   // Starting now would drop the pick this computer has yet to confirm.
-  const confirming = picked?.model !== undefined && !listsModel && list?.pending === true
+  const confirming =
+    picked &&
+    (picked.model || picked.effort) &&
+    (capabilities === undefined ||
+      list?.pending === true ||
+      (!list && surface === null && args.settingsPending))
   const catalog = list?.entry.catalog
   const modelRowLabel = t('chat.sessionOptionCopy.model', 'Model')
   const options = useMemo<readonly SessionOptionDescriptor[]>(
@@ -128,10 +201,14 @@ export function useLauncherModels(args: {
             disabled: false,
             modelRowLabel
           })
-            .descriptors.filter(({ id }) => id === 'model' || id === 'effort')
+            .descriptors.filter(
+              ({ id }) =>
+                id === 'model' ||
+                (id === 'effort' && (selectedAgent.id !== 'antigravity' || antigravityEffort))
+            )
             .map(withoutGuessedEffort)
         : [],
-    [catalog, confirming, listsModel, modelRowLabel, picked, selectedAgent.id]
+    [antigravityEffort, catalog, confirming, listsModel, modelRowLabel, picked, selectedAgent.id]
   )
   const applied = (id: string) => {
     const option = options.find((candidate) => candidate.id === id)
@@ -155,13 +232,16 @@ export function useLauncherModels(args: {
   return {
     /** Each installed agent with the models it offers here. */
     lists,
+    antigravityEffort,
     /** The picked agent's options, as the chat's own rows. */
     options,
     /** Undefined while the agent's own default runs. */
     model,
     effort,
     /** A picked model's name while its computer is still being asked for its list. */
-    confirmingLabel: confirming ? (picked.modelLabel ?? picked.model) : undefined,
+    confirmingLabel: confirming
+      ? (picked?.modelLabel ?? picked?.model ?? selectedAgent.label)
+      : undefined,
     sessionOptions,
     /** Another model keeps the effort already picked, if it has it. */
     pick: (agent: string, next?: string, nextEffort?: string) =>

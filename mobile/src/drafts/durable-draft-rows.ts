@@ -40,6 +40,7 @@ export type DurableDraftRow = {
   tryEarlySave: () => void
   /** Re-read a shared row on reopen only when no local edit is outstanding. */
   refreshIfIdle: () => boolean
+  persisted: (value: unknown) => boolean
 }
 
 type Row = {
@@ -333,6 +334,11 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
         })
         return row.loading
       },
+      persisted: (value) =>
+        row.state === 'loaded' &&
+        (row.backend !== MEMORY_BACKEND || value === null) &&
+        !row.writeFailed &&
+        row.latestSnapshot === JSON.stringify(value),
       refreshIfIdle: () => {
         if (
           row.state !== 'loaded' ||

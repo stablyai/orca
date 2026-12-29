@@ -3707,6 +3707,9 @@
     "launcher": {
       "draftLoadFailed": "Taslağınız yüklenemedi",
       "taskUnconfirmed": "Orca görevin gönderildiğini doğrulayamadı. Yeniden göndermeden önce çalışma alanını kontrol edin.",
+      "draftSaveFailed": "Taslak değişiklikleri kaydedilemedi. Yeniden göndermeden önce çalışma alanını kontrol edin.",
+      "draftKept": "Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
+      "promptNeedsUpdate": "Başlatırken görev göndermek için o bilgisayardaki Orca’yı güncelleyin.",
       "taskNotSent": "Görev gönderilmedi. Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
       "newWorkspace": "Yeni çalışma alanı",
       "messageBot": "{{name}} için mesaj yazın",

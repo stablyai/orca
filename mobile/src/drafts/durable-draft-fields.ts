@@ -115,6 +115,13 @@ export function flushDurableDraftFields(key: string): Promise<void> {
   return row.load()
 }
 
+export async function persistDurableDraftFields(key: string): Promise<boolean> {
+  const slot = slotFor(key)
+  const fields = slot.fields
+  await flushDurableDraftFields(key)
+  return slot.row.persisted(Object.keys(fields).length ? fields : null)
+}
+
 /** Sets one field of a row, wherever it is shown; a send that settles after its form closed clears its own row. */
 export function updateDurableDraftField(
   key: string,

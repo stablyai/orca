@@ -6133,6 +6133,9 @@
     "launcher": {
       "draftLoadFailed": "Couldn’t load your draft",
       "taskUnconfirmed": "Orca couldn’t confirm the task was sent. Check the workspace before sending it again.",
+      "draftSaveFailed": "Couldn’t save draft changes. Check the workspace before sending again.",
+      "draftKept": "Reopen New workspace to find your draft.",
+      "promptNeedsUpdate": "Update Orca on that computer to send a task at launch.",
       "taskNotSent": "The task wasn’t sent. Reopen New workspace to find your draft.",
       "newWorkspace": "New workspace",
       "messageBot": "Message {{name}}",

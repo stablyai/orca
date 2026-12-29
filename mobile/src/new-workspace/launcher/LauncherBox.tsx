@@ -88,7 +88,8 @@ export function useLauncherMenu() {
   const [menu, setMenu] = useState<LauncherMenu | null>(null)
   const project = useRef<HostInstance>(null)
   const place = useRef<HostInstance>(null)
-  return { menu, setMenu, menuAnchors: { project, place } satisfies LauncherMenuAnchors }
+  const typing = useRef(useWindowDimensions().height >= MIN_ROOMY_HEIGHT)
+  return { typing, menu, setMenu, menuAnchors: { project, place } satisfies LauncherMenuAnchors }
 }
 
 /** The sheet behind every +: where it goes on top, then one field with the task, what to add, who does it, mic and Start. */
@@ -96,12 +97,14 @@ export function LauncherBox({
   model,
   anchors,
   active,
+  typing,
   below
 }: {
   model: LauncherBoxModel
   anchors: LauncherMenuAnchors
   /** False while a sheet covers it. */
   active: boolean
+  typing: RefObject<boolean>
   /** What went wrong or has to happen first; the text gives way to it. */
   below: ReactNode
 }) {
@@ -117,7 +120,6 @@ export function LauncherBox({
   const [belowText, setBelowText] = useState(0)
   const lines = useLauncherTextLines(aboveText + tagsHeight + belowText)
   // Ready to type on open, and again after a sheet that was opened while typing.
-  const typing = useRef(useWindowDimensions().height >= MIN_ROOMY_HEIGHT)
   useEffect(() => {
     if (!active || !typing.current) {
       return
@@ -133,7 +135,7 @@ export function LauncherBox({
       task.cancel()
       clearTimeout(timer)
     }
-  }, [active])
+  }, [active, typing])
   const leaving = (open: () => void) => () => {
     typing.current = inputRef.current?.isFocused() ?? false
     open()

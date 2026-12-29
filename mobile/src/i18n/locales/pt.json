@@ -3867,6 +3867,9 @@
     "launcher": {
       "draftLoadFailed": "Não foi possível carregar seu rascunho",
       "taskUnconfirmed": "O Orca não conseguiu confirmar o envio da tarefa. Verifique o espaço de trabalho antes de enviá-la novamente.",
+      "draftSaveFailed": "Não foi possível salvar as alterações no rascunho. Confira o espaço de trabalho antes de reenviar.",
+      "draftKept": "Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
+      "promptNeedsUpdate": "Atualize o Orca nesse computador para enviar uma tarefa ao iniciar.",
       "taskNotSent": "A tarefa não foi enviada. Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
       "newWorkspace": "Novo espaço de trabalho",
       "messageBot": "Envie mensagem para {{name}}",

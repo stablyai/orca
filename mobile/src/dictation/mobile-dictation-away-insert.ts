@@ -1,5 +1,5 @@
 import {
-  flushDurableDraftFields,
+  persistDurableDraftFields,
   loadDurableDraftFields,
   updateDurableDraftField
 } from '../drafts/durable-draft-fields'
@@ -36,8 +36,7 @@ export async function insertMobileDictationAway(
       return false
     }
     updateDurableDraftField(key, field, (current) => insertDictationText(current, text, null).text)
-    await flushDurableDraftFields(key)
-    return true
+    return persistDurableDraftFields(key)
   }
   if (target?.field === 'chat') {
     if (!mobileNativeChatDraftTakesWords(target.scope, target.question ?? null)) {

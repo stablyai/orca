@@ -96,7 +96,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   prompt?: string
   /** Model and effort picked with the agent. */
   sessionOptions?: Readonly<Record<string, string>>
-  settleDraft: (promptSent: boolean, noteSent: boolean) => Promise<void>
+  settleDraft: (promptSent: boolean, noteSent: boolean) => Promise<string | undefined>
   existingWorktreePaths?: readonly string[]
   retiredWorktreeNames: RetiredNameRegistry
   setupCommand: string | null
@@ -306,8 +306,11 @@ export function useNewWorkspaceCreateSubmit(args: {
       const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, prompt && promptNotSent)
         : { started: made, handedOver: !promptUnconfirmed }
+      const draftWarning = await args.settleDraft(kept.handedOver && !!prompt, true)
       const created = kept.started
-      await args.settleDraft(kept.handedOver && !!prompt, true)
+      if (draftWarning) {
+        created.warning = [created.warning, draftWarning].filter(Boolean).join(' ')
+      }
       if (mismatch) {
         // The host skipped setup because the created branch's differs from what was approved.
         setupTrust.ask({

@@ -25,6 +25,9 @@ export function useLauncher(args: {
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
   hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   executionHostId: ExecutionHostId
+  settingsPending: boolean
+  projectCapabilities: readonly string[] | undefined
+  desktopCapabilities: readonly string[] | undefined
   savedModelLists: boolean | undefined
   repoServer: ExecutionHostId | undefined
   agentSelection: ReturnType<typeof useNewWorkspaceAgentSelection>
@@ -39,7 +42,7 @@ export function useLauncher(args: {
   open: string
   hostSettings: unknown
   prompt: string
-  settleDraft: (promptSent: boolean) => Promise<void>
+  settleDraft: (promptSent: boolean) => Promise<string | undefined>
   setError: (error: string) => void
   onStarted: (thread: StartedThread, executionHost?: ExecutionHostId) => void
 }) {
@@ -62,6 +65,9 @@ export function useLauncher(args: {
     hostId,
     client,
     executionHostId: args.executionHostId,
+    hostSettings: args.hostSettings,
+    capabilities: args.projectCapabilities,
+    settingsPending: args.settingsPending,
     savedModelLists: args.savedModelLists,
     agents: args.agentSelection.picker.options,
     selectedAgent: args.agentSelection.selectedAgent,
@@ -70,6 +76,7 @@ export function useLauncher(args: {
   })
   const bots = useLauncherBots({
     enabled: startsThreads,
+    desktopCapabilities: args.desktopCapabilities,
     browsing: args.open === 'agent' || launcherBotQuery(args.prompt) !== null,
     client: desktopClient,
     hostId,

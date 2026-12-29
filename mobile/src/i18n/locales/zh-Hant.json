@@ -3706,6 +3706,9 @@
     "launcher": {
       "draftLoadFailed": "無法載入草稿",
       "taskUnconfirmed": "Orca 無法確認任務是否已傳送。請先檢查工作區，再決定是否重新傳送。",
+      "draftSaveFailed": "無法儲存草稿變更。再次傳送前請先檢查工作區。",
+      "draftKept": "重新開啟「新工作區」即可查看草稿。",
+      "promptNeedsUpdate": "請更新該電腦上的 Orca，以便在啟動時傳送任務。",
       "taskNotSent": "任務未傳送。重新開啟「新工作區」即可查看草稿。",
       "newWorkspace": "新工作區",
       "messageBot": "傳訊息給 {{name}}",

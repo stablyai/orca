@@ -27,6 +27,7 @@ const STATUS_CUTOVER_MAX_RETRIES = 5
 
 export type NewWorktreeRuntimeCapabilities = {
   taskFoldersSupported: boolean
+  hostCapabilities: readonly string[] | undefined
   savedModelLists: boolean
   tasksSupported: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false
@@ -71,6 +72,7 @@ export async function readNewWorktreeRuntimeCapabilities(
             : { dedupeTtlMs: 0 }
       return {
         taskFoldersSupported: capabilities.includes('mobile.task-folders.v1'),
+        hostCapabilities: capabilities,
         savedModelLists: hostReadsSavedModelCatalogsOnly(capabilities),
         tasksSupported: capabilities.includes(MOBILE_TASKS_CAPABILITY),
         agentLaunch: readAgentLaunchSupport(capabilities),
@@ -98,6 +100,7 @@ export function useNewWorktreeRuntimeCapabilities(
   enabled: boolean
 ): {
   taskFoldersSupported: boolean | undefined
+  hostCapabilities: readonly string[] | undefined
   savedModelLists: boolean | undefined
   tasksSupported: boolean
   hostPlatform: NodeJS.Platform | null
@@ -237,6 +240,7 @@ export function useNewWorktreeRuntimeCapabilities(
       : null
   return {
     taskFoldersSupported: capabilities?.taskFoldersSupported,
+    hostCapabilities: capabilities?.hostCapabilities,
     savedModelLists: capabilities?.savedModelLists,
     tasksSupported: capabilities?.tasksSupported ?? false,
     hostPlatform: capabilities?.hostPlatform ?? null,

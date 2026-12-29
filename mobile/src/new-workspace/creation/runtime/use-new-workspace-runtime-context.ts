@@ -44,6 +44,7 @@ function settledValue(
 type OwnedRuntimeContext = {
   owner: { hostId: string | undefined; serverId: string | undefined }
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  settingsPending: boolean
   defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
   defaultWorktreeHostAccepted: boolean
   trustedOrcaHooks: PersistedTrustedOrcaHooks
@@ -58,6 +59,7 @@ export function useNewWorkspaceRuntimeContext(
   setDesktopStartsInLastWorkspace?: (last: boolean) => void
 ): {
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  settingsPending: boolean
   defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
   defaultWorktreeHostAccepted: boolean
   setRuntimeSettings: (settings: NewWorktreeRuntimeSettings) => void
@@ -73,6 +75,7 @@ export function useNewWorkspaceRuntimeContext(
   const [context, setContext] = useState<OwnedRuntimeContext>(() => ({
     owner: { hostId, serverId },
     runtimeSettings: null,
+    settingsPending: true,
     defaultWorktreeHostId: null,
     defaultWorktreeHostAccepted: false,
     trustedOrcaHooks: {},
@@ -84,6 +87,7 @@ export function useNewWorkspaceRuntimeContext(
     setContext({
       owner: { hostId, serverId },
       runtimeSettings: null,
+      settingsPending: true,
       defaultWorktreeHostId: null,
       defaultWorktreeHostAccepted: false,
       trustedOrcaHooks: {},
@@ -102,7 +106,8 @@ export function useNewWorkspaceRuntimeContext(
     [owner]
   )
   const setRuntimeSettings = useCallback(
-    (settings: NewWorktreeRuntimeSettings) => publish({ runtimeSettings: settings }),
+    (settings: NewWorktreeRuntimeSettings) =>
+      publish({ runtimeSettings: settings, settingsPending: false }),
     [publish]
   )
   const setTrustedOrcaHooks = useCallback(
@@ -172,6 +177,8 @@ export function useNewWorkspaceRuntimeContext(
       }
       if (settingsValue) {
         setRuntimeSettings(settingsValue)
+      } else {
+        publish({ settingsPending: false })
       }
       if (uiRes.status === 'fulfilled') {
         const ui = newWorkspaceUiStateRead.interpret(uiRes.value)
@@ -221,6 +228,7 @@ export function useNewWorkspaceRuntimeContext(
 
   return {
     runtimeSettings,
+    settingsPending: !matchesOwner || context.settingsPending,
     defaultWorktreeHostId,
     defaultWorktreeHostAccepted,
     setRuntimeSettings,

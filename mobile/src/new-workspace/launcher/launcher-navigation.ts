@@ -6,6 +6,7 @@ import {
   type useNewWorktreeDrawerNavigation
 } from '../creation/modal/use-new-worktree-drawer-navigation'
 import type { MobileComposerSource } from '../source-selection/use-mobile-composer-source'
+import type { LauncherDictation } from './launcher-dictation'
 import type { useLauncherPlace } from './use-launcher-place'
 
 export type LauncherView = 'project' | 'place' | 'details' | 'runTarget' | 'agent'
@@ -60,7 +61,7 @@ export function closeLauncherTop(args: {
   addFlow: Pick<AddProjectFlow<undefined>, 'page' | 'back'>
   /** Null while no menu is open. */
   closeMenu: (() => void) | null
-  dictation: { busy: boolean; stop: () => void }
+  dictation: Pick<LauncherDictation, 'busy' | 'stop' | 'setup'>
   agentBack: LauncherPickerBack
   closeSource: () => void
   closeSetupTrust: () => void
@@ -69,7 +70,9 @@ export function closeLauncherTop(args: {
 }): void {
   const { navigation, addFlow, dictation } = args
   const view = navigation.drawerView
-  if (dictation.busy) {
+  if (dictation.setup.shown) {
+    dictation.setup.close()
+  } else if (dictation.busy) {
     dictation.stop()
   } else if (args.closeMenu) {
     args.closeMenu()

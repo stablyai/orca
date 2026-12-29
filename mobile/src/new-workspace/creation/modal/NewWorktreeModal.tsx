@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { getRepoSshConnectionId } from '../../../../../src/shared/execution-host/execution-host'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
@@ -26,6 +26,7 @@ import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { resolveFormHost } from './new-workspace-form-host'
 import {
+  useModalLifecycle,
   useNewWorkspaceAvailability,
   useNewWorkspaceComposerState
 } from './use-new-workspace-modal-state'
@@ -53,42 +54,6 @@ function folderCreateTarget(launch: NonNullable<NewWorktreeModalProps['folderLau
       parentWorkspaceOrigin: 'manual' as const
     }
   }
-}
-
-function useModalLifecycle(props: NewWorktreeModalProps) {
-  const dismissed = useRef(false)
-  useLayoutEffect(() => {
-    dismissed.current = false
-    return () => {
-      dismissed.current = true
-    }
-  }, [])
-  function cancel() {
-    if (!dismissed.current) {
-      dismissed.current = true
-      props.onClose('cancel')
-    }
-  }
-  function onClose() {
-    if (!dismissed.current) {
-      props.onClose('started')
-    }
-  }
-  const onCreated: NewWorktreeModalProps['onCreated'] = (...args) => {
-    // The folder owns its pending submission even after its form closes.
-    if (!dismissed.current || props.folderLaunch) {
-      dismissed.current = true
-      props.onCreated(...args)
-    }
-  }
-  const onStarted: NonNullable<NewWorktreeModalProps['onThreadStarted']> = (...args) => {
-    if (!dismissed.current) {
-      onClose()
-      dismissed.current = true
-      props.onThreadStarted?.(...args)
-    }
-  }
-  return { cancel, onClose, onCreated, onStarted }
 }
 
 function useLauncherRepositories(props: NewWorktreeModalProps) {
@@ -191,7 +156,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     lockAutoSelection,
     setError
   })
-  const { menu, setMenu, menuAnchors } = useLauncherMenu()
+  const { menu, setMenu, menuAnchors, typing } = useLauncherMenu()
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer, setPreferLast)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
   const { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript } =
@@ -203,8 +168,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostCapabilities: props.hostCapabilities,
     repoServer,
     desktopRows: existingWorktrees,
-    repo: selectedRepo,
-    browsing: (menu ?? navigation.drawerView) === 'place'
+    repo: selectedRepo
   })
   const { composer, hasManualSource, selectedRepoIsGit } = useNewWorkspaceComposerState({
     client,
@@ -228,6 +192,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     catalog,
     serverClients,
     hostLabelById,
+    desktopCapabilities: props.hostCapabilities,
+    projectCapabilities: repoRuntime.hostCapabilities,
+    settingsPending: runtime.settingsPending,
     savedModelLists: repoRuntime.savedModelLists,
     agentSelection,
     startsThreads,
@@ -354,7 +321,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     }
   }
 
-  const { box, submit, startsNew, agentNotice, shownError, sendingTask } = launcherBoxState({
+  const [submittingDraft, setSubmittingDraft] = useState(false)
+  const { box, submit, startsNew, agentNotice, shownError } = launcherBoxState({
     t,
     prompt,
     setPrompt: lockWith(setPrompt),
@@ -381,6 +349,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     runTargetCount: runTargetPickerItems.length,
     takesSource: selectedRepo !== null && !sourceAvailability.textOnly,
     sshBlocked: executionTarget.sshGate.requiresConnection,
+    projectCapabilities: repoRuntime.hostCapabilities,
     reachable: { project: projectState === 'connected', desktop: desktopState === 'connected' },
     busy: createSubmit.creating || groupCreate.creating || threadStart.starting,
     canCreate,
@@ -392,6 +361,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     clearSource: views.clearSource,
     pickRepo: (repo) => selectRepo(repo, true),
     submit: () => {
+      setSubmittingDraft(Boolean(prompt || note))
       if (bots.bot || placement.place) {
         void threadStart.start()
       } else {
@@ -399,6 +369,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       }
     }
   })
+
+  const sendingTask = submittingDraft && submit.busy
+  const formInteractive = navigation.formSheetInteractive && !dictation.setup.shown
+  const menuAvailable = menu === 'place' ? !!box.place?.menu : !!box.project
+  useLayoutEffect(() => {
+    if (menu && !menuAvailable) {
+      setMenu(null)
+    }
+  }, [menu, menuAvailable, setMenu])
 
   return (
     <BottomDrawerModalHost
@@ -419,7 +398,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       <LauncherDictationScope dictation={dictation} client={desktopClient}>
         <NewWorktreeFormSheet
           visible={navigation.formSheetVisible}
-          interactive={navigation.formSheetInteractive}
+          interactive={formInteractive}
           draft={draft}
           loading={repoCatalog.loading && !hasOtherTarget}
           hasRepos={repos.length > 0 || hasOtherTarget}
@@ -452,7 +431,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
             <LauncherBox
               model={box}
               anchors={menuAnchors}
-              active={navigation.formSheetInteractive}
+              active={formInteractive}
+              typing={typing}
               below={below}
             />
           )}

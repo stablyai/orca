@@ -3867,6 +3867,9 @@
     "launcher": {
       "draftLoadFailed": "Impossible de charger votre brouillon",
       "taskUnconfirmed": "Orca n’a pas pu confirmer l’envoi de la tâche. Vérifiez l’espace de travail avant de la renvoyer.",
+      "draftSaveFailed": "Impossible d’enregistrer les modifications du brouillon. Vérifiez l’espace de travail avant de renvoyer le message.",
+      "draftKept": "Rouvrez « Nouvel espace de travail » pour retrouver votre brouillon.",
+      "promptNeedsUpdate": "Mettez à jour Orca sur cet ordinateur pour envoyer une tâche au démarrage.",
       "taskNotSent": "La tâche n’a pas été envoyée. Rouvrez « Nouvel espace de travail » pour retrouver votre brouillon.",
       "newWorkspace": "Nouvel espace de travail",
       "messageBot": "Écrivez à {{name}}",

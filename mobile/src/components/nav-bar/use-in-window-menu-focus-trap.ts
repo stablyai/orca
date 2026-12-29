@@ -25,6 +25,13 @@ export function useInWindowMenuFocusTrap(
     }
     let previousFocus: HTMLElement | null = null
     let movedFocus = false
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        onCloseRef.current()
+      }
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       const container = containerRef.current
       if (!container) {
@@ -33,7 +40,6 @@ export function useInWindowMenuFocusTrap(
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        onCloseRef.current()
         return
       }
       if (event.key !== 'Tab') {
@@ -62,8 +68,10 @@ export function useInWindowMenuFocusTrap(
         items.at(-1)?.focus({ preventScroll: true })
       }
     }
+    document.addEventListener('keyup', onKeyUp, true)
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
+      document.removeEventListener('keyup', onKeyUp, true)
       document.removeEventListener('keydown', onKeyDown, true)
       const activeEl = document.activeElement
       const stillInsideOrLost =

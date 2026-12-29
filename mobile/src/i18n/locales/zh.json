@@ -3706,6 +3706,9 @@
     "launcher": {
       "draftLoadFailed": "无法加载草稿",
       "taskUnconfirmed": "Orca 无法确认任务是否已发送。请先检查工作区，再决定是否重新发送。",
+      "draftSaveFailed": "无法保存草稿更改。再次发送前请先检查工作区。",
+      "draftKept": "重新打开“新建工作区”即可查看草稿。",
+      "promptNeedsUpdate": "请更新那台电脑上的 Orca，以便在启动时发送任务。",
       "taskNotSent": "任务未发送。重新打开“新建工作区”即可查看草稿。",
       "newWorkspace": "新建工作区",
       "messageBot": "给 {{name}} 发消息",

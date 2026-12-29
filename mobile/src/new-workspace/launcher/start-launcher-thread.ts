@@ -1,3 +1,4 @@
+import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import {
@@ -19,7 +20,13 @@ import { worktreeCreateCapabilityRead } from '../creation/mobile-workspace-creat
 import { keepUnsentPrompt } from '../creation/unsent-prompt'
 
 /** A thread opened in a workspace that was already there. */
-export type StartedThread = { worktreeId: string; name: string; paneKey?: string; warning?: string }
+export type StartedThread = {
+  worktreeId: string
+  name: string
+  expectedPeerFingerprint?: string
+  paneKey?: string
+  warning?: string
+}
 
 export type LauncherThreadStart =
   | { kind: 'started'; thread: StartedThread; promptSent: boolean }
@@ -88,9 +95,20 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
       await worktreeCreateCapabilityRead.request(client)
     )
     const text = args.prompt.trim()
+    const capabilities = status.accepted ? status.value.capabilities : null
+    if (text && !capabilities?.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)) {
+      return {
+        kind: 'failed',
+        uncertain: false,
+        message: translate(
+          'newWorkspace.launcher.promptNeedsUpdate',
+          'Update Orca on that computer to send a task at launch.'
+        )
+      }
+    }
     const launched = await launchAgentInExistingWorkspace({
       client,
-      hostCapabilities: status.accepted ? status.value.capabilities : null,
+      hostCapabilities: capabilities,
       worktreeId,
       agent,
       nativeChatDefault: await phoneNativeChatDefault(args.hostSettings),

@@ -57,6 +57,7 @@ export type LauncherBoxArgs = {
   /** False for a folder or a group, which has no branches or PRs. */
   takesSource: boolean
   sshBlocked: boolean
+  projectCapabilities: readonly string[] | undefined
   reachable: { project: boolean; desktop: boolean }
   busy: boolean
   canCreate: boolean
@@ -159,13 +160,18 @@ export function launcherPlaceChoice(
   const pickPlace = lockWith((worktreeId: string | null) =>
     pickLauncherPlace(composer, placement, worktreeId)
   )
-  const placeAction = (row: LauncherPlace): ActionSheetAction => ({
-    id: row.worktreeId,
-    label: launcherPlaceName(row, selectedRepoIsGit, t),
-    checked: place?.worktreeId === row.worktreeId,
-    renderIcon: () => <LauncherPlaceIcon place={row} isGit={selectedRepoIsGit} />,
-    onPress: () => pickPlace(row.worktreeId)
-  })
+  const placeAction = (row: LauncherPlace): ActionSheetAction => {
+    const label = launcherPlaceName(row, selectedRepoIsGit, t)
+    const branch = launcherPlaceBranch(row)
+    return {
+      id: row.worktreeId,
+      label,
+      status: branch !== label ? branch : undefined,
+      checked: place?.worktreeId === row.worktreeId,
+      renderIcon: () => <LauncherPlaceIcon place={row} isGit={selectedRepoIsGit} />,
+      onPress: () => pickPlace(row.worktreeId)
+    }
+  }
   return {
     label: placement.missing
       ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
@@ -187,7 +193,7 @@ export function launcherPlaceChoice(
                   icon: FolderPlus,
                   onPress: () => pickPlace(null)
                 },
-                ...(main ? [{ ...placeAction(main), status: launcherPlaceBranch(main) }] : [])
+                ...(main ? [placeAction(main)] : [])
               ],
               recent.slice(0, MENU_PLACES).map(placeAction),
               recent.length > MENU_PLACES

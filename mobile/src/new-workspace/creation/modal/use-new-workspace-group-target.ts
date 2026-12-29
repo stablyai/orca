@@ -62,13 +62,14 @@ export function useNewWorkspaceGroupPick(args: {
     return groups.map((entry) => {
       const hostId = entry.host.executionHost ?? LOCAL_EXECUTION_HOST_ID
       const count = counts.get(`${hostId}\n${entry.group.id}`) ?? 0
+      const projects =
+        count === 1
+          ? t('newWorkspace.groupProjects_one', 'Group · {{count}} project', { count })
+          : t('newWorkspace.groupProjects_other', 'Group · {{count}} projects', { count })
       return {
         id: `group:${entry.key}`,
         label: entry.group.name,
-        detail:
-          count === 1
-            ? t('newWorkspace.groupProjects_one', 'Group · {{count}} project', { count })
-            : t('newWorkspace.groupProjects_other', 'Group · {{count}} projects', { count }),
+        detail: entry.host.executionHost ? `${projects} · ${entry.host.label}` : projects,
         group: entry
       }
     })
@@ -118,7 +119,7 @@ export function useGroupWorkspaceCreate(args: {
   sessionOptions?: Readonly<Record<string, string>>
   /** The group computer's settings, as it sent them. */
   hostSettings: unknown
-  settleDraft: (promptSent: boolean) => Promise<void>
+  settleDraft: (promptSent: boolean) => Promise<string | undefined>
   setError: (error: string) => void
   onCreated: (
     worktreeId: string,
@@ -159,8 +160,11 @@ export function useGroupWorkspaceCreate(args: {
       const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, args.prompt)
         : { started: made, handedOver: !promptUnconfirmed }
+      const draftWarning = await args.settleDraft(kept.handedOver && args.agent !== '__blank__')
       const created = kept.started
-      await args.settleDraft(kept.handedOver && args.agent !== '__blank__')
+      if (draftWarning) {
+        created.warning = [created.warning, draftWarning].filter(Boolean).join(' ')
+      }
       args.onClose()
       args.onCreated(
         created.worktreeId,

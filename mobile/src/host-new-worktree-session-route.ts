@@ -2,6 +2,7 @@ import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_MAX_ROUTE_PARAM_CHARS
 } from './mobile-web-shell/bridge/protocol/bridge-caps'
+import type { StartedThread } from './new-workspace/launcher/start-launcher-thread'
 import { translate } from './i18n/mobile-i18n'
 
 /** What a new workspace's session says about how its creation went. */
@@ -74,11 +75,18 @@ function sessionText(value: string): string {
 function sessionRoute(path: SessionPath, params: URLSearchParams): `${SessionPath}?${string}` {
   const limit = BRIDGE_MAX_ROUTE_HREF_CHARS - ROUTE_HREF_SLACK
   const paneKey = params.get('paneKey')
+  const target = new URLSearchParams()
+  const peer = params.get('expectedPeerFingerprint')
+  if (peer) {
+    target.set('expectedPeerFingerprint', peer)
+  }
+  if (paneKey) {
+    target.set('paneKey', paneKey)
+  }
   // A shortened pane ID could target the wrong tab. The workspace still opens without it.
   if (
     paneKey &&
-    (paneKey.length > BRIDGE_MAX_ROUTE_PARAM_CHARS ||
-      `${path}?${new URLSearchParams({ paneKey })}`.length > limit)
+    (paneKey.length > BRIDGE_MAX_ROUTE_PARAM_CHARS || `${path}?${target}`.length > limit)
   ) {
     params.delete('paneKey')
   }
@@ -118,9 +126,12 @@ function sessionRoute(path: SessionPath, params: URLSearchParams): `${SessionPat
 /** A thread started in a workspace that was already there; opens on its own tab. */
 export function startedThreadSessionRoute(
   hostId: string,
-  thread: { worktreeId: string; name: string; paneKey?: string; warning?: string }
+  thread: StartedThread
 ): `/h/${string}/session/${string}?${string}` {
   const params = new URLSearchParams({ name: sessionText(thread.name) })
+  if (thread.expectedPeerFingerprint) {
+    params.set('expectedPeerFingerprint', thread.expectedPeerFingerprint)
+  }
   if (thread.paneKey) {
     params.set('paneKey', thread.paneKey)
   }

@@ -28,26 +28,16 @@ export function useLauncherRows(args: {
   repoServer: ExecutionHostId | undefined
   desktopRows: readonly Worktree[] | undefined
   repo: MobileWorkspaceRepo | null
-  /** The list of places is open. */
-  browsing: boolean
 }) {
   const { enabled, desktopRows = NO_ROWS, repo, repoServer } = args
   const projectKey = repo ? `${getRepoExecutionHostId(repo)}\n${repo.id}` : ''
-  const [readProject, setReadProject] = useState('')
   const [picked, setPicked] = useState<{ projectKey: string; worktreeId: string } | null>(null)
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     { hostId: args.hostId ?? '', client: args.desktopClient },
     HOST_LIST_TARGET,
     hostServerWorkspacesInput(args.hostCapabilities ?? null),
-    // After the first answer, only a picker or an existing selection needs live rows.
-    {
-      enabled:
-        enabled &&
-        !!args.hostId &&
-        !!repoServer &&
-        (args.browsing || picked?.projectKey === projectKey || readProject !== projectKey)
-    }
+    { enabled: enabled && !!args.hostId && !!repoServer }
   )
   const rows = useMemo(
     () =>
@@ -57,17 +47,6 @@ export function useLauncherRows(args: {
     [desktopRows, repoServer, servers.data?.worktrees]
   )
   const places = useMemo(() => (enabled ? launcherPlaces(rows, repo) : []), [enabled, repo, rows])
-  const answered =
-    enabled &&
-    repoServer &&
-    servers.isSuccess &&
-    !servers.isStale &&
-    servers.data.answeredHostIds?.includes(repoServer)
-  useLayoutEffect(() => {
-    if (answered && readProject !== projectKey) {
-      setReadProject(projectKey)
-    }
-  }, [answered, projectKey, readProject])
   return { rows, places, projectKey, picked, setPicked, enabled, repoServer }
 }
 

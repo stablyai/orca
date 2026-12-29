@@ -1,8 +1,9 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { useEffect, useState } from 'react'
 import { useAppLeavesForeground } from '../../mobile-web-shell/session/use-app-leaves-foreground'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import {
-  flushDurableDraftFields,
+  persistDurableDraftFields,
   loadDurableDraftFields,
   useDurableDraftField
 } from '../../drafts/durable-draft-fields'
@@ -70,7 +71,13 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean) {
         recordTerminalInputHistory(prompt.trim(), 'chat')
         setPrompt((current) => (current === prompt ? '' : current))
       }
-      await flushDurableDraftFields(key)
+      if (!(await persistDurableDraftFields(key)) && !(await persistDurableDraftFields(key))) {
+        return translate(
+          'newWorkspace.launcher.draftSaveFailed',
+          'Couldn’t save draft changes. Check the workspace before sending again.'
+        )
+      }
+      return undefined
     }
   }
 }

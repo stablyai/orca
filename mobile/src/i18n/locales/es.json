@@ -3867,6 +3867,9 @@
     "launcher": {
       "draftLoadFailed": "No se pudo cargar tu borrador",
       "taskUnconfirmed": "Orca no pudo confirmar el envío de la tarea. Revise el espacio de trabajo antes de volver a enviarla.",
+      "draftSaveFailed": "No se pudieron guardar los cambios del borrador. Revise el espacio de trabajo antes de volver a enviar.",
+      "draftKept": "Vuelva a abrir «Nuevo espacio de trabajo» para encontrar su borrador.",
+      "promptNeedsUpdate": "Actualice Orca en ese equipo para enviar una tarea al iniciar.",
       "taskNotSent": "La tarea no se envió. Vuelva a abrir «Nuevo espacio de trabajo» para encontrar su borrador.",
       "newWorkspace": "Nuevo espacio de trabajo",
       "messageBot": "Escribe a {{name}}",

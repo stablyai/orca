@@ -1,3 +1,4 @@
+import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { Keyboard } from 'react-native'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
@@ -86,7 +87,6 @@ export function launcherBoxState(args: LauncherBoxArgs): {
   agentNotice: string | undefined
   /** A pick that went away speaks over how the last start went. */
   shownError: string
-  sendingTask: boolean
 } {
   const {
     t,
@@ -123,16 +123,30 @@ export function launcherBoxState(args: LauncherBoxArgs): {
   const botQuery = takesText ? launcherBotQuery(prompt) : null
   const mentioned = botQuery === null ? [] : botsNamed(bots.bots, botQuery)
   const startsNew = !bot && !bots.missing && !place && !placement.missing
-  const typed = prompt.trim() !== ''
+  const needsPromptSupport = !bot && !terminal && !!prompt.trim()
   const submit = {
     label: t('newWorkspace.launcher.start', 'Start'),
     // Words still on their way belong to this message.
     enabled:
       launcherCanSubmit(args) &&
       !args.dictation.busy &&
+      !args.dictation.failed &&
+      (!needsPromptSupport || args.projectCapabilities !== undefined) &&
       (Boolean(bot) || models.confirmingLabel === undefined),
     busy,
     onPress: lockWith(() => {
+      if (
+        needsPromptSupport &&
+        !args.projectCapabilities?.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)
+      ) {
+        setError(
+          t(
+            'newWorkspace.launcher.promptNeedsUpdate',
+            'Update Orca on that computer to send a task at launch.'
+          )
+        )
+        return
+      }
       setError('')
       Keyboard.dismiss()
       args.submit()
@@ -205,7 +219,6 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     submit,
     startsNew,
     agentNotice,
-    sendingTask: busy && typed,
     shownError: launcherNotice(args)
   }
 }

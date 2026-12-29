@@ -28,7 +28,7 @@ export function useLauncherThreadStart(args: {
   sessionOptions?: Readonly<Record<string, string>>
   /** The project computer's settings, as it sent them. */
   hostSettings: unknown
-  settleDraft: (promptSent: boolean) => Promise<void>
+  settleDraft: (promptSent: boolean) => Promise<string | undefined>
   setError: (error: string) => void
   onStarted: (thread: StartedThread, executionHost?: ExecutionHostId) => void
 }) {
@@ -84,11 +84,15 @@ export function useLauncherThreadStart(args: {
         args.setError(result.message)
         return
       }
-      await args.settleDraft(result.promptSent)
+      const draftWarning = await args.settleDraft(result.promptSent)
+      const thread = result.thread
+      if (draftWarning) {
+        thread.warning = [thread.warning, draftWarning].filter(Boolean).join(' ')
+      }
       // Closed meanwhile: it runs on, and the user stays where they went.
       if (!closed.current) {
         triggerSuccess()
-        args.onStarted(result.thread, bot ? serverOf(bot.executionHost) : args.repoServer)
+        args.onStarted(thread, bot ? serverOf(bot.executionHost) : args.repoServer)
       }
     } finally {
       inFlight.current = false

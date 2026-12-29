@@ -110,3 +110,39 @@ export function useNewWorkspaceAvailability(args: {
         !args.groupMissingName)
   return { sourceAvailability, hostRepos, pasteRepos, ...choices, needsSetupChoice, canCreate }
 }
+
+export function useModalLifecycle(props: NewWorktreeModalProps) {
+  const dismissed = useRef(false)
+  useLayoutEffect(() => {
+    dismissed.current = false
+    return () => {
+      dismissed.current = true
+    }
+  }, [])
+  function cancel() {
+    if (!dismissed.current) {
+      dismissed.current = true
+      props.onClose('cancel')
+    }
+  }
+  function onClose() {
+    if (!dismissed.current) {
+      props.onClose('started')
+    }
+  }
+  const onCreated: NewWorktreeModalProps['onCreated'] = (...args) => {
+    // The folder owns its pending submission even after its form closes.
+    if (!dismissed.current || props.folderLaunch) {
+      dismissed.current = true
+      props.onCreated(...args)
+    }
+  }
+  const onStarted: NonNullable<NewWorktreeModalProps['onThreadStarted']> = (...args) => {
+    if (!dismissed.current) {
+      onClose()
+      dismissed.current = true
+      props.onThreadStarted?.(...args)
+    }
+  }
+  return { cancel, onClose, onCreated, onStarted }
+}

@@ -3781,6 +3781,9 @@
     "launcher": {
       "draftLoadFailed": "Dein Entwurf konnte nicht geladen werden",
       "taskUnconfirmed": "Orca konnte nicht bestätigen, dass die Aufgabe gesendet wurde. Vor dem erneuten Senden den Arbeitsbereich prüfen.",
+      "draftSaveFailed": "Änderungen am Entwurf konnten nicht gespeichert werden. Prüfe vor dem erneuten Senden den Arbeitsbereich.",
+      "draftKept": "Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
+      "promptNeedsUpdate": "Aktualisiere Orca auf diesem Computer, um beim Start eine Aufgabe zu senden.",
       "taskNotSent": "Die Aufgabe wurde nicht gesendet. Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
       "newWorkspace": "Neuer Arbeitsbereich",
       "messageBot": "Nachricht an {{name}}",

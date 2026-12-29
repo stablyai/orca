@@ -459,6 +459,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     fontSize: typography.metaSize
   },
   status: {
+    maxWidth: '45%',
     marginLeft: 'auto',
     flexShrink: 0,
     color: colors.textSecondary,

@@ -279,7 +279,7 @@ export function HostScreenOverlays({
         hostCapabilities={hostCapabilities}
         hostId={hostId}
         hostLabelById={state.hostLabelById}
-        existingWorktrees={state.worktrees}
+        existingWorktrees={catalog.launcherWorktrees}
         // Use the platform opener: React Native Linking.openURL resolves without opening anything inside the shell’s WebView.
         openExternalUrl={openExternalLink}
         onCreated={(worktreeId, worktreeName, warning, executionHost) => {

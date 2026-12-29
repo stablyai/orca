@@ -66,11 +66,11 @@ export function useNewWorkspaceAgentSelection(args: {
     label: t('components.newWorktreeAgentSelection.blankTerminal', 'Blank terminal')
   }
   // After a failed check only Blank terminal can start: a kept pick isn't confirmed on this target.
-  const confirmed = ids !== null || resolution.agentOverridden
+  const canStartBlank = ids !== null || resolution.agentOverridden
   const canCreateWithAgent =
     resolution.selectedAgent.id === '__blank__'
-      ? confirmed || args.runtimeSettings?.defaultTuiAgent === 'blank'
-      : confirmed && !unconfirmed
+      ? canStartBlank || args.runtimeSettings?.defaultTuiAgent === 'blank'
+      : ids !== null && !unconfirmed
   const notice = failed
     ? t('components.newWorktreeModal.agentDetectionFailed', 'Couldn’t check installed agents')
     : ids === null || unconfirmed
