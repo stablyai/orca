@@ -9,9 +9,9 @@ CONTROL, SHAPE = '--control' in sys.argv, '--shape' in sys.argv
 SECOND = '--second' in sys.argv
 TO = sys.argv[sys.argv.index('--todo') + 1] if '--todo' in sys.argv else None
 A = [a for a in sys.argv[1:] if not a.startswith('--') and a != TO]
-T1 = {1: 6.314, 2: 2.92, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895}
-T2 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365}
-T3 = {3: 5.841, 5: 4.032, 7: 3.499}
+T1 = {1: 6.314, 2: 2.92, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895, 15: 1.753}
+T2 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 15: 2.131}
+T3 = {3: 5.841, 5: 4.032, 7: 3.499, 15: 2.947}
 RISE = .7
 TODO = []
 PARTS = ('lines', 'options', 'lazy', 'parser')
