@@ -4,9 +4,8 @@
   "commits": "cad4a2036755ed0c7100b2642d7b674f1fbc6067 cb2aeb770eedac2521c7d53ac695cc37cb4e493b",
   "check": [
     {
-      "os": "macos-15",
-      "part": "hang",
-      "extra": 1
+      "os": "macos-15-intel",
+      "part": "whodeadline"
     }
   ]
 }
