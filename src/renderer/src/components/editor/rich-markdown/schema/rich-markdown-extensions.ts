@@ -61,8 +61,9 @@ import {
 } from '../images/rich-markdown-image-context'
 
 const RichMarkdownCode = Code.extend({
-  // Markdown can link and emphasize code. A mark excluded here is lost as soon as its paragraph is typed in.
-  excludes: 'code',
+  // Markdown can link and emphasize code, but `++` around it is not read back as underline.
+  // A mark excluded here is lost as soon as its paragraph is typed in.
+  excludes: 'code underline',
   // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
   renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
