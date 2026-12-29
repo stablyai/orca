@@ -351,6 +351,25 @@ function waitForContextReceipt() {
   )
 }
 
+it('keeps live work but omits a withdrawn chat digest from the prompt and its receipt', async () => {
+  // The read found a chat, but the owner disabled the digest before dispatch.
+  let enabled = false
+  const work = { key: 'release', text: 'Verify the release' }
+  const chat = await setupWiredBotChat({
+    lists: async () => ({ chats: RECENT_DIGEST, work, includeChats: () => enabled })
+  })
+  const first = await chat.sendAndComplete(textMsg('What is pending?'))
+  expect(first).toContain(work.text)
+  expect(first).not.toContain(RECENT_DIGEST.text)
+  await waitForContextReceipt()
+
+  await chat.idleEvict()
+  enabled = true
+  const next = await chat.sendAndComplete(textMsg('Catch up'))
+  expect(next).toContain(RECENT_DIGEST.text)
+  expect(next).not.toContain(work.text)
+})
+
 it('keeps the digest across idle eviction, refreshes just the digest on restart and all files after compaction', async () => {
   const chat = await setupWiredBotChat()
 

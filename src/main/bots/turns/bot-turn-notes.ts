@@ -104,7 +104,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       ])
       return {
         // The owner may turn this off during either read. An empty list would announce a clear.
-        chats: chats !== undefined && includeChats() ? chats : undefined,
+        ...(chats !== undefined && includeChats() ? { chats, includeChats } : {}),
         work: work?.key === NOTHING_LIVE_KEY ? null : work,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }

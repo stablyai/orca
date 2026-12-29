@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
+import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from './structured-agent-session-turn-context'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
@@ -74,7 +75,8 @@ export function structuredAgentSessionRideAlong(
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
   let carried = false
-  let plan: Awaited<ReturnType<typeof readPlan>> = null
+  let plan: TurnPlan | null = null
+  let atDispatch: TurnPlan['atDispatch']
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
   let writer: { text: string; given: () => void } | null = null
@@ -131,6 +133,7 @@ export function structuredAgentSessionRideAlong(
               })
       ])
       plan = read
+      atDispatch = read?.atDispatch
       mentions = named ?? null
       writer = written ?? null
       limitedWorkflows = limited
@@ -165,6 +168,10 @@ export function structuredAgentSessionRideAlong(
       catchUp = prepared
     },
     outgoing: (sent, handoff) => {
+      // Use the same plan for the outgoing words and for taken or uncertain delivery.
+      if (atDispatch) {
+        plan = atDispatch()
+      }
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
       const source =

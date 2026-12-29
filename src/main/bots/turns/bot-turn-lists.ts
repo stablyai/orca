@@ -9,6 +9,8 @@ export type BotTurnList = {
 /** Undefined means unread or out of scope. Null means read and empty. */
 export type BotTurnLists = {
   chats?: BotTurnList | null
+  /** Whether the owner still wants the chats in this send. */
+  includeChats?: () => boolean
   work?: BotTurnList | null
   scope?: readonly string[]
 }
