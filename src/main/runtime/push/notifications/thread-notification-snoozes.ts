@@ -175,6 +175,30 @@ function agentRowNews(row: AgentStatusIpcPayload, dispatch?: string): ThreadNoti
   }
 }
 
+/** Writes a pane's snooze over whatever it had, in this host's own order. */
+export function writeThreadSnooze(
+  store: Store,
+  pane: string,
+  snooze: (Partial<ThreadNotificationSnooze> & { until: number }) | undefined
+): number {
+  const now = Date.now()
+  const rows = retainedRows(threadSnoozes(store), now)
+  const last = rows.get(pane)
+  const revision = Math.max(now, last === undefined ? 0 : revisionOf(last) + 1)
+  const cleared = { cleared: true as const, until: typeof last === 'object' ? last.until : 0 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers pass a saved row or a full identity; validRow checks each read.
+  const next = { ...(snooze ?? cleared), revision, setAt: now } as ThreadNotificationSnooze
+  rows.set(pane, next)
+  store.updateUI?.({ threadNotificationSnoozes: Object.fromEntries(rows) })
+  return revision
+}
+
+/** What already stands in the row must not end a snooze that starts now. */
+export function snoozeBaseline(row: AgentStatusIpcPayload): Omit<ThreadNotification, 'dispatch'> {
+  const { state: _state, outcome: _outcome, sentAt, ...news } = agentRowNews(row)
+  return { ...news, sentAt: sentAt ?? news.promptAt ?? row.stateStartedAt }
+}
+
 /** What a thread's saved snooze comes to now. `row`: its agent's current status, if it still has one. */
 export function threadSnoozeState(
   saved: ThreadNotificationSnooze | number | undefined,
@@ -230,9 +254,16 @@ export function endThreadSnoozeOnNews(store: Store, row: AgentStatusIpcPayload):
   }
   const state = threadSnoozeState(saved, row, now)
   if (!state || 'wokeAt' in state) {
-    const { paneKey } = row
-    const { revision } = saved
-    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.wokeAt)
+    endThreadSnooze(store, row.paneKey, state?.wokeAt)
+  }
+}
+
+/** `wokeAt`: when it ended by itself, for the thread to show that it woke. */
+export function endThreadSnooze(store: Store, paneKey: string, wokeAt?: number): void {
+  const saved = threadSnoozes(store)?.[paneKey]
+  if (saved !== undefined) {
+    const revision = revisionOf(saved)
+    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, wokeAt)
   }
 }
 

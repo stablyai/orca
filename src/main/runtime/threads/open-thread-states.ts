@@ -27,14 +27,19 @@ export function openThreadIdentity(
     : undefined
 }
 
+type RunningRow = Pick<
+  RuntimeWorktreeAgentSource,
+  'paneKey' | 'state' | 'updatedAt' | 'restoredUnconfirmed' | 'mainAgent' | 'structuredHost'
+>
+
 /** The agents that work or wait on the person, with every agent that started one of them. */
 export function runningPanes(
-  rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>,
+  rows: Iterable<RunningRow>,
   orchestration: Orchestration,
   now: number
 ): ReadonlySet<string> {
   const running = new Set<string>()
-  for (const source of rowSources.values()) {
+  for (const source of rows) {
     const live = { ...source, structuredHostOwned: source.structuredHost === 'owned' || undefined }
     if (!isFreshNonDoneAgentStatus(live, now)) {
       continue
@@ -86,7 +91,7 @@ export function openThreadState(
   // Done clears a snooze, so one that is still there came later.
   const snooze = snoozeOrWake(store, paneKey, status, now)
   if (!snooze && !running && choice?.state === 'done' && choiceHolds(choice, threadTurn(status))) {
-    return { id, state: 'done', doneAt: choice.at }
+    return { id, state: 'done', doneAt: choice.doneAt ?? choice.at }
   }
   return { id, state: 'open', ...snooze, ...(running ? { running: true } : {}) }
 }

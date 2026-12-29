@@ -7,14 +7,14 @@ import {
 } from '#shared/threads/thread-record'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
-import { threadSnoozes } from '../push/notifications/thread-notification-snoozes'
+import { threadSnoozes, writeThreadSnooze } from '../push/notifications/thread-notification-snoozes'
 
 /** This host's saved threads: done and closed ones, and their snoozes. */
 export class ThreadRecordStore {
   private saved: unknown
   private parsed: ThreadRecords = {}
 
-  constructor(private readonly host: Pick<RuntimeHost, 'store'>) {}
+  constructor(private readonly host: Pick<RuntimeHost, 'store' | 'requireStore'>) {}
 
   /** The same object until a record changes. */
   records(): ThreadRecords {
@@ -33,6 +33,22 @@ export class ThreadRecordStore {
 
   snooze(pane: string): ThreadNotificationSnooze | number | undefined {
     return this.host.store ? threadSnoozes(this.host.store)?.[pane] : undefined
+  }
+
+  hasSnoozes(): boolean {
+    const { store } = this.host
+    const now = Date.now()
+    return Object.values((store && threadSnoozes(store)) ?? {}).some(
+      (row) => typeof row === 'object' && !('cleared' in row) && row.until > now
+    )
+  }
+
+  /** Answers the revision it was saved under. */
+  setSnooze(
+    pane: string,
+    snooze: (Partial<ThreadNotificationSnooze> & { until: number }) | undefined
+  ): number {
+    return writeThreadSnooze(this.host.requireStore(), pane, snooze)
   }
 
   /** Opening or reading a thread that woke is what ends its Woke mark. */

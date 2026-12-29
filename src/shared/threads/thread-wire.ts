@@ -30,3 +30,15 @@ export type ClosedThread = Pick<ThreadState, 'id' | 'snoozedForMs' | 'snoozedUnt
 export type ThreadsListResult =
   | { revision: string; unchanged: true }
   | { revision: string; threads: ClosedThread[] }
+
+export type ThreadAction = 'done' | 'reopen' | 'snooze' | 'wake' | 'delete' | 'undo'
+
+/** `change` is what a later undo takes back. `closed`: the tab closed too, so Undo also reopens the thread. */
+export type ThreadsChangeResult = { change: string; closed?: true }
+
+/** The messages `threads.change` refuses with. */
+export type ThreadChangeRefusal =
+  | 'thread_running'
+  | 'thread_changed'
+  | 'thread_missing'
+  | 'thread_close_failed'

@@ -1,11 +1,16 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
-import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
+import {
+  closedThreadDoneAt,
+  threadKey,
+  type ThreadIdentity,
+  type ThreadRecord
+} from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
 import { snoozeOrWake } from './open-thread-states'
 import type { ThreadRecordStore } from './thread-record-store'
 
-export function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
+export function canReopen({ chat, provider, agent }: ThreadIdentity): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
 }
 
