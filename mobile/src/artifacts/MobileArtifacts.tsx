@@ -26,7 +26,7 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { MobileArtifact } from './artifact-list'
+import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
 import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
 import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
@@ -150,7 +150,7 @@ function ArtifactLibrary({
   const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
-      const composed = toComposedSearchQuery(needle)
+      const composed = toComposedSearchQuery(foldArtifactSearchText(needle))
       const matches = items.filter((item) => includesComposedSearchText(item.searchText, composed))
       return matches.length
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
