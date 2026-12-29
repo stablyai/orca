@@ -33,6 +33,7 @@ import {
   nativeChatFindHostIndexAt,
   nativeChatFindPlaceOf,
   nativeChatFindSettledKey,
+  type NativeChatFindMerge,
   type NativeChatHostFind
 } from './native-chat-host-find'
 
@@ -56,6 +57,59 @@ type SearchRequest = { search: NativeChatHostFind['search'] | undefined; query: 
 type SearchAnswer = {
   request: SearchRequest
   result: (NativeChatFindResult & { range: DrawnRange | undefined }) | null
+}
+
+type HostSelection = { index: number; landed: boolean }
+type HostTarget = { host: number; pending?: { from: number; distance: number } }
+type HostStep = HostTarget & { controller: AbortController }
+
+function nextTarget(
+  merge: NativeChatFindMerge,
+  drawn: number,
+  active: HostSelection | null,
+  distance: number
+): HostTarget | { drawn: number } {
+  const { positions, total, extrasAt } = merge
+  const stored = total - extrasAt.length
+  // The old window can't place files and tools around a jump that just landed.
+  if (active?.landed && extrasAt.length && stored) {
+    return {
+      host: (active.index + distance + stored) % stored,
+      pending: { from: active.index, distance }
+    }
+  }
+  const place = active ? nativeChatFindPlaceOf(merge, active.index) : (positions[drawn] ?? -1)
+  // A scroll can select a row the host hasn't placed yet.
+  if (place < 0 && drawn >= 0 && positions[drawn + distance] !== undefined) {
+    return { drawn: drawn + distance }
+  }
+  const next =
+    place < 0 ? (distance > 0 ? 0 : total - 1) : (((place + distance) % total) + total) % total
+  const index = positions.indexOf(next)
+  return index === -1 ? { host: nativeChatFindHostIndexAt(merge, next) } : { drawn: index }
+}
+
+/** Resolve repeated steps against the window returned by the indexed search, including hidden hits. */
+async function locateStep(
+  step: HostStep,
+  search: (index: number) => Promise<NativeChatFindResult>,
+  merge: (answer: NativeChatFindResult) => NativeChatFindMerge
+): Promise<{ answer: NativeChatFindResult; drawn?: number }> {
+  const answer = await search(step.host)
+  step.controller.signal.throwIfAborted()
+  const pending = step.pending
+  step.pending = undefined
+  if (pending && answer.complete && answer.match) {
+    const origin = { index: pending.from, landed: false }
+    const target = nextTarget(merge(answer), -1, origin, pending.distance)
+    if ('drawn' in target) {
+      return { answer, drawn: target.drawn }
+    }
+    if (target.host !== step.host) {
+      return { answer: await search(target.host) }
+    }
+  }
+  return { answer }
 }
 
 /** Whole-chat Find: the host counts settled stored messages, the drawn transcript adds live, tool
@@ -87,11 +141,11 @@ export function useNativeChatHostFind({
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
-  const [hostActive, setHostActive] = useState<{ index: number; landed: boolean } | null>(null)
+  const [hostActive, setHostActive] = useState<HostSelection | null>(null)
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
-  const stepRef = useRef<AbortController | null>(null)
+  const stepRef = useRef<HostStep | null>(null)
   // A bar restored with its chat has searched already: it keeps the reader's place.
   const searchedQueryRef = useRef<string | null>(restoredQuery ?? null)
   const items = host?.items
@@ -185,6 +239,9 @@ export function useNativeChatHostFind({
     allMatchesRef.current = allMatches
     setDrawnMatches(matches)
     if (moved) {
+      if (stepRef.current?.pending) {
+        stepRef.current.controller.abort()
+      }
       setHostActive((step) => (step?.landed ? null : step))
     }
     settleLanding(matches, allMatches)
@@ -224,7 +281,7 @@ export function useNativeChatHostFind({
   useEffect(() => {
     // A new query, or Find stopping, drops a step or landing still on its way.
     return () => {
-      stepRef.current?.abort()
+      stepRef.current?.controller.abort()
       dropLanding()
       setHostActive(null)
     }
@@ -273,7 +330,7 @@ export function useNativeChatHostFind({
     }
     const landing = landingRef.current
     if (!current.result) {
-      stepRef.current?.abort()
+      stepRef.current?.controller.abort()
     }
     if (landing) {
       // Keep the first hit's matching rule until its row opens or fails.
@@ -289,92 +346,80 @@ export function useNativeChatHostFind({
     () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
   )
-  const drawnPlace =
-    merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
-
-  const pendingIndex = hostActive?.landed && drawnPlace >= 0 ? undefined : hostActive?.index
-
-  const step = useCallback(
-    (direction: 1 | -1) => {
-      if (!merge || !search || !current) {
-        drawn.step(direction)
-        return
-      }
-      const { total, positions } = merge
-      if (total === 0) {
-        return
-      }
-      const activePlace =
-        pendingIndex === undefined ? drawnPlace : nativeChatFindPlaceOf(merge, pendingIndex)
-      const next =
-        activePlace < 0
-          ? direction > 0
-            ? 0
-            : total - 1
-          : (activePlace + direction + total) % total
-      // After a scroll, the selected row can be drawn before the host can place it.
-      const adjacent = drawn.activeIndex + direction
-      const index =
-        activePlace < 0 && drawn.activeIndex >= 0 && positions[adjacent] !== undefined
-          ? adjacent
-          : positions.indexOf(next)
-      stepRef.current?.abort()
-      dropLanding()
-      if (index !== -1) {
-        setHostActive(null)
-        drawn.select(index)
-        return
-      }
-      const hostIndex = nativeChatFindHostIndexAt(merge, next)
-      setHostActive({ index: hostIndex, landed: false })
-      const controller = new AbortController()
-      stepRef.current = controller
-      const incompleteStep = (): void => {
-        // Only the answer that supplied this index can be invalidated by it.
-        setAnswer((latest) => (latest === current ? { request, result: null } : latest))
-        setHostActive(null)
-      }
-      void search({ query, range, index: hostIndex }, controller.signal)
-        .then((answer) => {
-          if (!controller.signal.aborted) {
-            if (!answer.complete) {
-              incompleteStep()
-            } else if (answer.match) {
-              // This step can place the new window's tool and file hits before its recount.
-              if (range !== current.result?.range) {
-                setAnswer((latest) =>
-                  latest === current ? { request, result: { ...answer, range } } : latest
-                )
-              }
-              landRef.current(answer.match, query)
-            } else {
-              setHostActive(null)
-            }
-          }
-        })
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) {
-            if (error instanceof Error && error.name === 'AbortError') {
-              setHostActive(null)
-            } else {
-              incompleteStep()
-            }
-          }
-        })
-    },
-    [current, drawn, drawnPlace, merge, pendingIndex, query, range, request, search]
-  )
-
-  if (!merge || !result) {
+  if (!merge || !result || !search || !current) {
     return { ...drawn, incomplete }
   }
+  const drawnPlace = merge.positions[drawn.activeIndex] ?? -1
+  const activeHost = hostActive?.landed && drawnPlace >= 0 ? null : hostActive
+  const step = async (direction: 1 | -1): Promise<void> => {
+    if (!merge.total) {
+      return
+    }
+    const prior = stepRef.current
+    if (prior?.pending && !prior.controller.signal.aborted) {
+      prior.pending.distance += direction
+      return
+    }
+    prior?.controller.abort()
+    dropLanding()
+    const target = nextTarget(merge, drawn.activeIndex, activeHost, direction)
+    if ('drawn' in target) {
+      setHostActive(null)
+      drawn.select(target.drawn)
+      return
+    }
+    const controller = new AbortController()
+    const jump: HostStep = { ...target, controller }
+    stepRef.current = jump
+    const lookup = (index: number): Promise<NativeChatFindResult> => {
+      if (!jump.pending) {
+        setHostActive({ index, landed: false })
+      }
+      return search({ query, range, index }, controller.signal)
+    }
+    // An indexed search can place this window's extras, but mustn't overwrite a newer count.
+    const update = (value: SearchAnswer['result']): void =>
+      setAnswer((latest) => (latest === current ? { request, result: value } : latest))
+    try {
+      const { answer, drawn: local } = await locateStep(jump, lookup, (answer) =>
+        mergeNativeChatFindMatches(drawnMatchesRef.current, answer, range, itemOf)
+      )
+      controller.signal.throwIfAborted()
+      if (!answer.complete) {
+        update(null)
+        setHostActive(null)
+        return
+      }
+      if (range !== result.range) {
+        update({ ...answer, range })
+      }
+      if (local !== undefined) {
+        setHostActive(null)
+        drawn.select(local)
+      } else if (answer.match) {
+        setHostActive({ index: answer.match.index, landed: false })
+        landRef.current(answer.match, query)
+      } else {
+        setHostActive(null)
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        jump.pending = undefined
+        if (!(error instanceof Error && error.name === 'AbortError')) {
+          update(null)
+        }
+        setHostActive(null)
+      }
+    }
+  }
+
   // Step through every hit, but don't renumber stored matches as tools and files scroll in and out.
   const stored = result.totalMatches
   return {
     matchCount: stored || merge.total,
     activeIndex:
-      pendingIndex ?? (stored ? nativeChatFindHostIndexAt(merge, drawnPlace) : drawnPlace),
-    step,
+      activeHost?.index ?? (stored ? nativeChatFindHostIndexAt(merge, drawnPlace) : drawnPlace),
+    step: (direction) => void step(direction),
     incomplete
   }
 }
