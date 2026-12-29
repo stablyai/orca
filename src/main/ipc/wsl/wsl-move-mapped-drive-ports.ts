@@ -54,7 +54,9 @@ export function wslMoveMappedDrivePorts(
           readNow: (letter) => readWslMappedDriveShareNow(letter)
         },
         windowsGitVerdict: windowsGitWorktreeVerdict,
-        isDistroRunning: (distro) => isWslDistroRunning(distro),
+        // Asked now: a "stopped" list cached earlier misses a start outside Orca.
+        isDistroRunning: (distro) =>
+          isWslDistroRunning(distro, { startedAfter: performance.now() }),
         driveWorkspaces: {
           savedWorktreeIds: () => [
             ...Object.keys(store.getAllWorktreeMeta()),

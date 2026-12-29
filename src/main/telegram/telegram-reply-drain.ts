@@ -11,9 +11,11 @@ import {
 import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
+  localPostsSettled,
   localReplyText,
   sentOutboxPost
 } from '../external-conversations/local-connector-replies'
+import { mapTelegramActionError } from './telegram-action-refs'
 import { noteTelegramPost } from './telegram-own-posts'
 import {
   parseTelegramConversationExternalId,
@@ -225,6 +227,11 @@ async function drainAnswer(
   const clearAcks = () => {
     void p.clearAckReactions?.(group.map((r) => r.deliveryId))?.catch(() => undefined)
   }
+  const settled = (refusal: string | null) =>
+    localPostsSettled(
+      group.map((r) => r.deliveryId),
+      refusal
+    )
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
@@ -285,6 +292,7 @@ async function drainAnswer(
         .catch(() => undefined)
     }
     await ack()
+    settled(null)
     clearAcks()
     notifyLocalLeaveLineTaken('telegram', externalId, fill.turnStartedAt)
     return 'done'
@@ -296,6 +304,9 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
+      const { message } = mapTelegramActionError(error, 'that group')
+      const partly = message.replace('Nothing sent.', 'Only its first part was posted.')
+      settled(progress.chunksSent > 0 ? partly : message)
       await ack().catch(() => p.onRetryAfter?.(15_000))
       clearAcks()
       return 'next'

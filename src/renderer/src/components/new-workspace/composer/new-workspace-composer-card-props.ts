@@ -188,6 +188,7 @@ export type NewWorkspaceComposerCardProps = {
   canUseSparseCheckout: boolean
   sparsePresets: SparsePreset[]
   sparseSelectedPresetId: string | null
+  sparseSelectedPresetName?: string | null
   onSparseSelectPreset: (preset: SparsePreset | null) => void
   sparseControlsEnabled?: boolean
   onAddProjectOverride?: () => void

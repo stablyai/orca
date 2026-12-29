@@ -65,6 +65,7 @@ import {
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
+  MoveTabToWorkspaceDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -206,6 +207,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
             <NodeDistMirrorDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'move-tab-to-workspace' ? (
+          <ModalBoundary boundaryId="modal.move-tab-to-workspace" resetKey>
+            <MoveTabToWorkspaceDialog />
           </ModalBoundary>
         ) : null}
         <AgentCliUpdateFailedDialogHost />
