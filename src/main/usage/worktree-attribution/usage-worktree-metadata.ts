@@ -1,18 +1,20 @@
 import { basename } from 'node:path'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getRepoMainWorktreeId,
   splitWorktreeId,
   splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   getRepoRoutingConnectionId,
-  isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { UsageWorktreeCatalog } from '../usage-store-host'
 
@@ -37,11 +39,13 @@ export type UsageProjectGroupHostRef = {
   executionHostId?: string | null
 }
 
+export type UsageWorktreeMeta = Pick<WorktreeMeta, 'displayName' | 'taskFolderRoot' | 'hostId'>
+
 export type UsageWorktreeSource = {
   getRepos: () => Repo[]
   getFolderWorkspaces?: () => UsageFolderWorkspaceRef[]
   getProjectGroups?: () => UsageProjectGroupHostRef[]
-  getAllWorktreeMeta: () => Record<string, Pick<WorktreeMeta, 'displayName'>>
+  getAllWorktreeMeta: () => Record<string, UsageWorktreeMeta>
   /** Worktrees seen before, removed ones included, keyed by id with their display names. */
   getRememberedWorktreeDisplayNames: () => ReadonlyMap<string, string>
   /** Resolves once remembered worktrees are read; attribution before that would drop removed ones. */
@@ -111,7 +115,8 @@ export function loadKnownUsageWorktreesByRepo(
 
   // Background analytics must not spawn git scans that re-touch macOS protected folders.
   const liveMeta = store.getAllWorktreeMeta()
-  for (const [worktreeId, meta] of Object.entries(liveMeta)) {
+  const liveEntries = Object.entries(liveMeta)
+  for (const [worktreeId, meta] of liveEntries) {
     addWorktree(worktreeId, meta.displayName, false)
   }
 
@@ -143,6 +148,32 @@ export function loadKnownUsageWorktreesByRepo(
         displayName: workspace.name || getDefaultUsageWorktreeLabel(workspace.folderPath)
       }
     ])
+  }
+
+  const owners = createRepoRowExecutionHostLookup(repos)
+  for (const [worktreeId, meta] of liveEntries) {
+    const root = meta.taskFolderRoot?.trim()
+    if (!root) {
+      continue
+    }
+    const repoId = splitWorktreeId(worktreeId)?.repoId
+    const repo = repoId && owners.byHost(repoId, LOCAL_EXECUTION_HOST_ID)
+    if (
+      !repo ||
+      !isRepoOnCatalogHost(repo) ||
+      (meta.hostId ? meta.hostId !== LOCAL_EXECUTION_HOST_ID : owners.rowsFor(repo.id).length !== 1)
+    ) {
+      continue
+    }
+    const canonicalPath = canonicalWorktreePath(root)
+    if (!claimedPaths.has(canonicalPath)) {
+      claimedPaths.add(canonicalPath)
+      worktreesByRepo.get(repo.id)?.push({
+        worktreeId,
+        path: root,
+        displayName: meta.displayName || getDefaultUsageWorktreeLabel(root)
+      })
+    }
   }
 
   for (const [worktreeId, displayName] of store.getRememberedWorktreeDisplayNames()) {

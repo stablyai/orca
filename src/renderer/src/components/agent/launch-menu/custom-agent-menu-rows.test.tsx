@@ -8,10 +8,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { ProjectedAgentMenuItems } from './AgentMenuItems'
-import type { NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 const CUSTOM_AGENT = {
   id: 'aione',

@@ -9,6 +9,13 @@ import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
+const deletionsInFlight = new Set<Promise<void>>()
+
+/** Resolves once every deletion started so far has finished or failed. */
+export async function untitledFileDeletionsSettled(): Promise<void> {
+  await Promise.all(deletionsInFlight)
+}
+
 export function deleteUntouchedUntitledFile(getState: () => AppState, file: OpenFile): void {
   const hasRetainedView = () =>
     getState().openFiles.some((candidate) => mayShareEditorBackingFile(candidate, file))
@@ -30,10 +37,10 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
   }
   const guarded = { ...context, target: pairing.target }
   // Delete only still-empty placeholders; agents/external editors/paired clients may write unseen content.
-  void loadChunkWithRetry(() => import('@/runtime/files/mutations/runtime-file-mutation-client'), {
-    reloadKey: 'untitled-file-cleanup',
-    canRecover: () => false
-  })
+  const deletion: Promise<void> = loadChunkWithRetry(
+    () => import('@/runtime/files/mutations/runtime-file-mutation-client'),
+    { reloadKey: 'untitled-file-cleanup', canRecover: () => false }
+  )
     .then(async ({ deleteRuntimePath, deleteRuntimeRelativePath }) => {
       if (!pairing.isCurrent() || hasRetainedView()) {
         return
@@ -48,6 +55,8 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
       }
     })
     .catch(() => {})
+    .finally(() => deletionsInFlight.delete(deletion))
+  deletionsInFlight.add(deletion)
 }
 
 const EMPTY_DISK_SIGNATURE = getDiskBaselineSignature('')

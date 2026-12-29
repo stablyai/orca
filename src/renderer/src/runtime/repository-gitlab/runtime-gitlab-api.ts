@@ -70,8 +70,7 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         }
       }
     },
-    // The host's gitlab.listWorkItems has no WSL gate, so the wake flag is dropped.
-    listWorkItems: ({ wakeWslDistro: _wake, ...args }) =>
+    listWorkItems: (args) =>
       route<GitLabApiResult<'listWorkItems'>>(GITLAB_WEB_RPC_METHODS.listWorkItems, args),
     issue: () => Promise.resolve(null),
     listIssues: async (args) => {
@@ -116,7 +115,7 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
       }),
     todos: (args) => route<GitLabApiResult<'todos'>>(GITLAB_WEB_RPC_METHODS.todos, args),
     // Why: the owner guard names a host as this client sees it; the server resolves the repo itself.
-    // The host gates its reads: a poll (`background`) stays passive, an open or Refresh may wake (E9).
+    // The host gates its reads: a poll (`background`) stays passive, an open or Refresh may wake.
     workItemDetails: ({ repoOwnerExecutionHostId: _owner, background, ...args }) =>
       route<GitLabApiResult<'workItemDetails'>>(GITLAB_WEB_RPC_METHODS.workItemDetails, {
         ...args,

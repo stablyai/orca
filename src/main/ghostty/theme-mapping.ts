@@ -158,9 +158,11 @@ async function resolveTheme(
   const themes = [...claimedThemes.values(), ...existingThemes]
   const findTheme = (label: string): TerminalCustomTheme | undefined => {
     const key = label.normalize().toLowerCase()
-    return themes.find(
+    const matches = themes.filter(
       (theme) => theme.source === 'ghostty' && theme.name.normalize().toLowerCase() === key
     )
+    // Older imports could save two spellings of one name as separate themes.
+    return matches.find((theme) => theme.name === label) ?? matches[0]
   }
   let existing = findTheme(name)
   const claimed = claimedThemes.get(existing?.id ?? `ghostty:${normalizeTerminalThemeId(name)}`)

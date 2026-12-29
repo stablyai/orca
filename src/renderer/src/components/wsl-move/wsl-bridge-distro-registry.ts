@@ -10,9 +10,11 @@ import {
   type WslBridgeDistroRegistry
 } from './wsl-bridge-removal-notice-eligibility'
 
-export const useWslBridgeDistroRegistry = create<{ registry: WslBridgeDistroRegistry }>(() => ({
-  registry: null
-}))
+/** `checked`: a read settled, so a null registry means it couldn't be read, not that it is pending. */
+export const useWslBridgeDistroRegistry = create<{
+  registry: WslBridgeDistroRegistry
+  checked: boolean
+}>(() => ({ registry: null, checked: false }))
 
 let inFlight: Promise<void> | null = null
 /** The latest request; an older, slower read must not overwrite a newer answer. */
@@ -27,6 +29,7 @@ export function refreshWslBridgeDistroRegistry({
 }: { fresh?: boolean } = {}): Promise<void> {
   const read = window.api.wslMove?.distroRegistrations
   if (!read) {
+    useWslBridgeDistroRegistry.setState({ checked: true })
     return Promise.resolve()
   }
   if (inFlight && !fresh) {
@@ -41,10 +44,10 @@ export function refreshWslBridgeDistroRegistry({
       if (request !== latestRequest) {
         return
       }
-      const { registry } = useWslBridgeDistroRegistry.getState()
+      const { registry, checked } = useWslBridgeDistroRegistry.getState()
       const next = nextWslBridgeDistroRegistry(registry, distros)
-      if (next !== registry) {
-        useWslBridgeDistroRegistry.setState({ registry: next })
+      if (next !== registry || !checked) {
+        useWslBridgeDistroRegistry.setState({ registry: next, checked: true })
       }
     })
     .finally(() => {
@@ -73,4 +76,24 @@ export function useWslBridgeDistroRegistryRefresh(enabled: boolean, onFocus: boo
     window.addEventListener('focus', onWindowFocus)
     return () => window.removeEventListener('focus', onWindowFocus)
   }, [enabled, onFocus])
+}
+
+let watchers = 0
+const reread = (): void => void refreshWslBridgeDistroRegistry()
+
+/** Reads once and on window focus while any offline mark or strip is on screen, shared by all of them. */
+export function useWslBridgeDistroRegistryWatch(): void {
+  useEffect(() => {
+    watchers += 1
+    if (watchers === 1) {
+      reread()
+      window.addEventListener('focus', reread)
+    }
+    return () => {
+      watchers -= 1
+      if (watchers === 0) {
+        window.removeEventListener('focus', reread)
+      }
+    }
+  }, [])
 }

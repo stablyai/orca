@@ -4,12 +4,12 @@ import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate } from '@/i18n/use-translate'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   MAX_CUSTOM_TUI_AGENTS,
   type CustomTuiAgent
-} from '../../../../../../shared/agent-launch/catalog/custom-tui-agents'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-launch/catalog/custom-tui-agents'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { CustomTuiAgentDialog } from './CustomTuiAgentDialog'

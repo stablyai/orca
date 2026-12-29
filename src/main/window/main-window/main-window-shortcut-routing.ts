@@ -60,6 +60,9 @@ export function installMainWindowShortcutRouting(args: {
       return false
     }
     event.preventDefault()
+    if (!isAutoRepeat) {
+      mainWindow.webContents.send('ui:windowShortcutConsumed')
+    }
     if (dispatch === 'consume') {
       return true
     }

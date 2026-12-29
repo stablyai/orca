@@ -59,17 +59,82 @@ export function resolveSleepScope(
   }
 }
 
-/** Host-blind match, for readers that only know the bare workspace id. */
-export function anySleepKeyNames(
-  keys: Iterable<HostScopedWorktreeKey>,
-  worktreeId: string,
-  holds?: (key: HostScopedWorktreeKey) => boolean
-): boolean {
-  const wanted = worktreeIdentityKey(worktreeId)
-  for (const key of keys) {
-    if (getWorktreeIdFromHostIdentity(key) === wanted && (!holds || holds(key))) {
+/** Host-scoped sleep map with an O(1) worktree-id index for host-blind lookups. */
+export class WorktreeSleepStateMap<V> {
+  private readonly entriesByKey = new Map<HostScopedWorktreeKey, V>()
+  private readonly keysByWorktreeId = new Map<string, Set<HostScopedWorktreeKey>>()
+
+  get size(): number {
+    return this.entriesByKey.size
+  }
+
+  has(key: HostScopedWorktreeKey): boolean {
+    return this.entriesByKey.has(key)
+  }
+
+  get(key: HostScopedWorktreeKey): V | undefined {
+    return this.entriesByKey.get(key)
+  }
+
+  set(key: HostScopedWorktreeKey, value: V): this {
+    if (!this.entriesByKey.has(key)) {
+      const worktreeId = getWorktreeIdFromHostIdentity(key)
+      let keys = this.keysByWorktreeId.get(worktreeId)
+      if (!keys) {
+        keys = new Set()
+        this.keysByWorktreeId.set(worktreeId, keys)
+      }
+      keys.add(key)
+    }
+    this.entriesByKey.set(key, value)
+    return this
+  }
+
+  delete(key: HostScopedWorktreeKey): boolean {
+    if (!this.entriesByKey.delete(key)) {
+      return false
+    }
+    const worktreeId = getWorktreeIdFromHostIdentity(key)
+    const keys = this.keysByWorktreeId.get(worktreeId)
+    if (keys) {
+      keys.delete(key)
+      if (keys.size === 0) {
+        this.keysByWorktreeId.delete(worktreeId)
+      }
+    }
+    return true
+  }
+
+  clear(): void {
+    this.entriesByKey.clear()
+    this.keysByWorktreeId.clear()
+  }
+
+  keys(): MapIterator<HostScopedWorktreeKey> {
+    return this.entriesByKey.keys()
+  }
+
+  values(): MapIterator<V> {
+    return this.entriesByKey.values()
+  }
+
+  hasWorktree(
+    worktreeId: string,
+    holds?: (value: V, key: HostScopedWorktreeKey) => boolean
+  ): boolean {
+    const keys = this.keysByWorktreeId.get(worktreeIdentityKey(worktreeId))
+    if (!keys) {
+      return false
+    }
+    if (!holds) {
       return true
     }
+    for (const key of keys) {
+      const value = this.entriesByKey.get(key)
+      if (value !== undefined && holds(value, key)) {
+        return true
+      }
+    }
+    return false
   }
-  return false
 }

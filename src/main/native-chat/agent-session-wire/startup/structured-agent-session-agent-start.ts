@@ -30,12 +30,13 @@ import {
 import {
   provenAgentSessionStartFailure,
   retryableAgentSessionAcquisition,
-  type AgentSessionStartReplayKey
+  type AgentSessionStartFailure
 } from './structured-agent-session-start-failure'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { failedCreateRefusal } from '../acquisition/structured-agent-session-failed-create-refusal'
 import { isLaunchAccountFenced } from '../providers/structured-agent-session-adapter-errors'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { startFailureDiagnosticOf } from './structured-agent-session-failure-text'
 import {
   joinClosingStructuredAgentSessionChild,
@@ -50,7 +51,7 @@ import {
 /** Preserve attach refusal verdicts so callers distinguish recovery in progress from permanent loss. */
 export type StructuredAgentSessionResumeOutcome =
   | { ok: true }
-  | {
+  | (Pick<AgentSessionStartFailure, 'replayOnce' | 'replayAccount' | 'replayReason'> & {
       ok: false
       refusal: AgentSessionWireRefusal
       /** Provider diagnostic is host-only, never part of the refusal. */
@@ -61,13 +62,13 @@ export type StructuredAgentSessionResumeOutcome =
       expired?: true
       argumentProblem?: AgentSessionArgumentProblem
       retry?: boolean
-      /** The verdict's single-use allowance: a send's start replays it once at most. */
-      replayOnce?: AgentSessionStartReplayKey
       /** A replayed start's launch resolved to another account than its replay was allowed for. */
       accountFenced?: true
       failure?: SubmissionRejectionFact
       startKey?: string | null
-    }
+      /** The start failed only after it had published an agent child. */
+      childPublished?: true
+    })
 
 const AGENT_START_CALLER_KEY = 'trusted-local:agent-start'
 
@@ -120,17 +121,6 @@ export async function claimStructuredAgentSessionAgent(
         )
     )
   }
-}
-
-export async function startStructuredAgentSessionAgent(
-  context: StructuredAgentSessionAttachContext,
-  sessionId: string,
-  startedFor?: string
-): Promise<StructuredAgentSessionResumeOutcome> {
-  const claim = await context.serialize(sessionId, async () =>
-    claimStructuredAgentSessionAgent(context, sessionId, startedFor)
-  )
-  return claim.outcome
 }
 
 export function startStructuredAgentSessionAgentForOperation(
@@ -295,7 +285,9 @@ export function structuredAgentSessionStartRefused(
     ...(expired ? { expired: true as const } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(failure ? { failure: failure.fact } : {}),
-    ...(replayOnce === undefined ? {} : { replayOnce }),
+    ...(replayOnce === undefined
+      ? {}
+      : { replayOnce, replayAccount: failure?.replayAccount, replayReason: failure?.replayReason }),
     ...(isLaunchAccountFenced(error) ? { accountFenced: true as const } : {}),
     retry
   }
@@ -317,10 +309,7 @@ function settledResumeRefusal(
     return null
   }
   return failedCreateRefusal(
-    agentSessionRefusalFromReference(
-      reference,
-      outcome.message ?? (error instanceof Error ? error.message : String(error))
-    ),
+    agentSessionRefusalFromReference(reference, outcome.message ?? errorMessage(error)),
     outcome.status,
     context.deps.store.getRecord(sessionId)
   )

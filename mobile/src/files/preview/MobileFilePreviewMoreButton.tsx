@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import type { HostInstance } from 'react-native'
-import { Copy, FileText, Link, MoreHorizontal, Share } from 'lucide-react-native'
+import { Copy, Download, FileText, Link, MoreHorizontal, Share } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -13,6 +13,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../navigation/workspace-execution-host'
+import type { MobileFilePreviewShare } from './use-mobile-file-preview-share'
 import { sourceFileOpenRun } from '../session-documents/mobile-source-file-open-operations'
 import { selectOpenedSessionFileTab } from '../../source-control/review/diff-state/select-opened-session-file-tab'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -24,7 +25,7 @@ type Props = {
   source: MobileFilePreviewSource | null
   /** What Copy path copies: the workspace-relative path, or an artifact's absolute one. */
   path: string
-  share: { busy: boolean; onPress: () => void } | null
+  share: Pick<MobileFilePreviewShare, 'busy' | 'onPress' | 'saveVideo'> | null
   preview: MobileFilePreviewResult
   /** While editing, Copy takes the draft. */
   draft: string | null
@@ -41,7 +42,7 @@ type Options = Omit<Props, 'source' | 'preview' | 'draft'> & {
   truncated: boolean
 }
 
-/** A file preview's ⋯: copy it, copy its path, share it, or open it as a tab in the session. */
+/** A file preview's ⋯: copy it, copy its path, save a video, share it, or open it as a tab in the session. */
 export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }: Props) {
   const t = useMobileTranslation()
   const moreRef = useRef<HostInstance>(null)
@@ -79,6 +80,7 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
   const { worktreeId, path, share, text, truncated, showToast, client } = options
+  const saveVideo = share?.saveVideo
   // The open in flight. Leaving or covering the preview (the stack keeps it mounted under a pushed
   // file) drops it, so a late reply neither switches the session's tab nor navigates.
   const attemptRef = useRef<object | null>(null)
@@ -162,13 +164,26 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
       disabled: path.length === 0,
       onPress: () => copy(path, t('session.useMarkdownActions.pathCopied', 'Path copied'))
     },
+    ...(share && saveVideo
+      ? [
+          {
+            id: 'saveVideo',
+            label: t('files.filePreviewActions.saveVideo', 'Save video'),
+            icon: Download,
+            disabled: share.busy,
+            closeBeforePress: true,
+            onPress: () =>
+              saveVideo(() => showToast(t('files.filePreviewActions.videoSaved', 'Video saved')))
+          }
+        ]
+      : []),
     ...(share
       ? [
           {
             id: 'share',
             label: t('files.fileExplorerRowActions.share', 'Share'),
             icon: Share,
-            loading: share.busy,
+            disabled: share.busy,
             // The share sheet opens over the page; the menu goes first, as iOS can't stack them.
             closeBeforePress: true,
             onPress: share.onPress

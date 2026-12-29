@@ -7,6 +7,7 @@ import {
   MobileOfflineState,
   MobileStateView
 } from '../../../components/feedback/MobileStateView'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
@@ -105,6 +106,35 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
+    const branchError =
+      filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
+    const loadError = readError || branchError
+    if (loadError) {
+      return offline ? (
+        <MobileOfflineState onReconnect={onRetry} />
+      ) : (
+        <MobileLoadErrorState
+          title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
+          error={loadError}
+          onRetry={onRetry}
+        />
+      )
+    }
+    // No base ref, or a host without compare support: reading again cannot help.
+    if (filter === 'branch' && !screenState.branchCompare) {
+      return (
+        <MobileStateView
+          icon={ListChecks}
+          title={t('components.diffReviewBody.reviewUnavailable', 'Review Unavailable')}
+          message={t(
+            'sourceControl.fileRows.committedUnavailable',
+            'Committed changes unavailable.'
+          )}
+          action={{ label: t('common.back', 'Back'), onPress: onBack }}
+        />
+      )
+    }
     return (
       <MobileStateView
         icon={ListChecks}

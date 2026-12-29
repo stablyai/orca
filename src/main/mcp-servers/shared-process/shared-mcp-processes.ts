@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { stripInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
+import { stripInheritedOrcaIdentityEnv } from '../../pty/host-env/inherited-orca-identity-env'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
@@ -22,30 +22,23 @@ import {
 } from './shared-mcp-http-answers'
 import type { isInitializeRequest as IsInitializeRequestFn } from '@modelcontextprotocol/sdk/types.js'
 import type { SharedMcpLaunch, SharedMcpProcess, SharedMcpStartFailed } from './shared-mcp-process'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type SharedMcpRuntimeModules = {
   isInitializeRequest: typeof IsInitializeRequestFn
   SharedMcpProcess: typeof SharedMcpProcess
   SharedMcpStartFailed: typeof SharedMcpStartFailed
 }
-let runtimeModulesLoader: Promise<SharedMcpRuntimeModules> | null = null
 
-function loadSharedMcpRuntimeModules(): Promise<SharedMcpRuntimeModules> {
-  runtimeModulesLoader ??= Promise.all([
-    import('@modelcontextprotocol/sdk/types.js'),
-    import('./shared-mcp-process')
-  ])
-    .then(([{ isInitializeRequest }, { SharedMcpProcess, SharedMcpStartFailed }]) => ({
+const loadSharedMcpRuntimeModules = memoizeSuccessfulLoad((): Promise<SharedMcpRuntimeModules> =>
+  Promise.all([import('@modelcontextprotocol/sdk/types.js'), import('./shared-mcp-process')]).then(
+    ([{ isInitializeRequest }, { SharedMcpProcess, SharedMcpStartFailed }]) => ({
       isInitializeRequest,
       SharedMcpProcess,
       SharedMcpStartFailed
-    }))
-    .catch((error: unknown) => {
-      runtimeModulesLoader = null
-      throw error
     })
-  return runtimeModulesLoader
-}
+  )
+)
 
 /** A start that failed is answered as failed for this long, so agents retrying can't spawn in a loop. */
 const FAILED_START_MS = 10_000

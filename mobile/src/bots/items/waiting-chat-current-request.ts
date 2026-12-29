@@ -21,6 +21,7 @@ import type {
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 export type WaitingChatRequest = {
   fence: number
@@ -95,8 +96,6 @@ export function readWaitingChatRequest(
   return { result, cancel }
 }
 
-const noSubscription = (): (() => void) => () => {}
-
 /** The chat's prompt for its current status; null while loading a replacement, on failure, or when
  *  the host does not support currentRequests. */
 export function useWaitingChatRequest(
@@ -112,7 +111,7 @@ export function useWaitingChatRequest(
       : gates.hostCapabilities.includes(AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY) && relayed
   const feed = client && statusFeed ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const readStatus = useCallback(() => feed?.getSnapshot().get(sessionId), [feed, sessionId])

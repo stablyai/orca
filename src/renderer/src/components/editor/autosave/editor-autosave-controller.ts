@@ -6,20 +6,18 @@ import {
   type EditorSaveAndCloseDetail,
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
-} from './editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
   getAutosaveSubscriberInputs
 } from './editor-autosave-state-projections'
 import { createEditorSaveQueue } from '../save/queue/editor-save-queue'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
-import {
-  EDITOR_NOT_UTF8_SAVE_MESSAGE,
-  EDITOR_STALE_SAVE_MESSAGE
-} from '../save/queue/editor-save-disk-precondition'
+import { editorSaveRefusalMessage } from '../save/queue/editor-save-disk-precondition'
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
@@ -32,8 +30,8 @@ import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 } from '../../../../../shared/updater/updater-renderer-events'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
-const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
 const HOT_EXIT_ABORT_EVENTS = [
   ORCA_APP_RESTART_ABORTED_EVENT,
@@ -57,7 +55,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -78,6 +76,13 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         onNotClosed?.('not-saved')
         return
       }
+    } else if (onSavedOpen) {
+      // The unsaved text is only on the host, so the file stays dirty here; don't ask again.
+      dropEditsOnClose(fileId)
+    }
+    if (onSavedOpen) {
+      onSavedOpen()
+      return
     }
     if (tabId) {
       store.getState().closeUnifiedTab(tabId)
@@ -112,16 +117,18 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         return
       }
 
-      const trigger = detail.overwrite ? 'overwrite' : detail.convertToUtf8 ? 'convert' : 'user'
+      const trigger = detail.overwrite
+        ? detail.convertToUtf8
+          ? 'overwrite-convert'
+          : 'overwrite'
+        : detail.convertToUtf8
+          ? 'convert'
+          : detail.beforeStage
+            ? 'stage'
+            : 'user'
       const result = await queueSave(file, content ?? '', trigger)
       if (result !== 'written') {
-        detail.reject(
-          result === 'blocked-stale'
-            ? EDITOR_STALE_SAVE_MESSAGE
-            : result === 'not-utf8'
-              ? EDITOR_NOT_UTF8_SAVE_MESSAGE
-              : NOT_SAVED_MESSAGE
-        )
+        detail.reject(editorSaveRefusalMessage(result))
         return
       }
       detail.resolve()
@@ -145,8 +152,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       const discard = 'fileId' in detail && detail.discard === true
       if ('fileId' in detail) {
         matchingFiles = state.openFiles.filter((file) => file.id === detail.fileId)
-        // Views can republish discarded text while writes drain; keep autosave held until cleanup finishes.
-        if (discard) {
+        // Views can republish discarded text while writes drain, and a moving file must not be written at its old path; hold autosave until the caller is done.
+        if (discard || detail.hold) {
           release = holdAutoSave(new Set(matchingFiles.map((f) => editorFileHoldKey(state, f))))
         }
       } else {
@@ -159,7 +166,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     } catch (error) {
       // Settle failures must reject discard and release its hold rather than strand it.
       release?.()
-      detail.reject?.(error instanceof Error ? error.message : String(error))
+      detail.reject?.(errorMessage(error))
       return
     }
     if (release) {

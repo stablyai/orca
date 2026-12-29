@@ -94,6 +94,6 @@ export function hostNotebookEnvironment(
   if (hostFilePath === null || !move.inMovedRoot(hostFilePath)) {
     return null
   }
-  const interpreter = move.hostPath(environment.path)
+  const interpreter = move.hostDistroPath(environment.path)
   return interpreter === null ? null : [hostFilePath, { ...environment, path: interpreter }]
 }

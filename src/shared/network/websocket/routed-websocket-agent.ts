@@ -10,6 +10,7 @@ import {
   unbracketHost,
   type ConnectRequestOptions
 } from './env-proxy-websocket-agent'
+import { toError } from '../../errors/to-error'
 
 const MAX_CACHED_TLS_SESSIONS = 16
 // Inside the relay's control (15 s) and data (10 s) dial deadlines, with room left to go direct.
@@ -51,10 +52,6 @@ export type WebSocketRoute = { proxy: URL; directFallback: boolean }
 export type WebSocketProxyResolver = (target: URL) => Promise<WebSocketRoute | null>
 
 type ConnectCallback = (err: Error | null, stream: Duplex) => void
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
 
 /**
  * A long-lived WebSocket agent that picks each connection's route as it opens, so sockets follow
@@ -99,7 +96,7 @@ export class RoutedWebSocketAgent extends Agent {
     try {
       target = new URL(`${secure ? 'wss' : 'ws'}://${formatHostForAuthority(host)}:${port}`)
     } catch (error) {
-      invokeConnectError(callback, asError(error))
+      invokeConnectError(callback, toError(error))
       return undefined
     }
     const openDirect = (): Duplex =>
@@ -111,7 +108,7 @@ export class RoutedWebSocketAgent extends Agent {
       try {
         socket = openDirect()
       } catch (error) {
-        invokeConnectError(callback, asError(error))
+        invokeConnectError(callback, toError(error))
         return
       }
       callback(null, socket)
@@ -129,7 +126,7 @@ export class RoutedWebSocketAgent extends Agent {
         }
         this.raceTunnelAndDirect(tunnel, route.proxy, options, secure, callback, openDirect)
       },
-      (error: unknown) => invokeConnectError(callback, asError(error))
+      (error: unknown) => invokeConnectError(callback, toError(error))
     )
     return undefined
   }
@@ -258,7 +255,7 @@ export class RoutedWebSocketAgent extends Agent {
       try {
         socket = openDirect()
       } catch (error) {
-        directFailed(asError(error))
+        directFailed(toError(error))
         return
       }
       directSocket = socket

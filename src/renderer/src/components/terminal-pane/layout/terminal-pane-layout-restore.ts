@@ -1,4 +1,5 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { takeRestoredPaneFocus } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { applyExpandedLayoutTo } from './expand/expanded-pane-layout'
 import { replayTerminalLayout } from './terminal-layout-replay'
 import type { UseTerminalPaneLifecycleDeps } from '../mounting/terminal-pane-lifecycle-types'
@@ -25,6 +26,7 @@ export function restoreTerminalPaneLayout(args: {
     deps.paneTitlesRef.current = { ...deps.paneTitlesRef.current, ...restoredTitles }
   }
   const restoredActivePaneId =
+    takeRestoredPaneFocus(deps.tabId, restoredPaneByLeafId) ??
     (initialLayoutRef.current.activeLeafId
       ? restoredPaneByLeafId.get(initialLayoutRef.current.activeLeafId)
       : null) ??

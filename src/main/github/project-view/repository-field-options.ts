@@ -3,22 +3,27 @@ import { extractExecError } from '../../git/command-runner/process-capture/exec-
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { buildRepositoryLabelsApiArgs, parseLabelColorNdjson } from '../issues/issue-field-options'
-import { splitGitHubLabelEntries } from '../../../shared/github/work-items/label-colors'
+import { splitGitHubLabelEntries } from '#shared/github/work-items/label-colors'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 import { validateSlugArgs } from './project-argument-validation'
-import { classifyProjectError, rateLimitedError } from './project-error-classification'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import {
+  classifyProjectError,
+  extractGraphqlErrors,
+  isMissingSchemaMemberError,
+  rateLimitedError
+} from './project-error-classification'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type {
   ListAssignableUsersBySlugResult,
   ListIssueTypesBySlugResult,
   ListLabelsBySlugResult
-} from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-result-types'
 import type {
   ListAssignableUsersBySlugArgs,
   ListIssueTypesBySlugArgs,
   ListLabelsBySlugArgs
-} from '../../../shared/github/projects/project-request-types'
+} from '#shared/github/projects/project-request-types'
 
 export async function listLabelsBySlug(
   args: ListLabelsBySlugArgs
@@ -145,7 +150,11 @@ export async function listIssueTypesBySlug(
     projectGhExecOptions(args.host)
   )
   if (!result.ok) {
-    if (result.error.type === 'schema_drift' || result.error.type === 'validation_error') {
+    if (
+      result.error.type === 'schema_drift' ||
+      result.error.type === 'validation_error' ||
+      extractGraphqlErrors(result.raw.stderr, result.raw.stdout).some(isMissingSchemaMemberError)
+    ) {
       return { ok: true, types: [] }
     }
     return { ok: false, error: result.error }

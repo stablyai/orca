@@ -27,8 +27,6 @@ import {
   switchLookupFailureCause
 } from './structured-agent-session-queued-target-resolution'
 
-export { resolveQueuedStructuredAgentSessionTarget }
-
 type SettledLookup =
   | { state: 'resolved'; accountHome: AgentSessionAccountHome | null }
   | { state: 'failed'; cause?: AgentSessionAgentSwitchFailureCause }
@@ -142,11 +140,11 @@ export function createHostSwitchHandoverHooks(
         await flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
-      if (derived && !(await isIndependentTargetlessTurn(session, submission))) {
+      const ctx = getContext()
+      if (derived && !(await isIndependentTargetlessTurn(ctx, sessionId, session, submission))) {
         return 'ready'
       }
       let target: StructuredAgentSessionTargetSelection | undefined = candidate
-      const ctx = getContext()
       const retry = (): 'stop' => {
         lookups.delete(sessionId)
         wakeIfCurrent(sessionId, session)
@@ -218,7 +216,7 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
       }
       if (session.child) {
-        await ctx.stopAgent(sessionId, { cause: 'evict', resting: true })
+        await ctx.stopAgent(sessionId, { cause: 'evict', evictedBy: 'agent-switch', resting: true })
       }
       if (ctx.deps.store.isSessionUnreadable?.(sessionId)) {
         lookups.delete(sessionId)

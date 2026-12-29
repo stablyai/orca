@@ -2,6 +2,8 @@ import { Pressable, Text, View } from 'react-native'
 import { CloudOff } from 'lucide-react-native'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { stylesSheet } from '../../mobile-native-chat-view-styles'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import type { MobileNativeChatHostOutage } from '../../status/mobile-native-chat-host-outage'
@@ -20,6 +22,7 @@ export function MobileNativeChatInputLockStatus({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const type = chatMetaType(useNativeChatFontScale())
   const outage =
     lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
       ? hostOutage
@@ -28,8 +31,13 @@ export function MobileNativeChatInputLockStatus({
   // Why always mounted: the polite live region must exist before its text changes.
   return (
     <View style={text ? styles.inputLockStatusRow : undefined}>
-      {text && outage?.holdsSends ? <CloudOff size={15} color={colors.textMuted} /> : null}
-      <Text style={text ? styles.inputLockStatus : undefined} accessibilityLiveRegion="polite">
+      {text && outage?.holdsSends ? (
+        <CloudOff size={type.fontSize} color={colors.textMuted} />
+      ) : null}
+      <Text
+        style={text ? [styles.inputLockStatus, type] : undefined}
+        accessibilityLiveRegion="polite"
+      >
         {text}
       </Text>
       {outage?.onReconnect ? (
@@ -38,7 +46,9 @@ export function MobileNativeChatInputLockStatus({
           onPress={outage.onReconnect}
           style={({ pressed }) => [styles.retryPill, pressed && styles.retryPillPressed]}
         >
-          <Text style={styles.retryPillLabel}>{t('common.offline.reconnect', 'Reconnect')}</Text>
+          <Text style={[styles.retryPillLabel, type]}>
+            {t('common.offline.reconnect', 'Reconnect')}
+          </Text>
         </Pressable>
       ) : null}
     </View>

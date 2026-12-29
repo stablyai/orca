@@ -17,10 +17,11 @@ import {
 } from '../../../../../shared/keybindings/keybinding-feature-gates'
 import type {
   KeybindingActionId,
+  KeybindingInput,
   KeybindingOverrides
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export function useAgentMenuShortcutLabels(
   model: NewTabAgentMenuModel | undefined
@@ -67,14 +68,17 @@ export function agentMenuShortcutLabels(
       keybindings
     )) {
       const parsed = parseKeybinding(binding)
-      // Ordinary workspace listeners deliver raw key events, without a double-tap producer.
-      if (!parsed || parsed.doubleTapModifier) {
+      if (!parsed) {
         continue
       }
       // Numpad chords require their physical code; other keys match their own name.
       const key =
         parsed.key === 'NumpadAdd' ? '+' : parsed.key === 'NumpadSubtract' ? '-' : parsed.key
-      const input = { key, code: parsed.key, ...platformModifiers(parsed, platform) }
+      const { doubleTapModifier } = parsed
+      const primaryModifier = platform === 'darwin' ? 'Cmd' : 'Ctrl'
+      const input: KeybindingInput = doubleTapModifier
+        ? { doubleTapModifier: doubleTapModifier === 'Mod' ? primaryModifier : doubleTapModifier }
+        : { key, code: parsed.key, ...platformModifiers(parsed, platform) }
       // Main claims its window shortcuts before the workspace listener sees the key.
       const opensAgent =
         !resolveWindowShortcutAction(input, platform, keybindings, {

@@ -38,41 +38,6 @@ describe('saved agent status between batched saves', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('saves a turn edge within a second, writing only that pane', () => {
-    report(PANE, 'working', 'turn one')
-    report(GOOD_PANE, 'working', 'other turn')
-    vi.advanceTimersByTime(0)
-    expect(saved(PANE).state).toBe('working')
-
-    // A second edge inside the window waits for it, so a burst of edges shares one write.
-    report(GOOD_PANE, 'working', 'other turn, newer text')
-    report(PANE, 'done', 'turn one')
-    vi.advanceTimersByTime(999)
-    expect(saved(PANE).state).toBe('working')
-    vi.advanceTimersByTime(1)
-    expect(saved(PANE).state).toBe('done')
-    // The other pane's same-turn update is left to the batch.
-    expect(saved(GOOD_PANE).prompt).toBe('other turn')
-
-    // An edge after a quiet spell saves at once.
-    vi.advanceTimersByTime(10_000)
-    report(PANE, 'working', 'turn two')
-    vi.advanceTimersByTime(0)
-    expect(saved(PANE)).toMatchObject({ state: 'working', prompt: 'turn two' })
-  })
-
-  it('still runs the batched save while turn edges keep arriving', () => {
-    report(PANE, 'working', 'turn 0')
-    report(GOOD_PANE, 'working', 'first')
-    vi.advanceTimersByTime(0)
-    report(GOOD_PANE, 'working', 'pending for the batch')
-    for (let turn = 1; turn <= 200; turn++) {
-      report(PANE, turn % 2 ? 'done' : 'working', `turn ${turn}`)
-      vi.advanceTimersByTime(1_000)
-    }
-    expect(saved(GOOD_PANE).prompt).toBe('pending for the batch')
-  })
-
   it('retries a failed batched save as a batch', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     report(PANE, 'working', 'turn one')
@@ -90,5 +55,50 @@ describe('saved agent status between batched saves', () => {
     vi.advanceTimersByTime(5_000)
     expect(saved(GOOD_PANE).prompt).toBe('still pending')
     vi.restoreAllMocks()
+  })
+
+  it('saves the first prompt that reopens a retired pane after the computer wakes', () => {
+    report(PANE, 'working', 'old')
+    server.retirePaneAuthority(PANE)
+    report(GOOD_PANE, 'working', 'first')
+    vi.advanceTimersByTime(2_000)
+    report(GOOD_PANE, 'working', 'pending for the batch')
+    // Sleep moves the clock but not the batch timer.
+    vi.setSystemTime(Date.now() + 600_000)
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        launchToken: 'new-launch',
+        payload: { agentType: 'claude', state: 'working', prompt: 'new' }
+      },
+      null
+    )
+    vi.advanceTimersByTime(1_000)
+    expect(saved(PANE).prompt).toBe('new')
+  })
+
+  it('saves what other terminals still owe when an idle reported session is dismissed', () => {
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        worktreeId: 'wt-1',
+        source: 'pi',
+        hookEventName: 'session_start',
+        launchToken: 'reported',
+        providerSessionOnly: true,
+        providerSession: { key: 'session_id', id: 'idle', transcriptPath: '/logs/idle.jsonl' },
+        payload: { agentType: 'pi', state: 'done', prompt: '' }
+      },
+      null
+    )
+    report(GOOD_PANE, 'working', 'first')
+    vi.advanceTimersByTime(2_000)
+    report(GOOD_PANE, 'working', 'pending for the batch')
+    server.dropStatusEntry(PANE, { preserveResumeIdentity: false })
+    vi.advanceTimersByTime(0)
+    expect(saved(GOOD_PANE).prompt).toBe('pending for the batch')
   })
 })

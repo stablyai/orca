@@ -6,11 +6,13 @@ import { useAddRepoNestedImportFlow } from './useAddRepoNestedImportFlow'
 import { useAddRepoNestedReviewState } from './useAddRepoNestedReviewState'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useAddRepoNestedReviewController({
   activeRuntimeEnvironmentId,
   cancelNestedRepoScan,
   closeModal,
+  folderHandoff,
   fetchWorktrees,
   importNestedRepos,
   onGitRepoReady,
@@ -24,6 +26,7 @@ export function useAddRepoNestedReviewController({
     scanId: string,
     options: { runtimeEnvironmentId: string | null }
   ) => Promise<unknown>
+  folderHandoff?: FolderHandoff
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
   importNestedRepos: (args: {
@@ -58,6 +61,7 @@ export function useAddRepoNestedReviewController({
   const imports = useAddRepoNestedImportFlow({
     activeRuntimeEnvironmentId,
     closeModal,
+    folderHandoff,
     fetchWorktrees,
     importNestedRepos,
     onGitRepoReady,

@@ -1,11 +1,13 @@
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
+import { useUnarchivedAgentKeys } from '../../threads/unified/unarchived-agent-rows'
+import { dismissAgent, useRowArchive } from '../../threads/unified/use-row-archive'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
 import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -17,7 +19,7 @@ import { CompactAgentRow } from './worktree-card-compact-agent-row'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
+import { useWorktreeAgentActivation } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import {
   useIsWorktreePickingSendTarget,
   useWorktreeAgentSendTargets
@@ -25,7 +27,7 @@ import {
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
-import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -47,7 +49,10 @@ export default React.memo(function WorktreeCardAgents({
     `roots\0${worktreeId}`,
     useCallback((p) => p.display.roots(worktreeId), [worktreeId])
   )
-  const roots = useHostRootKeys(worktreeId, executionHostId, allRoots)
+  const roots = useUnarchivedAgentKeys(
+    worktreeId,
+    useHostRootKeys(worktreeId, executionHostId, allRoots)
+  )
   return roots.length ? (
     <WorktreeCardAgentsGate
       worktreeId={worktreeId}
@@ -59,8 +64,6 @@ export default React.memo(function WorktreeCardAgents({
     />
   ) : null
 })
-
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 function WorktreeCardAgentsGate({
   worktreeId,
@@ -126,7 +129,7 @@ function WorktreeCardAgentsBody({
   const t = useTranslate()
   const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
-  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = getAppStoreState()
+  const { sendPromptToSidebarAgentTarget: send } = appStoreActions
   const targets = useWorktreeAgentSendTargets(worktreeId)
   const onSend = useCallback(
     (key: string) => {
@@ -136,7 +139,7 @@ function WorktreeCardAgentsBody({
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
-  const now = useNow(30_000)
+  const now = useNow(30_000, !compact)
   const context = useMemo(
     () => ({
       worktreeId,
@@ -145,7 +148,7 @@ function WorktreeCardAgentsBody({
       expansion,
       focusedPaneKey,
       onActivate,
-      onDismiss,
+      onDismiss: dismissAgent,
       targets,
       onSend,
       toggleLineage,
@@ -159,7 +162,6 @@ function WorktreeCardAgentsBody({
       expansion,
       focusedPaneKey,
       onActivate,
-      onDismiss,
       targets,
       onSend,
       toggleLineage,
@@ -271,6 +273,7 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
+  const archive = useRowArchive(paneKey)
   const t = useTranslate()
   if (!row) {
     return null
@@ -291,7 +294,6 @@ const AgentBranch = React.memo(function AgentBranch({
   const common = {
     agent: row,
     showModel: context.showAgentModels,
-    now: context.now,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
     onActivate: context.onActivate,
     childAgentCount: hasChildren ? children.keys.length : undefined,
@@ -324,11 +326,14 @@ const AgentBranch = React.memo(function AgentBranch({
               : undefined
           }
           cacheTimerActive={timerActive}
+          onArchive={archive.onArchive}
         />
       ) : (
         <DashboardAgentRow
           {...common}
-          onDismiss={context.onDismiss}
+          now={context.now}
+          onDismiss={archive.onArchive ?? context.onDismiss}
+          dismissAs={archive.dismissAs}
           stateDotSize="sm"
           hideExpand
           hideLineageConnectors

@@ -4,8 +4,8 @@ import {
   lookupGitLabWorkItemByPathForSource
 } from '@/lib/work-items/gitlab/gitlab-work-item-source-lookup'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
+import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>
@@ -18,7 +18,7 @@ export function useSmartWorkspaceGitlabSearch({
   foundation: Foundation
   sourceQueryWithinLimit: boolean
   shouldQueryGitlab: boolean
-}): void {
+}) {
   const {
     debouncedQuery,
     disabled,
@@ -34,6 +34,23 @@ export function useSmartWorkspaceGitlabSearch({
     () => (sourceQueryWithinLimit ? parseGitLabIssueOrMRLink(debouncedQuery) : null),
     [debouncedQuery, sourceQueryWithinLimit]
   )
+
+  const searchScope = useMemo(
+    () =>
+      !disabled && shouldQueryGitlab && gitlabEnabled !== false
+        ? { debouncedQuery, mode, repoBackedSearchTargets, mrStateFilter }
+        : null,
+    [
+      disabled,
+      shouldQueryGitlab,
+      gitlabEnabled,
+      debouncedQuery,
+      mode,
+      repoBackedSearchTargets,
+      mrStateFilter
+    ]
+  )
+  const { failed, setFailed, retry, takeRetry } = useSourceSearchRecovery(searchScope)
 
   useEffect(() => {
     if (!shouldQueryGitlab || disabled || gitlabEnabled === false) {
@@ -52,8 +69,9 @@ export function useSmartWorkspaceGitlabSearch({
       return
     }
     let stale = false
+    setFailed(false)
     setGitlabLoading(true)
-    void Promise.all(
+    void Promise.allSettled(
       repoBackedSearchTargets.map((target) =>
         lookupGitLabWorkItemByPathForSource({
           repoPath: target.repo.path,
@@ -64,17 +82,21 @@ export function useSmartWorkspaceGitlabSearch({
           path: parsedGlLink.slug.path,
           iid: parsedGlLink.number,
           type: parsedGlLink.type
-        }).catch(() => null)
+        })
       )
     )
       .then((items) => {
         if (stale) {
           return
         }
-        setGitlabItems(items.filter((item): item is GitLabWorkItem => item !== null))
+        setFailed(items.some((item) => item.status === 'rejected'))
+        setGitlabItems(
+          items.flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
+        )
       })
       .catch(() => {
         if (!stale) {
+          setFailed(true)
           setGitlabItems([])
         }
       })
@@ -92,6 +114,8 @@ export function useSmartWorkspaceGitlabSearch({
     gitlabEnabled,
     parsedGlLink,
     repoBackedSearchTargets,
+    takeRetry,
+    setFailed,
     setGitlabItems,
     setGitlabLoading,
     shouldQueryGitlab
@@ -114,38 +138,49 @@ export function useSmartWorkspaceGitlabSearch({
       return
     }
     let stale = false
+    setFailed(false)
     setGitlabLoading(true)
+    const retrying = takeRetry()
     const trimmedQuery = debouncedQuery.trim() || undefined
     // Why: empty-query list must not briefly paint the previous non-empty result set.
     if (trimmedQuery === undefined) {
       setGitlabItems([])
     }
-    void Promise.all(
+    void Promise.allSettled(
       repoBackedSearchTargets.map((target) =>
         listGitLabWorkItemsForSource({
           repoPath: target.repo.path,
           repoId: target.repo.id,
           sourceContext: target.gitlabSourceContext,
           state: mrStateFilter,
+          wakeWslDistro: retrying,
           page: 1,
           perPage: RESULT_LIMIT,
           query: trimmedQuery
-        }).catch(() => ({ items: [], hasMore: false }))
+        })
       )
     )
       .then((results) => {
         if (stale) {
           return
         }
+        setFailed(
+          results.some(
+            (result) =>
+              result.status === 'rejected' ||
+              (result.value.error !== undefined && result.value.error.type !== 'not_found')
+          )
+        )
         setGitlabItems(
           results
-            .flatMap((result) => result.items)
+            .flatMap((result) => (result.status === 'fulfilled' ? result.value.items : []))
             .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
             .slice(0, RESULT_LIMIT)
         )
       })
       .catch(() => {
         if (!stale) {
+          setFailed(true)
           setGitlabItems([])
         }
       })
@@ -165,8 +200,11 @@ export function useSmartWorkspaceGitlabSearch({
     gitlabEnabled,
     parsedGlLink,
     repoBackedSearchTargets,
+    takeRetry,
+    setFailed,
     setGitlabItems,
     setGitlabLoading,
     shouldQueryGitlab
   ])
+  return { failed, retry }
 }

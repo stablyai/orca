@@ -9,7 +9,7 @@ import {
   isDetachedRustPtyHostOwnedByAnotherDaemon
 } from '../../pty/rust-pty-host/pty-backend'
 import { isRustPtyHostEnabled } from '../../pty/rust-pty-host/rust-pty-binary-path'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 
 const WARMUP_KILL_TIMEOUT_MS = 10_000
 const requireFromMain = createRequire(__filename)

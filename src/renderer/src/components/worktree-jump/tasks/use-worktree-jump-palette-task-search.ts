@@ -77,7 +77,7 @@ export function useWorktreeJumpPaletteTaskSearch({
   const [snapshot, setSnapshot] = useState<SearchSnapshot | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
   const forceHostRecheck = useRef(false)
-  // Retry's wake rides only its own search of the refused sources; typing after it is passive (E9).
+  // Retry's wake rides only its own search of the refused sources; typing after it is passive.
   const pendingWake = useRef<{ key: string; requestIds: ReadonlySet<string> } | null>(null)
   const hostLabels = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
@@ -212,11 +212,11 @@ export function useWorktreeJumpPaletteTaskSearch({
         4,
         (request) => request.hostId,
         async (request) => {
-          if (controller.signal.aborted) {
-            return
-          }
           try {
-            const results = await request.run()
+            const results = await request.run((partial) => {
+              resultsByRequest.set(request.id, partial)
+              publish()
+            })
             resultsByRequest.set(request.id, results)
           } catch (error) {
             if (!controller.signal.aborted) {

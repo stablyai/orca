@@ -3,6 +3,7 @@ import {
   CLAUDE_AGENT_TEAMS_TMUX_DIR,
   splitTmuxCommand
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { ClaudeAgentTeamsTmuxDispatcher } from './claude-agent-teams-tmux-dispatcher'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { teammateMcpRelayEnv } from '../../../mcp-servers/terminal/agent-teams-teammate-mcp-env'
@@ -185,7 +186,7 @@ export class ClaudeAgentTeamsService {
         : await this.enqueueTeamCommand(team, run, signal)
       return { ok: true, stdout, stderr: '', exitCode: 0 }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return { ok: false, stdout: '', stderr: `tmux: ${message}\n`, exitCode: 1 }
     }
   }

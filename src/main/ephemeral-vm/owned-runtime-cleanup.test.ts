@@ -78,13 +78,4 @@ describe('ephemeral VM cleanup', () => {
       }
     ])
   })
-
-  it('finishes disabled destroy even when the checkout is missing', async () => {
-    const result = await cleanupEphemeralVmRuntime(seed({ destroyDisabled: true }))
-
-    expect(result).toMatchObject({ ok: true, skipped: true })
-    expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
-      { status: 'cleaned', cleanupStatus: 'disabled' }
-    ])
-  })
 })

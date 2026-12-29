@@ -10,8 +10,8 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { useMobileDictation } from '../hooks/use-mobile-dictation'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import { useMobileDictation } from './recording/use-mobile-dictation'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -251,7 +251,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       ownerRef.current = next
       setOwner(next)
       try {
-        await startDictation(next.client)
+        await startDictation(next.client, next.setupIfHost)
       } catch (err) {
         // The starting screen may already be gone, so a refused start is told wherever the user is now.
         reportFailureRef.current(err instanceof Error ? err : new Error(String(err)))

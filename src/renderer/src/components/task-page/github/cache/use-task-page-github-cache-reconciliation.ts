@@ -1,4 +1,4 @@
-import type { TaskPageGitHubDetailModel } from '../use-task-page-github-detail'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
@@ -14,17 +14,18 @@ import {
 } from '@/components/task-page/task-page-cache-selectors'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetailModel) {
-  const {
-    selectedRepos,
-    taskSource,
-    githubMode,
-    setTasksRefreshing,
-    setTaskRefreshNonce,
-    setPages,
-    selectedWorkItemsCacheEntries,
-    sourceDisplayWorkItemsCacheEntries
-  } = model
+export function useTaskPageGitHubCacheReconciliation(
+  groups: Pick<
+    TaskPageGroups,
+    'repoScope' | 'sourceState' | 'githubModeState' | 'githubPages' | 'githubLoad' | 'githubCache'
+  >
+) {
+  const { selectedRepos } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { githubMode } = groups.githubModeState
+  const { setPages } = groups.githubPages
+  const { setTasksRefreshing, setTaskRefreshNonce } = groups.githubLoad
+  const { selectedWorkItemsCacheEntries, sourceDisplayWorkItemsCacheEntries } = groups.githubCache
   const patchTaskPageWorkItemRows = useCallback(
     (
       itemKey: {
@@ -135,19 +136,15 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
     setTasksRefreshing(true)
     setTaskRefreshNonce((current) => current + 1)
   }, [setTasksRefreshing, setTaskRefreshNonce])
-  return Object.assign(model, {
+  return {
     patchTaskPageWorkItemRows,
     handleDialogReviewRequestsChange,
     perRepoSourceState,
     githubSourceDisplayState,
     unresolvedSourceRepos,
-    fellBackToastedRef,
     retryingSourceKeys,
     setRetryingSourceKeys,
     handleRetryIssuesFetch,
     handleRefreshGithubTasks
-  })
+  }
 }
-export type TaskPageGitHubCacheReconciliationModel = ReturnType<
-  typeof useTaskPageGitHubCacheReconciliation
->

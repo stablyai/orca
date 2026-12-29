@@ -2,7 +2,7 @@
 // published with. A secret stops it (the dialog shows where); an unchanged bot sends nothing.
 import type { BotRef } from '@/lib/bot-hosts'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
+import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
 import { prepareBotShare, settleBotShare, updateBotShare } from './bot-share-rpc'
 import type { BotShareLink } from './use-bot-share-link'
 

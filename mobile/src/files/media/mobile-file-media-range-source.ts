@@ -125,6 +125,13 @@ export async function openMobileFileMediaRangeSource(
       ? terminalArtifactChunkRead.interpret(chunkReply)
       : chunkRead.interpret(chunkReply)
     checkActive(chunkSignal)
+    if (
+      (chunk.size !== undefined && chunk.size !== stat.size) ||
+      (chunk.mtime !== undefined && chunk.mtime !== stat.mtime) ||
+      (chunk.ctime !== undefined && stat.ctime !== undefined && chunk.ctime !== stat.ctime)
+    ) {
+      throw new Error(FILE_CHANGED_ERROR)
+    }
     const bytes = decodeChunkBase64(chunk.contentBase64)
     const earlyEof = chunk.eof && offset + chunk.bytesRead < stat.size
     if (bytes.byteLength !== chunk.bytesRead || chunk.bytesRead > length || earlyEof) {

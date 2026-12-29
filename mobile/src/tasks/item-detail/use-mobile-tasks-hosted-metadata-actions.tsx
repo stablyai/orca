@@ -93,7 +93,7 @@ export function useMobileTasksHostedMetadataActions<
               )
           )
         }
-        refreshList()
+        refreshList(undefined, 'github', item)
         if (!isCurrent()) {
           return
         }
@@ -258,7 +258,7 @@ export function useMobileTasksHostedMetadataActions<
               : candidate
           )
         )
-        refreshList()
+        refreshList(undefined, 'gitlab')
         if (!isCurrent()) {
           return
         }

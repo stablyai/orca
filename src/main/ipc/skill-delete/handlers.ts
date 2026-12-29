@@ -1,12 +1,12 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   SkillDeleteRequestSchema,
   type SkillDeletePlan,
   type SkillDeleteResult
-} from '../../../shared/skills/deletion/skill-delete-contract'
-import { SkillDiscoveryTargetSchema } from '../../../shared/skills/discovery/skills'
+} from '#shared/skills/deletion/skill-delete-contract'
+import { SkillDiscoveryTargetSchema } from '#shared/skills/discovery/skills'
 import {
   previewSkillDeleteRequest,
   runSkillDeleteRequest,
@@ -25,7 +25,7 @@ export function registerSkillDeleteIpcHandlers(store: Store, runtime?: OrcaRunti
             runtime.resolveSkillDiscoveryProviderRoots(target)
         }
       : {}),
-    userDataPath: app.getPath('userData')
+    userDataPath: getAppEnvironment().getPath('userData')
   }
   const resolve = async (value: unknown) => {
     const request = SkillDeleteRequestSchema.parse(value)

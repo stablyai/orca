@@ -20,12 +20,9 @@ import {
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate } from '@/i18n/use-translate'
-import type { CustomTuiAgent } from '../../../../../../shared/agent-launch/catalog/custom-tui-agents'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  isTuiAgent,
-  TUI_AGENT_CONFIG
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { CustomTuiAgent } from '#shared/agent-launch/catalog/custom-tui-agents'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 
 export function CustomTuiAgentDialog({
   mode,

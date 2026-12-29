@@ -1,5 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron'
-import type { DocumentDeliveryEndpoint } from '../../shared/backend/document-delivery-endpoint'
+import type { DocumentDeliveryEndpoint } from '#shared/backend/document-delivery-endpoint'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { addFanoutListeners } from '../runtime/events/event-listener-fanout'
 import { recordCoalescedDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'

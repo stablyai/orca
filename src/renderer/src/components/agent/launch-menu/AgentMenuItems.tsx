@@ -1,11 +1,11 @@
-import { terminalPendingReason } from './new-tab-agent-menu-model'
+import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
 import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
 import {
   isAgentMenuZeroReady,
   listAgentMenuRows
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { CustomAgentMenuItems } from './CustomAgentMenuItems'
@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentMenuLoadingRows } from './AgentMenuLoadingRows'
 import { useNewTabAgentMenuRows } from './use-new-tab-agent-menu-rows'
-import type { NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import {
   chatUnavailableLabel,
@@ -211,6 +211,7 @@ export function ProjectedAgentMenuItems({
           rows={rows}
           detectedIds={detectedIds}
           executionHostId={model.pickerContext.executionHostId}
+          terminalPending={model.terminalPending}
           disabled={disabled}
           runLaunch={runLaunch}
         />

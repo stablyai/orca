@@ -1,10 +1,10 @@
-import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { CustomTuiAgent } from '../../../../../shared/agent-launch/catalog/custom-tui-agents'
+import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { CustomTuiAgent } from '#shared/agent-launch/catalog/custom-tui-agents'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** The menu row that launches a custom agent: its base agent in a terminal, with its own command. */
 export function customAgentMenuRow(

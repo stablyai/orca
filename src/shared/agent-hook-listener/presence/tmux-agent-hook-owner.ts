@@ -29,13 +29,22 @@ export class TmuxAgentHookOwner {
   private lastRefreshAt = -Infinity
   private socketCursor = 0
 
-  constructor(private readonly options: TmuxAgentHookOwnerOptions) {}
+  constructor(
+    private readonly options: TmuxAgentHookOwnerOptions & {
+      canPublish?: (event: ReturnType<typeof tmuxCanonicalStatusEvent>) => boolean
+    }
+  ) {}
 
   private now(): number {
     return this.options.now?.() ?? Date.now()
   }
 
-  async ingest(source: AgentHookSource, body: unknown, env: string): Promise<boolean> {
+  async ingest(
+    source: AgentHookSource,
+    body: unknown,
+    env: string,
+    canCommit?: () => boolean
+  ): Promise<boolean> {
     if (source !== 'opencode' && source !== 'opencode2') {
       return false
     }
@@ -50,6 +59,7 @@ export class TmuxAgentHookOwner {
     const root = await this.options.getRoot(paneKey).catch(() => null)
     if (
       !root ||
+      canCommit?.() === false ||
       this.stopped ||
       this.options.isRetired?.(paneKey) ||
       !('worktreeId' in body) ||
@@ -238,13 +248,18 @@ export class TmuxAgentHookOwner {
     if (outer.publication === key) {
       return
     }
-    outer.publication = key
     if (!status) {
+      outer.publication = key
       this.unavailable(outer)
       return
     }
+    const event = { ...tmuxCanonicalStatusEvent(status), paneKey: outer.paneKey }
+    if (this.options.canPublish?.(event) === false) {
+      return
+    }
+    outer.publication = key
     this.options.publish(
-      { ...tmuxCanonicalStatusEvent(status), paneKey: outer.paneKey },
+      event,
       status.evidenceObservedAt ?? status.receivedAt,
       { ...outer.root.scope, kind: 'pty', paneKey: outer.paneKey },
       status.stateStartedAt

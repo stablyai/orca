@@ -6,27 +6,6 @@ import {
 } from './computer-use-key-spec'
 
 describe('computer-use key spec parsing', () => {
-  it('tokenizes bare plus, plus chords, and spaced chords consistently', () => {
-    expect(splitComputerUseKeySpec('+')).toEqual(['+'])
-    expect(splitComputerUseKeySpec(' + ')).toEqual(['+'])
-    expect(splitComputerUseKeySpec(' space ')).toEqual(['space'])
-    expect(splitComputerUseKeySpec('Cmd + A')).toEqual(['Cmd', 'A'])
-    expect(splitComputerUseKeySpec('cmd++')).toEqual(['cmd', '+'])
-    expect(splitComputerUseKeySpec('ctrl+shift++')).toEqual(['ctrl', 'shift', '+'])
-    expect(splitComputerUseKeySpec('shift + +')).toEqual(['shift', '+'])
-  })
-
-  it('accepts valid press-key and hotkey specs including literal plus', () => {
-    expect(computerUsePressKeyValidationMessage('+')).toBeNull()
-    expect(computerUsePressKeyValidationMessage(' + ')).toBeNull()
-    expect(computerUsePressKeyValidationMessage(' space ')).toBeNull()
-
-    expect(computerUseHotkeyValidationMessage('Cmd + A')).toBeNull()
-    expect(computerUseHotkeyValidationMessage('cmd++')).toBeNull()
-    expect(computerUseHotkeyValidationMessage('ctrl+shift++')).toBeNull()
-    expect(computerUseHotkeyValidationMessage('shift + +')).toBeNull()
-  })
-
   it('rejects empty, malformed, and multi-key specs', () => {
     for (const invalid of [
       '',

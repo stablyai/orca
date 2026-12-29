@@ -4,7 +4,7 @@
 // through an event (`itemsCleared`) is this window's own until the bot list carries it.
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
-import { botItemEventId, parseBotItemEventId } from '../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../shared/bots/items/bot-items'
 import { botRefKey, callBotRpc, type BotRef } from './bot-hosts'
 
 // Bounded: a mark matters only until the bot list's next read carries it.
@@ -96,7 +96,7 @@ function sendCleared(bot: BotRef): void {
   }
   sendingClears.add(key)
   const call = { botId: bot.id, marks: {}, clearedThrough: botItemEventId(through) }
-  callBotRpc<{ clearedThrough?: string }>(bot, 'bots.items.owner.mark', call, { background: true })
+  callBotRpc(bot, 'bots.items.owner.mark', call, { background: true })
     .then((result) => {
       // The host never clears past its newest event: hold what it kept, unless a newer clear is on its way.
       const held = parseBotItemEventId(result?.clearedThrough ?? '') ?? through
@@ -143,7 +143,7 @@ export function resendBotItemsCleared(bot: Pick<Bot, 'id' | 'hostId' | 'itemsCle
 
 /** Marks the bot's items seen on its host, up to `seenEventId` when named so unseen later events stay unread. */
 export function markBotItemsSeen(bot: BotRef, seenEventId?: string): Promise<void> {
-  return callBotRpc<{ seenEventId?: string }>(bot, 'bots.items.owner.opened', {
+  return callBotRpc(bot, 'bots.items.owner.opened', {
     botId: bot.id,
     ...(seenEventId ? { seenEventId } : {})
   })
@@ -153,12 +153,4 @@ export function markBotItemsSeen(bot: BotRef, seenEventId?: string): Promise<voi
       }
     })
     .catch((error: unknown) => console.warn('[bots] items: marking them seen failed', error))
-}
-
-export function resetBotItemsSeenForTest(): void {
-  marks.clear()
-  clears.clear()
-  sendingClears.clear()
-  listeners.clear()
-  version = 0
 }

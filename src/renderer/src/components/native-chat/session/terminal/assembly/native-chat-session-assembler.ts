@@ -80,7 +80,11 @@ function turnKey(message: NativeChatMessage): string {
 }
 
 function normalizeTurnText(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, ' ').trim()
+  // Collapse runs and replace lone non-space whitespace without rebuilding every word boundary.
+  return text
+    .toLowerCase()
+    .replace(/\s(?:\s+|(?<! ))/g, ' ')
+    .trim()
 }
 
 function nonTextBlockDigest(message: NativeChatMessage): string {

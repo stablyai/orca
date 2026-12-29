@@ -60,16 +60,6 @@ export function isPinnedActiveEditorTab(
   )
 }
 
-export function isPinnedEditorFileTab(
-  state: TerminalStoreSnapshot,
-  worktreeId: string,
-  fileId: string
-): boolean {
-  return (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-    (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType) && tab.isPinned
-  )
-}
-
 export function getKeybindingContext(target: EventTarget | null): KeybindingContext {
   return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
     ? 'terminal'

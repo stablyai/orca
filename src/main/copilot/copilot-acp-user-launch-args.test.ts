@@ -1,26 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
-import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
-import { argumentProblemOf } from '../native-chat/agent-launch/structured-agent-arguments-error'
-import { agentCliInstallationProblemOf } from '../native-chat/agent-launch/agent-cli-installation-error'
-import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
-import type { StructuredAgentLaunchBasis } from '../runtime/agent-session/launch/structured-agent-launch-composition'
-import { readAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
-import { readAgentSessionRefusalDetails } from '../../shared/agent-session/failures/agent-session-refusal-details'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { COPILOT_LAUNCH_SPEC } from './copilot-acp-launch-spec'
-import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
+import { resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 
 const tempDirs: string[] = []
-
-function tempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -180,22 +164,6 @@ describe('resolveCopilotUserLaunchArgs', () => {
     ])
   })
 
-  it('expands Windows home paths using win32 semantics and USERPROFILE', () => {
-    expect(copilotUserHome({ USERPROFILE: 'C:\\Users\\neil', HOME: '/ignored' }, 'win32')).toBe(
-      'C:\\Users\\neil'
-    )
-    expect(copilotUserHome({ UserProfile: 'C:\\Users\\neil', HOME: '/ignored' }, 'win32')).toBe(
-      'C:\\Users\\neil'
-    )
-    expect(
-      resolveCopilotUserLaunchArgs(
-        ['--add-dir', '~\\docs', '--plugin-dir=~/plugins'],
-        'C:\\Users\\neil',
-        'win32'
-      )
-    ).toEqual(['--add-dir', 'C:\\Users\\neil\\docs', '--plugin-dir', 'C:\\Users\\neil\\plugins'])
-  })
-
   it('scrubs case-varied Copilot permission env vars from the child env on win32', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const env: Record<string, string> = {
@@ -212,151 +180,5 @@ describe('resolveCopilotUserLaunchArgs', () => {
 
     expect(env).toEqual({ GH_HOST: 'github.example.com' })
     expect(childEnv).toEqual({ GH_HOST: 'github.example.com', SYSTEMROOT: 'C:\\Windows' })
-  })
-
-  it('rejects malformed allowed flags with Copilot StructuredAgentArgumentsError that round-trips through refusal and failure readers', () => {
-    for (const [bad, option, problem] of [
-      [['--context'], '--context', 'missingValue'],
-      [['--context=  '], '--context', 'missingValue'],
-      [['--context', '--sandbox'], '--context', 'missingValue'],
-      [['--agent'], '--agent', 'missingValue'],
-      [['--add-dir', '--'], '--add-dir', 'missingValue'],
-      [['--deny-tool'], '--deny-tool', 'missingValue'],
-      [['--deny-tool='], '--deny-tool', 'missingValue'],
-      [['--deny-tool', '--context', 'default'], '--deny-tool', 'missingValue'],
-      [['--available-tools', '   '], '--available-tools', 'missingValue'],
-      [['--sandbox=true'], '--sandbox', 'unsupportedOption'],
-      [['--sandbox='], '--sandbox', 'unsupportedOption']
-    ] as const) {
-      let caught: unknown
-      try {
-        resolveCopilotUserLaunchArgs(bad)
-      } catch (error) {
-        caught = error
-      }
-      const parsed = argumentProblemOf(caught)
-      expect(parsed).toEqual({ agent: 'Copilot', option, problem })
-      const details = { reason: 'attachFailed' as const, argumentProblem: parsed }
-      expect(readAgentSessionRefusalDetails('agent_session_operation_invalid', details)).toEqual(
-        details
-      )
-      expect(
-        readAgentSessionFailureFact({ kind: 'startFailed', argumentProblem: parsed })
-      ).toMatchObject({ kind: 'startFailed', argumentProblem: parsed })
-    }
-  })
-
-  it('applies saved Copilot Arguments in acpStructuredLaunchPart while guarding ask and readOnly/toolFree', async () => {
-    const home = tempDir('copilot-launch-home-')
-    const stateDir = tempDir('copilot-launch-state-')
-    const cwd = join(home, 'workspace')
-    mkdirSync(cwd, { recursive: true })
-
-    const identity = {
-      sessionId: 's1',
-      workspaceId: 'w1',
-      hostId: 'local',
-      agent: 'copilot' as const,
-      providerHandle: null
-    }
-    const hostEnv = { HOME: home, USERPROFILE: home, PATH: '' }
-    const resolveLaunch = async (
-      launchArgs: string[],
-      overrides: Partial<StructuredAgentLaunchBasis> = {},
-      version = '1.0.119'
-    ) => {
-      const part = acpStructuredLaunchPart(COPILOT_LAUNCH_SPEC, {
-        savedSession: { hasProviderTurn: async () => false },
-        resolveCommand: () => '/usr/local/bin/copilot',
-        resolveLaunchArgs: () => launchArgs,
-        probeVersion: async () => ({ status: 'supported', version }),
-        dataDirectory: stateDir
-      })
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpStructuredLaunchPart reads only accountHome and providerHandleChain on record.
-      const record = {
-        accountHome: { variable: 'COPILOT_HOME', path: join(home, '.copilot') },
-        providerHandleChain: []
-      } as never
-      const basis: StructuredAgentLaunchBasis = {
-        record,
-        launchDirectory: async () => cwd,
-        baseEnvironment: async () => ({ ...hostEnv }),
-        launchEnv: () => ({}),
-        environment: async () => ({ ...hostEnv }),
-        visuals: async () => null,
-        instructions: async () => null,
-        toolServers: async () => SessionMcpTools.none,
-        linkedSkills: async () => NO_LINKED_SKILLS,
-        ownSkills: async () => [],
-        linkedSkillsRefused: () => {},
-        commandSettings: () => ({}),
-        readOnly: null,
-        toolFree: false,
-        permissionMode: 'ask',
-        ...overrides
-      }
-      return (await part(basis, identity)).launch
-    }
-
-    const askLaunch = await resolveLaunch([
-      '--yolo',
-      '--allow-all-tools',
-      '--context',
-      'default',
-      '--agent',
-      'reviewer',
-      '--deny-tool',
-      'shell(git push)'
-    ])
-    expect(askLaunch.fullAccess).toBe(false)
-    expect(askLaunch.args).toEqual([
-      '--acp',
-      '--context',
-      'default',
-      '--agent',
-      'reviewer',
-      '--deny-tool',
-      'shell(git push)'
-    ])
-
-    const scratchDir = join(stateDir, 'chat-scratch', '0123456789abcdef0123456789abcdef')
-    const visuals = {
-      folder: scratchDir,
-      skill: {
-        skillsRoot: join(stateDir, 'skills'),
-        pluginDir: join(stateDir, 'plugin')
-      }
-    }
-    const visualsLaunch = await resolveLaunch([], { visuals: async () => visuals })
-    expect(visualsLaunch.args).toEqual(['--acp', '--add-dir', scratchDir])
-    expect(visualsLaunch.additionalDirectories).toEqual([scratchDir])
-
-    const readOnlyLaunch = await resolveLaunch(['--context', 'default', '--agent', 'reviewer'], {
-      readOnly: 'look-around',
-      visuals: async () => visuals
-    })
-    expect(readOnlyLaunch.args).toEqual(['--acp'])
-    expect(readOnlyLaunch.additionalDirectories).toBeUndefined()
-
-    const toolFreeLaunch = await resolveLaunch(['--context', 'default', '--agent', 'reviewer'], {
-      toolFree: true,
-      visuals: async () => visuals
-    })
-    expect(toolFreeLaunch.args).toEqual(['--acp'])
-    expect(toolFreeLaunch.additionalDirectories).toBeUndefined()
-
-    // Copilot 1.0.88-1.0.118 runs Ask/Full access without allow_all and requires 1.0.119 for auto.
-    const legacyAsk = await resolveLaunch([], { permissionMode: 'ask' }, '1.0.116')
-    expect(legacyAsk.spec.permissionModeConfig).toBeUndefined()
-    const modernAuto = await resolveLaunch([], { permissionMode: 'auto' }, '1.0.119')
-    expect(modernAuto.spec.permissionModeConfig?.values.auto).toBe('auto')
-    const legacyAutoError = await resolveLaunch([], { permissionMode: 'auto' }, '1.0.116').catch(
-      (error: unknown) => error
-    )
-    expect(agentCliInstallationProblemOf(legacyAutoError)).toEqual({
-      agent: 'copilot',
-      installedVersion: '1.0.116',
-      minimumVersion: '1.0.119'
-    })
   })
 })

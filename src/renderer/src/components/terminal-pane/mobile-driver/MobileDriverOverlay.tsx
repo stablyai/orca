@@ -21,7 +21,7 @@ type Props = {
   rootClassName?: string
 }
 
-// Driving preserves streamed output and permits a collapsed chip; held-fit has no live output and stays prominent until Restore (docs/mobile-presence-lock.md).
+// Driving preserves streamed output and permits a collapsed chip; held-fit has no live output and stays prominent until Restore.
 async function runOverlayAction(
   action: () => Promise<void> | void,
   setPending: (pending: boolean) => void,

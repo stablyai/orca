@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 /** Feed's last settled shape on this phone: counts and Active row heights only, never names or content. */
 export const FEED_PREVIEW_LAYOUT_KEY = 'orca:feedPreviewLayout:v1'
@@ -16,9 +17,11 @@ export type FeedPreviewLayout = {
   botsTotal?: number
   computerCount?: number
   active?: FeedActiveLayout
+  /** Needs you and Working together, as tall as they last settled. */
+  agentsHeight?: number
 }
 type Field = keyof FeedPreviewLayout
-const FIELDS: readonly Field[] = ['botsTotal', 'computerCount', 'active']
+const FIELDS: readonly Field[] = ['botsTotal', 'computerCount', 'active', 'agentsHeight']
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -60,10 +63,12 @@ export function decodeFeedPreviewLayout(raw: string | null): FeedPreviewLayout {
   const botsTotal: unknown = Reflect.get(parsed, 'botsTotal')
   const computerCount: unknown = Reflect.get(parsed, 'computerCount')
   const active = decodeActive(Reflect.get(parsed, 'active'))
+  const agentsHeight: unknown = Reflect.get(parsed, 'agentsHeight')
   return {
     ...(isCount(botsTotal) ? { botsTotal } : {}),
     ...(isCount(computerCount) ? { computerCount } : {}),
-    ...(active ? { active } : {})
+    ...(active ? { active } : {}),
+    ...(isPositive(agentsHeight) ? { agentsHeight } : {})
   }
 }
 
@@ -75,18 +80,13 @@ let persisted: string | null | undefined
 // A failed boot read looks like an empty one, so the first unpair this launch always removes the key.
 let removedOnce = false
 let writeChain: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function getFeedPreviewLayout(): FeedPreviewLayout {
   return layout
 }
 
-export function subscribeFeedPreviewLayout(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeFeedPreviewLayout = listeners.subscribe
 
 function persist(): void {
   const next = FIELDS.some((field) => layout[field] !== undefined) ? JSON.stringify(layout) : null
@@ -120,9 +120,7 @@ export function seedFeedPreviewLayout(read: Promise<string | null>): void {
       } else {
         persisted = raw
       }
-      for (const listener of listeners) {
-        listener()
-      }
+      listeners.notify()
     },
     () => undefined
   )
@@ -196,6 +194,19 @@ export function useLatch(value: boolean): boolean {
     setLatched(true)
   }
   return latched || value
+}
+
+/** True once `started` has held for `ms`, for the rest of the mount. */
+export function useWaitOver(started: boolean, ms: number): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!started || over) {
+      return undefined
+    }
+    const timer = setTimeout(() => setOver(true), ms)
+    return () => clearTimeout(timer)
+  }, [started, over, ms])
+  return over
 }
 
 /** Placeholders keep their room invisibly at first, so a fast or cached load never flashes them. */

@@ -13,8 +13,11 @@ import {
 } from '@/lib/skills/runtime/bundled-skill-target'
 import { autoUpdateBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { skillHostLabel } from './skill-backup-location'
-import { reportPreservedEdits, reportUncertainOutcome } from './skill-update-backup-warnings'
+import { skillHostLabel } from '@/lib/skills/presentation/skill-backup-location'
+import {
+  reportPreservedEdits,
+  reportUncertainOutcome
+} from '@/lib/skills/presentation/skill-update-backup-warnings'
 import { getSkillUpdateRun, runAutomaticSkillUpdate } from './skill-update-run-store'
 
 // Why per skill and observed bytes: a failed or raced update re-plans identically and must fall back to the nudge, without blocking other skills.
@@ -135,15 +138,4 @@ export function autoUpdateUnmodifiedSkills(
       })
   }
   return owned
-}
-
-/** @internal - tests need a clean module between cases. */
-export function _resetSkillFreshnessAutoUpdate(): void {
-  attemptsByTarget.clear()
-  markedCopies.clear()
-}
-
-/** @internal - lets tests prove the attempt map stays bounded. */
-export function _skillFreshnessAutoUpdateAttemptCount(): number {
-  return [...attemptsByTarget.values()].reduce((total, attempts) => total + attempts.size, 0)
 }

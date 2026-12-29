@@ -3,14 +3,14 @@ import { parseShellArgs, UnclosedShellQuoteError } from './shell-args'
 
 describe('parseShellArgs', () => {
   it('keeps a quoted empty string as its own argument', () => {
-    expect(parseShellArgs('storage local set key ""')).toEqual([
+    expect(parseShellArgs('storage local set "my\tkey" ""')).toEqual([
       'storage',
       'local',
       'set',
-      'key',
+      'my\tkey',
       ''
     ])
-    expect(parseShellArgs("fill @e1 '' next")).toEqual(['fill', '@e1', '', 'next'])
+    expect(parseShellArgs("fill\t@e1\t''\t'next\tword'")).toEqual(['fill', '@e1', '', 'next\tword'])
   })
 
   it('does not make empty words from repeated spaces or quotes next to text', () => {

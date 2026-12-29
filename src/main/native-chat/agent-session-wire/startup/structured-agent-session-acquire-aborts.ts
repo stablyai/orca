@@ -30,6 +30,10 @@ export class StructuredAgentSessionAcquireAborts {
   /** Starts admitted after quit must begin aborted. */
   private quitReason: Error | null = null
 
+  get quitting(): boolean {
+    return this.quitReason !== null
+  }
+
   /** End each handle when its own wait settles. */
   begin(
     sessionId: string,

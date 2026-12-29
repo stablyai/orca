@@ -1,5 +1,6 @@
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type {
   PendingPRCommentAiAckGithubResolveTarget,
   PendingPRCommentAiAckGitlabTarget
@@ -87,6 +88,6 @@ async function resolveOnHost(
     return { ok }
   } catch (err) {
     // A rejected host call must not abort the bulk acknowledgement pool.
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { ok: false, error: errorMessage(err) }
   }
 }

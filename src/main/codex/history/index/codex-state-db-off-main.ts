@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexStateDbBackfillRead } from '../../../foreign-sqlite-readers/codex-state-db-backfill-result'
 import {
   readCodexStateDbBackfillFromWorker,
@@ -48,7 +48,7 @@ function readWorker(codexHomePath: string, countSessions: boolean) {
   return dependencies.readWorker({ codexHomePath, sqliteHomeEnv, countSessions }, generation)
 }
 
-// A stopped distro is never touched: a UNC read would boot it (E9), so the answer is unknown.
+// A stopped distro is never touched: a UNC read would boot it, so the answer is unknown.
 const STOPPED_DISTRO_READ: CodexStateDbBackfillPendingRead = {
   status: {
     kind: 'unreadable',

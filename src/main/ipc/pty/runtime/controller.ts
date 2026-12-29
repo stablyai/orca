@@ -4,7 +4,7 @@ import {
   getLocalPtyProvider,
   getProviderForPty,
   hasPtyProviderForInspection
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,
@@ -14,7 +14,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   armRuntimeCodexAccountRestart,
   prepareWindowsCodexAccountRestart
-} from '../host-env/codex-restart-runtime'
+} from '../../../pty/host-env/codex-restart-runtime'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
@@ -61,17 +61,17 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
 
-  observeInProcessWorkerExits(runtime)
+  observeInProcessWorkerExits(runtime?.parts.ptyHost)
   // As pty:spawn does: a local start waits out startup and any daemon restart, so it reaches the new daemon.
   const awaitLocalPtyStartup = async (connectionId: string | null | undefined): Promise<void> => {
     await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(connectionId))
   }
-  runtime?.setPtyController({
+  runtime?.parts.ptyHost.setPtyController({
     claimStablePaneCreate: (args) => {
       const paneKey = makePaneKey(args.tabId, args.leafId)
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
@@ -170,6 +170,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
         /* best effort: an older daemon rejects the request */
       }
     },
+    prepareInput: (ptyId) => getProviderForPty(ptyId).prepareInput?.(ptyId),
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
     awaitLocalPtyProviderStartup: async () => {

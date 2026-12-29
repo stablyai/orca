@@ -1,12 +1,12 @@
 import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
 import type { KeyedJsonRow } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import {
   isAgentSessionQuestionAttentionKey,
   isStructuredAttentionOrigin,
   type StructuredAttentionOrigin
-} from '../../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/agent-session/view/agent-session-attention'
 
 export type DeliveredNotificationRecord = DeliveredNotificationIdentity & {
   structuredOrigin?: StructuredAttentionOrigin
@@ -234,6 +234,28 @@ export function collectDismissalEntryDiff(
 
 export function isLiveDismissalEntry(entry: RecordEntry, now: number): boolean {
   return entry.expiresAt > now && entry.dismissedThrough < entry.notificationSeq
+}
+
+export function toDeliveredNotificationRecord({
+  notificationId,
+  notificationEpoch,
+  notificationSeq,
+  structuredOrigin,
+  workspaceExecutionHostId,
+  worktreeId,
+  paneKey,
+  executionHost
+}: RecordEntry): DeliveredNotificationRecord {
+  return {
+    notificationId,
+    notificationEpoch,
+    notificationSeq,
+    ...(structuredOrigin ? { structuredOrigin } : {}),
+    ...(worktreeId ? { worktreeId } : {}),
+    ...(paneKey ? { paneKey } : {}),
+    ...(workspaceExecutionHostId !== undefined ? { workspaceExecutionHostId } : {}),
+    ...(executionHost ? { executionHost } : {})
+  }
 }
 
 /** Keep records with unknown future origin kinds, degrading only their origin to none. */

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   OldOrcaChatsDeletion,
   OldOrcaChatsPreview
-} from '../../../../shared/workspace-cleanup/old-orca-chats'
+} from '#shared/workspace-cleanup/old-orca-chats'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'

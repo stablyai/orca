@@ -1,3 +1,4 @@
+import type { ORCA_YAML_TOP_LEVEL_KEYS } from './orca-yaml-top-level-keys'
 import { parseDocument } from 'yaml'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
 import type { OrcaHooks, OrcaVmRecipe, OrcaVmRecipeDiagnostic } from './orca-yaml-hook-types'
@@ -14,12 +15,7 @@ import {
 } from './orca-yaml-file-limit'
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
+import { asPlainRecord } from '../validation/plain-record'
 
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string' || !isOrcaYamlFieldWithinLimit(value)) {
@@ -28,6 +24,8 @@ function asTrimmedString(value: unknown): string | undefined {
   const trimmed = value.trim()
   return trimmed || undefined
 }
+
+type OrcaYamlTopLevel = Partial<Record<(typeof ORCA_YAML_TOP_LEVEL_KEYS)[number], unknown>>
 
 export const ORCA_VM_RECIPE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 export const ORCA_VM_RECIPE_ID_RULE =
@@ -92,7 +90,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   const seenIds = new Set<string>()
   const recipes = value
     .map((entry, index) => {
-      const record = asRecord(entry)
+      const record = asPlainRecord(entry)
       if (!record) {
         diagnostics.push({
           index,
@@ -188,8 +186,13 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
 }
 
 export function parseOrcaYaml(content: string): OrcaHooks | null {
+  return parseOrcaYamlFile(content) ?? null
+}
+
+// A parse failure can be a partially written file. A valid file without hooks can stay cached.
+export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined {
   if (!isOrcaYamlTextWithinLimit(content)) {
-    return null
+    return undefined
   }
 
   let root: unknown
@@ -202,19 +205,19 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
       uniqueKeys: true
     })
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
-      return null
+      return undefined
     }
     root = document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT })
   } catch {
-    return null
+    return undefined
   }
 
-  const record = asRecord(root)
+  const record: OrcaYamlTopLevel | null = asPlainRecord(root)
   if (!record) {
     return null
   }
 
-  const scriptsRecord = asRecord(record.scripts)
+  const scriptsRecord = asPlainRecord(record.scripts)
   const setup = scriptsRecord ? asTrimmedString(scriptsRecord.setup) : undefined
   const initialize = scriptsRecord ? asTrimmedString(scriptsRecord.initialize) : undefined
   const refresh = scriptsRecord ? asTrimmedString(scriptsRecord.refresh) : undefined
@@ -231,7 +234,7 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
   const environmentRecipeParse = normalizeVmRecipes(record.environmentRecipes)
   const environmentRecipes = environmentRecipeParse.recipes
   const environmentRecipeDiagnostics = environmentRecipeParse.diagnostics
-  const worktreeRecord = asRecord(record.worktree)
+  const worktreeRecord = asPlainRecord(record.worktree)
   const sharedDirectories = worktreeRecord
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []

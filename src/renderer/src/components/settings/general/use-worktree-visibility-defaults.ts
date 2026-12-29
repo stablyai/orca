@@ -11,7 +11,7 @@ import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtim
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { WorktreeVisibilitySnapshot } from '@/store/slices/settings/worktree-visibility-owner-settings'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 
 export function useWorktreeVisibilityDefaults(scope: SettingsHostScope): {

@@ -79,7 +79,7 @@ export function composeActiveTerminalTheme(
   return theme
 }
 
-/** Publish at startup so hidden-at-launch PTYs can query OSC 10/11 before any pane mounts; returns whether sent (terminal-query-authority.md). */
+/** Publish at startup so hidden-at-launch PTYs can query OSC 10/11 before any pane mounts; returns whether sent. */
 export function publishTerminalViewAttributesAtAppStart(
   configuredSettings: GlobalSettings | null | undefined,
   systemPrefersDark: boolean,

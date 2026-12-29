@@ -1,5 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BridgeHostRoute } from './bridge-host-route'
+import { pageStorageForReader, type PageStorageForInit } from '../page-storage/page-storage-keys'
 import type { BridgeSessionBack } from './bridge-host-back'
 import { parseMobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
@@ -22,6 +23,7 @@ function isRelayedGroupRoute(route: BridgeInitRoute): boolean {
 /** Document capabilities survive connection rebuilds, but never a different document's ready. */
 export class BridgePageReaders {
   storageKeys: readonly string[] | null
+  private storageWriteId: number
   connectionPathFrames: boolean
   appInactiveFrames: boolean
   appResumedFrames: boolean
@@ -36,6 +38,7 @@ export class BridgePageReaders {
     private readonly refuse: (issue: string) => void
   ) {
     this.storageKeys = previous?.storageKeys ?? null
+    this.storageWriteId = previous?.storageWriteId ?? 0
     this.connectionPathFrames = previous?.connectionPathFrames === true
     this.appInactiveFrames = previous?.appInactiveFrames === true
     this.appResumedFrames = previous?.appResumedFrames === true
@@ -54,6 +57,24 @@ export class BridgePageReaders {
     this.itemLinks = message.botItemLinks === true
     this.relayedGroups = message.relayedGroupRooms === true
     this.workspacePeers = message.workspacePeerRoutes === true
+  }
+
+  // Record delivery before the write can publish a refresh. Refusals also settle optimistic values.
+  noteStorageWrite(message: Extract<BridgeClientMessage, { type: 'notify' }>): void {
+    if (message.name === 'storage' && message.writeId !== undefined) {
+      this.storageWriteId = message.writeId
+    }
+  }
+
+  storageForInit(
+    held: PageStorageForInit,
+    refresh: boolean
+  ): PageStorageForInit & { storageWriteId?: number } {
+    return {
+      ...pageStorageForReader(held, this.storageKeys),
+      // Zero distinguishes a refresh sent before the first write from an older shell.
+      ...(refresh || this.storageWriteId ? { storageWriteId: this.storageWriteId } : {})
+    }
   }
 
   reads(frame: BridgeAppFrame['type']): boolean {
@@ -130,6 +151,7 @@ export class BridgePageReaders {
   retained(): Partial<BridgeSessionBack> {
     return {
       ...(this.storageKeys === null ? {} : { storageKeys: this.storageKeys }),
+      ...(this.storageWriteId ? { storageWriteId: this.storageWriteId } : {}),
       ...(this.connectionPathFrames ? { connectionPathFrames: true as const } : {}),
       ...(this.appInactiveFrames ? { appInactiveFrames: true as const } : {}),
       ...(this.appResumedFrames ? { appResumedFrames: true as const } : {}),
