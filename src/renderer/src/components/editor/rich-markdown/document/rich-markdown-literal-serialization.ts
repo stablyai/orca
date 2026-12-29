@@ -8,6 +8,8 @@ import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
+// Smaller: one overlap renders and parses its whole list again after every edit.
+const MAX_EMPHASIS_BLOCK_CODE_UNITS = 16_000
 const LITERAL_BLOCK_TYPES = new Set([
   'paragraph',
   'heading',
@@ -23,6 +25,32 @@ function withoutOptionalEscapes(markdown: string): string {
     /\\\\|(?<=[\p{L}\p{N}\p{M}])(?:\\_)+(?=[\p{L}\p{N}\p{M}])|\\[[\]]/gu,
     (escaped) => (escaped === '\\\\' ? escaped : escaped.replace(/\\/g, ''))
   )
+}
+
+// Tiptap writes the rest of a partly overlapping italic or bold run as HTML, which this editor reopens as raw tags.
+const HTML_EMPHASIS = /<(?:em|strong)>/
+const OPTIONAL_ESCAPE = /\\[_[\]~`*]/
+
+/** Everything a block shows. Marks on spaces are left out: the serializer moves edge spaces out of bold and italic. */
+function shownContent(block: ProseMirrorNode): string {
+  const parts = [JSON.stringify([block.type.name, block.attrs])]
+  let previousMarks: string | undefined
+  block.descendants((node) => {
+    if (!node.isText) {
+      previousMarks = undefined
+      parts.push(JSON.stringify([node.type.name, node.attrs, node.marks]))
+      return
+    }
+    const marks = JSON.stringify(node.marks)
+    for (const piece of node.text!.split(/(\s+)/)) {
+      if (piece.trim() && marks !== previousMarks) {
+        parts.push(marks)
+        previousMarks = marks
+      }
+      parts.push(piece)
+    }
+  })
+  return parts.join('')
 }
 
 const OPTIONAL_UNESCAPES = [
@@ -65,6 +93,26 @@ export function preserveLiteralMarkdownSource(
     return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
   }
 
+  let markdownEmphasisOnly = false
+  let wroteHtmlEmphasis = false
+  // Also private to @tiptap/markdown; recheck on upgrade.
+  const htmlReopenTags: (markType: string) => { open: string; close: string } | undefined =
+    manager['getHtmlReopenTags'].bind(manager)
+  manager['getHtmlReopenTags'] = (markType: string) => {
+    const tags = markdownEmphasisOnly ? undefined : htmlReopenTags(markType)
+    wroteHtmlEmphasis ||= tags !== undefined
+    return tags
+  }
+
+  const renderWithoutHtmlEmphasis = (renderBlock: () => string): string => {
+    markdownEmphasisOnly = true
+    try {
+      return renderBlock()
+    } finally {
+      markdownEmphasisOnly = false
+    }
+  }
+
   const withLiteralUrls = (markdown: string, renderBlock: () => string): string => {
     if (!/:\/\/|www\./.test(markdown)) {
       return markdown
@@ -93,7 +141,12 @@ export function preserveLiteralMarkdownSource(
   manager.renderNodeToMarkdown = (node, ...args) => {
     const markdown = render(node, ...args)
     const block = blocks?.get(node)
-    if (!block || !/\\[_[\]~`*]/.test(markdown)) {
+    if (!block) {
+      return markdown
+    }
+    const hasHtmlEmphasis =
+      markdown.length <= MAX_EMPHASIS_BLOCK_CODE_UNITS && HTML_EMPHASIS.test(markdown)
+    if (!hasHtmlEmphasis && !OPTIONAL_ESCAPE.test(markdown)) {
       return markdown
     }
     // Retain existing large paragraph/heading fidelity; cap only the expanded validation.
@@ -106,7 +159,23 @@ export function preserveLiteralMarkdownSource(
     if (cached?.markdown === markdown) {
       return cached.result
     }
-    let result = withLiteralUrls(markdown, () => render(node, ...args))
+    let result = markdown
+    let renderBlock = () => render(node, ...args)
+    if (hasHtmlEmphasis) {
+      const renderMarked = renderBlock
+      const candidate = renderWithoutHtmlEmphasis(renderMarked)
+      // Beside punctuation the markers merge into a run that CommonMark readers, such as the preview, pair differently.
+      const reopened =
+        candidate === markdown || candidate.includes('****')
+          ? undefined
+          : reopen(candidate.replace(/^\n|\n$/g, ''))
+      // Inside a word the Markdown markers can pair up differently, so there the tags stay.
+      if (reopened && shownContent(reopened) === shownContent(block)) {
+        result = candidate
+        renderBlock = () => renderWithoutHtmlEmphasis(renderMarked)
+      }
+    }
+    result = withLiteralUrls(result, renderBlock)
     // Other blocks keep optional escapes; only inside a bare url an escape changes what is read.
     if (LITERAL_BLOCK_TYPES.has(node.type!)) {
       for (const unescape of OPTIONAL_UNESCAPES) {
@@ -125,8 +194,9 @@ export function preserveLiteralMarkdownSource(
   const serialize = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
+    wroteHtmlEmphasis = false
     const markdown = manager.serialize(json)
-    if (!/\\[_[\]~`*]/.test(markdown)) {
+    if (!wroteHtmlEmphasis && !OPTIONAL_ESCAPE.test(markdown)) {
       return markdown
     }
     // Reference definitions can change inline meaning across block boundaries.

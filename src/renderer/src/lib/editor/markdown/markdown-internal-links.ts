@@ -7,8 +7,7 @@ import {
 } from '../../../../../shared/file-links/file-uri-path'
 import {
   encodeLocalPathHashes,
-  LINE_SUFFIX_SOURCE,
-  parseLineColumn,
+  parseFileLinkLocation,
   parseLineHashFragment,
   toSameFolderFileLinkHref
 } from '../../../../../shared/file-links/file-link-location'
@@ -16,8 +15,6 @@ import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
-
-const LINE_SUFFIX_REGEX = new RegExp(`${LINE_SUFFIX_SOURCE}$`)
 
 // Share classification across preview, rich-editor and link-bubble activation.
 
@@ -153,15 +150,16 @@ export function resolveMarkdownLinkTarget(
 
   // Leave non-line fragments such as heading anchors available to normal link handling.
   const hashParsed = parseLineHashFragment(resolved.hash)
-  const suffix = LINE_SUFFIX_REGEX.exec(rawAbsolutePath)
-  const pathForClassification = suffix ? rawAbsolutePath.slice(0, suffix.index) : rawAbsolutePath
-  if (suffix && hasEmptyBasename(pathForClassification)) {
+  const parsed = parseFileLinkLocation(rawAbsolutePath)
+  const pathForClassification = parsed?.pathText ?? rawAbsolutePath
+  const hasSuffix = pathForClassification !== rawAbsolutePath
+  if (hasSuffix && hasEmptyBasename(pathForClassification)) {
     return null
   }
   // Why: a #L fragment wins, but one without a valid line (#L0) must not hide a :line:col suffix.
-  const location = hashParsed?.line != null ? hashParsed : parseLineColumn(suffix?.[1], suffix?.[2])
-  const line = location.line ?? undefined
-  const column = location.column ?? undefined
+  const location = hashParsed?.line != null ? hashParsed : parsed
+  const line = location?.line ?? undefined
+  const column = location?.column ?? undefined
   // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
   const anchor = hashParsed || resolved.hash.length < 2 ? undefined : resolved.hash.slice(1)
 
@@ -189,7 +187,7 @@ export function resolveMarkdownLinkTarget(
   // URL keeps a bare % from hrefs like 100%.md; the OS handoff needs it as %25.
   resolved.pathname = escapeLiteralPercent(resolved.pathname)
   // Strip line anchors before OS handoff; trailing-colon syntax requires rebuilding the file URL from its stripped path.
-  const cleanUri = hashParsed || suffix ? toFileUrl(pathForClassification) : resolved.toString()
+  const cleanUri = hashParsed || hasSuffix ? toFileUrl(pathForClassification) : resolved.toString()
   return {
     kind: 'file',
     uri: cleanUri,

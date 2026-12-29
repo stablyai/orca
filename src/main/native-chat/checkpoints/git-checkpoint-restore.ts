@@ -6,7 +6,8 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { runWithTempApprovedDirBackup } from './git-checkpoint-approved-dir-backup'
-import { createOlderFilesFinder, type FindOlderFiles } from './git-checkpoint-clean-older-files'
+import { createOlderFilesFinder } from './git-checkpoint-clean-older-files'
+import { keepRespelledCheckpointFiles } from './git-checkpoint-clean-respelled-files'
 import { disableLfsFilterConfigArgs } from './git-checkpoint-lfs-filters'
 import { resolveRestoreCandidatesWithFallbackLfs } from './git-checkpoint-restore-candidates'
 import {
@@ -107,13 +108,6 @@ async function restoreGitCheckpointWithContext(
         capturedAtMs: options.capturedAtMs,
         gitArgs: hashGitArgs
       })
-    const findFilesToKeep = async (files: readonly string[], find: FindOlderFiles) => {
-      const kept = await find(files)
-      if (options.capturedAtMs === null && kept.size > 0) {
-        options.onKeptFilesOfUnknownAge?.()
-      }
-      return kept
-    }
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
@@ -293,7 +287,16 @@ async function restoreGitCheckpointWithContext(
         cwdPrefix,
         onKeptFiles: options.onKeptFilesOfUnknownAge
       },
-      findOlderFiles: findOlderFiles && ((files) => findFilesToKeep(files, findOlderFiles))
+      findOlderFiles: async (files) => {
+        const kept = (await findOlderFiles?.(files)) ?? new Set<string>()
+        if (options.capturedAtMs === null && kept.size > 0) {
+          options.onKeptFilesOfUnknownAge?.()
+        }
+        if (hasTracked) {
+          await keepRespelledCheckpointFiles(ctx, files, kept)
+        }
+        return kept
+      }
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(
