@@ -99,14 +99,18 @@ function unitsOf(
     }
   }
   if (!shown.length && diagrams?.length && row instanceof Element && row.parentElement) {
-    const { index, above } = firstRowEndingBelow(diagrams, view.top)
-    let at = index - 1
+    const { index, above, current } = firstRowEndingBelow(diagrams, view.top)
+    // A bottom edge left above the reading line can still push the text below it.
+    const readingLine = view.top + (view.bottom - view.top) / 3
+    const crossing = current && current.top < view.top && current.bottom <= readingLine
+    const nearest = crossing ? index : index - 1
+    let at = nearest
     while (at >= 0 && !mobileNativeChatDiagramMovesRow(diagrams[at]!, row)) {
       at -= 1
     }
     const diagram = diagrams[at]
-    const box = at === index - 1 ? above : diagram?.getBoundingClientRect()
-    if (diagram && box && box.bottom > box.top && box.bottom <= view.top) {
+    const box = at === nearest ? (crossing ? current : above) : diagram?.getBoundingClientRect()
+    if (diagram && box && box.bottom > box.top && box.bottom <= readingLine) {
       const path =
         previousDiagram && mobileNativeChatMarkedElement(row, previousDiagram) === diagram
           ? previousDiagram

@@ -113,7 +113,11 @@ const WITH_DIAGRAMS = `${READING_PARTS}, [data-testid="${DIAGRAM}"]`
 // A fold or inner scroller can absorb the block's growth without moving the outer text.
 export function mobileNativeChatDiagramMovesRow(diagram: Element, row: Element): boolean {
   for (let at = diagram.parentElement; at && at !== row; at = at.parentElement) {
-    if (owners.has(at) || hasOverflowYClip(at)) {
+    // Open Markdown details clip their rounded corners but grow with their contents.
+    if (
+      owners.has(at) ||
+      (hasOverflowYClip(at) && at.getAttribute('data-testid') !== 'markdown-details')
+    ) {
       return false
     }
   }
