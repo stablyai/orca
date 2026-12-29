@@ -155,11 +155,20 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     error: 'invalid_request',
     text: "API Error: 400 Claude Code 2.1.278 does not support this model; version 2.1.280 or newer is required. Run 'claude update', or update the Claude desktop app, then try again."
   }
+  // As 2.1.250 answered: the same words under another label.
+  const olderClaude = {
+    error: 'unknown',
+    text: tooOld.text.replace('2.1.278', '2.1.250')
+  }
   const denied = {
     error: 'model_not_found',
     text: "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it."
   }
-  const refusal = (owner: 'own' | 'orca' | 'unknown', { error, text }: typeof tooOld) => {
+  const refusal = (
+    owner: 'own' | 'orca' | 'unknown',
+    { error, text }: { error?: string; text: string },
+    model = '<synthetic>'
+  ) => {
     const { items, send } = claudeChat({ cliOwner: () => owner })
     send({
       type: 'system',
@@ -170,8 +179,8 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     send({
       type: 'assistant',
       uuid: 'refused',
-      error,
-      message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text }] }
+      ...(error ? { error, is_api_error_message: true } : {}),
+      message: { role: 'assistant', model, content: [{ type: 'text', text }] }
     })
     return items.map((item) => item.body).filter((body) => body.kind === 'status')
   }
@@ -186,6 +195,7 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
       }
     }
   ])
+  expect(refusal('own', olderClaude)).toEqual(refusal('own', tooOld))
   for (const owner of ['orca', 'unknown'] as const) {
     expect(refusal(owner, tooOld)).toEqual([
       {
@@ -197,6 +207,10 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     ])
   }
   expect(JSON.stringify(refusal('own', denied))).not.toContain('cliTooOld')
-  const quoted = { error: 'invalid_request', text: `Earlier answer: ${tooOld.text}` }
-  expect(JSON.stringify(refusal('own', quoted))).not.toContain('cliTooOld')
+  for (const error of ['invalid_request', 'unknown']) {
+    const quoted = { error, text: `Earlier answer: ${tooOld.text}` }
+    expect(JSON.stringify(refusal('own', quoted))).not.toContain('cliTooOld')
+  }
+  // The model's own reply can start with the same words.
+  expect(refusal('own', { text: tooOld.text }, 'claude-opus-5-5')).toEqual([])
 })

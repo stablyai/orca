@@ -10,7 +10,7 @@ import type { AgentSessionCliTooOld } from '#shared/agent-session/failures/agent
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { claudeText } from './claude-structured-item-translation'
+import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
@@ -58,7 +58,7 @@ export function claudeAuthRetryStatus(
   return message.error_status === 401 && attempt >= CLAUDE_BLIND_AUTH_RETRY_ATTEMPT ? 401 : null
 }
 
-/** Claude's answer for a model that needs a newer Claude Code, an `invalid_request` like any other.
+/** Claude's answer for a model that needs a newer Claude Code; older ones label it `unknown`.
  *  Only as the whole answer's start: the same words can be quoted in another refusal. */
 const CLI_TOO_OLD =
   /^\s*(?:API Error: 400 )?Claude Code \S+ does not support this model; version (\d+\.\d+\.\d+) or newer is required\b/
@@ -246,7 +246,7 @@ export class ClaudeAssistantFailures {
         return providerFrame ? { ...row, providerFrame } : row
       }
       const minVersion =
-        message.error === 'invalid_request'
+        message.error && claudeRecord(message.message)?.model === '<synthetic>'
           ? CLI_TOO_OLD.exec(claudeAssistantText(message))?.[1]
           : undefined
       const tooOld = minVersion ? this.cliTooOld(minVersion) : null
