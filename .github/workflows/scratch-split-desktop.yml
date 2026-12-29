@@ -30,7 +30,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       MODE: node
-      VERSION: 1.4.326-hourly.202612282130
+      VERSION: ${{ matrix.job.version || '1.4.326-hourly.202612282130' }}
+      RECORD: ${{ matrix.job.record }}
+      REST: ${{ matrix.job.rest || '300000' }}
       ORCA_BACKGROUND_LAUNCH: '1'
       ORCA_TELEMETRY_DISABLED: '1'
       DO_NOT_TRACK: '1'
@@ -59,8 +61,9 @@ jobs:
           for A in $(jq -r '.[]' <<< '${{ toJSON(matrix.job.order) }}'); do
             i=$((i+1)); echo "=== $i $A"; export LABHOME=$HOME/lab/$i OUT=$HOME/out/$i-$A REL=$HOME/rel APPBIN=/pkg/$A/orca-ide
             mkdir -p "$OUT" "$LABHOME/run"; chmod 700 "$LABHOME/run"; cp ~/key ~/key.pub "$LABHOME/"
-            timeout 2700 node desktop.mjs || red=1
+            timeout 6600 node desktop.mjs || red=1
             docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$OUT/host.tgz" || true
+            [ -z "$RECORD" ] || docker cp h1:/tmp/orca-mem/requests.log "$OUT/" || true
             pkill -9 -f "^/pkg/$A/orca-ide" || true; sleep 3
           done
           lscpu | grep 'Model name'; exit $red
