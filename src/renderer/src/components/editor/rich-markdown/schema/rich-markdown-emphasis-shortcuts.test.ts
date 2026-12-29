@@ -51,6 +51,25 @@ it('saves `**` and `~~` typed after CJK text as typed, without escaping or dropp
   expect(savedAfterTyping('见 https://a.com/中**x** 吧')).toContain('](https://a.com/中**x**)')
 })
 
+it('keeps emphasis on inline code that is typed, read back from the page or cut in two', () => {
+  const line = '**`a`** and **b `c d`** e'
+  expect(savedAfterTyping(line)).toBe(line)
+  const readBack = savedAfter((view) => {
+    const topNode = view.state.doc.child(0)
+    const dom = view.dom.querySelector('p')!
+    const { content } = view
+      .someProp('domParser')!
+      .parse(dom, { topNode, preserveWhitespace: true })
+    view.dispatch(view.state.tr.replaceWith(1, 1 + topNode.content.size, content))
+  }, line)
+  expect(readBack).toBe(line)
+  const boldTail = savedAfter((view) => {
+    const { tr, schema } = view.state
+    view.dispatch(tr.addMark(3, 4, schema.marks.bold.create()))
+  }, '`a b`')
+  expect(boldTail).toBe('``a ``**`b`**')
+})
+
 it('never marks the words between two pairs when an earlier pair stays text', () => {
   for (const line of [
     '使用React**组件**进行**处理**数据',

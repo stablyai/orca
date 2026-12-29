@@ -90,6 +90,19 @@ function emphasisAfterCjkRules(
   }
 }
 
+/** Text typed after emphasized code must not go on as code. */
+function emphasisInputRule(find: RegExp, type: MarkType): InputRule {
+  const rule = markInputRule({ find, type })
+  return new InputRule({
+    find,
+    handler: (props) => {
+      const handled = rule.handler(props)
+      props.state.tr.removeStoredMark(props.state.schema.marks.code)
+      return handled
+    }
+  })
+}
+
 function emphasisShortcutRules(
   delimiters: EmphasisDelimiter[]
 ): Pick<MarkConfig, 'addInputRules' | 'addPasteRules'> {
@@ -98,7 +111,7 @@ function emphasisShortcutRules(
   return {
     addInputRules() {
       return [
-        ...patterns.map(({ input }) => markInputRule({ find: input, type: this.type })),
+        ...patterns.map(({ input }) => emphasisInputRule(input, this.type)),
         ...afterCjk.map((delimiter) => emphasisAfterCjkRules(delimiter, this.type).input)
       ]
     },
