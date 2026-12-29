@@ -73,6 +73,28 @@ it('keeps backslashes in a double-backtick code span that holds a backtick', asy
   })
 })
 
+it('writes inline code inside bold without saving the code delimiters', async () => {
+  const requests = await appendRequests('😀 **Run `` orca`status `` now**', 5, true)
+
+  expect(requests[0]).toEqual({
+    insertText: { location: { index: 5 }, text: '\n😀 Run orca`status now' }
+  })
+  expect(requests).toContainEqual({
+    updateTextStyle: {
+      range: { startIndex: 9, endIndex: 28 },
+      textStyle: { bold: true },
+      fields: 'bold'
+    }
+  })
+  expect(requests).toContainEqual({
+    updateTextStyle: {
+      range: { startIndex: 13, endIndex: 24 },
+      textStyle: { weightedFontFamily: { fontFamily: 'Roboto Mono' } },
+      fields: 'weightedFontFamily'
+    }
+  })
+})
+
 it('preserves inner formatting on unclosed escaped-paren links without blocking later links', async () => {
   expect(
     await markdownToDocText(
