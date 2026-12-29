@@ -36,7 +36,7 @@ import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
-import { ActivityInboxNoRows } from './ActivityInboxEmpty'
+import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
@@ -60,7 +60,6 @@ import {
   useActivityInboxPickedKeys
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
-import { buildAccessEntries } from './activity-inbox-access-entries'
 import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
 import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { useActivityInboxView } from './use-activity-inbox-view'
@@ -69,7 +68,7 @@ import {
   ActivityInboxMessagesReadFailed
 } from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
-import { ActivityInboxGuide } from './ActivityInboxGuide'
+import { ActivityInboxGuide, ActivityInboxGuideButton } from './ActivityInboxGuide'
 import { useActivityInboxGuide } from './use-activity-inbox-guide'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
@@ -161,12 +160,25 @@ export default function ActivityInbox({
   )
   const listedEntries = useMemo(
     () =>
-      recomputeOn([seenVersion], (): ActivityInboxEntry[] => [
-        ...agentEntries,
-        ...messageEntries,
-        ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey),
-        ...buildAccessEntries(sources.requests, bots)
-      ]),
+      recomputeOn([seenVersion], () => {
+        const all: ActivityInboxEntry[] = [
+          ...agentEntries,
+          ...messageEntries,
+          ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
+        ]
+        // A request is a to-do: listed until it is decided or expires, opened or not.
+        for (const request of sources.requests) {
+          all.push({
+            kind: 'access',
+            key: `access:${request.hostId}:${request.requestId}`,
+            at: request.createdAt,
+            request,
+            bot:
+              bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
+          })
+        }
+        return all
+      }),
     [
       agentEntries,
       messageEntries,
@@ -385,15 +397,9 @@ export default function ActivityInbox({
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => hasReadState(entry) && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-  const searchActive = searchQuery.trim().length > 0
-  const filtersApplied = effectiveStatusFilter(view, statusFilter) !== 'all' || searchActive
-  const guide = useActivityInboxGuide({
-    view,
-    searchActive,
-    hasRows,
-    scrollRef,
-    clearSearch: () => setSearchQuery('')
-  })
+  const filtersApplied =
+    effectiveStatusFilter(view, statusFilter) !== 'all' || searchQuery.trim().length > 0
+  const guide = useActivityInboxGuide({ view, searchQuery, setSearchQuery, scrollRef })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -409,7 +415,7 @@ export default function ActivityInbox({
       <ActivityInboxViewSwitch
         view={view}
         onChange={appStoreActions.setActivityInboxView}
-        onShowGuide={guide.show}
+        trailing={guide.available ? <ActivityInboxGuideButton onClick={guide.show} /> : null}
       />
       {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
       {messagesOmitted > 0 ? <ActivityInboxMessagesOmitted count={messagesOmitted} /> : null}
@@ -465,14 +471,11 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : (
-          <ActivityInboxNoRows
-            silent={listPending || messagesUnknown || guide.replacesEmpty}
+        ) : listPending || messagesUnknown || (guide.shown && !hasRows) ? null : (
+          <ActivityInboxEmpty
             messagesOnly={messagesOnly}
-            hasRows={hasRows}
-            unreadsOnly={unreadsOnly}
-            onShowRead={() => setUnreadsOnly(false)}
-            onClearFilters={filtersApplied ? clearFilters : undefined}
+            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
+            onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}
       </div>

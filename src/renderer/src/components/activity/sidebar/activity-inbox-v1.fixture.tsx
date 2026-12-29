@@ -20,7 +20,7 @@ import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
 import { STUDIO_HOST } from './activity-inbox-messages-data-fixture'
 import { ActivityInboxMessagesReadFailed } from '../inbox/ActivityInboxMessagesReadFailed'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
-import { ActivityInboxGuide } from '../inbox/ActivityInboxGuide'
+import { ActivityInboxGuide, ActivityInboxGuideButton } from '../inbox/ActivityInboxGuide'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
 import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
@@ -145,7 +145,7 @@ function InboxPreview({
       <ActivityInboxViewSwitch
         view={view}
         onChange={noop}
-        onShowGuide={view === 'messages' ? noop : undefined}
+        trailing={view === 'notifications' ? null : <ActivityInboxGuideButton onClick={noop} />}
       />
       {failedHosts ? <ActivityInboxMessagesReadFailed hosts={failedHosts} /> : null}
       <ActivityInboxToolbar
@@ -295,7 +295,6 @@ export const inboxMessages = defineFixture({
   )
 })
 
-/** First visit: Orca's own message sits above what agents wrote. */
 export const inboxGuide = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),
@@ -307,7 +306,6 @@ export const inboxGuide = defineFixture({
   )
 })
 
-/** A paired server could not be read: it says so above what the other computers hold. */
 export const inboxMessagesReadFailed = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),

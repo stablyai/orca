@@ -1,5 +1,5 @@
 import React from 'react'
-import { X } from 'lucide-react'
+import { CircleHelp, X } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-settings-icon'
 import { Button } from '@/components/ui/button'
@@ -71,5 +71,28 @@ export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.
         </TooltipContent>
       </Tooltip>
     </section>
+  )
+}
+
+export function ActivityInboxGuideButton({ onClick }: { onClick: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  const about = t('activityInbox.guide.open', 'About messages')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-xs"
+          aria-label={about}
+          onClick={onClick}
+        >
+          <CircleHelp className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {about}
+      </TooltipContent>
+    </Tooltip>
   )
 }
