@@ -78,3 +78,9 @@ update 1.4.324 -> 1.4.326. Each session is one sample: did a numbered line repea
   terminal and service sources only #90505 differs from NEW, besides a change to the xterm build. upgrade against before and reverse
   against beforerev, by the same interval, tell whether #90505 raises the rate. This explains a result; it doesn't change the verdict.
 - Rounds from 1900 are traced, which changes the timing. They only show which side sends the lines twice.
+
+Added before any session of the arm64 Mac's deciding run (rounds 2801 to 2820 and 2901 to 2920, normal starts, order rotated):
+
+- also BLOCKING there if the median number of lines per repeat of upgrade or reverse is more than 1.5 times prev's.
+- before is included as the separating arm (1.4.326 -> the build just before the three PRs), 40 sessions. It explains, it doesn't decide.
+- The sizes stay: 40 of each kind, doubled once if in between, nothing after that.

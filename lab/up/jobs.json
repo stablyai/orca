@@ -1,45 +1,15 @@
 {
-  "note": "deciding run on Linux, and traced sessions that are not counted",
+  "note": "deciding run on the arm64 Mac, 40 of each kind on two Macs",
   "jobs": [
     {
-      "os": "ubuntu-24.04",
-      "rounds": "1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+      "os": "macos-15",
+      "rounds": "2801 2802 2803 2804 2805 2806 2807 2808 2809 2810 2811 2812 2813 2814 2815 2816 2817 2818 2819 2820",
+      "kinds": "q-prev q-upgrade q-reverse q-before"
     },
     {
-      "os": "ubuntu-24.04",
-      "rounds": "1101 1102 1103 1104 1105 1106 1107 1108 1109 1110 1111 1112",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "1201 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "1301 1302 1303 1304 1305 1306 1307 1308 1309 1310 1311 1312",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "1401 1402 1403 1404 1405 1406 1407 1408 1409 1410 1411 1412",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "1501 1502 1503 1504 1505 1506 1507 1508 1509 1510 1511 1512",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "1601 1602 1603 1604 1605 1606 1607 1608 1609 1610 1611 1612",
-      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
-    },
-    {
-      "os": "ubuntu-24.04",
-      "rounds": "1901 1902 1903 1904 1905 1906 1907 1908 1909 1910 1911 1912 1913 1914 1915 1916 1917 1918 1919 1920 1921 1922 1923 1924 1925",
-      "kinds": "t-upgrade t-control"
+      "os": "macos-15",
+      "rounds": "2901 2902 2903 2904 2905 2906 2907 2908 2909 2910 2911 2912 2913 2914 2915 2916 2917 2918 2919 2920",
+      "kinds": "q-prev q-upgrade q-reverse q-before"
     }
   ]
 }
