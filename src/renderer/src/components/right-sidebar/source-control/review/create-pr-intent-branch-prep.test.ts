@@ -124,7 +124,7 @@ it('stages every change when the status listing stops at its limit', async () =>
 })
 
 // Security: a saved .gitignore exposed a secret, which one click then committed and pushed.
-it('does not stage a file that only the save of an edited .gitignore exposed', async () => {
+it.each([false, true])('stages no file a .gitignore edit exposes, capped: %s', async (isCapped) => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-pr-ignore-')))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
   git('init', '--initial-branch=topic')
@@ -146,7 +146,8 @@ it('does not stage a file that only the save of an edited .gitignore exposed', a
         }
       },
       git: {
-        bulkStage: async (args: { filePaths: string[] }) => git('add', '--', ...args.filePaths)
+        bulkStage: async (args: { filePaths: string[]; scope?: GitStageWorktreeScope }) =>
+          args.scope === 'all' ? git('add', '-A') : git('add', '--', ...args.filePaths)
       }
     }
   })
@@ -198,9 +199,17 @@ it('does not stage a file that only the save of an edited .gitignore exposed', a
               .filter(Boolean)
               .map((path) => ({ path, area: 'staged' as const, status: 'added' as const }))
           ]
-          store.setState({ gitStatusByWorktree: { 'wt-1': entries } })
+          store.setState({
+            gitStatusByWorktree: { 'wt-1': entries },
+            gitStatusHugeByWorktree: isCapped ? { 'wt-1': { limit: 1000 } } : {}
+          })
           return {
-            status: { branch: 'refs/heads/topic', conflictOperation: 'unknown', entries },
+            status: {
+              didHitLimit: isCapped,
+              branch: 'refs/heads/topic',
+              conflictOperation: 'unknown',
+              entries
+            },
             upstreamStatus
           }
         }
@@ -220,6 +229,13 @@ it('does not stage a file that only the save of an edited .gitignore exposed', a
     store.getState().setLastKnownDiskSignature(filePath, getDiskBaselineSignature('.env\n'))
     store.getState().setEditorDraft(filePath, '')
     store.getState().markFileDirty(filePath, true)
+    if (isCapped) {
+      await click()
+      expect(git('ls-files', '--cached')).toBe('.gitignore\n')
+      expect(git('show', ':.gitignore')).toBe('.env\n')
+      expect(store.getState().openFiles[0]?.isDirty).toBe(true)
+      return
+    }
     await expect(click()).rejects.toThrow(
       'Repository changed. Refresh and review the changes before retrying.'
     )

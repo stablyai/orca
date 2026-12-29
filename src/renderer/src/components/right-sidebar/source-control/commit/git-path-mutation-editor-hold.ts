@@ -37,8 +37,8 @@ export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & 
 /**
  * Stage what the user sees: an unsaved edit must reach disk before git add reads it.
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
- * `includeStaged` also saves files whose only change is in the index, unless the listing is capped:
- * there, files that a saved `.gitignore` exposes would be staged unseen.
+ * `includeStaged` also saves files whose only change is in the index. With a capped listing it saves
+ * neither those nor any `.gitignore`: files that a saved one exposes would be staged unseen.
  */
 export async function saveEditorsBeforeStage(
   scope: GitPathMutationEditorScope & { connectionId: string | undefined },
@@ -47,7 +47,8 @@ export async function saveEditorsBeforeStage(
 ): Promise<void> {
   const state = useAppStore.getState()
   const entries = state.gitStatusByWorktree[scope.worktreeId] ?? []
-  const savesStaged = includeStaged && !state.gitStatusHugeByWorktree[scope.worktreeId]
+  const isCapped = !!state.gitStatusHugeByWorktree[scope.worktreeId]
+  const savesStaged = includeStaged && !isCapped
   const absentPaths = getWorkingTreeAbsentPaths(entries)
   const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
   const savedPaths = entries
@@ -58,6 +59,7 @@ export async function saveEditorsBeforeStage(
     )
     .map((entry) => entry.path)
     .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
+    .filter((path) => !(includeStaged && isCapped && /(?:^|\/)\.gitignore$/.test(path)))
   if (savedPaths.length === 0) {
     return
   }
