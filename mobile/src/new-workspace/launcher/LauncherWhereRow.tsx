@@ -1,7 +1,6 @@
 import type { ReactNode, RefObject } from 'react'
 import {
   Pressable,
-  StyleSheet,
   Text,
   View,
   type HostInstance,
@@ -9,11 +8,12 @@ import {
   type ViewStyle
 } from 'react-native'
 import { ChevronDown, Settings2 } from 'lucide-react-native'
-import { MESSAGE_PADDING_HORIZONTAL } from '../../components/composer-input/composer-input-styles'
+import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { FIELD_EDGE, FIELD_PADDING, FIELD_TEXT_INSET } from './launcher-styles'
 import type { LauncherBoxModel, LauncherMenu, LauncherMenuAnchors } from './LauncherBox'
 
 /** On top of the box: the project, its computer when that isn't obvious, where to start, and the workspace's settings. */
@@ -147,16 +147,18 @@ function WhereLabel({
   )
 }
 
+const LABEL_PADDING = spacing.sm
+
 const stylesSheet = themedStyleSheet((colors) => ({
-  // A header ruled off from the task, so the two don't read as one block.
+  // Quiet words over the field, their first icon in line with the task.
   whereRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    marginBottom: spacing.md,
-    paddingBottom: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.separator
+    marginBottom: spacing.xs,
+    marginLeft: FIELD_TEXT_INSET - LABEL_PADDING,
+    // Centres the settings over Start.
+    marginRight: FIELD_EDGE + FIELD_PADDING - (44 - COMPOSER_CONTROL_SIZE) / 2
   },
   // A computer's name makes three labels, too many for one line of a phone.
   whereRowWraps: { flexWrap: 'wrap' },
@@ -176,8 +178,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm,
-    // The first icon lines up with the text below.
-    paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
+    paddingHorizontal: LABEL_PADDING,
     borderRadius: radii.control
   },
   // A short project name stays whole; a long one still leaves room for the workspace.
@@ -187,7 +188,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereText: {
     ...type.chatRow,
     flexShrink: 1,
-    color: colors.textSecondary
+    fontWeight: '500',
+    color: colors.textPrimary
   },
   // On the page an icon beside a long label shrinks with it.
   fixed: { flexShrink: 0 },
@@ -202,8 +204,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   changedDot: {
     position: 'absolute',
-    top: 10,
-    right: 9,
+    top: 12,
+    right: 11,
     width: 7,
     height: 7,
     borderRadius: radii.pill,

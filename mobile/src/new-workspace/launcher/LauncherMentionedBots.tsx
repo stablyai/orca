@@ -41,9 +41,9 @@ export function LauncherMentionedBots(props: {
               size={20}
               circular
             />
-            <Text style={styles.agentText} numberOfLines={1}>
+            <Text style={styles.mentionText} numberOfLines={1}>
               {item.name}
-              {item.computer ? <Text style={styles.agentDetail}> {item.computer}</Text> : null}
+              {item.computer ? <Text> {item.computer}</Text> : null}
             </Text>
           </View>
         </Pressable>

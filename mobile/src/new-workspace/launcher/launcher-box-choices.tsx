@@ -24,7 +24,7 @@ import type { useLauncherPlace } from './use-launcher-place'
 
 /** A menu stays short; its last row opens the whole list with search. */
 const MENU_PROJECTS = 5
-const MENU_PLACES = 4
+const MENU_PLACES = 3
 
 type AddProject = ReturnType<typeof useNewWorkspaceAddProject>
 type Placement = ReturnType<typeof useLauncherPlace>

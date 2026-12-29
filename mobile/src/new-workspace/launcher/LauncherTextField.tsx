@@ -1,13 +1,16 @@
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { View, type HostInstance, type TextInputInstance } from 'react-native'
+import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { readMobileDictationAnchor } from '../../dictation/mobile-dictation-text-insertion'
+import { useTextInputScrollEdges } from '../../platform/text-input/text-input-scroll-edges'
 import { MobileNativeChatComposerMic } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { MobileNativeChatDictationLeading } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
 import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerFieldCopy } from '../../session/native-chat/composer/field/MobileNativeChatComposerFieldCopy'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { LauncherDictation } from './launcher-dictation'
 import { launcherStylesSheet } from './launcher-styles'
 
@@ -25,6 +28,7 @@ export function LauncherTextField(props: {
   send: ReactNode
 }) {
   const styles = useThemedStyles(launcherStylesSheet)
+  const colors = useMobileColors()
   const { dictation, takesText, locked } = props
   const { mic, draftScope } = dictation
   const value = takesText ? props.text : ''
@@ -38,6 +42,8 @@ export function LauncherTextField(props: {
     insertDictation: dictation.insert,
     placeCaret
   })
+  const showsMic = Boolean(mic.onMicPress) && takesText
+  const { edges, onScroll } = useTextInputScrollEdges(props.inputRef, value)
   return (
     <MessageBox
       inputRef={props.inputRef}
@@ -57,6 +63,8 @@ export function LauncherTextField(props: {
       placeholder={props.placeholder}
       accessibilityLabel={props.placeholder}
       lines={props.lines}
+      large
+      onScroll={onScroll}
       style={styles.unframed}
       hideText={Boolean(preview)}
       overlay={
@@ -68,9 +76,21 @@ export function LauncherTextField(props: {
                 dictationPreview={preview}
                 fieldHeight={fieldHeight}
                 scrollTop={0}
+                large
               />
             )
-          : undefined
+          : edges.above || edges.below
+            ? () => (
+                <>
+                  {edges.above ? (
+                    <MobileEdgeFade edge="top" color={colors.answerCardSurface} />
+                  ) : null}
+                  {edges.below ? (
+                    <MobileEdgeFade edge="bottom" color={colors.answerCardSurface} />
+                  ) : null}
+                </>
+              )
+            : undefined
       }
       // One row, so only the agent's name gives way on a narrow phone.
       leading={
@@ -89,18 +109,21 @@ export function LauncherTextField(props: {
           ) : (
             <View style={styles.controls}>{props.controls}</View>
           )}
-          {mic.onMicPress && takesText ? (
+          {showsMic ? (
             <View style={dictation.failed ? styles.fixed : styles.mic}>
               <MobileNativeChatComposerMic
                 {...mic}
                 targetScope={draftScope}
                 cancelRef={cancelRef}
                 disabled={locked}
+                prominent
               />
             </View>
           ) : null}
           {/* A kept recording's Retry takes its place. */}
-          {dictation.failed ? null : <View style={styles.send}>{props.send}</View>}
+          {dictation.failed ? null : (
+            <View style={showsMic ? styles.sendBesideMic : styles.fixed}>{props.send}</View>
+          )}
         </>
       }
     />

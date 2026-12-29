@@ -35,20 +35,18 @@ export function LauncherSetupAsk({
           return (
             <Pressable
               key={decision}
-              style={({ pressed }) => [
-                styles.askChoice,
-                picked && styles.askChoicePicked,
-                pressed && styles.pressed
-              ]}
+              style={({ pressed }) => [styles.askTarget, pressed && styles.pressed]}
               accessibilityRole="radio"
               accessibilityState={{ checked: picked }}
               accessibilityLabel={label}
               disabled={locked}
               onPress={() => ask.onDecide(decision)}
             >
-              <Text style={[styles.askChoiceText, picked && styles.askChoiceTextPicked]}>
-                {label}
-              </Text>
+              <View style={[styles.askChoice, picked && styles.askChoicePicked]}>
+                <Text style={[styles.askChoiceText, picked && styles.askChoiceTextPicked]}>
+                  {label}
+                </Text>
+              </View>
             </Pressable>
           )
         })}

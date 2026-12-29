@@ -7,7 +7,7 @@ import {
   type HostInstance,
   type TextInputInstance
 } from 'react-native'
-import { Plus } from 'lucide-react-native'
+import { ChevronDown, Plus } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -91,7 +91,7 @@ export function useLauncherMenu() {
   return { menu, setMenu, menuAnchors: { project, place } satisfies LauncherMenuAnchors }
 }
 
-/** The sheet behind every +, itself the box: where it goes on top, the task, then what to add, who does it, mic and Start. */
+/** The sheet behind every +: where it goes on top, then one field with the task, what to add, who does it, mic and Start. */
 export function LauncherBox({
   model,
   anchors,
@@ -113,8 +113,9 @@ export function LauncherBox({
   const { project, place, details, submit, agent, setupAsk } = model
   const locked = submit.busy
   const [aboveText, setAboveText] = useState<number>(WHERE_ROW_HEIGHT)
+  const [tagsHeight, setTagsHeight] = useState(0)
   const [belowText, setBelowText] = useState(0)
-  const lines = useLauncherTextLines(aboveText + belowText)
+  const lines = useLauncherTextLines(aboveText + tagsHeight + belowText)
   // Ready to type on open, and again after a sheet that was opened while typing.
   const typing = useRef(useWindowDimensions().height >= MIN_ROOMY_HEIGHT)
   useEffect(() => {
@@ -146,83 +147,93 @@ export function LauncherBox({
         {project || place || details ? (
           <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
         ) : null}
-        {model.tags.length > 0 ? (
-          <LauncherTags tags={model.tags} locked={locked} leaving={leaving} />
-        ) : null}
         {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
       </View>
 
-      <LauncherTextField
-        inputRef={inputRef}
-        text={model.text}
-        onTextChange={model.onTextChange}
-        placeholder={model.placeholder}
-        takesText={model.takesText}
-        lines={lines}
-        locked={locked}
-        dictation={model.dictation}
-        controls={
-          model.mentioned ? (
-            <>
-              {/* Still who Start sends it to, until a bot is picked. */}
-              {agent.icon ? (
+      <View style={styles.field}>
+        <View onLayout={(event) => setTagsHeight(event.nativeEvent.layout.height)}>
+          {model.tags.length > 0 ? (
+            <LauncherTags tags={model.tags} locked={locked} leaving={leaving} />
+          ) : null}
+        </View>
+        <LauncherTextField
+          inputRef={inputRef}
+          text={model.text}
+          onTextChange={model.onTextChange}
+          placeholder={model.placeholder}
+          takesText={model.takesText}
+          lines={lines}
+          locked={locked}
+          dictation={model.dictation}
+          controls={
+            model.mentioned ? (
+              <>
+                {/* Still who Start sends it to, until a bot is picked. */}
+                {agent.icon ? (
+                  <Pressable
+                    style={({ pressed }) => [styles.agentIconButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={agentLabel}
+                    disabled={agent.disabled || locked}
+                    onPress={leaving(agent.onPress)}
+                  >
+                    {agent.icon}
+                  </Pressable>
+                ) : null}
+                <LauncherMentionedBots {...model.mentioned} disabled={locked} />
+              </>
+            ) : (
+              <>
+                {model.onAdd ? (
+                  <Pressable
+                    style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      'newWorkspace.launcher.add',
+                      'Add an issue, PR or branch'
+                    )}
+                    disabled={locked}
+                    hitSlop={3}
+                    onPress={leaving(model.onAdd)}
+                  >
+                    <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
+                  </Pressable>
+                ) : null}
                 <Pressable
-                  style={({ pressed }) => [styles.agentIconButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.agentButton,
+                    pressed && styles.pressed,
+                    agent.disabled && styles.disabled
+                  ]}
                   accessibilityRole="button"
                   accessibilityLabel={agentLabel}
                   disabled={agent.disabled || locked}
+                  hitSlop={3}
                   onPress={leaving(agent.onPress)}
                 >
-                  {agent.icon}
+                  {agent.icon ? <View style={styles.fixed}>{agent.icon}</View> : null}
+                  <Text style={styles.agentText} numberOfLines={1}>
+                    {agent.label}
+                    {agent.detail ? <Text style={styles.agentDetail}> {agent.detail}</Text> : null}
+                  </Text>
+                  <View style={styles.fixed}>
+                    <ChevronDown size={13} color={colors.textMuted} strokeWidth={2.2} />
+                  </View>
                 </Pressable>
-              ) : null}
-              <LauncherMentionedBots {...model.mentioned} disabled={locked} />
-            </>
-          ) : (
-            <>
-              {model.onAdd ? (
-                <Pressable
-                  style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('newWorkspace.launcher.add', 'Add an issue, PR or branch')}
-                  disabled={locked}
-                  hitSlop={3}
-                  onPress={leaving(model.onAdd)}
-                >
-                  <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-                </Pressable>
-              ) : null}
-              <Pressable
-                style={({ pressed }) => [
-                  styles.agentButton,
-                  pressed && styles.pressed,
-                  agent.disabled && styles.disabled
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={agentLabel}
-                disabled={agent.disabled || locked}
-                hitSlop={3}
-                onPress={leaving(agent.onPress)}
-              >
-                {agent.icon ? <View style={styles.fixed}>{agent.icon}</View> : null}
-                <Text style={styles.agentText} numberOfLines={1}>
-                  {agent.label}
-                  {agent.detail ? <Text style={styles.agentDetail}> {agent.detail}</Text> : null}
-                </Text>
-              </Pressable>
-            </>
-          )
-        }
-        send={
-          <ComposerSendButton
-            onPress={submit.onPress}
-            canSend={submit.enabled}
-            sending={submit.busy}
-            label={submit.label}
-            onSheet
-          />
-        }
-      />
+              </>
+            )
+          }
+          send={
+            <ComposerSendButton
+              onPress={submit.onPress}
+              canSend={submit.enabled}
+              sending={submit.busy}
+              label={submit.label}
+              onCard
+            />
+          }
+        />
+      </View>
       <View onLayout={(event) => setBelowText(event.nativeEvent.layout.height)}>{below}</View>
     </View>
   )

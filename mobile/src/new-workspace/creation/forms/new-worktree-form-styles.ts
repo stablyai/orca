@@ -1,7 +1,7 @@
 import { radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
-import { MESSAGE_PADDING_HORIZONTAL } from '../../../components/composer-input/composer-input-styles'
 import { LIST_ROW_PADDING } from '../../../components/list/ListGroup'
+import { FIELD_TEXT_INSET } from '../../launcher/launcher-styles'
 
 export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
   header: {
@@ -104,7 +104,7 @@ export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
     fontSize: 12
   },
   // In line with the launcher's text.
-  underTask: { paddingHorizontal: MESSAGE_PADDING_HORIZONTAL },
+  underTask: { paddingHorizontal: FIELD_TEXT_INSET },
   notice: {
     fontSize: 13,
     color: colors.statusAmberText,

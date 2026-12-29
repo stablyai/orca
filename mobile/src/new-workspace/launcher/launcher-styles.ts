@@ -1,10 +1,31 @@
 import { StyleSheet } from 'react-native'
 import { LIST_LEADING_INSET } from '../../components/list/ListGroup'
-import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-input-styles'
+import {
+  COMPOSER_CONTROL_SIZE,
+  MESSAGE_PADDING_HORIZONTAL
+} from '../../components/composer-input/composer-input-styles'
 import { feedback, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
+export const FIELD_EDGE = 1
+/** From the field's edge to its round buttons, on three sides. */
+export const FIELD_PADDING = 9
+export const FIELD_PADDING_TOP = 14
+/** From the sheet's inset to where the task's words start. */
+export const FIELD_TEXT_INSET = FIELD_EDGE + FIELD_PADDING + MESSAGE_PADDING_HORIZONTAL
+
 export const launcherStylesSheet = themedStyleSheet((colors) => ({
+  // A raised fill, not a bright outline, is what says "write here", most of all on a dark sheet.
+  field: {
+    paddingTop: FIELD_PADDING_TOP,
+    paddingHorizontal: FIELD_PADDING,
+    paddingBottom: FIELD_PADDING,
+    borderWidth: FIELD_EDGE,
+    borderColor: colors.floatingCardBorder,
+    // Runs parallel to the round buttons in its corners.
+    borderRadius: COMPOSER_CONTROL_SIZE / 2 + FIELD_PADDING + FIELD_EDGE,
+    backgroundColor: colors.answerCardSurface
+  },
   // On the page an icon beside a long label shrinks with it.
   fixed: { flexShrink: 0 },
   // The list clips to its own height, so it takes the 44 pt and overhangs the row for its pills.
@@ -25,14 +46,15 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.xsm,
     paddingRight: spacing.md,
     borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill
+    // Offered, not chosen: the agent beside it is grey.
+    backgroundColor: colors.skillTokenSurface
   },
+  mentionText: { ...type.chatMeta, flexShrink: 1, color: colors.skillToken },
   tags: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xsm,
-    paddingHorizontal: spacing.xsm,
-    paddingTop: spacing.xs,
+    paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     paddingBottom: spacing.md
   },
   tag: {
@@ -74,11 +96,11 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   },
   dictating: { flex: 1, minWidth: 0 },
   controls: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  // The sheet is the box, so its text and toolbar sit straight on it.
+  // The field around it, which also holds the tags, draws the box.
   unframed: { borderWidth: 0, borderRadius: 0, padding: 0, backgroundColor: 'transparent' },
-  // The page ignores hitSlop, so the space between keeps a thumb on one of them.
+  // Beside Start, each with its own 44 pt of the row.
   mic: { flexShrink: 0, width: 44, alignItems: 'center', marginLeft: spacing.sm },
-  send: { flexShrink: 0, width: 44, alignItems: 'flex-end', marginLeft: -spacing.xs },
+  sendBesideMic: { flexShrink: 0, marginLeft: (44 - COMPOSER_CONTROL_SIZE) / 2 - spacing.sm },
   agentIconButton: {
     flexShrink: 0,
     width: COMPOSER_CONTROL_SIZE,
@@ -91,7 +113,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   agentButton: {
     flexShrink: 1,
     minWidth: 0,
-    maxWidth: 200,
+    maxWidth: 220,
     height: COMPOSER_CONTROL_SIZE,
     flexDirection: 'row',
     alignItems: 'center',
@@ -108,10 +130,11 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingBottom: spacing.md,
-    paddingHorizontal: spacing.xsm
+    paddingLeft: FIELD_TEXT_INSET,
+    paddingRight: FIELD_EDGE + FIELD_PADDING
   },
   // Below this the answers drop under the question instead of breaking its words.
-  askCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 150, gap: spacing.xxs },
+  askCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 140, gap: spacing.xxs },
   askChoices: { flexDirection: 'row', gap: spacing.sm },
   askTitle: { ...type.chatMeta, color: colors.textPrimary },
   askCommandFrame: { maxHeight: 60 },
@@ -120,8 +143,10 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.metaSize,
     color: colors.textSecondary
   },
+  // The page ignores hitSlop, so the 44 pt target holds a smaller pill.
+  askTarget: { minHeight: 44, justifyContent: 'center' },
   askChoice: {
-    minHeight: 44,
+    minHeight: 36,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
