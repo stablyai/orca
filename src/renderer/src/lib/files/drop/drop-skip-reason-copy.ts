@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { basename } from '@/lib/path'
 import type { ImportSkipReason } from '../../../../../shared/file-import/filesystem-import-result'
 
 type FailureCopy = { key: string; fallback: string }
@@ -15,7 +16,7 @@ const SKIP_REASON_COPY: Record<ImportSkipReason | 'folder', FailureCopy> = {
   },
   symlink: {
     key: 'auto.lib.dropSkipReason.symlink',
-    fallback: 'Symbolic links cannot be attached.'
+    fallback: 'Orca does not copy symbolic links or folders that contain them.'
   },
   'permission-denied': {
     key: 'auto.lib.dropSkipReason.permissionDenied',
@@ -48,11 +49,15 @@ function sharedReason(items: readonly { reason?: string }[]): string | undefined
   return first && items.every((item) => item.reason === first) ? first : undefined
 }
 
-export function describeSharedDropSkipReason(
-  items: readonly { reason: string }[]
-): string | undefined {
-  const reason = sharedReason(items)
-  return reason ? describeDropSkipReason(reason) : undefined
+const MAX_NAMED_SKIPPED_ITEMS = 3
+
+export function describeSkippedDropItems(
+  items: readonly { sourcePath: string; reason: string }[]
+): string {
+  const names = items.slice(0, MAX_NAMED_SKIPPED_ITEMS).map((item) => basename(item.sourcePath))
+  const listed = names.join(', ') + (items.length > names.length ? ', …' : '')
+  const reason = describeDropSkipReason(sharedReason(items) ?? '')
+  return reason ? `${listed}: ${reason}` : listed
 }
 
 // Ordered: a manual disconnect also reads as a lost connection, and "too large" as a write failure.
