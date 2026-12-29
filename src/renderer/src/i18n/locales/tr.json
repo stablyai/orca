@@ -18668,8 +18668,7 @@
             "fileCount_other": "{{value0}} dosya",
             "databaseCount_one": "{{value0}} veritabanı",
             "databaseCount_other": "{{value0}} veritabanı",
-            "scanning": "{{value0}} taranıyor",
-            "checking": "{{value0}} kontrol ediliyor",
+            "loadingSessions": "Oturumlar yükleniyor: {{value0}}",
             "agentCheckedCount_other": "{{agent}}: {{total}} olası geçmiş kaydından {{settled}} tanesi kontrol edildi",
             "agentCheckedCount_one": "{{agent}}: {{total}} olası geçmiş kaydından {{settled}} tanesi kontrol edildi",
             "historyRefreshed": "Geçmiş yenilendi"
@@ -28121,6 +28120,7 @@
       "sortResultsAriaLabel": "Sonuçları sırala: {{value0}}",
       "remoteDisabled": "Arama bu bilgisayarda devre dışı. Oturumlarında arama yapmak için o bilgisayarda döküm dizinlemeyi etkinleştirin.",
       "titleOnly": "Bu bilgisayarda tam metin araması kapalı olduğu için yalnızca oturum başlıklarında eşleşme aranır.",
+      "listIncomplete": "Oturum listesi yükleniyor; sonuçlar eksik olabilir.",
       "notReady": "Arama dizini henüz hazır değil. Birazdan tekrar deneyin.",
       "noService": "Bu bilgisayarda arama kullanılamıyor. Bir Orca güncellemesi veya arama destekli bir çalışma zamanı gerekebilir.",
       "unsupportedAgent": "Bu bilgisayar seçili ajan için geçmiş aramasını desteklemiyor. O bilgisayarda Orca'yı güncelleyin veya başka bir ajan seçin.",

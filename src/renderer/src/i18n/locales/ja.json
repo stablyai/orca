@@ -17512,8 +17512,7 @@
             "fileCount_other": "{{value0}} 個のファイル",
             "databaseCount_one": "{{value0}} 個のデータベース",
             "databaseCount_other": "{{value0}} 件のデータベース",
-            "scanning": "{{value0}}をスキャン中",
-            "checking": "{{value0}} を確認中",
+            "loadingSessions": "セッションを読み込み中: {{value0}}",
             "agentCheckedCount_other": "{{agent}}: 履歴候補 {{total}} 件中 {{settled}} 件を確認済み",
             "historyRefreshed": "履歴を更新しました",
             "agentCheckedCount_one": "{{agent}}：履歴候補 {{total}} 件中 {{settled}} 件を確認済み"
@@ -28054,6 +28053,7 @@
       "sortResultsAriaLabel": "結果の並べ替え: {{value0}}",
       "remoteDisabled": "このコンピュータでは検索が無効になっています。そのコンピュータ上でトランスクリプトのインデックス作成を有効にして、セッションを検索します。",
       "titleOnly": "このコンピュータでは全文検索がオフのため、セッションのタイトルのみが照合されます。",
+      "listIncomplete": "セッション一覧を読み込み中のため、結果は不完全な場合があります。",
       "notReady": "検索インデックスはまだ準備ができていません。しばらくしてからもう一度お試しください。",
       "noService": "このコンピュータでは検索を利用できません。 Orca アップデートまたは検索サポートを備えたランタイムが必要な場合があります。",
       "failed": "このコンピュータを検索できませんでした。接続を確認して、再試行してください。",

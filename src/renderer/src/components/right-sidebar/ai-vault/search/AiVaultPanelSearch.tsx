@@ -67,11 +67,14 @@ export function AiVaultPanelSearch({
   search,
   noAgents,
   listed,
+  listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
   noAgents: boolean
   listed: boolean
+  /** Only listed sessions are matched, and the list is still refreshing. */
+  listIncomplete: boolean
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -178,6 +181,14 @@ export function AiVaultPanelSearch({
           className="space-y-2 border-b border-sidebar-border px-3 py-3 text-xs text-muted-foreground"
           role="status"
         >
+          {listIncomplete && (
+            <p>
+              {t(
+                'sessionSearch.panel.listIncomplete',
+                'Session list loading; results may be incomplete.'
+              )}
+            </p>
+          )}
           {message && <p>{message}</p>}
           {skippedHosts && <p>{skippedHosts}</p>}
           {needsLocalConsent ? (
