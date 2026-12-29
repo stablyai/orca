@@ -1,3 +1,4 @@
+import { syncDirectory } from '../../../filesystem/durable-file-write'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, open, type FileHandle } from 'node:fs/promises'
@@ -113,7 +114,9 @@ export async function appendAssets(
   try {
     for (const [id, names] of refs.uploads) {
       for (const name of names) {
-        const bytes = await readMoveFile(join(root, id), [name], CHAT_MOVE_LIMIT - byteLength)
+        const bytes = refs.unclaimed?.has(id)
+          ? null
+          : await readMoveFile(join(root, id), [name], CHAT_MOVE_LIMIT - byteLength)
         if (bytes !== undefined) {
           await add(name, bytes, id)
         }
@@ -202,13 +205,21 @@ export async function receiveAssets(
     for (const list of names.values()) {
       list.sort((a, b) => b.length - a.length)
     }
+    const directories = new Set<string>()
     for (const item of files) {
       let dir = state
       for (const part of relative(state, dirname(item.path)).split(sep)) {
         dir = join(dir, part)
         await directory(dir)
+        directories.add(dir)
       }
       item.version = await publish(input, item.path, item.offset, item.entry)
+    }
+    for (const dir of [...directories].toReversed()) {
+      await syncDirectory(dir)
+    }
+    if (directories.size) {
+      await syncDirectory(state)
     }
     return { rows, paths: { root, windows, names }, files }
   } catch (cause) {

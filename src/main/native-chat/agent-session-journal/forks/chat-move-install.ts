@@ -1,3 +1,4 @@
+import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import { createHash } from 'node:crypto'
 import { closeSync, lstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -57,5 +58,7 @@ export function confirmMoveFiles(
       closeSync(input)
     }
     writeFileSync(path, bytes, { flag: 'wx', mode: 0o600, flush: true })
+    syncDirectoryDurablySync(dir)
+    syncDirectoryDurablySync(dirname(dir))
   }
 }

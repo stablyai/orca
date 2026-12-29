@@ -6,7 +6,11 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-references'
 import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 
-export type MoveReferences = { uploads: Map<string, Set<string>>; visuals: Set<string> }
+export type MoveReferences = {
+  uploads: Map<string, Set<string>>
+  visuals: Set<string>
+  unclaimed?: Set<string>
+}
 type Body = JournalReplacementItem['body']
 
 export function collectMoveReferences(root: string, body: Body, refs: MoveReferences) {

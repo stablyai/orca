@@ -459,6 +459,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const { epoch } = source.physicalCursor()
   const upload = '10000000-0000-0000-0000-000000000001'
   const folder = join('agent-session-attachments', upload)
+  const gone = join('agent-session-attachments', '10000000-0000-0000-0000-000000000002', 'lost.png')
   await mkdir(join(root, folder), { recursive: true })
   await writeFile(join(root, folder, 'image.png'), 'pixels')
   for (const messageId of ['first', 'next', 'last']) {
@@ -511,7 +512,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
       }
     ],
     ['orca:late', { ...stopped, turnId: 'late', userItemId: 'orca:old' }],
-    ['orca:asked', textMessage('asked')],
+    ['orca:asked', textMessage(join(root, gone))],
     ['orca:tip', stopped]
   ]
   const { db } = openJournalDomainDatabase(journalDomainDatabasePath(root))
@@ -633,6 +634,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
   goal.status = 'paused'
   stopped.userItemId = 'orca:asked'
+  visible.find(([key]) => key === 'orca:asked')![1] = textMessage(join(dest, gone))
   const history = await target.reads.continuationContext()
   expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
   const again = await packChat(database, 'chat-move-target', 'machine')

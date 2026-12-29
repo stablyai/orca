@@ -91,7 +91,8 @@ export class ChatMoveWriter {
       )
       for (const id of this.refs.uploads.keys()) {
         if (!claimed.get(id, this.source.sessionId)) {
-          this.refs.uploads.delete(id)
+          this.refs.unclaimed ??= new Set()
+          this.refs.unclaimed.add(id)
         }
       }
       fsyncSync(this.fd)
