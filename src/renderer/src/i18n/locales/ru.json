@@ -31077,6 +31077,8 @@
   "keybindings": {
     "title": {
       "chatFind": "Найти в чате",
+      "chatIncreaseEffort": "Увеличить глубину рассуждений",
+      "chatDecreaseEffort": "Уменьшить глубину рассуждений",
       "editorFind": "Найти в редакторе",
       "editorReplace": "Заменить в редакторе",
       "editorToggleChangesView": "Включить или выключить просмотр изменений",
