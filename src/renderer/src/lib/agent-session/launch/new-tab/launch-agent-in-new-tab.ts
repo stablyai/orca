@@ -49,7 +49,7 @@ export function launchAgentInNewTabWithOutcome(
   notifyFailure = true
 ): AgentTabLaunchOutcome {
   const notify = () => notifyAgentLaunchFailure(args.agent)
-  if (startsAsMemberChat(args.worktreeId, args.agent)) {
+  if (startsAsMemberChat(args.worktreeId, args.agent, notify)) {
     return { refused: { delivered: true, failureNotified: true } }
   }
   try {

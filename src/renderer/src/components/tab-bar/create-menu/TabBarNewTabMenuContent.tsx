@@ -178,7 +178,6 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             excludedTabId={excludedTabId}
             menuOpen={newTabMenuOpen}
             menuOptions={workspaceTabs === 'none' ? EMPTY_MENU_OPTIONS : createMenuOptions}
-            opensOnly={workspaceTabs === 'none'}
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}

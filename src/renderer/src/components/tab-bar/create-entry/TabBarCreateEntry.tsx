@@ -57,7 +57,6 @@ function TabBarCreateEntrySession({
   groupId,
   menuOpen,
   menuOptions = EMPTY_MENU_OPTIONS,
-  opensOnly,
   onDidOpenEntry,
   onLaunchAgent,
   onLaunchAgentOption,
@@ -131,7 +130,6 @@ function TabBarCreateEntrySession({
     fileList,
     hasMatchingMenuOptions: matchingMenuOptions.length > 0,
     localPlatform,
-    opensOnly,
     query,
     searchEngine,
     tabResults,
@@ -140,7 +138,7 @@ function TabBarCreateEntrySession({
     worktreePath
   })
   const historyRows = useOmniboxBrowserHistory({
-    enabled: menuOpen && !terminalQueryMode && !opensOnly,
+    enabled: menuOpen && !terminalQueryMode,
     query,
     tabResults
   })
