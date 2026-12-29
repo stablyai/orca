@@ -313,10 +313,10 @@ export function useMobileTasksGithubReplyMergeActions<
           if (options.closeDetail !== false) {
             return null
           }
-          return createLinearTask({
-            ...current.source,
-            state: nextState
-          }) as Extract<TaskItem, { provider: 'linear' }>
+          return {
+            ...createLinearTask({ ...current.source, state: nextState }),
+            statusBeforeEdit: item.updatedAt ? item.status : undefined
+          }
         })
         refreshList(undefined, 'linear')
       } catch (err) {

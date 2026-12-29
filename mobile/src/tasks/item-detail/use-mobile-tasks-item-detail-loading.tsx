@@ -314,8 +314,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           // The reload following a successful status edit can still see the old status.
           const state =
             afterEdit &&
-            (issue.state.name === previous.status ||
-              !isOlderRead(actionItem.updatedAt, issue.updatedAt))
+            (issue.state.name === actionItem.statusBeforeEdit ||
+              Date.parse(issue.updatedAt) <= Date.parse(actionItem.updatedAt))
               ? actionItem.source.state
               : issue.state
           const children = task.source.subIssues ?? []
