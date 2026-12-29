@@ -1,6 +1,9 @@
 import { detectDshComposerDraft } from './dsh-composer-draft'
 import { isStockPlaceholder } from './terminal-composer-stock-placeholder'
 
+/** Screen columns from `start` up to, not including, `end`. */
+export type TerminalPaneColumns = { start: number; end: number }
+
 export type TerminalCursorContext = {
   rows: string[]
   typedRows: string[]
@@ -25,6 +28,8 @@ export type TerminalCursorContext = {
   cursorInverse?: boolean
   /** The program asked for focus reports, so it may stop painting its caret while unfocused. */
   focusReporting?: boolean
+  /** Where the cursor's pane stands in a screen split into side-by-side panes; the rows here are that pane alone. */
+  paneColumns?: TerminalPaneColumns
 }
 
 export type TerminalComposerDraft = {
@@ -357,6 +362,24 @@ export function readTerminalComposerTypedText(
 ): string | null {
   return (
     detectDshComposerDraft(context)?.text ?? detectTerminalComposer(context, true)?.text ?? null
+  )
+}
+
+// Frames the draft reader does not accept: Grok's box, and Muse's rule with its voice hint.
+const EMPTY_FRAME_TOP = /^\s*(?:\u256D\u2500{8,}.*\u256E|\u2500{2} .+ \u2500{8,})\s*$/
+const EMPTY_FRAME_BOTTOM = /^\s*(?:\u2570\u2500{8,}.*\u256F|\u2500{8,})\s*$/
+
+/** Whether the cursor sits in a framed one-line composer that holds nothing at all. */
+export function isFramedTerminalComposerEmpty(
+  context: TerminalCursorContext | null | undefined
+): boolean {
+  return (
+    context != null &&
+    !context.cursorHidden &&
+    /^\s*(?:\u2502\s*)?\u276F\s*$/.test(context.beforeCursor) &&
+    /^\s*\u2502?\s*$/.test(context.rawAfterCursor) &&
+    EMPTY_FRAME_TOP.test(context.rows.at(-2) ?? '') &&
+    EMPTY_FRAME_BOTTOM.test(context.rowsBelow[0] ?? '')
   )
 }
 
