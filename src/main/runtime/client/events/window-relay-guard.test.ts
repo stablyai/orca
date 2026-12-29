@@ -8,6 +8,7 @@ import {
   type WindowRelayLists
 } from './window-relay-guard'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
+import { quietRuntimeNotifier } from './runtime-notifier.test-fixture'
 import type { RuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 const K = 'person:home-1:bot-1:usr_mate'
@@ -169,22 +170,7 @@ describe('the window relay table', () => {
     expect(() => call(guarded, 'revealSomethingNew', [])).toThrow(
       /window_relay_refused: revealSomethingNew names an unlisted relay/
     )
-    const none = () => {}
-    const partial = guardWindowRelays(
-      {
-        worktreesChanged: none,
-        reposChanged: none,
-        activateWorktree: none,
-        createTerminal: none,
-        splitTerminal: none,
-        renameTerminal: none,
-        focusTerminal: none,
-        closeTerminal: none,
-        terminalFitOverrideChanged: none,
-        terminalDriverChanged: none
-      },
-      lists
-    )
+    const partial = guardWindowRelays(quietRuntimeNotifier(), lists)
     expect(partial.setPaneTitle).toBeUndefined()
     expect(byName(partial).then).toBeUndefined()
   })

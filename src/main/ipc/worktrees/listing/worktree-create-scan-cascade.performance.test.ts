@@ -298,7 +298,10 @@ it('projects accepted background removal without rescanning Git and holds mid-re
         runWorktreeChangeInvalidators(changedRepoId)
       }
       sendWorktreesChanged()
-    }
+    },
+    workspaceMetadataSet: () => {},
+    workspaceCleanupRunFinished: () => {},
+    codexHistorySizeChanged: () => {}
   })
 
   let acceptanceCheck: Promise<void> | undefined
