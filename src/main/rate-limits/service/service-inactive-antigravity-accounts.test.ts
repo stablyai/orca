@@ -194,7 +194,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
+const skipInactiveAccountPass = process.platform === 'win32' || process.platform === 'darwin'
+
+describe.skipIf(skipInactiveAccountPass)(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
     it('CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
@@ -358,21 +360,24 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     expect(immediately.antigravityAccounts).toHaveLength(1)
   })
 
-  it('remembers saved accounts opened only by the inactive pass when the vault locks again', async () => {
-    const bob = makeAccount('bob')
-    const h = createHarness([active, bob], active.credentials, new Error('locked'))
-    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42, START))
-    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(7))
+  it.skipIf(skipInactiveAccountPass)(
+    'remembers saved accounts opened only by the inactive pass when the vault locks again',
+    async () => {
+      const bob = makeAccount('bob')
+      const h = createHarness([active, bob], active.credentials, new Error('locked'))
+      vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42, START))
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(7))
 
-    await h.rateLimits.refreshAntigravity({ allowDisabled: false })
-    h.setReadError(null)
-    await h.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
-    h.setReadError(new Error('locked'))
+      await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+      h.setReadError(null)
+      await h.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      h.setReadError(new Error('locked'))
 
-    const state = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
-    expect(state.antigravity?.status).toBe('error')
-    expect(state.antigravity?.weekly).toBeNull()
-  })
+      const state = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+      expect(state.antigravity?.status).toBe('error')
+      expect(state.antigravity?.weekly).toBeNull()
+    }
+  )
 
   it('remembers saved accounts loaded only by listAccounts when the vault locks again', async () => {
     const h = locked()
