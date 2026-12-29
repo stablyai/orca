@@ -216,16 +216,15 @@ export function reconcileTeamSelection(teams: LinearTeam[], saved: unknown): Set
   return next.size === 0 ? new Set(teams.map((team) => team.id)) : next
 }
 
-/** A picked team stays picked: if it is gone, no other team may take its issue. */
-export function newIssueLinearTeam(
+/** The team a New issue starts on. Under "All" only the active workspace's: another one takes an explicit pick. */
+export function defaultNewIssueTeam(
   teams: LinearTeam[],
-  pickedId: string | null,
+  selectedWorkspaceId: string | null,
   activeWorkspaceId: string | null
-): LinearTeam | null {
-  if (pickedId) {
-    return teams.find((team) => team.id === pickedId) ?? null
-  }
-  return teams.find((team) => team.workspaceId === activeWorkspaceId) ?? teams[0] ?? null
+): LinearTeam | undefined {
+  return selectedWorkspaceId === 'all'
+    ? teams.find((team) => team.workspaceId === activeWorkspaceId)
+    : teams[0]
 }
 
 export function splitCommaList(value: string): string[] {

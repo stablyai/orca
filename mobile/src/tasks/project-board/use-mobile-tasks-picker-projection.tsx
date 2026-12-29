@@ -24,8 +24,7 @@ import {
 import {
   gitHubOriginSource,
   hasGitHubIssueSourceChoice,
-  issueSourceSlug,
-  newIssueLinearTeam
+  issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
@@ -52,7 +51,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
   const {
-    activeLinearWorkspaceId,
     createRepoId,
     createSource,
     createTeamId,
@@ -68,6 +66,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubPerRepoLimit,
     reposById,
     selectedHostedRepos,
+    selectedLinearWorkspaceId,
     effectiveRepoIds,
     repoHostLabels,
     searchText,
@@ -102,12 +101,14 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const selectedCreateTeam =
     createSource !== 'linear'
       ? null
-      : newIssueLinearTeam(linearTeams, createTeamId, activeLinearWorkspaceId)
+      : (linearTeams.find((team) => team.id === createTeamId) ?? null)
   // Teams of two workspaces can share a name.
-  const teamWorkspaceCount = new Set(linearTeams.map((team) => team.workspaceId)).size
   const selectedCreateTeamLabel =
     selectedCreateTeam &&
-    [selectedCreateTeam.name, teamWorkspaceCount > 1 && selectedCreateTeam.workspaceName]
+    [
+      selectedCreateTeam.name,
+      selectedLinearWorkspaceId === 'all' && selectedCreateTeam.workspaceName
+    ]
       .filter(Boolean)
       .join(' · ')
   const selectedCreateTarget = selectedCreateRepo ?? selectedCreateTeam

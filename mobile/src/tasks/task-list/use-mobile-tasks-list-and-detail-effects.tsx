@@ -1,8 +1,9 @@
 import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
+import { defaultNewIssueTeam } from '../item-detail/mobile-tasks-reviewer-linear'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
-import { useCallback, useLayoutEffect, useEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import {
   linearComposerTeamListRead,
   linearTeamStateListRead
@@ -11,13 +12,20 @@ import {
 export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
   const {
     actionItem,
+    activeLinearWorkspaceId,
     client,
     copiedLinkResetTimerRef,
+    createBody,
+    createDraftLoaded,
     createSource,
+    createTeamId,
+    createTitle,
     hostedRepos,
     linearMetadataItem,
+    linearTeams,
     selectedLinearWorkspaceId,
     setCreateRepoId,
+    setCreateTeamId,
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
@@ -84,6 +92,42 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     showCreateTask,
     taskStateHydrated,
     tasksSupported
+  ])
+
+  const createIsStarted = Boolean(createTitle.trim() || createBody.trim())
+  const createTeamSettledRef = useRef(false)
+  useEffect(() => {
+    if (!showCreateTask) {
+      createTeamSettledRef.current = false
+      return
+    }
+    if (createSource !== 'linear' || !createDraftLoaded || linearTeams.length === 0) {
+      return
+    }
+    // A started issue keeps its team even while it is missing; an empty sheet may open on another.
+    const keep =
+      createTeamSettledRef.current ||
+      createIsStarted ||
+      linearTeams.some((team) => team.id === createTeamId)
+    createTeamSettledRef.current = true
+    const teamId =
+      createTeamId && keep
+        ? createTeamId
+        : (defaultNewIssueTeam(linearTeams, selectedLinearWorkspaceId, activeLinearWorkspaceId)
+            ?.id ?? '')
+    if (teamId !== createTeamId) {
+      setCreateTeamId(teamId)
+    }
+  }, [
+    activeLinearWorkspaceId,
+    createDraftLoaded,
+    createIsStarted,
+    createSource,
+    createTeamId,
+    linearTeams,
+    selectedLinearWorkspaceId,
+    setCreateTeamId,
+    showCreateTask
   ])
 
   const linearMetadataKey = linearMetadataItem?.key ?? null

@@ -182,10 +182,8 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const { createTitle, setCreateTitle, createBody, setCreateBody } =
-    useTaskCreateDraft(showCreateTask)
+  const createDraft = useTaskCreateDraft(showCreateTask)
   const [createRepoId, setCreateRepoId] = useState<string | null>(null)
-  const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
   // False until a list read settles, so an unread list is not shown as an empty one.
@@ -331,14 +329,9 @@ export function useMobileTasksRouteAndItemState() {
     setShowCreateTask,
     showCreateTargetPicker,
     setShowCreateTargetPicker,
-    createTitle,
-    setCreateTitle,
-    createBody,
-    setCreateBody,
+    ...createDraft,
     createRepoId,
     setCreateRepoId,
-    createTeamId,
-    setCreateTeamId,
     linearTeams,
     setLinearTeams,
     creatingTask,

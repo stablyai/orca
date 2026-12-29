@@ -1,5 +1,10 @@
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { flushDurableDraftFields, useDurableDraftField } from '../../drafts/durable-draft-fields'
+import { useEffect, useState } from 'react'
+import {
+  flushDurableDraftFields,
+  loadDurableDraftFields,
+  useDurableDraftField
+} from '../../drafts/durable-draft-fields'
 import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -30,12 +35,37 @@ export function useProjectRowCommentDraft(
   return useDurableDraftField(row && projectCommentKey(row), field)
 }
 
-/** The New issue sheet's title and body, kept until a create succeeds and read only once the sheet opens. */
+/** The New issue sheet's title, body and Linear team, kept until a create succeeds and read only once the sheet opens. */
 export function useTaskCreateDraft(open: boolean) {
   const key = open ? TASK_CREATE_DRAFT_KEY : null
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
-  return { createTitle, setCreateTitle, createBody, setCreateBody }
+  const [createTeamId, setCreateTeamId] = useDurableDraftField(key, 'linearTeam')
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    let closed = false
+    void loadDurableDraftFields(TASK_CREATE_DRAFT_KEY).then((readable) => {
+      if (!closed) {
+        setLoaded(readable)
+      }
+    })
+    return () => {
+      closed = true
+      setLoaded(false)
+    }
+  }, [open])
+  return {
+    createTitle,
+    setCreateTitle,
+    createBody,
+    setCreateBody,
+    createTeamId,
+    setCreateTeamId,
+    createDraftLoaded: loaded
+  }
 }
 
 /** Deletes a keyed draft only if it still holds the trimmed text that was sent. */
