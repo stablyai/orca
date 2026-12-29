@@ -84,7 +84,8 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     state.hydration,
     providerBuffers,
     records.terminalCwds,
-    getLifecycleGeneration
+    getLifecycleGeneration,
+    getOutputSequence
   )
 
   const headlessSeeds = new HeadlessTerminalSeeds(
@@ -93,7 +94,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
       providerPreferred: state.providerPreferred,
       getController,
       getOutputSequence,
-      rebuildFromProvider: (ptyId) => headlessReplacement.replace(ptyId),
+      rebuildFromProvider: (ptyId) => headlessReplacement.replace(ptyId, { missedOutput: true }),
       recordOutput: (ptyId, data) => {
         records.terminalCwds.recordOutput(ptyId, data)
         output.recentPtyOutputs.append(ptyId, data)

@@ -3,6 +3,12 @@ import type { TerminalCwdTracker } from './terminal-cwd-tracker'
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
 
+type RebuildOptions = {
+  /** Main knows that its own copy lacks output, so without a snapshot the provider's stays the one to read. */
+  missedOutput?: boolean
+  retry?: boolean
+}
+
 /** Rebuilds a terminal's headless model from the provider's own snapshot: its PTY proved to run on
  *  another host or shell, or main missed the start of its screen. */
 export class HeadlessTerminalReplacement {
@@ -13,10 +19,12 @@ export class HeadlessTerminalReplacement {
     private readonly hydration: Map<string, 'pending' | 'done'>,
     private readonly providerBuffers: ProviderTerminalBuffers,
     private readonly terminalCwds: TerminalCwdTracker,
-    private readonly getLifecycleGeneration: (ptyId: string) => number
+    private readonly getLifecycleGeneration: (ptyId: string) => number,
+    private readonly getOutputSequence: (ptyId: string) => number
   ) {}
 
-  replace(ptyId: string, retryLateSeed = true): void {
+  replace(ptyId: string, { missedOutput = false, retry = true }: RebuildOptions = {}): void {
+    const disposedThrough = this.getOutputSequence(ptyId)
     this.retention.dispose(ptyId)
     this.providerSnapshotPreferredPtys.add(ptyId)
     this.hydration.set(ptyId, 'pending')
@@ -37,7 +45,7 @@ export class HeadlessTerminalReplacement {
           return
         }
         if (!snapshot) {
-          trustLiveModel = retryLateSeed && late === null
+          trustLiveModel = !missedOutput && retry && late === null
           void late?.then((landed) => {
             if (
               this.models.live.get(ptyId) !== state ||
@@ -45,17 +53,24 @@ export class HeadlessTerminalReplacement {
             ) {
               return
             }
-            if (!retryLateSeed) {
+            if (!retry) {
               return
             }
-            if (!landed) {
+            if (landed) {
+              // Live bytes moved this model on, so the late image is stale; capture once more.
+              this.replace(ptyId, { missedOutput, retry: false })
+            } else if (!missedOutput) {
               // The provider gave nothing, so trust the live model.
               this.providerSnapshotPreferredPtys.delete(ptyId)
-            } else {
-              // Live bytes moved this model on, so the late image is stale; capture once more.
-              this.replace(ptyId, false)
             }
           })
+          return
+        }
+        if (snapshot.seq < disposedThrough) {
+          // A capture another reader began earlier: the output since then went with the old model.
+          if (retry) {
+            this.replace(ptyId, { missedOutput, retry: false })
+          }
           return
         }
         const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
@@ -86,7 +101,7 @@ export class HeadlessTerminalReplacement {
         })
         state.outputSequence = snapshot.seq
         // Output queued while the provider answered may already be in its snapshot.
-        state.rendererSeedSeq = snapshot.seq
+        state.providerSeedSeq = snapshot.seq
         trustLiveModel = true
       })
       .catch(() => {

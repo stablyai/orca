@@ -1,7 +1,6 @@
-import { assert, expect, it } from 'vitest'
+import { assert, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
 const grid = { cols: 80, rows: 24 }
 const partial = 'prompt\r\n> \x1b[?'
@@ -167,32 +166,77 @@ it('resolves exact continued provider snapshotSeq even while live output advance
   }
 })
 
-it('completes a reattached screen from the daemon without repeating output its snapshot holds', async () => {
+const printed = 'first\r\nsecond\r\nthi\x1b[1mrd\r\nfourth'
+const rest = printed.slice('first\r\nsecond\r\n'.length)
+
+async function captureDaemon(seq: number) {
+  const daemon = new HeadlessEmulator(grid)
+  try {
+    await daemon.write(printed.slice(0, seq))
+    const { rehydrateSequences, snapshotAnsi, pendingEscapeTailAnsi } = daemon.getSnapshot()
+    return {
+      data: rehydrateSequences + snapshotAnsi,
+      pendingEscapeTailAnsi,
+      ...grid,
+      seq,
+      source: 'headless' as const
+    }
+  } finally {
+    daemon.dispose()
+  }
+}
+
+/** A program that printed `second` before the attach that brings `first` was answered. The daemon's
+ *  captures reach `captured`, one after the other; none is left when it can't answer. */
+async function reattachBusy(captured: number[], received: string) {
   const runtime = createRuntime()
   const id = 'pty-reattach-busy'
   const { ingestion, ptyHost, screens } = runtime.parts
-  const snapshot = Promise.withResolvers<PtyProviderBufferSnapshot>()
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    canProvideAuthoritativeBufferSnapshot: () => true,
+    serializeProviderBuffer: async () => {
+      const seq = captured.shift()
+      return seq === undefined ? null : captureDaemon(seq)
+    }
+  })
+  ingestion.onPtyData(id, 'second\r\n', 1)
+  screens.synchronizePtyOutputSequenceFromProvider(id, { value: 7, generation: 'continued' }, 0)
+  screens.seedHeadlessTerminal(id, 'first\r\n', grid)
+  if (received) {
+    ingestion.onPtyData(id, received, 2)
+  }
+  await vi.waitFor(() => expect(screens.isHydrating(id)).toBe(false))
+  return { runtime, id }
+}
+
+it.each([
+  { taken: 'in the middle of a batch', captured: [printed.indexOf('fourth')], received: rest },
+  { taken: 'inside an escape sequence', captured: [printed.indexOf('1m')], received: '' },
+  { taken: 'ahead of the stream', captured: [printed.length], received: rest.slice(0, 5) },
+  { taken: 'too early, for another reader', captured: [7, printed.length], received: rest }
+])(
+  'completes a reattached screen, each line once, from a snapshot taken $taken',
+  async ({ captured, received }) => {
+    const { runtime, id } = await reattachBusy(captured, received)
+    try {
+      const saved = await runtime.parts.screens.serializeMainTerminalBuffer(id)
+      expect(await replay(saved, printed.slice(saved?.seq))).toEqual([
+        'first',
+        'second',
+        'third',
+        'fourth'
+      ])
+    } finally {
+      await runtime.parts.exits.onPtyExit(id, 0)
+    }
+  }
+)
+
+it('keeps reading the daemon when it could not complete a reattached screen', async () => {
+  const { runtime, id } = await reattachBusy([], rest)
   try {
-    ptyHost.setPtyController({
-      ...ptyHost.ptyController!,
-      canProvideAuthoritativeBufferSnapshot: () => true,
-      serializeProviderBuffer: () => snapshot.promise
-    })
-    // The program printed on before the attach that brings `first` was answered.
-    ingestion.onPtyData(id, 'second\r\n', 1)
-    screens.synchronizePtyOutputSequenceFromProvider(id, { value: 7, generation: 'continued' }, 0)
-    screens.seedHeadlessTerminal(id, 'first\r\n', grid)
-    // One batch of daemon output, with the snapshot taken in the middle of it.
-    ingestion.onPtyData(id, 'third\r\nfourth', 2)
-    snapshot.resolve({ data: 'first\r\nsecond\r\nthird', ...grid, seq: 20, source: 'headless' })
-    await screens.headlessTerminals.get(id)?.writeChain
-    const rows = screens.terminalScreens.caughtUpModel(id)?.emulator.getVisibleLines() ?? []
-    expect(rows.map((row) => row.trimEnd()).filter(Boolean)).toEqual([
-      'first',
-      'second',
-      'third',
-      'fourth'
-    ])
+    expect(runtime.parts.screens.terminalScreens.wholeModel(id)).toBeNull()
   } finally {
     await runtime.parts.exits.onPtyExit(id, 0)
   }

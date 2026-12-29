@@ -262,10 +262,12 @@ export type RuntimeHeadlessTerminal = {
   ownership: PtyShellOwnershipMirror
   /** True when the owning daemon holds authoritative scrollback, so main mirrors only the viewport. */
   providerOwnsScrollback?: boolean
-  /** Output seq a renderer or provider seed already painted; queued live output at/below it is not rewritten. */
+  /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
   rendererSeedSeq?: number
   /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */
   rendererSeedEscapeTail?: string
+  /** Output seq the provider's snapshot reached. The model stands exactly there, so queued live output up to it is skipped. */
+  providerSeedSeq?: number
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
   launchUnexpectedComposerCache?: {

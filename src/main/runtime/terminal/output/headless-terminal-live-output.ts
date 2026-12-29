@@ -40,25 +40,31 @@ export class HeadlessTerminalLiveOutput {
     const state = this.models.getOrCreate(ptyId)
     const outputObservedAt = Date.now()
     const completion = state.writeChain.then(async () => {
-      // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
-      state.ownership.scan(data)
       let unseeded = data
-      if (state.rendererSeedSeq !== undefined) {
-        const unseededChars = outputSequence - state.rendererSeedSeq
-        // The daemon joins output into batches, so one chunk can hold both sides of the seed's end.
-        const isSplit = unseededChars < sequenceChars && sequenceChars === data.length
-        const seeded = unseededChars <= 0 ? data : isSplit ? data.slice(0, -unseededChars) : ''
-        state.rendererSeedEscapeTail = advancePartialEscapeTail(
-          state.rendererSeedEscapeTail ?? '',
-          seeded
-        )
+      if (state.providerSeedSeq !== undefined) {
+        const unseededChars = outputSequence - state.providerSeedSeq
         if (unseededChars <= 0) {
+          return
+        }
+        state.providerSeedSeq = undefined
+        // The daemon joins output into batches, so one chunk can hold both sides of the snapshot's end.
+        if (unseededChars < sequenceChars && sequenceChars === data.length) {
+          unseeded = data.slice(-unseededChars)
+        }
+      }
+      // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
+      state.ownership.scan(unseeded)
+      if (state.rendererSeedSeq !== undefined) {
+        if (outputSequence <= state.rendererSeedSeq) {
+          state.rendererSeedEscapeTail = advancePartialEscapeTail(
+            state.rendererSeedEscapeTail ?? '',
+            data
+          )
           if (!state.emulator.hasWriteGap) {
             state.outputSequence = outputSequence
           }
           return
         }
-        unseeded = data.slice(seeded.length)
         const escapeTail = state.rendererSeedEscapeTail
         state.rendererSeedSeq = undefined
         state.rendererSeedEscapeTail = undefined
