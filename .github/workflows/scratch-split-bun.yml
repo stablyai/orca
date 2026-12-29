@@ -42,7 +42,6 @@ jobs:
         run: |
           set -euo pipefail; mkdir -p ~/b
           pnpm run build:packages
-          sed -i 's/^ *\.\.\.BUN_AOT_TYPED_SOURCE_ARGS,$//' config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs; git diff --stat
           for K in main cut; do
             [ $K = main ] || node lab-src/lab/split/cut.mjs
             ORCAD_BUN_OUT_DIR=$RUNNER_TEMP/$K node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot; cat $RUNNER_TEMP/$K/.aot

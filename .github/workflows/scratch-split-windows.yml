@@ -1,0 +1,19 @@
+# SCRATCH, never merged: lab/split/windows.mjs
+name: scratch split windows
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/split/windows.mjs]
+permissions:
+  contents: read
+jobs:
+  held:
+    strategy: { matrix: { os: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: node lab/split/windows.mjs
