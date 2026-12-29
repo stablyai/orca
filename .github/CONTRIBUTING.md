@@ -19,6 +19,8 @@ pnpm dev
 
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
+For repeated background launches in a checkout where you own `out/`, set `ORCA_BACKGROUND_LAUNCH=1` and `ORCA_DEV_BUNDLE_REUSE=1` for `pnpm dev`. An unchanged CLI, main process and preload can skip compilation after verification. The renderer still supports hot reload. A first launch does extra verification work. Leave reuse off when another build may write to the same checkout during the session.
+
 See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
 
 ## Branch Naming
@@ -68,6 +70,17 @@ CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BU
 Do not add tests by default, including for bug fixes: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
 
 ### Targeting Local Tests
+
+`pnpm test:targets` previews the direct unit test files that `pnpm check:changed` would select for the current diff. It includes committed changes since the merge base, staged and unstaged edits, and untracked files. It starts no test workers and leaves the preflight cache alone.
+
+Pass repository-relative files to preview specific edits, even before changing them. Use `--base=HEAD` for just the working tree and index, or `--json` for a path array.
+
+The list follows preflight’s direct import and colocated test rules. It can include mobile tests for shared code. Mobile-only changes can return an empty list because they use separate CI jobs. Dynamic dependencies and transitive imports can also need additional tests.
+
+```bash
+pnpm test:targets src/shared/automations/scheduling/automation-schedule-parsing.ts
+pnpm test:targets --base=HEAD --json
+```
 
 Use `pnpm test`, not raw `vitest`: only it keeps the transform cache that makes repeat runs fast.
 

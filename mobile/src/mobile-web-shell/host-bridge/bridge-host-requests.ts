@@ -60,7 +60,7 @@ export class BridgeHostRequests {
     return true
   }
 
-  // Replay the exact argument arity for the golden recorder. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
+  // Pass on the exact argument count. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
   private forward(message: RequestMessage, record: PendingRequest): Promise<RpcResponse> {
     const { client } = this.deps
     if (isBridgeNativeMethod(message.method)) {

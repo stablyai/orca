@@ -281,7 +281,13 @@ export function codexStructuredLaunchPart(
         ...(configuredProgram ? { customCommand: true } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        args: launchArgs.codexAppServerArgs(prefixArgs, codexHome, args, Boolean(basis.readOnly)),
+        args: launchArgs.codexAppServerArgs(
+          prefixArgs,
+          codexHome,
+          args,
+          Boolean(basis.readOnly),
+          launchAccount.route === 'managed'
+        ),
         codexHome: accountHome.path,
         launchAccount,
         ...(checkNamed ? { checkNamed } : {}),

@@ -245,7 +245,7 @@ export function createHarness(
       return subscribeAttempts
     },
     get errorLog(): (string | null)[] {
-      return statusLog.map(remoteBrowserStreamNotice)
+      return statusLog.map((status) => remoteBrowserStreamNotice(status))
     },
     get busyLog(): boolean[] {
       return statusLog.map(isRemoteBrowserStreamBusy)

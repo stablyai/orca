@@ -13,7 +13,7 @@ import {
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import type { HeldPtyInputSegment } from '../../shared/window-ownership/window-ownership-contracts'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
-import type { MainHeldPtyInputSegment } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { executeMoveWorkspaceFromBackendMenu } from '../menu/app-menu-move-workspace'
 import { localBotGroupsForOwnership } from '../runtime/construction/lazy-bot-runtime-hosts'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -44,7 +44,7 @@ const noop = () => {}
 /** Owns backend window/persistence ownership ports over the control channel. */
 export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWindowHost {
   const { runtime, store, registrar, callHost, onWindowRowOpened, onRestoreFinished } = deps
-  const own = runtime.windowOwnership
+  const own = runtime.parts.window.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   let fifo: Promise<void> = Promise.resolve()
   let disposed = false
