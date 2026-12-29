@@ -10,7 +10,7 @@ import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-r
 import { deliverBotShareHeldMessage } from '../../../bots/team-share/bot-share-held-messages'
 import { routePeerViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RpcRequest } from '../core'
 import type { RpcDispatcher } from '../dispatcher'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
@@ -31,7 +31,7 @@ export class ShareDeviceRequests {
       stagedReplies: Pick<RuntimeRpcStagedReplies, 'admit'>
       deviceRequests: Pick<DeviceRequests, 'dispatch'>
       dispatcher: Pick<RpcDispatcher, 'dispatch'>
-      runtime: Pick<OrcaRuntimeService, 'bots'>
+      runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } }
       buildError: BuildRpcError
     }
   ) {}
@@ -67,7 +67,7 @@ export class ShareDeviceRequests {
         deviceId: shareDevice.deviceId,
         view: socket.device.teammateView
       },
-      this.host.runtime.bots.list()
+      this.host.runtime.parts.bots.records.list()
     )
     if (route.kind === 'refused') {
       reply(
@@ -123,7 +123,7 @@ export class ShareDeviceRequests {
     return await deliverBotShareHeldMessage(
       {
         hostKeypair: this.host.identity.e2eeKeypair,
-        bots: this.host.runtime.bots,
+        bots: this.host.runtime.parts.bots.records,
         devices,
         call: (device, method, params) => this.callAs(device, method, params),
         fence: (sessionId) =>

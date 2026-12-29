@@ -143,6 +143,7 @@ function dialogFixture(
     store: {
       repos: [options.folder ? { ...repo, kind: 'folder' } : repo],
       worktreesByRepo: { [repo.id]: all },
+      gitStatusHostByWorktree: Object.fromEntries(all.map((item) => [item.id, 'local' as const])),
       gitStatusByWorktree: unchecked
         ? {}
         : Object.fromEntries(all.map((item) => [item.id, entries])),

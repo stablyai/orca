@@ -59,8 +59,8 @@ export type PhoneAccount = {
   signIn: (request: SignInRequest) => Promise<SignInResult>
   signOut: () => Promise<void>
   previewDeletion: () => Promise<AccountDeletionPreviewResult>
-  /** Signs this phone out once deletion has started. */
-  startDeletion: (email: string) => Promise<AccountDeletionStartResult>
+  /** Signs this phone out once deletion has started, right after `onStarted`. */
+  startDeletion: (email: string, onStarted?: () => void) => Promise<AccountDeletionStartResult>
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
   /** The sign-in as it is stored, without asking the service. Its pass outlives its token by an hour. */

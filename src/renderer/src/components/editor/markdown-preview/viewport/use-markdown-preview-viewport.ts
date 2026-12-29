@@ -54,8 +54,9 @@ export function useMarkdownPreviewViewport({
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
-    setAnnotationSelection,
-    setActiveAnnotationBlockKey,
+    activeAnnotationId,
+    openAnnotation,
+    closeAnnotation,
     reviewNotesCopiedResetTimerRef,
     copiedReviewNoteResetTimerRef,
     reviewNotesCopyMountedRef,
@@ -236,19 +237,13 @@ export function useMarkdownPreviewViewport({
       }
       if (reviewNoteKey.action === 'clear-stale-and-ignore') {
         activeAnnotationBlockKeyRef.current = null
-        setActiveAnnotationBlockKey(null)
+        closeAnnotation(activeAnnotationId)
         return
       }
       if (reviewNoteKey.action === 'open') {
         event.preventDefault()
         event.stopPropagation()
-        activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
-        setAnnotationSelection(
-          reviewNoteKey.selectedText
-            ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
-            : null
-        )
-        setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
+        openAnnotation(reviewNoteKey.blockKey, reviewNoteKey.selectedText)
         return
       }
 
@@ -272,15 +267,16 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
-    setAnnotationSelection,
+    activeAnnotationId,
+    closeAnnotation,
     closeSearch,
     inputRef,
     isSearchOpen,
     keybindings,
     markdownAnnotationsEnabled,
+    openAnnotation,
     openSearch,
-    rootRef,
-    setActiveAnnotationBlockKey
+    rootRef
   ])
 
   return {

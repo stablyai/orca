@@ -2607,6 +2607,8 @@ function Send-OrcaMouseClick([int]$ScreenX, [int]$ScreenY, [string]$Button, [int
             [OrcaDesktopWin32]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
             Start-Sleep -Milliseconds 35
             [OrcaDesktopWin32]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+            # Apps that sample input once per frame miss a release this short.
+            if ($i + 1 -lt $clickCount) { Start-Sleep -Milliseconds 50 }
         }
         return
     }

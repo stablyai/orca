@@ -2,8 +2,10 @@
 import { createHash } from 'node:crypto'
 import {
   formatHostKeyFingerprint,
+  knownHostsKeyTypesForEndpoint,
   matchKnownHosts,
   readHostKeyType,
+  revokedKnownHostsKeys,
   type KnownHostsEntry,
   type KnownHostsOutcome
 } from './ssh-known-hosts'
@@ -85,25 +87,21 @@ export function orderServerHostKeyAlgorithms(
   supported: readonly string[],
   /** Include store-only known types or first-contact trust would lack downgrade protection. */
   storedKeyTypes: readonly string[] = [],
-  isHostKeyAlias = false
+  isHostKeyAlias = false,
+  revokedKeys: readonly Buffer[] = revokedKnownHostsKeys(entries, host, port, isHostKeyAlias)
 ): string[] | undefined {
-  const known = new Set<string>(storedKeyTypes)
-  for (const entry of entries) {
-    if (entry.marker === 'revoked') {
-      continue
-    }
-    // Reuse the matcher's own host logic rather than re-implementing pattern/hash matching here.
-    const outcome = matchKnownHosts([entry], {
+  // A bare port-22 line must not outrank the key type known for this exact port.
+  const known = new Set<string>([
+    ...storedKeyTypes,
+    ...knownHostsKeyTypesForEndpoint(
+      entries,
       host,
       port,
-      keyType: entry.keyType,
-      key: entry.key,
-      isHostKeyAlias
-    })
-    if (outcome === 'match') {
-      known.add(entry.keyType)
-    }
-  }
+      isHostKeyAlias,
+      storedKeyTypes.length > 0,
+      revokedKeys
+    )
+  ])
   if (known.size === 0) {
     return undefined
   }

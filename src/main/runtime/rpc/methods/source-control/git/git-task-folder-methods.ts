@@ -24,7 +24,10 @@ async function resolveLocalTaskFolderWorktreeId(
   selector: string
 ): Promise<string> {
   // Require this host's own row: an id shared with an SSH twin must not resolve to the twin.
-  const worktree = await runtime.showManagedWorktree(selector, LOCAL_EXECUTION_HOST_ID)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(
+    selector,
+    LOCAL_EXECUTION_HOST_ID
+  )
   if (isRemoteExecutionHostId(worktree.hostId)) {
     throw new Error('Task Folder Source Control is not available for this workspace host')
   }
@@ -41,7 +44,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     handler: async (params, { runtime }) => {
       const worktreeId = await resolveLocalTaskFolderWorktreeId(runtime, params.worktree)
       // Members come from this host's own metadata, so a client cannot widen what is read.
-      return collectAuthorizedMultiRepoStatus(runtime.requireStore(), {
+      return collectAuthorizedMultiRepoStatus(runtime.parts.host.requireStore(), {
         worktreeId,
         memberRootPath: params.memberRootPath,
         workspaceRoot: '',
@@ -58,7 +61,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     params: GitTaskFolderCommitMember,
     handler: async (params, { runtime }) =>
       commitCompanionMember({
-        store: runtime.requireStore(),
+        store: runtime.parts.host.requireStore(),
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         message: params.message,
@@ -77,7 +80,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     params: GitTaskFolderMember,
     handler: async (params, { runtime }) =>
       pushCompanionMember({
-        store: runtime.requireStore(),
+        store: runtime.parts.host.requireStore(),
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         expectedStatus: params.expectedStatus
@@ -91,7 +94,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     params: GitTaskFolderPushMember,
     handler: async (params, { runtime }) =>
       pushCompanionMember({
-        store: runtime.requireStore(),
+        store: runtime.parts.host.requireStore(),
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         expectedStatus: params.expectedStatus,
@@ -108,7 +111,7 @@ export const GIT_TASK_FOLDER_METHODS = [
     params: GitTaskFolderMemberDiff,
     handler: async (params, { runtime }) =>
       getCompanionFileDiff({
-        store: runtime.requireStore(),
+        store: runtime.parts.host.requireStore(),
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         filePath: params.filePath,
