@@ -134,7 +134,7 @@
       "fullPageView": "此頁面在側邊欄中沒有對應的列",
       "archived": "封存的工作區不會列在側邊欄中",
       "botsOff": "側邊欄未顯示 Bots，因此不會列出此 bot",
-      "projectsHidden": "請先顯示「專案」區塊，才能找到此工作區",
+      "projectsHidden": "請先顯示「{{section}}」區塊，才能找到此工作區",
       "botHidden": "此 bot 已暫停，並被 Bot 選項隱藏",
       "renameBotPage": "bot 或群組的頁面不是工作樹。若要重新命名，請使用其列選單中的「重新命名」。",
       "renameUnlisted": "此工作區目前未列在側邊欄中，因此無法在那裡重新命名。"
@@ -1202,8 +1202,8 @@
       "open": "側邊欄設定",
       "intro": {
         "title": "打造你專屬的側邊欄",
-        "body": "只顯示你會用到的區塊：專案、Bots，或全新的討論串檢視。",
-        "bodyWithoutThreads": "只顯示你會用到的區塊：專案或 Bots。",
+        "body": "只顯示你會用到的區塊。試試全新的討論串檢視。",
+        "bodyWithoutThreads": "只顯示你會用到的區塊。",
         "notNow": "稍後再說",
         "preview": "試試看",
         "previewTitle": "選擇要顯示的區塊",
@@ -5410,7 +5410,6 @@
         "9b11cd233f": "已關閉 MR !{{value0}}",
         "60c13320c4": "新增了內嵌留言",
         "ffdd9a78e1": "無法取得用於內嵌留言的 MR 差異參照。",
-        "00d0d25825": "檔案、行號與留言皆為必填。",
         "ceaf7c30c7": "無法取得此 GitLab 使用者的審查人 ID。",
         "f7cb495a12": "已重試 {{value0}}",
         "98718490e4": "MR 標題為必填。",
@@ -27181,6 +27180,15 @@
           "body": "按一下導覽列邊緣的把手即可切換自動隱藏。導覽結束後，將游標移到視窗左緣就能叫出隱藏的導覽列。",
           "action": "完成"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "選擇側邊欄檢視",
+          "threads": "扁平的代理程式清單",
+          "workspaces": "依 git worktree 分組的代理程式",
+          "example": "範例",
+          "done": "完成"
+        }
       }
     },
     "dictation": {
@@ -30535,7 +30543,8 @@
       "title": "這些專案移動前需要處理",
       "inProjects": "位於 {{names}}",
       "skipOne": "略過 {{name}}",
-      "skipMany": "略過 {{n}} 個專案"
+      "skipMany": "略過 {{n}} 個專案",
+      "usableUntilRestart": "在 Orca 重新啟動之前，你可以繼續使用這些專案。這些工作結束後，請再次選擇「移動」。"
     },
     "repair": {
       "action": "修復",
@@ -30670,7 +30679,14 @@
       "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。",
       "windowNotPaused": "未移動任何內容，因為 Orca 無法暫停其視窗「{{window}}」。請再試一次。如果問題持續發生，請先關閉該視窗。",
       "distroReplaced": "自 Orca 上次使用以來，{{distro}} 已被取代、還原或重新匯入，因此未移動任何內容。若要以其目前狀態繼續，請在設定中對 {{distro}} 主機選擇「移到主機」。",
-      "distroUnverified": "Orca 無法透過 Windows 確認 {{distro}} 是否仍是同一個發行版，因此未移動任何內容。請再試一次。"
+      "distroUnverified": "Orca 無法透過 Windows 確認 {{distro}} 是否仍是同一個發行版，因此未移動任何內容。請再試一次。",
+      "tooLargeRunHistory": "這些專案的自動化執行歷程過大，無法一次移動（{{size}}，上限 {{limit}}）。",
+      "tooLargeProjects_other": "這 {{count}} 個專案的已儲存狀態過大，無法一次移動（{{size}}，上限 {{limit}}）。",
+      "tooLargeMostlyRunHistory": "其中大部分是自動化執行歷程。",
+      "tooLargeRunHistoryStep": "請每次移動較少的專案，或刪除不再需要的自動化（其執行歷程也會一併刪除）。",
+      "tooLargeDetailsStep": "其中大部分是工作區詳細資訊，例如筆記和審查留言。請每次移動較少的專案，或先刪除不再需要的工作區。",
+      "tooLargeTabsStep": "請每次移動較少的專案，或先關閉未使用的分頁並清除舊的終端機歷史記錄。",
+      "tooLargeStep": "請每次移動較少的專案。"
     },
     "step": {
       "preparing": "準備中",

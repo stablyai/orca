@@ -664,7 +664,7 @@
     },
     "revealCurrent": {
       "label": "Mostrar atual",
-      "projectsHidden": "Mostrar Projetos para exibir este espaço de trabalho",
+      "projectsHidden": "Mostrar {{section}} para exibir este espaço de trabalho",
       "noWorkspace": "Nada está aberto",
       "fullPageView": "Esta página não tem linha na barra lateral",
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
@@ -2674,8 +2674,8 @@
       "open": "Configurações da barra lateral",
       "intro": {
         "title": "Deixe a barra lateral do seu jeito",
-        "body": "Mostre apenas as seções que você usa: Projetos, Bots ou a nova visualização de Threads.",
-        "bodyWithoutThreads": "Mostre apenas as seções que você usa: Projetos ou Bots.",
+        "body": "Mostre apenas as seções que você usa. Experimente a nova visualização de Threads.",
+        "bodyWithoutThreads": "Mostre apenas as seções que você usa.",
         "notNow": "Agora não",
         "preview": "Experimentar",
         "previewTitle": "Escolha suas seções",
@@ -3928,7 +3928,12 @@
       "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
+      "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN.",
+      "viewsBanner": {
+        "title": "Threads chega em breve ao app móvel",
+        "body": "Espaços de Trabalho e Bots já funcionam no app móvel. Threads chega na próxima atualização.",
+        "eta": "Previsão: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "O Uso do Computador foi desativado pela sua equipe."
@@ -22235,7 +22240,6 @@
         "9b11cd233f": "MR !{{value0}} fechado",
         "60c13320c4": "Comentário inline adicionado",
         "ffdd9a78e1": "As refs de diff do MR não estão disponíveis para comentários inline.",
-        "00d0d25825": "Arquivo, linha e comentário são obrigatórios.",
         "ceaf7c30c7": "O ID do revisor não está disponível para este usuário do GitLab.",
         "f7cb495a12": "{{value0}} tentado novamente",
         "98718490e4": "O título do MR é obrigatório.",
@@ -28527,6 +28531,15 @@
           "body": "Use a aba na borda da barra para ativar ou desativar a ocultação automática. Depois do tour, aponte para a borda esquerda da janela para mostrar a barra oculta.",
           "action": "Concluído"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "Escolha a visualização da barra lateral",
+          "threads": "Lista simples de agentes",
+          "workspaces": "Agentes agrupados por worktree do git",
+          "example": "Exemplo",
+          "done": "Concluir"
+        }
       }
     },
     "orchestrationCrew": {
@@ -31094,7 +31107,8 @@
       "title": "Antes que estes projetos possam ser movidos",
       "inProjects": "Em {{names}}",
       "skipOne": "Pular {{name}}",
-      "skipMany": "Pular {{n}} projetos"
+      "skipMany": "Pular {{n}} projetos",
+      "usableUntilRestart": "Você pode usar estes projetos até o Orca ser reiniciado. Quando este trabalho terminar, escolha Mover novamente."
     },
     "repair": {
       "action": "Reparar",

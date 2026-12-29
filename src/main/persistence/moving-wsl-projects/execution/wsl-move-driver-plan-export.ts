@@ -117,7 +117,11 @@ function userFacingReasons(error: unknown): string[] {
     : []
 }
 
-type FailedCheck = { reasons: readonly string[]; error?: unknown }
+type FailedCheck = {
+  reasons: readonly string[]
+  blockedBy?: WslMoveManifestExport['blockedBy']
+  error?: unknown
+}
 
 /** Size limits belong to the whole move, and a stale plan is planned again: neither is one project's. */
 function isWholeMoveFailure(error: unknown): boolean {
@@ -158,7 +162,7 @@ export async function exportPlannedWslMove(
         throw new WholeWslMoveBlockedError([...exported.blockers])
       }
       return exported.blockers.length > 0
-        ? { reasons: exported.blockers }
+        ? { reasons: exported.blockers, blockedBy: exported.blockedBy }
         : { exported, reasons: [] }
     } catch (error) {
       if (isWholeMoveFailure(error)) {
@@ -187,6 +191,7 @@ export async function exportPlannedWslMove(
     // Projects the user ticked are never quietly dropped: named, so they can be unticked.
     if (!exported || (picked && left.length > 0)) {
       return refusal('wsl_move_export_incomplete', {
+        exportReason: whole.blockedBy ?? 'projects_blocked',
         reasons: namedReasons(deps, left),
         ...(picked ? {} : { refused: plan.refused })
       })
@@ -203,7 +208,10 @@ export async function exportPlannedWslMove(
     return { plan, exported }
   } catch (error) {
     if (error instanceof WholeWslMoveBlockedError) {
-      return refusal('wsl_move_export_incomplete', { reasons: error.reasons })
+      return refusal('wsl_move_export_incomplete', {
+        exportReason: 'scrollback_over_limit',
+        reasons: error.reasons
+      })
     }
     const tooLarge = manifestTooLargeRefusal(error)
     if (tooLarge) {
