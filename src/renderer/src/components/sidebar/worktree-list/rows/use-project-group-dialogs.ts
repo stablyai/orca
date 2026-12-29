@@ -6,6 +6,7 @@ import { projectRemovalTargets } from '../../workspace-actions/deletion/removal-
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
 import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
+import type { DeleteProjectGroupWithContainedProjectsResult } from '@/store/repos/repo-state'
 import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -42,11 +43,9 @@ export type ProjectGroupDeleteDialogState = {
 
 export type ProjectGroupDialogs = ReturnType<typeof useProjectGroupDialogs>
 
-function reportProjectGroupDeleteFailures(result: {
-  status: string
-  failedProjectRemovals: readonly unknown[]
-  requestedProjectIds: readonly unknown[]
-}): void {
+function reportProjectGroupDeleteFailures(
+  result: DeleteProjectGroupWithContainedProjectsResult
+): void {
   // Why: a missing group is already the desired end state, so only a real delete failure warrants a toast.
   if (result.status === 'group-delete-failed') {
     toast.error(
@@ -61,24 +60,23 @@ function reportProjectGroupDeleteFailures(result: {
     return
   }
   if (result.status === 'deleted-group' && result.failedProjectRemovals.length > 0) {
-    const requestedCount = result.requestedProjectIds.length
+    const summary = translate(
+      'auto.components.sidebar.WorktreeList.groupProjectsRemained',
+      '{{remaining}} of {{count}} contained projects remained after deleting the group.',
+      {
+        remaining: result.failedProjectRemovals.length,
+        count: result.requestedProjectIds.length,
+        defaultValue_one:
+          '{{remaining}} of {{count}} contained project remained after deleting the group.'
+      }
+    )
+    const reason = result.failedProjectRemovals.find((failure) => failure.reason)?.reason
     toast.error(
       translate(
         'auto.components.sidebar.WorktreeList.b667b59632',
         'Some projects could not be removed from Orca'
       ),
-      {
-        description: translate(
-          'auto.components.sidebar.WorktreeList.groupProjectsRemained',
-          '{{remaining}} of {{count}} contained projects remained after deleting the group.',
-          {
-            remaining: result.failedProjectRemovals.length,
-            count: requestedCount,
-            defaultValue_one:
-              '{{remaining}} of {{count}} contained project remained after deleting the group.'
-          }
-        )
-      }
+      { description: reason ? `${summary} ${reason}` : summary }
     )
   }
 }

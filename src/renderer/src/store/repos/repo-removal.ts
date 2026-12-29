@@ -303,6 +303,8 @@ export function createRemoveProjectBody(
             removeLocally: () =>
               void get().removeProject(projectId, { ...options, localOnly: true })
           })
+        } else if (typeof options.errorFeedback === 'function') {
+          options.errorFeedback(err)
         }
       } finally {
         releaseDiscards()

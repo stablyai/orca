@@ -228,11 +228,13 @@ export function createProjectGroupMutationActions(
         : [...groupedBy(members, (row) => row.id)].flatMap(
             ([id, rows]) => findRepoForHost(rows, id, { settings: get().settings }) ?? []
           )
+      const removalErrors = new Map<HostScopedRepoKey, unknown>()
       for (const row of projectRemovalOrder(removable, get())) {
         try {
           await get().removeProject(row.id, {
             hostId: getRepoExecutionHostId(row),
-            confirmedDiscards: options.confirmedDiscards
+            confirmedDiscards: options.confirmedDiscards,
+            errorFeedback: (error) => removalErrors.set(getRepoHostIdentity(row), error)
           })
         } catch (err) {
           console.error('Failed to remove contained project:', err)
@@ -240,10 +242,11 @@ export function createProjectGroupMutationActions(
       }
       const remaining = new Set(get().repos.map(getRepoHostIdentity))
       for (const { id: projectId, hostId } of targets.projects) {
-        if (remaining.has(getRepoHostIdentityForParts(projectId, hostId))) {
+        const key = getRepoHostIdentityForParts(projectId, hostId)
+        if (remaining.has(key)) {
           failedProjectRemovals.push({
             projectId,
-            reason: 'Project remained in Orca after removeProject completed.'
+            reason: readIpcErrorMessage(removalErrors.get(key))
           })
         } else {
           removedProjectIds.push(projectId)

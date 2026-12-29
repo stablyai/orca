@@ -116,7 +116,7 @@ export type AllHostRepoCatalogFetchOptions = AllHostCatalogFetchOptions & {
 
 export type ProjectRemovalFailure = {
   projectId: string
-  reason: string
+  reason?: string
 }
 
 export type DeleteProjectGroupWithContainedProjectsResult =
@@ -277,7 +277,7 @@ export type RepoSlice = {
     projectId: string,
     options: {
       hostId: ExecutionHostId
-      errorFeedback?: 'toast' | 'silent'
+      errorFeedback?: 'toast' | 'silent' | ((error: unknown) => void)
       automaticCleanup?: boolean
       confirmedDiscards?: ConfirmedUnsavedDiscards
       /** Paired servers only: skip the unreachable server now and replay its repo.rm on reconnect. */
