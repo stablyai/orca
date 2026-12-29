@@ -217,6 +217,35 @@ describe('follow-up custody for retained worker chats', () => {
     vi.restoreAllMocks()
   })
 
+  it.each([true, false])(
+    'reopens a copy worker in its original chat with disabled=%s',
+    async (disabled) => {
+      const agentCopy = 'claude.gateway'
+      const settings = {
+        agentCopies: [{ id: agentCopy, agent: 'claude', name: 'Gateway', disabled }]
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker only reads the settings here.
+      vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue({
+        getSettings: () => settings
+      } as never)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch validation checks the disabled agents.
+      vi.spyOn(h.runtime.parts.host, 'getClientSettings').mockReturnValue({
+        disabledTuiAgents: []
+      } as never)
+      h.records.get(SESSION_Y)!.agentCopy = agentCopy
+      h.db.db
+        .prepare('UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ?')
+        .run(JSON.stringify({ agent: 'claude', agentCopy }), owner.id)
+      const result = resultOf(await send())
+      expect(result).toMatchObject({
+        state: 'ready',
+        launch: { effective: { agent: 'claude', sessionAgentCopy: 'claude.gateway' } }
+      })
+      expect(deliveredTo).toEqual([{ sessionId: SESSION_Y, expectedRuntimeFence: 7 }])
+      expect(visible.has(SESSION_Y)).toBe(true)
+    }
+  )
+
   it('moves the only owned row before publishing or delivering the same saved conversation', async () => {
     h.records.get(SESSION_X)!.permissionMode = 'ask'
     h.records.get(SESSION_Y)!.permissionMode = 'full-access'
