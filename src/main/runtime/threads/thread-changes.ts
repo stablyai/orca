@@ -198,7 +198,12 @@ export class ThreadChanges {
     const late = new Promise<ThreadClose>((resolve) => {
       timer = setTimeout(() => resolve('failed'), CLOSE_TIMEOUT_MS)
     })
-    return Promise.race([closing, late]).finally(() => clearTimeout(timer))
+    return Promise.race([closing, late])
+      .then((result) =>
+        // Its pane can be gone though its host could not confirm the stop.
+        result === 'failed' && !this.deps.locate(threadKey(thread))?.hasTab ? 'closed' : result
+      )
+      .finally(() => clearTimeout(timer))
   }
 
   private undo(token: string): ThreadsChangeResult {

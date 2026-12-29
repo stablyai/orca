@@ -89,11 +89,20 @@ export class ThreadRecordStore {
   }
 
   /** Under the same revision, so the desktop that set it can still wake it. */
-  copySnooze(from: string, to: string, thread: ThreadIdentity): void {
+  moveSnooze(from: string, to: string, thread: ThreadIdentity): void {
     this.keepOther(to, thread)
     const store = this.host.requireStore()
-    const rows = threadSnoozes(store) ?? {}
-    store.updateUI?.({ threadNotificationSnoozes: { ...rows, [to]: rows[from] ?? 0 } })
+    const rows = { ...threadSnoozes(store) }
+    const snooze = rows[from]
+    if (snooze === undefined) {
+      return
+    }
+    rows[to] = snooze
+    if (from === threadKey(thread)) {
+      // Left behind, it would outlive the end of the one that moved.
+      delete rows[from]
+    }
+    store.updateUI?.({ threadNotificationSnoozes: rows })
   }
 
   /** The session before this one in a pane keeps its own snooze. */

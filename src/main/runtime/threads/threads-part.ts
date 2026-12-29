@@ -139,7 +139,7 @@ export class ThreadsPart implements Threads {
     const saved = this.store.savedSnooze(thread)
     if (saved && saved.key !== row.paneKey && !('cleared' in saved.row)) {
       // Resumed in a new pane, whose alerts it must hold now.
-      this.store.copySnooze(saved.key, row.paneKey, thread)
+      this.store.moveSnooze(saved.key, row.paneKey, thread)
     }
     if (this.hasUnsettledNews(row)) {
       this.lookAgain(row.paneKey)
