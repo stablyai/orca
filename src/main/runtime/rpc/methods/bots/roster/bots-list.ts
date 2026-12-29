@@ -45,7 +45,7 @@ export const BOT_LIST_METHOD = defineMethod({
     }
     const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
-    const webhooks = runtime.getWebhooks()
+    const webhooks = runtime.parts.commands.automations.getWebhooks()
     const signInServer = orcaSignInServer(runtime.parts.host)
     return {
       ...listing,

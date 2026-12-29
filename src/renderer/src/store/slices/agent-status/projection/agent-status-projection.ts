@@ -110,6 +110,9 @@ export class AgentStatusProjection {
   tabKeys(tabId: string): Iterable<string> {
     return this.data.acceptedByTab.get(tabId) ?? EMPTY_KEYS
   }
+  titleKeys(tabId: string): Iterable<string> {
+    return this.data.fallbackByTab.get(tabId) ?? EMPTY_KEYS
+  }
   orphanKeys(owner: string): Iterable<string> {
     return this.data.orphansByOwner.get(owner) ?? EMPTY_KEYS
   }
