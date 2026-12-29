@@ -111,6 +111,7 @@ export function withUnmountedNoProjectRows(
     rows,
     homes,
     collapsedGroups,
+    workspaceHostOrder: state.workspaceHostOrder,
     hostOptions: rows.some((row) => row.type === 'host-header')
       ? orderedHostOptions(state, statuses)
       : []
@@ -329,6 +330,7 @@ export function computeRenderedSidebarRows(
         },
         {
           workspaceHostScope: state.workspaceHostScope,
+          workspaceHostOrder: state.workspaceHostOrder,
           visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()

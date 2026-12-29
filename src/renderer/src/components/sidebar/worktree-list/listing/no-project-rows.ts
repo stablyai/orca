@@ -192,6 +192,7 @@ export function mergeNoProjectRows(args: {
   collapsedGroups: ReadonlySet<string>
   hostOptions: readonly HostSectionOption[]
   forceCollapseHosts?: boolean
+  workspaceHostOrder?: readonly ExecutionHostId[]
 }): HostSectionRow[] {
   const { rows, homes, collapsedGroups, hostOptions } = args
   if (homes.length === 0) {
@@ -212,12 +213,16 @@ export function mergeNoProjectRows(args: {
     return [...buildNoProjectRows({ homes, collapsedGroups, hostOptions }), ...rows]
   }
   const homesByHost = groupedBy(homes, getFolderWorkspaceWorktreeHostId)
-  const order = new Map(hostOptions.map((host, index) => [host.id, index]))
-  // Match addHostSectionRows, which puts hosts missing from the picker last.
-  const rank = (id: ExecutionHostId) => order.get(id) ?? hostOptions.length
-  const missing = [...homesByHost.keys()]
-    .filter((id) => !existing.has(id))
-    .sort((a, b) => rank(a) - rank(b))
+  const options = new Map(hostOptions.map((host) => [host.id, host]))
+  const ids = new Set([
+    ...(args.workspaceHostOrder ?? []),
+    ...options.keys(),
+    ...existing,
+    ...homesByHost.keys()
+  ])
+  const order = new Map([...ids].map((id, index) => [id, index]))
+  const rank = (id: ExecutionHostId) => order.get(id) ?? ids.size
+  const missing = [...ids].filter((id) => homesByHost.has(id) && !existing.has(id))
   const merged: HostSectionRow[] = []
   const appendHost = (row: HostHeaderRow): void => {
     const hostHomes = homesByHost.get(row.hostId)
@@ -239,7 +244,7 @@ export function mergeNoProjectRows(args: {
   }
   const appendMissing = (hostId: ExecutionHostId): void => {
     const { id, ...host } =
-      hostOptions[rank(hostId)] ?? getFallbackHost(hostId, getLocalExecutionHostLabel())
+      options.get(hostId) ?? getFallbackHost(hostId, getLocalExecutionHostLabel())
     const key = `host:${id}`
     const collapsed = args.forceCollapseHosts || collapsedGroups.has(key)
     appendHost({

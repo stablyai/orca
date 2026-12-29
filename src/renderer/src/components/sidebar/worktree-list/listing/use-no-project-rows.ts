@@ -111,6 +111,7 @@ export function useNoProjectRows({
   collapsedGroups,
   hostOptions,
   forceCollapseHosts,
+  workspaceHostOrder,
   hidePoppedOut = false,
   hideWorkspacesFromOtherDevices = false,
   projectWindowScope
@@ -124,7 +125,7 @@ export function useNoProjectRows({
   projectWindowScope?: ProjectWindowScope
 } & Pick<
   Parameters<typeof mergeNoProjectRows>[0],
-  'collapsedGroups' | 'hostOptions' | 'forceCollapseHosts'
+  'collapsedGroups' | 'hostOptions' | 'forceCollapseHosts' | 'workspaceHostOrder'
 >) {
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
@@ -184,8 +185,16 @@ export function useNoProjectRows({
     [enabled, folderWorkspaces, homes]
   )
   const sectionRows = useMemo(
-    () => mergeNoProjectRows({ rows, homes, collapsedGroups, hostOptions, forceCollapseHosts }),
-    [rows, homes, collapsedGroups, hostOptions, forceCollapseHosts]
+    () =>
+      mergeNoProjectRows({
+        rows,
+        homes,
+        collapsedGroups,
+        hostOptions,
+        forceCollapseHosts,
+        workspaceHostOrder
+      }),
+    [rows, homes, collapsedGroups, hostOptions, forceCollapseHosts, workspaceHostOrder]
   )
   return { sectionRows, listedFolders }
 }

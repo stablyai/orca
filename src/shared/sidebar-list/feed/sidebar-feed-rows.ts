@@ -42,7 +42,11 @@ export function renderSidebarFeedRows(
   >,
   view: Pick<
     SidebarFeedView,
-    'workspaceHostScope' | 'visibleWorkspaceHostIds' | 'defaultHostId' | 'localHostLabel'
+    | 'workspaceHostScope'
+    | 'visibleWorkspaceHostIds'
+    | 'defaultHostId'
+    | 'localHostLabel'
+    | 'workspaceHostOrder'
   >,
   collapsedGroups: ReadonlySet<string>,
   forceCollapseHosts = false
@@ -64,6 +68,7 @@ export function renderSidebarFeedRows(
   const sectioned = addHostSectionRows({
     rows,
     hostOptions: planned.orderedHostOptions,
+    workspaceHostOrder: view.workspaceHostOrder,
     workspaceHostScope: view.workspaceHostScope,
     visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
     defaultHostId: view.defaultHostId,

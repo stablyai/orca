@@ -241,12 +241,18 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     () => rowPlan.render(rowCollapsedGroups),
     [rowPlan, rowCollapsedGroups]
   )
-  const { orderedHostOptions, hostDragActive, setHostDragActive, handleReorderHostSections } =
-    useHostSectionOrder(hostOptions)
+  const {
+    workspaceHostOrder,
+    orderedHostOptions,
+    hostDragActive,
+    setHostDragActive,
+    handleReorderHostSections
+  } = useHostSectionOrder(hostOptions)
   const sectionRows = useMemo(() => {
     const sectioned = addHostSectionRows({
       rows,
       hostOptions: orderedHostOptions,
+      workspaceHostOrder,
       workspaceHostScope: args.workspaceHostScope,
       visibleWorkspaceHostIds: args.visibleWorkspaceHostIds,
       defaultHostId,
@@ -274,6 +280,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostDragActive,
     hostScopedGroups,
     orderedHostOptions,
+    workspaceHostOrder,
     rowPlan.getProjectGroupHostIds,
     rowPlan.getProjectIconRepo,
     rows
@@ -282,6 +289,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   return {
     occurrencePlan: rowPlan.occurrencePlan,
     hostOptions: headerHostOptions,
+    workspaceHostOrder,
     effectiveCollapsedGroups,
     rows,
     sectionRows,

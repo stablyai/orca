@@ -91,6 +91,7 @@ export function getFallbackHost(
 export function addHostSectionRows(args: {
   rows: readonly Row[]
   hostOptions: readonly HostSectionOption[]
+  workspaceHostOrder?: readonly ExecutionHostId[]
   workspaceHostScope: ExecutionHostScope
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
   defaultHostId: ExecutionHostId
@@ -261,18 +262,6 @@ export function addHostSectionRows(args: {
 
   flushUnusedPendingRows(pendingRows)
 
-  const hostOrder: ExecutionHostId[] = []
-  for (const host of args.hostOptions) {
-    if (rowsByHostId.has(host.id)) {
-      hostOrder.push(host.id)
-    }
-  }
-  for (const hostId of rowsByHostId.keys()) {
-    if (!hostOptionsById.has(hostId)) {
-      hostOrder.push(hostId)
-    }
-  }
-
   // Show host headers only for mixed hosts; registered empty hosts remain in the scope picker.
   if (contentHostIds.size <= 1) {
     return localizeRowsToHost(args.rows, contentHostIds.values().next().value)
@@ -291,6 +280,11 @@ export function addHostSectionRows(args: {
       }
     }
   }
+  const hostOrder = new Set([
+    ...(args.workspaceHostOrder ?? []),
+    ...hostOptionsById.keys(),
+    ...rowsByHostId.keys()
+  ])
   for (const hostId of hostOrder) {
     const hostRows = rowsByHostId.get(hostId)
     if (!hostRows || hostRows.length === 0) {
