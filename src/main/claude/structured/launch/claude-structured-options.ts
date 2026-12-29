@@ -7,6 +7,7 @@ import {
 import {
   observeClaudeSettingsApplied,
   observeClaudeSettingsEffort,
+  observeClaudeSettingsUltracode,
   readClaudeSettingsFastMode
 } from './claude-structured-session-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -17,7 +18,8 @@ import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agen
 import { beginClaudeOptionMutation } from '../turns/claude-structured-execution-observations'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
-  CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS
+  CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+  CLAUDE_ULTRACODE_ANY_LEVEL
 } from '../../cli-capabilities/claude-cli-flag-support'
 
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -26,7 +28,41 @@ export function claudeEffortLevel(value: string) {
   return value === 'ultracode' ? 'xhigh' : EFFORT_LEVELS.find((level) => level === value)
 }
 
-const OPTION_ORDER = ['model', 'effort', 'fastMode'] as const
+/** False once the CLI's version proves Ultracode still replaces the level, so only the old effort sets it. */
+export async function claudeKeepsLevelUnderUltracode(
+  session: Pick<ClaudeSession, 'cliFlag'>
+): Promise<boolean> {
+  const fact = await session.cliFlag?.(
+    CLAUDE_ULTRACODE_ANY_LEVEL,
+    CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+    false
+  )
+  return fact !== 'unsupported'
+}
+
+/** What a level write says about Ultracode. Claude leaves it on when a level it already runs at arrives
+ *  alone, so a known setting goes along; an `ultracode` effort is how older clients turn it on. */
+function ultracodeBesideEffort(
+  session: ClaudeSession,
+  value: string,
+  keepsLevel: boolean
+): { ultracode?: boolean } {
+  const own = keepsLevel ? session.options.get('ultracode') : undefined
+  if (own !== undefined) {
+    return { ultracode: own === 'true' }
+  }
+  const on = value === 'ultracode'
+  const leaves =
+    session.options.get('effort') === 'ultracode' ||
+    session.appliedInputOptions.get('effort') === 'ultracode'
+  if (on || leaves) {
+    return { ultracode: on }
+  }
+  // Turned on outside this chat's own choices: a new level alone would turn it off.
+  return keepsLevel && session.appliedOptions?.ultracode ? { ultracode: true } : {}
+}
+
+const OPTION_ORDER = ['model', 'effort', 'ultracode', 'fastMode'] as const
 
 /** A fallback approval mode is dropped only by reopening for a newly picked model (only an approved plan
  *  changes the live mode). Compares with what Orca itself launched, so the reopened child never matches again. */
@@ -66,11 +102,7 @@ export function restoredClaudeStructuredSessionOptions(
 /** Native writers can replace more than their named input; uncertain writes retire that proof. */
 export function beginClaudeInputWrite(session: ClaudeSession, key: string, value?: string): number {
   const affected =
-    key === 'model'
-      ? ['model', 'effort', 'fastMode']
-      : key === 'fastMode' && value === 'true'
-        ? ['model', 'effort', 'fastMode']
-        : [key]
+    key === 'model' ? OPTION_ORDER : key === 'fastMode' && value === 'true' ? OPTION_ORDER : [key]
   for (const input of affected) {
     session.appliedInputOptions.delete(input)
     session.confirmedOptions.delete(input)
@@ -139,54 +171,58 @@ export async function setClaudeStructuredOption(
       ? decodeStructuredAgentSessionOptionValue('fastMode', input.value)
       : null
   const effort = claudeEffortLevel(input.value)
-  const ultracode = input.value === 'ultracode'
-  const leavesUltracode =
-    session.options.get('effort') === 'ultracode' ||
-    session.appliedInputOptions.get('effort') === 'ultracode'
+  const ultracode =
+    input.key === 'ultracode'
+      ? decodeStructuredAgentSessionOptionValue('ultracode', input.value)
+      : null
   if (input.key === 'effort' && effort === undefined) {
     throw new ClaudeEffortValidationError()
   }
   if (
-    (input.key === 'effort' || input.key === 'fastMode') &&
+    (input.key === 'effort' || input.key === 'ultracode' || input.key === 'fastMode') &&
     !(await claudeTakesFlagSettings(session))
   ) {
     throw new AgentSessionOptionRejectedError(
       'this Claude Code version cannot change effort or Fast mode in a running chat; update Claude Code'
     )
   }
+  const keepsLevel = input.key !== 'effort' || (await claudeKeepsLevelUnderUltracode(session))
+  // Read before the write retires the evidence it rests on.
+  const beside =
+    input.key === 'effort' ? ultracodeBesideEffort(session, input.value, keepsLevel) : {}
   const apply =
     input.key === 'model'
       ? () => session.connection.setModel(input.value, { timeoutMs })
       : input.key === 'effort' && effort !== undefined
         ? () =>
-            session.connection.applyFlagSettings(
-              { effortLevel: effort, ...(ultracode || leavesUltracode ? { ultracode } : {}) },
-              { timeoutMs }
-            )
-        : input.key === 'fastMode' && typeof fastMode === 'boolean'
-          ? () => session.connection.applyFlagSettings({ fastMode }, { timeoutMs })
-          : null
+            session.connection.applyFlagSettings({ effortLevel: effort, ...beside }, { timeoutMs })
+        : typeof ultracode === 'boolean'
+          ? () => session.connection.applyFlagSettings({ ultracode }, { timeoutMs })
+          : input.key === 'fastMode' && typeof fastMode === 'boolean'
+            ? () => session.connection.applyFlagSettings({ fastMode }, { timeoutMs })
+            : null
   if (!apply) {
     throw new AgentSessionOptionRejectedError(
       `claude stream-json has no session option named ${input.key}`
     )
   }
-  if (input.key === 'fastMode') {
-    if (typeof fastMode !== 'boolean') {
-      throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
-    }
+  if (input.key === 'fastMode' && typeof fastMode !== 'boolean') {
+    throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
   }
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)
-  if (input.key === 'effort' && ultracode) {
+  if (ultracode === true || (input.key === 'effort' && input.value === 'ultracode')) {
     // A lost acknowledgement can leave our enable running; retain intent until an exit acknowledges.
-    session.options.set('effort', input.value)
+    session.options.set(input.key, input.value)
   }
   try {
     await apply()
     if (mutationSequence === session.optionMutationSequence) {
       session.appliedInputOptions.set(input.key, input.value)
+      if (session.appliedOptions) {
+        session.appliedOptions = { ...session.appliedOptions, ...beside }
+      }
     }
     // Notify the translator even if a newer write superseded this applied control.
     if (input.key === 'model' && input.value !== held) {
@@ -209,6 +245,7 @@ export async function setClaudeStructuredOption(
     session.confirmedOptions.delete(input.key)
     if (input.key === 'model') {
       session.confirmedOptions.delete('effort')
+      session.confirmedOptions.delete('ultracode')
       session.confirmedOptions.delete('fastMode')
     }
     void confirmClaudeOption(session, input, mutationSequence, timeoutMs).catch(() => {})
@@ -225,7 +262,9 @@ async function confirmClaudeOption(
   const token = { pending: false }
   session.settingsObservation = token
   const settings =
-    (input.key === 'effort' && input.value !== 'max') || input.key === 'fastMode'
+    (input.key === 'effort' && input.value !== 'max') ||
+    input.key === 'ultracode' ||
+    input.key === 'fastMode'
       ? await session.connection.getSettings({ timeoutMs }).catch(() => null)
       : null
   if (
@@ -239,6 +278,8 @@ async function confirmClaudeOption(
   observeClaudeSettingsApplied(session, settings)
   if (input.key === 'effort') {
     observeClaudeSettingsEffort(session, settings)
+  } else if (input.key === 'ultracode') {
+    observeClaudeSettingsUltracode(session)
   } else if (input.key === 'fastMode') {
     const adopted = readClaudeSettingsFastMode(settings)
     if (typeof adopted === 'boolean') {

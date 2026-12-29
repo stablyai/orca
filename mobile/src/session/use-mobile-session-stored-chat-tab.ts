@@ -1,79 +1,88 @@
-import { useEffect, useState } from 'react'
-import { useLocalSearchParams } from 'expo-router'
-import { firstParam } from '../navigation/route-param-reader'
-import { usePageBridgeClient } from '../transport/connection/client-context.web'
-import { activeSessionTabOf } from './tabs/active-session-tab'
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   peekStoredChatTranscript,
   readStoredChatTranscript,
   storedTabChatTranscriptIdentity
 } from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
-import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
-import { useOwnsShellRequest } from './session-shell-request'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { opensBotItems, storedSessionTabForPane } from './tabs/notification-pane-tab'
+import { useSessionRouteRequest } from './use-session-route-request'
 
 /**
- * A relaunch opens on the chat the stored strip had active when the phone holds a copy of it, until the
- * host's first snapshot picks the tab. Other tabs wait for that snapshot, so the body says connecting or offline.
+ * A relaunch opens on the chat the stored strip had active, or the one a notification names, when the phone
+ * holds a copy of it, until the host's first snapshot picks the tab. Other tabs wait for that snapshot, so
+ * the body says connecting or offline.
  */
-export function useMobileSessionStoredChatTab(scope: MobileSessionKeyboardStateModel): void {
+export function useMobileSessionStoredChatTab(
+  scope: Pick<MobileSessionGroups, 'route' | 'tabState' | 'selection' | 'nativeChat'>
+): void {
+  const { hostId, worktreeId } = scope.route
   const {
-    hostId,
-    worktreeId,
     sessionTabs,
     activeSessionTabId,
     activeSessionTabIdRef,
-    activeSessionTabTypeRef,
+    selectedSessionTabIdRef,
     appliedSnapshotMarkerRef,
-    pendingSelectionRef,
-    setActiveSessionTabId,
+    setActiveSessionTabId
+  } = scope.tabState
+  const { activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
+  const {
     nativeChatTranscriptIsLocalReadable,
     nativeChatController: { sessionViewReady, isTabChatView }
-  } = scope
-  // A notification or agent-row tap names its own pane (use-notification-pane-navigation), which wins.
-  const client = usePageBridgeClient()
-  const ownsShellRequest = useOwnsShellRequest()
-  const urlPaneKey = firstParam(useLocalSearchParams<{ paneKey?: string | string[] }>().paneKey)
-  const [opensPane] = useState(
-    () =>
-      (ownsShellRequest && Boolean(client.getShellSession()?.route?.params?.paneKey)) ||
-      Boolean(urlPaneKey)
-  )
-  const storedActiveTab =
-    activeSessionTabId === null && sessionViewReady && !opensPane
-      ? activeSessionTabOf(sessionTabs)
-      : null
-  const storedChat =
-    storedActiveTab &&
-    (storedActiveTab.type === 'agent-session' || isTabChatView(storedActiveTab.id))
-      ? storedTabChatTranscriptIdentity(
-          hostId,
-          worktreeId,
-          storedActiveTab,
-          nativeChatTranscriptIsLocalReadable
-        )
-      : null
-  const storedChatTabId = storedChat ? storedActiveTab?.id : undefined
-  const storedChatTabType = storedChat ? storedActiveTab?.type : undefined
-  useEffect(() => {
-    if (!storedChat || !storedChatTabId || !storedChatTabType) {
+  } = scope.nativeChat
+  const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const [openedOnPane] = useState(request !== null)
+  const paneKey = opensBotItems(request?.value) ? '' : request?.value
+  const opensActiveTab = request === null && !openedOnPane
+  const restoredTabIdRef = useRef<string | null>(null)
+  // Layout effect: a chat a newer request replaced is cleared before it can paint.
+  useLayoutEffect(() => {
+    const awaitsHost = () =>
+      appliedSnapshotMarkerRef.current.version === -1 && pendingSelectionRef.current === null
+    if (!sessionViewReady || !awaitsHost() || (!paneKey && !opensActiveTab)) {
+      return
+    }
+    const tab = storedSessionTabForPane(sessionTabs, paneKey)
+    const show = (next: MobileSessionTab | null): void => {
+      const id = next?.id ?? null
+      restoredTabIdRef.current = id
+      activeSessionTabTypeRef.current = next?.type ?? null
+      activeSessionTabIdRef.current = id
+      if (paneKey) {
+        // The first snapshot keeps the named chat instead of flashing the host's active tab.
+        selectedSessionTabIdRef.current = id
+      }
+      setActiveSessionTabId(id)
+    }
+    if (activeSessionTabId !== null) {
+      if (paneKey && restoredTabIdRef.current === activeSessionTabId) {
+        show(tab?.id === activeSessionTabId ? tab : null)
+      }
+      return
+    }
+    const chat =
+      tab && (tab.type === 'agent-session' || isTabChatView(tab.id))
+        ? storedTabChatTranscriptIdentity(
+            hostId,
+            worktreeId,
+            tab,
+            nativeChatTranscriptIsLocalReadable
+          )
+        : null
+    if (!chat) {
       return
     }
     let current = true
     const open = (held: unknown): void => {
-      if (
-        current &&
-        held &&
-        appliedSnapshotMarkerRef.current.version === -1 &&
-        pendingSelectionRef.current === null
-      ) {
-        activeSessionTabTypeRef.current = storedChatTabType
-        activeSessionTabIdRef.current = storedChatTabId
-        setActiveSessionTabId(storedChatTabId)
+      if (current && held && awaitsHost()) {
+        show(tab)
       }
     }
-    const held = peekStoredChatTranscript(storedChat)
+    const held = peekStoredChatTranscript(chat)
     if (held === undefined) {
-      void readStoredChatTranscript(storedChat).then(open)
+      void readStoredChatTranscript(chat).then(open)
     } else {
       open(held)
     }
@@ -81,13 +90,20 @@ export function useMobileSessionStoredChatTab(scope: MobileSessionKeyboardStateM
       current = false
     }
   }, [
+    activeSessionTabId,
     activeSessionTabIdRef,
     activeSessionTabTypeRef,
     appliedSnapshotMarkerRef,
+    hostId,
+    isTabChatView,
+    nativeChatTranscriptIsLocalReadable,
+    opensActiveTab,
+    paneKey,
     pendingSelectionRef,
+    selectedSessionTabIdRef,
+    sessionTabs,
+    sessionViewReady,
     setActiveSessionTabId,
-    storedChat,
-    storedChatTabId,
-    storedChatTabType
+    worktreeId
   ])
 }

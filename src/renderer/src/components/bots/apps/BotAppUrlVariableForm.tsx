@@ -19,7 +19,7 @@ import {
   botMcpAppUrl,
   type BotMcpAppSite,
   type BotMcpAppUrlVariable
-} from '../../../../../shared/bots/bot-mcp-apps'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { BotAppStepHeading } from './BotAppStepParts'
 import { sitePlace, urlVariableHint, urlVariableLabel } from './bot-app-url-variable-copy'
 import type { BotMcpAppPreset } from './BotAppUrlStep'
@@ -28,20 +28,27 @@ export function BotAppUrlVariableForm({
   className,
   app,
   variable,
-  onAdd
+  onAdd,
+  onUnsavedChange
 }: {
   className: string
   app: BotMcpAppPreset
   variable: BotMcpAppUrlVariable
   onAdd: (url: string) => void
+  onUnsavedChange?: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const fieldId = useId()
   const hintId = useId()
   const choices = 'choices' in variable ? variable.choices : null
-  const [value, setValue] = useState(choices ? variable.default : '')
+  const initialValue = choices ? variable.default : ''
+  const [value, setValue] = useState(initialValue)
   const [expanded, setExpanded] = useState(false)
   const [invalid, setInvalid] = useState(false)
+  const changeValue = (next: string): void => {
+    setValue(next)
+    onUnsavedChange?.(next !== initialValue)
+  }
   return (
     <form
       className={className}
@@ -67,7 +74,7 @@ export function BotAppUrlVariableForm({
           label={urlVariableLabel(t, app.name, variable)}
           choices={choices}
           value={value}
-          onValue={setValue}
+          onValue={changeValue}
         />
       ) : 'hint' in variable ? (
         <>
@@ -99,7 +106,7 @@ export function BotAppUrlVariableForm({
                 aria-invalid={invalid}
                 aria-describedby={hintId}
                 onChange={(event) => {
-                  setValue(event.target.value)
+                  changeValue(event.target.value)
                   setInvalid(false)
                 }}
               />

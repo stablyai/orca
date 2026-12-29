@@ -1,3 +1,4 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { platform } from 'node:process'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -21,7 +22,7 @@ import {
   resolveGitRouteForHost
 } from '../../providers/execution-host-provider-dispatch'
 import { createFolderWorktree, listRepoWorktrees } from '../catalog/repo-worktrees'
-import { mergeWorktree } from '../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../catalog/worktree-metadata-merge'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import {
   WorkspaceSpaceScanCancelledError,
@@ -142,12 +143,10 @@ function mergeForSpaceScan(
   gitWorktree: GitWorktreeInfo,
   store: RuntimeStore
 ): Worktree {
-  const worktreeId = `${repo.id}::${gitWorktree.path}`
+  const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
-  const allMeta = store.getAllWorktreeMeta?.()
-  const legacyMeta = store.getWorktreeMeta?.(worktreeId)
-  const metaById = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
+  const metaById = store.getAllWorktreeMeta()
   const meta =
     readWorktreeMetaForHost(store, worktreeId, executionHostId) ??
     getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)

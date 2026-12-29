@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { decodeTextWithByteOrderMark } from './byte-order-mark'
+import { decodeTextWithByteOrderMark, hasUtf16ByteOrderMark } from './byte-order-mark'
+
+describe('hasUtf16ByteOrderMark', () => {
+  it.each([
+    ['UTF-16LE', 'fffe4100', true],
+    ['UTF-16BE', 'feff0041', true],
+    ['UTF-32LE', 'fffe000041000000', false],
+    ['UTF-32BE', '0000feff00000041', false],
+    ['UTF-8 with a BOM', 'efbbbf41', false],
+    ['NUL bytes without a BOM', '41000042', false]
+  ])('%s: %s', (_encoding, hex, expected) => {
+    expect(hasUtf16ByteOrderMark(Buffer.from(hex, 'hex'))).toBe(expected)
+  })
+})
 
 describe('decodeTextWithByteOrderMark', () => {
   it.each([

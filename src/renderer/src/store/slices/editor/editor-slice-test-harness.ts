@@ -55,8 +55,3 @@ export function createEditorTabsStore(): StoreApi<AppState> {
     ...createEditorSlice(...(args as Parameters<typeof createEditorSlice>))
   })) as unknown as StoreApi<AppState>
 }
-
-export async function flushAsyncRemoteRefresh(): Promise<void> {
-  await Promise.resolve()
-  await Promise.resolve()
-}

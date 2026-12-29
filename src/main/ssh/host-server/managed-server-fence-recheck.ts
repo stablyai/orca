@@ -1,5 +1,5 @@
 /** Recheck transient update fences until released so connect status clears without reconnecting. */
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { checkManagedServerUpdate } from './managed-server-update-check'
 import { managedResultAfterUpdate, unservedManagedResult } from './managed-server-serving-gate'
 import type {
@@ -24,8 +24,17 @@ export async function recheckFencedManagedServer(
   if (unserved) {
     return unserved
   }
-  const update = await checkManagedServerUpdate(target, environmentId, deps, () => {})
-  return managedResultAfterUpdate(environmentId, serving, update)
+  const finishThenCheck = async () => {
+    await deps.finishInterruptedUpdate(environmentId)
+    return await checkManagedServerUpdate(target, environmentId, deps, () => {})
+  }
+  const update = await finishThenCheck()
+  // The interrupted run can count as gone only between the two, so this one answer is asked again.
+  return managedResultAfterUpdate(
+    environmentId,
+    serving,
+    update.interrupted ? await finishThenCheck() : update
+  )
 }
 
 type FenceRecheckLoop = {

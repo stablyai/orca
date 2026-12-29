@@ -1,20 +1,29 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+import { runtimeHostPlatform } from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import {
   agentSessionInstallCommand,
   agentSessionSignInCommand,
   agentSessionSignInDisplayCommand
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { formatCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
+import {
+  quoteStartupArg,
+  type AgentStartupShell
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { readHostSettings } from '@/components/settings/host-scope/host-settings-read'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
@@ -38,6 +47,7 @@ import {
   activeSignInAccountLabel
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
+import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
@@ -100,6 +110,17 @@ export type NativeChatHostSetup = {
   signInInComposer?: boolean
   /** The saved account this chat's sign-in targets, when known. */
   signInAccountLabel?: string
+  /** On a failed turn's row, the selection when that turn ran on another account: a person's next message uses it. */
+  nextAccountLabel?: string
+  /** A chat on this computer whose turns can run on saved accounts; a failed turn's row signs in its own. */
+  savedAccountChat?: {
+    agent: 'claude' | 'codex'
+    sessionId: string
+    failure: unknown
+    failureRows: number
+    /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
+    systemSignIn?: NativeChatSignIn | null
+  }
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
   /** Host display name so a not-signed-in notice says which host's login was checked. */
@@ -128,15 +149,32 @@ type NativeChatHostSetupInput = {
   onRechecked: () => void
 }
 
+const SAFE_UNQUOTED_LOGIN_CMD_RE = /^[A-Za-z0-9_@%+=:,./\\-]+$/
+
+function formatExecutableLoginCommand(
+  tokens: readonly string[] | null,
+  shell: AgentStartupShell | null
+): string | null {
+  if (!tokens?.length) {
+    return null
+  }
+  const targetShell = shell ?? 'posix'
+  const [rawHead, ...rest] = tokens
+  const head = SAFE_UNQUOTED_LOGIN_CMD_RE.test(rawHead)
+    ? rawHead
+    : targetShell === 'powershell'
+      ? `& ${quoteStartupArg(rawHead, targetShell)}`
+      : quoteStartupArg(rawHead, targetShell)
+  return [head, ...rest.map((token) => quoteStartupArg(token, targetShell))].join(' ')
+}
+
 function useNativeChatSignIn(
   input: NativeChatHostSetupInput,
   terminal: NativeChatHostCommandTerminal | null,
-  accountId: string | null
-): NativeChatSignIn | null {
+  accountId: string | null,
+  signInFailureRows: number
+): { signIn: NativeChatSignIn | null; systemSignIn?: NativeChatSignIn | null } {
   const managedProvider = input.agent === 'codex' ? 'codex' : 'claude'
-  const signInFailureRows = input.startFailures.filter((fact) =>
-    isNativeChatSignInFailureKind(fact.kind)
-  ).length
   const managed = useManagedAccountSignIn(
     managedProvider,
     accountId,
@@ -173,6 +211,57 @@ function useNativeChatSignIn(
     input.failure,
     signInFailureRows
   )
+  const localCustomLoginTokens = useAppStoreKey('settings', (settings) => {
+    if (input.target.kind !== 'local' || isTuiAgent(input.agent)) {
+      return null
+    }
+    const custom = settings?.customAcpAgents?.find((entry) => entry.id === input.agent)
+    return custom?.loginCommand?.length ? custom.loginCommand : null
+  })
+  const remoteEnvironmentId =
+    input.target.kind === 'environment' && !isTuiAgent(input.agent)
+      ? input.target.environmentId
+      : null
+  const remoteHostContactKey = useRuntimeHostStatusSelector(remoteEnvironmentId, (entry) => {
+    const verified = lastVerifiedRuntimeStatus(entry)
+    return `${entry?.connectionGeneration ?? 0}:${entry?.hostContactEpoch ?? 0}:${verified?.runtimeId ?? ''}`
+  })
+  const [remoteCustomLogin, setRemoteCustomLogin] = useState<{
+    key: string
+    tokens: string[] | null
+  } | null>(null)
+  const remoteLoginKey = remoteEnvironmentId ? `${remoteEnvironmentId}:${input.agent}` : null
+  useEffect(() => {
+    if (!remoteEnvironmentId || !remoteLoginKey) {
+      return
+    }
+    let cancelled = false
+    const read = readHostSettings(remoteEnvironmentId)
+    void read.result
+      .then(({ settings }) => {
+        if (cancelled) {
+          return
+        }
+        const custom = settings.customAcpAgents?.find((entry) => entry.id === input.agent)
+        const nextTokens = custom?.loginCommand?.length ? custom.loginCommand : null
+        setRemoteCustomLogin({ key: remoteLoginKey, tokens: nextTokens })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+      read.release()
+    }
+  }, [input.agent, remoteEnvironmentId, remoteLoginKey, remoteHostContactKey])
+  const customLoginTokens =
+    input.target.kind === 'local'
+      ? localCustomLoginTokens
+      : remoteCustomLogin?.key === remoteLoginKey
+        ? remoteCustomLogin.tokens
+        : null
+  const customLoginCommand = formatExecutableLoginCommand(customLoginTokens, shell)
+  const customLoginDisplayCommand = customLoginTokens
+    ? formatCustomAcpArgsText(customLoginTokens)
+    : null
   // Why local only: a remote host's Command setting lives in that host's settings.
   const commandOverride = useAppStoreKey('settings', (settings) =>
     input.target.kind === 'local' && isTuiAgent(input.agent)
@@ -180,17 +269,21 @@ function useNativeChatSignIn(
       : undefined
   )
   const signInOptions = {
-    account: input.account,
+    // The saved account signs in by itself, leaving the terminal to rows that ran on the system login.
+    account: accountId ? 'system' : input.account,
     remote: input.target.kind !== 'local',
     shell,
     commandOverride,
     platform: input.target.kind === 'local' ? getRendererAppPlatform() : undefined
   }
-  const command = agentSessionSignInCommand(input.agent, signInOptions)
-  const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
+  const command = agentSessionSignInCommand(input.agent, signInOptions) ?? customLoginCommand
+  const displayCommand =
+    agentSessionSignInDisplayCommand(input.agent, signInOptions) ?? customLoginDisplayCommand
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
-  return accountId ? managed : (antigravity ?? viaTerminal)
+  return accountId
+    ? { signIn: managed, ...(input.agent === 'claude' ? { systemSignIn: viaTerminal } : {}) }
+    : { signIn: antigravity ?? viaTerminal }
 }
 
 function useNativeChatInstall(
@@ -275,7 +368,12 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   )
   // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
-  const signIn = useNativeChatSignIn(input, terminal, accountId)
+  const signInFailureRows = input.startFailures.filter((fact) =>
+    isNativeChatSignInFailureKind(fact.kind)
+  ).length
+  const signIns = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
+  const { signIn } = signIns
+  const savedAccountChat = useSavedAccountChat(input, signInFailureRows, signIns.systemSignIn)
   // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
   const signInAccountLabel =
     input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
@@ -295,6 +393,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       host: input.target,
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
+      ...(savedAccountChat ? { savedAccountChat } : {}),
       ...(switchedToSignInAccount ? { switchedToSignInAccount } : {}),
       ...(hostLabel ? { hostLabel } : {})
     }),
@@ -305,6 +404,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       input.target,
       unresolvedFailureRows,
       signInAccountLabel,
+      savedAccountChat,
       switchedToSignInAccount,
       hostLabel
     ]

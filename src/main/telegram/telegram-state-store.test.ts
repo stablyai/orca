@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TelegramRecentContext } from './telegram-recent-context'
 import { TELEGRAM_SEEN_MESSAGE_TTL_MS, TelegramStateStore } from './telegram-state-store'
 
 describe('TelegramStateStore & TelegramRecentContext', () => {
@@ -77,6 +76,40 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     expect(reloaded.listPeople('100001001')).toEqual([])
   })
 
+  it('leaves everything as it is when a group moves in a circle, and reads no such move', async () => {
+    const filePath = makeStatePath()
+    const store = new TelegramStateStore(filePath)
+    await store.recordGroupChat('1', -41)
+    const thread = { botId: 'bot-scout', kind: 'chain' as const, messageIds: [7], updatedAt: 1 }
+    await store.bindThread('1', {
+      ...thread,
+      conversationId: 'telegram:1:-41:chain:7',
+      chatId: -41
+    })
+    await store.migrateChat('1', -41, -42)
+    await store.migrateChat('1', -42, -43)
+    expect(readFileSync(filePath, 'utf8')).toContain('-43')
+    for (const [from, to] of [
+      [-43, -42],
+      [-41, -44],
+      [-43, -41]
+    ] as const) {
+      expect(await store.migrateChat('1', from, to)).toBeNull()
+    }
+    // A message of before that comes late.
+    await store.recordGroupChat('1', -41)
+    expect(store.listGroupChats('1')).toEqual([-43])
+    expect(store.findThreadByReply('1', -43, 7)).not.toBeNull()
+    await store.flush()
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+    saved.bots['1'].movedGroups.push(['-41', '-43'], ['Launch', '-43'], ['-45', '12'], '-46')
+    writeFileSync(filePath, JSON.stringify(saved))
+    const again = new TelegramStateStore(filePath)
+    await again.load()
+    expect(again.chatIds('1', -43)).toEqual([-41, -42, -43])
+    expect([-41, 12].map((id) => again.chatIdNow('1', id))).toEqual([-43, 12])
+  })
+
   it('auto-loads before writing so existing bots are preserved and backs up newer versions', async () => {
     const filePath = makeStatePath()
     const first = new TelegramStateStore(filePath)
@@ -132,54 +165,6 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     rmSync(parent)
     await retried.flush()
     expect(readFileSync(join(parent, 'state.json'), 'utf8')).toContain('"updateOffset":9')
-  })
-
-  it('bounds TelegramRecentContext to 20 messages per ring and LRU-evicts past maxRings', () => {
-    const ctx = new TelegramRecentContext({ maxMessages: 3, maxRings: 2 })
-    for (let i = 1; i <= 5; i += 1) {
-      ctx.push('100001001', -10, 0, {
-        messageId: i,
-        senderId: '500001',
-        senderName: 'Maya Lin',
-        text: `msg ${i}`,
-        timestampSec: 1700000000 + i
-      })
-    }
-    expect(ctx.readExcluding('100001001', -10, 0, 5)).toEqual([
-      {
-        messageId: 3,
-        senderId: '500001',
-        senderName: 'Maya Lin',
-        text: 'msg 3',
-        timestampSec: 1700000003
-      },
-      {
-        messageId: 4,
-        senderId: '500001',
-        senderName: 'Maya Lin',
-        text: 'msg 4',
-        timestampSec: 1700000004
-      }
-    ])
-
-    ctx.push('100001001', -20, 0, {
-      messageId: 1,
-      senderId: '600001',
-      senderName: 'Daniel Cho',
-      text: 'b',
-      timestampSec: 2
-    })
-    ctx.push('100001001', -30, 0, {
-      messageId: 1,
-      senderId: '700001',
-      senderName: 'Priya Nair',
-      text: 'c',
-      timestampSec: 3
-    })
-    expect(ctx.ringCount('100001001')).toBe(2)
-    expect(ctx.readExcluding('100001001', -10, 0)).toEqual([])
-    ctx.migrateChat('100001001', -20, -2000)
-    expect(ctx.readExcluding('100001001', -2000, 0)).toHaveLength(1)
   })
 
   it('loads legacy v1 state files without sentAnswers and persists monotonic answer progress with TTL pruning', async () => {

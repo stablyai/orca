@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -39,7 +39,7 @@ import {
   type BrowserImportRun,
   type BrowserImportSourceOption,
   type DetectedImportBrowser
-} from './browser-data-import-model'
+} from '@/lib/browser/cookies/browser-data-import-model'
 import { runBrowserDataImport } from './browser-data-import-runner'
 
 const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
@@ -99,6 +99,9 @@ function BrowserDataImportDialogOpen({
   const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
     propBrowsers ? true : detectedBrowsersLoaded
   )
+  const sourceMachine = useAppStoreKey('detectedBrowsersHost', (host) =>
+    propBrowsers ? undefined : host?.machine
+  )
   const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
@@ -109,8 +112,8 @@ function BrowserDataImportDialogOpen({
   const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
 
   const options = useMemo(
-    () => buildBrowserImportSourceOptions(detectedBrowsers),
-    [detectedBrowsers]
+    () => buildBrowserImportSourceOptions(detectedBrowsers, sourceMachine),
+    [detectedBrowsers, sourceMachine]
   )
 
   const [selectedKey, setSelectedKey] = useState<string>('')
@@ -129,14 +132,24 @@ function BrowserDataImportDialogOpen({
   const [topError, setTopError] = useState<string | null>(null)
 
   const fetchCallbackRef = useRef(onFetchDetectedBrowsers)
+  const [searchFailed, setSearchFailed] = useState(false)
 
-  useEffect(() => {
+  const searchForBrowsers = useCallback(async (): Promise<void> => {
     if (fetchCallbackRef.current) {
       fetchCallbackRef.current()
-    } else {
-      void useAppStore.getState().fetchDetectedBrowsers()
+      return
     }
-  }, [])
+    setSearchFailed(false)
+    await useAppStore.getState().fetchDetectedBrowsers()
+    // Settling without a result means the search itself never ran.
+    if (mountedRef.current && !useAppStore.getState().detectedBrowsersLoaded) {
+      setSearchFailed(true)
+    }
+  }, [mountedRef])
+
+  useEffect(() => {
+    void searchForBrowsers()
+  }, [searchForBrowsers])
 
   const selectedOption =
     phase === 'importing' && activeRun
@@ -206,7 +219,11 @@ function BrowserDataImportDialogOpen({
         return
       }
       setTopError(error instanceof Error && error.message ? error.message : String(error))
-      setPhase(results ? 'complete' : 'configure')
+      // Only a source whose computer is no longer the target throws here, so choose again from a new list.
+      setPhase(results && !source.machine ? 'complete' : 'configure')
+      if (source.machine) {
+        void searchForBrowsers()
+      }
     }
   }
 
@@ -301,6 +318,8 @@ function BrowserDataImportDialogOpen({
                 options={options}
                 selectedOption={selectedOption}
                 detectedBrowsersLoaded={detectedBrowsersLoaded}
+                searchFailed={searchFailed}
+                onRetrySearch={() => void searchForBrowsers()}
                 disabled={phase === 'importing'}
                 onSelectKey={setSelectedKey}
               />

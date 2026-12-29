@@ -2,27 +2,29 @@ import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, sameGitHubTask, requireGitHubTaskTarget } from './github-task-identity'
-import type { ProjectFileMergeActionsModel } from '../project-board/use-mobile-tasks-project-file-merge-actions'
+import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
 import { useCallback } from 'react'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   githubIssueUpdate,
+  githubPullRequestStateUpdate,
   gitlabIssueUpdate,
   gitlabMergeRequestStateUpdate
 } from './mobile-task-item-state-operations'
 
 export function useMobileTasksGitlabGithubStatusActions<
   Model extends Pick<
-    ProjectFileMergeActionsModel,
+    ItemDetailMetadataEffectsModel,
+    | 'claimItemResult'
     | 'claimPublication'
     | 'client'
     | 'detailPayload'
-    | 'isOtherItemOpen'
     | 'captureTaskListRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
+    | 'clearErrors'
     | 'setItemAddAssigneesDraft'
     | 'setItemAddLabelsDraft'
     | 'setItemRemoveAssigneesDraft'
@@ -31,21 +33,94 @@ export function useMobileTasksGitlabGithubStatusActions<
   >
 >(model: Model) {
   const {
+    claimItemResult,
     claimPublication,
     client,
     detailPayload,
-    isOtherItemOpen,
     captureTaskListRefresh,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setItemAddAssigneesDraft,
     setItemAddLabelsDraft,
     setItemRemoveAssigneesDraft,
     setItemRemoveLabelsDraft,
     setItems
   } = model
+  const toggleGitHubStatus = useCallback(
+    async (item: Extract<TaskItem, { provider: 'github' }>): Promise<void> => {
+      if (!client || item.source.state === 'merged') {
+        return
+      }
+      const finish = tryBeginMutation()
+      if (!finish) {
+        return
+      }
+      const refreshList = captureTaskListRefresh()
+      clearErrors(item)
+      const nextState = item.source.state === 'closed' ? 'open' : 'closed'
+      const result = claimItemResult(item)
+      try {
+        const target = requireGitHubTaskTarget(item.source)
+        const updated =
+          item.source.type === 'issue'
+            ? githubIssueUpdate.interpret(
+                await withGitHubTargetOperation({
+                  client,
+                  params: { repo: `id:${item.source.repoId}` },
+                  ownerRepo: target.repository,
+                  issueTarget: target,
+                  send: (selected, exact, options) =>
+                    githubIssueUpdate.request(
+                      selected,
+                      {
+                        repo: `id:${item.source.repoId}`,
+                        number: item.source.number,
+                        updates: { state: nextState },
+                        ...exact
+                      },
+                      options
+                    )
+                })
+              )
+            : githubPullRequestStateUpdate.interpret(
+                await githubPullRequestStateUpdate.request(client, {
+                  repo: `id:${item.source.repoId}`,
+                  prNumber: item.source.number,
+                  prRepo: target.repository,
+                  updates: { state: nextState }
+                })
+              )
+        if (updated.ok === false) {
+          throw new Error(
+            updated.error ??
+              translate(
+                'tasks.projectBoard.updateGitHubStatusFailed',
+                'Failed to update GitHub status'
+              )
+          )
+        }
+        refreshList(item)
+        result.publishSuccess(nextState)
+      } catch (err) {
+        if (!result.isSameHost()) {
+          return
+        }
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status'),
+          item
+        )
+      } finally {
+        finish()
+      }
+    },
+    [claimItemResult, client, captureTaskListRefresh, tryBeginMutation]
+  )
   const toggleGitLabStatus = useCallback(
     async (item: Extract<TaskItem, { provider: 'gitlab' }>): Promise<void> => {
       if (!client || item.source.state === 'merged') {
@@ -56,8 +131,9 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const nextState = item.source.state === 'closed' ? 'opened' : 'closed'
+      const result = claimItemResult(item)
       try {
         const updated =
           item.source.type === 'issue'
@@ -83,27 +159,24 @@ export function useMobileTasksGitlabGithubStatusActions<
               translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
           )
         }
-        if (!isOtherItemOpen(item)) {
-          setActionItem(null)
-        }
-        refreshList()
+        result.publishSuccess(nextState === 'opened' ? 'open' : 'closed')
+        refreshList(item)
       } catch (err) {
-        if (!isOtherItemOpen(item)) {
-          triggerError()
-          setError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'tasks.itemActions.updateGitLabItemFailed',
-                  'Failed to update GitLab item'
-                )
-          )
+        if (!result.isSameHost()) {
+          return
         }
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item'),
+          item
+        )
       } finally {
         finish()
       }
     },
-    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
+    [claimItemResult, client, captureTaskListRefresh, tryBeginMutation]
   )
 
   const updateGitHubIssueMetadata = useCallback(
@@ -126,7 +199,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item)
       try {
         const target = requireGitHubTaskTarget(item.source)
@@ -150,7 +223,7 @@ export function useMobileTasksGitlabGithubStatusActions<
           )
         }
 
-        refreshList()
+        refreshList(undefined, 'github', item)
         if (!isCurrent()) {
           return
         }
@@ -231,7 +304,8 @@ export function useMobileTasksGitlabGithubStatusActions<
             : translate(
                 'tasks.itemActions.updateGitHubIssueFailed',
                 'Failed to update GitHub issue'
-              )
+              ),
+          item
         )
       } finally {
         finish()
@@ -239,8 +313,8 @@ export function useMobileTasksGitlabGithubStatusActions<
     },
     [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
   )
-  return { ...model, toggleGitLabStatus, updateGitHubIssueMetadata }
+  return { ...model, toggleGitHubStatus, toggleGitLabStatus, updateGitHubIssueMetadata }
 }
 
-export type GitlabGithubStatusActionsModel = ProjectFileMergeActionsModel &
+export type GitlabGithubStatusActionsModel = ItemDetailMetadataEffectsModel &
   ReturnType<typeof useMobileTasksGitlabGithubStatusActions>

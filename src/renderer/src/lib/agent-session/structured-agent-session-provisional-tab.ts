@@ -1,9 +1,9 @@
-import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { nativeChatDraftPositions } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { nativeChatDraftPositions } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { structuredLaunchSlotTabId } from './launch/structured-agent-session-launch-slot'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import type { NativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import type { NativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import type {
   AgentSessionLaunchPlan,
   AgentSessionLaunchTarget

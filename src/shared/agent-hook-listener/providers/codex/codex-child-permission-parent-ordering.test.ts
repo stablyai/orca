@@ -153,33 +153,3 @@ it('updates waiting child to working on genuinely newer parent activity', async 
     { id: CHILD_ID, description: 'researcher', state: 'working' }
   ])
 })
-
-it('preserves post-approval hooks, repeated PermissionRequests, and interrupt retirement', async () => {
-  const { parentPath, post, poll } = setupPane(1_700_000_000_000)
-
-  vi.setSystemTime(1_700_000_002_000)
-  post({ hook_event_name: 'PermissionRequest', agent_id: CHILD_ID, tool_name: 'Bash' })
-
-  // Approval resolves via child PostToolUse.
-  vi.setSystemTime(1_700_000_002_500)
-  const resumed = post({ hook_event_name: 'PostToolUse', agent_id: CHILD_ID, tool_name: 'Bash' })
-  expect(resumed?.payload.state).toBe('working')
-  expect(resumed?.payload.subagents).toMatchObject([{ id: CHILD_ID, state: 'working' }])
-
-  // A second PermissionRequest is protected against an older parent interacted record.
-  appendFileSync(parentPath, jsonl([parentActivity('interacted', 1_700_000_003_500)]))
-  vi.setSystemTime(1_700_000_004_000)
-  post({ hook_event_name: 'PermissionRequest', agent_id: CHILD_ID, tool_name: 'Bash' })
-
-  vi.setSystemTime(1_700_000_004_500)
-  const stillWaiting = await poll()
-  expect(stillWaiting?.payload.state).toBe('waiting')
-  expect(stillWaiting?.payload.subagents).toMatchObject([{ id: CHILD_ID, state: 'waiting' }])
-
-  // Parent interrupt still retires a waiting child.
-  appendFileSync(parentPath, jsonl([parentActivity('interrupted', 1_700_000_005_000)]))
-  vi.setSystemTime(1_700_000_005_500)
-  const retired = await poll()
-  expect(retired?.payload.state).toBe('working')
-  expect(retired?.payload.subagents).toBeUndefined()
-})

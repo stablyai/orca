@@ -1,7 +1,7 @@
-import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   collectAuthoritativeTerminalTabOwners,
   collectLeafIds,
@@ -89,9 +89,11 @@ function rebaseTabGroups(
       return []
     }
     const tabIds = new Set(tabOrder)
-    const activeTabId =
-      group.activeTabId && tabIds.has(group.activeTabId) ? group.activeTabId : (tabOrder[0] ?? null)
     const recentTabIds = group.recentTabIds?.filter((tabId) => tabIds.has(tabId))
+    const activeTabId =
+      group.activeTabId && tabIds.has(group.activeTabId)
+        ? group.activeTabId
+        : (recentTabIds?.at(-1) ?? tabOrder[0] ?? null)
     return [
       {
         ...group,

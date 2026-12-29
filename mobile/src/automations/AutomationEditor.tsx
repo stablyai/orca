@@ -28,6 +28,7 @@ import {
 import {
   automationDraftEdits,
   newAutomationDraft,
+  automationDraftChanged,
   validateAutomationDraft,
   type AutomationDraft
 } from './automation-draft'
@@ -82,10 +83,13 @@ export function AutomationEditor(props: {
     )
       ? requested
       : undefined
-  const leave = useAutomationLeaveGuard(draft, original, props.leaveGuard, form.discard, present)
-  const selectTargetDraft = useAutomationTargetDrafts()
+  const changed = automationDraftChanged(original.current, draft)
+  const leave = useAutomationLeaveGuard(changed, props.leaveGuard, present, form.discard)
+  const selectTargetDraft = useAutomationTargetDrafts(original)
   const pager = useOptionPager<'advanced'>()
   const initialized = useRef(false)
+  // Kept across projects, whose agents are only known once detected.
+  const chosenAgent = useRef(draft.agentId)
   const [targets, setTargets] = useState<AutomationTargets | null>(null)
   const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
   const [agentsLoading, setAgentsLoading] = useState(true)
@@ -169,7 +173,10 @@ export function AutomationEditor(props: {
         const agentId = options[0]?.agent ?? null
         // The default agent is part of the untouched form, not an edit to ask about.
         original.current.agentId ??= agentId
-        setDraft((current) => (current.agentId ? current : { ...current, agentId }))
+        const chosen = options.find((option) => option.agent === chosenAgent.current)?.agent
+        setDraft((current) =>
+          current.agentId ? current : { ...current, agentId: chosen ?? agentId }
+        )
       })
       .catch((failure: unknown) => {
         if (active && generation === props.client.getGeneration?.()) {
@@ -192,6 +199,7 @@ export function AutomationEditor(props: {
   }, [draft, props.onDraftChange])
 
   function change(patch: Partial<AutomationDraft>) {
+    chosenAgent.current = patch.agentId ?? chosenAgent.current
     setDraft((current) => ({ ...current, ...patch }))
     setError(null)
   }
@@ -208,7 +216,7 @@ export function AutomationEditor(props: {
     (draft.workspaceMode !== 'existing' || draft.workspaceId !== '') &&
     (props.current !== undefined || setup !== undefined)
   function submit() {
-    const validation = validateAutomationDraft(draft, 3, props.current)
+    const validation = validateAutomationDraft(draft, props.current)
     if (validation) {
       triggerError()
       setError(validation)
@@ -260,13 +268,13 @@ export function AutomationEditor(props: {
         subtitle={section ? props.current?.name : undefined}
         leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
-          onPress: () => leave.guard(props.onClose),
+          onPress: () => leave(props.onClose),
           disabled: props.busy
         }}
         trailing={{
           label: props.current ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
           onPress: submit,
-          disabled: !ready || !props.connected || (props.current !== undefined && !leave.changed),
+          disabled: !ready || !props.connected || (props.current !== undefined && !changed),
           busy: props.busy
         }}
       />
@@ -401,7 +409,7 @@ export function AutomationEditor(props: {
       visible={props.visible}
       // With unsaved edits only Cancel closes it, so a create the host may have made can't be
       // reopened as a fresh attempt.
-      dismissible={!props.busy && !leave.changed}
+      dismissible={!props.busy && !changed}
       onClose={props.onClose}
       onAfterClose={() => {
         pager.forget()

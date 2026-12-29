@@ -4,6 +4,10 @@ import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-na
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
 export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): void {
+  if (typeof entry === 'object' && entry.kind === 'start-page') {
+    useAppStore.getState().showStartPage(entry.id)
+    return
+  }
   if (entry === 'automations' || entry === 'artifacts' || entry === 'skills') {
     if (entry === 'automations') {
       // Why: Back/Forward is a user navigation; the page focuses its title once it settles.
@@ -22,7 +26,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry === 'tasks' || entry.kind === 'task-detail') {
-    // Back/Forward is the user's entry into Tasks (E9).
+    // Back/Forward is the user's entry into Tasks, so its first list pass may start a stopped WSL distro.
     const state = useAppStore.getState()
     state.recordTaskOpenAct(entry === 'tasks' ? state.taskPageData.taskSource : entry.source)
   }

@@ -1,5 +1,5 @@
 /** The pairing a WSL connect verifies its server with, and whether a refusal may be repaired. */
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { WslOrcadConnectionDependencies } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectDeployOptions } from './wsl-orcad-launch-contract'
 import { verifyWslOrcadIdentity, type WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
@@ -15,18 +15,33 @@ export class WslOrcadIdentityUnverifiedError extends Error {
   }
 }
 
-/** The deploy's options, and how a connect for a replaced distro pairs (R38). */
+/** The deploy's options, and how a connect for a replaced distro pairs. */
 export type WslConnectPairingOptions = WslOrcadConnectDeployOptions & {
   intent?: unknown
-  /** R38: the distro was replaced; its server enrolls from its startup offer, as an Add's does. */
+  /** The distro was replaced; its server enrolls from its startup offer, as an Add's does. */
   freshPairing?: boolean
-  /** R38: only a server proven this host's may connect; an unanswered check refuses. */
+  /** Only a server proven this host's may connect; an unanswered check refuses. */
   requireVerifiedIdentity?: boolean
 }
 
-/** Update/Force, a fresh pairing or a strict check needs its own connect, never a pending one's. */
+/** Update/Force, a set-aside, a fresh pairing or a strict check needs its own connect, never a pending one's. */
 export function joinsPendingConnect(options: WslConnectPairingOptions): boolean {
-  return !options.intent && !options.freshPairing && !options.requireVerifiedIdentity
+  return (
+    !options.intent &&
+    !options.setAsideLeftovers &&
+    !options.freshPairing &&
+    !options.requireVerifiedIdentity
+  )
+}
+
+/** Null when the user's Connect accepts a replaced distro: that one alone pairs strictly or afresh. */
+export async function distroIdToHold(
+  { recordedDistroId }: Pick<WslOrcadConnectionDependencies, 'recordedDistroId'>,
+  options: WslConnectPairingOptions,
+  environmentId: string
+): Promise<string | null> {
+  const accepted = options.requireVerifiedIdentity || options.freshPairing
+  return accepted ? null : ((await recordedDistroId?.(environmentId)) ?? null)
 }
 
 export async function wslConnectPairing(

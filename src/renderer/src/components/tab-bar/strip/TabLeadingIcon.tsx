@@ -7,7 +7,6 @@ import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { getEditorFileTabModeIcon } from '../editor-tabs/editor-file-tab-mode-icon'
 import { TerminalTabLeadingIcon } from '../terminal-tabs/TerminalTabLeadingIcon'
 import type { TerminalTabActivityStatus } from '../terminal-tabs/terminal-tab-activity-status'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
@@ -15,7 +14,7 @@ import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 export type TabLeadingIconSpec =
   | {
       kind: 'terminal'
-      agent: TerminalAgent | null
+      agent: string | null
       activityStatus: TerminalTabActivityStatus
       shell?: TerminalTab['shellOverride']
       showUnreadActivity: boolean
@@ -92,7 +91,7 @@ export function TabLeadingIcon({
             className="size-3 opacity-30"
             fallbackClassName="text-blue-500"
           />
-          <AgentCursorGlyph className="pointer-events-none absolute inset-0 size-3" />
+          <AgentCursorGlyph className="pointer-events-none absolute -inset-0.5 size-4" />
         </span>
       )
     }

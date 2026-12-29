@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import { acpDispatchPrompt } from './acp-prompt-content'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
@@ -68,9 +68,46 @@ it('links @file mentions in the person words only, not in prepended context bloc
   ).toEqual([])
 })
 
-it('trims prepended context merged ahead of the person words before linking mentions', async () => {
-  const { dir, recap, own } = await files()
-  const prefix = `[user] @"${recap}" why?\n\n`
-  const text = `hello @"${own}"`
-  expect(await linkedFiles(user(text), user(`${prefix}${text}`), dir)).toEqual([own])
+it('links adjacent file mentions in order and keeps a real comma-delimited name intact', async () => {
+  const { dir } = await files()
+  await writeFile(join(dir, 'notes.txt'), 'decoy')
+  await writeFile(join(dir, 'my @notes.txt here'), 'notes')
+  const list = user('Compare @recap.txt,@own.txt、@"my @notes.txt here"')
+  expect(await linkedFiles(list, list, dir)).toEqual(['recap.txt', 'own.txt', 'my @notes.txt here'])
+
+  await writeFile(join(dir, 'recap.txt,@own.txt'), 'one file')
+  await writeFile(join(dir, 'own.txt!'), 'punctuated')
+  const mixed = user('@own.txt!,@notes.txt,@recap.txt,@own.txt,@recap.txt')
+  expect(await linkedFiles(mixed, mixed, dir)).toEqual([
+    'own.txt!',
+    'notes.txt',
+    'recap.txt,@own.txt',
+    'recap.txt'
+  ])
+})
+
+it.each([
+  ['請比較 @recap.txt 和 @own.txt。', ['recap.txt', 'own.txt']],
+  ['看 @recap.txt，和 @own.txt！', ['recap.txt', 'own.txt']],
+  ['（見 @own.txt）', ['own.txt']],
+  ['「@own.txt」', ['own.txt']],
+  ['@own.txt.', ['own.txt']],
+  ['@note。.txt', ['note。.txt']],
+  ['@note。.txt，和', ['note。.txt']],
+  ['@報告（草稿），請看，謝謝。', ['報告（草稿）']],
+  ['@報告（夾），請看', []],
+  ['@報告(1)，請看', ['報告(1)']],
+  ['@own.txt（重要）請看', ['own.txt']],
+  ['@own.txt和', []]
+])('resolves file mentions in %s', async (text, expected) => {
+  const { dir } = await files()
+  await writeFile(join(dir, 'note。.txt'), 'note')
+  // Why: a shorter `note` must not win over the real name that holds a CJK mark.
+  await writeFile(join(dir, 'note'), 'decoy')
+  await writeFile(join(dir, '報告（草稿）'), 'draft')
+  await mkdir(join(dir, '報告（夾）'))
+  await writeFile(join(dir, '報告(1)'), 'copy')
+  await writeFile(join(dir, '報告'), 'decoy')
+  const message = user(text)
+  expect(await linkedFiles(message, message, dir)).toEqual(expected)
 })

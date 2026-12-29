@@ -12,7 +12,7 @@ import { Minimize2 } from 'lucide-react'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -315,6 +315,14 @@ export function NativeChatMcpAppFrame({
         if (!running || !link.connected()) {
           host.dispose()
           link.dispose()
+          // Hidden before its handshake, this document can't bind again; StrictMode reattaches at once.
+          if (running) {
+            queueMicrotask(() => {
+              if (frameRef.current !== frame) {
+                live.current.onRetired()
+              }
+            })
+          }
           return
         }
         // Hidden or gone, the frame keeps its link until the app answers its teardown or times out.

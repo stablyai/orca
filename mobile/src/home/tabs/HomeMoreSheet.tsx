@@ -65,14 +65,20 @@ export function HomeMoreSheet({
   showArtifacts,
   onOpen,
   onClose,
-  onAfterClose
-}: SheetProps & { visible: boolean; onAfterClose: () => void }) {
+  onAfterClose,
+  onRailPreview
+}: SheetProps & {
+  visible: boolean
+  onAfterClose: () => void
+  /** Set while Home's tabs stand in the side strip, in view beside the sheet: they follow the drag there. */
+  onRailPreview: ((order: readonly HomeDestinationId[] | null) => void) | null
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Keep badge updates and late availability replies from rebuilding gestures mid-drag.
   const [frozen, setFrozen] = useState<Pick<SheetProps, 'badges' | 'showArtifacts'> | null>(null)
   const previewRef = useRef<PreviewHandle>(null)
-  const preview = useCallback((next: readonly HomeDestinationId[] | null) => {
+  const previewBelow = useCallback((next: readonly HomeDestinationId[] | null) => {
     previewRef.current?.show(next)
   }, [])
   return (
@@ -86,15 +92,18 @@ export function HomeMoreSheet({
       contentScrollable={false}
       dragContentToDismiss={false}
       footer={
-        <PreviewTabBar
-          ref={previewRef}
-          order={order}
-          active={active}
-          bottomInset={bottomInset}
-          badges={badges}
-          onOpen={onOpen}
-          onClose={onClose}
-        />
+        onRailPreview ? undefined : (
+          <PreviewTabBar
+            ref={previewRef}
+            order={order}
+            active={active}
+            bottomInset={bottomInset}
+            badges={badges}
+            moreOpen={visible}
+            onOpen={onOpen}
+            onClose={onClose}
+          />
+        )
       }
     >
       <View style={styles.shrink}>
@@ -117,7 +126,7 @@ export function HomeMoreSheet({
           showArtifacts={frozen?.showArtifacts ?? showArtifacts}
           onFreeze={setFrozen}
           onOpen={onOpen}
-          onPreview={preview}
+          onPreview={onRailPreview ?? previewBelow}
         />
       </View>
     </BottomDrawer>
@@ -254,9 +263,11 @@ function PreviewTabBar({
   active,
   bottomInset,
   badges,
+  moreOpen,
   onOpen,
   onClose
 }: Pick<SheetProps, 'order' | 'active' | 'bottomInset' | 'badges' | 'onOpen' | 'onClose'> & {
+  moreOpen: boolean
   ref: Ref<PreviewHandle>
 }) {
   const [dragged, setDragged] = useState<readonly HomeDestinationId[] | null>(null)
@@ -267,7 +278,7 @@ function PreviewTabBar({
       active={active}
       bottomInset={bottomInset}
       badges={badges}
-      moreOpen
+      moreOpen={moreOpen}
       onSelect={onOpen}
       onMore={onClose}
     />

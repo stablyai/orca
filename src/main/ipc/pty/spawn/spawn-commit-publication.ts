@@ -11,15 +11,16 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { publishSpawnAccount } from './spawn-account'
 import {
+  codexAccountOfSpawn,
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
-} from '../host-env/codex-home'
-import { closeStartupQueryAuthorityForPty } from '../provider/registry'
+} from '../../../pty/host-env/codex-home'
+import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
-import { rememberPaneKeyForPty } from '../pane/key-state'
+import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
   pendingPtyIdBySerializerGeneration,
@@ -43,7 +44,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   const { state } = input
   const { deps, args, result } = state
   const runtime = deps.runtime
-  runtime?.noteTerminalSpawnCommit?.(
+  runtime?.parts.records.noteTerminalSpawnCommit(
     { ...result, spawnRequestedAt: state.spawnRequestedAt },
     input.expectedSourceBinding
   )
@@ -51,14 +52,17 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     daemon: state.isDaemonHostSpawn,
     reattach: result.isReattach ?? false
   })
+  const settings = deps.getSettings?.()
   recordCodexPaneAccountForSpawn({
     ptyId: result.id,
     isDaemonHostSpawn: state.isDaemonHostSpawn,
     isReattach: result.isReattach === true,
-    pinnedByResume: state.codexResumeHomeSelected,
-    launchCodexHomePath: state.selectedCodexHomePath,
-    target: state.codexSelectionTarget,
-    settings: deps.getSettings?.()
+    account: codexAccountOfSpawn({
+      spawn: state.spawnOptions,
+      preparedCodexHomePath: state.selectedCodexHomePath,
+      preparedAccount: state.codexLaunchAccount,
+      target: state.codexSelectionTarget
+    })
   })
   publishSpawnAccount(
     state,
@@ -78,7 +82,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     markRendererScopedHiddenAtCommit(state)
   }
   if (input.preAllocatedHandle && !state.stablePaneOwner?.handle) {
-    runtime?.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+    runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
     if (state.agentTeamsLeaderHandle !== undefined) {
       // The registered handle now owns the Agent Teams leader this spawn prepared.
       state.agentTeamsLeaderHandle = null
@@ -89,7 +93,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
-    reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+    screens: runtime?.parts.screens
   })
   const start = result.isReattach
     ? null
@@ -99,7 +103,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         state.provisionalPtySize?.startGridUnmeasured ?? true
       )
   if (start) {
-    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
+    runtime?.parts.views.notePaneStartGrid(result.id, start.grid, start.keepSaved)
   }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
@@ -109,14 +113,28 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   // Arm output detection from the launch command, matching renderer startup behavior.
   if (!state.stablePaneOwner) {
-    runtime?.noteTerminalSpawnCommand?.(result.id, state.launchCommand ?? null)
-  }
-  // Emit agent_started only after confirmed spawn, with field validation at the telemetry boundary.
-  if (args.telemetry && !state.stablePaneOwner) {
-    recordAgentStartTelemetry(args.telemetry)
+    runtime?.parts.records.noteTerminalSpawnCommand(result.id, state.launchCommand ?? null)
   }
   // Publish reverse pane lookup for hook titles and provider cleanup.
-  const rememberedPaneKey = rememberPaneKeyForPty(result.id, input.paneKey)
+  const rememberedPaneKey = rememberPaneKeyForPty(
+    result.id,
+    input.paneKey,
+    result.isReattach || result.agentSessionEnsure?.disposition === 'adopted'
+  )
+  // Emit agent_started only after confirmed spawn, with field validation at the telemetry boundary.
+  if (args.telemetry && !state.stablePaneOwner) {
+    recordAgentStartTelemetry(args.telemetry, 'pty', {
+      settings,
+      host: args.connectionId
+        ? 'ssh'
+        : state.codexSelectionTarget.runtime === 'wsl'
+          ? 'wsl'
+          : 'local',
+      launchAgent: args.launchAgent,
+      paneKey: rememberedPaneKey,
+      freshStart: !result.isReattach && result.agentSessionEnsure?.disposition !== 'adopted'
+    })
+  }
   if (
     rememberedPaneKey &&
     !result.isReattach &&
@@ -160,7 +178,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     args.connectionId
   )
   if (boundTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       result.id,
       workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
     )
@@ -189,7 +207,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !args.connectionId &&
     state.codexSelectionTarget.runtime !== 'wsl'
   ) {
-    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
 }

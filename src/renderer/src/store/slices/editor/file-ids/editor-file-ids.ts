@@ -7,6 +7,7 @@ import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/
 import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { markdownPreviewFileId } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import {
   canReuseLocalWslAlias,
@@ -136,13 +137,27 @@ export function buildOwnedEditorFileId(
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
 
+/** A submodule's own staged edit and its parent's staged pointer are separate diffs of one path. */
+export function diffIdentitySource<Source extends DiffSource | undefined>(
+  diffSource: Source,
+  stagedInSubmodule: boolean | undefined
+): Source | 'submodule-index' {
+  return diffSource === 'staged' && stagedInSubmodule ? 'submodule-index' : diffSource
+}
+
 export function buildDiffEditorFileId(
   worktreeId: string,
   diffSource: DiffSource,
   relativePath: string,
-  runtimeEnvironmentId: string | null | undefined
+  runtimeEnvironmentId: string | null | undefined,
+  stagedInSubmodule?: boolean
 ): string {
-  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
+  return diffEditorFileId(
+    worktreeId,
+    diffIdentitySource(diffSource, stagedInSubmodule),
+    relativePath,
+    runtimeEnvironmentId
+  )
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {
@@ -201,11 +216,13 @@ export function resolveMarkdownPreviewTarget(
   file: Pick<
     OpenFile,
     | 'filePath'
+    | 'relativePath'
     | 'worktreeId'
     | 'runtimeEnvironmentId'
     | 'externalSshTargetId'
     | 'terminalArtifactGrantId'
     | 'operationProvenance'
+    | 'readOnly'
   >,
   runtimeEnvironmentId: string | null | undefined,
   explicitSourceFileId?: string
@@ -256,7 +273,13 @@ export function resolveMarkdownPreviewTarget(
       'edit'
     ])
   return {
-    id: existingPreview?.id ?? `markdown-preview::${sourceFileId}`,
+    id:
+      existingPreview?.id ??
+      markdownPreviewFileId({
+        ...fileWithSourceAuthority,
+        readOnly: file.readOnly ?? explicitSource?.readOnly,
+        runtimeEnvironmentId
+      }),
     sourceFileId
   }
 }
@@ -276,6 +299,19 @@ export function resolveEditorFileIdForOwner(
   )
   if (existing) {
     return existing.id
+  }
+  // Why: a restored preview names its source before that is open; another id would leave it unlinked.
+  const reservedId =
+    !modes || modes.includes('edit')
+      ? state.openFiles.find(
+          (file) =>
+            file.mode === 'markdown-preview' &&
+            file.filePath === filePath &&
+            isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
+        )?.markdownPreviewSourceFileId
+      : undefined
+  if (reservedId && !state.openFiles.some((file) => file.id === reservedId)) {
+    return reservedId
   }
   // Why: restore always names a server's file by its owned id; minting it on first open avoids a rename (and remount) at restart.
   if (runtimeOwnerKey(runtimeEnvironmentId) !== null) {

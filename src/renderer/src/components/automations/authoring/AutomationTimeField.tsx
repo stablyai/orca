@@ -66,6 +66,12 @@ export function resolveDigitCommit(raw: string, value: number, min: number, max:
   return clampInt(parsed, min, max)
 }
 
+/** 0 and 13–23 each name one time of day; 1–12 need an AM or PM. */
+function parseTypedHour24(raw: string): number | null {
+  const hour = raw.trim() === '' ? Number.NaN : Number(raw)
+  return hour === 0 || (hour > 12 && hour < 24) ? hour : null
+}
+
 /** Step from in-progress text when present, otherwise the committed value. */
 export function resolveDigitStep(
   raw: string,
@@ -92,6 +98,7 @@ function TimeDigitInput({
   min,
   max,
   pad = true,
+  period,
   ariaLabel,
   onCommit
 }: {
@@ -99,13 +106,17 @@ function TimeDigitInput({
   min: number
   max: number
   pad?: boolean
+  /** Given for an hour, which then also takes 0 and 13–23. */
+  period?: AutomationClockParts['period']
   ariaLabel: string
-  onCommit: (value: number) => void
+  onCommit: (value: number, period?: AutomationClockParts['period']) => void
 }): React.JSX.Element {
   const [text, setText] = React.useState(pad ? pad2(value) : String(value))
   const [focused, setFocused] = React.useState(false)
   // Track last emitted commit so blur after 2-digit auto-commit does not re-fire.
   const lastCommittedRef = React.useRef(value)
+  // The AM or PM a typed 14 replaced, so correcting it to 9 brings that back.
+  const replacedPeriodRef = React.useRef<typeof period>(undefined)
 
   // Keep the visible digits in sync while the field is not being edited.
   React.useEffect(() => {
@@ -115,14 +126,35 @@ function TimeDigitInput({
     }
   }, [focused, pad, value])
 
-  const commit = (raw: string): void => {
-    const next = resolveDigitCommit(raw, value, min, max)
+  const commitValue = (next: number): void => {
     setText(pad ? pad2(next) : String(next))
-    if (next === lastCommittedRef.current) {
+    const nextPeriod = replacedPeriodRef.current ?? period
+    if (next === lastCommittedRef.current && nextPeriod === period) {
       return
     }
     lastCommittedRef.current = next
-    onCommit(next)
+    onCommit(next, nextPeriod)
+  }
+
+  const commit = (raw: string): void => {
+    const hour24 = period ? parseTypedHour24(raw) : null
+    if (hour24 === null) {
+      if (raw === '') {
+        // Nothing is left to correct, so the AM or PM on the button counts.
+        replacedPeriodRef.current = undefined
+      }
+      commitValue(resolveDigitCommit(raw, value, min, max))
+      return
+    }
+    // The typed text stays until blur: as "2", one more digit would turn 14 into 23.
+    const next = hour24 % 12 || 12
+    const nextPeriod = hour24 < 12 ? 'AM' : 'PM'
+    if (next === lastCommittedRef.current && nextPeriod === period) {
+      return
+    }
+    replacedPeriodRef.current = replacedPeriodRef.current ?? period
+    lastCommittedRef.current = next
+    onCommit(next, nextPeriod)
   }
 
   return (
@@ -135,6 +167,7 @@ function TimeDigitInput({
       value={text}
       onFocus={(event) => {
         setFocused(true)
+        replacedPeriodRef.current = undefined
         event.currentTarget.select()
       }}
       onBlur={() => {
@@ -144,18 +177,25 @@ function TimeDigitInput({
       onChange={(event) => {
         const next = event.target.value.replace(/\D/g, '').slice(0, 2)
         setText(next)
-        if (next.length === 2) {
+        if (next.length === 2 || (period && next === '0')) {
           commit(next)
         }
       }}
       onKeyDown={(event) => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
-          const next = resolveDigitStep(text, value, min, max, event.key === 'ArrowUp' ? 1 : -1)
-          setText(pad ? pad2(next) : String(next))
-          if (next !== lastCommittedRef.current) {
-            lastCommittedRef.current = next
-            onCommit(next)
+          const delta = event.key === 'ArrowUp' ? 1 : -1
+          const hour24 = period ? parseTypedHour24(text) : null
+          if (hour24 === null) {
+            if (text === '') {
+              replacedPeriodRef.current = undefined
+            }
+            commitValue(resolveDigitStep(text, value, min, max, delta))
+          } else {
+            const stepped = (hour24 + delta + 24) % 24
+            replacedPeriodRef.current = stepped < 12 ? 'AM' : 'PM'
+            commitValue(stepped % 12 || 12)
+            replacedPeriodRef.current = undefined
           }
           return
         }
@@ -205,8 +245,9 @@ export function AutomationTimeField({
               min={1}
               max={12}
               pad={false}
+              period={clock.period}
               ariaLabel={t('auto.components.automations.AutomationTimeField.aa593eb5e2', 'Hour')}
-              onCommit={(hour12) => patchTime({ hour12 })}
+              onCommit={(hour12, period) => patchTime({ hour12, period: period ?? clock.period })}
             />
             <span className="select-none text-sm text-muted-foreground" aria-hidden>
               :

@@ -19,6 +19,7 @@ import {
   parseKimiGenerationOutput
 } from '../../../shared/text-generation/output/kimi-generation-output'
 import { formatKimiGenerationFailure } from './kimi-generation-failure'
+import { exitCodeLogValue, operationLogName } from './text-generation-log-fields'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import {
   textGenerationFailure,
@@ -27,9 +28,9 @@ import {
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 
-// Cursor's auto model prints its routing notice on stdout before the answer.
+// Cursor Auto, directly or behind a custom command, prints its routing notice on stdout before the answer.
 function stripCursorRoutingNotice(stdout: string): string {
-  return stdout.replace(/^> Auto routed to [^\r\n]+(?:\r?\n|$)/u, '')
+  return stdout.replace(/^\s*> Auto routed to [^\r\n]+(?:\r?\n|$)/u, '')
 }
 
 export function agentHostFailure(label: string): TextGenerationFailureFields {
@@ -45,7 +46,8 @@ export function agentHostFailure(label: string): TextGenerationFailureFields {
 const OPERATIONS_WITHOUT_STDOUT_DETAIL: ReadonlySet<TextGenerationOperation> = new Set([
   'branch-name',
   'conversation-name',
-  'dictation-cleanup'
+  'dictation-cleanup',
+  'prompt-suggestion'
 ])
 
 /** The agent's answer without CLI framing; dictated text keeps the lines and markers Git text drops. */
@@ -112,7 +114,8 @@ const UNCODED_EMPTY_RESULT_NAMES = {
   'branch-name': 'branch name',
   'conversation-name': 'chat name',
   'dictation-cleanup': 'cleanup',
-  'bot-suggestions': 'answer'
+  'bot-suggestions': 'answer',
+  'prompt-suggestion': 'prompt suggestion'
 } as const
 
 export function emptyResultFailure(
@@ -124,7 +127,8 @@ export function emptyResultFailure(
     operation === 'branch-name' ||
     operation === 'conversation-name' ||
     operation === 'dictation-cleanup' ||
-    operation === 'bot-suggestions'
+    operation === 'bot-suggestions' ||
+    operation === 'prompt-suggestion'
   ) {
     // Background rename failures are stored as English rename errors, outside the coded result path.
     const name = UNCODED_EMPTY_RESULT_NAMES[operation]
@@ -138,6 +142,21 @@ export function emptyResultFailure(
   return detail
     ? textGenerationFailure(withDetail, { label, detail })
     : textGenerationFailure(plain, { label })
+}
+
+// Streams, label and paths can hold the user's words; logs keep only fixed metadata.
+function generatorFailureLogFields(args: {
+  code: number | null
+  stdout: string
+  stderr: string
+  operation: TextGenerationOperation
+}): { operation: string; exitCode: number | null; stdoutLength: number; stderrLength: number } {
+  return {
+    operation: operationLogName(args.operation),
+    exitCode: exitCodeLogValue(args.code),
+    stdoutLength: args.stdout.length,
+    stderrLength: args.stderr.length
+  }
 }
 
 export function finalizeFromAgentOutput(args: {
@@ -165,12 +184,7 @@ export function finalizeFromAgentOutput(args: {
           ? parseKimiGenerationOutput(stdout)
           : null
   if (code !== 0) {
-    console.error('[commit-message] Generator failed:', {
-      label,
-      exitCode: code,
-      stdout,
-      stderr
-    })
+    console.error('[commit-message] Generator failed:', generatorFailureLogFields(args))
     return {
       success: false,
       ...(args.outputFormat === 'kimi-stream-json'
@@ -198,25 +212,16 @@ export function finalizeFromAgentOutput(args: {
       failureOutput: captureFailureOutput(label, code, stdout, stderr)
     }
   }
-  const cleaned = cleanAgentAnswer(
-    parsed?.ok
-      ? parsed.text
-      : args.outputFormat === 'cursor-text'
-        ? stripCursorRoutingNotice(stdout)
-        : stdout,
-    args.operation
-  )
+  const cleaned = cleanAgentAnswer(parsed?.text ?? stripCursorRoutingNotice(stdout), args.operation)
   if (cleaned) {
     return { success: true, rawOutput: cleaned, agentLabel: label }
   }
   const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
   if (detail) {
-    console.error('[commit-message] Generator returned no stdout but wrote to stderr:', {
-      label,
-      exitCode: code,
-      stdout,
-      stderr
-    })
+    console.error(
+      '[commit-message] Generator returned no stdout but wrote to stderr:',
+      generatorFailureLogFields(args)
+    )
   }
   return {
     success: false,

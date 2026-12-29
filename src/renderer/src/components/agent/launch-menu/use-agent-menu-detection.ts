@@ -9,7 +9,7 @@ import type {
 import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 
 /**
- * Opening a picker never starts a stopped WSL distro (E9). Each open re-sends the background probe
+ * Opening a picker never starts a stopped WSL distro. Each open re-sends the background probe
  * for a list the gate refused: it is refused again while the distro is stopped, and lists the
  * agents once it runs, whichever workspace started it. While WSL says the distro is stopped and no
  * earlier list was kept, this returns why, so the picker doesn't claim no agents are installed.
@@ -18,19 +18,18 @@ function useWslStoppedAgentListReason(
   detectionTarget: AgentDetectionTarget | undefined,
   open: boolean,
   /** The picker offers a terminal, which is what starts the distro. */
-  terminalOffered: boolean
+  terminalOffered: boolean,
+  /** An explicit refresh may start the distro, so it shows as loading; a passive re-ask keeps the line. */
+  refreshing: boolean
 ): string | null {
   const t = useTranslate()
   const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
   const local = detectionTarget?.kind === 'local'
   const stopped = useAppStateValue((state) => {
-    if (!local) {
-      return false
-    }
-    const outcome = state.readLocalAgentInventory(worktreeId)
     return (
-      outcome.state === 'failed' &&
-      outcome.ids?.length === 0 &&
+      local &&
+      !refreshing &&
+      state.readLocalAgentInventory(worktreeId).ids?.length === 0 &&
       state.readLocalAgentInventoryRefusal(worktreeId) === 'stopped'
     )
   })
@@ -40,7 +39,7 @@ function useWslStoppedAgentListReason(
     }
     const state = useAppStore.getState()
     if (state.readLocalAgentInventoryRefusal(worktreeId) !== null) {
-      // Not a wake: main answers from its leased running read and spawns nothing for a stopped distro.
+      // Not a wake: main lists the running distros again, which starts none.
       void state.ensureDetectedAgents(worktreeId)
     }
   }, [open, local, worktreeId])
@@ -76,7 +75,8 @@ export function useAgentMenuDetection(input: {
   const stoppedReason = useWslStoppedAgentListReason(
     detectionTarget,
     input.open,
-    input.terminalOffered
+    input.terminalOffered,
+    acquired.isRefreshing
   )
   const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
   const local = detectionTarget?.kind === 'local'
