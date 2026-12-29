@@ -19713,8 +19713,6 @@
           "912e136cd9": "보내기",
           "a743da52ff": "세부 정보 확장",
           "a41fb5376e": "세부 정보 축소",
-          "5ae84475cc": "닫기",
-          "b06e13fcf7": "에이전트 닫기",
           "0272969e28": "이 에이전트에게 보내기",
           "justNow": "방금",
           "timeAgo": "{{duration}} 전",
@@ -26233,6 +26231,12 @@
         "addedCount_one": "파일 {{count}}개 추가됨",
         "addedCount_other": "파일 {{count}}개 추가됨",
         "moreFailures": "…외 {{count}}개"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "닫기",
+        "closeAgent": "에이전트 닫기"
       }
     }
   },

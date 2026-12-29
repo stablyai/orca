@@ -20883,8 +20883,6 @@
           "912e136cd9": "傳送",
           "a743da52ff": "展開詳情",
           "a41fb5376e": "收合詳情",
-          "5ae84475cc": "關閉",
-          "b06e13fcf7": "關閉代理程式",
           "0272969e28": "傳送給該代理程式",
           "justNow": "剛剛",
           "timeAgo": "{{duration}} 前",
@@ -27393,6 +27391,12 @@
         "addedCount_one": "已加入 {{count}} 個檔案",
         "addedCount_other": "已加入 {{count}} 個檔案",
         "moreFailures": "…還有 {{count}} 個"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "關閉",
+        "closeAgent": "關閉 Agent"
       }
     }
   },

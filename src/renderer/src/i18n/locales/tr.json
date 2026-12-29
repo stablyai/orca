@@ -20884,8 +20884,6 @@
           "912e136cd9": "Gönder",
           "a743da52ff": "Ayrıntıları genişlet",
           "a41fb5376e": "Ayrıntıları daralt",
-          "5ae84475cc": "Kapat",
-          "b06e13fcf7": "Ajanı kapat",
           "0272969e28": "Bu ajana gönder",
           "justNow": "az önce",
           "timeAgo": "{{duration}} önce",
@@ -27394,6 +27392,12 @@
         "addedCount_one": "{{count}} dosya eklendi",
         "addedCount_other": "{{count}} dosya eklendi",
         "moreFailures": "…ve {{count}} tane daha"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Kapat",
+        "closeAgent": "Ajanı kapat"
       }
     }
   },

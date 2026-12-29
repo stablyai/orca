@@ -20014,8 +20014,6 @@
           "912e136cd9": "Enviar",
           "a743da52ff": "Ampliar detalles",
           "a41fb5376e": "Contraer detalles",
-          "5ae84475cc": "Descartar",
-          "b06e13fcf7": "Descartar agente",
           "0272969e28": "Enviar a este agente",
           "justNow": "ahora mismo",
           "timeAgo": "hace {{duration}}",
@@ -26682,6 +26680,12 @@
         "addedCount_other": "{{count}} archivos añadidos",
         "moreFailures": "…y {{count}} más",
         "addedCount_many": "{{count}} archivos añadidos"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Cerrar",
+        "closeAgent": "Cerrar agente"
       }
     }
   },
