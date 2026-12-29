@@ -22,6 +22,7 @@ import {
   PRE_SHARE_DATABASES_DIR,
   SET_ASIDE_ROLLOUTS_DIR
 } from '../../codex/history/shared-store/codex-account-history-cleanup-manifest'
+import { endCodexHomeWrites } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 
@@ -193,6 +194,8 @@ export class CodexManagedHomeLifecycle {
 
     // A pass still linking folders here would put back what this deletes.
     await this.whenHistoryPassEnds(managedHomePath)
+    // A launch could replace a folder with a link to the user's own while this deletes its files.
+    await endCodexHomeWrites(managedHomePath)
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return
