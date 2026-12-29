@@ -851,6 +851,9 @@ it('knows a group again under its new id, and asks there what is still open', as
   expect(taken).toHaveLength(3)
   await write({ ...there, sender: MAYA })
   expect(taken).toHaveLength(4)
+  // The rest of the file is still good.
+  await world.quitOrca()
+  expect(readFileSync(state, 'utf8')).toContain('room%3A2:pick')
 })
 
 it('moves no chat of two, and nothing into a chat that is known', async () => {
