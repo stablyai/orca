@@ -2411,22 +2411,6 @@
           "terminal": "터미널"
         }
       },
-      "animationOffload": {
-        "copy": "스피너와 펄스는 프레임마다 전체 창을 깨우지 않고 계속 움직입니다. 에이전트가 작업하는 동안 CPU와 배터리 사용량을 줄입니다. 적용하려면 다시 시작하세요.",
-        "killSwitched": "알려진 문제로 인해 Orca가 모든 사용자에 대해 일시 중지했습니다.",
-        "paused": "그래픽 충돌 후 이 버전에서 일시 중지되었습니다. 다시 시도하려면 껐다가 다시 켜세요.",
-        "active": "이 세션에서 활성화됨.",
-        "restartBanner": "변경 사항을 적용하려면 Orca를 다시 시작하세요.",
-        "restartNow": "지금 다시 시작",
-        "title": "네이티브 애니메이션",
-        "description": "스피너 및 기타 로딩 애니메이션의 CPU와 배터리 사용량을 줄입니다.",
-        "kw": {
-          "spinner": "스피너",
-          "animation": "애니메이션",
-          "battery": "배터리",
-          "cpu": "cpu"
-        }
-      },
       "unifiedSidebar": {
         "title": "통합 사이드바",
         "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
@@ -30008,11 +29992,6 @@
       "title": "Orca를 안전 그래픽 모드로 다시 시작할까요?",
       "message": "Orca의 그래픽 프로세스가 반복적으로 충돌했습니다.",
       "detail": "안전 그래픽 모드는 이 Orca 버전에서 하드웨어 가속과 WebGL을 비활성화합니다. 터미널과 3D 콘텐츠가 더 느리게 렌더링될 수 있습니다. 계속 실행을 선택하면 그래픽 설정이 변경되지 않습니다."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "다시 시작",
-      "title": "네이티브 애니메이션 없이 Orca를 다시 시작할까요?",
-      "detail": "네이티브 애니메이션은 실험적이며 원인일 수 있습니다. Orca가 업데이트되거나 설정에서 다시 켤 때까지 다음 시작부터 꺼진 상태로 유지됩니다."
     }
   },
   "profileState": {
@@ -30892,7 +30871,11 @@
       "finishedEarlierMove": "Orca가 {{distro}} 호스트로의 이전 이동을 마쳤습니다. 남은 프로젝트를 지금 이동하려면 '다시 확인'을 선택하세요.",
       "distroReplacedOrImported": "Orca가 마지막으로 사용한 이후 {{distro}}이(가) 교체 또는 복원되었거나 다시 가져온 배포판입니다. 원하는 배포판이라면 '호스트로 이동'을 선택해 프로젝트를 그곳으로 옮기세요. 원하지 않으면 Orca에서 호스트를 제거하세요. 배포판 안의 내용은 삭제되지 않습니다.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
-      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
+      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요.",
+      "autoMovedNoticeChats_one": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_one": "채팅 표시",
+      "autoMovedNoticeChats_other": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_other": "채팅 표시"
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",
@@ -35000,7 +34983,8 @@
         "settingUp": "설정 중",
         "reconnectAccount": "{{email}} 다시 연결",
         "chooseAccounts": "계정 선택…",
-        "accounts": "계정"
+        "accounts": "계정",
+        "whoNoteOwner": "{{name}}에게 요청할 수 있는 사람은 누구나 {{owner}} 님의 메일, 캘린더, 파일을 읽고 보내도록 시킬 수 있습니다."
       },
       "copied": "복사했습니다. Google 관리자에게 보내세요.",
       "share": {
@@ -36035,6 +36019,11 @@
         "ask": "{{owner}} 님에게 Microsoft에 한 번 로그인해 달라고 요청하세요. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다.",
         "unnamed": "이 봇의 소유자가 Microsoft에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다."
       }
+    },
+    "member": {
+      "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
+      "adminOnly": "관리자만 할 수 있습니다.",
+      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
     }
   },
   "plugins": {
