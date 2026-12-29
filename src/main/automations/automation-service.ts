@@ -28,7 +28,7 @@ import { createAutomationRunWriter, type CancellableRunWriter } from './run-hist
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
-  describeScheduledTickRefusal,
+  describeAdmissionRefusal,
   recordRefusedAutomationRun
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
@@ -272,12 +272,12 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target, automation) => {
+      describeRefusal: (target, automation, trigger) => {
         const canDispatch = canDispatchTo(
           { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
           target
         )
-        return describeScheduledTickRefusal(this.store, automation, { target, canDispatch })
+        return describeAdmissionRefusal(this.store, automation, trigger, { target, canDispatch })
       },
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>

@@ -56,7 +56,7 @@ export function describeScheduledRefusal(input: {
  * A scheduled run never starts a stopped (or unverifiable) WSL distro; Run now is the user's
  * act. A host-path project whose Git runs in WSL names its distro through the project runtime.
  */
-export async function describeStoppedWslDistroRefusal(
+async function describeStoppedWslDistroRefusal(
   store: Store,
   automation: Automation,
   target: Extract<AutomationRunTargetResult, { ok: true }>
@@ -87,25 +87,36 @@ function wslBridgeOfflineFailure(at: {
     : automationRunFailure('wslBridgeOffline', { distro, command: wslSetVersion2Command(distro) })
 }
 
-/** Run now may start a stopped distro, but nothing opens an offline bridge project. */
-export function describeOfflineWslRefusal(
+/** Run now and events may start a stopped distro, but nothing opens an offline bridge project. */
+function describeOfflineWslRefusal(
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): AutomationRunFailure | null {
   const offline = runsOnThisComputer(target) ? wslBridgeOfflineSubjectOfPath(target.cwd) : null
   return offline ? wslBridgeOfflineFailure(offline) : null
 }
 
-/** A tick's refusal: the synchronous reasons, then a stopped WSL distro (an async read). */
-export async function describeScheduledTickRefusal(
+/** Only a scheduled run waits for a stopped distro: it comes round again, but a skipped event is lost. */
+export async function describeWslRefusal(
   store: Store,
   automation: Automation,
+  trigger: AutomationRun['trigger'],
+  target: Extract<AutomationRunTargetResult, { ok: true }>
+): Promise<AutomationRunFailure | null> {
+  return trigger === 'scheduled'
+    ? await describeStoppedWslDistroRefusal(store, automation, target)
+    : describeOfflineWslRefusal(target)
+}
+
+/** Before a run is created: the synchronous reasons, then its distro (an async read). */
+export async function describeAdmissionRefusal(
+  store: Store,
+  automation: Automation,
+  trigger: AutomationRun['trigger'],
   input: Parameters<typeof describeScheduledRefusal>[0]
 ): Promise<AutomationRunFailure | null> {
   return (
     describeScheduledRefusal(input) ??
-    (input.target.ok
-      ? await describeStoppedWslDistroRefusal(store, automation, input.target)
-      : null)
+    (input.target.ok ? await describeWslRefusal(store, automation, trigger, input.target) : null)
   )
 }
 
