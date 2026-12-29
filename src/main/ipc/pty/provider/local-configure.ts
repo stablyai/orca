@@ -156,7 +156,7 @@ export function configureLocalPtyProvider(args: {
     const preAllocatedHandle =
       requestedHandle && trustedTerminalHandleEnv.has(requestedHandle)
         ? requestedHandle
-        : runtime?.preAllocateHandleForPty(id)
+        : runtime?.parts.records.preAllocateHandleForPty(id)
     if (requestedHandle && requestedHandle !== preAllocatedHandle) {
       delete env.ORCA_TERMINAL_HANDLE
     }

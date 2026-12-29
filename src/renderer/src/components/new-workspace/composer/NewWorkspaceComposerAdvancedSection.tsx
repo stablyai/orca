@@ -80,6 +80,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
+  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
   sparseDraft: SparsePresetDraft | null
   onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
@@ -96,6 +97,7 @@ export function NewWorkspaceComposerAdvancedSection({
   onSetupChoiceRevealed,
   sparseDraftState = 'idle',
   sparseDraft,
+  ownsSparseSave,
   onSparseDraftChange,
   onSparseDraftStateChange,
   smartNameSelection,
@@ -359,6 +361,7 @@ export function NewWorkspaceComposerAdvancedSection({
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
                               hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
+                              ownsSparseSave={ownsSparseSave}
                               draft={sparseDraft}
                               onDraftChange={onSparseDraftChange}
                               onDraftStateChange={onSparseDraftStateChange}

@@ -1,6 +1,6 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
@@ -67,8 +67,11 @@ export function startedForBot(
 
 /** Tells the CLI whether to keep the worker open when it asked nothing; older CLIs ignore it. */
 export function withKeepOpenDefault<T>(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   worktree: string | undefined,
   receipt: T
@@ -84,7 +87,7 @@ export function withKeepOpenDefault<T>(
     runtime.parts.orchestration.getOrchestrationDb(),
     worktree,
     dispatchId,
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    (sessionId) => botOfSession(runtime.parts.bots.records, sessionId) !== null
   )
   return { ...receipt, keepOpenByDefault } satisfies AddedReplyField<
     WorkerStartReceipt,

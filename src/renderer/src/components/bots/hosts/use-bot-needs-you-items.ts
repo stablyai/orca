@@ -63,7 +63,7 @@ async function loadNeedsYouItems(
     ask.parts.length <= BOT_ITEM_LIMITS.listPage
   ) {
     const asked = new Set(ask.parts)
-    const answer = await callBotRpc<BotNeedsYouItemsRead>(bot, 'bots.items.owner.list', {
+    const answer = await callBotRpc(bot, 'bots.items.owner.list', {
       botId: bot.id,
       summary: true,
       needsYouOnly: true,
@@ -75,7 +75,7 @@ async function loadNeedsYouItems(
     }
     return mergeNamedBotItems(previous, normalizeNeedsYouRead(answer), ask.parts)
   }
-  const answer = await callBotRpc<BotNeedsYouItemsRead>(bot, 'bots.items.owner.list', {
+  const answer = await callBotRpc(bot, 'bots.items.owner.list', {
     botId: bot.id,
     summary: true,
     needsYouOnly: true
@@ -83,20 +83,19 @@ async function loadNeedsYouItems(
   return reuseEqualJson(previous, normalizeNeedsYouRead(answer))
 }
 
-const needsYouItemsRead: BotHostRead<BotNeedsYouItemsRead> =
-  createBotHostRead<BotNeedsYouItemsRead>(
-    'bots.items.owner.list',
-    (result: BotNeedsYouItemsRead) => normalizeNeedsYouRead(result),
-    'Failed to read bot needs-you items:',
-    NEEDS_YOU_ITEMS_KINDS,
-    ITEMS_MIN_READ_GAP_MS,
-    KEPT_COMPACT_ITEM_LISTS,
-    {
-      partsOf: (scope, botId) => needsYouNoticeParts(scope, botId),
-      maxParts: BOT_ITEM_LIMITS.listPage,
-      load: (bot, previous, ask) => loadNeedsYouItems(bot, previous, ask)
-    }
-  )
+const needsYouItemsRead: BotHostRead<BotNeedsYouItemsRead> = createBotHostRead(
+  'bots.items.owner.list',
+  (result: BotNeedsYouItemsRead) => normalizeNeedsYouRead(result),
+  'Failed to read bot needs-you items:',
+  NEEDS_YOU_ITEMS_KINDS,
+  ITEMS_MIN_READ_GAP_MS,
+  KEPT_COMPACT_ITEM_LISTS,
+  {
+    partsOf: (scope, botId) => needsYouNoticeParts(scope, botId),
+    maxParts: BOT_ITEM_LIMITS.listPage,
+    load: (bot, previous, ask) => loadNeedsYouItems(bot, previous, ask)
+  }
+)
 
 export function useBotNeedsYouItems(
   bot: Bot | null,
@@ -138,7 +137,7 @@ export function botNeedsYouItemsLastRead(bot: BotRef): readonly BotItem[] | null
 
 /** One chat-scoped items read on demand when opening a bot's chat row whose item is not in the Needs you cache. */
 export function readBotChatItems(bot: BotRef, chatId: string): Promise<BotNeedsYouItemsRead> {
-  return callBotRpc<BotNeedsYouItemsRead>(bot, 'bots.items.owner.list', {
+  return callBotRpc(bot, 'bots.items.owner.list', {
     botId: bot.id,
     chatId,
     summary: true

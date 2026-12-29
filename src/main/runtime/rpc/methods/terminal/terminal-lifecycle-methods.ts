@@ -228,7 +228,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     params: TerminalResizeForClient,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before resize can reach the wrong PTY (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }

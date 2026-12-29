@@ -3,6 +3,8 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { useEffect, useMemo, useState } from 'react'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { sayStartPageSessionOption as say } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { agentUnavailableLabel } from '@/components/agent/agent-model-start-detail'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -87,6 +89,7 @@ export function useStartPageChat({
   repoPath: string | undefined
 }): { takesImages: boolean; modelPill: { model: string; options: string } | undefined } {
   useUiLanguageRevision(!!scope)
+  const t = useTranslate()
   const chatAgent = scope && choice?.route === 'structured-native-chat' ? agent : null
   const picks = useMemo(() => {
     if (!chatAgent) {
@@ -105,7 +108,7 @@ export function useStartPageChat({
     worktreeId ? toRuntimeWorktreeSelector(worktreeId) : repoPath && `path:${repoPath}`,
     chatAgent
   )
-  const { snapshot } = useNewChatOptionSnapshot({
+  const { snapshot, unavailable } = useNewChatOptionSnapshot({
     scope,
     agent: chatAgent,
     picks,
@@ -116,19 +119,24 @@ export function useStartPageChat({
   const hostAgent = useHostStructuredAgent(target ?? LOCAL, chatAgent ?? '')
   const model = snapshot.find(({ category }) => category === 'model')
   const agentLabel = chatAgent ? structuredAgentLabel(chatAgent) : ''
+  const status = agentUnavailableLabel(unavailable, t)
   return {
     takesImages: chatAgent !== null && structuredAgentAcceptsImages(hostAgent, chatAgent),
     modelPill:
-      !chatAgent || !model
+      !chatAgent || (!model && !status)
         ? undefined
-        : host.unknown && picks?.model === undefined
-          ? { model: agentLabel, options: '' }
-          : {
-              model: nativeChatModelPillLabel(model, say, agentLabel),
-              options: nativeChatOptionValuesLabel(
-                sortNativeChatSessionOptions(snapshot).filter(({ id }) => id !== 'interactionMode'),
-                say
-              )
-            }
+        : status || !model
+          ? { model: [agentLabel, status].filter(Boolean).join(' · '), options: '' }
+          : host.unknown && picks?.model === undefined
+            ? { model: agentLabel, options: '' }
+            : {
+                model: nativeChatModelPillLabel(model, say, agentLabel),
+                options: nativeChatOptionValuesLabel(
+                  sortNativeChatSessionOptions(snapshot).filter(
+                    ({ id }) => id !== 'interactionMode'
+                  ),
+                  say
+                )
+              }
   }
 }

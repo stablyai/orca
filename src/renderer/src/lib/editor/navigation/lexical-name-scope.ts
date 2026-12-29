@@ -16,7 +16,10 @@ const BINDING_FIELDS: Readonly<Record<string, string>> = {
   function_declaration: 'name',
   generator_function_declaration: 'name',
   function_expression: 'name',
+  generator_function: 'name',
+  class: 'name',
   class_declaration: 'name',
+  abstract_class_declaration: 'name',
   enum_declaration: 'name',
   internal_module: 'name',
   arrow_function: 'parameter',
@@ -30,7 +33,9 @@ const BINDING_FIELDS: Readonly<Record<string, string>> = {
   for_in_clause: 'left'
 }
 const SCOPE_TYPE =
-  /^(?:program|module|statement_block|class_static_block|switch_body|function_\w+|generator_function\w*|arrow_function|method_definition|\w+_signature|constructor_type|catch_clause|for_in_statement|lambda|\w+_comprehension|generator_expression|class_definition)$/
+  /^(?:program|module|statement_block|class_static_block|switch_body|function_\w+|generator_function\w*|arrow_function|method_definition|\w+_signature|constructor_type|catch_clause|for_in_statement|lambda|\w+_comprehension|generator_expression|class|class_definition)$/
+const BLOCK_SCOPE_TYPE = /^(?:statement_block|switch_body|catch_clause|for_in_statement)$/
+const NAMED_EXPRESSION_TYPE = /^(?:function_expression|generator_function|class)$/
 
 /** The identifier at a 1-based cursor, which may sit just after its last character. */
 export function findNameNodeAtCursor(
@@ -52,7 +57,7 @@ export function findNameBindings(sourceText: string, name: string, user: Node): 
   const bindings: Node[] = []
   for (const node of matchingNames(sourceText, name, user.tree)) {
     const binder = findBinder(node)
-    const scope = binder && findScope(binder)
+    const scope = binder && findBindingScope(binder)
     if (scope && isInScope(scope, user)) {
       bindings.push(node)
     }
@@ -113,6 +118,21 @@ export function findScope(declaration: Node): Node | null {
   return scope
 }
 
+/** A `var` ignores the blocks around it; `for (let …)` keeps its names inside the loop. */
+function findBindingScope(binder: Node): Node | null {
+  const { parent } = binder
+  if (parent?.type === 'lexical_declaration' && parent.parent?.type === 'for_statement') {
+    return parent.parent
+  }
+  const isVar =
+    parent?.type === 'variable_declaration' || parent?.childForFieldName('kind')?.text === 'var'
+  let scope = findScope(binder)
+  while (isVar && scope && BLOCK_SCOPE_TYPE.test(scope.type)) {
+    scope = findScope(scope)
+  }
+  return scope
+}
+
 /** Whether `user` can name what `scope` holds. A Python class body hides its names from the functions and classes inside it. */
 export function isInScope(scope: Node, user: Node): boolean {
   let isHidden = false
@@ -160,6 +180,6 @@ function findBinder(name: Node): Node | null {
   if (!field || parent.childForFieldName(field)?.id !== node.id) {
     return null
   }
-  // A declaration's name belongs to the scope around it; a parameter or loop variable to the node itself.
-  return field === 'name' ? parent : node
+  // A declaration's name belongs to the scope around it; a parameter, loop variable or named expression to the node itself.
+  return field === 'name' && !NAMED_EXPRESSION_TYPE.test(parent.type) ? parent : node
 }

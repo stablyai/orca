@@ -3,8 +3,11 @@
 // in these tables, not beside its caller; a skill guide that says to use one gets a line in `guideNotes`.
 import { AGENT_STATUS_RULE, agentStatusRule } from '../../orchestration/mailbox/agent-status-rule'
 import { BOT_QUIET_MARKER } from '../../bot-quiet-result'
-import type { BotWorkChoices } from './bot-work-choices'
-import { botWorkSettingsLink, type BotWorkTopic } from './bot-work-intro'
+import {
+  botWorkSettingsLink,
+  type BotWorkChoices,
+  type BotWorkTopic
+} from './bot-work-choice-values'
 
 /** The guides a choice changes, by `<guide>` or `<guide>/<reference>`. */
 type GuideNotes = Readonly<Record<string, string>>
