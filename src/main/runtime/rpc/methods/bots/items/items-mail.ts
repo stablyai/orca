@@ -174,8 +174,8 @@ export async function sendBotItemMail(
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
-  const texts = botWorkChoiceTexts(runtime.bots.workChoices(bot ?? null))
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
+  const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
   const mail = botItemChangeMail(owed.changes, texts)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
@@ -228,7 +228,7 @@ export async function sendBotItemMail(
           if (botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
             break
           }
-          const current = runtime.bots.list().find((entry) => entry.id === bot.id)
+          const current = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
           if (!current) {
             return true
           }
