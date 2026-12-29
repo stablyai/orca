@@ -1,9 +1,19 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredChatNameContext } from './structured-chat-naming-types'
 
-export type NamingRequest = { record: AgentSessionRecord; automatic: boolean; firstPrompt?: string }
+export type NamingRequest = {
+  record: AgentSessionRecord
+  automatic: boolean
+  /** True when refreshing an existing automatic title from multi-message context. */
+  refinement?: boolean
+  checkpoint?: number
+  firstPrompt?: string
+  nameContext?: StructuredChatNameContext
+}
 type NamingJob = {
   desired?: NamingRequest
   executing?: NamingRequest
+  refineAfter?: boolean
   preparing: boolean
   settling?: AgentSessionRecord
   lastRecord: AgentSessionRecord
@@ -13,6 +23,7 @@ const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) 
   record.providerContextBoundary?.operationId ?? null
 
 export function createStructuredChatNamingWork(deps: {
+  retryRefinement: (record: AgentSessionRecord) => void
   applicable: (request: NamingRequest) => boolean
   prepare: (
     request: NamingRequest,
@@ -110,12 +121,19 @@ export function createStructuredChatNamingWork(deps: {
         }
       }
       jobs.delete(sessionId)
+      if (job.refineAfter) {
+        deps.retryRefinement(job.lastRecord)
+      }
     }
   }
   return {
-    run(record: AgentSessionRecord, automatic: boolean) {
+    run(record: AgentSessionRecord, automatic: boolean, refinement = false) {
       const { sessionId } = record
       const job: NamingJob = jobs.get(sessionId) ?? { preparing: false, lastRecord: record }
+      if (refinement && (job.desired || job.executing || job.settling)) {
+        job.refineAfter = true
+        return
+      }
       const pending = job.desired ?? job.executing
       const explicitRequestSupersedesPendingAutomatic =
         !automatic && pending?.automatic === true && pending.firstPrompt === undefined
@@ -128,7 +146,7 @@ export function createStructuredChatNamingWork(deps: {
         return
       }
       job.lastRecord = record
-      job.desired = { record, automatic }
+      job.desired = { record, automatic, refinement }
       jobs.set(sessionId, job)
       if (!job.preparing && !job.settling) {
         startPrepare(sessionId, job)

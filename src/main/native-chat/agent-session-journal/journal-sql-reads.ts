@@ -74,6 +74,7 @@ export function journalSqlReads(
     rewindCut: async (target) => (await read({ kind: 'rewind-cut', target })).cut,
     namingPrompt: async (hostStartedAt) =>
       (await read({ kind: 'naming-prompt', hostStartedAt })).prompt,
+    namingContext: async () => (await read({ kind: 'naming-context' })).context,
     automationRun: async (messageId, inputIds) =>
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,

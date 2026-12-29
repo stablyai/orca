@@ -133,11 +133,19 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         {
           resolveWorkspace: async (workspaceId) => {
             const target = await context.resolveRuntimeFileTarget(`id:${workspaceId}`)
+            const store = context.requireStore()
             const moved =
               target.executionHostId === LOCAL_EXECUTION_HOST_ID
-                ? wslMovedChatFolder(context.requireStore(), workspaceId)
+                ? wslMovedChatFolder(store, workspaceId)
                 : null
-            return { path: moved ?? target.worktree.path, executionHostId: target.executionHostId }
+            const displayName =
+              store.getWorktreeMeta(workspaceId)?.displayName?.trim() ||
+              target.worktree.path.split(/[\\/]/).findLast(Boolean)
+            return {
+              path: moved ?? target.worktree.path,
+              executionHostId: target.executionHostId,
+              displayName
+            }
           },
           getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers(),
           resolveNamingEnvironment: (agent) =>

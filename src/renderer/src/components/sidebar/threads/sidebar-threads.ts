@@ -90,7 +90,9 @@ export function sidebarThreads(
       ? findIndexedRepoOwnerForHost(storeData.repos, worktree.repoId, owner)
       : (storeData.repoMap.get(worktree.repoId) ?? null)
     keys.add(paneKey)
-    const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
+    const structuredChat = !!chatPaneKeySessionId(paneKey)
+    const generatedTitlesEnabled = storeData.generatedTitlesEnabled || structuredChat
+    const title = tab.customTitle || (generatedTitlesEnabled && tab.generatedTitle)
     // A resumed session brings its own name; the tab's other names may describe an earlier one.
     const resumedName =
       paneEntry?.hasEarlierTurns &&
@@ -104,10 +106,10 @@ export function sidebarThreads(
       agentType,
       paneEntry,
       paneTitle: paneEntry
-        ? resumedName || paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
+        ? resumedName || paneTitleForEntry(paneEntry, tab, generatedTitlesEnabled)
         : title || newTitle,
       ...(paneEntry?.hasEarlierTurns && !resumedName && { standInTitle: true }),
-      untitledChat: !paneEntry && !title && !!chatPaneKeySessionId(paneKey),
+      untitledChat: !paneEntry && !title && structuredChat,
       currentAgentState: null,
       currentAgentEntry: null,
       latestTimestamp: paneEntry?.stateStartedAt ?? tab.createdAt,

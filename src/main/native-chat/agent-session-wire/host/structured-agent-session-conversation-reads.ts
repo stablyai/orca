@@ -100,6 +100,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     },
     namingPrompt: async (sessionId: string, hostStartedAt?: number) =>
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
+    namingContext: async (sessionId: string) => (await journalOf(sessionId)).reads.namingContext(),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>

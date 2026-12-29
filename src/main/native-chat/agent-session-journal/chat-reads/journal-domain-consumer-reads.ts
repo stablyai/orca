@@ -6,7 +6,11 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { firstStructuredChatNamingPrompt } from '../../../../shared/native-chat/transcript/structured-chat-naming-eligibility'
-import { firstStructuredAgentSessionPrompt } from '../../../../shared/agent-session/requests/structured-agent-session-first-prompt'
+import {
+  buildStructuredChatNamingContext,
+  firstStructuredAgentSessionPrompt,
+  type StructuredChatNamingContext
+} from '../../../../shared/agent-session/requests/structured-agent-session-first-prompt'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   journalDomainSubmission,
@@ -48,6 +52,7 @@ import {
 } from './journal-domain-usage-limited-workflows'
 export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
+  | { kind: 'naming-context' }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
   /** Where a bot chat's person messages after `after` came from; all of them when null. */
   | { kind: 'bot-memory-sources'; after: BotMemoryAfter }
@@ -70,6 +75,7 @@ export type JournalConsumerRead =
 
 export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
+  | { kind: 'naming-context'; context: StructuredChatNamingContext }
   | { kind: 'automation-run'; snapshot: AgentJournalSnapshot }
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
@@ -116,6 +122,9 @@ export function readJournalDomainConsumer(
   )
   if (operation.kind === 'naming-prompt') {
     return { kind: operation.kind, prompt: namingPrompt(scope, floor, operation.hostStartedAt) }
+  }
+  if (operation.kind === 'naming-context') {
+    return { kind: operation.kind, context: namingContext(scope, floor) }
   }
   if (operation.kind === 'bot-memory-sources') {
     return {
@@ -242,6 +251,37 @@ export function readJournalDomainConsumer(
         .map((entry) => entry.item)
     }
   }
+}
+
+function namingContext(scope: JournalSqlScope, floor: number): StructuredChatNamingContext {
+  const MAX_NAMING_CONTEXT_ROWS = 200
+  const tailRows = scope.db
+    .prepare(`SELECT payload_json FROM journal_items
+      INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
+      AND kind='message' AND message_role IN ('user','assistant') AND command_entry=0 AND sequence>?
+      ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ?`)
+    .all(...scope.prefix, floor, MAX_NAMING_CONTEXT_ROWS)
+  tailRows.reverse()
+  const items = tailRows.map((row) =>
+    scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+  )
+  if (tailRows.length === MAX_NAMING_CONTEXT_ROWS) {
+    const users = scope.db.prepare(`SELECT payload_json FROM journal_items
+        INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
+        AND kind='message' AND message_role='user' AND command_entry=0 AND sequence>?
+        ORDER BY sequence,sequence_index,ordinal`)
+    for (const row of users.iterate(...scope.prefix, floor)) {
+      const first = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+      if (items.some((item) => item.itemId === first.itemId)) {
+        break
+      }
+      if (firstStructuredAgentSessionPrompt([first])) {
+        items.unshift(first)
+        break
+      }
+    }
+  }
+  return buildStructuredChatNamingContext(items)
 }
 
 function namingPrompt(scope: JournalSqlScope, floor: number, hostStartedAt?: number): string {

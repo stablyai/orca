@@ -113,6 +113,7 @@ function read(
         target: readJournalDomainRewindTarget(scope, operation.itemId)
       }
     case 'naming-prompt':
+    case 'naming-context':
     case 'automation-run':
     case 'bot-memory-sources':
     case 'automation-result-notes':

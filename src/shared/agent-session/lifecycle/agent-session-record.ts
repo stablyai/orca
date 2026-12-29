@@ -157,6 +157,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The conversation's one name: Orca's automatic name or the user's rename. Session History,
    *  tabs, sidebars and phones all read this field. */
   conversationName?: string
+  conversationNameRefinement?: { context: string | null; count: number }
   /** `'user'` once the user renamed the conversation; absent means Orca named it. Automatic naming
    *  never replaces a user's name, and a window's pre-upgrade tab rename only fills a name Orca
    *  chose. */

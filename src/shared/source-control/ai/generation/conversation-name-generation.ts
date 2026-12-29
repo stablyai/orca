@@ -5,7 +5,17 @@ import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { renderSourceControlActionCommandTemplate } from '../recipes/source-control-ai-actions'
 import { CONVERSATION_NAME_PROMPT_OPENING } from '../../../text-generation/text-task-prompt-openings'
 
-export type ConversationNameContext = { firstPrompt: string }
+import { limitTitleMessage } from './thread-title-context'
+
+export type ConversationNameContext = {
+  firstPrompt: string
+  /** Multi-message conversation transcript formatted by formatThreadTitleContext. */
+  threadContext?: string
+  /** Current thread title when refreshing or regenerating from the conversation. */
+  previousTitle?: string
+  /** Workspace/project name shown beside the title so the model omits it. */
+  projectTitle?: string
+}
 
 const MAX_FIRST_PROMPT_LENGTH = 4000
 const MAX_GENERATED_NAME_LENGTH = 48
@@ -24,18 +34,76 @@ export function conversationNameTaskPrompt(prompt: string): string {
     : `${prompt}\n\n${CONVERSATION_NAME_TASK_INSTRUCTION}`
 }
 
+function avoidRule(projectTitle: string | undefined): string {
+  const name = projectTitle?.trim()
+  return name
+    ? `- Never include the project name (${JSON.stringify(name)}); avoid quotes, labels, filler, and trailing punctuation.`
+    : '- Avoid project names visible in the UI, quotes, labels, filler, and trailing punctuation.'
+}
+
+function titleStyleRules(hasInstructions: boolean): string {
+  if (hasInstructions) {
+    return "- Follow the user's additional instructions at the end of this prompt."
+  }
+  return `- Write a short, specific sidebar title in the user's language, in sentence case. Aim for 24 chars and 2-4 words (max ${MAX_GENERATED_NAME_LENGTH} chars).
+- Keep distinguishing details (affected platform, exact code name, or both sides of a comparison). Never clip a word or use ellipses.`
+}
+
+function initialConversationNamePrompt(
+  firstPrompt: string,
+  projectTitle: string | undefined,
+  hasInstructions: boolean
+): string {
+  return `${CONVERSATION_NAME_PROMPT_OPENING}
+Output only a thread title, with no heading, quotes, or explanation.
+Title the durable subject and outcome; ignore incidental workflow instructions, tools, or deliverables.
+${titleStyleRules(hasInstructions)}
+- Do not claim the work is complete or copy-truncate the message.
+${avoidRule(projectTitle)}
+
+User message:
+${limitTitleMessage(firstPrompt, MAX_FIRST_PROMPT_LENGTH)}`
+}
+
+function regenerateConversationNamePrompt(
+  threadContext: string,
+  previousTitle: string | undefined,
+  projectTitle: string | undefined,
+  hasInstructions: boolean
+): string {
+  return `${CONVERSATION_NAME_PROMPT_OPENING}
+Regenerate the title for this thread. ${previousTitle ? `The previous title was ${JSON.stringify(previousTitle)}.` : ''}
+Output only the title, with no heading, quotes, or explanation.
+1. Read all USER messages first to find the durable subject; if the user switched goals, follow the new goal.
+2. Use ASSISTANT messages only to resolve vague references or unnamed code.${previousTitle ? '\n3. Keep the previous title if it still covers the thread; replace it if generic, outdated, or artifact-based.' : ''}
+${titleStyleRules(hasInstructions)}
+- Do not claim the work is complete or copy-truncate a message.
+${avoidRule(projectTitle)}
+
+Thread contents:
+${threadContext}`
+}
+
 export function buildConversationNamePrompt(
   context: ConversationNameContext,
   customPrompt = ''
 ): string {
-  const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
-  const basePrompt = `${CONVERSATION_NAME_PROMPT_OPENING}
-Write a short, specific title of at most ${MAX_GENERATED_NAME_LENGTH} characters.
-Output only the title, with no heading, quotes, or explanation.
-
-First request:
-${firstPrompt}`
   const extra = customPrompt.trim()
+  const hasInstructions = extra.length > 0
+  const threadContext = context.threadContext?.trim()
+  const previousTitle = context.previousTitle?.trim()
+  const basePrompt = threadContext
+    ? regenerateConversationNamePrompt(
+        threadContext,
+        previousTitle,
+        context.projectTitle,
+        hasInstructions
+      )
+    : initialConversationNamePrompt(
+        clampConversationNameFirstPrompt(context.firstPrompt),
+        context.projectTitle,
+        hasInstructions
+      )
   return conversationNameTaskPrompt(
     extra ? `${basePrompt}\n\nAdditional instructions:\n${extra}` : basePrompt
   )
@@ -48,10 +116,13 @@ export function renderConversationNamePrompt(
   const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
   return recipe.commandInputTemplate !== undefined
     ? renderSourceControlActionCommandTemplate(recipe.commandInputTemplate, {
-        basePrompt: buildConversationNamePrompt({ firstPrompt }),
+        basePrompt: buildConversationNamePrompt(
+          { ...context, firstPrompt },
+          recipe.customPrompt ?? ''
+        ),
         firstPrompt
       })
-    : buildConversationNamePrompt({ firstPrompt }, recipe.customPrompt ?? '')
+    : buildConversationNamePrompt({ ...context, firstPrompt }, recipe.customPrompt ?? '')
 }
 
 function unwrapCodeTitle(name: string, open: string): string {

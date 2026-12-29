@@ -54,6 +54,7 @@ import type {
   JournalOperationWindow,
   JournalOperationWindowAnchors
 } from './operation-window/journal-domain-operation-window'
+import type { StructuredChatNamingContext } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
 import type { JournalSqlFindReads } from './find/journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
@@ -76,6 +77,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   rewindTarget(itemId: string): Promise<JournalRewindTarget>
   rewindCut(target: JournalRewindSelection): Promise<JournalRewindCut | null>
   namingPrompt(hostStartedAt?: number): Promise<string>
+  namingContext(): Promise<StructuredChatNamingContext>
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: BotMemoryAfter): Promise<BotMemorySources>
