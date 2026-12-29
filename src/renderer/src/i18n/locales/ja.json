@@ -2085,10 +2085,13 @@
       "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
       "retry": "再試行",
       "unlinkTitle": "{{service}} の {{name}} との連携を解除しますか？",
+      "unlinkNoteTeams": "共有されたボットはそこであなただと認識できなくなり、あなた自身のボットは Microsoft に再度サインインするまでそこで応答しなくなります。",
       "unlinkNoteWorkspace": "共有されたボットが、そのワークスペース内で本人を識別できなくなります。",
       "unlinkNote": "共有されたボットが、{{service}} 上で本人を識別できなくなります。",
       "slackOff": "Slack の連携はまだ利用できません。",
-      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？"
+      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？",
+      "linkedOn": "{{date}} に連携",
+      "unlinkTitleService": "{{service}} の連携を解除しますか？"
     },
     "deleteAccount": {
       "groupTitle": "Orca アカウント",
@@ -28869,8 +28872,6 @@
       "title": "Claude Code を Orca のテーマに合わせますか？",
       "description": "このコンピュータ上の Claude Code がターミナルの配色を使用し、Orca の外も含めてテーマの変更に追従するようになります。これは設定で変更できます。",
       "accept": "テーマを合わせる",
-      "accepted": "Claude Code のテーマ同期がオンになりました",
-      "acceptedDescription": "このコンピュータ上の新しい Claude Code セッションは Orca のテーマを使用します。",
       "decline": "いいえ、結構です",
       "failed": "Claude Code のテーマ同期をオンにできませんでした",
       "failedDescription": "設定でオンにしてください。"
