@@ -55,11 +55,13 @@ const SESSIONS = ROWS.map(session)
 function SessionList({
   grouped = false,
   count = SESSIONS.length,
-  selectable = false
+  selectable = false,
+  empty = false
 }: {
   grouped?: boolean
   count?: number
   selectable?: boolean
+  empty?: boolean
 }): React.JSX.Element {
   const sessions = SESSIONS.slice(0, count)
   const groups = grouped
@@ -74,7 +76,7 @@ function SessionList({
         groups={groups}
         collapsedGroups={new Set()}
         insetGroupScrollbar
-        loading={count === 0}
+        loading={count === 0 && !empty}
         sessionsCount={count}
         filteredSessionsCount={count}
         noAgentsSelected={false}
@@ -128,3 +130,4 @@ export const expanded = defineFixture({
   interact: (frame) =>
     frame.querySelector<HTMLElement>('[data-index="1"] .group\\/session-row')?.click()
 })
+export const empty = defineFixture({ width: 425, render: () => <SessionList count={0} empty /> })
