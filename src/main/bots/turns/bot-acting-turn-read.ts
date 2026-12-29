@@ -10,11 +10,11 @@ import { isRootTurnRecord } from './bot-turn-messages'
 /** The acting turn from the newest turns back, widening the read until one decides it or the read
  *  holds the whole chat: a turn woken only by a worker's report reads the one before it. `before`:
  *  only turns that ended before this one (its turn id or row item id) count, so a turn that opened
- *  since is never read; none when the chat holds no such turn. */
+ *  since is never read; none when the chat holds no such turn. A time: only what came before it. */
 export async function readNewestBotActingTurn(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   lookups: BotActingTurnLookups,
-  before?: string,
+  before?: string | number,
   /** False reads only the newest turn, by index alone (an unreadable one throws), settling as if
    *  it were the whole chat: enough for what that turn alone can say, such as where its work started. */
   widen = true
@@ -32,7 +32,9 @@ export async function readNewestBotActingTurn(
       ...(widen ? {} : { anchorsOnly: true, indexedOnly: true })
     })
     let items = snapshot.items
-    if (before !== undefined) {
+    if (typeof before === 'number') {
+      items = items.filter((item) => item.observedAt < before)
+    } else if (before !== undefined) {
       // A chat runs one turn at a time: every row of an earlier turn precedes this turn's row.
       const row = endedChatTurnRow(items, before)
       if (!row && !complete) {

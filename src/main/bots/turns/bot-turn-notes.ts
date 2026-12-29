@@ -64,6 +64,7 @@ export type BotTurnNoteSources = {
   ) => Promise<BotTurnTeam>
   /** Whom a Member asks for a change, by name. */
   adminNames?: (botId: string) => string[]
+  ownerName?: () => string | null
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -164,7 +165,14 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           console.warn('[bots] could not read who from the team wrote in a turn', error)
           return null
         }))
-      const role = team ? teamTurnLine(team, sources.adminNames?.(botId) ?? [], agent) : null
+      const role = team
+        ? teamTurnLine(
+            team,
+            sources.adminNames?.(botId) ?? [],
+            sources.ownerName?.() ?? null,
+            agent
+          )
+        : null
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       let idle: ReturnType<typeof botIdleItemsNote> = null

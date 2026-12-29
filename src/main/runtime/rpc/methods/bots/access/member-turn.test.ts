@@ -9,7 +9,9 @@ import { BotShareRoles } from '../../../../../bots/team-share/bot-share-roles'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
+import type { DispatchCreator } from '../../../../orchestration/db/dispatch-depth'
 import { memberTurnRefusal } from './member-turn'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import {
   journals,
@@ -64,7 +66,9 @@ const leasChat = [
 ]
 
 let folder = ''
-let run: (method: string, sessionId?: string) => Promise<string>
+let run: (method: string, sessionId?: string, terminalHandle?: string) => Promise<string>
+let startWorker: (handle: string, creator: DispatchCreator) => string
+let report: (dispatchId: string) => void
 let refusedAutomation: (method: string, sessionId: string, params: object) => Promise<boolean>
 let saved: object
 let saveTeam: (roles: Record<string, TeamRole>) => Promise<void>
@@ -136,13 +140,32 @@ beforeEach(async () => {
       caller: LOCAL_CLI_RPC_CALLER,
       evidence: { agentSessionId }
     })) !== null
-  run = async (method, sessionId = RANGER_THREAD) => {
+  startWorker = (handle, creator) => {
+    const { id: runId } = db.runs.createRun({
+      objective: 'Ranger run',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
+    })
+    const { id: taskId } = db.tasks.createTask({ runId, spec: 'tidy the memory' })
+    const { id } = db.dispatches.createDispatchContext({
+      taskId,
+      assigneeHandle: handle,
+      creator,
+      maxDepth: 9
+    })
+    return id
+  }
+  report = (id) => db.dispatchCompletion.completeDispatch(id)
+  run = async (method, sessionId = RANGER_THREAD, terminalHandle) => {
     const reply = await dispatcher.dispatch(
       {
         id: 'r',
         authToken: 't',
         method,
-        orchestrationCompatibilityEvidence: { agentSessionId: sessionId }
+        orchestrationCompatibilityEvidence: terminalHandle
+          ? { terminalHandle }
+          : { agentSessionId: sessionId }
       },
       { caller: LOCAL_CLI_RPC_CALLER }
     )
@@ -225,4 +248,30 @@ it('leaves a Member their own automations and the chat’s one-time waits, not a
   expect(await removes({})).toBe(true)
   expect(await removes({ once, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } })).toBe(false)
   expect(await removes({ once })).toBe(true)
+})
+
+it('holds a worker, and a worker it starts, to who asked for it, whoever writes later', async () => {
+  const at = (id: string, who: string | undefined, seconds: number) => ({
+    ...message(id, typed(who)),
+    observedAt: Date.now() + seconds * 1000
+  })
+  const byChat = { kind: 'session' as const, orcaSessionId: testOrcaSessionId(RANGER_THREAD) }
+  const forget = (handle: string) => run('bots.memory.forget', undefined, handle)
+  journals[RANGER_THREAD] = [
+    at('m1', undefined, -60),
+    at('m2', 'lea', -30),
+    at('m3', undefined, 30)
+  ]
+  const worker = startWorker('term_lea', byChat)
+  startWorker('term_helper', { kind: 'terminal', handle: 'term_lea' })
+  expect(await forget('term_lea')).toEqual(REFUSED)
+  expect(await forget('term_helper')).toEqual(REFUSED)
+  report(worker)
+  expect(await forget('term_lea')).toEqual(REFUSED)
+  expect(await run('terminal.create', undefined, 'term_lea')).toBe('ran')
+
+  journals[RANGER_THREAD] = [at('m4', 'lea', -60), at('m5', undefined, -30), at('m6', 'lea', 30)]
+  startWorker('term_maya', byChat)
+  expect(await forget('term_maya')).toBe('ran')
+  expect(await forget('term_nobody')).toBe('ran')
 })

@@ -22,21 +22,28 @@ import {
 } from '../../../../../bots/turns/bot-turn-audience'
 import { sameSession } from '../../../../../bots/turns/bot-turn-for'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
+import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import type { RpcMethod, RpcRequest, RpcStreamingMethod } from '../../../core'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
+import { creatorSession } from '../../orchestration/messaging/bot-recipient'
 import { readBotWriteTurn } from './write-turn'
 
-/** The Members who wrote in the chat's running turn, or the one `opening` starts, by today's roles: not
- *  whom its chat is merely for, as an Admin in a Member's chat is an Admin. `admins`: the team's owners
+/** The Members who wrote in the chat's running turn, the one `opening` starts, or the one that ran at
+ *  that time, by today's roles: not whom its chat is merely for, as an Admin in a Member's chat is an Admin. `admins`: the team's owners
  *  and admins, when nobody else wrote in it. */
 export async function teamInTurn(
   runtime: OrcaRuntimeService,
   { id: botId, shares }: Pick<Bot, 'id' | 'shares'>,
   sessionId: string,
-  opening?: AgentJournalMessageItem
+  opening?: AgentJournalMessageItem | number
 ): Promise<BotTurnTeam> {
   // Shared with no one, nor was when this chat began: nobody to look for.
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
@@ -145,27 +152,56 @@ export function memberTurnRefusal(
   const write = (params ?? {}) as AutomationWrite
   const automation = AUTOMATION_WRITES.has(method.name)
   const sessionId = evidence?.agentSessionId ?? write.callerSessionId
+  const caller = sessionId ?? evidence?.terminalHandle ?? evidence?.paneKey
   return (automation || changesBot(method)) &&
-    sessionId &&
+    caller &&
     transport.pairedDeviceId === undefined &&
     transport.plugin === undefined &&
     isAgentRpcCaller(resolveRpcCallerIdentity(transport))
-    ? refusalInTurn(runtime, sessionId, automation ? write : null)
+    ? refusalInTurn(runtime, { ...evidence, agentSessionId: sessionId }, automation ? write : null)
     : null
 }
 
 async function refusalInTurn(
   runtime: OrcaRuntimeService,
-  sessionId: string,
+  caller: NonNullable<MemberTurnCaller['evidence']>,
   write: AutomationWrite | null
 ): Promise<Refusal | null> {
-  const bot = botOfSession(runtime.parts.bots.records, sessionId)
-  const members = bot ? (await teamInTurn(runtime, bot, sessionId)).members : []
-  return !bot ||
-    members.length === 0 ||
-    (write && isMembersAutomation(runtime, bot.id, members, sessionId, write))
-    ? null
-    : botMemberRefusal(runtime, bot.id)
+  const worker = startingTurn(runtime, caller)
+  for (const chat of worker?.chats ?? [caller.agentSessionId ?? '']) {
+    const bot = botOfSession(runtime.parts.bots.records, chat)
+    const members = bot ? (await teamInTurn(runtime, bot, chat, worker?.at)).members : []
+    // A worker's automation would run as the owner's, so none is a Member's.
+    const own = !worker && write
+    if (
+      bot &&
+      members.length > 0 &&
+      !(own && isMembersAutomation(runtime, bot.id, members, chat, own))
+    ) {
+      return botMemberRefusal(runtime, bot.id)
+    }
+  }
+  return null
+}
+
+/** For a worker, however deep, and after it reported: the chat that started it, with those a /clear
+ *  continued it in, and when. A worker may change the bot no more than who asked for it. */
+function startingTurn(
+  runtime: OrcaRuntimeService,
+  { agentSessionId, terminalHandle, paneKey }: NonNullable<MemberTurnCaller['evidence']>
+): { chats: readonly string[]; at: number } | null {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const worker =
+    agentSessionId && isOrcaSessionId(agentSessionId)
+      ? resolveOrcaSessionParty(agentSessionId, db)
+      : { address: terminalHandle ?? '', paneKey: paneKey ?? null }
+  const { sessionId, startedAt } = creatorSession(db, worker, true)
+  if (!sessionId || !startedAt) {
+    return null
+  }
+  const { lineage } = resolveLineageRunningSession(readAgentSessionRecordStore(), sessionId)
+  // Stored in whole seconds, so up to the end of that one.
+  return { chats: lineage, at: Date.parse(exposeUtcTimestamp(startedAt) ?? '') + 1000 }
 }
 
 /** Whether every automation a call names is a Member's own, or a one-time wait of this chat: the bot's

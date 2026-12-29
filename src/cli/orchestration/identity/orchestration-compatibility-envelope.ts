@@ -51,6 +51,9 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'settings.update'
 ])
 
+/** What changes a bot, its automations or this computer's accounts, which a teammate's worker may not. */
+const NAMES_CALLER_IF_ANY = /^(accounts|automation|bots(?!\.items)|google|skills|webhooks)\./
+
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
 
 function namesChatCaller(method: string): boolean {
@@ -125,8 +128,12 @@ export class OrchestrationRequestEvidence {
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
-    return namesChatCaller(method) && !request.remote && this.chatCaller
-      ? { orchestrationCompatibilityEvidence: this.chatCaller }
+    if (namesChatCaller(method) && !request.remote && this.chatCaller) {
+      return { orchestrationCompatibilityEvidence: this.chatCaller }
+    }
+    const evidence = this.orchestration.orchestrationCompatibilityEvidence
+    return NAMES_CALLER_IF_ANY.test(method) && !request.remote && evidence
+      ? { orchestrationCompatibilityEvidence: evidence }
       : {}
   }
 }

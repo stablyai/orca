@@ -9,6 +9,7 @@ import { mailItemUids } from '../items/bot-item-report-fact'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { isRegisteredLookOpening } from '../look-around/bot-look-around-runtime'
 import { botMemberRefusal } from '../team-share/bot-member-refusal'
+import { hostOwnerName } from '../team-share/bot-share-scoped-view'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../../shared/bot-types'
@@ -180,6 +181,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       return bot ? teamInTurn(runtime, bot, sessionId, message) : { members: [], admins: [] }
     },
     adminNames: (botId) => botMemberRefusal(runtime, botId).data.admins,
+    ownerName: hostOwnerName,
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
