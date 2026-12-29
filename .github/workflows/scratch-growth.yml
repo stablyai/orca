@@ -21,7 +21,7 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: lab }
       - id: a
         run: |
-          J=$(jq -c '[.jobs[] as $j | $j.arch[] as $a | range(1; $j.count + 1) as $n | {kind: $j.kind, shape: $j.shape, arch: $a, n: $n, family: (if $n % 2 == 1 then "ssh-node" else "serve-node" end)}]' lab/growth/run.json); echo "jobs=$J" >> "$GITHUB_OUTPUT"
+          J=$(jq -c '[.jobs[] as $j | $j.arch[] as $a | range(1; $j.count + 1) as $n | {kind: $j.kind, shape: $j.shape, arch: $a, n: $n, rec: (($n - 1) % 3 + 1), family: (if $n % 2 == 1 then "ssh-node" else "serve-node" end)}]' lab/growth/run.json); echo "jobs=$J" >> "$GITHUB_OUTPUT"
           echo "max=$(jq .atOnce lab/growth/run.json)" >> "$GITHUB_OUTPUT"
   measure:
     needs: list
@@ -32,11 +32,12 @@ jobs:
         job: ${{ fromJSON(needs.list.outputs.jobs) }}
     name: ${{ matrix.job.kind }} ${{ matrix.job.shape }} ${{ matrix.job.arch }} ${{ matrix.job.n }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 240
+    timeout-minutes: 120
     env:
       {
         ARCH: '${{ matrix.job.arch }}',
         FAMILY: '${{ matrix.job.family }}',
+        TIMELINE: 'timelines/${{ matrix.job.shape }}-${{ matrix.job.rec }}.json',
         JOB_N: '${{ matrix.job.kind }}-${{ matrix.job.shape }}-${{ matrix.job.arch }}-${{ matrix.job.n }}'
       }
     steps:
@@ -48,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
-          mkdir -p ~/lab/slots ~/dl; cp lab/growth/* ~/lab/; cd ~/lab; gcc -shared -fPIC -O2 -o trimlog.so trimlog.c -ldl -lpthread
+          mkdir -p ~/lab/slots ~/dl; cp -r lab/growth/* ~/lab/; cd ~/lab; gcc -shared -fPIC -O2 -o trimlog.so trimlog.c -ldl -lpthread
           jq -r '.builds | to_entries[] | "\(.key) \(.value)"' run.json | while read -r K V; do
             gh run download -R "$GITHUB_REPOSITORY" "$V" -n "split-$ARCH-$K" -D ~/dl; tar --zstd -xf ~/dl/slot.tar.zst -C slots; rm ~/dl/slot.tar.zst
           done
@@ -58,7 +59,8 @@ jobs:
           sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*; free -m | head -3
       - run: |
           set -euo pipefail
-          cd ~/lab; export ARMS="$(ls slots | paste -sd,)"
+          cd ~/lab; if [ '${{ matrix.job.kind }}' = replay ]; then test -s "$TIMELINE"; fi
+          export ARMS="$(ls slots | paste -sd,)"
           if [ '${{ matrix.job.kind }}' = overlap ]; then export ARMS=main; fi
           taskset -c 3 node session.mjs '${{ matrix.job.kind }}' '${{ matrix.job.shape }}' "growth-$JOB_N.jsonl" 2>&1 | tee harness.log
           ! grep -q '"err"' "growth-$JOB_N.jsonl"

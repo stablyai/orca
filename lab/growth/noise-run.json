@@ -1,0 +1,111 @@
+{
+  "builds": {
+    "main": 52528870922
+  },
+  "copies": [
+    "same",
+    "third"
+  ],
+  "atOnce": 4,
+  "jobs": [
+    {
+      "kind": "replay",
+      "shape": "quiet-1",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "quiet-2",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "quiet-5",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "chat-1",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "chat-2",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "chat-5",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "steady-1",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "steady-2",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "steady-5",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "many-1",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    },
+    {
+      "kind": "replay",
+      "shape": "bursts-1",
+      "arch": [
+        "x64",
+        "arm64"
+      ],
+      "count": 1
+    }
+  ]
+}
