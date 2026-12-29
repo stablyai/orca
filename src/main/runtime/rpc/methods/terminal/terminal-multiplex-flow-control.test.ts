@@ -601,11 +601,11 @@ it.each([
 })
 
 it.each([
-  ['nothing waits', 8 * 1024 * 1024],
-  ['older output waits', 6]
+  ['nothing waits', 8 * 1024 * 1024, 'abcdef\x1b[5n<requested image><recovery image>\x1b[c'],
+  ['older output waits', 6, 'abcdef<requested image><recovery image>\x1b[5n\x1b[c']
 ])(
   'hands back queries dropped behind a requested image once, in order, while %s',
-  async (_when, window) => {
+  async (_when, window, sent) => {
     const { state, runtime, open, receive } = connectionWithSixBytesOfCredit()
     state.ackTotalWindowBytes = window
     const stream = await open(1)
@@ -617,6 +617,9 @@ it.each([
     state.sendFrame = (streamId, opcode, payload, ...rest) => {
       if (opcode === TerminalStreamOpcode.Output) {
         output += decodeTerminalStreamText(payload!)
+      } else if (opcode === TerminalStreamOpcode.SnapshotStart) {
+        const { requestId } = JSON.parse(decodeTerminalStreamText(payload!))
+        output += requestId ? '<requested image>' : '<recovery image>'
       }
       return sendFrame(streamId, opcode, payload, ...rest)
     }
@@ -636,12 +639,14 @@ it.each([
     await state.sendRequestedSnapshot(stream, { requestId: 7 })
     print('later \x1b[c')
     stream.outputBatcher.flush()
-    while (stream.ackInFlightBytes > 0) {
+    await vi.waitFor(() => {
       receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
-    }
+      expect(output.split('\x1b[')).toHaveLength(5)
+    })
 
     expect(duringReads).toEqual([])
-    expect(output).toBe('abcdef\x1b[5n\x1b[ckept \x1b[5nlater \x1b[c')
+    // Output behind the lost block waits for the image that shows it.
+    expect(output).toBe(`${sent}\x1b[5n\x1b[c`)
   }
 )
 
