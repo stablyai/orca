@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import { normalizeComparablePath, normalizeFsPath } from './usage-path-comparison'
@@ -286,6 +287,10 @@ export async function reattributeUsageSourcesForWorktrees<T>(
     ...changedProbes,
     ...unchangedProbes.filter((p) => p?.resolvesElsewhere)
   ].flatMap((probed) => probed?.forms ?? [])
+  // Old cwd keys lowercased the Linux tail too, so they can no longer tell case siblings apart.
+  for (const path of changedPaths.filter(isWslUncPath)) {
+    changedPaths.push(path.toLowerCase())
+  }
   const rowsById = new Map<string, UsageScanWorktreeRef[]>()
   for (const worktree of [...before.values(), ...after.values()]) {
     rowsById.set(worktree.worktreeId, [...(rowsById.get(worktree.worktreeId) ?? []), worktree])

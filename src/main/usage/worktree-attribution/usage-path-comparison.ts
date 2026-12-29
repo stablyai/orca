@@ -1,4 +1,8 @@
 import { posix, win32 } from 'node:path'
+import {
+  foldWslUncPathCaseInsensitiveParts,
+  toWindowsWslNameChars
+} from '#shared/file-access/wsl-paths'
 
 export function looksLikeWindowsPath(pathValue: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(pathValue) || pathValue.startsWith('\\\\')
@@ -6,6 +10,11 @@ export function looksLikeWindowsPath(pathValue: string): boolean {
 
 /** Key for grouping by location: slash/case differences must not fragment one folder into many. */
 export function normalizeComparablePath(pathValue: string, platform = process.platform): string {
+  const wsl = foldWslUncPathCaseInsensitiveParts(pathValue)
+  if (wsl) {
+    // Claude compares these keys again. Keep a literal Linux backslash encoded across both passes.
+    return toWindowsWslNameChars(wsl)
+  }
   // Backslash is a file-name character on POSIX, so only Windows paths fold separators.
   if (platform !== 'win32' && !looksLikeWindowsPath(pathValue)) {
     // macOS treats composed and decomposed spellings as one folder; Linux keeps them distinct.

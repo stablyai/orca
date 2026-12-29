@@ -1,40 +1,15 @@
 import { realpath } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { canonicalizeUsageWorktreePaths } from './usage-worktree-canonicalizer'
-import { looksLikeWindowsPath, normalizeFsPath } from './usage-path-comparison'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
-
-type CanonicalizedUsageWorktreeRef = UsageScanWorktreeRef & { canonicalPath: string }
 
 /** Maps an event's `cwd` to the worktree that contains it, or null when it is outside every one. */
 export type UsageWorktreeResolver = (cwd: string) => UsageScanWorktreeRef | null
 
-function isContainingPath(candidatePath: string, targetPath: string): boolean {
-  const useWin32 = looksLikeWindowsPath(candidatePath) || looksLikeWindowsPath(targetPath)
-  const relativePath = useWin32
-    ? win32.relative(candidatePath, targetPath)
-    : posix.relative(candidatePath, targetPath)
-  if (!relativePath) {
-    return true
-  }
-  // Windows cross-drive relative paths are absolute; reject them to avoid attributing usage to the wrong worktree.
-  const isAbsoluteRelative = useWin32
-    ? win32.isAbsolute(relativePath)
-    : posix.isAbsolute(relativePath)
-  const parentPrefix = useWin32 ? `..${win32.sep}` : `..${posix.sep}`
-  // Only .. and ../ escape; ..name remains a valid child.
-  return (
-    !isAbsoluteRelative &&
-    relativePath !== '..' &&
-    !relativePath.startsWith(parentPrefix) &&
-    relativePath !== '.'
-  )
-}
-
 // Git composes macOS paths while a folder on disk or a logged cwd can be decomposed.
 function comparableFsPath(pathValue: string): string {
-  const normalized = normalizeFsPath(pathValue)
+  const normalized = canonicalWorktreePath(pathValue)
   return process.platform === 'darwin' ? normalized.normalize('NFC') : normalized
 }
 
@@ -48,18 +23,23 @@ async function canonicalizePath(pathValue: string): Promise<string> {
 
 function findContainingWorktree(
   cwd: string,
-  worktrees: readonly CanonicalizedUsageWorktreeRef[]
+  worktreeByPath: ReadonlyMap<string, UsageScanWorktreeRef>
 ): UsageScanWorktreeRef | null {
-  const normalizedCwd = comparableFsPath(cwd)
-  for (const worktree of worktrees) {
-    if (areWorktreePathsEqual(worktree.canonicalPath, normalizedCwd)) {
-      return worktree
+  let candidate = comparableFsPath(cwd)
+  // Canonical WSL keys use / and retain Linux case. win32.relative folds the entire path.
+  const dirname = candidate.startsWith('/') ? posix.dirname : win32.dirname
+  while (true) {
+    const match = worktreeByPath.get(candidate)
+    if (match) {
+      return match
     }
-    if (isContainingPath(worktree.canonicalPath, normalizedCwd)) {
-      return worktree
+    const parent = dirname(candidate)
+    // Never cross from a WSL share into the POSIX root.
+    if (parent === candidate || parent === '//') {
+      return null
     }
+    candidate = parent
   }
-  return null
 }
 
 /** Memoize per cwd within one scan to avoid events × worktrees attribution cost (STA-7724). */
@@ -67,7 +47,6 @@ export async function createUsageWorktreeResolver(
   worktrees: readonly UsageScanWorktreeRef[]
 ): Promise<UsageWorktreeResolver> {
   const canonicalized = await canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
-  // Most sessions run at a worktree root; skip the linear containment scan for those.
   const worktreeByPath = new Map<string, UsageScanWorktreeRef>()
   for (const worktree of canonicalized) {
     if (!worktreeByPath.has(worktree.canonicalPath)) {
@@ -81,8 +60,7 @@ export async function createUsageWorktreeResolver(
     if (memoized !== undefined) {
       return memoized
     }
-    const resolved =
-      worktreeByPath.get(comparableFsPath(cwd)) ?? findContainingWorktree(cwd, canonicalized)
+    const resolved = findContainingWorktree(cwd, worktreeByPath)
     worktreeByCwd.set(cwd, resolved)
     return resolved
   }

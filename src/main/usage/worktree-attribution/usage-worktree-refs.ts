@@ -1,3 +1,4 @@
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { UsageWorktreeRef } from './usage-worktree-metadata'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
@@ -12,7 +13,9 @@ export function getUsageWorktreeFingerprint(
           repoId,
           worktreeId: worktree.worktreeId,
           path: worktree.path,
-          displayName: worktree.displayName
+          displayName: worktree.displayName,
+          // Revisit sources attributed under the old case-insensitive WSL keys once.
+          wslPathVersion: isWslUncPath(worktree.path) ? 2 : undefined
         })
       )
     )
