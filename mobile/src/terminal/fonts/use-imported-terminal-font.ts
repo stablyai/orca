@@ -27,7 +27,8 @@ export function useImportedTerminalFont(): ImportedTerminalFont | null {
             }
             const next = choice ? await read(choice).catch(() => null) : null
             if (active) {
-              settledFileRef.current = fileName
+              // A failed read stays unsettled, so the next focus or storage republish tries it again.
+              settledFileRef.current = choice && !next ? null : fileName
               setFont(next)
             }
           })()

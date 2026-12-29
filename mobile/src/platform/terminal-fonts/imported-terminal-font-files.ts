@@ -76,6 +76,15 @@ async function stagedFileIsFont(file: File): Promise<boolean> {
   }
 }
 
+// Why one at a time: a reset landing between an import's copy and its save deletes the file the save then names.
+let lastFontStoreChange: Promise<unknown> = Promise.resolve()
+
+function afterOtherFontStoreChanges<T>(change: () => Promise<T>): Promise<T> {
+  const done = lastFontStoreChange.then(change, change)
+  lastFontStoreChange = done.catch(() => {})
+  return done
+}
+
 export async function importTerminalFontFile(): Promise<TerminalFontImportResult> {
   const picked = await DocumentPicker.getDocumentAsync({
     type: '*/*',
@@ -86,6 +95,13 @@ export async function importTerminalFontFile(): Promise<TerminalFontImportResult
   if (!asset) {
     return { status: 'canceled' }
   }
+  // The picker stays outside the queue: it can sit open while a reset runs.
+  return afterOtherFontStoreChanges(() => storePickedFontFile(asset))
+}
+
+async function storePickedFontFile(
+  asset: DocumentPicker.DocumentPickerAsset
+): Promise<TerminalFontImportResult> {
   const staged = new File(asset.uri)
   try {
     const extension = importedTerminalFontExtension(asset.name)
@@ -99,7 +115,7 @@ export async function importTerminalFontFile(): Promise<TerminalFontImportResult
     directory.create({ intermediates: true, idempotent: true })
     // Why a fresh name: a terminal may still be loading the previous file when this one lands.
     const fileName = `font-${Date.now()}.${extension}`
-    staged.copy(new File(directory, fileName))
+    await staged.copy(new File(directory, fileName))
     const font = { name: asset.name.replace(/\.[^.]+$/, ''), fileName }
     await saveImportedTerminalFontChoice(font)
     deleteFontFilesExcept(fileName)
@@ -111,9 +127,11 @@ export async function importTerminalFontFile(): Promise<TerminalFontImportResult
   }
 }
 
-export async function clearImportedTerminalFont(): Promise<void> {
-  await saveImportedTerminalFontChoice(null)
-  deleteFontFilesExcept(null)
+export function clearImportedTerminalFont(): Promise<void> {
+  return afterOtherFontStoreChanges(async () => {
+    await saveImportedTerminalFontChoice(null)
+    deleteFontFilesExcept(null)
+  })
 }
 
 function deleteFontFilesExcept(keep: string | null) {
