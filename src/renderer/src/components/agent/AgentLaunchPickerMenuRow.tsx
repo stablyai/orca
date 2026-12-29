@@ -27,12 +27,13 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): NewTabAgentMenuRow {
-  return {
-    agent: entry.agent,
-    kind: surface === 'chat' ? 'chat' : 'cli',
+  const target = {
     executionHostId: entry.rows[0]?.executionHostId,
     ...(entry.copy ? { copy: entry.copy } : {})
   }
+  return surface === 'chat'
+    ? { agent: entry.agent, kind: 'chat', ...target }
+    : { agent: entry.agent, kind: 'cli', ...target }
 }
 
 export type AgentPickerMenuLaunch = (

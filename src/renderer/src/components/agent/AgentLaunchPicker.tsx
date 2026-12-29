@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { sayStartPageSessionOption } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -121,7 +122,7 @@ export const AgentLaunchPicker = memo(
     worktreeId?: string
     value?: AgentPickerDraft
     draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
-    agent: AgentPickerEntry['agent'] | null
+    agent: string | null
     disabled?: boolean
     /** Agents only: no models, effort or Open as. */
     setupDisabled?: boolean
@@ -188,7 +189,6 @@ export const AgentLaunchPicker = memo(
       [open, getPendingEntries]
     )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
-    // Why: typing on the closed trigger opens the menu with that key already in the search field.
     const { initialQuery, setInitialQuery, loadingRows, onLoadingKeyDown } =
       useAgentLaunchPickerTypedQuery()
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
@@ -206,42 +206,42 @@ export const AgentLaunchPicker = memo(
       [onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
+    const tuiAgent = agent && isTuiAgent(agent) ? agent : null
     const observedEntries = useAgentLaunchPickerInventory(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      (open ? selected : undefined) ?? agent ?? undefined,
+      (open ? selected : undefined) ?? tuiAgent ?? undefined,
       chip ? 'chat' : 'configured',
       closedAgentPickerReads(chip, !setupDisabled && triggerLabel === undefined, value)
     )
     const entries = suppliedEntries ?? observedEntries
-    const ownsCatalog = suppliedEntries !== undefined
     const selectAgent = useCallback(
       (next: AgentPickerEntry['agent']) => {
         setSelected(next)
-        if (ownsCatalog) {
+        if (suppliedEntries !== undefined) {
           onCatalogOpen?.(next)
         }
       },
-      [ownsCatalog, onCatalogOpen]
+      [suppliedEntries, onCatalogOpen]
     )
     const runLaunch = useCallback<ComponentProps<typeof AgentLaunchPickerMenu>['runLaunch']>(
       (row, draft, entry) =>
-        onPick(
-          row.agent,
-          draft,
-          entry,
-          // Re-selecting an agent preserves the form's surface; a new chat row chooses Chat.
-          !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
-        ),
+        isTuiAgent(row.agent)
+          ? onPick(
+              row.agent,
+              draft,
+              entry,
+              !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
+            )
+          : false,
       [onPick, agent]
     )
-    const catalogAgent = open && suppliedEntries ? (agent ?? undefined) : undefined
     useEffect(() => {
-      if (catalogAgent) {
-        onCatalogOpen?.(catalogAgent)
+      if (open && suppliedEntries && tuiAgent) {
+        onCatalogOpen?.(tuiAgent)
       }
-    }, [catalogAgent, onCatalogOpen])
+    }, [open, suppliedEntries, tuiAgent, onCatalogOpen])
     const chosen = !LaunchDefaultsFields && !suppliedEntries && (chip ? 'options' : true)
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
@@ -317,23 +317,19 @@ export const AgentLaunchPicker = memo(
     const formSurface = shownSurface ?? draft?.surface ?? entry?.defaultSurface
     const surface = cli ? 'terminal' : setupShown ? formSurface : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
-    // A form field shows the surface at its right edge, so the agent name stays plain.
     const surfaceAside = chip || triggerLabel !== undefined || !agent ? undefined : surface
-    const agentLabel = agent
-      ? surfaceAside
-        ? (entry?.label ?? getAgentLabel(agent))
-        : surface === 'terminal'
-          ? rowLabel({ kind: 'cli', agent }, t)
+    const baseLabel = entry?.label ?? (agent ? getAgentLabel(agent) : selectLabel)
+    const agentLabel = !agent
+      ? (emptyLabel ?? selectLabel)
+      : surfaceAside
+        ? baseLabel
+        : surface === 'terminal' && tuiAgent
+          ? rowLabel({ kind: 'cli', agent: tuiAgent }, t)
           : surface === 'chat'
-            ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
-            : (entry?.label ?? getAgentLabel(agent))
-      : (emptyLabel ?? selectLabel)
-    // The pill leads with the model, as a chat's does, and says when it opens a terminal instead.
+            ? `${baseLabel} ${t('agentPicker.chatTag', '(Chat)')}`
+            : baseLabel
     const terminalPill = chip && agent && triggerLabel === undefined && surface === 'terminal'
-    const shownLabel =
-      triggerLabel ??
-      (terminalPill ? (summary.model ?? entry?.label ?? getAgentLabel(agent)) : agentLabel)
-    const inTerminal = t('agentPicker.inTerminal', 'in terminal')
+    const shownLabel = triggerLabel ?? (terminalPill ? (summary.model ?? baseLabel) : agentLabel)
     const shownDetail = triggerLabel
       ? triggerDetail
       : terminalPill
@@ -344,10 +340,9 @@ export const AgentLaunchPicker = memo(
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel
-        : `${selectLabel}, ${[shownLabel, shownDetail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
+        : `${selectLabel}, ${[shownLabel, shownDetail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${t('agentPicker.inTerminal', 'in terminal')}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
-    // Why: with no entries the setup dropdown has nothing to search and renders blank.
     const searchable = setupDisabled || entries.length > 0
     const zeroReady =
       !pending && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
@@ -368,7 +363,7 @@ export const AgentLaunchPicker = memo(
     const defaultChoice =
       triggerLabel !== undefined && (!chip || Boolean(triggerIcon))
         ? null
-        : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
+        : (tuiAgent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={chip ? 'min-w-0 max-w-full' : 'min-w-0 space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!chip}>
@@ -477,7 +472,7 @@ export const AgentLaunchPicker = memo(
                   entries={entries}
                   pendingEntries={pendingEntries}
                   pending={Boolean(getPendingEntries)}
-                  agent={agent}
+                  agent={tuiAgent}
                   value={value}
                   draftForEntry={draftForEntry}
                   draftScope={draftScope ?? ownDraftScope}

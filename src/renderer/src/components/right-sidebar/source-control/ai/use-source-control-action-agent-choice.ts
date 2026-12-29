@@ -8,6 +8,7 @@ import { pickSourceControlLaunchAgent } from '../../../../../../shared/source-co
 import type { SelectedSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
@@ -62,6 +63,7 @@ export function useSourceControlActionAgentChoice(args: {
             observation.model.rows
               .filter((row) => row.kind !== 'chat-unavailable')
               .map((row) => row.agent)
+              .filter(isTuiAgent)
           )
         ]
       : (detectedIds ?? NO_AGENTS)

@@ -73,7 +73,11 @@ import {
 import { saveAgentUserArgs } from './agent-user-args-save'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
-
+export type AgentCatalogSlots = {
+  installedExtraCount?: number
+  installedAction?: React.ReactNode
+  installedFooter?: React.ReactNode
+}
 export function AgentLaunchSettingsCatalog({
   settings,
   mutate,
@@ -85,6 +89,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported = true,
   nativeChatPermissionsSupported = false,
   chatOwnSupported = false,
+  catalogSlots,
   local
 }: {
   settings: AgentLaunchSettings
@@ -97,6 +102,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported?: boolean
   nativeChatPermissionsSupported?: boolean
   chatOwnSupported?: boolean
+  catalogSlots?: AgentCatalogSlots
   local?: LocalAgentSettings
 }): React.JSX.Element {
   const t = useTranslate()
@@ -388,6 +394,7 @@ export function AgentLaunchSettingsCatalog({
         }}
         getRowProps={baseCard.rowProps}
         getCopyRows={copyRows}
+        {...catalogSlots}
       />
     </ResetUndoSessionContext>
   )
