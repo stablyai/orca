@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { useNativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { nativeChatUserMessageFolds } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import {
   NATIVE_CHAT_UNKERNED_CSS,
@@ -25,6 +26,7 @@ export function NativeChatUserMessageFold({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const { open, setOpen } = useNativeChatDisclosure(`user-message:${messageId}`, false)
   const finding = useNativeChatFindQuery().length > 0
   const longText = useMemo(() => nativeChatUserMessageFolds(markdown), [markdown])
@@ -97,6 +99,9 @@ export function NativeChatUserMessageFold({
             aria-expanded={open}
             aria-controls={clipId}
             onClick={() => {
+              if (!open) {
+                transcriptScroll?.readerLeavesEnd()
+              }
               toggledRef.current = true
               setOpen(!open)
             }}

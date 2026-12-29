@@ -14,6 +14,7 @@ import {
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_CLASS,
@@ -114,6 +115,7 @@ export function NativeChatEventDetails({
   children: React.ReactNode
 }) {
   const t = useTranslate()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const body = useRef<HTMLDivElement | null>(null)
   const [cut, setCut] = useState(false)
   const [chosenFull, setFull] = useState(!clamp)
@@ -159,7 +161,12 @@ export function NativeChatEventDetails({
           type="button"
           aria-expanded={full}
           className="mt-1.5 rounded-sm text-xs font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => setFull(!full)}
+          onClick={() => {
+            if (!full) {
+              transcriptScroll?.readerLeavesEnd()
+            }
+            setFull(!full)
+          }}
         >
           {full
             ? t('components.native-chat.eventRow.showLess', 'Show less')

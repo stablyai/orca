@@ -12,6 +12,7 @@ import {
 import { useAgentMessageSenderName } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { nativeChatTimelineChevronStateClass } from '../events/native-chat-timeline-row'
@@ -37,6 +38,7 @@ export function NativeChatFoldedMailMessageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const { findActive } = useContext(NativeChatToolRunWindowContext)
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const [open, setOpen] = useState(false)
   const resolvedName = useAgentMessageSenderName(item.sender, worktreeId, target)
   const label = isItemMail ? itemLabel : foldedMailSenderLabel(item.sender, resolvedName, fallback)
@@ -57,7 +59,12 @@ export function NativeChatFoldedMailMessageRow({
             type="button"
             aria-expanded={bodyShown}
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => setOpen((current) => !current)}
+            onClick={() => {
+              if (!open) {
+                transcriptScroll?.readerLeavesEnd()
+              }
+              setOpen(!open)
+            }}
           >
             <span className="sr-only">
               {[label, item.typeLabel, item.subject].filter(Boolean).join(', ')}
