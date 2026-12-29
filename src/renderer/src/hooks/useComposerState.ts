@@ -31,6 +31,7 @@ export type UseComposerStateResult = {
   /** Reads refs, so only from an effect or event. */
   readFilled: () => ComposerFilled
   hasStoppedForSetup: boolean
+  isRestoredTarget: boolean
   /** Every host this client knows, whichever project is selected. */
   hosts: readonly ExecutionHostRegistryEntry[]
   pendingProjectGroupId: string | null
@@ -57,6 +58,7 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     snapshotSource: composerSnapshotSource(groups),
     readFilled: () => readComposerFilled(groups),
     hasStoppedForSetup: groups.asyncComposerState.hasStoppedForSetup,
+    isRestoredTarget: groups.runtimeTargetSelection.isRestoredTarget,
     hosts: groups.composerTargetStore.hostOptions,
     pendingProjectGroupId: groups.initialTargetState.pendingProjectGroupId,
     awaitingProjectChoice: groups.initialTargetState.awaitingProjectChoice,

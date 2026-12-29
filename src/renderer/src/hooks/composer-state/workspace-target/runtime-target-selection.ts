@@ -2,6 +2,7 @@ import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-h
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
 import { useMemo } from 'react'
+import { useIsRestoredTarget } from './use-is-restored-target'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -155,6 +156,14 @@ export function useComposerRuntimeTargetSelection(
       ? selectedWorkspaceTarget.target.repo
       : undefined
 
+  const { initialChoices, initialRepoId, initialWorkspaceTarget } = groups.composerTargetStore
+  const isRestoredTarget = useIsRestoredTarget(
+    initialChoices && initialRepoId
+      ? { repoId: initialRepoId, hostId: initialWorkspaceTarget?.hostId ?? null }
+      : null,
+    { repoId: resolvedRepoId, hostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null }
+  )
+
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
@@ -289,6 +298,7 @@ export function useComposerRuntimeTargetSelection(
 
   return {
     isProjectGroupTarget,
+    isRestoredTarget,
     folderSourceRepos,
     folderTargetRuntimeEnvironmentId,
     folderTargetConnectionId,

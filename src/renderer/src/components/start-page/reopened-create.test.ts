@@ -7,6 +7,7 @@ import { loadQuickStartupPlan } from '@/hooks/composer-state/submission/load-qui
 import { useAppStore } from '@/store'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubPrStartPoint } from '#shared/worktree/types'
+import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
@@ -72,6 +73,29 @@ function clickReopen(): void {
 }
 
 const requests = () => Object.values(store().pendingWorktreeCreations).map(({ request }) => request)
+
+const asksForSetup: RepoHookSettings = {
+  mode: 'auto',
+  setupRunPolicy: 'ask',
+  scripts: { setup: 'make', archive: '' }
+}
+
+/** Issue lookups stay open until the returned function fails the last one. */
+function holdIssueLookup(): () => void {
+  let fail = () => {}
+  const known = window.api
+  const workItem = () => new Promise((_, reject) => (fail = () => reject(new Error('timed out'))))
+  const check = async () => ({ hasHooks: false, hooks: null, mayNeedUpdate: false })
+  window.api = new Proxy(known, {
+    get: (api, key) =>
+      key === 'gh'
+        ? { workItem, repoSlug: async () => ({ owner: 'acme', repo: 'shop' }) }
+        : key === 'hooks'
+          ? { check }
+          : Reflect.get(api, key)
+  })
+  return () => fail()
+}
 
 // Fake time doesn't wait for a real import, so load it before the first create.
 beforeAll(async () => {
@@ -234,32 +258,8 @@ it.each([
 ] as const)(
   'reopens on the picked branch after a lookup failed late; %s comes back as %s',
   async (picked, reopened) => {
-    const [repo] = store().repos
-    useAppStore.setState({
-      repos: [
-        {
-          ...repo!,
-          hookSettings: {
-            mode: 'auto',
-            setupRunPolicy: 'ask',
-            scripts: { setup: 'make', archive: '' }
-          }
-        }
-      ]
-    })
-    let failLookup = () => {}
-    const known = window.api
-    const workItem = () =>
-      new Promise((_, reject) => (failLookup = () => reject(new Error('timed out'))))
-    const check = async () => ({ hasHooks: false, hooks: null, mayNeedUpdate: false })
-    window.api = new Proxy(known, {
-      get: (api, key) =>
-        key === 'gh'
-          ? { workItem, repoSlug: async () => ({ owner: 'acme', repo: 'shop' }) }
-          : key === 'hooks'
-            ? { check }
-            : Reflect.get(api, key)
-    })
+    useAppStore.setState({ repos: [{ ...store().repos[0]!, hookSettings: asksForSetup }] })
+    const failLookup = holdIssueLookup()
     let form = openForm()
     await pass(50)
     act(() => form.card().onNameValueChange('#12'))
@@ -286,3 +286,74 @@ it.each([
     ])
   }
 )
+
+it('keeps a reopened branch and Skip off another host whose project has the same repo id', async () => {
+  const repo = { ...store().repos[0]!, hookSettings: asksForSetup }
+  const box = 'ssh:box' as const
+  const setup = (id: string, hostId: 'local' | typeof box) => ({
+    id,
+    projectId: `project-${id}`,
+    hostId,
+    repoId: repo.id,
+    path: repo.path,
+    displayName: id,
+    setupState: 'ready' as const,
+    setupMethod: 'legacy-repo' as const,
+    createdAt: 0,
+    updatedAt: 0
+  })
+  const project = (id: string) => ({
+    id: `project-${id}`,
+    displayName: id,
+    badgeColor: '#000',
+    sourceRepoIds: [repo.id],
+    createdAt: 0,
+    updatedAt: 0
+  })
+  const failLookup = holdIssueLookup()
+  for (const removed of [false, true]) {
+    useAppStore.setState({
+      pendingWorktreeCreations: {},
+      sshTargetLabels: new Map([['box', 'box']]),
+      repos: [repo, { ...repo, connectionId: 'box' }],
+      projects: [project('here'), project('there')],
+      projectHostSetups: [setup('here', 'local'), setup('there', box)]
+    })
+    store().openModal('new-workspace-composer', {
+      initialRepoId: repo.id,
+      initialWorkspaceTarget: {
+        projectId: 'project-here',
+        hostId: 'local',
+        projectHostSetupId: 'here'
+      }
+    })
+    let form = openForm()
+    await pass(50)
+    act(() => form.card().onNameValueChange('#12'))
+    act(() => form.card().onBaseBranchChange!('origin/release'))
+    act(() => form.card().onSetupDecisionChange('skip'))
+    act(() => form.card().onCreate())
+    await pass(2000)
+    form.close()
+    failLookup()
+    await pass(10)
+    if (removed) {
+      useAppStore.setState(({ repos, projectHostSetups }) => ({
+        repos: repos.slice(1),
+        projectHostSetups: projectHostSetups.slice(1)
+      }))
+    }
+    act(() => clickReopen())
+    form = openForm()
+    await pass(50)
+    expect(form.card().selectedProjectId).toBe(removed ? null : 'project-here')
+    act(() => form.card().onProjectChange('project-there'))
+    await pass(50)
+    expect(form.card()).toMatchObject({
+      selectedRepoExecutionHostId: box,
+      baseBranch: undefined,
+      setupDecision: null
+    })
+    form.close()
+  }
+})

@@ -16,9 +16,10 @@ import {
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
+import { isSameRepoOnHost, type RepoOnHost } from '../workspace-target/use-is-restored-target'
 
 type CheckPhase = 'background' | 'submit'
-type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
+type KeptChoice = RepoOnHost & { decision: 'run' | 'skip' }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
 export function useSetupScript({
@@ -29,6 +30,7 @@ export function useSetupScript({
   support,
   enabled,
   initialChoice,
+  isRestoredTarget,
   keepsChoice
 }: {
   repoId: string
@@ -40,6 +42,8 @@ export function useSetupScript({
   enabled: boolean
   /** What a saved draft had chosen, for its own repo. */
   initialChoice: KeptChoice | null
+  /** False once a reopened form has been on another repo. */
+  isRestoredTarget: boolean
   /** The start page's Run/Skip stands until its user changes it, also after a new answer. */
   keepsChoice: boolean
 }) {
@@ -47,7 +51,10 @@ export function useSetupScript({
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
-  const keptDecision = keepsChoice && keptChoice?.repoId === repoId ? keptChoice.decision : null
+  const keptDecision =
+    keepsChoice && keptChoice && isSameRepoOnHost(keptChoice, { repoId, hostId: executionHostId })
+      ? keptChoice.decision
+      : null
   /** The Skip a reopened dialog starts with, until its user picks. */
   const reopenedChoiceRef = useRef(keepsChoice ? null : initialChoice)
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
@@ -141,20 +148,20 @@ export function useSetupScript({
 
   // A new script or policy drops a choice that is not kept, also when the default stays the same.
   useEffect(() => {
-    const reopened = reopenedChoiceRef.current
-    setDecision(keptDecision ?? (reopened?.repoId === repoId ? reopened.decision : defaultDecision))
-  }, [keptDecision, defaultDecision, repoId, setupKey, shouldWaitForSetupCheck])
+    const reopened = isRestoredTarget ? reopenedChoiceRef.current : null
+    setDecision(keptDecision ?? reopened?.decision ?? defaultDecision)
+  }, [keptDecision, defaultDecision, isRestoredTarget, repoId, setupKey, shouldWaitForSetupCheck])
 
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
       if (keepsChoice) {
-        setKeptChoice({ repoId, decision: choice })
+        setKeptChoice({ repoId, hostId: executionHostId, decision: choice })
       } else {
         reopenedChoiceRef.current = null
       }
     },
-    [keepsChoice, repoId]
+    [executionHostId, keepsChoice, repoId]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision

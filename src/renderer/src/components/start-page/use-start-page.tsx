@@ -59,6 +59,7 @@ type StartPageArgs = {
     | 'readFilled'
     | 'pendingProjectGroupId'
     | 'awaitingProjectChoice'
+    | 'isRestoredTarget'
   >
   taskBox: StartPageTaskSource | undefined
   noProject: NoProjectChoice
@@ -203,7 +204,7 @@ function useStartPageInputs({
 function usePageDraft(
   {
     modalData,
-    composer: { cardProps, snapshotSource, readFilled, awaitingProjectChoice },
+    composer: { cardProps, snapshotSource, readFilled, awaitingProjectChoice, isRestoredTarget },
     taskBox,
     noProject,
     agent,
@@ -244,7 +245,8 @@ function usePageDraft(
       snapshotSource.ephemeralVmRecipeId
     ]),
     cardProps.selectedRepoProjectId,
-    modalData.resumed?.members
+    modalData.resumed?.members,
+    isRestoredTarget
   )
   const readResume = (): ComposerModalData =>
     startPageResume({

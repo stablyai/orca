@@ -22,7 +22,6 @@ import {
 } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
-import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import {
   AgentSettingsDialog,
   ComposerAddProjectDialog
@@ -190,17 +189,8 @@ function useComposerLaunch(
     const createOptions = readCreateOptions()
     const resume = readResume()
     const openForm = (): void => {
-      const { projectHostSetups, repos } = useAppStore.getState()
-      const { projectHostSetupId, hostId } = resume.initialWorkspaceTarget ?? {}
       appStoreActions.openModal('new-workspace-composer', {
         ...resume,
-        // A setup entry removed since would leave the form without its project. Once the project
-        // is gone too, that is right: another one must not take over its branches.
-        ...(projectHostSetupId &&
-        repos.some(({ id }) => id === resume.initialRepoId) &&
-        !canPinProjectHostSetup(projectHostSetups, projectHostSetupId, hostId)
-          ? { initialWorkspaceTarget: undefined }
-          : {}),
         resumed: resume.resumed && {
           ...resume.resumed,
           agentWasInUse: resume.resumed.agent?.agent === quickAgent,

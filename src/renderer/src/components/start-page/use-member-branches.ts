@@ -15,17 +15,18 @@ export function useMemberBranches(
   target: string,
   /** Null until the form has found its project. */
   projectId: string | null | undefined,
-  saved: SavedMemberBranches | undefined
+  saved: SavedMemberBranches | undefined,
+  isRestoredTarget: boolean
 ): SavedMemberBranches | undefined {
   const draft = useSyncExternalStore(subscribeComposerMemberBaseBranches, () =>
     getComposerMemberDraft(form, projectId)
   )
   useEffect(() => () => clearComposerFormMemberDrafts(form), [form, target])
   useEffect(() => {
-    if (projectId && saved?.projectId === projectId) {
+    if (isRestoredTarget && projectId && saved?.projectId === projectId) {
       restoreComposerMemberDraft(form, projectId, saved.draft)
     }
-  }, [form, projectId, saved])
+  }, [form, isRestoredTarget, projectId, saved])
   if (!projectId) {
     return saved
   }
