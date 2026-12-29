@@ -128,3 +128,13 @@ arm64 Mac, 40 of each (52497555474): prev 18, upgrade 14, reverse 16, before 20 
 275 lines. upgrade - prev -10.0 points (-27.0 to +7.8), reverse - prev -5.0 (-22.4 to +12.8): not blocking, and no doubling is due.
 
 arm64 Mac lot, set before any of it ran: rounds 4901-5010, t-mup, t-fup and tu-fup, 20 of each, on the builds of the same two commits.
+
+Results of the first lots (52529081078, 52542124967): Linux PASS (main 27 of 104 repeat, fix 0 of 124). Windows: no repeat in main or fix,
+and the race never came up. arm64 Mac: none in main (0 of 20) or fix (0 of 40), race met in 3 fix sessions; one fix session's kept lines
+miss the switch, so it proves nothing. The Mac's release run, untraced, repeated in 14 to 20 of 40, so the trace probably hides it there.
+
+Added before any of its sessions: the Mac once more without the trace, rounds 5101-5210, q-mup and q-fup, 20 of each.
+
+- The same PASS for the fix: no repeat, no missing line.
+- It counts as proof on the Mac only if main repeats in at least 5 of its 20. Otherwise "no harm shown" is all it says. No further lot.
+- Both lots are reported.

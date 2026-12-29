@@ -1,18 +1,18 @@
 {
-  "note": "arm64 Mac lot",
+  "note": "arm64 Mac, untraced",
   "builds": {
     "macos-15": "52535512059"
   },
   "jobs": [
     {
       "os": "macos-15",
-      "rounds": "4901 4902 4903 4904 4905 4906 4907 4908 4909 4910",
-      "kinds": "t-mup t-fup tu-fup"
+      "rounds": "5101 5102 5103 5104 5105 5106 5107 5108 5109 5110",
+      "kinds": "q-mup q-fup"
     },
     {
       "os": "macos-15",
-      "rounds": "5001 5002 5003 5004 5005 5006 5007 5008 5009 5010",
-      "kinds": "t-mup t-fup tu-fup"
+      "rounds": "5201 5202 5203 5204 5205 5206 5207 5208 5209 5210",
+      "kinds": "q-mup q-fup"
     }
   ]
 }
