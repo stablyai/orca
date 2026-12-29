@@ -36,10 +36,14 @@ fake.forced.set(LINEAR_START, {
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
-    parts: { bots: { records: { assertEnabled: () => {} } } },
-    notifyConnectorStatusChanged: () => {},
-    getConnectorCloud: () =>
-      new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
+    parts: {
+      bots: {
+        notifyConnectorStatusChanged: () => {},
+        getConnectorCloud: () =>
+          new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch),
+        records: { assertEnabled: () => {} }
+      }
+    }
   }
 } as unknown as RpcContext
 

@@ -22,8 +22,10 @@ import {
 import { SectionHeaderCollapseAffordance } from '../../worktree-list/rows/SectionHeaderCollapseAffordance'
 import { SectionHeaderIcon } from '../../worktree-list/rows/SectionHeaderIcon'
 import type { ProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
+import { FolderGroupWslBridgeOfflineIndicator } from '@/components/sidebar/worktree-list/rows/FolderGroupWslBridgeOfflineIndicator'
+import { ThreadHeadingWslMark } from './ThreadWslMarks'
 import { ThreadMarkGlyph } from './ThreadMarkGlyph'
-import { ARCHIVED_GROUP_KEY, type ThreadListHeader } from './unified-thread-rows'
+import { isSectionKey, type ThreadListHeader } from './unified-thread-rows'
 
 const createInProjectGroup = (group: ProjectGroup): void =>
   appStoreActions.openModal('new-workspace-composer', {
@@ -34,20 +36,23 @@ const createInProjectGroup = (group: ProjectGroup): void =>
 /** The workspace list's project heading, without its drag handle. */
 export function UnifiedThreadGroupHeader({
   row,
+  offline,
   projectGroups,
   projectActions,
   groupDialogs,
   onToggleAll
 }: {
   row: ThreadListHeader
+  /** The ended WSL bridge left its project offline. */
+  offline: boolean
   projectGroups: readonly ProjectGroup[]
   projectActions: RepoHeaderProjectActions
   groupDialogs: ProjectGroupDialogs
   onToggleAll: (() => void) | null
 }): React.JSX.Element {
   const { repo, projectGroup } = row
-  // Done stands beside the sidebar's sections, so it is titled like them.
-  const isSection = row.key === ARCHIVED_GROUP_KEY
+  // Snoozed and Done stand beside the sidebar's sections, so they are titled like them.
+  const isSection = isSectionKey(row.key)
   // Alt-click folds every project, as on the cards' headings.
   const toggle = ({ altKey }: { altKey: boolean }): void =>
     altKey && onToggleAll && !isSection
@@ -118,6 +123,16 @@ export function UnifiedThreadGroupHeader({
               {row.label}
             </span>
             <SectionHeaderCollapseAffordance collapsed={row.folded} besideTitle onToggle={toggle} />
+            {repo ? (
+              <ThreadHeadingWslMark repo={repo} offline={offline} />
+            ) : projectGroup && offline ? (
+              <FolderGroupWslBridgeOfflineIndicator
+                group={projectGroup}
+                label={row.label}
+                hostId={getRepoExecutionHostId(projectGroup)}
+                onDelete={groupDialogs.handleDeleteProjectGroup}
+              />
+            ) : null}
           </div>
           {row.mark || row.count !== undefined ? (
             // Ends where the rows' corners end.

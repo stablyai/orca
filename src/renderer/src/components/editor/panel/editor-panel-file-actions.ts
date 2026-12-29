@@ -53,6 +53,7 @@ export function editorPanelFileActions(
       },
       {
         sourceFileId: file.id,
+        focusEditor: true,
         ...editorViewPlacement(useAppStore.getState(), file, viewStateId)
       }
     )
