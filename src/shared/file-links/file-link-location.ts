@@ -75,8 +75,12 @@ export function parseLineHashFragment(hash: string): LineHashLocation | null {
   return parseLineColumn(match[1], match[2])
 }
 
+/** The `:10`, `:10:5` or `:10-20` / `:10:5-20:2` range after a path; captures the first line and column. */
+export const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-\d+(?::\d+)?)?`
+const FILE_LINK_LOCATION_REGEX = new RegExp(`^(.*?)(?:${LINE_SUFFIX_SOURCE})?$`)
+
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
-  const match = /^(.*?)(?::(\d+))?(?::(\d+))?$/.exec(value)
+  const match = FILE_LINK_LOCATION_REGEX.exec(value)
   const pathText = match?.[1]
   if (!pathText) {
     return null
@@ -85,7 +89,10 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   return { pathText, ...parseLineColumn(match[2], match[3]) }
 }
 
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]*\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+const BARE_FILE_LOCATION_PATTERN = new RegExp(
+  String.raw`^[^\s:/\\]*\.[\p{L}\p{N}_+-]+${LINE_SUFFIX_SOURCE}$`,
+  'u'
+)
 
 /** Same-folder file:line text can look like a URL scheme. */
 export function isBareFileLinkLocation(value: string): boolean {
