@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -290,7 +290,7 @@ function ContextUsageCard({
 
 /** The card opens without taking focus, so the ring's own scroll keys move it. */
 function scrollCardByKey(
-  event: KeyboardEvent<HTMLButtonElement>,
+  event: React.KeyboardEvent<HTMLButtonElement>,
   scroller: HTMLDivElement | null
 ): void {
   if (!scroller || event.altKey || event.ctrlKey || event.metaKey) {
