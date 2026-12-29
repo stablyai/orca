@@ -1,7 +1,7 @@
 // A comment's images and files on the phone, as the desktop draws them: images fitted to the card (one
 // at its own shape, two side by side, more in rows of three; past six, five and a "+N"), read from the
 // bot's host, opening the image viewer over all of them; files as buttons that open like file links.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Image,
   Platform,
@@ -58,6 +58,26 @@ function Tile({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [aspect, setAspect] = useState<number | null>(null)
+  // React Native Web's load event has no source dimensions. Measure only a lone image.
+  const singleUri = height === null ? uri : null
+  useEffect(() => {
+    if (!singleUri) {
+      return
+    }
+    let live = true
+    Image.getSize(
+      singleUri,
+      (w, h) => {
+        if (live && w > 0 && h > 0) {
+          setAspect(w / h)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      live = false
+    }
+  }, [singleUri])
   // One image keeps its own shape, up to the card's width and 220 pt tall.
   const size =
     height !== null
@@ -86,15 +106,7 @@ function Tile({
       accessibilityLabel={image.label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image
-        source={{ uri }}
-        style={styles.image}
-        resizeMode="cover"
-        onLoad={({ nativeEvent }) =>
-          nativeEvent.source.height > 0 &&
-          setAspect(nativeEvent.source.width / nativeEvent.source.height)
-        }
-      />
+      <Image source={{ uri }} style={styles.image} resizeMode="cover" />
     </Pressable>
   )
 }
