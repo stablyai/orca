@@ -170,6 +170,7 @@ export class TelegramHostService {
   stop(): void {
     this.started = false
     this.bridge.stopWatching()
+    this.stateStore.stopRetries()
     void this.poller.stopAll().finally(() => void this.stateStore.flush().catch(() => undefined))
     ;[this.clients, this.retries].forEach((m) => m.clear())
     this.replies.clear()

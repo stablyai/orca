@@ -39,7 +39,9 @@ export class TelegramStateStore {
   private dirty = false
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   private retryTimer: ReturnType<typeof setTimeout> | undefined
-  private failedSaves = 0
+  private saveFailing = false
+  private retries = 0
+  private retriesStopped = false
   private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(
@@ -311,7 +313,8 @@ export class TelegramStateStore {
     this.dirty = false
     return this.persist().then(
       () => {
-        this.failedSaves = 0
+        this.saveFailing = false
+        this.retries = 0
       },
       (error: unknown) => {
         this.dirty = true
@@ -321,15 +324,28 @@ export class TelegramStateStore {
     )
   }
 
+  /** A stopped service's late retry would overwrite what its successor saved to the same file. */
+  stopRetries(): void {
+    this.retriesStopped = true
+    clearTimeout(this.retryTimer)
+  }
+
   /** A quiet bot may not change again before Orca quits, so don't wait for the next change. */
   private retrySave(error: unknown): void {
-    if (this.failedSaves === 0) {
-      console.warn('[telegram] Failed to save state file, retrying:', error)
+    if (!this.saveFailing) {
+      this.saveFailing = true
+      console.warn('[telegram] Failed to save state file:', error)
     }
-    const delayMs = Math.min(MAX_SAVE_RETRY_MS, SAVE_RETRY_MS * 2 ** this.failedSaves)
-    this.failedSaves += 1
     clearTimeout(this.retryTimer)
-    this.retryTimer = setTimeout(() => void this.flush().catch(() => undefined), delayMs)
+    if (this.retriesStopped) {
+      return
+    }
+    // Only retries stretch the delay: a busy bot's own failed saves must not.
+    const delayMs = Math.min(MAX_SAVE_RETRY_MS, SAVE_RETRY_MS * 2 ** this.retries)
+    this.retryTimer = setTimeout(() => {
+      this.retries += 1
+      void this.flush().catch(() => undefined)
+    }, delayMs)
     this.retryTimer.unref?.()
   }
 
