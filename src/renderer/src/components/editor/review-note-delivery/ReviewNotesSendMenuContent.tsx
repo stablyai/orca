@@ -37,6 +37,11 @@ import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agen
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
 import React, { useCallback } from 'react'
 import { useNotesSendTargets } from './use-notes-send-targets'
+import { useNotesSendBotChatTargets } from './use-notes-send-bot-chat-targets'
+import { BotChatTargetMenuItems } from './BotChatTargetMenuItems'
+import { sendNotesToBotChat } from './send-notes-to-bot-chat'
+import { formatTimeAgo } from './notes-send-time-ago'
+import type { NotesSendBotChatTarget } from './notes-send-bot-chat-targets'
 
 export function ReviewNotesSendMenuContent({
   worktreeId,
@@ -71,6 +76,8 @@ export function ReviewNotesSendMenuContent({
 
   const viewActive = useAppStateViewActive()
   const now = useNow(30_000, viewActive)
+  // Adding a quote to a chat puts it in that chat's composer, which a bot chat on another host has none of.
+  const botChatTargets = useNotesSendBotChatTargets(worktreeId, mode === 'send')
 
   const runNotesSend = useCallback(
     (
@@ -170,6 +177,27 @@ export function ReviewNotesSendMenuContent({
     )
   }
 
+  const sendToBotChat = (target: NotesSendBotChatTarget): void => {
+    if (!hasPrompt) {
+      return
+    }
+    if (canSendPrompt && !canSendPrompt()) {
+      return
+    }
+    runNotesSend(
+      () => sendNotesToBotChat(target, prompt),
+      () => {
+        onPromptDelivered?.()
+        track('agent_prompt_sent', {
+          agent_kind: agentKindForAgentType(target.bot.agent),
+          launch_source: launchSource,
+          request_kind: 'followup'
+        })
+      },
+      { explicitTarget: true, structured: true }
+    )
+  }
+
   return (
     <>
       <DropdownMenuLabel>
@@ -185,6 +213,12 @@ export function ReviewNotesSendMenuContent({
         prompt={prompt}
         now={now}
         onSend={sendToAgentTarget}
+      />
+      <BotChatTargetMenuItems
+        targets={botChatTargets}
+        now={now}
+        disabled={!hasPrompt}
+        onSend={sendToBotChat}
       />
       <DropdownMenuSeparator />
       <DropdownMenuLabel>
@@ -342,26 +376,4 @@ function formatAgentRelativeTime(
   }
   const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
   return startedAt > 0 ? `${formatTimeAgo(startedAt, now, t)}` : null
-}
-
-function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
-  const delta = now - ts
-  if (delta < 60_000) {
-    return t('auto.components.editor.ReviewNotesSendMenu.justNow', 'just now')
-  }
-  const minutes = Math.floor(delta / 60_000)
-  if (minutes < 60) {
-    return t('auto.components.editor.ReviewNotesSendMenu.minutesAgo', '{{minutes}}m ago', {
-      minutes
-    })
-  }
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) {
-    return t('auto.components.editor.ReviewNotesSendMenu.hoursAgo', '{{hours}}h ago', {
-      hours
-    })
-  }
-  return t('auto.components.editor.ReviewNotesSendMenu.daysAgo', '{{days}}d ago', {
-    days: Math.floor(hours / 24)
-  })
 }

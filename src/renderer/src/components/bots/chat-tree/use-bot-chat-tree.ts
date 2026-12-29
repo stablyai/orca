@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
@@ -23,6 +23,7 @@ import { copyUtf16SuffixToOwnedString } from '../../../../../shared/text/owned-u
 import {
   createBotHostRead,
   useBotHostRead,
+  watchBotHostRead,
   type BotHostReadState
 } from '../hosts/use-bot-host-read'
 import { useBotHostReadState } from '../hosts/use-bot-host-read-state'
@@ -233,3 +234,42 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
 }
 
 export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []
+
+/** Every listed bot's chat tree at once, for a surface that picks among several bots. Each is read
+ *  and followed as `useBotChatTree` does, without a hook per bot, so the bot count may change. */
+export function useBotChatTreeReads(bots: readonly Bot[]): (BotChatTreeRead | null)[] {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = bots.map((bot) => chatTreeRead.subscribe(bot, listener))
+      return () => {
+        for (const stop of stops) {
+          stop()
+        }
+      }
+    },
+    [bots]
+  )
+  const held = useRef<{ bots: readonly Bot[]; reads: (BotChatTreeRead | null)[] } | null>(null)
+  const getSnapshot = useCallback(() => {
+    const reads = bots.map((bot) => chatTreeRead.snapshot(botRefKey(bot)))
+    const current = held.current
+    if (current?.bots === bots && current.reads.every((read, index) => read === reads[index])) {
+      return current.reads
+    }
+    held.current = { bots, reads }
+    return reads
+  }, [bots])
+  const reads = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  useEffect(() => {
+    const stops = bots.map((bot) => {
+      chatTreeRead.request(bot)
+      return watchBotHostRead(chatTreeRead, bot)
+    })
+    return () => {
+      for (const stop of stops) {
+        stop()
+      }
+    }
+  }, [bots])
+  return reads
+}
