@@ -81,4 +81,11 @@ describe('rich markdown table source style', () => {
       saveAfterEdit(source, (md) => md.replace('|apple|1|', '|pineapples|1|\n|a\\|b|2|'))
     ).toBe(source.replace('|apple|1|', '|pineapples|1|\n|a\\|b|2|'))
   })
+
+  it('keeps a new row of a table without spaces inside its list item', () => {
+    const source = '- item\n\n  |A|B|\n  |---|---|\n  |save|w|\n  |load|r|\n'
+    expect(saveAfterEdit(source, (md) => md.replace('  |load', '  |||\n  |load'))).toBe(
+      source.replace('  |load', '  |||\n  |load')
+    )
+  })
 })

@@ -67,6 +67,11 @@ function compactRow(row: string): string {
   )
 }
 
+/** Leaves the row's indentation and the text beside escaped pipes alone. */
+function withoutPipeSpaces(compact: string): string {
+  return compact.replace(/(\S) (?=\|)/g, '$1').replace(/(^|[^\\])\| /g, '$1|')
+}
+
 /** The serializer pads every table to its column widths. Returns a function that removes that padding
  *  from the canonical tables whose source is compact (`| a | b |` or `|a|b|`), so a merge sees no edits in untouched rows. */
 export function createTablePaddingMatcher(source: string): (canonical: string) => string {
@@ -76,7 +81,10 @@ export function createTablePaddingMatcher(source: string): (canonical: string) =
     return {
       header,
       compact: !rows.some(hasPaddedCell),
-      tight: !rows.some((row) => SPACE_BESIDE_TEXT.test(row.trim()))
+      // Spaces in a table without any text say nothing about its style.
+      tight:
+        rows.some((row) => /[^| ]/.test(row)) &&
+        !rows.some((row) => SPACE_BESIDE_TEXT.test(row.trim()))
     }
   })
   if (!sourceTables.some((table) => table.compact)) {
@@ -96,7 +104,7 @@ export function createTablePaddingMatcher(source: string): (canonical: string) =
       for (let row = start; row < end; row += 1) {
         const compact =
           row === start + 1 ? lines[row].replace(/-{3,}/g, '---') : compactRow(lines[row])
-        lines[row] = table.tight ? compact.replace(/ ?(?<!\\)\| ?/g, '|') : compact
+        lines[row] = table.tight ? withoutPipeSpaces(compact) : compact
       }
     })
     return lines.join('\n')
