@@ -3152,7 +3152,6 @@
       "emptyState": "Nenhum arquivo encontrado",
       "loadFailed": "Não foi possível carregar os arquivos",
       "title": "Arquivos",
-      "truncatedList": "{{worktreeLabel}} - Mostrando os primeiros 5000",
       "loading": "Carregando arquivos…",
       "searching": "Buscando…",
       "searchPlaceholder": "Buscar arquivos",

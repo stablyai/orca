@@ -3072,7 +3072,6 @@
       "inFiles": "ファイル内",
       "loadFailed": "ファイルを読み込めませんでした。",
       "title": "ファイル",
-      "truncatedList": "{{worktreeLabel}} - 先頭の 5000 件を表示",
       "newEntry": "新規",
       "add": "追加"
     },

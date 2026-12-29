@@ -18,7 +18,6 @@ export type DerivedGolden = {
 }
 
 const LIFECYCLE_BASES = [
-  'inventory-lifecycle',
   'b3',
   'settings-workspace-context-fulfilled',
   'settings-task-hydration-fulfilled'
@@ -30,27 +29,6 @@ function baseScenario(manifest: readonly RecordingScenario[], id: string): Recor
     throw new Error(`No scenario named ${id}`)
   }
   return found
-}
-
-function omitRetiredInventoryAdmission(scenario: RecordingScenario): RecordingScenario {
-  if (
-    scenario.id !== 'inventory-lifecycle.unmount-before-1' &&
-    scenario.id !== 'inventory-lifecycle.reset-before-1'
-  ) {
-    return scenario
-  }
-  // A late search refusal cannot start an inventory after its owner retires.
-  return {
-    ...scenario,
-    steps: scenario.steps.filter(
-      (step) =>
-        !(
-          ('bind' in step &&
-            (step.bind === 'old-inventory' || step.bind === 'lifecycle-old-inventory')) ||
-          ('complete' in step && step.complete === 'lifecycle-old-inventory')
-        )
-    )
-  }
 }
 
 export type PilotGolden = DerivedGolden & { scenario: RecordingScenario }
@@ -95,7 +73,7 @@ export function familyGoldens(
           actions
             .flatMap((action) => lifecycleSchedules(base, action))
             .filter(({ scenario }) => !id.includes('hydration') || !scenario.id.endsWith('-1'))
-        ).map(omitRetiredInventoryAdmission)
+        )
     })
   }
   return goldens

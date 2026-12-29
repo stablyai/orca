@@ -2839,7 +2839,6 @@
       "closeFiles": "Close files",
       "backToSession": "Back to session",
       "title": "Files",
-      "truncatedList": "{{worktreeLabel}} - Showing first 5000",
       "emptyState": "No files found",
       "loading": "Loading files…",
       "searching": "Searching…",

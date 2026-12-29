@@ -3158,7 +3158,6 @@
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",
-      "truncatedList": "{{worktreeLabel}} — показаны первые 5000",
       "loading": "Загрузка файлов…",
       "searching": "Поиск…",
       "searchPlaceholder": "Поиск файлов",

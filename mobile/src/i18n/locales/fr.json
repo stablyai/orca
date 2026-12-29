@@ -3156,7 +3156,6 @@
       "inFiles": "Dans les fichiers",
       "loadFailed": "Impossible de charger les fichiers",
       "title": "Fichiers",
-      "truncatedList": "{{worktreeLabel}} - 5 000 premiers éléments affichés",
       "newEntry": "Nouveau",
       "add": "Ajouter"
     },

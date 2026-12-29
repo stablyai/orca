@@ -67,12 +67,11 @@ file, and the golden records what the product read from it.
 {"action":"mount","id":"mount"}
 {"action":"query","id":"old-query","args":{"query":"old"}}
 {"advance":120}
-{"complete":"files.searchPaths#1","params":{"worktree":"id:A","query":"old","limit":16},"reply":{"ok":false,"error":{"code":"method_not_found","message":"Unknown method"}}}
-{"bind":"old-inventory","request":"files.list#1","params":{"worktree":"id:A"}}
+{"bind":"old-search","request":"files.searchPaths#1","params":{"worktree":"id:A","query":"old","limit":16}}
 {"checkpoint":"pending"}
 {"action":"select","id":"select-b","args":{"workspace":"B"}}
 {"action":"select","id":"reset-a","args":{"workspace":"A"}}
-{"complete":"old-inventory","params":{"worktree":"id:A"},"reply":{"ok":true,"result":{"files":[]}}}
+{"complete":"old-search","params":{"worktree":"id:A","query":"old","limit":16},"reply":{"ok":true,"result":{"files":[]}}}
 {"checkpoint":"stale-completed"}
 {"frame":"runtime.clientEvents.subscribe#1","params":null,"reply":{"ok":true,"streaming":true,"result":{"type":"ready","subscriptionId":"sub-1"}}}
 ```
@@ -263,12 +262,12 @@ hook. `runRecordingMutant` accepts a mutated mounting adapter, scheduler, baseli
 observation projection, and returns `{verdict: "killed" | "survived", recording}`. Every mutant
 test requires the mutation to apply exactly once and change visible state to count as killed.
 
-The b1, b2 and b3 seeds are regressions from an unmerged refactor (`bcba08b3e4`, never on main),
+The b2 and b3 seeds are regressions from an unmerged refactor (`bcba08b3e4`, never on main),
 not shipped bugs. Set `RPC_FOUNDATION_REFERENCE_ROOT` to an archived `bcba08b3e4` source tree to corroborate the
-three B-seed mutants against the real defect; the reference checkout is never edited. Each seed
+two B-seed mutants against the real defect; the reference checkout is never edited. Each seed
 pins the archived tree's visible state, so a later refactor of those files cannot pass by merely
-differing from main. Archived-tree corroboration for b1/b2/b3 is **unproven in CI**:
-CI does not set `RPC_FOUNDATION_REFERENCE_ROOT`. These three checks remain opt-in; the
+differing from main. Archived-tree corroboration for b2/b3 is **unproven in CI**:
+CI does not set `RPC_FOUNDATION_REFERENCE_ROOT`. These two checks remain opt-in; the
 in-memory mutant checks run in CI. No archived-tree checks are registered for other
 families because no reference states are defined for them.
 

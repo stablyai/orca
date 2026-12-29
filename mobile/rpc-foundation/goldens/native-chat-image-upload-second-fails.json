@@ -53,16 +53,6 @@
       "ordinal": 3,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"clipboard.startImageUpload\",\"params\":{\"expectedBase64Length\":32,\"connectionId\":\"connection-1\"}}"
     },
-    "765ab192e1a5": {
-      "status": "rejected",
-      "startedAt": 0,
-      "settledAt": 0,
-      "error": {
-        "category": "Error",
-        "message": "Image is too large",
-        "isRpcDeliveryUnknown": false
-      }
-    },
     "7c2e3ea286aa": {
       "name": "clipboard.startImageUpload#1",
       "ordinal": 2,
@@ -116,6 +106,17 @@
     "b2b1a4389f58": {
       "failure": "Image is too large",
       "uploaded": "unuploaded"
+    },
+    "c28461bd3e1d": {
+      "status": "rejected",
+      "startedAt": 0,
+      "settledAt": 0,
+      "error": {
+        "category": "RpcRefusedError",
+        "message": "Image is too large",
+        "isRpcDeliveryUnknown": false,
+        "code": "too_large"
+      }
     },
     "e74ddb684ed1": {
       "name": "clipboard.startImageUpload#2",
@@ -200,7 +201,7 @@
           "sender": ["7c2e3ea286aa", "f05e4695ffa3", "ec8f73d25f26", "2fd17c25e4d0"],
           "payloads": ["6696a47819e1", "814ccd56a769", "8452698ac11a", "e74ddb684ed1"],
           "settlements": {
-            "two": "765ab192e1a5"
+            "two": "c28461bd3e1d"
           },
           "state": "b2b1a4389f58",
           "effects": ["994fccf9b305", "31f4965e4ed4"]

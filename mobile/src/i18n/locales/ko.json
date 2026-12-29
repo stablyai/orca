@@ -3072,7 +3072,6 @@
       "inFiles": "파일 내용",
       "loadFailed": "파일을 불러올 수 없습니다.",
       "title": "파일",
-      "truncatedList": "{{worktreeLabel}} - 처음 5000개 표시",
       "newEntry": "새로 만들기",
       "add": "추가"
     },
