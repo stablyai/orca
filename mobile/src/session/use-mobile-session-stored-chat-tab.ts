@@ -1,5 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { botItemUidOfPaneKey } from '../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../bots/items/bot-items-page-host'
 import {
   peekStoredChatTranscript,
@@ -35,7 +36,10 @@ export function useMobileSessionStoredChatTab(
   } = scope.nativeChat
   const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const [openedOnPane] = useState(request !== null)
-  const paneKey = request?.value === BOT_ITEMS_OPEN_PANE_KEY ? '' : request?.value
+  // Items open over the chat, so they never replace it.
+  const opensItems =
+    request?.value === BOT_ITEMS_OPEN_PANE_KEY || botItemUidOfPaneKey(request?.value) !== null
+  const paneKey = opensItems ? '' : request?.value
   const opensActiveTab = request === null && !openedOnPane
   const restoredTabIdRef = useRef<string | null>(null)
   // Layout effect: a chat a newer request replaced is cleared before it can paint.
