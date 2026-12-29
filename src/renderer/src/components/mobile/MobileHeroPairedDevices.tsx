@@ -48,6 +48,15 @@ export function HeroPaired({
                 <div className="mp-paired-meta">
                   {t('auto.components.mobile.MobileHero.94829abdb1', 'Paired')}{' '}
                   {new Date(device.pairedAt).toLocaleDateString(intlLocale)}
+                  {device.lastSeenAt > 0
+                    ? ` · ${t(
+                        'auto.components.settings.RuntimeAccessGrantList.b18d1764ef',
+                        'Last used {{value0}}',
+                        {
+                          value0: new Date(device.lastSeenAt).toLocaleDateString(intlLocale)
+                        }
+                      )}`
+                    : null}
                   {device.keyFingerprint ? (
                     <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
                   ) : null}
