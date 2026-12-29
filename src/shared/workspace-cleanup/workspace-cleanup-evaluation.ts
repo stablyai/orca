@@ -61,7 +61,7 @@ export type WorkspaceCleanupEvaluation =
 
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
-  'reasons' | 'blockers' | 'lastActivityAt' | 'git' | 'orchestrationWorker'
+  'reasons' | 'blockers' | 'lastActivityAt' | 'activityUnreadable' | 'git' | 'orchestrationWorker'
 > & {
   /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
   botAssociated?: boolean
@@ -163,8 +163,8 @@ type WorkspaceCleanupRuleCheck =
   | 'classified-as-merged'
   | 'base-comparison-unavailable'
   | 'commits-ahead-of-base'
-  | 'no-eligible-automation-run'
-  | 'no-released-orchestration-worker'
+  | 'eligible-automation-run-not-confirmed'
+  | 'worker-release-not-confirmed'
   | 'worker-lookup-unavailable'
   | 'released-worker-head-not-confirmed-landed-or-pushed'
 
@@ -219,14 +219,14 @@ export function explainWorkspaceCleanupRules(
           : 'base-comparison-unavailable'
     ),
     inactive: check(rules.inactive, 'not-evaluated'),
-    'automation-run': check(rules.automationRuns, 'no-eligible-automation-run'),
+    'automation-run': check(rules.automationRuns, 'eligible-automation-run-not-confirmed'),
     'orchestration-worker': check(
       rules.orchestrationWorkers,
       input.orchestrationWorker === 'unverified'
         ? 'worker-lookup-unavailable'
         : input.orchestrationWorker === 'released'
           ? 'released-worker-head-not-confirmed-landed-or-pushed'
-          : 'no-released-orchestration-worker'
+          : 'worker-release-not-confirmed'
     )
   }
   if (!skipped) {
@@ -274,8 +274,8 @@ function protectionCause(
       return blocker === 'wsl-stopped' && input.git.stoppedWslDistro ? 'wsl-stopped' : cause
     }
   }
-  // Removal needs fresh proof that nothing is uncommitted; absent evidence is never clean.
-  if (input.git.checkedAt === null || input.git.clean === null) {
+  // Removal needs fresh proof that nothing is uncommitted and nobody used it; absent evidence is neither.
+  if (input.git.checkedAt === null || input.git.clean === null || input.activityUnreadable) {
     return 'git-unknown'
   }
   return input.git.clean && !input.git.atRiskLocalFiles?.trackedEdits ? null : 'uncommitted-changes'
