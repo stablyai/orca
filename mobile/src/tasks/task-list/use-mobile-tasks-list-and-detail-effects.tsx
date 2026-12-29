@@ -15,11 +15,9 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     activeLinearWorkspaceId,
     client,
     copiedLinkResetTimerRef,
-    createBody,
-    createDraftLoaded,
+    createDraftOpened,
     createSource,
     createTeamId,
-    createTitle,
     hostedRepos,
     linearMetadataItem,
     linearTeams,
@@ -94,34 +92,36 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     tasksSupported
   ])
 
-  const createIsStarted = Boolean(createTitle.trim() || createBody.trim())
+  // The sheet settles its Linear team once per opening; after that only a pick changes it.
   const createTeamSettledRef = useRef(false)
   useEffect(() => {
     if (!showCreateTask) {
       createTeamSettledRef.current = false
       return
     }
-    if (createSource !== 'linear' || !createDraftLoaded || linearTeams.length === 0) {
+    const workspaceKnown = selectedLinearWorkspaceId !== 'all' || activeLinearWorkspaceId
+    if (
+      createTeamSettledRef.current ||
+      createSource !== 'linear' ||
+      !createDraftOpened ||
+      !workspaceKnown ||
+      linearTeams.length === 0
+    ) {
       return
     }
-    // A started issue keeps its team even while it is missing; an empty sheet may open on another.
-    const keep =
-      createTeamSettledRef.current ||
-      createIsStarted ||
-      linearTeams.some((team) => team.id === createTeamId)
     createTeamSettledRef.current = true
-    const teamId =
-      createTeamId && keep
-        ? createTeamId
-        : (defaultNewIssueTeam(linearTeams, selectedLinearWorkspaceId, activeLinearWorkspaceId)
-            ?.id ?? '')
-    if (teamId !== createTeamId) {
-      setCreateTeamId(teamId)
+    // A started issue keeps its team even while it is missing.
+    const keep =
+      createDraftOpened === 'started' || linearTeams.some((team) => team.id === createTeamId)
+    if (!createTeamId || !keep) {
+      setCreateTeamId(
+        defaultNewIssueTeam(linearTeams, selectedLinearWorkspaceId, activeLinearWorkspaceId)?.id ??
+          ''
+      )
     }
   }, [
     activeLinearWorkspaceId,
-    createDraftLoaded,
-    createIsStarted,
+    createDraftOpened,
     createSource,
     createTeamId,
     linearTeams,

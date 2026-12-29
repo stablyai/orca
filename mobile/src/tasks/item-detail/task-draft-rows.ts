@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import {
   flushDurableDraftFields,
   loadDurableDraftFields,
+  readDurableDraftFields,
   useDurableDraftField
 } from '../../drafts/durable-draft-fields'
 import { taskItemIdentity } from './github-task-identity'
@@ -41,20 +42,21 @@ export function useTaskCreateDraft(open: boolean) {
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
   const [createTeamId, setCreateTeamId] = useDurableDraftField(key, 'linearTeam')
-  const [loaded, setLoaded] = useState(false)
+  const [opened, setOpened] = useState<'empty' | 'started' | null>(null)
   useEffect(() => {
     if (!open) {
       return
     }
     let closed = false
     void loadDurableDraftFields(TASK_CREATE_DRAFT_KEY).then((readable) => {
-      if (!closed) {
-        setLoaded(readable)
+      if (!closed && readable) {
+        const { title = '', body = '' } = readDurableDraftFields(TASK_CREATE_DRAFT_KEY)
+        setOpened(title.trim() || body.trim() ? 'started' : 'empty')
       }
     })
     return () => {
       closed = true
-      setLoaded(false)
+      setOpened(null)
     }
   }, [open])
   return {
@@ -64,7 +66,8 @@ export function useTaskCreateDraft(open: boolean) {
     setCreateBody,
     createTeamId,
     setCreateTeamId,
-    createDraftLoaded: loaded
+    // What the sheet opened on; null until the draft is read.
+    createDraftOpened: opened
   }
 }
 
