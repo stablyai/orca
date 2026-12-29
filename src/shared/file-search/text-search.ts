@@ -75,10 +75,11 @@ export function buildRgArgs(
 ): string[] {
   const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
   const nameGlobs = opts.includeNameGlobs ?? []
+  // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
+  const withDescendants = targets[0] !== '.'
   const globs = [
-    ...toRgIncludeGlobs(opts.includePattern ?? ''),
-    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
-    ...toRgExcludeGlobs(opts.excludePattern ?? '', targets[0] !== '.')
+    ...toRgIncludeGlobs(opts.includePattern ?? '', withDescendants),
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', withDescendants)
   ].flatMap((glob) => ['--glob', glob])
   const filters = [
     ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
