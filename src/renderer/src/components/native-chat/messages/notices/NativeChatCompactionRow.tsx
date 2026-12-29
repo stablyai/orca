@@ -20,9 +20,9 @@ export function NativeChatCompactionRow({
   state?: NativeChatCompactionRowState
 }): React.JSX.Element {
   const failed = state === 'failed'
-  // Text keeps its width, so the rules give way before anything wraps.
+  // Text keeps its width, so the rules give way before anything wraps; under 12px they vanish.
   const rule = cn(
-    'h-px w-7 from-transparent',
+    'h-px w-7 bg-size-[clamp(0px,(100%-12px)*999,100%)_100%] bg-no-repeat from-transparent',
     failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
   )
   const Icon = failed ? AlertCircle : Minimize2
