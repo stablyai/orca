@@ -9,14 +9,38 @@ import {
   type WorkspaceDraftScope
 } from './durable-draft-rows'
 
-/** Unsaved edits to a file or Markdown tab, with the hash of the host's version they were made against. */
-export type DocumentEditDraft = { content: string; baseHash: string; savedAt: number }
-
-export const documentEditDraftSchema = z.object({
+const singleEditDraftSchema = z.object({
   content: z.string(),
   baseHash: z.string(),
   savedAt: z.number()
 })
+type SingleEditDraft = z.infer<typeof singleEditDraftSchema>
+
+/**
+ * Unsaved edits to a file or Markdown tab, with the hash of the host's version they were made against.
+ * `older` is the draft that was still on offer when these edits were typed; only that one is kept.
+ */
+export type DocumentEditDraft = SingleEditDraft & { older?: SingleEditDraft }
+
+export const documentEditDraftSchema = singleEditDraftSchema.extend({
+  older: singleEditDraftSchema.optional().catch(undefined)
+})
+
+export const withOlderEditDraft = (
+  { content, baseHash, savedAt }: DocumentEditDraft,
+  older: DocumentEditDraft | null
+): DocumentEditDraft => ({
+  content,
+  baseHash,
+  savedAt,
+  ...(older ? { older: withOlderEditDraft(older, null) } : {})
+})
+
+/** What still gets stored of a draft past the store's cap: the newest edits alone, then nothing. */
+export function shrinkDocumentEditDraft(value: unknown): DocumentEditDraft | null {
+  const parsed = documentEditDraftSchema.safeParse(value)
+  return parsed.success && parsed.data.older ? withOlderEditDraft(parsed.data, null) : null
+}
 
 const entrySchema = z.object({
   tabId: z.string(),
@@ -297,7 +321,8 @@ export function wrapMarkdownDraftBackend(
       if (!target) {
         return true
       }
-      if (value === null || !fitsDeviceStore(value)) {
+      // The newest edits are stored whenever they fit alone, with or without the older draft.
+      if (value === null || !fitsDeviceStore(shrinkDocumentEditDraft(value) ?? value)) {
         slot.indexSeq += 1
         slot.indexedMeta = null
         slot.indexedAt = null

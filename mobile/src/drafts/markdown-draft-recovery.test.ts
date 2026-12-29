@@ -169,6 +169,117 @@ it('keeps new typing over a restore offer, and the offer once that typing is und
   })
 })
 
+it('keeps the older draft behind newer typing across restarts, until each one is discarded', async () => {
+  vi.useFakeTimers()
+  const store = installStore()
+  const scope = { hostId: 'laptop', worktreeId: 'wt-older' }
+  const tabId = '/repo/notes.md'
+  const draftKey = markdownTabDraftKey(scope, tabId)
+  const markdown = { scope, tabId, title: '', relativePath: 'notes.md', filePath: tabId }
+  const base = '# Notes\n'
+  const old = { content: '# Old draft\n', baseHash: hashMarkdownContent(base), savedAt: 1 }
+
+  let live = base
+  let typeText!: (content: string) => void
+  let editDraft!: ReturnType<typeof useDocumentEditDraft>
+  function DocumentEditor() {
+    const [text, setText] = useState(base)
+    live = text
+    typeText = setText
+    editDraft = useDocumentEditDraft({
+      draftKey,
+      markdown,
+      base,
+      editable: true,
+      live: text,
+      onRestore: setText
+    })
+    return null
+  }
+  let renderer: ReturnType<typeof create> | null = null
+  const close = async () => {
+    await act(async () => renderer?.unmount())
+    renderer = null
+    await vi.runAllTimersAsync()
+  }
+  const reopen = async (restarted: boolean) => {
+    await close()
+    if (restarted) {
+      resetDocumentEditDraftRowsForTests()
+    }
+    await act(async () => {
+      renderer = create(createElement(DocumentEditor))
+    })
+  }
+
+  await loadDocumentEditDraft(draftKey, markdown)
+  saveDocumentEditDraft(draftKey, old, markdown)
+  await vi.runAllTimersAsync()
+  try {
+    for (const restarted of [true, false]) {
+      await reopen(true)
+      expect(editDraft.offer).toMatchObject(old)
+      await act(async () => typeText('# Notes\nx'))
+      await vi.runAllTimersAsync()
+      await reopen(restarted)
+      expect(editDraft.offer).toMatchObject({ content: '# Notes\nx' })
+      await act(async () => editDraft.discardOffer())
+      expect(editDraft.offer).toMatchObject(old)
+    }
+
+    await act(async () => typeText('# Notes\ny'))
+    await reopen(true)
+    await act(async () => editDraft.restore())
+    expect(live).toBe('# Notes\ny')
+    await close()
+
+    // The tab is gone from the host: discarding its newest draft leaves the older one to discard next.
+    resetDocumentEditDraftRowsForTests()
+    const [newest] = (await loadOrphanedWorkspaceMarkdownDrafts(scope, [])) ?? []
+    expect(newest).toMatchObject({ content: '# Notes\ny' })
+    expect(await discardMarkdownTabDraft(scope, tabId, newest)).toBe(true)
+    await vi.runAllTimersAsync()
+    resetDocumentEditDraftRowsForTests()
+    expect(await loadOrphanedWorkspaceMarkdownDrafts(scope, [])).toMatchObject([old])
+    expect(await discardMarkdownTabDraft(scope, tabId, old)).toBe(true)
+    expect(store.rows.size).toBe(0)
+  } finally {
+    await close()
+  }
+})
+
+it('stores the newest edits alone when the older draft does not fit beside them', async () => {
+  vi.useFakeTimers()
+  const store = installStore()
+  const scope = { hostId: 'laptop', worktreeId: 'wt-cap' }
+  const markdown = { scope, tabId: 'a.md', title: '', relativePath: 'a.md', filePath: 'a.md' }
+  const draftKey = markdownTabDraftKey(scope, markdown.tabId)
+  let seed = 1
+  const incompressible = Array.from({ length: 600_000 }, () => {
+    seed = (seed * 48271) % 2147483647
+    return String.fromCharCode(33 + (seed % 90))
+  }).join('')
+  await loadDocumentEditDraft(draftKey, markdown)
+  saveDocumentEditDraft(
+    draftKey,
+    {
+      content: 'new',
+      baseHash: 'h',
+      savedAt: 2,
+      older: { content: incompressible, baseHash: 'h', savedAt: 1 }
+    },
+    markdown
+  )
+  await vi.runAllTimersAsync()
+  resetDocumentEditDraftRowsForTests()
+  expect(await loadDocumentEditDraft(draftKey, markdown)).toEqual({
+    content: 'new',
+    baseHash: 'h',
+    savedAt: 2
+  })
+  expect(store.rows.has(markdownDraftIndexKey(scope))).toBe(true)
+})
+
 describe('markdown draft recovery across host-side renames', () => {
   it('writes draft before index, recovers after host rename + restart + TTL, and keeps metadata intact on failed discard', async () => {
     vi.useFakeTimers()
@@ -492,7 +603,8 @@ describe('markdown draft recovery across host-side renames', () => {
       filePath: batchB
     }
     await Promise.all([loadDocumentEditDraft(keyA, locA), loadDocumentEditDraft(keyB, locB)])
-    saveDocumentEditDraft(keyA, { content: 'A', baseHash: 'ha', savedAt: 70 }, locA)
+    const olderA = { content: 'A, older', baseHash: 'ha', savedAt: 7 }
+    saveDocumentEditDraft(keyA, { content: 'A', baseHash: 'ha', savedAt: 70, older: olderA }, locA)
     saveDocumentEditDraft(keyB, { content: 'B', baseHash: 'hb', savedAt: 71 }, locB)
     await vi.runAllTimersAsync()
     await act(async () => {
@@ -519,6 +631,12 @@ describe('markdown draft recovery across host-side renames', () => {
       await vi.runAllTimersAsync()
     })
     expect(sessionTabs.map((t) => t.id)).toEqual([batchB, batchA, newTab.id])
+    // Discarding a draft with an older one behind it keeps the tab for that one.
+    await act(async () => {
+      expect(await hook.discardOrphanedMarkdownDraft(batchA)).toBe(true)
+    })
+    expect(sessionTabs.map((t) => t.id)).toEqual([batchB, batchA, newTab.id])
+    expect(hook.persistedOrphanedDrafts.find((d) => d.tabId === batchA)).toMatchObject(olderA)
     await act(async () => {
       expect(await hook.discardOrphanedMarkdownDraft(batchA)).toBe(true)
       expect(await hook.discardOrphanedMarkdownDraft(batchB)).toBe(true)

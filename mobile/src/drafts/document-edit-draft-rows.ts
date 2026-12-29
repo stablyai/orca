@@ -20,6 +20,7 @@ import {
   sameDocumentEditDraft,
   sameWorkspaceDraftScope,
   serializeByKey,
+  shrinkDocumentEditDraft,
   wrapMarkdownDraftBackend,
   type DocumentEditDraft,
   type MarkdownDraftIndexEntry,
@@ -77,9 +78,12 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
       indexedAt: null,
       indexSeq: 0,
       row: durableDraftRow(key, {
-        // The backend clears a draft past the store's cap, so it is encoded once per write.
+        // The backend shrinks a draft past the store's cap, so one that fits is encoded once per write.
         backend: () =>
-          wrapMarkdownDraftBackend(created, pageDraftRowBackend(key, { clearOverCap: true })),
+          wrapMarkdownDraftBackend(
+            created,
+            pageDraftRowBackend(key, { shrinkOverCap: shrinkDocumentEditDraft })
+          ),
         snapshot: () => created.draft,
         restore: (value) => {
           const parsed = documentEditDraftSchema.safeParse(value)
@@ -179,7 +183,10 @@ async function readStoredDraftValue(
   }
 }
 
-/** Only clear the offered version and confirm storage cleared it before removing the orphaned tab. */
+/**
+ * Only clear the offered version and confirm storage cleared it before removing the orphaned tab. An older draft
+ * the discarded one was typed over takes its place instead, so `getDocumentEditDraftSnapshot` returns it afterwards.
+ */
 export function discardMarkdownTabDraft(
   scope: WorkspaceDraftScope,
   tabId: string,
@@ -202,6 +209,17 @@ export function discardMarkdownTabDraft(
         !sameDocumentEditDraft(current.data, expected))
     ) {
       return false
+    }
+    const discarded = existing?.saved ? existing.draft : current?.success ? current.data : null
+    const offered = existing?.offered ?? null
+    const older =
+      offered && discarded && !sameDocumentEditDraft(offered, discarded)
+        ? offered
+        : (discarded?.older ?? null)
+    if (older) {
+      holdDocumentEditDraftOffer(key, older)
+      saveDocumentEditDraft(key, older)
+      return true
     }
     const clearDirectly = async (): Promise<boolean> => {
       if (!(await backend.write(null)) || hasActiveDocumentEditDraft(key)) {

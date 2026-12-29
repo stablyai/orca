@@ -25,7 +25,9 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
+import { withOlderEditDraft } from '../../drafts/markdown-draft-index'
 import {
+  getDocumentEditDraftOffer,
   getDocumentEditDraftSnapshot,
   markdownTabDraftKey,
   saveDocumentEditDraft,
@@ -269,7 +271,13 @@ export function MarkdownReader({
       : editDraft.offer
         ? offerBar(editDraft.offer, t, intlLocale, colors, {
             onDiscard: () => {
-              if (orphaned && !ready?.isDirty && onDiscardOrphanedDraft) {
+              // With an older draft behind the offer the tab stays, showing that one next.
+              if (
+                orphaned &&
+                !ready?.isDirty &&
+                !editDraft.offer?.older &&
+                onDiscardOrphanedDraft
+              ) {
                 onDiscardOrphanedDraft({
                   tabId: documentId,
                   title: tab.title ?? '',
@@ -340,7 +348,14 @@ function persistOrphanedLiveDraft(
   baseHash: string,
   location: MarkdownDraftLocation
 ): void {
-  saveDocumentEditDraft(draftKey, { content, baseHash, savedAt: Date.now() }, location)
+  saveDocumentEditDraft(
+    draftKey,
+    withOlderEditDraft(
+      { content, baseHash, savedAt: Date.now() },
+      getDocumentEditDraftOffer(draftKey)
+    ),
+    location
+  )
 }
 
 function noteBar(
