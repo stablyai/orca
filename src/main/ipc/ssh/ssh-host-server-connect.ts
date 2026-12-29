@@ -21,8 +21,7 @@ import {
 import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { broadcastSshState, getPublicSshState } from '../../ssh/application/ssh-renderer-broadcast'
 import { isAuthError } from '../../ssh/connection/reconnect/ssh-reconnect-error-classification'
-import { isSshSessionStartFailure } from '../../ssh/connection/ssh-session-start-failure'
-import { describeSshConnectFailure } from '../../ssh/connection/ssh-connect-failure-next-step'
+import { describeRejectedSshConnect } from '../../ssh/connection/ssh-connect-failure-next-step'
 
 export async function decideHostServer(target: SshTarget): Promise<HostServerOnConnectResult> {
   // Load managed-server deploy/migration/tunnel dependencies only when connecting.
@@ -66,7 +65,7 @@ export function publishHostServerDecisionFailure(targetId: string, error: unknow
   broadcastSshState(targetId, {
     targetId,
     status: isAuthError(failure) ? 'auth-failed' : 'error',
-    error: isSshSessionStartFailure(failure) ? describeSshConnectFailure(failure) : failure.message,
+    error: describeRejectedSshConnect(failure),
     reconnectAttempt: 0
   })
 }
