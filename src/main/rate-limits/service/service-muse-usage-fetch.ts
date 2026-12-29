@@ -1,12 +1,21 @@
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { isMuseUsageNotReported } from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
+import type { ActiveReadings } from './active-readings'
 import { disabledUsageSnapshot, providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import type { FailureBackoff } from './failure-backoff'
+import type { ProviderUsageGate } from './provider-usage-gate'
+import { applyStalePolicy, withFetchingStatus } from './service-result-policy'
 import {
   settleSiblingProviderFetch,
   settleSiblingProviderResult,
   type SettledProviderResult
 } from './service-sibling-provider-result'
+
+export type MuseUsageAccount = {
+  generation: number
+  lastActiveAccountId: string | null | undefined
+}
 
 export function resolveMuseDisabledSnapshot(
   previous: ProviderRateLimits | null,
@@ -92,7 +101,10 @@ export function resolveMuseCycleState(options: {
     options.onSettled(muse)
   }
   if (!options.museEnabledNow) {
-    return resolveMuseDisabledSnapshot(options.beforeFetch, options.hasDisabledMuseOverride)
+    return resolveMuseDisabledSnapshot(
+      options.aborted ? null : options.beforeFetch,
+      options.hasDisabledMuseOverride
+    )
   }
   if (!shouldApply) {
     return options.current
@@ -134,4 +146,45 @@ export function prepareMuseUsageFetch(
         )
       : Promise.resolve(previous)
   )
+}
+
+export async function runMuseUsageCycle(options: {
+  signal: AbortSignal
+  gate: ProviderUsageGate
+  readings: ActiveReadings
+  backoff: FailureBackoff
+  muse: MuseUsageAccount
+}): Promise<void> {
+  const { signal, gate, readings, backoff, muse } = options
+  if (signal.aborted || !gate.isEnabled('muse')) {
+    return
+  }
+  const museBeforeFetch = readings.current.muse
+  const museProviderSignal = gate.signal('muse')
+  const museGeneration = muse.generation
+  const settled = await startMuseUsageFetch({
+    signal: AbortSignal.any([signal, museProviderSignal]),
+    enabled: true,
+    previous: museBeforeFetch,
+    hasDisabledMuseOverride: gate.hasDisabledMuseOverride(),
+    withFetchingStatus: (prev) => withFetchingStatus(prev, 'muse'),
+    onBeforeFetch: (reading) => readings.set('muse', reading)
+  })
+  if (signal.aborted) {
+    return
+  }
+  const next = resolveMuseCycleState({
+    museEnabledAtStart: true,
+    museEnabledNow: gate.isEnabled('muse'),
+    aborted: museProviderSignal.aborted || museGeneration !== muse.generation,
+    settled,
+    beforeFetch: museBeforeFetch,
+    current: readings.current.muse,
+    hasDisabledMuseOverride: gate.hasDisabledMuseOverride(),
+    applyStalePolicy,
+    onSettled: (reading) => backoff.track('muse', reading)
+  })
+  if (next !== readings.current.muse) {
+    readings.set('muse', next)
+  }
 }

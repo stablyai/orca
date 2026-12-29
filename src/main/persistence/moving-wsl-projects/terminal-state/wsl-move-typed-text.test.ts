@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler)
@@ -116,7 +115,8 @@ beforeEach(async () => {
   const runtime = {
     parts: {
       layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
-      resume: { shutdownReconnectFactsFor: (session: unknown) => session }
+      resume: { shutdownReconnectFactsFor: (session: unknown) => session },
+      window: { windowOwnership: undefined }
     }
   } as unknown as OrcaRuntimeService
   registerSessionHandlers(store, runtime, ipcMain)

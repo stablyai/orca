@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
+  botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { botGroupPostReach } from './bot-group-post-reach'
@@ -192,4 +194,62 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(replyTo(text, roster)).toEqual(reply)
     }
   })
+})
+
+describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const useSystemLocale = () => {
+    const lower = String.prototype.toLocaleLowerCase
+    vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (
+      this: string,
+      locales?: Intl.LocalesArgument
+    ) {
+      return lower.call(this, locales ?? systemLocale)
+    })
+  }
+  const roomOf = (names: string[]) => ({
+    members: names.map((name) => ({ botId: name, sessionId: name })),
+    replyMode: { kind: 'all' as const }
+  })
+  const named = (names: string[]) => names.map((name) => ({ id: name, name }))
+
+  it.each([
+    ['IssueBot', '@issuebot'],
+    ['İstanbul', '@istanbul'],
+    ['Işık', '@ışık'],
+    ['IŞIK', '@ışık'],
+    ['Bob', 'I\u0307zmir and I\u0307stanbul: @Bob'],
+    ['\u0130pek', 'Ask @I\u0307pek'],
+    ['I\u0307pek', 'Ask @\u0130pek']
+  ])('%s is reached by %s', (name, mention) => {
+    useSystemLocale()
+    const names = [name, 'Helper']
+    expect(botGroupAudience(`${mention} check`, roomOf(names), named(names))).toEqual([name])
+  })
+
+  it('keeps a reply from completing a longer name that differs only in case', () => {
+    useSystemLocale()
+    const names = ['IssueBot', 'issuebot helper']
+    const draft = botGroupReplyDraft('IssueBot', 'helper check', roomOf(names), named(names))
+    expect(botGroupAudience(draft, roomOf(names), named(names))).toEqual(['IssueBot'])
+  })
+})
+
+it('keeps a picked reply on its recipient after a longer paired name joins', () => {
+  const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', group, bots)
+  const quoted = botGroupQuotedReplyDraft('bot-alice', 'review this', group, bots)
+  const room = {
+    ...group,
+    remoteMembers: [{ environmentId: 'host', botId: 'review', name: 'Alice Review' }]
+  }
+  const ids = ['bot-alice', 'bot-bob']
+  expect(botGroupDraftAudience(draft, room, bots)).toEqual({ ids, addressed: true })
+  expect(botGroupPostReach(draft, 0, room, bots).audience).toEqual(ids)
+  expect(botGroupPostReach(quoted ?? '', 1, room, bots).audience).toEqual(['bot-alice'])
+  expect(botGroupPostReach('@Alice Review this', 0, room, bots).audience).toEqual([
+    'remote:host:review'
+  ])
 })

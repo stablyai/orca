@@ -3,7 +3,10 @@ import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
-import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -28,7 +31,7 @@ const pinnedRow = mountFixture<Worktree>({
   isPinned: true
 })
 
-it('unpins the pinned row a list elsewhere shows, whatever this unread list holds', () => {
+function mountHome() {
   const fake = createFakeRpcClient()
   const actions: ReturnType<typeof useHostWorktreeActions>[] = []
   const state = mountFixture<HostScreenState>({
@@ -65,9 +68,35 @@ it('unpins the pinned row a list elsewhere shows, whatever this unread list hold
   act(() => {
     screen = create(createElement(QueryClientProvider, { client }, createElement(Screen)))
   })
-  act(() => actions.at(-1)?.togglePin(pinnedRow))
-  expect(fake.requests.map(({ args }) => args)).toEqual([
+  return {
+    fake,
+    actions: () => actions.at(-1),
+    writes: () => fake.requests.map(({ args }) => args),
+    unmount: () => act(() => screen?.unmount())
+  }
+}
+
+it('unpins the pinned row a list elsewhere shows, whatever this unread list holds', () => {
+  const home = mountHome()
+  act(() => home.actions()?.togglePin(pinnedRow))
+  expect(home.writes()).toEqual([
     ['worktree.set', { worktree: 'id:repo-1::/w/feature', isPinned: false }]
   ])
-  act(() => screen?.unmount())
+  home.unmount()
 })
+
+// Race: the desktop undoes a tap before Home reads again, so that read keeps this same row object.
+it.each([true, false])(
+  'goes by the row, not an earlier tap, once the desktop undid the tap (pinned: %s)',
+  async (isPinned) => {
+    const row = { ...pinnedRow, isPinned }
+    const home = mountHome()
+    act(() => home.actions()?.togglePin(row))
+    await act(async () => home.fake.requests[0].resolve(rpcSuccess('1', {})))
+    expect(home.actions()?.isRowPinned(row)).toBe(isPinned)
+    act(() => home.actions()?.togglePin(row))
+    const write = ['worktree.set', { worktree: 'id:repo-1::/w/feature', isPinned: !isPinned }]
+    expect(home.writes()).toEqual([write, write])
+    home.unmount()
+  }
+)

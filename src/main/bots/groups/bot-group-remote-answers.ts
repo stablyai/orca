@@ -89,7 +89,7 @@ export function placeRemoteAnswers(
   messages: readonly BotGroupMessage[],
   arrived = false
 ): { outdated: boolean; tried: ReadonlySet<string> } {
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const waiting = messages.flatMap(({ id: postId, groupId, remoteAsks = [] }) =>
     remoteAsks.flatMap(({ environmentId, requestId, reply }): WaitingAnswer[] =>
       arrived || reply?.kind !== 'answer'
@@ -244,7 +244,7 @@ function placeMail(groups: BotGroupRuntime, groupId: string, threadId: unknown):
  *  question's id. Mail whose post couldn't be written stays unread for the next arrival. */
 export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string): void {
   try {
-    const db = groups.runtime.getOrchestrationDb()
+    const db = groups.runtime.parts.orchestration.getOrchestrationDb()
     const rows = db.botGroups.mail.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
     if (rows.length === 0) {
       groups.changed(groupId)
@@ -284,7 +284,7 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
  *  come. Each room's unread mail is one seek in the inbox index. */
 export function settleStoredRoomMail(groups: BotGroupRuntime): void {
   try {
-    const db = groups.runtime.getOrchestrationDb()
+    const db = groups.runtime.parts.orchestration.getOrchestrationDb()
     for (const groupId of db.botGroups.mail.listBotGroupIdsWithUnreadRoomMail()) {
       remoteRoomMailArrived(groups, groupId)
     }
