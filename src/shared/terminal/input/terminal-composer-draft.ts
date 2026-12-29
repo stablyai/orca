@@ -17,7 +17,7 @@ export type TerminalCursorContext = {
   afterCursor: string
   /** Every glyph of `afterCursor` has a set, non-bold foreground, as an undimmed placeholder is painted. */
   afterCursorPlaceholderStyle?: boolean
-  claudeQueueHint?: boolean
+  claudeHintStyle?: boolean
   rawAfterCursor: string
   cursorHidden: boolean
   cursorViewportRow: number
@@ -189,6 +189,19 @@ function isCaretOverDimSuggestion(context: TerminalCursorContext): boolean {
   )
 }
 
+export function isClaudeComposerStart(context: TerminalCursorContext): boolean {
+  return context.beforeCursor.trim() === '❯' && COMPOSER_FRAME_LINE.test(context.rowsBelow[0] ?? '')
+}
+
+function isClaudeHint(context: TerminalCursorContext): boolean {
+  return (
+    context.claudeHintStyle === true &&
+    !context.afterCursor.startsWith('/') &&
+    context.rawAfterCursor === context.afterCursor &&
+    isClaudeComposerStart(context)
+  )
+}
+
 function detectTerminalComposer(
   context: TerminalCursorContext | null | undefined,
   typedOnly = false
@@ -198,12 +211,8 @@ function detectTerminalComposer(
   }
   const cursorIndex = context.rows.length - 1
   const codexFooterIndex = findCodexFooterIndex(context)
-  const queueHint =
-    context.claudeQueueHint &&
-    context.rawAfterCursor === context.afterCursor &&
-    context.beforeCursor.trim() === '❯' &&
-    COMPOSER_FRAME_LINE.test(context.rowsBelow[0] ?? '')
-  const typedAfter = queueHint || isCaretOverDimSuggestion(context) ? '' : context.afterCursor
+  const dimSuggestion = isCaretOverDimSuggestion(context)
+  const typedAfter = isClaudeHint(context) || dimSuggestion ? '' : context.afterCursor
   let afterCursor = typedOnly ? typedAfter : typedAfter || context.rawAfterCursor
   let continuationRows = composerContinuationRows(context, afterCursor, codexFooterIndex, typedOnly)
   // Why: the continuation walk stops at the row that would close the frame; typed-only walks also
@@ -218,8 +227,13 @@ function detectTerminalComposer(
     frameIndex += 1
   }
   const closedByFrame = COMPOSER_FRAME_LINE.test(context.rowsBelow[frameIndex] ?? '')
-  // Typed-only reads already drop dim placeholders; undimmed text that matches one is the user's.
-  const placeholder = !typedOnly && isStockPlaceholder(afterCursor, continuationRows)
+  // Ctrl+A can put a literal Try "…" under the caret. Let the typed read check its style.
+  const placeholder =
+    !typedOnly &&
+    (!context.beforeCursor.trimStart().startsWith('❯') ||
+      !context.afterCursor.trim() ||
+      dimSuggestion) &&
+    isStockPlaceholder(afterCursor, continuationRows)
   if (placeholder) {
     afterCursor = ''
     continuationRows = []
@@ -339,9 +353,10 @@ export function hasTerminalComposerPlaceholder(
   }
   // Why: the IME overlay redraws the row from the cursor without cell attributes, so a dim tail turns white.
   // Exclude boxed composers whose right border sits in rawAfterCursor and may be dim.
-  const onlyDimAfterCursor = !context.afterCursor.trim() || isCaretOverDimSuggestion(context)
+  const onlyHintAfterCursor =
+    !context.afterCursor.trim() || isCaretOverDimSuggestion(context) || isClaudeHint(context)
   return (
-    (onlyDimAfterCursor && detectTerminalComposer(context, true) !== null) ||
+    (onlyHintAfterCursor && detectTerminalComposer(context, true) !== null) ||
     detectTerminalComposer(context)?.placeholder === true
   )
 }

@@ -1,5 +1,4 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { CLAUDE_QUEUE_HINT } from '#shared/terminal/input/terminal-composer-stock-placeholder'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   antigravityComposerHoldsDraft,
@@ -8,6 +7,7 @@ import {
 } from '../../../../shared/terminal/input/antigravity-composer'
 import {
   projectedComposerDraft,
+  projectedPromptRow,
   projectTerminalRows,
   restoreProjectedComposerDraft
 } from '../../../daemon/emulation/terminal-screen-projection'
@@ -26,6 +26,7 @@ import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-comp
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
+  COMPOSER_FRAME_LINE,
   detectTerminalComposerDraft,
   readTerminalComposerTypedText,
   type TerminalCursorContext
@@ -268,13 +269,12 @@ export function providerVisibleScreenHasComposerDraft(
       !hasAntigravityIdleComposerBody(screen.lines)
     )
   }
-  // Older daemons put the painted text in draft, so only a separate composerDraft can prove this hint.
-  if (
-    agent === 'claude' &&
-    screen.composerDraft === CLAUDE_QUEUE_HINT &&
-    screen.draft === undefined
-  ) {
-    return false
+  // Only a split projection distinguishes painted hints from typed text. Older daemons send draft alone.
+  if (agent === 'claude' && screen.composerDraft && screen.draft === undefined) {
+    const row = projectedPromptRow(screen.lines)
+    if (screen.lines[row] === '❯' && COMPOSER_FRAME_LINE.test(screen.lines[row + 1] ?? '')) {
+      return false
+    }
   }
   // Why gate projected draft on driving input: the painted composer can hold a Claude dim
   // suggestion on an untouched reattached pane (#38015).

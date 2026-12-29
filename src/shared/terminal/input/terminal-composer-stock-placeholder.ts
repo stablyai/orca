@@ -1,5 +1,3 @@
-export const CLAUDE_QUEUE_HINT = 'Press up to edit queued messages'
-
 // Codex before 0.152 rotated these composer and side-chat placeholders.
 const STOCK_PLACEHOLDERS: ReadonlySet<string> = new Set([
   'Ask Codex to do anything',

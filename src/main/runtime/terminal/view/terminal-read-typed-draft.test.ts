@@ -1,8 +1,14 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import {
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
-import { providerScreenHoldsUnsentText } from '../input/agent-composer-unsent-text'
+import {
+  agentComposerHoldsUnsentText,
+  providerScreenHoldsUnsentText
+} from '../input/agent-composer-unsent-text'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { evaluatePtyDeliveryHold } from '../wait/terminal-delivery-hold'
 
@@ -47,36 +53,81 @@ function providerHold(screen: { lines: string[]; draft?: string; composerDraft?:
   })
 }
 
-it('keeps the light-theme Claude queue hint in the painted composer only', async () => {
+const QUEUE = 'Press up to edit queued messages'
+const TRY = 'Try "fix lint errors"'
+const GREY = '\x1b[38;2;95;95;95m'
+const PALETTE = '\x1b[38;5;240m'
+
+async function readClaude(body: string, prefix = '', cursor = '\x1b[?25l') {
+  const emulator = new HeadlessEmulator({ cols: 100, rows: 28 })
+  const rule = '─'.repeat(100)
+  try {
+    await emulator.write(
+      `${cursor}${rule}\r\n${GREY}❯\u00a0\x1b[39m${prefix}\x1b7${body}\x1b[0m\r\n\x1b[38;5;245m${rule}\x1b8`
+    )
+    const visible = projectTerminalVisibleLines(emulator)
+    const clipped = projectTerminalVisibleLines(emulator, { clipToGrid: true })
+    const tail = projectTerminalTailLines(emulator, 28)
+    return {
+      painted: visible.composerDraft,
+      drafts: [visible.draft, clipped.draft, tail.draft],
+      unsent: agentComposerHoldsUnsentText(emulator.getCursorLineContext(), 'claude'),
+      hold: providerHold(clipped)
+    }
+  } finally {
+    emulator.dispose()
+  }
+}
+
+function afterTyping() {
   vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
   onTestFinished(() => {
     vi.useRealTimers()
   })
-  const hint = 'Press up to edit queued messages'
-  const grey = '\x1b[38;2;95;95;95m'
-  const caret = '\x1b[7mP\x1b[27m'
-  const project = (body: string, prefix = '', cursor = '\x1b[?25l') =>
-    projectVisible(
-      `${cursor}${FRAME}\r\n${grey}❯\u00a0\x1b[39m${prefix}\x1b7${body}\x1b[0m\r\n${FRAME}\x1b8`
-    )
-  const painted = `${caret}${grey}ress up to edit queued messages`
-  for (const projection of [
-    await project(painted),
-    await project(`${grey}${hint}`, '', '\x1b[?25h')
-  ]) {
-    expect(projection.draft).toBeUndefined()
-    expect(projection.composerDraft).toBe(hint)
-    expect(providerHold(projection)).toBeNull()
-  }
+}
 
-  // Home puts the same inverse caret on a typed P, but leaves the rest in the default color.
-  const typed = await project(`${caret}ress up to edit queued messages`)
-  expect(typed.draft).toBe(hint)
-  expect(providerHold(typed)).toBe('draft')
-  expect(providerHold({ lines: [], draft: hint })).toBe('draft')
+it('omits Claude light-theme hints from typed reads and delivery holds', async () => {
+  afterTyping()
+  for (const [body, painted, cursor] of [
+    [`\x1b[7mP\x1b[27m${GREY}ress up to edit queued messages`, QUEUE],
+    // Linux, TERM=xterm-256color without COLORTERM, Claude Code 2.1.358.
+    ['\x1b[7mP\x1b[27m\x1b[38;5;240mress up to edit queued messages', QUEUE],
+    [`${GREY}${TRY}`, TRY, '\x1b[?25h'],
+    [`\x1b[7mT\x1b[27m${PALETTE}ry "fix lint errors"`, TRY],
+    [`${GREY}Review 修改`, 'Review 修改']
+  ]) {
+    expect(await readClaude(body, '', cursor)).toEqual({
+      painted,
+      drafts: [undefined, undefined, undefined],
+      unsent: false,
+      hold: null
+    })
+  }
+})
+
+it('protects typed text at Ctrl+A, including a literal placeholder and a colored command', async () => {
+  afterTyping()
+  const caret = '\x1b[7mT\x1b[27m'
+  for (const [body, draft, prefix] of [
+    ['\x1b[7mP\x1b[27mress up to edit queued messages', QUEUE],
+    [`${caret}ry "fix lint errors"`, TRY],
+    ['\x1b[7m/\x1b[27m\x1b[38;5;63mhelp', '/help'],
+    [`${GREY}/review`, '/review'],
+    [`${caret}\x1b[38;2;0;0;240mry "fix lint errors"`, TRY],
+    [`${GREY}Try "修改\x1b[39m"`, 'Try "修改"'],
+    [`${PALETTE}Try "\x1b[1mfix lint errors"`, TRY],
+    [`${GREY}Try "\x1b[7mfix lint errors"`, TRY],
+    [caret, 'T'],
+    [`${GREY}${QUEUE}`, `keep ${QUEUE}`, 'keep '],
+    [`${GREY}${QUEUE}\r\n  second line`, `${QUEUE}\nsecond line`]
+  ]) {
+    expect(await readClaude(body, prefix), body).toEqual({
+      painted: draft,
+      drafts: [draft, draft, draft],
+      unsent: true,
+      hold: 'draft'
+    })
+  }
+  expect(providerHold({ lines: [], draft: QUEUE })).toBe('draft')
   expect(providerHold({ lines: [], composerDraft: 'unknown' })).toBe('draft')
-  expect((await project(`${grey}Press up to edit \x1b[39mqueued messages`)).draft).toBe(hint)
-  expect((await project(`${grey}my own message`)).draft).toBe('my own message')
-  expect((await project(painted, 'keep ')).draft).toBe(`keep ${hint}`)
-  expect((await project(`${painted}\r\n  second line`)).draft).toBe(`${hint}\nsecond line`)
 })

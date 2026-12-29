@@ -1,8 +1,7 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../viewport/terminal-line-applied-columns'
 import {
-  isClaudeQueueHint,
-  isPlaceholderStyledGlyph,
+  readUndimmedCursorText,
   readTerminalGridCursorLineContext
 } from './terminal-grid-cursor-line-context'
 
@@ -13,6 +12,8 @@ export type TerminalCursorCell = {
   isBold(): boolean | number
   isDim(): boolean | number
   isFgDefault(): boolean | number
+  isFgRGB(): boolean
+  isFgPalette(): boolean
   isBgDefault(): boolean | number
   isInverse(): boolean | number
 }
@@ -39,28 +40,6 @@ export type TerminalCursorContextSource<Cell extends TerminalCursorCell = Termin
       getNullCell?(): Cell
     }
   }
-}
-
-function undimmedText<Cell extends TerminalCursorCell>(
-  line: TerminalCursorLine<Cell>,
-  fromX = 0,
-  trimRight = true,
-  reusableCell?: Cell
-): { text: string; placeholderStyle: boolean } {
-  let text = ''
-  let placeholderStyle: boolean | undefined
-  for (let x = fromX; x < line.length; x += 1) {
-    const cell = line.getCell(x, reusableCell)
-    if (!cell || cell.isDim() || cell.getWidth() === 0) {
-      continue
-    }
-    const chars = cell.getChars()
-    if (chars.trim()) {
-      placeholderStyle = (placeholderStyle ?? true) && isPlaceholderStyledGlyph(cell)
-    }
-    text += chars || ' '
-  }
-  return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
 }
 
 function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
@@ -154,10 +133,12 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false)
     rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false)
   }
-  const afterCursor = undimmedText(
+  const afterCursor = readUndimmedCursorText(
     cursorLine,
+    undefined,
     buffer.cursorX,
     !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
+    cursorHidden,
     reusableCell
   )
   return {
@@ -174,13 +155,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     beforeCursor: cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
-    claudeQueueHint: isClaudeQueueHint(
-      afterCursor.text,
-      cursorLine,
-      buffer.cursorX,
-      cursorHidden,
-      reusableCell
-    ),
+    claudeHintStyle: afterCursor.claudeHintStyle,
     rawAfterCursor: cursorLine.translateToString(
       !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
       buffer.cursorX

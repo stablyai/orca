@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/terminal/input/pi-composer'
 import {
   detectTerminalComposerDraft,
+  isClaudeComposerStart,
   readTerminalComposerTypedText,
   type TerminalCursorContext
 } from '../../../../shared/terminal/input/terminal-composer-draft'
@@ -55,6 +56,14 @@ export function agentComposerHoldsTextAtCursor(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): boolean {
+  // A colored frame distinguishes Ctrl+A in Claude from a possible NO_COLOR suggestion.
+  if (
+    agent === 'claude' &&
+    context?.rowsBelowCustomForeground?.[0] &&
+    isClaudeComposerStart(context)
+  ) {
+    return agentComposerHoldsUnsentText(context, agent)
+  }
   return agentComposerHoldsUnsentText(
     context && { ...context, afterCursor: '', rawAfterCursor: '' },
     agent

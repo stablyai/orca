@@ -1,5 +1,4 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
-import { CLAUDE_QUEUE_HINT } from './terminal-composer-stock-placeholder'
 import {
   getClippedTerminalLineColumns,
   translateClippedTerminalLine,
@@ -13,48 +12,31 @@ import type {
 } from './terminal-cursor-line-context'
 
 /** Undimmed placeholders keep a set, non-bold foreground; typed text keeps the default one. */
-export function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
+function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
   return !cell.isFgDefault() && !cell.isBold()
 }
 
-// Claude Code 2.1.358 uses grey instead of dim on light themes, except under its painted caret.
-export function isClaudeQueueHint<Cell extends TerminalCursorCell>(
-  text: string,
-  line: TerminalCursorLine<Cell>,
-  fromX: number,
-  cursorHidden: boolean,
-  reusableCell?: Cell
-): boolean {
-  if (text !== CLAUDE_QUEUE_HINT) {
-    return false
-  }
-  for (let i = 0; i < text.length; i += 1) {
-    if (text[i] === ' ') {
-      continue
-    }
-    const cell = line.getCell(fromX + i, reusableCell)
-    if (!cell || cell.isBold() || cell.isDim()) {
-      return false
-    }
-    if (i === 0 && cursorHidden && cell.isInverse() && cell.isFgDefault()) {
-      continue
-    }
-    if (cell.isInverse() || cell.getFgColor() !== 0x5f5f5f) {
-      return false
-    }
-  }
-  return true
+function isClaudeHintGlyph(cell: TerminalCursorCell): boolean {
+  return (
+    !cell.isBold() &&
+    !cell.isInverse() &&
+    ((cell.isFgRGB() && cell.getFgColor() === 0x5f5f5f) ||
+      (cell.isFgPalette() && cell.getFgColor() === 240))
+  )
 }
 
-function undimmedText<Cell extends TerminalCursorCell>(
+export function readUndimmedCursorText<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
   clipped: ClippedTerminalLineColumns | undefined,
   fromX: number,
   trimRight: boolean,
+  cursorHidden: boolean,
   reusableCell?: Cell
-): { text: string; placeholderStyle: boolean } {
+): { text: string; placeholderStyle: boolean; claudeHintStyle: boolean } {
   let text = ''
   let placeholderStyle: boolean | undefined
+  let claudeHintStyle = false
+  let hasGlyphAfterCaret = false
   const end = clipped?.textEnd ?? line.length
   for (let x = fromX; x < end; x += 1) {
     const cell = line.getCell(x, reusableCell)
@@ -64,13 +46,26 @@ function undimmedText<Cell extends TerminalCursorCell>(
     const chars = cell.getChars()
     if (chars.trim()) {
       placeholderStyle = (placeholderStyle ?? true) && isPlaceholderStyledGlyph(cell)
+      if (x === fromX) {
+        // Claude's painted caret inverts the first glyph and resets its foreground.
+        claudeHintStyle =
+          (cursorHidden && cell.isInverse() && cell.isFgDefault() && !cell.isBold()) ||
+          isClaudeHintGlyph(cell)
+      } else if (claudeHintStyle) {
+        hasGlyphAfterCaret = true
+        claudeHintStyle = isClaudeHintGlyph(cell)
+      }
     }
     text += chars || ' '
   }
   if (!trimRight && clipped?.splitWideCell && fromX <= end) {
     text += ' '
   }
-  return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
+  return {
+    text: trimRight ? text.trimEnd() : text,
+    placeholderStyle: placeholderStyle === true,
+    claudeHintStyle: claudeHintStyle && hasGlyphAfterCaret
+  }
 }
 
 function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
@@ -183,11 +178,12 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
     rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false)
   }
   const trimAfterCursor = !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false)
-  const afterCursor = undimmedText(
+  const afterCursor = readUndimmedCursorText(
     cursorLine,
     cursorColumns,
     buffer.cursorX,
     trimAfterCursor,
+    cursorHidden,
     reusableCell
   )
   return {
@@ -213,13 +209,7 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
       : cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: afterCursor.text,
     afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
-    claudeQueueHint: isClaudeQueueHint(
-      afterCursor.text,
-      cursorLine,
-      buffer.cursorX,
-      cursorHidden,
-      reusableCell
-    ),
+    claudeHintStyle: afterCursor.claudeHintStyle,
     rawAfterCursor: cursorColumns
       ? translateClippedTerminalLine(
           cursorLine,
