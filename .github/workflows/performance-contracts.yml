@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check import keys with Linux cgroup memory accounting after event loop count reuse
+run-name: Check fixture MCP transport and measure process startup and idle memory
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Import graph on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Fixture MCP on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -21,10 +21,10 @@ jobs:
           - os: ubuntu-24.04
             order: parent-first
           - os: macos-15
-            order: head-first
+            order: protocol-only
           - os: windows-2022
-            order: parent-first
-    timeout-minutes: 20
+            order: protocol-only
+    timeout-minutes: 10
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,260 +39,218 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b53f56060d10ad49a87bdc7ecf4447524db1b5fa
+          ref: 48c45c6b4c4db9904900d6dd5ea68e6f984c9b14
           fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/setup-node@v6
         with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
           node-version: '24'
-      - name: Compare graphs and time four pairs of warm checks with shared caches
+          package-manager-cache: false
+      - name: Verify both servers and measure the idle cost per session
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b53f56060d10ad49a87bdc7ecf4447524db1b5fa
-          test "$(git rev-parse HEAD~1)" = 1b8b1e4c2411ea415d765b5433807fc895b1e21d
+          test "$(git rev-parse HEAD)" = 48c45c6b4c4db9904900d6dd5ea68e6f984c9b14
+          test "$(git rev-parse HEAD~1)" = efbf50e705455ce175ba50073c8b34adc3f61a62
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
-          PROBE
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          from pathlib import Path
-          import time,os,resource,ctypes,subprocess as sp,sys,json
-          # Read the unified hierarchy. On a dedicated CI VM the agent's own cgroup is an acceptable fallback.
-          def find_group():
-              for line in Path('/proc/self/cgroup').read_text().splitlines():
-                  if line.startswith('0::'):
-                      parts=Path(line[3:]).parts
-                      if '..' not in parts:
-                          p=Path('/sys/fs/cgroup', *parts[1:])
-                          if (p/'memory.stat').is_file():return p
-              p=Path('/sys/fs/cgroup')
-              assert (p/'memory.stat').is_file()
-              return p
-          group=find_group()
-          swap=group/'memory.swap.current'
-          has_swap=swap.is_file()
-          def anon():
-              data=(group/'memory.stat').read_text()
-              total=sum(int(v.split()[1])for v in data.splitlines()if v.startswith(('anon ','shmem ')))
-              return (total+(int(swap.read_text())if has_swap else 0))/1048576
-          def space(p):
-              a=(p/'stat').read_text().rsplit(')',1)[1].split()
-              # startcode, endcode, startstack and the original argument/environment bounds change on exec.
-              return tuple(a[23:26]+a[45:49])
-          def tree(root):
-              todo={root}
-              seen=set()
-              total=0;roles={};ids=set();stable=True
-              while todo:
-                  pid=todo.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      before=space(p)
-                      v=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines()if l.startswith(('Pss_Anon:','Pss_Shmem:','SwapPss:')))/1024
-                      role=(p/'comm').read_text().strip()
-                      after=space(p)
-                      if before!=after or after in ids:stable=False
-                      ids.add(after)
-                      roles[role]=round(roles.get(role,0)+v,2)
-                      total+=v
-                      for task in (p/'task').iterdir():
-                          try:todo.update(int(n) for n in (task/'children').read_text().split())
-                          except OSError:pass
-                  except (OSError,ValueError,IndexError):stable=False
-              return total,roles,stable
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          base=anon()
-          pss=peak=peakClient=stablePeak=memorySeconds=0;roles={};high={};unstable=0
-          last=lastTime=0
-          t=time.monotonic()
-          p=sp.Popen(sys.argv[3:])
-          samples=0
-          while p.poll() is None:
-              measured=max(0,anon()-base)
-              peak=max(measured,peak)
-              now=time.monotonic()-t
-              memorySeconds+=(measured+last)/2*(now-lastTime)
-              lastTime=now;last=measured
-              v,parts,valid=tree(p.pid)
-              if v>pss:roles=parts;pss=v
-              if valid:
-                  stablePeak=max(stablePeak,v)
-                  for k,value in parts.items():high[k]=max(high.get(k,0),value)
-                  if parts.get('esbuild'):peakClient=max(peakClient,v-parts['esbuild'])
-              else:unstable+=1
-              samples+=1
-              time.sleep(.035)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          wall=time.monotonic()-t
-          if p.returncode:sys.exit(p.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0 and stablePeak>0
-          row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
-          print(row,flush=True)
-          with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/timed.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {spawnSync} from 'node:child_process'
-          import {pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          const here=f=>import(pathToFileURL(path.resolve('config/scripts',f+'.mjs')))
-          const {resolvePinnedBunExecutable}=await here('tool-invocation/pinned-bun-executable')
-          const {ratchetTreeEnv, MAIN_BLOCKING_RATCHET_ENV}=await here('static-analysis/ratchet-runner/run-ratchets')
-          const root=process.cwd()
-          const bun=resolvePinnedBunExecutable(root)
-          assert.ok(bun)
-          const tree=await ratchetTreeEnv(root,4)
-          assert.ok(tree.ORCA_RATCHET_TREE_SNAPSHOT)
-          const [kind,phase]=process.argv.slice(2)
-          for(const [tool,file] of [['blocking','ratchet-runner/run-main-blocking-ratchets.mjs'],['electron','process-boundaries/check-runtime-electron-ratchet.mjs']]){
-          const command=[path.join(process.env.RUNDIR,'meter.py'),kind,phase+'-'+tool,bun,'config/scripts/static-analysis/'+file]
-          const p=spawnSync('bash',[path.join(process.env.RUNDIR,'scope.sh'),...command],{stdio:'inherit',env:{...process.env,...tree,...MAIN_BLOCKING_RATCHET_ENV},timeout:204000})
-          if(p.error)throw p.error
-          assert.equal(p.status,0)
-          }
-          PROBE
-          cat > "$RUNDIR/graph.mjs" <<'PROBE'
-          import {join,extname} from 'node:path'
-          import {readFileSync,writeFileSync} from 'node:fs'
-          import {createHash,hash} from 'node:crypto'
-          import assert from 'node:assert/strict'
-          import {createRequire} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          const folder=join(process.cwd(),'config/scripts/static-analysis/process-boundaries')
-          const local=n=>import(pathToFileURL(join(folder,n+'.mjs')))
-          const {stop}=createRequire(join(process.cwd(),'package.json'))('esbuild')
-          const {readTrackedSourcesConcurrently,listWorkingTreeFiles}=await local('../ratchet-baseline/ratchet-baseline')
-          const {MAIN_BLOCKING_WORKER_ENTRIES,isMainBlockingSource}=await local('main-blocking-source-paths')
-          const {collectImportGraph,workerOnlyFiles,eventLoopEntryFiles}=await local('main-blocking-import-graph')
-          const sources=await readTrackedSourcesConcurrently(process.cwd(),['src/main','src/shared','src/preload'],isMainBlockingSource)
-          const files=[...sources.keys(),...listWorkingTreeFiles(process.cwd(),Object.keys(MAIN_BLOCKING_WORKER_ENTRIES))]
-          const external=[]
-          const graph=await collectImportGraph(process.cwd(),files,{sources,onExternalImport:(file,spec,kind)=>external.push([file,spec,kind])})
-          await stop()
-          let count=0
-          const compare=(file,text)=>{
-           const prefix=extname(file)+'\0'
-           assert.equal(hash('sha256',prefix+text,'base64url'),createHash('sha256').update(prefix).update(text).digest('base64url'),file)
-           count++
-          }
-          for(const f of files)compare(f,sources.get(f)??readFileSync(f,'utf8'))
-          for(const text of ['','\0','\udfff\ud812','\u00e9a','\u4e2d\ud83e\udda6','q'.repeat(262144)])for(const f of ['x.ts','x.jsx','x','a.\ud800'])compare(f,text)
-          const order=(a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0
-          const only=workerOnlyFiles(graph,[...sources.keys()],eventLoopEntryFiles(process.cwd()))
-          const result=JSON.stringify([[...graph].sort(order),external.sort(),[...only].sort()])
-          const id=hash('sha256',result,'hex')
-          console.log('PASS',count,'cache keys',graph.size,'importers',external.length,'external edges',only.size,'worker-only modules',id)
-          writeFileSync(join(process.env.RUNDIR,process.argv[2]+'.graph'),result)
-          PROBE
-          cat > "$RUNDIR/graph-compare.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {readFileSync} from 'node:fs'
-          import {spawnSync} from 'node:child_process'
+          cat > "$RUNDIR/protocol.mjs" <<'PROBE'
+          import {mkdirSync,mkdtempSync,readFileSync,writeFileSync,renameSync,rmSync} from 'node:fs'
           import {fileURLToPath,pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          const d=path.dirname(fileURLToPath(import.meta.url))
-          const {resolvePinnedBunExecutable}=await import(pathToFileURL(path.resolve('config/scripts/tool-invocation/pinned-bun-executable.mjs')))
-          const root=process.cwd()
-          const bun=resolvePinnedBunExecutable(root)
-          assert.ok(bun)
-          const run=(cmd,args,env=process.env)=>{
-           const p=spawnSync(cmd,args,{encoding:'utf8',env,cwd:root,timeout:239000,maxBuffer:20*1024*1024,windowsHide:true})
-           if(p.error)throw p.error
-           if(p.status!==0)console.error(p.stdout.slice(-640),p.stderr.slice(-980))
-           assert.equal(p.status,0)
-           return p.stdout.trim()
-          }
-          const git=(...args)=>run('git',args)
-          assert.equal(git('status','--porcelain'),'')
-          const parent=git('rev-parse','HEAD^')
-          const head=git('rev-parse','HEAD')
-          const order=[['before',parent],['after',head]]
-          if(process.env.PAIR==='head-first')order.reverse()
-          const env={...process.env,BUN_JSC_useFTLJIT:'0'}
-          delete env.CI
-          delete env.GITHUB_ACTIONS
-          const graphs=[]
-          try{
-           for(const [label,ref] of order){
-            git('switch','--detach',ref)
-            console.log(label,run(bun,[path.join(d,'graph.mjs'),label],env))
-            graphs.push(readFileSync(path.join(d,label+'.graph')))
+          import {join,dirname} from 'node:path'
+          import {createServer} from 'node:http'
+          import assert from 'node:assert/strict'
+          import {spawn} from 'node:child_process'
+          import {once} from 'node:events'
+          import {createInterface} from 'node:readline'
+          import {execFileSync} from 'node:child_process'
+          const d=dirname(fileURLToPath(import.meta.url))
+          const root=mkdtempSync(join(d,'fixtures-'))
+          const scripts='config/scripts/component-fixtures'
+          const driver=scripts+'/fixtures-mcp-server.mjs'
+          const client=scripts+'/fixture-server-client.mjs'
+          const impl=join(root,driver)
+          const put=(f,s)=>{const dest=join(root,f);mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,s)}
+          const cases=[]
+          const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+          const output=join(root,'seed.png')
+          let stamp
+          const server=createServer(async(req,res)=>{
+           let out
+           if(req.url==='/__fixtures/health')out={ok:true,pid:process.pid,codeStamp:stamp}
+           else if(req.url==='/__fixtures/shot'){
+            let raw=''
+            for await(const chunk of req)raw+=chunk
+            const {ids,theme,scale}=JSON.parse(raw)
+            cases.push([ids[0],theme,scale])
+            out=ids[0]==='broken'?{error:'seed failure'}:{results:[{id:ids[0],theme,path:output}]}
+           }else{res.writeHead(404);res.end('{}');return}
+           res.setHeader('Content-Type','application/json');res.end(JSON.stringify(out))
+          })
+          server.listen(0,'127.0.0.1')
+          await once(server,'listening')
+          async function exercise(which,lazy){
+           const child=spawn(process.execPath,[impl],{cwd:root,env:{...process.env,ORCA_BACKGROUND_LAUNCH:'1'},stdio:['pipe','pipe','pipe'],windowsHide:true})
+           const closed=once(child,'close')
+           let errs=''
+           child.stderr.setEncoding('utf8').on('data',s=>errs+=s)
+           const frames=createInterface({input:child.stdout})[Symbol.asyncIterator]()
+           const timeout=setTimeout(()=>child.kill(),15000)
+           let id=0
+           const next=async()=>{
+            const {value,done}=await frames.next()
+            if(done)throw Error('Unexpected EOF '+errs.slice(-400))
+            return JSON.parse(value)
            }
-           assert.ok(graphs[0].equals(graphs[1]),'import graphs must match byte for byte')
-           console.log('PASS same full graph, external imports, worker-only set and cache keys')
-          }finally{git('switch','--detach',head)}
-          assert.equal(git('status','--porcelain'),'')
+           const call=async(method,params={})=>{
+            child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method,params})+'\n')
+            const result=await next()
+            assert.equal(result.jsonrpc,'2.0');assert.equal(result.id,id)
+            return result
+           }
+           const tool=async(name,args={})=>(await call('tools/call',{name,arguments:args})).result
+           const shot=args=>tool('screenshot_fixture',args)
+           try{
+            child.stdin.write('junk\n')
+            assert.equal((await next()).error.code,-32700)
+            assert.equal((await call('initialize',{protocolVersion:'2024-11-05'})).result.protocolVersion,'2024-11-05')
+            child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+            assert.deepEqual((await call('ping')).result,{})
+            assert.equal((await call('unknown')).error.code,-32601)
+            const declared=(await call('tools/list')).result.tools
+            assert.deepEqual(declared.map(x=>x.name),['list_fixtures','screenshot_fixture'])
+            assert.equal((await tool('unknown')).isError,true)
+            assert.equal((await shot({})).isError,true)
+            const fixtures=await tool('list_fixtures',{filter:'ready'})
+            assert.equal(fixtures.isError,false)
+            assert.match(fixtures.content[0].text,/Sample:ready\tsrc\/renderer\/src\/components\/Sample.fixture.tsx/)
+            assert.equal((await tool('list_fixtures',{filter:'missing'})).content[0].text,'No fixtures match.')
+            assert.deepEqual(cases,[])
+            if(lazy)renameSync(join(root,client+'.withheld'),join(root,client))
+            const paths=await import(pathToFileURL(join(root,scripts,'fixture-paths.mjs')))
+            stamp=paths.fixtureServerCodeStamp()
+            put('.cache/fixtures/server.json',JSON.stringify({url:'http://127.0.0.1:'+server.address().port,pid:process.pid}))
+            const start=performance.now()
+            const spec=await shot({id:'Sample:ready',theme:'light',scale:2})
+            console.log("First loopback shot",which,Math.round((performance.now()-start)*100)/100,"ms")
+            assert.equal(spec.isError,false)
+            assert.deepEqual(spec.content[1],{type:'image',data:png.toString('base64'),mimeType:'image/png'})
+            assert.equal((await shot({id:'broken'})).isError,true)
+            assert.deepEqual(cases,[['Sample:ready','light',2],['broken','dark',1]])
+            cases.length=0
+            child.stdin.end()
+            const [code]=await closed
+            assert.equal(code,0)
+            console.log('PASS',which,'initialization, notifications, requests, filtered listing, errors, screenshot transport and EOF')
+            return declared
+           }finally{
+            clearTimeout(timeout)
+            if(child.exitCode===null&&child.signalCode===null)child.kill()
+            await closed
+           }
+          }
+          try{
+           for(const f of [client,scripts+'/fixture-source-list.mjs',scripts+'/fixture-paths.mjs',scripts+'/fixture-locks.mjs','config/scripts/development/launch/dev-rolldown-runtime-env.mjs'])put(f,readFileSync(f))
+           put('config/vite.fixtures.config.ts','')
+           put('src/renderer/src/components/Sample.fixture.tsx','export const ready = {}\n')
+           put('seed.png',png)
+           put(driver,execFileSync('git',['show',(process.argv[2]??'HEAD^')+':'+driver]))
+           const before=await exercise('parent',false)
+           put(driver,readFileSync(driver))
+           renameSync(join(root,client),join(root,client+'.withheld'))
+           const after=await exercise('candidate with screenshot client withheld until first real request',true)
+           assert.deepEqual(before,after)
+           console.log('PASS tool schemas match')
+          }finally{
+           server.closeAllConnections()
+           await new Promise(resolve=>server.close(resolve))
+           rmSync(root,{force:true,recursive:true})
+          }
+          PROBE
+          cat > "$RUNDIR/active.py" <<'PROBE'
+          import json,os,sys,subprocess as sp,time,resource,statistics as st
+          from pathlib import Path
+          d=Path(__file__).resolve().parent
+          if len(sys.argv)>1:entries={k:d/f'{k}.mjs'for k in sys.argv[1:]}
+          else:entries={'server':Path('config/scripts/component-fixtures/fixtures-mcp-server.mjs')}
+          rows=[]
+          def measure(label,file,i):
+           start=resource.getrusage(resource.RUSAGE_CHILDREN)
+           t=time.monotonic()
+           with sp.Popen(['node',file],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.PIPE)as p:
+            def call(name,params=None,id=1):
+             r=dict(id=id,jsonrpc='2.0',method=name,params=params or {})
+             p.stdin.write((json.dumps(r)+'\n').encode());p.stdin.flush()
+             v=p.stdout.readline()
+             if not v:raise AssertionError(p.stderr.read(500))
+             y=json.loads(v);assert y['id']==id and 'result'in y
+             return y['result']
+            init=call('initialize',{'protocolVersion':'2025-06-18'})
+            assert init['protocolVersion']=='2025-06-18'
+            a=time.monotonic()
+            assert len(call('tools/list',id=2)['tools'])==2
+            b=time.monotonic()
+            assert call('ping',id=3)=={}
+            time.sleep(.035)
+            proc=Path('/proc',str(p.pid));v=(proc/'smaps_rollup').read_text().splitlines()
+            pss=sum(int(l.split()[1]) for l in v if l.startswith(('Pss_Anon:','Pss_Shmem:','SwapPss:')))/1024
+            rss=sum(int(l.split()[1]) for l in v if l.startswith('Rss:'))/1024
+            p.stdin.close()
+            assert p.wait(timeout=8)==0
+            extra=p.stderr.read()
+           end=resource.getrusage(resource.RUSAGE_CHILDREN)
+           r=dict(label=label,i=i,ready=(a-t)*1000,listed=(b-t)*1000,cpu=(end.ru_utime+end.ru_stime-start.ru_utime-start.ru_stime)*1000,pss=pss,rss=rss,stderr=len(extra))
+           rows.append(r)
+          def report():
+           for k in entries:
+            a=[r for r in rows if r['label']==k and r['i']>0]
+            print(k,len(a),{n:round(st.median(r[n] for r in a),3)for n in ['ready','listed','cpu','pss','rss','stderr']})
+          if __name__=='__main__':
+           for i in range(5):
+            for k in list(entries)[::(-1 if i%2 else 1)]:measure(k,entries[k],i)
+           report()
+           (d/'active.json').write_text(json.dumps(rows))
           PROBE
           cat > "$RUNDIR/compare.py" <<'PROBE'
+          from active import entries,rows,report,measure,d
           from pathlib import Path
-          import os,subprocess as sp,sys,json,statistics,hashlib
-          d=Path(os.environ['RUNDIR'])
-          def git(*args):return sp.check_output(['git',*args],encoding='utf8',timeout=35).strip()
-          head,parent=git('rev-parse','HEAD'),git('rev-parse','HEAD^')
-          assert not git('status','--porcelain')
-          order=[('before',parent),('after',head)]
-          if os.environ['PAIR']=='head-first':order.reverse()
-          env=os.environ.copy()
-          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_EVENT_LOOP_FACTS_CACHE','ORCA_IMPORT_SCAN_CACHE','ORCA_RATCHET_TREE_SNAPSHOT']:
-           env.pop(k,None)
-          env['NO_COLOR']='1'
-          ref=None
-          # The graph comparison preloaded the same import cache. Warm both versions.
+          import subprocess as sp,json,os,statistics as st
+          def git(*args):
+           return sp.check_output(['git',*args],timeout=25)
+          file=Path('config/scripts/component-fixtures/fixtures-mcp-server.mjs')
+          assert git('diff','--name-only','HEAD^','HEAD').decode().strip()==file.as_posix()
+          initial=file.read_bytes()
+          content={'before':git('show','HEAD^:'+file.as_posix()),'after':initial}
+          entries.clear()
+          entries.update({k:file for k in content})
+          order=list(entries)
+          if os.environ.get('PAIR')=='head-first':order.reverse()
           try:
-           for i in range(5):
-            phase='warmup'if not i else 'repeat'+str(i)
-            pair=order if i%2 else order[::-1]
-            for kind,sha in pair:
-             git('switch','--detach',sha)
-             assert not git('status','--porcelain')
-             p=sp.run(['node',d/'timed.mjs',kind,phase],stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',env=env,timeout=479)
-             print(phase,kind,p.stdout[-1660:],flush=True)
-             p.check_returncode()
-             lines=[l for l in p.stdout.splitlines()if not l.startswith("{'kind'")]
-             assert len([l for l in lines if 'ratchet OK' in l])>=7
-             if ref is None:ref=lines
-             assert ref==lines,(ref,lines)
-          finally:git('switch','--detach',head)
-          rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==20
-          for m in rows: print('Metric',json.dumps(m))
-          out=['### Alternating warm checks with shared caches','','Four pairs run in changing order with a new snapshot for each timed iteration. Linux memory.stat anon and shmem plus swap, less the pre-run baseline. Stable PSS excludes samples in which a child was mid-exec or shared an address space. Raw PSS includes all samples.','','| Check | Version | Wall s | CPU s | Group peak MiB | Stable PSS MiB | Raw PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for tool in ['blocking','electron']:
-           for kind in ['before','after']:
-            items=[m for m in rows if m['label'].startswith('repeat')and m['label'].endswith(tool)and m['kind']==kind]
-            assert len(items)==4
-            out.append('| '+tool+' | '+kind+' | '+' | '.join(f'{statistics.mean(m[k]for m in items):.3f}' for k in ('wall','cpu','peak','stable','pss','memorySeconds','writes'))+' |')
+           for i in range(9):
+            for k in order[::(-1 if i%2 else 1)]:
+             file.write_bytes(content[k])
+             measure(k,file,i)
+          finally:file.write_bytes(initial)
+          report()
+          assert not git('status','--porcelain')
+          out=['### Standalone fixture server startup and idle memory','','Eight pairs of fresh Node processes in alternating order after one excluded warmup per version. Each answered initialize, tools/list and ping before memory sampling. CPU includes shutdown on EOF.','','| Version | Ready ms | Tools listed ms | CPU ms | Anonymous + shared + swap MiB | RSS MiB |','|---|---:|---:|---:|---:|---:|']
+          for k in entries:
+           a=[r for r in rows if r['label']==k and r['i']>0]
+           out.append('| '+k+' | '+' | '.join(f'{st.median(r[n] for r in a):.3f}' for n in ['ready','listed','cpu','pss','rss'])+' |')
+          for r in rows:print('Sample',json.dumps(r))
           print(*out,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(*out,sep='\n',file=f)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          node "$RUNDIR/graph-compare.mjs" | tee -a "$GITHUB_STEP_SUMMARY"
+          node "$RUNDIR/protocol.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$RUNDIR/compare.py"
+           python3 -B -u "$RUNDIR/compare.py"
           fi
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 380s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
