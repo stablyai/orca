@@ -13,6 +13,7 @@ import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/pr
 import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
 import { BotWorkIntroHost } from '../../components/bot-work-intro/BotWorkIntroHost'
 import { SidebarSectionsIntroHost } from '../../components/sidebar/sections-intro/SidebarSectionsIntroHost'
+import { UnifiedSidebarIntroHost } from '../../components/sidebar/unified-intro/UnifiedSidebarIntroHost'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
@@ -145,6 +146,11 @@ export function AppNotificationCards({
       {mainWindow ? (
         <OverlayBoundary boundaryId="overlay.sidebar-sections-intro" resetKey={activeView}>
           <SidebarSectionsIntroHost />
+        </OverlayBoundary>
+      ) : null}
+      {mainWindow ? (
+        <OverlayBoundary boundaryId="overlay.unified-sidebar-intro" resetKey={activeView}>
+          <UnifiedSidebarIntroHost />
         </OverlayBoundary>
       ) : null}
       <NotificationCardStack>

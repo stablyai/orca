@@ -51,11 +51,12 @@ const SetProjectLocationDialog = lazyWithRetry(
 
 function allowsRunTargetPicker({
   projectLocked,
+  noProjectRunOn,
   startPage
 }: NewWorkspaceComposerCardProps): boolean {
   return (
     projectLocked !== true &&
-    startPage?.noProject?.selected !== true &&
+    (startPage?.noProject?.selected !== true || Boolean(noProjectRunOn)) &&
     startPage?.showsHost !== false
   )
 }
@@ -192,7 +193,9 @@ export default function NewWorkspaceComposerCard(
       void loadSetProjectLocationDialog().catch(() => {})
     }
   }, [hasSetLocationOption])
+  const { noProjectRunOn } = props
   const shouldShowRunTargetPicker =
+    Boolean(noProjectRunOn) ||
     ephemeralVmRecipes.length > 0 ||
     projectHostSetupOptions.some(
       (option) => option.kind === 'ready' || option.kind === 'needs-setup'
@@ -296,10 +299,16 @@ export default function NewWorkspaceComposerCard(
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
   const runTarget = {
-    projectHostSetupOptions,
-    ephemeralVmRecipes,
+    projectHostSetupOptions: noProjectRunOn?.options ?? projectHostSetupOptions,
+    ephemeralVmRecipes: noProjectRunOn ? EMPTY_EPHEMERAL_VM_RECIPES : ephemeralVmRecipes,
+    ...(noProjectRunOn && {
+      selectedProjectHostSetupId: noProjectRunOn.hostId,
+      selectedRepoExecutionHostId: noProjectRunOn.hostId,
+      selectedEphemeralVmRecipeId: null,
+      onEphemeralVmRecipeChange: undefined
+    }),
     handleProjectHostSetupChange: (setupId: string) => {
-      onProjectHostSetupChange?.(setupId)
+      ;(noProjectRunOn ? noProjectRunOn.onChange : onProjectHostSetupChange)?.(setupId)
       if (startPage) {
         focusNameInput()
       }
