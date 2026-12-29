@@ -7,7 +7,17 @@ on:
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: '${{ github.token }}', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1', ORCA_BACKGROUND_LAUNCH: '1', MODE: node, SERVER: node, SECOND: none, ARM: both, HOSTPORT: '2222' }
 jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { os: '${{ steps.m.outputs.os }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: jq -r '"os=\(.os|tojson)"' lab/two/os-run.json >> "$GITHUB_OUTPUT"
   mac:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.os), 'mac')
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
@@ -31,6 +41,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { name: two-mac, path: ~/out, retention-days: 14 }
   win:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.os), 'win')
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
