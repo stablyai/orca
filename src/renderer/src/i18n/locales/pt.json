@@ -4687,9 +4687,9 @@
       },
       "animationOffload": {
         "copy": "Indicadores e pulsos continuam se movendo sem despertar a janela inteira a cada quadro. Isso usa menos CPU e bateria enquanto os agentes trabalham. Reinicie para aplicar.",
-        "killSwitched": "Pausado pelo Orca para todos os usuários devido a um problema conhecido.",
-        "paused": "Pausado para esta versão após falhas de gráfico. Desative e ative novamente para tentar de novo.",
-        "active": "Ativo nesta sessão.",
+        "killSwitched": "Pausadas pelo Orca para todos os usuários devido a um problema conhecido.",
+        "paused": "Pausadas nesta versão após falhas gráficas. Desative e reative a opção para tentar novamente.",
+        "active": "Ativas nesta sessão.",
         "restartBanner": "Reinicie o Orca para aplicar a alteração.",
         "restartNow": "Reiniciar agora",
         "title": "Animações nativas",
