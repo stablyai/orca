@@ -21,7 +21,7 @@ jobs:
     name: ${{ matrix.job.arch }} ${{ matrix.job.mode }} ${{ matrix.job.from }} ${{ matrix.job.part }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 200
-    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '1.4.328-hourly.202612291500', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '${{ matrix.job.version }}', BUILD: '${{ matrix.job.build }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab/rel327, persist-credentials: false }
@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           D=amd64; X=x64; if [ "$ARCH" = arm64 ]; then D=arm64; X=arm64; fi; test "$(dpkg --print-architecture)" = $D
-          mkdir -p ~/pkg ~/rel ~/out; b=$(jq -r .buildRun lab/rel327/missing.json)
+          mkdir -p ~/pkg ~/rel ~/out; b=$BUILD
           gh run download $b -R stablyai/orca -n app-$X -D ~/pkg; gh run download $b -R stablyai/orca -n bun-server-$X -D ~/rel
           cd ~/rel; head -n 1 *.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf orca-server-bun-linux-$X.tar.zst -C x; f=$(find x -type f -name orcad); test -n "$f"
           echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt
@@ -69,4 +69,4 @@ jobs:
           cp -r ~/lab/.config/orca/logs ~/out/applogs 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: '${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}-${{ matrix.job.part }}', path: ~/out, retention-days: 14 }
+        with: { name: '${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}-${{ matrix.job.part }}-${{ matrix.job.build }}', path: ~/out, retention-days: 14 }

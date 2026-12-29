@@ -7,8 +7,17 @@ on:
     paths: [lab/rel327/build.json]
 permissions: { contents: read }
 jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { archs: '${{ steps.m.outputs.archs }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/rel327, persist-credentials: false }
+      - id: m
+        run: jq -r '"archs=\(.archs // ["x64","arm64"]|tojson)"' lab/rel327/build.json >> "$GITHUB_OUTPUT"
   app:
-    strategy: { fail-fast: false, max-parallel: 4, matrix: { arch: [x64, arm64] } }
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { arch: '${{ fromJSON(needs.plan.outputs.archs) }}' } }
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     env:
@@ -66,11 +75,12 @@ jobs:
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --$ARCH --publish never
           ls -l dist; ls dist/linux*unpacked/resources/orcad-template/targets
-          grep -rlq __ORCAD_PROGRAM_MISSING__ dist/linux*unpacked/resources/app.asar dist/linux*unpacked/resources/app.asar.unpacked
+          [ "$(jq -r .plain ../scratch/lab/rel327/build.json 2>/dev/null || jq -r .plain scratch/lab/rel327/build.json)" = true ] || grep -rlq __ORCAD_PROGRAM_MISSING__ dist/linux*unpacked/resources/app.asar dist/linux*unpacked/resources/app.asar.unpacked
       - uses: actions/upload-artifact@v7
         with: { name: 'app-${{ matrix.arch }}', path: 'dist/*.deb', compression-level: 0, if-no-files-found: error, retention-days: 14 }
   server:
-    strategy: { fail-fast: false, max-parallel: 4, matrix: { arch: [x64, arm64] } }
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { arch: '${{ fromJSON(needs.plan.outputs.archs) }}' } }
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
