@@ -9,6 +9,7 @@ import { createStructuredAgentSessionStatusReader } from './structured-agent-ses
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
   structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -68,7 +69,9 @@ export class StructuredAgentSessionStatusFeed {
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+      for (const snapshot of structuredAgentSessionNamingSnapshots(this.deps)) {
+        this.subscriptions.emit(subscriber, snapshot)
+      }
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {

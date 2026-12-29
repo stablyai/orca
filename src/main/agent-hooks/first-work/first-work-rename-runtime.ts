@@ -133,6 +133,12 @@ export function firstWorkRenameDeps(
       if (!target) {
         return
       }
+      const saved =
+        store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+      // A rename during generation clears the flag, and the user's name wins.
+      if (saved?.pendingFirstAgentMessageRename === false) {
+        return
+      }
       store.setWorktreeMeta(target, {
         displayName,
         // Pin the generated title across branch renames and catalog refreshes.
