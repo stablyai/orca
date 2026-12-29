@@ -4,7 +4,8 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "leftover"
+      "part": "leftover",
+      "attempt": 2
     }
   ]
 }

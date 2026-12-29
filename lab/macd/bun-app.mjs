@@ -1103,7 +1103,7 @@ function shellsNow() {
     const [, pid, ppid, args] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l) ?? []
     return { pid: Number(pid), ppid: Number(ppid), args }
   })
-  const below = new Set([...m.daemons().map((d) => d.pid), ...sh('/usr/bin/pgrep -x orca-terminal-host').split('\n').map(Number)])
+  const below = new Set([...m.daemons().map((d) => d.pid), ...sh('/usr/bin/pgrep -x orca-terminal-host').split('\n').map(Number).filter((p) => p > 1)])
   for (let grown = -1; grown !== below.size; ) {
     grown = below.size
     all.filter((x) => below.has(x.ppid)).forEach((x) => below.add(x.pid))

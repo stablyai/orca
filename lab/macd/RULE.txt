@@ -142,6 +142,8 @@ LEFTOVER  Added after run 52586736135 (arm64 takeover) had FAILED "no process is
           "Restart terminals", quit: a service may stay only with a live shell, and must go within 7 min of that shell's end.
           Reopened, every terminal closed, quit: no service 30 s later.
           v1.4.327 failing where v1.4.326 passes, or Bun where Node passes = no-go, told at once. Both failing alike = reported as old.
+          Run 52628425773 (arm64) gave no verdict: with no terminal host running, the shell lookup matched process 0 and so every shell of the
+          machine, and the script hung up its own step. Lookup repaired, rules unchanged, the whole part rerun, both runs reported.
 
 FROZEN CONTROL  Added after v1.4.327 FAILED "frozen" on both chips in 52586736135 and before this run. The same script, checks and chips with published
           v1.4.326 as NEW (switch v4). The part also notes, unjudged, what the window says. v1.4.326 passing "the old daemon is gone" on a chip means v1.4.327
