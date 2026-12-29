@@ -71,6 +71,7 @@ describe('Grok transcription request', () => {
     const [url, init] = fetch.mock.calls[0]
     expect(url).toBe('https://api.grok.com/v1/stt')
     expect(init.method).toBe('POST')
+    expect(init.redirect).toBe('error')
     expect(init.headers).toEqual({ Authorization: `Bearer ${KEY}` })
     const fields = [...init.body.entries()].map(([name, value]) => [
       name,

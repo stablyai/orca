@@ -16,6 +16,16 @@ describe('grokTranscriptionUrl', () => {
       'http://127.0.0.1:8080/xai/v1/stt'
     )
   })
+
+  it('refuses to send the key over plain http to another machine', () => {
+    for (const baseUrl of [
+      'http://api.grok.com',
+      'http://192.168.1.5:8080',
+      'http://127.0.0.1.example'
+    ]) {
+      expect(() => grokTranscriptionUrl(baseUrl)).toThrow('The base URL must start with https://')
+    }
+  })
 })
 
 describe('isSameGrokSpeechEndpoint', () => {

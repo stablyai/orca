@@ -183,7 +183,9 @@ export function VoicePane({
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
 
   // Unfiltered: a saved provider stays removable while the team blocks cloud models.
-  const selectedProvider = loadedCatalog?.find((m) => m.id === voiceSettings.sttModel)?.provider
+  const providerOf = (modelId: string): SpeechModelProvider | undefined =>
+    loadedCatalog?.find((m) => m.id === modelId)?.provider
+  const selectedProvider = providerOf(voiceSettings.sttModel)
   const isProviderConfigured = (provider: SpeechModelProvider): boolean =>
     loadedCatalog?.some(
       (m) =>
@@ -230,7 +232,8 @@ export function VoicePane({
       await (provider === 'grok'
         ? window.api.speech.clearGrokProvider()
         : window.api.speech.clearOpenAiCompatibleProvider())
-      if (selectedProvider === provider) {
+      // Another model may have been picked during the removal.
+      if (providerOf(voiceSettingsRef.current.sttModel) === provider) {
         updateVoiceSettings({ sttModel: '' })
       }
       refreshModelStates()

@@ -6,13 +6,15 @@ export function postCloudTranscription(
   url: string,
   apiKey: string,
   form: FormData,
-  signal: AbortSignal
+  signal: AbortSignal,
+  redirect: RequestRedirect = 'follow'
 ): Promise<Response> {
   return getMainHttpClient().fetch(url, {
     method: 'POST',
     // Bearer auth only: keep the provider's cookies out of the shared desktop session.
     credentials: 'omit',
     signal,
+    redirect,
     // The team can turn cloud voice off while a key loads or before the retry.
     beforeSend: assertTeamAllowsCloudVoice,
     // Local servers that take no key get no Authorization header.

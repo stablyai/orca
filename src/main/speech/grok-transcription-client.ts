@@ -34,6 +34,15 @@ export function buildGrokTranscriptionForm(
   return form
 }
 
+/** Refuses redirects, which could resend the audio over plain http. */
+export function postToGrok(
+  { url, apiKey }: CloudTranscriptionTarget,
+  form: FormData,
+  signal: AbortSignal
+): Promise<Response> {
+  return postCloudTranscription(url, apiKey, form, signal, 'error')
+}
+
 export async function transcribeWithGrok(
   target: CloudTranscriptionTarget,
   form: FormData,
@@ -42,7 +51,7 @@ export async function transcribeWithGrok(
   let response: Response
   let body: string
   try {
-    response = await postCloudTranscription(target.url, target.apiKey, form, signal)
+    response = await postToGrok(target, form, signal)
     body = await response.text()
   } catch (error) {
     if (signal.aborted) {
