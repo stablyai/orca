@@ -2,8 +2,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
-  AGENT_SESSION_INITIAL_HISTORY_LIMIT,
-  type AgentSessionHistoryResult
+  AGENT_SESSION_INITIAL_HISTORY_LIMIT
 } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   oldestStructuredAgentSessionCursor,
@@ -40,11 +39,11 @@ export function createStructuredAgentSessionReadHydrate({
     if (!target) {
       return
     }
-    const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
-      target,
-      'agentSession.history',
-      { sessionId, direction: 'tail', limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT }
-    )
+    const result = await callStructuredAgentSession(target, 'agentSession.history', {
+      sessionId,
+      direction: 'tail',
+      limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
+    })
     if (shouldStop()) {
       return
     }
@@ -82,11 +81,12 @@ export function createStructuredAgentSessionReadHydrate({
         if (!oldest || shouldStop()) {
           return false
         }
-        const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
-          target,
-          'agentSession.history',
-          { sessionId, direction: 'before', cursor: oldest, limit }
-        )
+        const older = await callStructuredAgentSession(target, 'agentSession.history', {
+          sessionId,
+          direction: 'before',
+          cursor: oldest,
+          limit
+        })
         if (
           shouldStop() ||
           !older.ok ||
@@ -133,16 +133,12 @@ export function createStructuredAgentSessionReadHydrate({
         break
       }
       const missing = NATIVE_CHAT_INITIAL_LIMIT - restored
-      const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
-        target,
-        'agentSession.history',
-        {
-          sessionId,
-          direction: 'before',
-          cursor: oldest,
-          limit: Math.min(AGENT_SESSION_HISTORY_MAX_LIMIT, missing)
-        }
-      )
+      const older = await callStructuredAgentSession(target, 'agentSession.history', {
+        sessionId,
+        direction: 'before',
+        cursor: oldest,
+        limit: Math.min(AGENT_SESSION_HISTORY_MAX_LIMIT, missing)
+      })
       if (shouldStop()) {
         return
       }

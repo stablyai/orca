@@ -1,7 +1,10 @@
 // What a Telegram group message is to automations: its refs, who and where, and the owner's membership.
 import { botTelegramBots, type Bot } from '#shared/bot-types'
 import { normalizeTelegramUsername } from '#shared/connector-bot-telegram-contract'
-import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
+import {
+  NoSuchLocalPlaceError,
+  type LocalChatActionRuntime
+} from '../local-connectors/chat-actions'
 import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/message-trigger-refs'
 import {
   startHeardMessageRuns,
@@ -52,7 +55,7 @@ export const isInGroup = ({ status, is_member }: TelegramChatMember): boolean =>
   ['creator', 'administrator', 'member'].includes(status) ||
   (status === 'restricted' && is_member === true)
 
-async function isGroupMember(
+export async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
   userId: string
@@ -175,7 +178,7 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
     throw new Error(`"${written}" matches more than one in Telegram. Choose one:\n${list}`)
   }
   if (!unique[0]) {
-    throw new Error(none)
+    throw none === NO_ANSWER ? new Error(none) : new NoSuchLocalPlaceError(none)
   }
   return unique[0]
 }
@@ -288,7 +291,7 @@ export async function telegramTriggerRef(
   }
   const ref = parseTelegramRef(written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
-  const noGroup = `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
+  const noGroup = `"${written}" is in none of this bot's Telegram connections. Name a group by its name or ref (telegram:<bot>:<chat>).`
   if (!link || !ref || ref.kind === 'message') {
     throw new Error(noGroup)
   }

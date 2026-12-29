@@ -1,11 +1,13 @@
 // Run built daemon under plain Node: an Electron import escaped CI and broke v1.4.129-rc.1 at module load.
 // Require IPC ready and clean shutdown; PTY health is best-effort because constrained CI spawning can be flaky.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { fork } from 'node:child_process'
 import { connect } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { isolatedHomeEnvironment } from '../../test-runtime/environment/isolated-home-environment.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const entryPath = join(projectDir, 'out', 'main', 'daemon-entry.js')
@@ -160,7 +162,10 @@ async function main() {
     {
       // Use Node directly, without ELECTRON_RUN_AS_NODE, to expose leaked Electron dependencies at startup.
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-      env: { ...process.env, ORCA_USER_DATA_PATH: userDataDir }
+      env: {
+        ...isolatedHomeEnvironment(process.env, userDataDir),
+        ORCA_USER_DATA_PATH: userDataDir
+      }
     }
   )
 
