@@ -199,7 +199,8 @@ export class DaemonPtyCheckpointPersistence {
       {
         sessionId,
         includeSnapshot: true,
-        teardownSnapshot: opts.teardown
+        teardownSnapshot: opts.teardown,
+        overflowTail: true
       }
     )
     if (take?.snapshot && this.parts.historyManager) {

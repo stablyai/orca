@@ -1,5 +1,6 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { expect, it, vi } from 'vitest'
+import { HistoryReader } from '../../history/restoration/history-reader'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
 const harness = registerDaemonPtyAdapterHarness('orca-checkpoint-deferred-')
@@ -8,13 +9,13 @@ const LINE = `${'x'.repeat(78)}\r\n`
 // 1 MiB stays under the daemon's 2 MiB pending-output cap, so a drain returns every record.
 const MIB_OF_OUTPUT = LINE.repeat(Math.ceil((1024 * 1024) / LINE.length))
 
-async function spawnCoolingDownSession(): Promise<{
+async function spawnCoolingDownSession(cols = 80): Promise<{
   id: string
   emitSettled: (data: string, marker: string) => Promise<void>
   writeSessionCheckpoint: () => Promise<'done' | 'deferred'>
 }> {
   const { adapter } = harness
-  const { id } = await adapter.spawn({ cols: 80, rows: 24, sessionId: 'deferred', cwd: '/tmp' })
+  const { id } = await adapter.spawn({ cols, rows: 24, sessionId: 'deferred', cwd: '/tmp' })
   const { checkpoints } = adapter['parts']
   const emitSettled = async (data: string, marker: string): Promise<void> => {
     harness.subprocess.emitData(`${data}${marker}\r\n`)
@@ -57,6 +58,28 @@ it('keeps the full history depth, each line once, when a burst overflowed the pe
   )
   expect(lines.length).toBeGreaterThan(5_000)
   expect(lines).toEqual(lines.map((_, index) => 40_000 - lines.length + 1 + index))
+})
+
+it('still saves the screen when the kept burst would not fit one reply with it', async () => {
+  const session = await spawnCoolingDownSession(350)
+
+  const cell = (seed: number): string => {
+    const color = `${100 + (seed % 150)};${100 + ((seed * 7) % 150)};${100 + ((seed * 11) % 150)}`
+    return `\x1b[38;2;${color};48;2;${color}m\u2580`
+  }
+  for (let row = 1; row <= 1_100; row += 1) {
+    const cells = Array.from({ length: 330 }, (_, column) => cell(row + column * 3)).join('')
+    harness.subprocess.emitData(`row-${row}-${cells}\x1b[0m\r\n`)
+  }
+  await session.emitSettled('', 'AFTER_COLOR')
+
+  const snapshot = await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+  expect(snapshot?.data).toContain('AFTER_COLOR')
+  await expect(session.writeSessionCheckpoint()).resolves.toBe('done')
+  const saved = await new HistoryReader(harness.options.historyPath).detectColdRestore(session.id, {
+    ignoreCleanEnd: true
+  })
+  expect(saved?.snapshotAnsi).toContain('row-1100-')
 })
 
 it('keeps output drained into a full incremental log during checkpoint cooldown in the next history snapshot', async () => {

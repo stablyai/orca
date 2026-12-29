@@ -136,7 +136,7 @@ export function getTerminalHostAppliedSize(
 export function takeTerminalHostPendingOutput(
   session: Session | undefined,
   includeSnapshot: boolean,
-  opts: { teardownSnapshot?: boolean }
+  opts: { teardownSnapshot?: boolean; overflowTail?: boolean }
 ): TakePendingOutputResult | null {
   if (!session || !session.isAlive) {
     return null
