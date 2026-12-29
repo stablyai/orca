@@ -1,10 +1,1 @@
-{
-  "note": "the moment of reattaching beside a terminal that prints without pause; and with the version changing every time",
-  "jobs": [
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:40:load" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:40:load" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:40:load" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:new:40:load" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:40:swap" }
-  ]
-}
+{"note": "the counted rounds", "jobs": [{"os": "ubuntu-24.04", "rounds": "1 2 3 4 5", "kinds": "control upgrade reverse"}, {"os": "windows-2025", "rounds": "1 2 3 4 5", "kinds": "control upgrade reverse"}, {"os": "macos-15", "rounds": "1 2 3 4 5", "kinds": "control upgrade reverse"}, {"os": "macos-15-intel", "rounds": "1 2 3 4 5", "kinds": "control upgrade reverse"}]}

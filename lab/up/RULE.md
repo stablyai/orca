@@ -25,3 +25,7 @@ above old/old with a two-sided Fisher p < 0.05; if no pairing is, but one with N
 The first run of this (52438109304) had no other terminal, and the app handed the terminal to a service of its own version, so its
 crossed pairings are not used. It is repeated beside a terminal that prints without pause, which was the case when the repeat was
 seen. A further run changes the version every time without that load, to check the handover: no line may be missing or repeated.
+
+Settled after the trials, before any counted round: search results are compared as sets, because the order of equal results also
+changes in control. If a terminal's kept rows don't reach back to the switch, that is reported as not covered, not as a loss.
+Counted rounds are 1 to 5 on ubuntu-24.04, windows-2025, macos-15 (arm64) and macos-15-intel.
