@@ -76,9 +76,10 @@ function IpynbViewportLocalImage({
       return
     }
     return observeIpynbImageVisibility(node, (isVisible) => {
-      const box = isVisible ? undefined : renderedImageBox(node)
+      const box = renderedImageBox(node)
       if (box) {
-        setReservedBox(box)
+        // An image that returns before it was unloaded fires no load event to release its box.
+        setReservedBox(isVisible ? undefined : box)
       }
       setInViewport(isVisible)
     })

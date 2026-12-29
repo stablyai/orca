@@ -64,6 +64,7 @@ export function MarkdownPreviewImage({
     if (sizeKey) {
       imageSizes.delete(sizeKey)
     }
+    setReserved(null)
     onSourceFailed?.()
   })
   useEffect(() => {
