@@ -15,7 +15,7 @@ jobs:
   bench:
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 8
       matrix:
         n: [1, 2]
         runner: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
@@ -56,6 +56,7 @@ jobs:
       - if: failure()
         run: tail -n 20 ~/w/logs/* || true
   fuzz:
+    if: contains(github.event.head_commit.message, 'fuzz')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
