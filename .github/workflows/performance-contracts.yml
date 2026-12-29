@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check Git PCRE selection, fallback and speed on macOS
+run-name: Measure the cost of Git fallback using Apple Git
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare Git search in preflight on ${{ matrix.os }}
+    name: Measure the cost of unavailable PCRE on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -18,12 +18,7 @@ jobs:
         include:
           - os: macos-15
             order: parent-first
-          - os: ubuntu-24.04
-            order: parent-first
-          - os: ubuntu-24.04-arm
-            order: head-first
-          - os: windows-2022
-            order: head-first
+
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -70,204 +65,78 @@ jobs:
           console.log(tracked.length,tests.length,code.length,broad.length,leaf[0],wide.length)
           writeFileSync(join(process.env.RUNDIR,'plans.json'),JSON.stringify(plans))
           PROBE
-          cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import {execFileSync} from 'node:child_process'
-          import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync} from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import {resolve,join,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {strict as assert} from 'node:assert'
-          const d=process.env.RUNDIR
-          const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')).href
-          const alternate=url+'?before'
-          const root=mkdtempSync(join(d,'find tests-論-'))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,stdio:'pipe'})
-          const write=(file,source='')=>{const f=join(root,file);mkdirSync(dirname(f),{recursive:true});writeFileSync(f,source)}
-          try {
-           registerHooks({load(name,c,next){return name===alternate?{shortCircuit:true,format:'module',source:readFileSync(join(d,'original.mjs'),'utf8')}:next(name,c)}})
-           const a=await import(alternate),b=await import(url)
-           const one='src/shared/p.a+th/index.ts',two='src/renderer/src/café hello.ts',three='mobile/src/m.ts'
-           const tests=['src/d.test.ts','src/e.test.cts','src/f.test.mjs','src/renderer/src/i.test.jsx','mobile/src/mobile.test.tsx','src/untracked.test.js']
-           const support='config/wiring.test.mts'
-           const changed='src/explicit.test.ts'
-           for(const f of [one,two,three,changed,support,'src/unused.ts'])write(f,'export const x = 1')
-           write(tests[0],"import {x} from './shared/p.a+th'")
-           write(tests[1],"require('#shared/p.a+th/index.js')")
-           write(tests[2],"vi.mock('@/café hello.ts')")
-           write(tests[3],"import('@renderer/café hello')")
-           write(tests[4],"import {x} from './m.js'")
-           write('src/unrelated.test.ts',"import {x} from './wrong/p.a+th/index'")
-           write('src/comment.test.ts',"const token = '/p.a+th/index'")
-           write('src/excluded.ts',"require('#shared/p.a+th/index.js')")
-           git('init','-q');git('add','.')
-           write(tests[5],"vi.doMock('#shared/p.a+th')")
-           let count=0
-           const compare=(paths,expected,options={},colocated=[],failed=false)=>{
-            const inputs={related:paths,colocated}
-            const before=a.selectUnitTests(root,inputs,options),after=b.selectUnitTests(root,inputs,options)
-            assert.deepEqual(after,before)
-            assert.equal(Boolean(after.error),failed)
-            assert.deepEqual(after.explicit,[...expected].sort());count++
-           }
-           compare([one],tests.slice(0,2));compare([two],tests.slice(2,4));compare([three],[tests[4]])
-           compare([one,two,three],tests.slice(0,5))
-           compare([one,two,three],[tests[4]],{transitive:true})
-           compare([one,two,three],tests,{includeUntracked:true})
-           compare([one,one,changed,'gone.ts'],[tests[0],tests[1],changed,support],{},[support,support,changed,'missing'])
-           compare(['src/unused.ts'],[])
-           compare([changed],[changed])
-           compare([],[])
-           rmSync(join(root,'.git'),{recursive:true,force:true})
-           compare([one,changed],[changed],{},[],true)
-           console.log('PASS',count,'selector fixtures. Same aliases, mobile-only, mock, paths, explicit, ignored candidates, untracked, missing, duplicates and git failure fallback.')
-          } finally {
-           rmSync(root,{recursive:true,force:true})
-          }
-          PROBE
-          cat > "$RUNDIR/fallback.mjs" <<'PROBE'
-          import {strict as assert} from 'node:assert'
-          import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import {join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
+          cat > "$RUNDIR/compare.mjs" <<'PROBE'
           import {spawnSync,execFileSync} from 'node:child_process'
-          const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')).href
-          const d=process.env.RUNDIR
-          const root=mkdtempSync(join(d,'git-filter -'))
-          try{
-           const file='src/a[0].b+c(e)^$-和.ts'
-           const test='src/from.test.ts'
-           mkdirSync(join(root,'src'))
-           writeFileSync(join(root,file),'export const sample=1')
-           writeFileSync(join(root,test),"import {sample} from './a[0].b+c(e)^$-和.js'")
-           writeFileSync(join(root,'src/unused.ts'),'export const b=0')
-           for(const args of [['init','-q'],['add','.']])execFileSync('git',args,{cwd:root,stdio:'pipe'})
-           const runs=[]
-           let how='normal'
-           globalThis.runGit=(program,args,options)=>{
-             assert.equal(program,'git')
-             const syntax=args[args.indexOf('-e')-1]
-             runs.push(syntax)
-             if(syntax==='-P'){
-              if(how==='missing'||how==='both-fail')return {status:128,stderr:'unsupported PCRE'}
-              if(how==='cancel')return {status:null,error:new Error('cancelled')}
-             }else if(how==='both-fail')return {status:2,stderr:'other git error'}
-             return spawnSync(program,args,options)
-           }
-           registerHooks({load(u,c,next){
-            if(u!==url && u!==url+'?mac')return next(u,c)
-            let source=readFileSync(new URL(u),'utf8').replace('return spawnSync(', 'return globalThis.runGit(')
-            if(u.endsWith('?mac'))source=source.replace("process.platform === 'darwin'",'true')
-            return {shortCircuit:true,format:'module',source}
-           }})
-           const actual=await import(url),mac=await import(url+'?mac')
-           const select=(src,files)=>src.selectUnitTests(root,{related:files,colocated:[]},{includeUntracked:true})
-           function expect(steps){assert.deepEqual(runs,steps);runs.length=0}
-           const good=select(actual,[file])
-           assert.deepEqual(good.explicit,[test])
-           assert.equal(good.error,null)
-           expect(process.platform==='darwin'?['-P']:['-E'])
-           const withPcre=select(mac,[file])
-           assert.deepEqual(withPcre,good);expect(['-P'])
-           const empty=select(mac,['src/unused.ts'])
-           assert.deepEqual(empty.explicit,[]);assert.equal(empty.error,null);expect(['-P'])
-           how='missing'
-           assert.deepEqual(select(mac,[file]),good);expect(['-P','-E'])
-           assert.deepEqual(select(mac,['src/unused.ts']),empty);expect(['-P','-E'])
-           how='both-fail'
-           const error=select(mac,[file,test])
-           assert.deepEqual(error.explicit,[test]);assert.equal(error.error,'other git error');expect(['-P','-E'])
-           how='cancel'
-           assert.equal(select(mac,[file]).error,'cancelled');expect(['-P'])
-           assert.deepEqual(select(mac,[test]).explicit,[test]);expect([])
-           console.log('PASS native syntax, escaped Unicode path, hit, miss, PCRE absent, both engines failed, no retry on cancellation, no Git for explicit test')
-          } finally {rmSync(root,{force:true,recursive:true})}
-          PROBE
-          cat > "$RUNDIR/probe.mjs" <<'PROBE'
-          import {readFileSync,writeFileSync,appendFileSync} from 'node:fs'
+          import {readFileSync,appendFileSync} from 'node:fs'
           import {registerHooks} from 'node:module'
           import {resolve,join} from 'node:path'
           import {pathToFileURL} from 'node:url'
-          import {createHash} from 'node:crypto'
           import {strict as assert} from 'node:assert'
           const d=process.env.RUNDIR
-          const [kind,label]=process.argv.slice(2)
           const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')).href
+          const git='/usr/bin/git'
+          const info=execFileSync(git,['--version'],{encoding:'utf8'}).trim()
+          const probe=spawnSync(git,['grep','-P','-l','-e','^','--','package.json'],{encoding:'utf8'})
+          console.log(info,probe.status,probe.stderr.slice(0,176))
+          const unsupported=probe.status!==0
+          if(unsupported)assert.ok(probe.status===128&&/pcre|perl/i.test(probe.stderr))
+          let timings=[]
+          // When Apple Git includes PCRE, measure a real PCRE compile failure as a separate fallback scenario.
+          globalThis.runGit=(cmd,args,options)=>{
+           assert.equal(cmd,'git')
+           const flag=args[args.indexOf('-e')-1]
+           if(!unsupported&&flag==='-P')args[args.indexOf('-e')+1]='(?'
+           const t=performance.now()
+           const result=spawnSync(git,args,options)
+           timings.push({flag,elapsed:performance.now()-t,status:result.status,stdout:result.stdout})
+           return result
+          }
           registerHooks({load(name,c,next){
-           if(name===url){let src=readFileSync(kind==='before'?join(d,'original.mjs'):new URL(name),'utf8')
-           src=src.replace("  const candidates = (grep.stdout", "  globalThis.candidateList=grep.stdout;globalThis.totalCandidates=grep.stdout.split('\\0').filter(Boolean).length; globalThis.grepEnd=performance.now()\n  const candidates = (grep.stdout")
-           return {shortCircuit:true,format:'module',source:src}}
-           return next(name,c)}})
-          const {selectUnitTests}=await import(url)
-          const related=JSON.parse(readFileSync(join(d,'plans.json')))[label]
-          assert.ok(related.length>0)
-          const base=process.cpuUsage()
-          const begin=performance.now()
-          const plan=selectUnitTests(process.cwd(),{related,colocated:[]})
-          const end=performance.now()
-          const {user,system}=process.cpuUsage(base)
-          const peak=process.resourceUsage().maxRSS/1024
-          assert.equal(plan.error,null)
-          assert.deepEqual(plan.related,related)
-          assert.ok(Number.isInteger(globalThis.totalCandidates))
-          const digest=createHash('sha256').update(JSON.stringify([plan,globalThis.candidateList])).digest('hex')
-          writeFileSync(join(d,kind+'-'+label+'.json'),JSON.stringify([plan,globalThis.candidateList]))
-          console.log(label,kind,'sources',related.length,'candidates',globalThis.totalCandidates,'selected',plan.explicit.length,'grep',Math.round(globalThis.grepEnd-begin),'read',Math.round(end-globalThis.grepEnd),'peak',Math.round(process.resourceUsage().maxRSS/1024),digest.slice(0,14))
-          appendFileSync(join(d,'timing.jsonl'),JSON.stringify({label,kind,changed:related.length,candidates:globalThis.totalCandidates,selected:plan.explicit.length,digest,wall:end-begin,cpu:(user+system)/1000,peak})+'\n')
-          PROBE
-          cat > "$RUNDIR/results.mjs" <<'PROBE'
-          import {readFileSync,appendFileSync} from 'node:fs'
-          import {join} from 'node:path'
-          import assert from 'node:assert/strict'
-          const all=readFileSync(join(process.env.RUNDIR,'timing.jsonl'),'utf8').trim().split('\n').map(v=>JSON.parse(v)).slice(2)
-          assert.equal(all.length,24)
-          const lines=['','### Preflight test selection','','Each revision gets four warm working tree samples per fixture with reversed ordering. The full ordered candidate lists and plans must match byte for byte, including their order. Node peak RSS comes from process.resourceUsage(). CPU covers the Node parent, wall includes Git.','','| Input | Revision | Changed | Candidate files | Selected tests | Wall ms | Node CPU ms | Peak MiB |','| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |']
-          for(const mode of ['leaf','sample','wide']){
-           const group=all.filter(r=>r.label===mode)
-           assert.equal(new Set(group.map(s=>s.digest)).size,1)
-           assert.equal(new Set(group.map(s=>s.candidates)).size,1)
-           for(const phase of ['before','after']){
-            const samples=group.filter(r=>r.kind===phase)
-            assert.equal(samples.length,4)
-            const r=samples[0]
-            const median=k=>{const a=samples.map(s=>s[k]).sort((a,b)=>a-b);return ((a[1]+a[2])/2).toFixed(1)}
-            lines.push('| '+[mode,phase,r.changed,r.candidates,r.selected,median('wall'),median('cpu'),median('peak')].join(' | ')+' |')
+           if(name===url||name===url+'?parent'){
+            let src=readFileSync(name===url?new URL(name):join(d,'original.mjs'),'utf8')
+            src=src.replace('spawnSync(', 'globalThis.runGit(')
+            return {shortCircuit:true,format:'module',source:src}
            }
+           return next(name,c)}})
+          const a=await import(url+'?parent'),b=await import(url)
+          const plans=JSON.parse(readFileSync(join(d,'plans.json')))
+          const note=unsupported?'Native Apple Git, PCRE unavailable.':'Apple Git includes PCRE. Forced a PCRE compilation failure before the normal extended query.'
+          const lines=['### '+info,'',note,'','| Scope | Pairs | Before ms | Failure plus fallback ms | Time in failed call ms | Delta ms |','| --- | ---: | ---: | ---: | ---: | ---: |']
+          const med=(v)=>{v=v.slice().sort((a,b)=>a-b);return (v[Math.floor(v.length/2)]+v[Math.floor((v.length-1)/2)])/2}
+          for(const label of ['leaf','sample','wide']){
+           const related=plans[label]
+           const cases=label==='leaf'?8:4
+           let reference
+           const x=[],y=[],extra=[]
+           for(let pair=-1;pair<cases;pair++){
+            for(const which of (pair%2?[b,a]:[a,b])){
+             timings=[]
+             const start=performance.now()
+             const plan=which.selectUnitTests(process.cwd(),{related,colocated:[]})
+             const wall=performance.now()-start
+             assert.equal(plan.error,null)
+             const list=JSON.stringify([plan,timings.at(-1).stdout])
+             assert.equal(reference??=list,list)
+             assert.deepEqual(timings.map(t=>t.flag),which===b?['-P','-E']:['-E'])
+             if(which===b)assert.ok(timings[0].status>1)
+             if(pair<0)continue
+             if(which===b){y.push(wall);extra.push(timings[0].elapsed)}else x.push(wall)
+            }
+           }
+           const row='| '+[label,cases,...[med(x),med(y),med(extra),med(y)-med(x)].map(n=>n.toFixed(2))].join(' | ')+' |'
+           console.log(row,x.map(Math.round),y.map(Math.round),extra.map(Math.round))
+           lines.push(row)
           }
-          const result=lines.join('\n')+'\n'
-          if(process.platform==='darwin'){
-           const time=kind=>all.filter(r=>r.label==='sample'&&r.kind===kind).reduce((sum,r)=>sum+r.wall,0)
-           assert.ok(time('after')<time('before'), 'No speedup on Mac')
-          }
-          console.log(result)
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY,result)
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          file=config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          git show "HEAD^:$file" >"$d/original.mjs"
+          f=config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs
+          git show "HEAD^:$f" >"$d/original.mjs"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          node "$d/edge.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
-          node "$d/fallback.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
           node "$d/plan.mjs"
-          if [[ "$PAIR" = head-first ]];then a=after;b=before;else a=before;b=after;fi
-          # Warm the working tree for both revisions.
-          node "$d/probe.mjs" "$b" sample
-          node "$d/probe.mjs" "$a" sample
-          cmp "$d/before-sample.json" "$d/after-sample.json"
-          for mode in leaf sample wide;do
-           for phase in "$a" "$b" "$b" "$a" "$b" "$a" "$a" "$b";do
-            node "$d/probe.mjs" "$phase" "$mode"
-            if [[ -f "$d/ref-$mode.json" ]];then
-             cmp "$d/$phase-$mode.json" "$d/ref-$mode.json"
-            else
-             cp "$d/$phase-$mode.json" "$d/ref-$mode.json"
-            fi
-           done
-          done
-          node "$d/results.mjs"
+          node "$d/compare.mjs"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
