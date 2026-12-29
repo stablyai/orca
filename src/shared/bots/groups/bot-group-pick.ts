@@ -54,3 +54,6 @@ export function botGroupNameSuggestion(names: readonly string[]): BotGroupNameSu
 
 /** The name field's limit, which a suggestion is cut to. */
 export const BOT_GROUP_NAME_MAX_LENGTH = 64
+
+/** Included in each group turn, even when no room history is left. */
+export const BOT_GROUP_INSTRUCTIONS_MAX_LENGTH = 4000

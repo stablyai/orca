@@ -97,6 +97,7 @@ export function botStructuredSessionWiring(
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead
     writerLines?: BotWriterLines
+    groupInstructions?: (sessionId: string) => string | undefined
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
     /** The bots on these paired servers as last read, without waiting on the network. */
@@ -365,6 +366,7 @@ export function botStructuredSessionWiring(
         ),
       mentions,
       writerLine: deps.writerLines?.line,
+      groupInstructions: deps.groupInstructions,
       compacted: (sessionId, held) => {
         deps.writerLines?.forget(sessionId)
         turnContext.compacted?.(sessionId, held)

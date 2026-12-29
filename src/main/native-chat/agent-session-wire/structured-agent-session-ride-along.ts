@@ -1,7 +1,10 @@
 // What rides ahead of a person's words, once: the host's turn context, then unread automation results.
 // Ahead of all that, what this message alone needs said, on every send of a person's message.
 
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import {
+  botGroupInstructions,
+  isBotGroupMemberSession
+} from '../../../shared/bots/groups/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -173,11 +176,17 @@ export function structuredAgentSessionRideAlong(
           : body.memorySource && !body.origin && !body.from
             ? '[Orca sent this background update. No person sent a new message.]'
             : null
+      // A queued post may outlive an edit. Read at handover, without copying settings into the journal.
+      const instructions =
+        isBotGroupMemberSession(ctx.sessionId) && !isPromptCommand(body)
+          ? ctx.turnContext?.groupInstructions?.(ctx.sessionId)
+          : undefined
       const ahead = [
         handoff,
         catchUp?.text,
         mentions,
         writer?.text,
+        instructions ? botGroupInstructions(instructions) : null,
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)

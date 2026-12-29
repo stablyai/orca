@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../agent-session/agent-session-attachments'
 import { BotNameSchema } from '../core/bot-record-schemas'
+import { BOT_GROUP_INSTRUCTIONS_MAX_LENGTH } from './bot-group-pick'
 import {
   BotGroupRemoteBotsSchema as RemoteBots,
   BotGroupThreadName as ThreadName,
@@ -54,6 +55,8 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
+    /** Omit to keep the group's instructions, send an empty string to clear them. */
+    instructions: z.string().max(BOT_GROUP_INSTRUCTIONS_MAX_LENGTH).optional(),
     replyMode: BotGroupReplyMode.optional()
   })
 )

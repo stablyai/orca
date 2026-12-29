@@ -41,6 +41,7 @@ import {
   filterByName
 } from './BotPickList'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
+import { BotGroupInstructions, useGroupInstructions } from './BotGroupInstructions'
 import {
   blocksPick,
   groupMemberKeys,
@@ -60,7 +61,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 
 export function BotGroupMembersDialog({
   dismissRef,
-  group,
+  group: initialGroup,
   availableBots,
   onClose
 }: {
@@ -71,6 +72,8 @@ export function BotGroupMembersDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Bind the draft to the revision it opened on. Refreshing the list must not rebase a stale edit.
+  const [group] = useState(initialGroup)
   const allListedBots = useBots()
   const listedBots = availableBots ?? allListedBots
   // A room on this computer can also hold bots on paired computers; a paired server's room holds
@@ -89,6 +92,7 @@ export function BotGroupMembersDialog({
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
+  const instructions = useGroupInstructions(group?.instructions)
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -118,9 +122,9 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
-  const unchanged =
+  const rosterUnchanged =
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+  const unchanged = rosterUnchanged && !instructions.changed
   const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || order.length > 0
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
@@ -200,11 +204,23 @@ export function BotGroupMembersDialog({
             await callBotGroupRpc(host, 'bots.groups.update', {
               groupId: group.id,
               revision: group.revision,
-              ...roster
+              ...(!rosterUnchanged && roster),
+              ...(instructions.changed && { instructions: instructions.note ?? '' })
             })
           ).group
         : await createBotGroup(host, roster)
       await refreshBotGroups()
+      if (instructions.changed && saved.instructions !== instructions.note) {
+        // Older hosts can accept the roster and ignore fields they don't know.
+        setError(
+          t(
+            'bots.groups.instructionsUnsupported',
+            'Group instructions weren’t saved. Update Orca on the computer that hosts this group.'
+          )
+        )
+        setSaving(false)
+        return
+      }
       onClose()
       if (!group) {
         publishCreatedBotGroup(saved)
@@ -350,6 +366,13 @@ export function BotGroupMembersDialog({
           </p>
         ) : null}
       </div>
+      {group ? (
+        <BotGroupInstructions
+          value={instructions.value}
+          onChange={instructions.onChange}
+          disabled={saving}
+        />
+      ) : null}
       {removedDefault ? (
         <p className="text-xs text-muted-foreground">
           {t(
