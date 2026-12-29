@@ -391,7 +391,14 @@ function isPostgresReadTimeout(error: unknown): error is Error {
 }
 
 // pg may keep broken or timed-out sessions marked queryable until socket end; destroy on release so the pool never reuses them.
-const POSTGRES_SESSION_ENDING_CODES = new Set(['57P01', '57P02', '57P03', '57P04', '57P05', '25P03'])
+const POSTGRES_SESSION_ENDING_CODES = new Set([
+  '57P01',
+  '57P02',
+  '57P03',
+  '57P04',
+  '57P05',
+  '25P03'
+])
 function shouldDestroyPostgresClient(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false
