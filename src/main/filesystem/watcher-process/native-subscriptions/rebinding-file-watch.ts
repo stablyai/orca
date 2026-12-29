@@ -5,9 +5,11 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 // macOS file watches avoid recursive FSEvents churn, but bind an inode; refresh after events/sweeps to follow atomic replacement or creation.
 
 export type RebindingFileWatch = {
-  /** Re-stats and rebinds the path. Returns true only if the file was found missing. */
-  refresh: () => Promise<boolean>
+  /** Re-stats the path, rebinding and reporting a change if it differs from the last look. */
+  refresh: () => Promise<void>
   isBound: () => boolean
+  /** Whether the last readable look found no file; an unreadable stat keeps the previous answer. */
+  isMissing: () => boolean
   close: () => Promise<void>
 }
 
@@ -58,7 +60,7 @@ export function watchFileAcrossReplacement(
   let lastSeen: FileSnapshot | null = null
   let seeded = !options?.deferInitialBind
   let closed = false
-  let refreshing: Promise<boolean> | null = null
+  let refreshing: Promise<void> | null = null
   let refreshAgain = false
   let coalesceTimer: ReturnType<typeof setTimeout> | undefined
   let coalesceMs = EVENT_COALESCE_MS
@@ -126,21 +128,20 @@ export function watchFileAcrossReplacement(
     }
   }
 
-  const refreshOnce = async (): Promise<boolean> => {
+  const refreshOnce = async (): Promise<void> => {
     const current = await readSnapshot()
     if (closed) {
-      return false
+      return
     }
     if (!seeded) {
       seeded = true
       if (current !== 'unreadable') {
         lastSeen = current && bind(current.identity) === 'missing' ? null : current
-        return lastSeen === null
       }
-      return false
+      return
     }
     if (current === 'unreadable') {
-      return false
+      return
     }
     const previous = lastSeen
     let next = current
@@ -152,7 +153,7 @@ export function watchFileAcrossReplacement(
       }
     }
     if (closed) {
-      return false
+      return
     }
     const changed = next?.identity !== previous?.identity || next?.stamp !== previous?.stamp
     lastSeen = next
@@ -162,21 +163,18 @@ export function watchFileAcrossReplacement(
         previous === null ? 'create' : next === null ? 'delete' : 'update'
       onChange(changeType)
     }
-    return next === null
   }
 
-  const refresh = (): Promise<boolean> => {
+  const refresh = (): Promise<void> => {
     if (refreshing) {
       refreshAgain = true
       return refreshing
     }
     refreshing = (async () => {
-      let missing: boolean
       do {
         refreshAgain = false
-        missing = await refreshOnce()
+        await refreshOnce()
       } while (refreshAgain && !closed)
-      return missing
     })().finally(() => {
       refreshing = null
     })
@@ -195,6 +193,7 @@ export function watchFileAcrossReplacement(
   return {
     refresh,
     isBound: () => watcher !== null,
+    isMissing: () => lastSeen === null,
     close: async () => {
       closed = true
       clearTimeout(coalesceTimer)

@@ -93,17 +93,17 @@ export function watchRuntimeEnvironmentRegistry(
     const listeners = new Set<() => void>()
     let sweep: ReturnType<typeof setInterval> | undefined
     let sweepDelay: number | undefined
-    const scheduleSweep = (missing: boolean): void => {
-      const delay = missing ? MISSING_REGISTRY_SWEEP_MS : REGISTRY_REBIND_SWEEP_MS
+    const scheduleSweep = (): void => {
+      const delay = watch.isMissing() ? MISSING_REGISTRY_SWEEP_MS : REGISTRY_REBIND_SWEEP_MS
       if (sweepDelay === delay) {
         return
       }
       clearInterval(sweep)
       sweepDelay = delay
       sweep = setInterval(() => {
-        void watch.refresh().then((stillMissing) => {
+        void watch.refresh().then(() => {
           if (listeners.size > 0) {
-            scheduleSweep(stillMissing)
+            scheduleSweep()
           }
         })
       }, delay)
@@ -111,8 +111,8 @@ export function watchRuntimeEnvironmentRegistry(
     }
     const watch = watchFileAcrossReplacement(
       storePath,
-      (change) => {
-        scheduleSweep(change === 'delete')
+      () => {
+        scheduleSweep()
         for (const listener of listeners) {
           listener()
         }
@@ -120,7 +120,7 @@ export function watchRuntimeEnvironmentRegistry(
       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
       options
     )
-    scheduleSweep(!watch.isBound())
+    scheduleSweep()
     shared = { watch, listeners, stopSweep: () => clearInterval(sweep) }
     sharedRegistryWatches.set(key, shared)
   }
