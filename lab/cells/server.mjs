@@ -95,6 +95,13 @@ async function boot(v) {
       readdirSync(join(L, 'runtimes')).find((d) => d.startsWith('node-')),
       'bin/node'
     )
+  const cache = join(L, `orcad-${A.node ? P.node : P.bun}`, '.orcad-compile-cache')
+  const cached = existsSync(cache)
+    ? +execFileSync('du', ['-sk', cache]).toString().split('\t')[0]
+    : 0
+  if (A.node && r >= 0 && cached < 1000) {
+    throw new Error(`${v} has no saved compile cache`)
+  }
   const env = {
     HOME: h,
     USER: 'bench',
@@ -202,7 +209,7 @@ async function boot(v) {
     rpc,
     pair,
     cpu: () => [stat(c.pid), stat(daemon), stat(x.host)],
-    note: { port: +new URL(pair.endpoint).port, folder: FOLDER[v], at }
+    note: { port: +new URL(pair.endpoint).port, folder: FOLDER[v], at, cached }
   })
   await rpc('repo.add', { path: repo })
   x.sel = `id:${(await rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(repo)).id}`
@@ -434,12 +441,29 @@ const fill = async (x) => {
     await run(t, 'seq 1000001 1006000')
   }
 }
+const alive = (p) => {
+  try {
+    process.kill(p, 0)
+    return true
+  } catch {
+    return false
+  }
+}
 const reap = async () => {
   for (const s of Object.values(S)) {
     try {
       s.mux?.close?.()
       process.kill(s.c.pid, 'SIGTERM')
     } catch {}
+  }
+  // Node saves its compile cache on the way out. A server killed before that starts without it next time and holds 120 MB more.
+  const gone = Object.values(S).map((s) => s.c.pid)
+  for (let i = 0; i < 600 && gone.some((p) => alive(p)); i++) {
+    await sleep(100)
+  }
+  const late = gone.filter((p) => alive(p)).length
+  if (late) {
+    console.log('servers killed before they ended', late)
   }
   await sleep(1500)
   // On macOS other programs' environments are hidden, but shells end with their terminal host.
@@ -464,7 +488,8 @@ const reap = async () => {
   }
   rmSync(root, { recursive: true, force: true, maxRetries: 5 })
 }
-let r = 0,
+// Round -1 is not counted: it only fills the compile caches.
+let r = -1,
   code = 0
 put({
   op: 'job',

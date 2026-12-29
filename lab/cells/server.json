@@ -1,7 +1,7 @@
 {
   "from": "52391253498",
   "arch": ["x64", "arm64"],
-  "n": [1, 2, 3, 4, 5, 6, 7, 8],
-  "rounds": 20,
-  "arms": "n-base,n-same,n-fix,b-base,b-same,b-fix"
+  "n": [1, 2, 3],
+  "rounds": 5,
+  "arms": "n-base,n-same,b-base,b-same"
 }
