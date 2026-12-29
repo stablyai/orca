@@ -38,6 +38,8 @@ type MainOwnedUIState =
   | 'usageMachine'
   // Teammates' own Activity marks: written only through agentActivity.mark on the host.
   | 'teammateActivityMarks'
+  // The execution host changes these only through notifications.setThreadSnooze.
+  | 'threadNotificationSnoozes'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

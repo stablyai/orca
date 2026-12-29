@@ -15,6 +15,7 @@ export type TerminalInputEnqueueOptions = {
   signal?: AbortSignal
   control?: boolean
   gestureDeadline?: number
+  openCodeScroll?: boolean
   isCurrent?: () => boolean
 }
 export type Params = RpcSendParams<'terminal.send'>

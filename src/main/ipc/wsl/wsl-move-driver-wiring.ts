@@ -124,7 +124,7 @@ export function registerWslMoveWiring(
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
     // Else a second window reopens on ids that are gone from here, and so empty.
-    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+    runtime.parts.window.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
   })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveStayingHandOver(store, runtime)
@@ -190,7 +190,8 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
+    dispatches: () =>
+      readWslMoveDispatchRows(runtime.parts.orchestration.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>

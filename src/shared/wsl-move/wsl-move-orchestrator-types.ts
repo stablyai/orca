@@ -13,6 +13,8 @@ export type WslMoveOrchestratorTrigger =
   | 'project-opened'
   /** The window showed such a project again without the user opening it (app start, a reload). */
   | 'project-restored'
+  /** Orca's own check of every distro, at launch or when WSL hosts are turned on. */
+  | 'launch-check'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
   /** Retry or Move from the distro's status line. */

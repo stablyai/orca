@@ -1,6 +1,5 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   GitBranchChangeEntry,
@@ -120,8 +119,8 @@ export function SourceControlBranchSection({
           ) : undefined
         }
       />
-      <Collapse open={!collapsed}>
-        {children ??
+      {!collapsed &&
+        (children ??
           (sourceControlViewMode === 'tree' ? (
             <SourceControlFileList
               worktreeId={currentWorktreeId}
@@ -180,8 +179,7 @@ export function SourceControlBranchSection({
                 />
               )}
             />
-          ))}
-      </Collapse>
+          )))}
     </div>
   )
 }

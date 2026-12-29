@@ -8,11 +8,12 @@ import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 
 /** The Activity window draws no agent: the window that does comes forward and opens it. */
@@ -30,6 +31,21 @@ export function openAgentInItsWindow(target: ActivityAgentTarget): void {
     })
 }
 
+/** Nothing can be drawn without the workspace, even when the agent's tab outlived it. */
+function reportMissingAgentWorkspace(worktreeId: string, executionHostId: ExecutionHostId): void {
+  toast.error(
+    worktreeCatalogConfirmsAbsence(useAppStore.getState(), worktreeId, executionHostId)
+      ? translate(
+          'auto.lib.activateAiVaultStructuredSession.worktreeDeleted',
+          'The worktree was deleted.'
+        )
+      : translate(
+          'auto.components.automations.AutomationsPage.e1bf9b1512',
+          'Workspace is not available.'
+        )
+  )
+}
+
 export function openActivityAgent({
   worktreeId,
   executionHostId,
@@ -42,17 +58,20 @@ export function openActivityAgent({
   const isFloatingTerminal = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   const chatSessionId = chatPaneKeySessionId(paneKey)
   // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).
-  if (
-    !isFloatingTerminal &&
-    activateAndRevealWorkspace(worktreeId, {
+  if (!isFloatingTerminal) {
+    const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, {
       executionHostId,
       revealInSidebar: false,
       clearSidebarFilters: false,
       // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
       ...(chatSessionId ? { providesInitialSurface: true } : {})
-    }) === false
-  ) {
-    return
+    })
+    if ('refused' in outcome) {
+      if (outcome.refused.reason === 'workspace-missing') {
+        reportMissingAgentWorkspace(worktreeId, executionHostId)
+      }
+      return
+    }
   }
   if (
     activateStructuredAgentSessionTab({
