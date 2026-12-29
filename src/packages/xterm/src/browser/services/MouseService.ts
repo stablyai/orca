@@ -550,7 +550,7 @@ export class MouseService implements IMouseService {
       const clearsSelection = e.button === CoreMouseButton.WHEEL || (e.button === CoreMouseButton.LEFT && e.action === CoreMouseAction.DOWN);
       if (this._mouseStateService.isDefaultEncoding) {
         // Orca: not via onUserInput, whose listeners expect a matching onData that binary reports never send.
-        if (clearsSelection && this._selectionService.hasSelection) {
+        if (clearsSelection && !this._optionsService.rawOptions.disableStdin && this._selectionService.hasSelection) {
           this._selectionService.clearSelection();
         }
         this._coreService.triggerBinaryEvent(report);
