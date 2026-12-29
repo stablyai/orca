@@ -233,6 +233,7 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'],
     matches: localizationSources('mobile/app/', 'mobile/src/', 'mobile/web-entry/'),
     inputs: [
+      CLONE_RESULT_CACHE,
       'mobile/app.json',
       'mobile/locales/',
       'src/shared/i18n/ui-locale',
