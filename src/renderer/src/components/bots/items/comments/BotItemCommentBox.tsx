@@ -17,6 +17,7 @@ import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-s
 import { useNativeChatDictation } from '../../../native-chat/composer/editor/use-native-chat-dictation'
 import { NativeChatComposerNotices } from '../../../native-chat/composer/controls/NativeChatComposerNotices'
 import { useNativeChatComposerNotice } from '../../../native-chat/composer/controls/use-native-chat-composer-notice'
+import { NativeChatComposerEditorOwner } from '../../../native-chat/composer/editor/native-chat-composer-editor-owner'
 import { NativeChatPromptEditor } from '../../../native-chat/composer/editor/NativeChatPromptEditor'
 import { registerNativeChatNotesBox } from '../../../native-chat/media/notes/native-chat-notes-handoff'
 import { NativeChatTextAttachmentScope } from '../../../native-chat/media/text/NativeChatTextAttachments'
@@ -80,7 +81,9 @@ type BotItemCommentBoxProps = Parameters<typeof BotItemCommentField>[0]
 export function BotItemCommentBox(props: BotItemCommentBoxProps): React.JSX.Element {
   return (
     <BotItemCommentRoom bot={props.bot}>
-      <BotItemCommentField {...props} />
+      <NativeChatComposerEditorOwner>
+        <BotItemCommentField {...props} />
+      </NativeChatComposerEditorOwner>
     </BotItemCommentRoom>
   )
 }
@@ -120,8 +123,8 @@ function BotItemCommentField({
   ref?: Ref<BotItemCommentBoxHandle>
 }): React.JSX.Element {
   const t = useTranslate()
-  const scopeKey = useBotItemCommentDraftScope(bot, item.uid)
   const ime = useImeEnterGestureOwnership()
+  const { scopeKey, settleScope } = useBotItemCommentDraftScope(bot, item.uid, ime.isComposing)
   const hangulChord = useMacHangulSendChord()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
@@ -348,7 +351,13 @@ function BotItemCommentField({
       }
     }
     settle()
-    hangulChord.replayAfterCommit(event.nativeEvent, () => flushSync(settle))
+    // Moved before the replayed Enter, so the new bot gets the comment.
+    hangulChord.replayAfterCommit(event.nativeEvent, () => {
+      flushSync(settle)
+      flushSync(settleScope)
+    })
+    // ProseMirror reads the committed text in a microtask queued before this one.
+    queueMicrotask(settleScope)
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()
@@ -356,6 +365,8 @@ function BotItemCommentField({
     if (composing && input.current) {
       events.onImeSettled(input.current)
     }
+    // A blur can land before ProseMirror's microtask reads the text a composition just committed.
+    queueMicrotask(settleScope)
   })
   const removeAttachment = useLatestHandler((id: string) => {
     attachments.removeImageAttachment(id)

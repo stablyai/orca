@@ -1,5 +1,6 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import {
   readNativeChatComposerDraft,
@@ -39,17 +40,30 @@ function moveBotItemCommentDraft(from: string, to: string): void {
   }
 }
 
-/** The open item's box scope; given to another bot, the item takes its unsent comment along. */
-export function useBotItemCommentDraftScope(bot: BotRef, uid: string): string {
+/** The open item's box scope; given to another bot, the item takes its unsent comment along. An IME
+ *  composition owns the editor, so the box keeps its scope until `settleScope` runs after it. */
+export function useBotItemCommentDraftScope(
+  bot: BotRef,
+  uid: string,
+  isComposing: () => boolean
+): { scopeKey: string; settleScope: () => void } {
   const scope = botItemCommentDraftScope(bot, uid)
-  const shown = useRef(scope)
-  useLayoutEffect(() => {
-    if (shown.current !== scope) {
-      moveBotItemCommentDraft(shown.current, scope)
-      shown.current = scope
+  const [shown, setShown] = useState(scope)
+  const moveToScope = useLatestHandler(() => {
+    if (shown !== scope) {
+      moveBotItemCommentDraft(shown, scope)
+      setShown(scope)
     }
-  }, [scope])
-  return scope
+  })
+  const settleScope = useLatestHandler(() => {
+    if (!isComposing()) {
+      moveToScope()
+    }
+  })
+  useLayoutEffect(settleScope, [scope, settleScope])
+  // A box closed mid-composition would leave its draft with the old bot.
+  useLayoutEffect(() => moveToScope, [moveToScope])
+  return { scopeKey: shown, settleScope }
 }
 
 export const useBotItemReplyTarget = createBotItemReplyTargetHook(
