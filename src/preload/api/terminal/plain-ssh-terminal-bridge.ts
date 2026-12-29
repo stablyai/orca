@@ -1,3 +1,4 @@
+import { backendUsageTransport, documentIpcEnabled } from '../../usage/backend-port-client'
 import { subscribeCore } from '../core-ipc'
 import { openSshStream, sendSshInput } from './ssh-terminal-ipc'
 import {
@@ -16,6 +17,7 @@ export type PlainSshTerminalApi = {
   resize: (args: { sessionId: string; cols: number; rows: number }) => void
   close: (args: { sessionId: string }) => void
   ack: (args: { sessionId: string; chars: number }) => void
+  onPortLost?: (callback: () => void) => () => void
   onEvent: (callback: (event: PlainSshTerminalEvent) => void) => () => void
 }
 
@@ -25,5 +27,15 @@ export const plainSshTerminalApi: PlainSshTerminalApi = {
   resize: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.resize, args),
   close: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.close, args),
   ack: (args) => sendSshInput(PLAIN_SSH_TERMINAL_CHANNELS.ack, args),
+  ...(documentIpcEnabled
+    ? {
+        onPortLost: (callback: () => void) =>
+          backendUsageTransport.onConnectionChanged((connected, detail) => {
+            if (!connected && !detail?.initial) {
+              callback()
+            }
+          })
+      }
+    : {}),
   onEvent: (callback) => subscribeCore(PLAIN_SSH_TERMINAL_CHANNELS.event, callback)
 }

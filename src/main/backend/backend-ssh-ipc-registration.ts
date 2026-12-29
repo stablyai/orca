@@ -148,7 +148,11 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     beforeReady: () => installSshBridgeBeforeReady(store, runtime)
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
-  registerSshTerminalHandlers(registrar, runtime)
+  registerSshTerminalHandlers(
+    registrar,
+    runtime,
+    process.parentPort ? (id) => options.pages.fullDelivery(id) : undefined
+  )
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
   registrar.handle(
     'runtimeEnvironments:prepareBrowserClientHostPlacement',

@@ -1,3 +1,4 @@
+import type { SshTerminalStream } from '#shared/backend/backend-ssh-ipc-channels'
 import type { AgentHookIpcRegistrar } from '../agent-hooks/agent-hooks'
 import { registerPlainSshTerminalHandlers } from './plain-ssh-terminal-handlers'
 import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-ipc'
@@ -328,10 +329,11 @@ function adoptCurrentTransport(targetId: string, owner: symbol): void {
 
 export function registerSshTerminalHandlers(
   ipc: AgentHookIpcRegistrar,
-  runtime?: OrcaRuntimeService
+  runtime?: OrcaRuntimeService,
+  stream?: SshTerminalStream
 ): void {
-  registerPlainSshTerminalHandlers(ipc)
-  registerLegacyRelayBridgeIpc(ipc, { runtime: () => runtime ?? null })
+  registerPlainSshTerminalHandlers(ipc, stream)
+  registerLegacyRelayBridgeIpc(ipc, { runtime: () => runtime ?? null, stream })
 }
 
 export function installSshBridgeBeforeReady(store: Store, runtime?: OrcaRuntimeService): void {

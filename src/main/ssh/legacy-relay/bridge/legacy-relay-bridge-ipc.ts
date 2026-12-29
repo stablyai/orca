@@ -2,6 +2,7 @@
  * The bridge's own IPC channels; the desktop adapter for the legacy relay bridge.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
+import type { SshTerminalStream } from '#shared/backend/backend-ssh-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { LEGACY_RELAY_BRIDGE_CHANNELS as CHANNELS } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
@@ -43,16 +44,20 @@ const reattachRepaint = new LegacyRelayReattachRepaint(
 
 export function registerLegacyRelayBridgeIpc(
   ipc: {
-    handle(channel: string, listener: (event: unknown, payload: unknown) => unknown): void
+    handle(
+      channel: string,
+      listener: (event: Electron.IpcMainInvokeEvent, payload: unknown) => unknown
+    ): void
     on(channel: string, listener: (event: unknown, payload: unknown) => void): void
     removeHandler?(channel: string): void
     removeAllListeners?(channel: string): void
   },
   args: {
+    stream?: SshTerminalStream
     runtime?: () => OrcaRuntimeService | null
   }
 ): void {
-  const runtime = args.runtime
+  const { runtime, stream } = args
   ipc.removeHandler?.(CHANNELS.listPanes)
   ipc.removeHandler?.(CHANNELS.attach)
   ipc.removeHandler?.(CHANNELS.close)
@@ -65,13 +70,23 @@ export function registerLegacyRelayBridgeIpc(
     ipc.removeAllListeners?.(channel)
   }
   ipc.handle(CHANNELS.listPanes, () => loadedLegacyRelayBridge()?.legacyRelayBridgedPanes() ?? [])
-  ipc.handle(CHANNELS.attach, async (_event, payload: unknown) => {
+  ipc.handle(CHANNELS.attach, async (event, payload: unknown) => {
     const args = AttachArgsSchema.safeParse(payload)
     if (!args.success) {
       return { status: 'not-bridged' }
     }
+    const delivery = stream?.(event.sender.id)
+    if (stream && !delivery) {
+      return { status: 'unverifiable' }
+    }
     const { attachLegacyRelayPane } = await loadLegacyRelayBridge()
-    const result = await attachLegacyRelayPane(args.data.ptyId, args.data.replayInStream === true)
+    const result = await attachLegacyRelayPane(
+      args.data.ptyId,
+      delivery
+        ? (ptyId, replay) =>
+            delivery.send({ t: 'push', c: CHANNELS.replay, p: [{ ptyId, replay }] })
+        : args.data.replayInStream === true
+    )
     if (result.status === 'attached') {
       reattachRepaint.afterReattach(args.data.ptyId)
     } else if (result.status === 'exited') {

@@ -3,6 +3,7 @@
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15. Desktop-only; web clients leave it undefined.
  */
 import { ipcRenderer } from 'electron'
+import { documentIpcEnabled, onPortOpen } from '../../usage/backend-port-client'
 import { subscribeCore } from '../core-ipc'
 import { openSshStream, sendSshInput } from '../terminal/ssh-terminal-ipc'
 import {
@@ -24,6 +25,7 @@ export type LegacyRelayBridgeApi = {
   detach: (args: { ptyId: string; acquisitionId: number }) => void
   close: (args: { ptyId: string }) => Promise<LegacyRelayBridgeCloseResult>
   setOutputPaused: (args: { ptyId: string; paused: boolean; replayNeeded?: boolean }) => void
+  onPortReplaced?: (callback: () => void) => () => void
   onPanes: (callback: (panes: LegacyRelayBridgedPane[]) => void) => () => void
   onData: (callback: (event: { ptyId: string; data: string }) => void) => () => void
   onReplay: (callback: (event: { ptyId: string; replay: string }) => void) => () => void
@@ -38,6 +40,16 @@ export const legacyRelayBridgeApi: LegacyRelayBridgeApi = {
   detach: (args) => sendSshInput(CHANNELS.detach, args),
   close: (args) => ipcRenderer.invoke(CHANNELS.close, args),
   setOutputPaused: (args) => sendSshInput(CHANNELS.setOutputPaused, args),
+  ...(documentIpcEnabled
+    ? {
+        onPortReplaced: (callback: () => void) =>
+          onPortOpen((replacement, restarted) => {
+            if (replacement && !restarted) {
+              callback()
+            }
+          })
+      }
+    : {}),
   onPanes: (callback) => subscribeCore(CHANNELS.panes, callback),
   onData: (callback) => subscribeCore(CHANNELS.data, callback),
   onReplay: (callback) => subscribeCore(CHANNELS.replay, callback),

@@ -116,3 +116,10 @@ export const BACKEND_SSH_HOST_SEND_CHANNELS = [
   'runtimeEnvironments:relayedWslHostListStale',
   'runtimeEnvironments:sharedControlDiagnostics'
 ] as const
+
+export type SshTerminalStream = (id: number) =>
+  | {
+      signal: AbortSignal
+      send(frame: { t: 'push'; c: string; p: unknown[] }): boolean
+    }
+  | undefined

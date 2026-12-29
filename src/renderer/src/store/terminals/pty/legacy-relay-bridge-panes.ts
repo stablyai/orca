@@ -18,6 +18,34 @@ let subscribed = false
 let backendLost = false
 let firstListing: Promise<void> = Promise.resolve()
 let backendEpoch = 0
+const pendingCloses = new Set<string>()
+const closing = new Set<string>()
+
+export function isLegacyRelayPaneClosing(ptyId: string): boolean {
+  return closing.has(ptyId)
+}
+
+export async function closeLegacyRelayBridgedPane(ptyId: string): Promise<void> {
+  const api = window.api.legacyRelayBridge
+  if (!api) {
+    return
+  }
+  if (!window.api.ssh?.onBackendConnectionChanged) {
+    await api.close({ ptyId }).catch(() => {})
+    return
+  }
+  const at = backendEpoch
+  closing.add(ptyId)
+  pendingCloses.add(ptyId)
+  try {
+    await api.close({ ptyId })
+    if (backendEpoch === at) {
+      pendingCloses.delete(ptyId)
+    }
+  } catch {
+    // The next backend must accept this close before we list its panes.
+  }
+}
 
 export function legacyRelayBackendLost(): boolean {
   return backendLost
@@ -34,18 +62,26 @@ function ensureSubscribed(): void {
   }
   subscribed = true
   const apply = (next: LegacyRelayBridgedPane[]): void => {
-    panes = Array.isArray(next) ? next : []
+    const listed = Array.isArray(next) ? next : []
+    panes = closing.size ? listed.filter((pane) => !closing.has(pane.ptyId)) : listed
     for (const ptyId of claims.keys()) {
       if (!panes.some((pane) => pane.ptyId === ptyId)) {
         claims.delete(ptyId)
       }
     }
     listeners.notify()
+    if (!backendLost) {
+      for (const id of closing) {
+        if (!pendingCloses.has(id) && !listed.some((pane) => pane.ptyId === id)) {
+          closing.delete(id)
+        }
+      }
+    }
   }
   let generation = 0
-  const list = (): void => {
+  const list = (): Promise<void> => {
     const at = ++generation
-    firstListing = api.listPanes().then(
+    return api.listPanes().then(
       (next) => {
         if (at === generation) {
           apply(next)
@@ -54,6 +90,11 @@ function ensureSubscribed(): void {
       () => {}
     )
   }
+  api.onPortReplaced?.(() => {
+    if (!backendLost) {
+      firstListing = list()
+    }
+  })
   api.onPanes((next) => {
     if (!backendLost) {
       generation++
@@ -67,11 +108,17 @@ function ensureSubscribed(): void {
       backendLost = true
       apply(panes.map((pane) => ({ ...pane, state: 'unverifiable' })))
     } else if (backendLost) {
-      backendLost = false
-      list()
+      const at = backendEpoch
+      firstListing = Promise.all([...pendingCloses].map(closeLegacyRelayBridgedPane)).then(() => {
+        if (backendEpoch === at) {
+          backendLost = false
+          return list()
+        }
+        return undefined
+      })
     }
   })
-  list()
+  firstListing = list()
 }
 
 /** Settles once main's first pane list arrived, so a close never reads the empty initial cache. */

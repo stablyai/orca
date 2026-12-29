@@ -1,4 +1,5 @@
 /** IPC for plain SSH terminals; the renderer names a saved target id and never any argv. */
+import type { SshTerminalStream } from '#shared/backend/backend-ssh-ipc-channels'
 import { homedir } from 'node:os'
 import type { WebContents } from 'electron'
 import { awaitSshStartupReady } from './ssh-startup-ready'
@@ -89,7 +90,10 @@ function endSessionsWithOwner(sender: WebContents): void {
   })
 }
 
-export function registerPlainSshTerminalHandlers(ipc: AgentHookIpcRegistrar): void {
+export function registerPlainSshTerminalHandlers(
+  ipc: AgentHookIpcRegistrar,
+  stream?: SshTerminalStream
+): void {
   const { open, write, resize, close, ack, event } = PLAIN_SSH_TERMINAL_CHANNELS
   ipc.removeHandler?.(open)
   ipc.removeAllListeners?.(write)
@@ -100,10 +104,11 @@ export function registerPlainSshTerminalHandlers(ipc: AgentHookIpcRegistrar): vo
   ipc.handle(
     open,
     async (ipcEvent, args: { targetId?: unknown; cols?: unknown; rows?: unknown }) => {
-      await awaitSshStartupReady()
       const sender = ipcEvent.sender
+      const delivery = stream?.(sender.id)
+      await awaitSshStartupReady()
       const { sessions, deps } = await loadPlainSshTerminalRuntime()
-      if (sender.isDestroyed()) {
+      if (sender.isDestroyed() || (stream && (!delivery || delivery.signal.aborted))) {
         return { ok: false, reason: 'cancelled' }
       }
       endSessionsWithOwner(sender)
@@ -113,6 +118,9 @@ export function registerPlainSshTerminalHandlers(ipc: AgentHookIpcRegistrar): vo
         (payload: PlainSshTerminalEvent) => {
           if (sender.isDestroyed()) {
             return false
+          }
+          if (delivery) {
+            return delivery.send({ t: 'push', c: event, p: [payload] })
           }
           sender.send(event, payload)
           return true

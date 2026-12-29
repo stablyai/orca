@@ -12,6 +12,8 @@ import type { PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import type { RemoteRuntimeSnapshotRequestOptions } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
 import { SSH_SESSION_EXPIRED_ERROR } from '../host-ownership/ssh-session-gone-verdict'
 import {
+  closeLegacyRelayBridgedPane,
+  isLegacyRelayPaneClosing,
   legacyRelayBridgedPane,
   legacyRelayBackendEpoch,
   legacyRelayBackendLost,
@@ -24,7 +26,7 @@ type Callbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
 async function attachViewer(
   api: NonNullable<typeof window.api.legacyRelayBridge>,
   ptyId: string,
-  replayInStream = Boolean(window.api.ssh?.onBackendConnectionChanged)
+  replayInStream = false
 ): Promise<LegacyRelayBridgeAttachResult> {
   if (legacyRelayBackendLost()) {
     return { status: 'unverifiable' }
@@ -117,7 +119,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
   }
 
   const reattach = async (): Promise<void> => {
-    if (!api || mode !== 'bridge' || unsubscribe.length === 0) {
+    if (!api || mode !== 'bridge' || unsubscribe.length === 0 || isLegacyRelayPaneClosing(ptyId)) {
       return
     }
     if (reattaching) {
@@ -142,7 +144,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       } else if (result.status === 'exited' || result.status === 'not-bridged') {
         clearUnreachable()
         callbacks?.onExit?.(-1)
-      } else {
+      } else if (window.api.ssh?.onBackendConnectionChanged) {
         showUnreachable()
       }
     } finally {
@@ -364,7 +366,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     destroy: (options) => {
       if (bridged()) {
         // An explicit pane close: stop the shell, as the other transports' destroy does.
-        void api?.close({ ptyId }).catch(() => {})
+        void closeLegacyRelayBridgedPane(ptyId)
       }
       if (bridged() || mode === 'pending') {
         release()

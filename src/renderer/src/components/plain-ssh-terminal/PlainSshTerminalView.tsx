@@ -234,11 +234,18 @@ export function PlainSshTerminalView({
         removePlainSshPanel(targetId)
       }
     }
-    const offBackend = window.api.ssh.onBackendConnectionChanged?.((connected) => {
-      if (!connected && phase !== 'done') {
+    const end = (): void => {
+      if (phase !== 'done') {
         finish({ kind: 'ended', exitCode: 0, signal: 1 })
       }
-    })
+    }
+    const offBackend = api.onPortLost
+      ? api.onPortLost(end)
+      : window.api.ssh.onBackendConnectionChanged?.((connected) => {
+          if (!connected) {
+            end()
+          }
+        })
     const offEvent = api.onEvent((event) => {
       if (phase === 'opening') {
         // Exits are always kept: a session that ended before its id arrived must still end here.

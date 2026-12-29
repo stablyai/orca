@@ -1,3 +1,4 @@
+import { closePlainSshTerminalsOwnedBy } from '../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 import {
   createBackendSyntheticSenderRegistry,
   type BackendSyntheticSenderRegistry
@@ -45,10 +46,17 @@ export class BackendDocumentSenderLifecycle {
     if (!owner || owner.id !== port.documentId) {
       return false
     }
-    owner.delivery?.close()
+    if (owner.port) {
+      this.retire(owner.port)
+    }
     owner.port = port
     owner.delivery = delivery
     return true
+  }
+
+  fullDelivery(senderId: number): BackendDocumentDelivery | undefined {
+    const owner = this.live.get(senderId)
+    return owner?.port?.trust === 'full' ? owner.delivery : undefined
   }
 
   delivery(port: BackendDocumentBinding): BackendDocumentDelivery | undefined {
@@ -76,6 +84,9 @@ export class BackendDocumentSenderLifecycle {
   retire(port: BackendDocumentBinding): void {
     const owner = this.live.get(port.webContentsId)
     if (owner?.port === port) {
+      if (owner.delivery) {
+        closePlainSshTerminalsOwnedBy(port.webContentsId)
+      }
       owner.port = undefined
       owner.delivery?.close()
       owner.delivery = undefined
@@ -92,11 +103,7 @@ export class BackendDocumentSenderLifecycle {
     if (!isDocumentPushChannel(channel)) {
       return false
     }
-    const owner = this.live.get(senderId)
-    const sent =
-      owner?.port?.trust === 'full' && !!owner.delivery?.send({ t: 'push', c: channel, p: args })
-    // Never reroute terminal output through main while the document port is away.
-    return sent || (channel === 'plainSsh:event' && !!process.parentPort)
+    return !!this.fullDelivery(senderId)?.send({ t: 'push', c: channel, p: args })
   }
 
   authorize(params: unknown): unknown {
