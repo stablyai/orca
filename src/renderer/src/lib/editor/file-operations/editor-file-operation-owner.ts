@@ -16,7 +16,10 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { resolveWorkspaceDirectory } from '../../workspace/paths/workspace-directory'
 import { getFileConnectionOwnerFromState } from '../../workspace/ownership/connection-owner-resolution'
-import { captureWorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
+import {
+  captureWorktreeOperationGenerationSnapshot,
+  holdWorktreeOperationGenerationSnapshot
+} from '../../workspace/ownership/worktree-operation-generation'
 import {
   editorFileChildRoute,
   editorFileChildAuthority,
@@ -211,16 +214,26 @@ export function acquireEditorFileOperation(
   const ownerDirectory = resolveOwnerDirectory(state)
   const directory = resource?.worktreePath ?? ownerDirectory
   const context = editorFileReadContext(captured, provenance, directory)
-  const assertAuthorityCurrent = (): void => {
+  let activeProvenance = provenance
+  const assertAuthorityCurrent = (provenRuntimeId?: string): void => {
     const current = getState()
+    const nextGeneration = holdWorktreeOperationGenerationSnapshot(
+      activeProvenance.generation,
+      provenRuntimeId
+    )
+    const candidate =
+      nextGeneration === activeProvenance.generation
+        ? activeProvenance
+        : { ...activeProvenance, generation: nextGeneration }
     assertEditorFileOwnerCurrent(
       current,
       { ...captured, filePath: resource?.filePath ?? captured.filePath },
-      provenance
+      candidate
     )
     if (resolveOwnerDirectory(current) !== ownerDirectory) {
       throw new Error(getOwnerChangedMessage())
     }
+    activeProvenance = candidate
   }
   const mutationContext = () => {
     if (
@@ -231,13 +244,13 @@ export function acquireEditorFileOperation(
     }
     return { ...context, expectedExecutionHostId: context.expectedExecutionHostId }
   }
-  const assertCurrent = (): void => {
+  const assertCurrent = (provenRuntimeId?: string): void => {
     const current = getState()
     const live = current.openFiles.find((candidate) => candidate.id === file.id)
     if (!live || !isSameEditorFileOperationIdentity(captured, live)) {
       throw new Error(getOwnerChangedMessage())
     }
-    assertAuthorityCurrent()
+    assertAuthorityCurrent(provenRuntimeId)
   }
   assertCurrent()
   return {
@@ -246,6 +259,7 @@ export function acquireEditorFileOperation(
     context,
     mutationContext,
     assertAuthorityCurrent,
-    assertCurrent
+    assertCurrent,
+    activeConnectionGeneration: () => activeProvenance.generation.runtimeConnectionGeneration
   }
 }

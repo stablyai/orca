@@ -12,6 +12,19 @@ import {
   type ConfirmationDialogContextValue
 } from '@/lib/confirmation/confirmation-dialog-context'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import {
+  advanceRuntimeEnvironmentConnectionGeneration,
+  clearRuntimeEnvironmentConnectionGenerations,
+  recordRuntimeEnvironmentRuntimeId
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import {
+  runtimeEnvironment,
+  runtimeStatusEntry
+} from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -79,7 +92,8 @@ function editedSection(assertCurrent: () => void): DiffSection {
       context,
       mutationContext: () => context,
       assertAuthorityCurrent: assertCurrent,
-      assertCurrent
+      assertCurrent,
+      activeConnectionGeneration: () => provenance.generation.runtimeConnectionGeneration
     },
     largeDiffRenderLimit: null
   }
@@ -429,5 +443,113 @@ it('does not repeat an auto save that ended after its view closed', async () => 
     expect(result.current.sections).toMatchObject([{ dirty: true, saveConflict: true }])
   } finally {
     turnOffAutoSave()
+  }
+})
+
+// Race: saving a combined-diff section on a sleeping WSL host wakes it (G -> G+1); pre-send and
+// post-write ownership checks must hold to the woken runtime and record editor_save_wake_ok.
+it('saves a remote combined-diff section across WSL wake and records editor_save_wake_ok', async () => {
+  const env = 'wsl:Ubuntu'
+  const host = `runtime:${encodeURIComponent(env)}` as const
+  const wtId = 'wt-diff-wsl'
+  const wtPath = '/home/dev/repo'
+  clearRuntimeCompatibilityCache()
+  clearRuntimeEnvironmentConnectionGenerations()
+  replaceRuntimeEnvironmentRevisions([{ id: env, createdAt: 1, pairingRevision: 1 }])
+  recordRuntimeEnvironmentRuntimeId(env, 'runtime-old')
+  const remoteFile = makeOpenFile({
+    id: 'all-changes-wsl',
+    worktreeId: wtId,
+    filePath: wtPath,
+    runtimeEnvironmentId: env,
+    mode: 'diff'
+  })
+  useAppStore.setState({
+    runtimeEnvironments: [runtimeEnvironment(env, 'runtime-old', 1)],
+    runtimeEnvironmentCatalogHydrated: true,
+    runtimeStatusByEnvironmentId: new Map([[env, runtimeStatusEntry('runtime-old', true)]]),
+    repos: [
+      {
+        id: 'repo-diff-wsl',
+        path: wtPath,
+        displayName: 'repo',
+        badgeColor: '#000',
+        addedAt: 1,
+        executionHostId: host
+      }
+    ],
+    worktreesByRepo: {
+      'repo-diff-wsl': [
+        makeWorktree({
+          id: wtId,
+          repoId: 'repo-diff-wsl',
+          path: wtPath,
+          hostId: host,
+          runtimeOwnerEnvironmentId: env
+        })
+      ]
+    },
+    openFiles: [remoteFile]
+  })
+  const loaded = acquireEditorFileOperation(useAppStore.getState, remoteFile, {
+    filePath: `${wtPath}/edited.ts`,
+    worktreePath: wtPath
+  })
+  const syncedFile = useAppStore.getState().openFiles.find((f) => f.id === remoteFile.id)!
+  const remoteSection: DiffSection = {
+    ...editedSection(() => {}),
+    operation: { ...loaded, context: { ...loaded.context, worktreePath: wtPath } }
+  }
+  const writes: string[] = []
+  const telemetryTrack = vi.fn()
+  let woke = false
+  vi.stubGlobal('api', {
+    telemetryTrack,
+    runtimeEnvironments: {
+      call: vi.fn(async (req: { method: string; params?: { content?: string } }) => {
+        if (req.method === 'status.get') {
+          if (!woke) {
+            woke = true
+            advanceRuntimeEnvironmentConnectionGeneration(env)
+            recordRuntimeEnvironmentRuntimeId(env, 'runtime-new')
+          }
+          return createCompatibleRuntimeStatusResponse('runtime-new')
+        }
+        if (req.method === 'files.writeIfUnchanged') {
+          writes.push(String(req.params?.content ?? ''))
+          return { id: 'w', ok: true, result: { ok: true }, _meta: { runtimeId: 'runtime-new' } }
+        }
+        throw new Error(`unexpected ${req.method}`)
+      })
+    }
+  })
+  try {
+    const { result } = renderHook(() => {
+      const [sections, setSections] = useState([remoteSection])
+      const sectionsRef = useRef(sections)
+      sectionsRef.current = sections
+      return {
+        sections,
+        ...useCombinedDiffSectionSave({
+          file: syncedFile,
+          isVisible: true,
+          sections,
+          sectionsRef,
+          setSections
+        })
+      }
+    })
+    await act(async () => {
+      await result.current.handleSectionSaveRef.current(0)
+    })
+    expect(writes).toEqual(['typed, not saved\n'])
+    expect(result.current.sections[0]?.dirty).toBe(false)
+    expect(telemetryTrack).toHaveBeenCalledWith('remote_outcome_observed', {
+      key: 'editor_save_wake_ok'
+    })
+  } finally {
+    replaceRuntimeEnvironmentRevisions([])
+    clearRuntimeCompatibilityCache()
+    clearRuntimeEnvironmentConnectionGenerations()
   }
 })

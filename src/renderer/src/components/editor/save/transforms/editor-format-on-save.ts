@@ -23,7 +23,7 @@ export function editorFormatOnSave(
   context: RuntimeFileOperationArgs,
   trigger: EditorSaveTrigger,
   text: string,
-  assertCurrent: () => void
+  assertCurrent: (provenRuntimeId?: string) => void
 ): Promise<string> | null {
   const worktreeId = context.worktreeId
   if (
@@ -41,6 +41,7 @@ export function editorFormatOnSave(
   const recordId = editorBufferIdOfView(store.getState(), file.id)
   return (async () => {
     let result: EditorFormatResult
+    let provenRuntimeId: string | undefined
     try {
       if (context.target.kind === 'environment') {
         assertRemoteWriteFitsOneRequest(text)
@@ -56,11 +57,14 @@ export function editorFormatOnSave(
         {
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
-          beforeSend: assertCurrent
+          beforeSend: (runtimeId) => {
+            provenRuntimeId = runtimeId
+            assertCurrent(runtimeId)
+          }
         }
       )
     } catch (error) {
-      assertCurrent()
+      assertCurrent(provenRuntimeId)
       toast.error(
         translate(
           'components.editor.formatOnSave.failed',
@@ -74,7 +78,7 @@ export function editorFormatOnSave(
       )
       return text
     }
-    assertCurrent()
+    assertCurrent(provenRuntimeId)
     return result.kind === 'formatted'
       ? adoptEditorSaveText(store, recordId, text, result.text, assertCurrent)
       : text

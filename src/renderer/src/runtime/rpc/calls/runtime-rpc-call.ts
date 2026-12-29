@@ -51,7 +51,7 @@ export type RuntimeRpcCallOptions = {
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
-  beforeSend?: () => void
+  beforeSend?: (provenRuntimeId?: string) => void
   paramsForStatus?: (status: RuntimeStatus | null) => unknown
   /** A poll or refresh the user didn't ask for: no use of an idle WSL host (#46567). */
   background?: boolean
@@ -228,7 +228,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     ? withBrowserPaneUiRuntimeRpcSource(selectedParams)
     : selectedParams
   target[runtimeRequestGuard]?.assertCurrent()
-  options.beforeSend?.()
+  options.beforeSend?.(options.expectedEnvironmentRuntimeId ?? compatibilityStatus?.runtimeId)
   const responseTimeoutMs = options.responseTimeoutMs ?? gitWriteRpcResponseTimeoutMs(method)
   const response =
     target.kind === 'local'

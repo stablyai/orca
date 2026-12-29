@@ -106,6 +106,47 @@ export function assertWorktreeOperationGenerationSnapshotCurrent(
   return snapshot.route
 }
 
+export function holdWorktreeOperationGenerationSnapshot(
+  snapshot: WorktreeOperationGenerationSnapshot,
+  provenRuntimeId: string | undefined
+): WorktreeOperationGenerationSnapshot {
+  const environmentId = snapshot.route.runtimeEnvironmentId
+  // Only an operation that names the runtime it proved may hold to a connection that moved to
+  // it (a host its own call woke); every other caller keeps the strict snapshot unchanged.
+  if (
+    !environmentId ||
+    provenRuntimeId === undefined ||
+    snapshot.runtimeConnectionGeneration === null
+  ) {
+    return snapshot
+  }
+  const held = fencedRuntimeConnectionGeneration(
+    environmentId,
+    snapshot.runtimeConnectionGeneration,
+    provenRuntimeId
+  )
+  if (held === null) {
+    return snapshot
+  }
+  const executionHost = parseExecutionHostId(
+    snapshot.authority?.at ?? snapshot.route.executionHostId
+  )
+  return {
+    ...snapshot,
+    runtimeConnectionGeneration: held,
+    runtimePairingRevision:
+      snapshot.runtimePairingRevision === undefined
+        ? undefined
+        : resolveContinuedRuntimeEnvironmentRevision(
+            environmentId,
+            snapshot.runtimePairingRevision
+          ),
+    ...(executionHost?.kind === 'ssh'
+      ? {}
+      : { runtimeSshGeneration: getEnvironmentSshStateGeneration(environmentId) })
+  }
+}
+
 export function captureWorktreeOperationGenerationGuard(
   getState: () => OperationRouteState,
   worktreeId: string,
@@ -117,40 +158,16 @@ export function captureWorktreeOperationGenerationGuard(
 
   return {
     assertCurrent: (provenRuntimeId) => {
-      const environmentId = snapshot.route.runtimeEnvironmentId
-      // Only an operation that names the runtime it proved may hold to a connection that moved to
-      // it (a host its own call woke); every other caller keeps the strict check below.
-      if (
-        environmentId &&
-        provenRuntimeId !== undefined &&
-        snapshot.runtimeConnectionGeneration !== null
-      ) {
-        const held = fencedRuntimeConnectionGeneration(
-          environmentId,
-          snapshot.runtimeConnectionGeneration,
-          provenRuntimeId
-        )
-        if (held !== null) {
-          snapshot = {
-            ...snapshot,
-            runtimeConnectionGeneration: held,
-            runtimePairingRevision:
-              snapshot.runtimePairingRevision === undefined
-                ? undefined
-                : resolveContinuedRuntimeEnvironmentRevision(
-                    environmentId,
-                    snapshot.runtimePairingRevision
-                  )
-          }
-        }
-      }
-      return assertWorktreeOperationGenerationSnapshotCurrent(
+      const candidate = holdWorktreeOperationGenerationSnapshot(snapshot, provenRuntimeId)
+      const route = assertWorktreeOperationGenerationSnapshotCurrent(
         getState,
         worktreeId,
-        snapshot,
+        candidate,
         createError,
         resolveCurrentRoute
       )
+      snapshot = candidate
+      return route
     }
   }
 }

@@ -38,7 +38,7 @@ export type RichMarkdownImageImportDestination = {
   context: RuntimeFileOperationArgs
   destinationDir: string
   access: LocalFileAccess | undefined
-  assertCurrent?: () => void
+  assertCurrent?: (provenRuntimeId?: string) => void
 }
 
 /** Resolves where image bytes for this note are saved; null after reporting a missing worktree path. */

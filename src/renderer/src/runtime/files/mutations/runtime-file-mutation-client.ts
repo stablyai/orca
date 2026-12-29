@@ -56,7 +56,7 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   options?: {
     /**
      * A staged save whose commit reply is lost reads the file back and counts as written when the

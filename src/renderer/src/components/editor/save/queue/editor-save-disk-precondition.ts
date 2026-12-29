@@ -169,7 +169,7 @@ export function writeEditorSave(
   content: string,
   access: LocalFileAccess | undefined,
   write: EditorSaveWrite,
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
   if (write.kind === 'explicit-overwrite' && !write.convertToUtf8 && hasUnreadableText(content)) {

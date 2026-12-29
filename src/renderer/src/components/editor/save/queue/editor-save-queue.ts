@@ -56,6 +56,32 @@ import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-droppe
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
+import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+
+const recordRemoteSaveOwnerChanged = (error: unknown, isRemote: boolean): void => {
+  if (isRemote && error instanceof Error && error.message === getOwnerChangedMessage()) {
+    observeRemoteOutcome('editor_save_owner_changed')
+  }
+}
+
+const recordRemoteSaveWakeOk = (
+  operation: {
+    context: { target: { kind: string } }
+    provenance: { generation: { runtimeConnectionGeneration: number | null } }
+    activeConnectionGeneration: () => number | null
+  },
+  discarded: boolean
+): void => {
+  if (
+    operation.context.target.kind === 'environment' &&
+    !discarded &&
+    operation.activeConnectionGeneration() !==
+      operation.provenance.generation.runtimeConnectionGeneration
+  ) {
+    observeRemoteOutcome('editor_save_wake_ok')
+  }
+}
 
 // Keep debounce and settle coordination with the queue to prevent competing saves.
 export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
@@ -160,8 +186,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     operation.assertAuthorityCurrent()
     const fileContext = operation.mutationContext()
     const connectionId = fileContext.connectionId
-    const assertWriterCurrent = (): OpenFile => {
-      operation.assertAuthorityCurrent()
+    const assertWriterCurrent = (provenRuntimeId?: string): OpenFile => {
+      operation.assertAuthorityCurrent(provenRuntimeId)
       const current = liveEditorSaveWriter(
         store.getState(),
         fileId,
@@ -175,7 +201,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return current
     }
     if (hasEditorBytesDraft(fileId)) {
-      return saveEditorBytesDraft(
+      const bytesResult = await saveEditorBytesDraft(
         store.getState,
         liveFile,
         fileContext,
@@ -183,6 +209,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         discarded,
         assertWriterCurrent
       )
+      if (bytesResult === 'written') {
+        recordRemoteSaveWakeOk(operation, discarded())
+      }
+      return bytesResult
     }
     const precondition = editorSavePrecondition(liveFile, trigger)
     if (precondition.kind === 'blocked') {
@@ -217,8 +247,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         access,
         precondition,
         // Remote host checks await; a discard during them must still prevent the write.
-        () => {
-          assertWriterCurrent()
+        (provenRuntimeId) => {
+          assertWriterCurrent(provenRuntimeId)
           if (discarded()) {
             throw new EditorSaveDiscardedError()
           }
@@ -253,6 +283,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       return writeResult.diskConflict === 'not-utf8' ? 'failed' : 'blocked-stale'
     }
 
+    recordRemoteSaveWakeOk(operation, discarded())
     if (writeResult.unchanged) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
     }
@@ -280,6 +311,13 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
 
   const slots = createEditorSaveSlots(async (request) => {
     if (!('operation' in request.invocation)) {
+      const isRemote = Boolean(
+        store
+          .getState()
+          .openFiles.find((f) => f.id === request.fileId)
+          ?.runtimeEnvironmentId?.trim()
+      )
+      recordRemoteSaveOwnerChanged(request.invocation.error, isRemote)
       if (request.trigger === 'autosave') {
         return 'failed'
       }
@@ -307,7 +345,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     // Serialize edit, unstaged-diff and combined-diff writes to the same physical file.
     return withEditorFileWriteLock(
       editorPhysicalFileKey(store.getState(), view, view.filePath),
-      () => writeSave(view.id, viewIds, request)
+      () =>
+        writeSave(view.id, viewIds, request).catch((error) => {
+          recordRemoteSaveOwnerChanged(error, operation.context.target.kind === 'environment')
+          throw error
+        })
     )
   })
 

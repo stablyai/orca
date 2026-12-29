@@ -99,7 +99,7 @@ export async function writeRuntimeTerminalArtifactFile(
     grantId: string
     content: string
     precondition?: FileWriteDiskPrecondition
-    beforeSend?: () => void
+    beforeSend?: (provenRuntimeId?: string) => void
     /** The tab keeps the renewed grant so later reads and saves skip renewal. */
     onGrantRenewed?: (grantId: string) => void
   }
@@ -128,8 +128,8 @@ export async function writeRuntimeTerminalArtifactFile(
   const send = async (grantId: string): Promise<FileWriteResult> => {
     let sent = false
     try {
-      await sendOnce(grantId, () => {
-        args.beforeSend?.()
+      await sendOnce(grantId, (provenRuntimeId) => {
+        args.beforeSend?.(provenRuntimeId)
         sent = true
       })
     } catch (error) {
@@ -140,7 +140,10 @@ export async function writeRuntimeTerminalArtifactFile(
     }
     return FILE_WRITE_OK
   }
-  const sendOnce = async (grantId: string, beforeSend: () => void): Promise<void> => {
+  const sendOnce = async (
+    grantId: string,
+    beforeSend: (provenRuntimeId?: string) => void
+  ): Promise<void> => {
     await callRuntimeRpc(
       args.target,
       'files.writeTerminalArtifact',

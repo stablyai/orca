@@ -21,8 +21,8 @@ export function editorSaveTransform(
     operation.mutationContext(),
     request.trigger,
     text,
-    () => {
-      operation.assertAuthorityCurrent()
+    (provenRuntimeId) => {
+      operation.assertAuthorityCurrent(provenRuntimeId)
       if (request.discardGeneration.discarded) {
         throw new EditorSaveDiscardedError()
       }

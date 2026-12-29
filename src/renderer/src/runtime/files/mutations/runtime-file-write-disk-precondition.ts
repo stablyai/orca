@@ -82,7 +82,7 @@ export async function writeRemoteFileIfUnchanged(
   content: string,
   params: RemoteFileWriteParams,
   precondition: FileWriteDiskPrecondition,
-  beforeSend?: () => void
+  beforeSend?: (provenRuntimeId?: string) => void
 ): Promise<FileWriteResult> {
   // Why once per save: a retry may follow a reconnect, never a re-pair to another host.
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(context.target.environmentId)

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
@@ -130,6 +131,8 @@ export function useCombinedDiffSectionSave({
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
         writer.assertCurrent()
+        const beforeConnectionGeneration = writer.activeConnectionGeneration()
+        let provenRuntimeId: string | undefined
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
         const writeResult = await withEditorFileWriteLock(fileKey, async () => {
           writer.assertCurrent()
@@ -155,7 +158,11 @@ export function useCombinedDiffSectionSave({
                   requireLosslessUtf8:
                     mode !== 'convert' &&
                     (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
-                }
+                },
+            (runtimeId) => {
+              provenRuntimeId = runtimeId
+              writer.assertCurrent(runtimeId)
+            }
           )
         })
         if (!writeResult) {
@@ -169,9 +176,15 @@ export function useCombinedDiffSectionSave({
           return 'blocked-stale'
         }
         try {
-          writer.assertCurrent()
+          writer.assertCurrent(provenRuntimeId)
         } catch {
           return undefined
+        }
+        if (
+          writer.context.target.kind === 'environment' &&
+          writer.activeConnectionGeneration() !== beforeConnectionGeneration
+        ) {
+          observeRemoteOutcome('editor_save_wake_ok')
         }
         // Why: the section list can be rebuilt while the write is pending, so re-resolve
         // by key — the captured index may now point at a different file.
@@ -243,6 +256,9 @@ export function useCombinedDiffSectionSave({
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
         const ownerChanged = err instanceof Error && err.message === getOwnerChangedMessage()
+        if (ownerChanged && file.runtimeEnvironmentId?.trim()) {
+          observeRemoteOutcome('editor_save_owner_changed')
+        }
         if (trigger !== 'user') {
           throw ownerChanged ? err : new Error(EDITOR_NOT_SAVED_MESSAGE)
         }
