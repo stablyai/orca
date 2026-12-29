@@ -16,6 +16,7 @@ export type BrowserNavigationControls = {
   goForward: () => void
   reload: () => void
   navigate: (url: string) => void
+  focusPage?: () => void
 }
 
 /** Share history/tool layout while the identity slot varies between editable URLs and read-only document paths. */
@@ -57,40 +58,51 @@ export function BrowserNavigationControlRow({
       className={`relative z-10 flex shrink-0 items-center gap-1 px-2 py-1 ${STRIP_TINTED_TOOLBAR_CLASS}`}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >
-      {!hideBack ? (
-        <Button
-          size="icon-xs"
-          variant="muted-field-icon"
-          onClick={controls.goBack}
-          disabled={!controls.canGoBack}
-          aria-label={t('browser.navigation.back', 'Back')}
-        >
-          <ArrowLeft className="size-3.5" />
-        </Button>
-      ) : null}
-      {!hideForward ? (
-        <Button
-          size="icon-xs"
-          variant="muted-field-icon"
-          onClick={controls.goForward}
-          disabled={!controls.canGoForward}
-          aria-label={t('browser.navigation.forward', 'Forward')}
-        >
-          <ArrowRight className="size-3.5" />
-        </Button>
-      ) : null}
-      {!hideReload
-        ? (reloadControl ?? (
-            <Button
-              size="icon-xs"
-              variant="muted-field-icon"
-              onClick={controls.reload}
-              aria-label={reloadLabel ?? t('browser.navigation.reload', 'Reload')}
-            >
-              {reloadShowsStop ? <X className="size-3.5" /> : <RefreshCw className="size-3.5" />}
-            </Button>
-          ))
-        : null}
+      {/* As in Chrome, a click leaves the keyboard with the page; Space on a focused Back would go back again. */}
+      <span
+        className="contents"
+        onClick={(event) => {
+          // A click made with the keyboard has no detail and keeps its place in the toolbar.
+          if (event.detail > 0) {
+            controls.focusPage?.()
+          }
+        }}
+      >
+        {!hideBack ? (
+          <Button
+            size="icon-xs"
+            variant="muted-field-icon"
+            onClick={controls.goBack}
+            disabled={!controls.canGoBack}
+            aria-label={t('browser.navigation.back', 'Back')}
+          >
+            <ArrowLeft className="size-3.5" />
+          </Button>
+        ) : null}
+        {!hideForward ? (
+          <Button
+            size="icon-xs"
+            variant="muted-field-icon"
+            onClick={controls.goForward}
+            disabled={!controls.canGoForward}
+            aria-label={t('browser.navigation.forward', 'Forward')}
+          >
+            <ArrowRight className="size-3.5" />
+          </Button>
+        ) : null}
+        {!hideReload
+          ? (reloadControl ?? (
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                onClick={controls.reload}
+                aria-label={reloadLabel ?? t('browser.navigation.reload', 'Reload')}
+              >
+                {reloadShowsStop ? <X className="size-3.5" /> : <RefreshCw className="size-3.5" />}
+              </Button>
+            ))
+          : null}
+      </span>
 
       <div
         className={cn(
