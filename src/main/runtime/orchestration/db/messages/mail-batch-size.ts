@@ -9,8 +9,11 @@ const MESSAGE_FRAME_BYTES = 300
 
 type MailText = Pick<MessageRow, 'subject' | 'body' | 'payload'>
 
-const mailBytes = ({ subject, body, payload }: MailText): number =>
-  MESSAGE_FRAME_BYTES + Buffer.byteLength(`${subject}${body}${payload ?? ''}`)
+/** What a check prints: `--json` escapes quotes and line breaks, plain text indents every line. */
+function printedBytes({ subject, body, payload }: MailText): number {
+  const text = `${subject}\n${body}\n${payload ?? ''}`
+  return MESSAGE_FRAME_BYTES + Buffer.byteLength(JSON.stringify(text)) + text.split('\n').length
+}
 
 /** The part of `waiting` that one read hands over beside `taken`: most urgent first, then oldest. A
  *  message longer than a whole batch still goes, alone. */
@@ -18,10 +21,10 @@ export function fitMailBatch(
   waiting: readonly MessageRow[],
   taken: readonly MailText[] = []
 ): MessageRow[] {
-  let bytes = taken.reduce((sum, message) => sum + mailBytes(message), 0)
+  let bytes = taken.reduce((sum, message) => sum + printedBytes(message), 0)
   const fitting = new Set<string>()
   for (const message of waiting.toSorted(compareMailQueuePosition)) {
-    bytes += mailBytes(message)
+    bytes += printedBytes(message)
     if (bytes > MAIL_BATCH_BYTES && taken.length + fitting.size > 0) {
       break
     }

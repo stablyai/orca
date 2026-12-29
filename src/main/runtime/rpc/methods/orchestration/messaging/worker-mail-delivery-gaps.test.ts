@@ -115,6 +115,19 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     expect(await read('term_coord')).toMatchObject({ count: 2, next: more })
     expect(await read('term_coord')).toMatchObject({ count: 1 })
 
+    // A batch that an older version left unfinished.
+    report(3, `run:${run.id}`, run.id)
+    const { id: runId, consumer_generation: consumerGeneration } = run
+    const unfinished = db.runDeliveries.getOrCreateRunDelivery({ runId, consumerGeneration })
+    db.db
+      .prepare('UPDATE deliveries SET message_ids = ? WHERE id = ?')
+      .run(
+        JSON.stringify(db.inbox.getUnreadMessages(`run:${run.id}`).map(({ id }) => id)),
+        unfinished!.delivery.id
+      )
+    expect(await read('term_coord')).toMatchObject({ count: 2, replayed: true, next: more })
+    expect(await read('term_coord')).toMatchObject({ count: 1, replayed: false })
+
     report(3, `dispatch:${worker.id}`, run.id)
     report(3, 'term_peer')
     for (const terminal of ['term_worker', 'term_peer']) {

@@ -85,7 +85,12 @@ function selectMailboxDelivery(
     const raw = db.mailboxDeliveries.getDeliveryMessages(existing)
     const messages = params.filterMessages ? params.filterMessages(raw) : raw
     if (!params.filterMessages || messages.length > 0) {
-      return { delivery: exposeDeliveryTimestamps(existing), messages, replayed: true }
+      // One an older version left unfinished can be longer than a batch is now.
+      return {
+        delivery: exposeDeliveryTimestamps(existing),
+        messages: fitMailBatch(messages),
+        replayed: true
+      }
     }
     // Cross-audience outstanding delivery: only fence it if this turn has matching mail to take.
     incompatibleOutstandingId = existing.id

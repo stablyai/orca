@@ -67,7 +67,9 @@ it('hands over no more text than an agent sees of one command, and leaves the re
   send('normal 3', 'normal', report)
   send('urgent', 'urgent', report)
   send('longer than a batch', 'normal', report.repeat(5))
-  send('normal 4')
+  // Escaped and indented, this prints more than twice its length.
+  send('short quoted lines', 'normal', '"\n'.repeat(3_300))
+  send('normal 4', 'normal', report)
   const read = () =>
     db.mailboxDeliveries
       .takeMailboxDelivery({
@@ -85,10 +87,11 @@ it('hands over no more text than an agent sees of one command, and leaves the re
     reservedTypes: undefined
   })
   expect(announced.messages.map(({ subject }) => subject)).toEqual(['urgent', 'normal 1'])
-  expect([read(), read(), read(), read(), read()]).toEqual([
+  expect([read(), read(), read(), read(), read(), read()]).toEqual([
     ['normal 1', 'urgent'],
     ['normal 2', 'normal 3'],
     ['longer than a batch'],
+    ['short quoted lines'],
     ['normal 4'],
     undefined
   ])
