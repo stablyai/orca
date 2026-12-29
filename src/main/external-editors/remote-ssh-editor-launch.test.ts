@@ -55,6 +55,50 @@ it('adds a slash only to dotted SSH folders in VS Code and Cursor', async () => 
   ])
 })
 
+it('uses --goto only for extensionless SSH files in VS Code and Cursor', async () => {
+  const target: SshTarget = { ...MANUAL, source: 'ssh-config' }
+  const args = async (command: string, path: string, targetIsDirectory?: boolean) => {
+    const result = await resolveRemoteSshEditorLaunchSpec(command, path, target, {
+      platform: 'linux',
+      targetIsDirectory
+    })
+    return result.ok ? result.launchSpec.spawnArgs : result
+  }
+  const remote = ['--remote', 'ssh-remote+dev-box']
+  const cursor = '/opt/editor/bin/cursor'
+  expect(await args(CODE, '/home/me/Makefile', false)).toEqual([
+    ...remote,
+    '--goto',
+    '/home/me/Makefile'
+  ])
+  expect(await args(cursor, '/home/me/Dockerfile', false)).toEqual([
+    '--new-window',
+    ...remote,
+    '--goto',
+    '/home/me/Dockerfile'
+  ])
+  // Windows SSH drive prefixes stay intact in VS Code's --goto parser, while other colons can be misread as :line.
+  expect(await args(CODE, 'C:\\repo\\Makefile', false)).toEqual([
+    ...remote,
+    '--goto',
+    'C:\\repo\\Makefile'
+  ])
+  expect(await args(CODE, 'C:/repo/Makefile', false)).toEqual([
+    ...remote,
+    '--goto',
+    'C:/repo/Makefile'
+  ])
+  expect(await args(CODE, '/home/me/notes:1', false)).toEqual([...remote, '/home/me/notes:1'])
+  expect(await args(CODE, 'C:\\repo\\notes:1', false)).toEqual([...remote, 'C:\\repo\\notes:1'])
+  // Dotted files, folders, and unknown targets keep the plain path.
+  expect(await args(CODE, '/home/me/index.ts', false)).toEqual([...remote, '/home/me/index.ts'])
+  expect(await args(CODE, '/home/me/Makefile', true)).toEqual([...remote, '/home/me/Makefile'])
+  expect(await args(CODE, '/home/me/Makefile')).toEqual([...remote, '/home/me/Makefile'])
+  expect(await args('/opt/editor/bin/zed', '/home/me/Makefile', false)).toEqual([
+    'ssh://dev-box/home/me/Makefile'
+  ])
+})
+
 it('lets Zed inherit the configured SSH port unless the manual port is explicit', () => {
   const target = { ...MANUAL, configHost: MANUAL.host, port: 22 }
   expect(resolveZedSshUrl(target, '/srv/app')).toEqual({
