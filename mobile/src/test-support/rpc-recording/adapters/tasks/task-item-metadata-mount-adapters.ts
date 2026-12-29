@@ -1,5 +1,6 @@
 import type * as UseMobileTasksItemDetailMetadataEffectsModule from '../../../../tasks/item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import type * as UseMobileTasksListAndDetailEffectsModule from '../../../../tasks/task-list/use-mobile-tasks-list-and-detail-effects'
+import type * as UseMobileTasksListLoadEffectsModule from '../../../../tasks/task-list/use-mobile-tasks-list-load-effects'
 import {
   useTaskActionMountOwners,
   type TaskActionObservedField
@@ -194,13 +195,18 @@ export function taskItemMetadataMountAdapters(
     const useEffects = modules.load<typeof UseMobileTasksListAndDetailEffectsModule>(
       'mobile/src/tasks/task-list/use-mobile-tasks-list-and-detail-effects.tsx'
     ).useMobileTasksListAndDetailEffects
+    const useListLoadEffects = modules.load<typeof UseMobileTasksListLoadEffectsModule>(
+      'mobile/src/tasks/task-list/use-mobile-tasks-list-load-effects.tsx'
+    ).useMobileTasksListLoadEffects
     return mountModelHook(modules, context, {
-      useHook: (model) => useEffects(model),
+      useHook: (
+        model: Parameters<typeof useEffects>[0] & Parameters<typeof useListLoadEffects>[0]
+      ) => {
+        useListLoadEffects(model)
+        return useEffects(model)
+      },
       fixture: {
         actionItem: null,
-        activeGitHubProject: null,
-        activeGitHubProjectViewId: null,
-        appliedGithubProjectSearch: undefined,
         appliedQuery: '',
         connState: 'connected',
         copiedLinkResetTimerRef: { current: null },
@@ -212,8 +218,6 @@ export function taskItemMetadataMountAdapters(
         linearConnected: true,
         linearFilter: 'all',
         linearMetadataItem: null,
-        loadGitHubProjectTable: async () => {},
-        loadGitHubProjects: async () => {},
         loadLinearContext: async () => {},
         loadTasks: async () => {},
         persistTaskResumeState: () => {},
@@ -222,9 +226,7 @@ export function taskItemMetadataMountAdapters(
         query: '',
         refreshTasks: () => {},
         repoListEnsureLoaded: async () => [HOSTED_REPO],
-        selectGitHubProject: async () => {},
         showCreateTask: false,
-        showGitHubProjectPicker: false,
         taskStateHydrated: true,
         taskUiReady: true,
         tasksSupported: true,
