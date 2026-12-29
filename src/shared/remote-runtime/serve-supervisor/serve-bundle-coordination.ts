@@ -108,7 +108,7 @@ function finiteNumberProperty(value: object, key: string): number | undefined {
 
 function nonEmptyStringProperty(value: object, key: string): string | undefined {
   const candidate: unknown = Reflect.get(value, key)
-  return typeof candidate === 'string' && candidate.length > 0 ? candidate : undefined
+  return typeof candidate === 'string' && candidate.trim().length > 0 ? candidate : undefined
 }
 
 function parseDesktopRestartMetadata(

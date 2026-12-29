@@ -1,6 +1,5 @@
 import { app } from 'electron'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BROWSER_SIDECAR_OWNER_ENV } from '#shared/browser/runtime/browser-sidecar-lifetime'
 import {
@@ -20,17 +19,23 @@ import {
   resolveRealMacAppBundleSync,
   resolveRealPathSync
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import { CLI_COMMAND_NAMES } from '../../startup/cli-launch/cli-command-names'
-import { getCliLaunchArgs } from '../../startup/cli-launch/cli-launch-redirect'
-import { documentPathsFromArguments } from '../../startup/open-routing/os-opened-documents'
-import { argvRequestsServeMode } from '../../startup/serve-launch/serve-mode-argv'
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import { shipItRequestPath } from './shipit-leftover-recovery'
 
 /** Hard cap so an interrupted macOS update never blocks reopening past a short handoff window. */
 export const MAC_UPDATE_REOPEN_GUARD_MAX_AGE_MS = 90_000
 
-const CLI_EARLY_EXIT_FLAGS = new Set(['--help', '-h', '--version', '-v'])
+const EXCLUDED_FLAGS = new Set([
+  '--',
+  '--serve',
+  '--user-data-dir',
+  '--help',
+  '-h',
+  '--version',
+  '-v',
+  PROFILE_STATE_RECOVERY_FLAG,
+  PROFILE_STATE_DESKTOP_RECOVERY_FLAG
+])
 
 export type MacUpdateReopenDecision = 'continue' | 'exit-for-update'
 
@@ -40,30 +45,16 @@ export type MacUpdateReopenGuardInput = {
   argv?: readonly string[]
   env?: NodeJS.ProcessEnv
   execPath?: string
-  resourcesPath?: string
   currentVersion?: string
   homeDir?: string
-  macUserDataRoot?: string
-  shipItRequestFilePath?: string
   now?: () => number
 }
 
-function hasExplicitProfileOrPayloadArg(
-  argv: readonly string[],
-  platform: NodeJS.Platform
-): boolean {
-  const args = argv.slice(1)
-  if (documentPathsFromArguments(args, platform).length > 0) {
-    return true
-  }
-  for (const arg of args) {
+function hasExcludedArg(argv: readonly string[]): boolean {
+  for (const arg of argv.slice(1)) {
     if (
-      arg === '--' ||
-      arg === '--user-data-dir' ||
+      EXCLUDED_FLAGS.has(arg) ||
       arg.startsWith('--user-data-dir=') ||
-      arg === PROFILE_STATE_RECOVERY_FLAG ||
-      arg === PROFILE_STATE_DESKTOP_RECOVERY_FLAG ||
-      CLI_EARLY_EXIT_FLAGS.has(arg) ||
       arg.includes('://') ||
       (arg.length > 0 && !arg.startsWith('-'))
     ) {
@@ -71,6 +62,25 @@ function hasExplicitProfileOrPayloadArg(
     }
   }
   return false
+}
+
+function isEligibleDesktopLaunch(input: {
+  platform: NodeJS.Platform
+  isPackaged: boolean
+  argv: readonly string[]
+  env: NodeJS.ProcessEnv
+}): boolean {
+  const { platform, isPackaged, argv, env } = input
+  return (
+    platform === 'darwin' &&
+    isPackaged &&
+    !env.ORCA_E2E_USER_DATA_DIR &&
+    !env.ORCA_DEV_USER_DATA_PATH &&
+    env.ELECTRON_RUN_AS_NODE !== '1' &&
+    !isOrcadSidecarLaunch(env) &&
+    env[BROWSER_SIDECAR_OWNER_ENV] !== '1' &&
+    !hasExcludedArg(argv)
+  )
 }
 
 function matchesActiveShipItRelaunchRequest(requestPath: string, realBundle: string): boolean {
@@ -97,40 +107,6 @@ function matchesActiveShipItRelaunchRequest(requestPath: string, realBundle: str
   return resolveRealPathSync(targetPath) === realBundle
 }
 
-function isEligibleDesktopLaunch(input: {
-  platform: NodeJS.Platform
-  isPackaged: boolean
-  argv: readonly string[]
-  env: NodeJS.ProcessEnv
-  resourcesPath: string | undefined
-}): boolean {
-  const { platform, isPackaged, argv, env, resourcesPath } = input
-  if (
-    platform !== 'darwin' ||
-    !isPackaged ||
-    Boolean(env.ORCA_E2E_USER_DATA_DIR) ||
-    Boolean(env.ORCA_DEV_USER_DATA_PATH) ||
-    env.ELECTRON_RUN_AS_NODE === '1' ||
-    isOrcadSidecarLaunch(env) ||
-    env[BROWSER_SIDECAR_OWNER_ENV] === '1' ||
-    argvRequestsServeMode(argv) ||
-    hasExplicitProfileOrPayloadArg(argv, platform)
-  ) {
-    return false
-  }
-  if (!resourcesPath) {
-    return true
-  }
-  const cliEntry = join(resourcesPath, 'app.asar.unpacked', 'out', 'cli', 'index.js')
-  return (
-    getCliLaunchArgs([...argv], cliEntry, {
-      platform,
-      isPackaged,
-      commandNames: CLI_COMMAND_NAMES
-    }) === null
-  )
-}
-
 function isFreshDesktopRestartCommit(
   record: ReturnType<typeof readServeParkRecordSync>,
   currentVersion: string,
@@ -140,23 +116,23 @@ function isFreshDesktopRestartCommit(
     !record ||
     record.phase !== 'commit' ||
     record.desktopRestart !== true ||
-    !record.sourceVersion ||
-    !record.targetVersion ||
+    record.committedAt === undefined ||
+    !record.sourceVersion?.trim() ||
+    !record.targetVersion?.trim() ||
     record.sourceVersion === record.targetVersion ||
     currentVersion !== record.sourceVersion ||
     record.bundleBefore === formatBundleIdentity(null)
   ) {
     return false
   }
-  const commitTime = record.committedAt ?? record.createdAt
   return (
     Number.isFinite(now) &&
     Number.isFinite(record.createdAt) &&
-    Number.isFinite(commitTime) &&
-    commitTime >= record.createdAt &&
+    Number.isFinite(record.committedAt) &&
+    record.committedAt >= record.createdAt &&
     now >= record.createdAt &&
-    now >= commitTime &&
-    now - commitTime <= MAC_UPDATE_REOPEN_GUARD_MAX_AGE_MS
+    now >= record.committedAt &&
+    now - record.committedAt <= MAC_UPDATE_REOPEN_GUARD_MAX_AGE_MS
   )
 }
 
@@ -164,14 +140,14 @@ function isFreshDesktopRestartCommit(
 export function decideMacUpdateReopenGuard(
   input: MacUpdateReopenGuardInput
 ): MacUpdateReopenDecision {
-  const eligible = isEligibleDesktopLaunch({
-    platform: input.platform ?? process.platform,
-    isPackaged: input.isPackaged ?? false,
-    argv: input.argv ?? process.argv,
-    env: input.env ?? process.env,
-    resourcesPath: input.resourcesPath ?? process.resourcesPath
-  })
-  if (!eligible) {
+  if (
+    !isEligibleDesktopLaunch({
+      platform: input.platform ?? process.platform,
+      isPackaged: input.isPackaged ?? false,
+      argv: input.argv ?? process.argv,
+      env: input.env ?? process.env
+    })
+  ) {
     return 'continue'
   }
 
@@ -180,8 +156,9 @@ export function decideMacUpdateReopenGuard(
     return 'continue'
   }
   const homeDir = input.homeDir ?? homedir()
-  const macUserDataRoot = input.macUserDataRoot ?? macCoordinationRoot(homeDir)
-  const record = readServeParkRecordSync(bundleCoordinationDir(realBundle, macUserDataRoot))
+  const record = readServeParkRecordSync(
+    bundleCoordinationDir(realBundle, macCoordinationRoot(homeDir))
+  )
   const now = (input.now ?? Date.now)()
   if (!isFreshDesktopRestartCommit(record, input.currentVersion ?? '', now)) {
     return 'continue'
@@ -196,8 +173,7 @@ export function decideMacUpdateReopenGuard(
     return 'continue'
   }
 
-  const requestPath = input.shipItRequestFilePath ?? shipItRequestPath(homeDir)
-  if (!matchesActiveShipItRelaunchRequest(requestPath, realBundle)) {
+  if (!matchesActiveShipItRelaunchRequest(shipItRequestPath(homeDir), realBundle)) {
     return 'continue'
   }
 
@@ -220,7 +196,6 @@ export function exitIfMacUpdateRestartInProgress(): boolean {
         argv: process.argv,
         env: process.env,
         execPath: process.execPath,
-        resourcesPath: process.resourcesPath,
         currentVersion: app.getVersion()
       }) !== 'exit-for-update'
     ) {

@@ -1,6 +1,10 @@
 import {
+  closeSync,
+  constants,
+  fstatSync,
   mkdirSync,
-  readFileSync,
+  openSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -46,9 +50,54 @@ function writeJsonAtomic(path: string, value: unknown): void {
   renameSync(temporary, path)
 }
 
-export function readJsonFileSync(path: string): unknown {
+/** Cap coordination JSON reads so oversized or adversarial files never stall startup or supervisors. */
+export const MAX_COORDINATION_JSON_BYTES = 64 * 1024
+
+export function readBoundedRegularFileUtf8Sync(
+  filePath: string,
+  maxBytes = MAX_COORDINATION_JSON_BYTES
+): string | null {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    return null
+  }
+  let fd: number | null = null
   try {
-    return JSON.parse(readFileSync(path, 'utf8'))
+    // O_NONBLOCK avoids blocking forever on a FIFO; fstat then rejects any non-regular entry.
+    fd = openSync(filePath, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
+    const stat = fstatSync(fd)
+    if (!stat.isFile() || stat.size > maxBytes) {
+      return null
+    }
+    const buf = Buffer.allocUnsafe(maxBytes + 1)
+    let offset = 0
+    while (offset <= maxBytes) {
+      const bytesRead = readSync(fd, buf, offset, maxBytes + 1 - offset, offset)
+      if (bytesRead === 0) {
+        break
+      }
+      offset += bytesRead
+    }
+    return offset > maxBytes ? null : buf.subarray(0, offset).toString('utf8')
+  } catch {
+    return null
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {
+        // Ignore close errors after failed or rejected reads.
+      }
+    }
+  }
+}
+
+export function readJsonFileSync(path: string, maxBytes = MAX_COORDINATION_JSON_BYTES): unknown {
+  const raw = readBoundedRegularFileUtf8Sync(path, maxBytes)
+  if (raw === null) {
+    return null
+  }
+  try {
+    return JSON.parse(raw)
   } catch {
     return null
   }
