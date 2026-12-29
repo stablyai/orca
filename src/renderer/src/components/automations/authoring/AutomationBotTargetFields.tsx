@@ -126,7 +126,7 @@ export function AutomationBotTargetFields({
               </SelectItem>
               {/* A channel post goes through the bot's Slack app, so it needs one. */}
               <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
-                {bot?.slack
+                {bot?.slack || choice === 'channel'
                   ? t('automations.botTarget.resultsToChannel', 'A channel')
                   : t(
                       'automations.botTarget.resultsToChannelNeedsSlack',
