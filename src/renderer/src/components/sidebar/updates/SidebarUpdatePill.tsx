@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CircleAlert, CircleCheck, Clock3, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { appUpdateNotice } from '@/components/status-bar/attention/attention-update-notices'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,13 +30,20 @@ export function SidebarUpdatePill() {
       : false
   })
   const [open, setOpen] = useState(false)
+  // The pill mounts with an update already waiting; opening a frame later lets it grow in.
+  const [entered, setEntered] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEntered(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   const v = model.deriveSidebarUpdatePillView(
     { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateSettingsRun },
     { t, localCliBusy }
   )
-  if (!v) {
-    return null
+  // The pill outlives its update, so an open popover must not return with the next one.
+  if (!v && open) {
+    setOpen(false)
   }
 
   const openCard = () => {
@@ -43,6 +51,9 @@ export function SidebarUpdatePill() {
     useAppStore.getState().setUpdateCardCollapsed(false)
   }
   const runApp = () => {
+    if (!v) {
+      return
+    }
     const s = updateStatus
     const err = v.appKind === 'fail' && s.state === 'error' ? s : null
     const card =
@@ -65,6 +76,9 @@ export function SidebarUpdatePill() {
     }
   }
   const onPrimary = () => {
+    if (!v) {
+      return
+    }
     const k = v.action?.kind
     if (k === 'restart' || (k === 'update' && v.appKind === 'avail')) {
       runApp()
@@ -77,7 +91,7 @@ export function SidebarUpdatePill() {
   }
   const onDismiss = () => {
     setOpen(false)
-    if (v.dismissAppVer) {
+    if (v?.dismissAppVer) {
       const store = useAppStore.getState()
       store.dismissUpdate(v.dismissAppVer)
       if (updateStatus.state === 'downloaded' || updateStatus.state === 'error') {
@@ -86,59 +100,71 @@ export function SidebarUpdatePill() {
     }
   }
 
-  const notice = appUpdateNotice(updateStatus, t)
+  const notice = v ? appUpdateNotice(updateStatus, t) : null
   const [Icon, ic] =
-    v.phase === 'updating'
+    v?.phase === 'updating'
       ? [Loader2, 'animate-spin text-muted-foreground motion-reduce:animate-none']
-      : v.phase === 'failed'
+      : v?.phase === 'failed'
         ? [CircleAlert, '']
-        : v.appKind === 'ready' || v.appKind === 'ready-man'
+        : v?.appKind === 'ready' || v?.appKind === 'ready-man'
           ? [CircleCheck, 'text-status-success']
-          : v.appKind === 'wait'
+          : v?.appKind === 'wait'
             ? [Clock3, 'text-status-warning-text']
             : [Download, 'text-muted-foreground']
   const tone =
-    v.phase === 'failed'
+    v?.phase === 'failed'
       ? 'bg-destructive/12 text-destructive hover:bg-destructive/18'
       : 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-accent'
   const appMeta =
-    v.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
+    v?.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
   const appBtn =
-    v.appKind === 'avail'
+    v?.appKind === 'avail'
       ? t('agentCliUpdate.update', 'Update')
-      : v.appKind === 'ready'
+      : v?.appKind === 'ready'
         ? t('sidebarPill.restart', 'Restart')
         : t('sidebarPill.details', 'Details')
 
   return (
-    <div>
-      <span role="status" className="sr-only">
-        {v.phase === 'offer'
-          ? ''
-          : v.phase === 'updating'
-            ? t('agentCliUpdate.updating', 'Updating…')
-            : v.label}
-      </span>
-      <Popover open={open} onOpenChange={setOpen}>
-        <div data-sidebar-update-pill="" data-phase={v.phase} className={cn(PILL, tone)}>
-          <PopoverTrigger asChild>
-            <button type="button" title={v.title} aria-label={v.title ?? v.label} className={TRIG}>
-              <Icon className={cn('size-3.5 shrink-0', ic)} />
-              <span className="truncate font-medium">{v.label}</span>
-            </button>
-          </PopoverTrigger>
-          {v.action && (
-            <Button
-              type="button"
-              size="xs"
-              variant={v.phase === 'failed' ? 'destructive-chip' : 'outline'}
-              disabled={v.action.disabled}
-              onClick={onPrimary}
-            >
-              {v.action.label}
-            </Button>
-          )}
-        </div>
+    // The popover stays outside the exit content, so it closes at once when the pill goes.
+    <Popover open={open} onOpenChange={setOpen}>
+      <CollapsePresence value={entered ? v : null} className="shrink-0">
+        {(shown) => (
+          <>
+            <span role="status" className="sr-only">
+              {shown.phase === 'offer'
+                ? ''
+                : shown.phase === 'updating'
+                  ? t('agentCliUpdate.updating', 'Updating…')
+                  : shown.label}
+            </span>
+            <div data-sidebar-update-pill="" data-phase={shown.phase} className={cn(PILL, tone)}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  title={shown.title}
+                  aria-label={shown.title ?? shown.label}
+                  className={TRIG}
+                >
+                  <Icon className={cn('size-3.5 shrink-0', ic)} />
+                  <span className="truncate font-medium">{shown.label}</span>
+                </button>
+              </PopoverTrigger>
+              {shown.action && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={shown.phase === 'failed' ? 'destructive-chip' : 'outline'}
+                  disabled={shown.action.disabled}
+                  onClick={onPrimary}
+                >
+                  {shown.action.label}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </CollapsePresence>
+      {v ? (
         <PopoverContent
           tone="panel"
           side="top"
@@ -182,7 +208,7 @@ export function SidebarUpdatePill() {
             </div>
           )}
         </PopoverContent>
-      </Popover>
-    </div>
+      ) : null}
+    </Popover>
   )
 }

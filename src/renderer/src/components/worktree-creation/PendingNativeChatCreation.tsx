@@ -1,4 +1,5 @@
 import React from 'react'
+import { Loader2 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -15,10 +16,12 @@ import {
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { holdNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
+  getCreationProgressLabel,
   needsSetupDecision,
   pendingCreationChatAgent,
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
+  pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
@@ -45,7 +48,7 @@ import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-s
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
-import { useWorktreeCreationClock } from './worktree-creation-clock'
+import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { usePendingNativeChatOptions } from './use-pending-native-chat-options'
@@ -96,6 +99,8 @@ export default function PendingNativeChatCreation({
   const held = heldMessage !== null
   // After a send the steps card owns progress; before it, the empty state's loader line does.
   const now = useWorktreeCreationClock(status === 'creating' && held)
+  // Retry restarts the elapsed time; its steps card must not hide again.
+  const [retriedId, setRetriedId] = React.useState<string | null>(null)
   const suppressFocus = entry?.request.suppressTerminalFocusOnCompletion === true
   const repair = useFailedSetupRepair(
     creationId,
@@ -222,14 +227,18 @@ export default function PendingNativeChatCreation({
   const dismiss = (): void => {
     useAppStore.getState().removePendingWorktreeCreation(creationId)
   }
+  const elapsedMs = now - entry.startedAt
   const steps =
-    held || isError ? (
+    isError || (held && (retriedId === creationId || elapsedMs >= 3_000)) ? (
       <WorktreeSetupSteps
         steps={deriveWorktreeSetupSteps(entry, now)}
         agentLabel={agentLabel}
         error={isError ? (repair.message ?? failureText(entry, t)) : null}
         errorHelp={repair.state ? undefined : entry.errorHelp}
-        onRetry={() => retryBackgroundWorktreeCreation(creationId)}
+        onRetry={() => {
+          setRetriedId(creationId)
+          retryBackgroundWorktreeCreation(creationId)
+        }}
         onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
         onSkipSetup={
           !repair.state && needsSetupDecision(entry)
@@ -246,7 +255,7 @@ export default function PendingNativeChatCreation({
     // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
     <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
-        title={entry.request.displayName || entry.request.name}
+        title={pendingCreationTitle(entry, t)}
         isError={isError}
         reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
         onCancel={dismiss}
@@ -270,7 +279,7 @@ export default function PendingNativeChatCreation({
           >
             <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
               <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
-                {steps ? (
+                {held || isError ? (
                   <div
                     data-native-chat-scroll=""
                     className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]"
@@ -285,6 +294,26 @@ export default function PendingNativeChatCreation({
                           />
                         ) : null}
                         {steps}
+                        {/* Mounted while empty, so its text is announced when it arrives. */}
+                        <div
+                          role="status"
+                          className="flex items-center justify-center gap-2 text-xs tabular-nums text-chat-foreground-faint"
+                        >
+                          {!steps && elapsedMs >= 1_000 ? (
+                            <>
+                              <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
+                              {handedOff
+                                ? t(
+                                    'auto.components.worktree.creation.PendingNativeChatCreation.openingChat',
+                                    'Opening chat…'
+                                  )
+                                : getCreationProgressLabel(entry, t)}
+                              <span aria-hidden className="opacity-70">
+                                {formatElapsedTime(elapsedMs)}
+                              </span>
+                            </>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   </div>
