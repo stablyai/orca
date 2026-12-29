@@ -24954,8 +24954,6 @@
         "balance": "균형",
         "equalizeSplitsFailed": "터미널 분할 균등화를 끌 수 없습니다.",
         "equalizeSplitsNoticeBody": "창을 분할하거나 닫으면 Orca가 해당 행 또는 열 전체의 공간을 균등하게 나눕니다.",
-        "equalizeSplitsDiagram": "이전에는 한 창이 절반을 차지하고 두 창이 각각 4분의 1을 차지했습니다. 이제 각 창이 3분의 1씩 차지합니다.",
-        "settingsLink": "설정 › 터미널",
         "equalizeSplitsNotice": "이제 터미널 분할이 공간을 균등하게 공유합니다.",
         "turnOff": "끄기",
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
