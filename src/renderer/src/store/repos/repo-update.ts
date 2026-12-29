@@ -192,6 +192,7 @@ export function createRepoUpdateActions(
                 agentWorktreeVisibility,
                 workspaceCleanupPolicy,
                 browserProfileId,
+                agentWorkspaceTrust,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
@@ -249,6 +250,12 @@ export function createRepoUpdateActions(
                 mergedRepo = repoWithoutBrowserProfile
               } else if (browserProfileId !== undefined) {
                 mergedRepo = { ...mergedRepo, browserProfileId }
+              }
+              if (agentWorkspaceTrust === null) {
+                const { agentWorkspaceTrust: _trust, ...repoWithoutTrust } = mergedRepo
+                mergedRepo = repoWithoutTrust
+              } else if (agentWorkspaceTrust !== undefined) {
+                mergedRepo = { ...mergedRepo, agentWorkspaceTrust }
               }
               return s.githubSourceCollections?.adopt(mergedRepo) ?? mergedRepo
             })
