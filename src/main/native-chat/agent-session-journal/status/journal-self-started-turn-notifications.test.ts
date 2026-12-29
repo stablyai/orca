@@ -269,6 +269,19 @@ it('keeps a quiet follow-up on its own clock and names the reply unread is judge
     expect(afterSecondQuiet.summary.lastAssistantMessage).toBe('Old visible reply')
     expect(afterSecondQuiet.summary.statusStartedAt).toBe(300)
     expect(afterSecondQuiet.summary.attentionTurnAt).toBe(100)
+
+    write('visual-3', message('assistant', '::orca-visual{file="usage.html"}'), 'turn-3')
+    write('reply-3b', message('assistant', 'NO_REPLY'), 'turn-3')
+
+    const afterVisual = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(afterVisual.quietAnswer).toBe(true)
+    expect(afterVisual.summary.statusStartedAt).toBe(300)
+    expect(afterVisual.summary.attentionTurnAt).toBeUndefined()
   } finally {
     db.close()
   }

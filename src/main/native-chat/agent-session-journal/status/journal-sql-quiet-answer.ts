@@ -14,7 +14,11 @@ import {
   readAgentJournalTurnOutcome
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
-import { isQuietAssistantRow } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
+import {
+  hasOnlyPlainTextBlocks,
+  isQuietAssistantRow
+} from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
+import { withoutCodexAutomationCardBlocks } from '#shared/agent-session/view/messages/codex-automation-cards'
 import {
   extendTaskTeardown,
   type TaskTeardownSuffix
@@ -222,7 +226,15 @@ export function resolveQuietSqlAssistant(input: {
   }
 }
 
-/** When the shown reply's turn ended, if before `statusStartedAt`; undefined unless only successful quiet turns followed it. */
+/** A visual, card or other non-text block, which the prose reads leave out. */
+function showsMoreThanProse(item: JournalStatusItem['item']): boolean {
+  return (
+    item.body.kind === 'message' &&
+    (!hasOnlyPlainTextBlocks(item.body.blocks) || withoutCodexAutomationCardBlocks(item) !== item)
+  )
+}
+
+/** When the shown reply's turn ended, if before `statusStartedAt`; undefined unless only successful quiet turns that showed nothing followed it. */
 export function readJournalSqlQuietReplyEndedAt(
   state: JournalSqlStatusContext,
   floor: number,
@@ -244,13 +256,26 @@ export function readJournalSqlQuietReplyEndedAt(
     return undefined
   }
   const commands = commandTurnsByBody(agentSessionCurrentContextBody(state.displayed, floor))
-  for (const { item } of state.select({ kind: 'turns', root: true, floor })) {
+  for (const { item, position } of state.select({ kind: 'turns', root: true, floor })) {
     const displayed = state.displayed(item.itemId)
     const turn = readAgentJournalTurn(displayed?.body)
     if (item.itemId === turnScope.turnItemId) {
       const endedAt =
         displayed && turn && turn.state !== 'running' ? turnEndedAt(displayed, turn) : undefined
-      return endedAt !== undefined && endedAt < statusStartedAt ? endedAt : undefined
+      if (endedAt === undefined || endedAt >= statusStartedAt) {
+        return undefined
+      }
+      for (const { item: later } of state.select({
+        kind: 'assistant-after-turn',
+        turnItemId: item.itemId,
+        afterOrdinal: position.ordinal,
+        floor
+      })) {
+        if (!isStructuredAgentSessionCommandRow(later, commands) && showsMoreThanProse(later)) {
+          return undefined
+        }
+      }
+      return endedAt
     }
     const quiet =
       quietTurnItemIds.has(item.itemId) &&
