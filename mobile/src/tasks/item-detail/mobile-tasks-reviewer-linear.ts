@@ -173,6 +173,12 @@ function groupOrderedLinearIssues(
     }
   }
   const groups = [...sections.values()]
+  if (groupBy === 'priority') {
+    return groups.sort(
+      (a, b) =>
+        getLinearPriorityRank(a.issues[0].priority) - getLinearPriorityRank(b.issues[0].priority)
+    )
+  }
   return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }
 

@@ -73,7 +73,7 @@ export function addForCommandLine(
   }
   const { runtime } = context
   const projectNames = new Map<string, string>([
-    ...runtime.listRepos().map((repo) => [repo.id, repo.displayName] as const),
+    ...runtime.parts.catalog.listRepos().map((repo) => [repo.id, repo.displayName] as const),
     ...runtime
       .listVisibleFolderWorkspaces()
       .map((folder) => [folderWorkspaceKey(folder.id), folder.name] as const)

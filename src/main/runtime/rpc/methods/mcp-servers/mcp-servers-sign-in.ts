@@ -24,6 +24,7 @@ import { defineMethod, type RpcContext } from '../../core'
 import { inHostWords } from '../bots/tools/owned-sign-in'
 import { changed, onHost } from './mcp-servers'
 import { peopleOnly } from './mcp-servers-command-line'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** The device asking, by the identity its connection proved; only it may wait on, finish or cancel. */
 function signInOwner(context: RpcContext): string {
@@ -63,7 +64,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerTarget,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.signOut']> =>
       // Sign-in state changes notify clients and advance epoch through `onMcpHostListSignInChanged`.
       onHost(context, async () => {
         peopleOnly(context)
@@ -76,7 +77,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInWait,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.signIn.wait']> =>
       onHost(context, () =>
         waitBotToolSignInAttempt(
           signInOwner(context),
@@ -92,7 +93,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInFinish,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.signIn.finish']> =>
       onHost(context, async () => {
         const owner = signInOwner(context)
         return inHostWords(() => finishBotToolSignInAttempt(owner, params.flowId, params.query))
@@ -104,7 +105,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInFlow,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.signIn.cancel']> =>
       onHost(context, async () => cancelBotToolSignInAttempt(signInOwner(context), params.flowId))
   })
 ]

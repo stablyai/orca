@@ -83,6 +83,8 @@ export const ConnectorBotTeamsFileResponse = lazyZodSchema(() =>
   z.object({ zip: z.string().max(MAX_TEAMS_FILE_CHARS).base64().min(1) })
 )
 
+export type ConnectorBotTeamsFileResponse = z.infer<typeof ConnectorBotTeamsFileResponse>
+
 /** `current`: whether Teams shows the bot's name of today; null while nobody can say. */
 export const ConnectorBotTeamsNameResponse = lazyZodSchema(() =>
   z.object({ current: z.boolean().nullable() })

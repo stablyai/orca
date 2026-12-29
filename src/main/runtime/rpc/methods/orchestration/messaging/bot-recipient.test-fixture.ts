@@ -79,7 +79,7 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationDb()
         .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }
@@ -160,8 +160,8 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
       members: [{ id: 'U_DANA', name: 'Dana', source: 'slack', workspaceId: 'T1' }]
     })
   ]
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
-  vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
+  vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
   const seam = {

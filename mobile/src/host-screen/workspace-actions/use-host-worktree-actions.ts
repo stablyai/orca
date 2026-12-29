@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
@@ -121,28 +121,18 @@ export function useHostWorktreeActions(args: {
     [hostId]
   )
 
-  // Taps on a list drawn elsewhere, by the row tapped: the list's next version of that row replaces its tap.
-  const [tappedPins] = useState(() => new WeakMap<Worktree, boolean>())
+  // A list drawn elsewhere is never told of a tap, so only the row it read says what the desktop has.
   const isRowPinned = useCallback(
-    (row: Worktree) =>
-      onRowTaken ? (tappedPins.get(row) ?? row.isPinned) : isWorktreePinned(row, pinnedIds),
-    [onRowTaken, pinnedIds, tappedPins]
+    (row: Worktree) => (onRowTaken ? row.isPinned : isWorktreePinned(row, pinnedIds)),
+    [onRowTaken, pinnedIds]
   )
 
   const togglePin = useCallback(
     (item: Worktree) => {
-      const writePin = (rowClient: RpcClient, isPinned: boolean) => {
-        tappedPins.set(item, isPinned)
+      const writePin = (rowClient: RpcClient, isPinned: boolean) =>
         void worktreePinWrite
           .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
-          .then((reply) => worktreePinWrite.interpret(reply).accepted)
-          .catch(() => false)
-          .then((accepted) => {
-            if (!accepted && tappedPins.get(item) === isPinned) {
-              tappedPins.delete(item)
-            }
-          })
-      }
+          .catch(() => {})
       // Why: the desktop pins a server's workspace on that server (worktree.set at its owner).
       if (item.hostId?.startsWith('runtime:')) {
         const rowClient = clientForRow(item)
@@ -177,16 +167,7 @@ export function useHostWorktreeActions(args: {
         writePin(client, newPinned)
       }
     },
-    [
-      client,
-      clientForRow,
-      isRowPinned,
-      onRowTaken,
-      worktrees,
-      pinnedIds,
-      tappedPins,
-      updateLocalPins
-    ]
+    [client, clientForRow, isRowPinned, onRowTaken, worktrees, pinnedIds, updateLocalPins]
   )
 
   const putWorktreeToSleep = useCallback(

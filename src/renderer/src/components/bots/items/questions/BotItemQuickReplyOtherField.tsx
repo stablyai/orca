@@ -4,13 +4,7 @@ import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { NativeChatDictationButton } from '../../../native-chat/composer/controls/NativeChatDictationButton'
-import { NativeChatAnswerOptionBadge } from '../../../native-chat/prompts/NativeChatAnswerOptionBadge'
-import {
-  QUICK_REPLY_REST,
-  QUICK_REPLY_ROW,
-  QUICK_REPLY_SLOT,
-  QuickReplyKey
-} from './BotItemQuickReplyKey'
+import { QUICK_REPLY_ROW, QUICK_REPLY_SLOT, QuickReplyKey } from './BotItemQuickReplyKey'
 import type { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 
 /** The Other… row. Clicking anywhere on it types into it, as on a field. */
@@ -44,8 +38,7 @@ export function BotItemQuickReplyOtherField({
       ref={rowRef}
       className={cn(
         QUICK_REPLY_ROW,
-        QUICK_REPLY_REST,
-        'cursor-text items-start py-[7.5px] focus-within:ring-2 focus-within:ring-ring/50'
+        'cursor-text items-start py-[7.5px] focus-within:bg-foreground/5 focus-within:ring-2 focus-within:ring-ring/50 hover:bg-foreground/5'
       )}
       onPointerDown={(event) => {
         if (
@@ -58,7 +51,7 @@ export function BotItemQuickReplyOtherField({
       }}
     >
       <span className={QUICK_REPLY_SLOT}>
-        <NativeChatAnswerOptionBadge label={keyLabel} />
+        <QuickReplyKey label={keyLabel} />
       </span>
       <ImeTextarea
         ref={fieldRef}

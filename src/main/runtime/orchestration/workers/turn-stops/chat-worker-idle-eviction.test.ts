@@ -66,7 +66,7 @@ class MailRuntime extends OrcaRuntimeService {
 
   stopMail(): void {
     this.parts.mail.mailPointerRepointScheduler.clear()
-    this.stopRestoredMailRedrive()
+    this.parts.mail.stopRestoredMailRedrive()
   }
 }
 
@@ -219,10 +219,14 @@ async function startWorker(options?: { asleep?: boolean }) {
   const readDock = () => {
     const party = `orca_session_id:${COORDINATOR_SESSION}`
     refreshWorkerDockActivity(database, party, {
-      readAgentStatusOfPanes: () => [],
-      readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }),
-      getAgentStatusTerminalHandleForPaneKey: () => undefined,
-      getTerminalProcessIncarnation: () => null
+      parts: {
+        records: { getTerminalProcessIncarnation: () => null },
+        host: { readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }) },
+        agents: {
+          readAgentStatusOfPanes: () => [],
+          getAgentStatusTerminalHandleForPaneKey: () => undefined
+        }
+      }
     })
     return readWorkerDock(database, { party, direction: 'around', currentOnly: true }).rows.find(
       (row) => row.dispatchId === dispatch.id

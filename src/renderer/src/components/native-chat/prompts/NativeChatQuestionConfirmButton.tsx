@@ -7,22 +7,22 @@ export const CONFIRM_LABEL = {
   skip: () => translate('components.native-chat.question.skip', 'Skip')
 } as const
 
-/** Quiet Skip (outlined Skip and submit) until there is an answer, then a filled Submit/Next. */
+/** Outlined Skip (or Skip and submit) until there is an answer, then a filled Submit/Next. */
 export function NativeChatQuestionConfirmButton({
   label,
-  tone,
+  answered,
   disabled,
   onConfirm
 }: {
   label: string
-  tone: 'quiet' | 'outline' | 'primary'
+  answered: boolean
   disabled: boolean
   onConfirm: () => void
 }): React.JSX.Element {
   return (
     <Button
       type="button"
-      variant={tone === 'primary' ? 'default' : tone === 'outline' ? 'outline' : 'ghost-muted'}
+      variant={answered ? 'default' : 'outline'}
       size="sm"
       disabled={disabled}
       onClick={onConfirm}
