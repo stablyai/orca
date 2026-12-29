@@ -14,6 +14,8 @@ import {
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { PROJECT_ENV_NAME_RE, parseDotenvBlock } from './parse-dotenv-block'
+import { reservedProjectEnvNamesText } from './reserved-project-env-names-text'
+import { isAllowedProjectEnvName } from '#shared/project/project-env-names'
 import { saveProjectEnvChanges, type EnvChange } from './project-env-writes'
 import { ProjectEnvVarAddRow } from './ProjectEnvVarAddRow'
 import { ProjectEnvVarRow } from './ProjectEnvVarRow'
@@ -72,12 +74,16 @@ export function ProjectEnvVarsSection({
   })
 
   const importDotenvText = async (text: string, source: 'file' | 'paste'): Promise<void> => {
-    const { entries: parsed } = parseDotenvBlock(text)
+    const { entries: found } = parseDotenvBlock(text)
+    const parsed = found.filter(([key]) => isAllowedProjectEnvName(key))
+    const reservedText = reservedProjectEnvNamesText(
+      found.map(([key]) => key),
+      t
+    )
     if (parsed.length === 0) {
-      const message = t(
-        'settings.project.env.importEmpty',
-        'No valid KEY=VALUE pairs found in .env text.'
-      )
+      const message =
+        reservedText ??
+        t('settings.project.env.importEmpty', 'No valid KEY=VALUE pairs found in .env text.')
       if (source === 'paste') {
         setFieldError(message)
       } else {
@@ -97,7 +103,10 @@ export function ProjectEnvVarsSection({
           : t('settings.project.env.importedMany', 'Added {{count}} variables', {
               count: parsed.length
             }),
-        undo.length ? { action: undoAction(undo) } : undefined
+        {
+          description: reservedText ?? undefined,
+          action: undo.length ? undoAction(undo) : undefined
+        }
       )
     } catch (error) {
       toast.error(errorMessage(error))
@@ -114,6 +123,11 @@ export function ProjectEnvVarsSection({
     const key = newKey.trim().toUpperCase()
     if (!PROJECT_ENV_NAME_RE.test(key)) {
       setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
+      return
+    }
+    const reservedText = reservedProjectEnvNamesText([key], t)
+    if (reservedText) {
+      setFieldError(reservedText)
       return
     }
     if (Object.hasOwn(envVars, key)) {

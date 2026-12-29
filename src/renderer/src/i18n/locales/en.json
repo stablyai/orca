@@ -3386,7 +3386,8 @@
         "importDotenv": "Import .env",
         "emptyState": "No variables yet",
         "addVariable": "Add variable",
-        "edit": "Edit"
+        "edit": "Edit",
+        "reservedNames": "Orca does not pass {{names}} on to terminals and agents"
       },
       "members": {
         "anchorRemoveDisabled": "The initial repository anchors this project and cannot be removed.",

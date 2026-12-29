@@ -7,6 +7,7 @@ import { Input } from '../../../ui/input'
 import { Textarea } from '../../../ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { reservedProjectEnvNamesText } from './reserved-project-env-names-text'
 
 type ProjectEnvVarRowProps = {
   envKey: string
@@ -35,6 +36,7 @@ export function ProjectEnvVarRow({
 }: ProjectEnvVarRowProps): React.JSX.Element {
   const t = useTranslate()
   const isEditing = editingValue !== undefined
+  const reservedText = reservedProjectEnvNamesText([envKey], t)
   const startEdit = (): void => onStartEdit(envKey, value)
   const saveEdit = async (): Promise<void> => {
     if (isEditing) {
@@ -162,6 +164,7 @@ export function ProjectEnvVarRow({
           </>
         )
       }
+      below={reservedText && <p className="text-xs text-destructive">{reservedText}</p>}
     />
   )
 }
