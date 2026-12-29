@@ -188,7 +188,7 @@ export async function openStructuredAgentSession(
     if (
       source.kind === 'sender' &&
       resolved.kind === 'failed' &&
-      (isMethodMissing(resolved.failure, HOSTS_BEFORE.v1_4_223) ||
+      (isMethodMissing(resolved.failure, HOSTS_BEFORE.v1_4_246) ||
         resolved.failure.code === 'forbidden')
     ) {
       const root = source.party.orcaSessionId
