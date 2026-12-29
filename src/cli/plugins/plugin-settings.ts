@@ -1,5 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
+import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { callPlugins, requirePluginKey } from './plugin-runtime'
@@ -8,7 +9,7 @@ export const PLUGIN_SETTINGS_HANDLERS: Record<string, CommandHandler> = {
   'plugin settings get': async (ctx) => {
     const result = await callPlugins(ctx, 'plugins.getDeclaredSettings', {
       pluginKey: requirePluginKey(ctx),
-      key: ctx.flags.get('key')
+      key: getOptionalStringFlag(ctx.flags, 'key')
     })
     printPluginResult(
       ctx,
