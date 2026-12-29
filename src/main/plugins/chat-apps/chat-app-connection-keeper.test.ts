@@ -346,6 +346,7 @@ describe('ChatAppConnectionKeeper', () => {
       state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9
       return ((state ^ (state >>> 13)) >>> 0) % below
     }
+    // ast-grep-ignore: test-no-real-time-wait -- the timers of this file are fake.
     const later = () => new Promise<void>((resolve) => setTimeout(resolve, random(4) * 200))
     const input = (token: string) => ({ ...APP, botId: 'bot-1', login: { token } })
     let faults = true

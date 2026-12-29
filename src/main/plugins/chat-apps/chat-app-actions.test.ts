@@ -310,7 +310,7 @@ it('answers in the conversation that woke it, and finds a moved group under each
   group('room', 'Launch')
   inside = { room: ['noor'], big: ['noor'] }
   const chain = `${ID}:room:reply/5`
-  state.take(ID, 'room', '6', chain, Date.now())
+  state.take(ID, 'room', '6', chain, 1_800_000_000_000)
   state.threadOpened(ID, 'room', 't9', chain)
   for (const place of ['room:reply/5', 'room:reply/6', 'room:thread/t9']) {
     expect(await act('post', `plugin:${ID}:${place}`, chain)).toBe('use_reply')

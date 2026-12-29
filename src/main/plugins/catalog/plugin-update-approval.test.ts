@@ -305,5 +305,5 @@ describe('an update of a plugin that is installed for real', () => {
     expect(await update()).toMatchObject({ ok: false })
     files.resolve()
     await removed
-  }, 5_000)
+  })
 })
