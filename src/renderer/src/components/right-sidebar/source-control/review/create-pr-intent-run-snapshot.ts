@@ -9,6 +9,8 @@ import {
   bulkStageRuntimeGitPaths,
   stageRuntimeGitWorktreeScope
 } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { joinGitFilePath } from '@/lib/path'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -35,6 +37,26 @@ export type CreatePrIntentRunSnapshot = {
   wasAbortedByStaleTarget: () => boolean
 }
 
+/** The rules a save before staging can change: the text of every `.gitignore` with changes to stage. */
+async function readListedIgnoreRules(
+  target: SourceControlOperationTarget,
+  entries: readonly GitStatusEntry[]
+): Promise<string> {
+  const rules: string[] = []
+  for (const entry of entries) {
+    if (
+      /(^|\/)\.gitignore$/.test(entry.path) &&
+      isStageableStatusEntry(entry) &&
+      entry.status !== 'deleted'
+    ) {
+      const filePath = joinGitFilePath(target.worktreePath, entry.path)
+      const { content } = await readWorktreeFileContent(operationGitContext(target), filePath)
+      rules.push(entry.path, content)
+    }
+  }
+  return JSON.stringify(rules)
+}
+
 /** Use closure state so each async step reads the previous write without waiting for React. */
 export function createCreatePrIntentRunSnapshot({
   initialEntries,
@@ -59,6 +81,7 @@ export function createCreatePrIntentRunSnapshot({
 }): CreatePrIntentRunSnapshot {
   let latestStatusEntries = initialEntries
   let listingIsCapped = false
+  let latestIgnoreRules: string | undefined
   let firstRead = true
   let latestUpstreamStatus = initialUpstreamStatus
   let abortedByStaleTarget = false
@@ -93,6 +116,10 @@ export function createCreatePrIntentRunSnapshot({
       abortedByStaleTarget = true
       return false
     }
+    const ignoreRules =
+      listingIsCapped || refreshed.status.didHitLimit
+        ? await readListedIgnoreRules(operationTarget, refreshed.status.entries)
+        : undefined
     if (abortIfStale()) {
       return false
     }
@@ -119,13 +146,18 @@ export function createCreatePrIntentRunSnapshot({
     ) {
       throw memberReviewChangedError()
     }
-    if (mutation === 'save' && !listingIsCapped) {
+    if (mutation === 'save') {
       const listed = new Set(latestStatusEntries.flatMap(({ path, oldPath }) => [path, oldPath]))
-      // A saved `.gitignore` can expose files the user never saw in the list.
-      if (refreshed.status.entries.some(({ path }) => !listed.has(path))) {
+      // A saved `.gitignore` can expose files the user never saw in the list. A capped list may
+      // not show them either, so there any changed rule stops the run.
+      const exposesFiles = listingIsCapped
+        ? ignoreRules !== latestIgnoreRules
+        : refreshed.status.entries.some(({ path }) => !listed.has(path))
+      if (exposesFiles) {
         throw memberReviewChangedError()
       }
     }
+    latestIgnoreRules = ignoreRules
     latestStatusEntries = refreshed.status.entries
     listingIsCapped = refreshed.status.didHitLimit === true
     latestUpstreamStatus = refreshed.upstreamStatus

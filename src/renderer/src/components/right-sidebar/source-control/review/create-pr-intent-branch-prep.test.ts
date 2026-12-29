@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -124,7 +124,7 @@ it('stages every change when the status listing stops at its limit', async () =>
 })
 
 // Security: a saved .gitignore exposed a secret, which one click then committed and pushed.
-it('does not stage a file that only the save of an edited .gitignore exposed', async () => {
+it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', async (capped) => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-pr-ignore-')))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
   git('init', '--initial-branch=topic')
@@ -143,10 +143,15 @@ it('does not stage a file that only the save of an edited .gitignore exposed', a
         writeFile: async (args: { filePath: string; content: string }) => {
           await writeFile(args.filePath, args.content)
           return { ok: true }
-        }
+        },
+        readFile: async (args: { filePath: string }) => ({
+          content: await readFile(args.filePath, 'utf8'),
+          isBinary: false
+        })
       },
       git: {
-        bulkStage: async (args: { filePaths: string[] }) => git('add', '--', ...args.filePaths)
+        bulkStage: async (args: { filePaths: string[]; scope?: GitStageWorktreeScope }) =>
+          args.scope === 'all' ? git('add', '-A') : git('add', '--', ...args.filePaths)
       }
     }
   })
@@ -189,18 +194,25 @@ it('does not stage a file that only the save of an edited .gitignore exposed', a
           const untracked = git('ls-files', '--others', '--exclude-standard').split('\n')
           const staged = git('ls-files', '--cached').split('\n')
           const entries: GitStatusEntry[] = [
-            ...untracked.filter(Boolean).map((path) => ({
-              path,
-              area: 'untracked' as const,
-              status: 'untracked' as const
-            })),
+            ...untracked
+              .filter((path) => (capped ? path === '.gitignore' : path !== ''))
+              .map((path) => ({
+                path,
+                area: 'untracked' as const,
+                status: 'untracked' as const
+              })),
             ...staged
               .filter(Boolean)
               .map((path) => ({ path, area: 'staged' as const, status: 'added' as const }))
           ]
           store.setState({ gitStatusByWorktree: { 'wt-1': entries } })
           return {
-            status: { branch: 'refs/heads/topic', conflictOperation: 'unknown', entries },
+            status: {
+              branch: 'refs/heads/topic',
+              conflictOperation: 'unknown',
+              entries,
+              didHitLimit: capped
+            },
             upstreamStatus
           }
         }
