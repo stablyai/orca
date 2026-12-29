@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { defineConfig } from 'electron-vite'
 import { createDevServeConfig } from '../../../../config/build-plugins/dev-serve-config'
+import { detachedDesktopSession } from '../../../../config/scripts/test-runtime/environment/detached-desktop-session.mjs'
 import { electronViteConfig } from '../../../../electron.vite.config'
 import { readLabLaunch } from './lab-config'
 import { createLabHubPlugin } from './lab-hub-plugin'
@@ -16,6 +17,7 @@ writeLabProfile(launch)
 const realHome = homedir()
 const agentsDir = path.dirname(launch.commands.claude)
 Object.assign(process.env, {
+  ...detachedDesktopSession(process.env, launch.home),
   PATH: (process.env.PATH ?? '')
     .split(path.delimiter)
     .filter((folder) => folder === agentsDir || !folder.startsWith(realHome + path.sep))

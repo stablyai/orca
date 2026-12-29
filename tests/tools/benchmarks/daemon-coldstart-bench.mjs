@@ -27,6 +27,7 @@ import {
   DAEMON_PROTOCOL_SOURCE_PATH,
   parseDaemonProtocolFacts
 } from '../../../config/scripts/daemon-protocol/schema-facts/daemon-protocol-facts.mjs'
+import { detachedDesktopSession } from '../../../config/scripts/test-runtime/environment/detached-desktop-session.mjs'
 
 const scriptDir = import.meta.dirname
 const repoRoot = resolve(scriptDir, '..', '..', '..')
@@ -179,6 +180,7 @@ function runIteration({ exe, fixtureDir, timeoutMs, lingerMs }) {
     mkdirSync(isolatedHome, { recursive: true })
     const env = {
       ...process.env,
+      ...detachedDesktopSession(process.env, fixtureDir),
       ORCA_STARTUP_DIAGNOSTICS: '1',
       ORCA_E2E_USER_DATA_DIR: fixtureDir,
       HOME: isolatedHome,

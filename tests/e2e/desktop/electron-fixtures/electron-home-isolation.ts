@@ -1,6 +1,8 @@
 import { mkdirSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { detachedDesktopSession } from '../../../../config/scripts/test-runtime/environment/detached-desktop-session.mjs'
+import { hideInheritedAgentPrograms } from './agent-free-path'
 
 const RESTRICTED_ENV_KEYS = new Set([
   'HOME',
@@ -13,6 +15,11 @@ const RESTRICTED_ENV_KEYS = new Set([
   'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE',
   // Why: Orca's spawn hook writes Claude folder trust into the config this names.
   'CLAUDE_CONFIG_DIR',
+  // Agents such as OpenCode keep their login below these.
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'XDG_STATE_HOME',
+  'XDG_CACHE_HOME',
   'ORCA_E2E_USER_DATA_DIR',
   'ORCA_E2E_HOME_DIR',
   'ORCA_DISABLE_MACOS_LOGIN_SHELL',
@@ -92,13 +99,25 @@ export function createElectronHomeIsolation({
     throw new Error('Refusing to launch E2E with the developer home as its isolated HOME')
   }
 
+  const requestedEnv: Record<string, string> = {
+    ...stripAmbientHomeAndCodexEnv(inheritedEnv),
+    ...detachedDesktopSession(inheritedEnv, userDataDir),
+    ...Object.fromEntries(definedEnvEntries(launchEnv)),
+    ...extraEnv
+  }
+  if (process.platform !== 'win32' && requestedEnv.PATH) {
+    requestedEnv.PATH = hideInheritedAgentPrograms({
+      inheritedPath: inheritedEnv.PATH ?? '',
+      requestedPath: requestedEnv.PATH,
+      isolatedHome
+    })
+  }
+
   return {
     isolatedHome,
     realHome,
     env: {
-      ...stripAmbientHomeAndCodexEnv(inheritedEnv),
-      ...Object.fromEntries(definedEnvEntries(launchEnv)),
-      ...extraEnv,
+      ...requestedEnv,
       HOME: isolatedHome,
       USERPROFILE: isolatedHome,
       ORCA_E2E_USER_DATA_DIR: userDataDir,
