@@ -208,6 +208,7 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
+  bun@1.5.0: ad61da442e64118a8daa1b6987e1a5576e27b126a22d21bad5557cd98302a234
   electron-updater@6.8.12: 10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
   marked@17.0.6: 67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309
@@ -454,7 +455,7 @@ importers:
         version: 0.45.0
       bun:
         specifier: 1.5.0
-        version: 1.5.0
+        version: 1.5.0(patch_hash=ad61da442e64118a8daa1b6987e1a5576e27b126a22d21bad5557cd98302a234)
       chardet:
         specifier: 2.2.0
         version: 2.2.0
@@ -11529,7 +11530,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  bun@1.5.0:
+  bun@1.5.0(patch_hash=ad61da442e64118a8daa1b6987e1a5576e27b126a22d21bad5557cd98302a234):
     optionalDependencies:
       '@oven/bun-darwin-aarch64': 1.5.0
       '@oven/bun-darwin-x64': 1.5.0

@@ -124,6 +124,8 @@ overrides:
   'terser-webpack-plugin>terser': 5.47.1
 
 patchedDependencies:
+  # Its postinstall moves the binary out of the @oven folder every worktree shares; link it instead.
+  bun@1.5.0: config/patches/bun@1.5.0.patch
   '@vscode/tree-sitter-wasm@0.3.1': config/patches/@vscode__tree-sitter-wasm@0.3.1.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
   lint-staged@16.4.0: config/patches/lint-staged@16.4.0.patch
