@@ -108,7 +108,7 @@ export function RepositoryHooksSection({
           toast.error(
             t(
               'components.settings.repositoryHooks.saveFailed',
-              "Couldn't save the hook settings for {{name}}. Try again.",
+              'The hook settings for {{name}} may not have been saved. Check them and try again.',
               { name: gitRepo.displayName }
             )
           )
