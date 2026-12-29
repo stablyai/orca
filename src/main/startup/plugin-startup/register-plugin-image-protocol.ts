@@ -1,4 +1,4 @@
-import { protocol } from 'electron'
+import { app, protocol } from 'electron'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -29,6 +29,8 @@ import {
   setPluginViewForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
+import { createDesktopPluginPairedRuntimeHosts } from '../../plugins/runtime/plugin-paired-runtime-desktop-hosts'
+import { setPluginPairedRuntimeHosts } from '../../plugins/workers/host-api/plugin-paired-runtime-hosts'
 
 export function registerPluginImageProtocol(
   core: DesktopCore,
@@ -96,8 +98,12 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginFrameGuestLogSink(null)
     setPluginHostRendererRequest(null)
     setPluginViewForRpc(null)
+    setPluginPairedRuntimeHosts(null)
   })
   bindPluginDesktopViews(state.isServeMode, pluginService, mainWindow, runtime)
+  setPluginPairedRuntimeHosts(
+    state.isServeMode ? null : createDesktopPluginPairedRuntimeHosts(app.getPath('userData'))
+  )
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(

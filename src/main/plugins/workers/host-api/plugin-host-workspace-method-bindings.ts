@@ -62,8 +62,11 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       services.runtimeRpc ?? services
     )
   ),
-  'project.list': bind(api['project.list'], async (_params, { services }) =>
-    listPluginProjects(rpc(services))
+  'project.list': bind(api['project.list'], async (_params, { services, scope }) =>
+    listPluginProjects(rpc(services), {
+      pairedRuntimes: services.pairedRuntimes,
+      signal: scope.signal
+    })
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
     const scope = parseWorkspaceKey(workspaceId)

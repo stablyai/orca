@@ -311,10 +311,10 @@ export function getPluginHostMethodSpec(name: string): PluginHostMethodSpec | nu
   return isPluginHostMethodName(name) ? PLUGIN_HOST_API[name] : null
 }
 
-/** The minor this host implements: the newest `since` or `paramsSince` among frozen methods. */
+/** The newest method, param or result/value extension among frozen methods. */
 export const PLUGIN_HOST_API_MINOR = Math.max(
   ...PLUGIN_STABLE_HOST_METHOD_NAMES.map((name) =>
-    Math.max(PLUGIN_HOST_API[name].since, ...Object.values(PLUGIN_HOST_API[name].paramsSince ?? {}))
+    pluginHostMethodNewestMinorFor(PLUGIN_HOST_API[name], 'worker')
   )
 )
 

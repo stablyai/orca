@@ -117,12 +117,30 @@ const projectListResult = lazyZodSchema(() =>
           path: z.string().max(ID_MAX),
           /** Hidden from Orca's sidebar on this host (`project.setHidden`); its workspaces still
            *  run. Absent before host API 1.9. */
-          hidden: z.boolean().optional()
+          hidden: z.boolean().optional(),
+          /** Credential-free Git remote identity. Only the canonical host/path key is exposed;
+           *  raw remote URLs never cross the plugin boundary. Null means no usable network remote,
+           *  and absence means Orca has not resolved it. Since host API 1.11. */
+          gitRemoteIdentity: z
+            .object({ canonicalKey: z.string().min(1).max(ID_MAX) })
+            .nullable()
+            .optional()
         })
       )
       .max(PLUGIN_PROJECT_LIST_LIMIT),
     /** More projects exist than the list holds, or some were left out for an over-long id or path. */
-    truncated: z.boolean()
+    truncated: z.boolean(),
+    /** Paired Orca servers whose projects are missing. Absent when every host answered and before
+     *  host API 1.11. */
+    skippedHosts: z
+      .array(
+        z.object({
+          hostId: z.string().max(ID_MAX),
+          reason: z.enum(['offline', 'timeout', 'error'])
+        })
+      )
+      .max(PLUGIN_PROJECT_LIST_LIMIT)
+      .optional()
   })
 )
 
@@ -270,8 +288,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'project.list': spec({
     summary:
-      'Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`.',
+      'Lists your projects (repositories and folders) on this Orca and, from host API 1.11, every reachable paired Orca server or WSL host; `skippedHosts` reports partial results. `gitRemoteIdentity.canonicalKey` identifies a Git remote without exposing its URL or credentials. `id` is what `workspace.list` rows name as `projectId`, and `hostId` is `local`, `ssh:…` or `runtime:…`.',
     since: 7,
+    extendedSince: { gitRemoteIdentity: 11, skippedHosts: 11 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,

@@ -8,10 +8,15 @@ import {
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
+import { listPluginRuntimeProjects } from './plugin-host-runtime-project-list'
+import {
+  fitsPluginProjectBounds,
+  projectPluginProjects,
+  type PluginProjectRow
+} from './plugin-project-listing'
 
 type WorkspaceList = PluginHostResult<'workspace.list'>
 type WorkspaceStatus = NonNullable<WorkspaceList['workspaces'][number]['status']>
@@ -44,14 +49,6 @@ const repoRow = lazyZodSchema(() =>
   })
 )
 const repoListAnswer = lazyZodSchema(() => z.object({ repos: z.array(repoRow) }))
-const projectListAnswer = lazyZodSchema(() =>
-  z.object({
-    repos: z.array(
-      // A malformed `hiddenAt` reads as shown, as Orca's sidebar reads it, not as a failed list.
-      repoRow.extend({ path: z.string(), hiddenAt: z.number().optional().catch(undefined) })
-    )
-  })
-)
 const folderListAnswer = lazyZodSchema(() =>
   z.object({
     folderWorkspaces: z.array(
@@ -152,14 +149,6 @@ function workspaceStatuses(
   return entry.read
 }
 
-/** `project.list`'s host: `local` for this machine, else its `ssh:` or `runtime:` host. */
-function projectHostId(repo: {
-  executionHostId?: string | null
-  connectionId?: string | null
-}): string {
-  return getRepoExecutionHostId(repo)
-}
-
 const LABEL_MAX = 512
 
 /** Whether a row's ids and path fit the public bounds; one that does not is left out. */
@@ -243,20 +232,40 @@ export async function listPluginWorkspaces(
 
 /** `project.list`: the repositories and folders `repo.list` shows, which hides retired rows. */
 export async function listPluginProjects(
-  call: PluginRuntimeRpc
+  call: PluginRuntimeRpc,
+  remote: { pairedRuntimes?: PluginPairedRuntimeHosts | null; signal?: AbortSignal } = {}
 ): Promise<PluginHostResult<'project.list'>> {
-  const { repos } = projectListAnswer.parse(await call('repo.list', {}))
-  const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => ({
-    id: repo.id,
-    name: (repo.displayName ?? '').slice(0, LABEL_MAX),
-    kind: repo.kind === 'folder' ? ('folder' as const) : ('git' as const),
-    hostId: projectHostId(repo),
-    path: repo.path,
-    hidden: isRepoHidden(repo)
-  }))
-  const projects = candidates.filter((project) => project.id.length > 0 && fitsBounds(project))
+  const [local, runtime] = await Promise.all([
+    call('repo.list', {}).then(projectPluginProjects),
+    listPluginRuntimeProjects(remote.pairedRuntimes, remote.signal)
+  ])
+  const runtimeByKey = new Map(
+    runtime.hosts.flatMap(({ projects }) =>
+      projects.map((project) => [`${project.hostId}\n${project.id}`, project] as const)
+    )
+  )
+  const placed = new Set<PluginProjectRow>()
+  const localRows = local.projects.map((project) => {
+    const authoritative = runtimeByKey.get(`${project.hostId}\n${project.id}`)
+    if (authoritative) {
+      placed.add(authoritative)
+      return authoritative
+    }
+    return project
+  })
+  const remoteRows = runtime.hosts.flatMap(({ projects }) =>
+    projects.filter((project) => !placed.has(project))
+  )
+  const candidates = [...localRows, ...remoteRows].slice(0, PLUGIN_PROJECT_LIST_LIMIT)
+  const projects = candidates.filter(fitsPluginProjectBounds)
   return {
     projects,
-    truncated: repos.length > PLUGIN_PROJECT_LIST_LIMIT || projects.length < candidates.length
+    truncated:
+      local.truncated ||
+      runtime.hostsTruncated ||
+      runtime.hosts.some(({ truncated }) => truncated) ||
+      localRows.length + remoteRows.length > candidates.length ||
+      projects.length < candidates.length,
+    ...(runtime.skipped.length > 0 ? { skippedHosts: runtime.skipped } : {})
   }
 }
