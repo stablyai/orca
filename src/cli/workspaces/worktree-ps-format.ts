@@ -105,11 +105,17 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
     const checks = pr.checksStatus ? `, checks ${pr.checksStatus}` : ''
     parts.push(`PR #${pr.number} ${pr.state.toLowerCase()}${title}${checks}`)
   }
+  if (row.linkedGitLabMR) {
+    parts.push(`MR !${row.linkedGitLabMR}`)
+  }
   if (row.linkedLinearIssue) {
     parts.push(`Linear ${row.linkedLinearIssue}`)
   }
   if (row.linkedIssue !== null) {
     parts.push(`issue #${row.linkedIssue}`)
+  }
+  if (row.linkedGitLabIssue) {
+    parts.push(`GitLab issue #${row.linkedGitLabIssue}`)
   }
   if (row.workspaceKind !== 'folder-workspace' && row.branch) {
     parts.unshift(`branch ${row.branch}`)
