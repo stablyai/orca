@@ -121,6 +121,27 @@ export function createDetailsMatcher(content: string): (start: number) => Detail
       : null
 }
 
+// A details title is its own inline context, so backticks must not pair across </summary>.
+function maskDetailsHtmlCodeTags(content: string, inlineOnly = false): string {
+  let masked = ''
+  let index = 0
+  while (index < content.length) {
+    const summaryStart = indexOfAsciiIgnoreCase(content, '<summary', index)
+    if (summaryStart === -1) {
+      return masked + maskMarkdownCodeTags(content.slice(index), inlineOnly)
+    }
+    const summary = extractDetailsSummaryHtml(content.slice(summaryStart))
+    if (!summary) {
+      return masked + maskMarkdownCodeTags(content.slice(index), inlineOnly)
+    }
+    const summaryEnd = summaryStart + summary.rawLength
+    masked += maskMarkdownCodeTags(content.slice(index, summaryStart), inlineOnly)
+    masked += maskMarkdownCodeTags(content.slice(summaryStart, summaryEnd), inlineOnly)
+    index = summaryEnd
+  }
+  return masked
+}
+
 // The tokenizer passes the remaining document for every toggle. Grow the masked
 // prefix geometrically so we keep Markdown context without scanning every suffix.
 function createInlineCodeTagCheck(content: string, start: number): (index: number) => boolean {
@@ -131,7 +152,7 @@ function createInlineCodeTagCheck(content: string, start: number): (index: numbe
       end = findMarkdownLineEnd(content, Math.max(index, start + 2 * (end - start)))
       // The next line can mark the current one as a table header.
       const lookahead = findMarkdownLineEnd(content, skipMarkdownLineBreak(content, end))
-      masked = maskMarkdownCodeTags(content.slice(start, lookahead), true)
+      masked = maskDetailsHtmlCodeTags(content.slice(start, lookahead), true)
     }
     return masked[index - start] !== '<'
   }
@@ -367,7 +388,7 @@ function hasOnlyEditableTags(
   if (
     maskedRaw !== null &&
     maskedRaw[bodyStart - '</summary>'.length] !== '<' &&
-    maskMarkdownCodeTags(body) !== maskedBody
+    maskDetailsHtmlCodeTags(body) !== maskedBody
   ) {
     return false
   }
@@ -409,6 +430,6 @@ export function isEditableDetailsHtmlBlock(
   if (!allowTagsInCode) {
     return false
   }
-  const maskedRaw = maskMarkdownCodeTags(block.raw)
+  const maskedRaw = maskDetailsHtmlCodeTags(block.raw)
   return maskedRaw !== block.raw && hasOnlyEditableTags(block, maskedRaw, 1)
 }
