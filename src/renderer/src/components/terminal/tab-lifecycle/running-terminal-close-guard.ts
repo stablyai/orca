@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { noteUserClosesTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
@@ -52,6 +53,9 @@ export function guardRunningTerminalClose(params: {
   onCancel?: () => void
 }): void {
   const { terminalTabId, leafId, worktreeId, consentedPtyId } = params
+  // A split pane's host closes it first, so that click may still start the host.
+  const noteUserAct = (): void => (leafId ? undefined : noteUserClosesTab(worktreeId))
+  noteUserAct()
   const state = useAppStore.getState()
   const settings = state.settings
   const ptyIds = leafId
@@ -123,7 +127,10 @@ export function guardRunningTerminalClose(params: {
       ...(leafId ? { paneSubject: subjectKey } : {}),
       ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
       ...(worktreeId ? { worktreeId } : {}),
-      onConfirm: onClose,
+      onConfirm: () => {
+        noteUserAct()
+        onClose()
+      },
       onCancel
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
@@ -131,7 +138,10 @@ export function guardRunningTerminalClose(params: {
     pendingCloses.delete(subjectKey)
   }
 
-  void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+  void probePtyRunningWork(ptyIds, {
+    timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
+    leaveStoppedHost: true
+  })
     .then((probes) => {
       if (decided) {
         return

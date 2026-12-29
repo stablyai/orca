@@ -8,7 +8,6 @@ import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-s
 
 // Only undelivered/bare rejection means replay the same user close; structured refusals are host answers. Disconnect is client-answered and must retain close.
 const UNDELIVERED_CLOSE_CODES = new Set([
-  RUNTIME_IDLE_STOPPED_ERROR_CODE,
   'runtime_manually_disconnected',
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   'runtime_unavailable',

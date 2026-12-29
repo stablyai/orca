@@ -9,6 +9,8 @@ import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-t
 import { useAppStore } from '@/store/index'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { AppState } from '@/store/types'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
 
 vi.mock('@/runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({ selectWslHostsConnect: () => true }))
@@ -41,7 +43,12 @@ beforeEach(() => {
       runtimeEnvironments: {
         call: async (request: (typeof sent)[number]) => {
           sent.push(request)
-          throw new Error('stopped')
+          return {
+            id: '1',
+            ok: false,
+            error: { code: RUNTIME_IDLE_STOPPED_ERROR_CODE, message: 'stopped' },
+            _meta: { runtimeId: null }
+          }
         },
         wslHosts: {
           onStatusChanged: () => () => {},
@@ -148,19 +155,37 @@ it("counts no click made before Orca's own switch as one on the stopped host it 
   expect(await wakes()).toBe(true)
 
   // Closing a tab is no wish to start the next one, however long its key is held.
+  const ptyId = toRemoteRuntimePtyId('term_1', 'wsl:qarun')
   useAppStore.setState({
     tabsByWorktree: {
-      'repo::/restored': [
-        makeTab({ id: 'closed', worktreeId: 'repo::/restored' }),
-        makeTab({ id: 'next', worktreeId: 'repo::/restored' })
-      ]
-    }
+      'repo::/restored': ['first', 'second', 'next'].map((id) =>
+        makeTab({ id, worktreeId: 'repo::/restored' })
+      )
+    },
+    // One slept tab, and one whose terminal still counts as live.
+    terminalLayoutsByTabId: {
+      first: { root: null, activeLeafId: null, expandedLeafId: null, ptyIdsByLeafId: { a: ptyId } }
+    },
+    ptyIdsByTabId: { second: [ptyId] }
   })
-  closeTerminalTab('closed', { reason: 'user', skipRunningProcessConfirm: true })
+  const openTabs = (): string[] =>
+    (useAppStore.getState().tabsByWorktree['repo::/restored'] ?? []).map((tab) => tab.id)
+
+  sent.length = 0
+  closeTerminalTab('first', { reason: 'user' })
+  await vi.waitFor(() => expect(openTabs()).toEqual(['second', 'next']))
+  expect(sent.map((request) => request.method)).toContain('status.get')
+  expect(sent.filter((request) => request.wake)).toEqual([])
   expect(await wakes()).toBe(false)
   inputListeners.get('keydown')?.({ isTrusted: true, repeat: true })
   expect(await wakes()).toBe(false)
   inputListeners.get('keydown')?.({ isTrusted: true })
+  expect(await wakes()).toBe(true)
+
+  // A click made while the host is still being asked is newer than the close.
+  closeTerminalTab('second', { reason: 'user' })
+  inputListeners.get('pointerdown')?.({ isTrusted: true })
+  await vi.waitFor(() => expect(openTabs()).toEqual(['next']))
   expect(await wakes()).toBe(true)
 
   // A host that is no WSL host keeps counting the click.

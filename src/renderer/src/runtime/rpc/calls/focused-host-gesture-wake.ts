@@ -28,9 +28,12 @@ function wslHostOrNull(state: AppState, environmentId: string | null): string | 
 
 let ignoreGestureSoFar = (): void => {}
 
-/** The user closed a tab: that click or key must not boot a stopped distro for the tab shown next. */
-export function noteUserClosedTab(): void {
-  ignoreGestureSoFar()
+/** The user is closing a tab of `worktreeId`: that click or key must not boot a stopped distro for
+ *  the tab shown next. Call it as the act happens; later it would void a newer one. */
+export function noteUserClosesTab(worktreeId: string | undefined): void {
+  if (worktreeId && useAppStore.getState().activeWorktreeId === worktreeId) {
+    ignoreGestureSoFar()
+  }
 }
 
 /** Lets a gesture's wake find the focused workspace's host without rpc calls importing the store.
