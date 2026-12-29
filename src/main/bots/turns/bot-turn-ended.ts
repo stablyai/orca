@@ -189,7 +189,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const hung = createBotHungTurns({
     host: getStructuredAgentSessionHost,
     isBotChat: (sessionId) =>
-      botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost()) !== null
+      botOfSession(runtime.parts.bots.records, sessionId, getStructuredAgentSessionHost()) !== null
   })
   return {
     turnEnded: (sessionId, turnId, ended) => {
@@ -208,7 +208,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           console.warn('[bot-groups] could not settle a refused switch', error)
         )
       }
-      if (botOfSession(runtime.bots, failure.sessionId, getStructuredAgentSessionHost())) {
+      if (
+        botOfSession(runtime.parts.bots.records, failure.sessionId, getStructuredAgentSessionHost())
+      ) {
         moveBotChatOffUnresponsiveAgent(failure, getStructuredAgentSessionHost())
       }
       void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
