@@ -2,6 +2,9 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -56,7 +59,11 @@ function serverDraws(environmentId: string): (state: AppState) => (key: string) 
   return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
-type LiveStreams = Map<string, { handover: ServerEditorHandover; retry: () => void }>
+type ServerStreams = {
+  peers: Map<string, { handover: ServerEditorHandover; retry: () => void }>
+  refused: Set<string>
+  parked: Map<string, AppState['unifiedTabsByWorktree'][string]>
+}
 
 function openServerFrames(
   store: FramesStore,
@@ -64,7 +71,7 @@ function openServerFrames(
   /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
   inherited: ReadonlySet<string>,
   onRefused: () => void,
-  peers: LiveStreams
+  { peers, refused, parked }: ServerStreams
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
     keptChatIds(store.getState())
@@ -105,7 +112,23 @@ function openServerFrames(
       getState: () => store.getState(),
       pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
-      keepEditors: (host, key) => peers.get(host)?.handover.admits(key, 'owned-editors') ?? false,
+      keepEditors: (host, key) => {
+        if (!refused.has(host)) {
+          return peers.get(host)?.handover.admits(key, 'owned-editors') ?? false
+        }
+        // A refused stream cannot take its tabs. Keep their buffers here while another host draws.
+        const state = store.getState()
+        const files = openFileIndex(state.openFiles)
+        const tabs = (state.unifiedTabsByWorktree[key] ?? []).filter(
+          (tab) =>
+            isEditorTabContentType(tab.contentType) &&
+            files.get(tab.entityId)?.runtimeEnvironmentId === host
+        )
+        for (const [id, views] of Map.groupBy(tabs, (tab) => tab.entityId)) {
+          parked.set(id, views)
+        }
+        return true
+      },
       onAnswered: () => {
         admitNew()
         retryPeers()
@@ -187,7 +210,10 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: serverFrameTabHolds(environmentId, store.getState, translator),
+    heldTabs: {
+      ...serverFrameTabHolds(environmentId, store.getState, translator),
+      parkedEditors: parked
+    },
     translate: (frame) => {
       const translated = translator.translate(frame)
       // A tab this desktop created that the server now lists is the server's from here on.
@@ -232,7 +258,9 @@ function openServerFrames(
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {
         handBack(true)
+        refused.add(environmentId)
         onRefused()
+        retryPeers()
         awaited.noteRefused()
       }
     }
@@ -290,6 +318,7 @@ function openServerFrames(
     gated: () => gated,
     close: (returnWorkspaces) => {
       peers.delete(environmentId)
+      refused.delete(environmentId)
       orphanPruner.close()
       handleWaitTimer.stop()
       pureFreeze.close(returnWorkspaces)
@@ -323,11 +352,11 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   }
   // Before any frame: a held tab the restored session no longer has must not come back.
   pruneDesktopCreatedServerTabs(store.getState())
-  const peers: LiveStreams = new Map()
+  const servers: ServerStreams = { peers: new Map(), refused: new Set(), parked: new Map() }
   const streams = createServerStreamReconciler(
     () => runtimeStatusSubscriptionsFor(store).readStatuses(),
     (environmentId, inherited, onRefused) =>
-      openServerFrames(store, environmentId, inherited, onRefused, peers)
+      openServerFrames(store, environmentId, inherited, onRefused, servers)
   )
   let inputs: unknown[] = []
   let removedIds: AppState['removedRuntimeEnvironmentIds'] | undefined
@@ -345,9 +374,38 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     }
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())
-  const stop = subscribeStoreWithStatuses(store, (state, _previous, statuses) =>
+  const stop = subscribeStoreWithStatuses(store, (state, previous, statuses, previousStatuses) => {
     reconcile(state, statuses)
-  )
+    if (
+      servers.parked.size === 0 ||
+      (state.openFiles === previous.openFiles &&
+        state.removedRuntimeEnvironmentIds === previous.removedRuntimeEnvironmentIds &&
+        sameValues(routingInputs(state, statuses), routingInputs(previous, previousStatuses)))
+    ) {
+      return
+    }
+    const files = openFileIndex(state.openFiles)
+    for (const [id, tabs] of servers.parked) {
+      const host = files.get(id)?.runtimeEnvironmentId
+      const key = tabs[0]!.worktreeId
+      if (!host || state.removedRuntimeEnvironmentIds.has(host)) {
+        servers.parked.delete(id)
+      } else if (mirroredRuntimeEnvironmentIdForWorkspace(state, key) === host) {
+        servers.parked.delete(id)
+        for (const tab of tabs) {
+          if (store.getState().unifiedTabsByWorktree[key]?.some((t) => t.id === tab.id)) {
+            continue
+          }
+          state.createUnifiedTab(key, tab.contentType, {
+            ...tab,
+            executionHostId: toRuntimeExecutionHostId(host),
+            recordFocus: false,
+            recordInteraction: false
+          })
+        }
+      }
+    }
+  })
   return () => {
     stop()
     streams.closeAll()

@@ -130,7 +130,7 @@ describe('paired server layout frames lifecycle', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps a desktop editor on its original server when the user switches hosts before its snapshot', async () => {
+  async function switchBeforeOwnerSnapshot() {
     const store = createTestStore()
     const filePath = '/worktree/note.txt'
     const id = ownedEditorFileId(filePath, WT, ENV)
@@ -171,7 +171,12 @@ describe('paired server layout frames lifecycle', () => {
     })
     await settle()
     expect(store.getState().openFiles).toMatchObject([{ filePath: '/worktree/note.txt' }])
-    mocks.server.connect(streams.openTo(ENV))
+    return { store, streams, id, server: mocks.server }
+  }
+
+  it('keeps a desktop editor on its original server when the user switches hosts before its snapshot', async () => {
+    const { store, streams, server } = await switchBeforeOwnerSnapshot()
+    server.connect(streams.openTo(ENV))
     await settle()
     expect(store.getState().openFiles).toEqual([])
 
@@ -181,6 +186,23 @@ describe('paired server layout frames lifecycle', () => {
     expect(store.getState().openFiles).toMatchObject([
       { filePath: '/worktree/note.txt', runtimeEnvironmentId: ENV }
     ])
+  })
+
+  it('keeps the editor and draft off the other host when its owner refuses the stream', async () => {
+    const { store, streams, id } = await switchBeforeOwnerSnapshot()
+    store.getState().setEditorDraft(id, 'only on the original host')
+    streams.openTo(ENV).onStatus({ state: 'refused' })
+    await settle()
+    expect(serverLayoutApplyRoute('other', WT)).toBeTruthy()
+    expect(store.getState().unifiedTabsByWorktree[WT] ?? []).toEqual([])
+
+    mocks.owners.set(WT, ENV)
+    store.setState({ activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(ENV) })
+    await settle()
+    expect(store.getState().unifiedTabsByWorktree[WT]).toMatchObject([
+      { id: 'note', entityId: id, executionHostId: toRuntimeExecutionHostId(ENV) }
+    ])
+    expect(store.getState().editorDrafts[id]).toBe('only on the original host')
   })
 
   it("tells main at once when a frame takes a file's tab away, and not when it only names a tab", async () => {
