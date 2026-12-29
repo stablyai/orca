@@ -35,6 +35,7 @@ export function sameAgentStateHistory(
       entry.state === b[index]?.state &&
       entry.prompt === b[index]?.prompt &&
       entry.startedAt === b[index]?.startedAt &&
+      entry.attentionTurnAt === b[index]?.attentionTurnAt &&
       entry.interrupted === b[index]?.interrupted &&
       mainAgentStatusEqual(entry.mainAgent, b[index]?.mainAgent)
   )
@@ -53,6 +54,7 @@ export function agentStatusEntryEqual(
     a.prompt === b.prompt &&
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
+    a.attentionTurnAt === b.attentionTurnAt &&
     a.turnStartedAt === b.turnStartedAt &&
     a.personSentAt === b.personSentAt &&
     a.promptInteractionDigest === b.promptInteractionDigest &&
