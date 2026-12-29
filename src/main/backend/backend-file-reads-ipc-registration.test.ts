@@ -1,5 +1,5 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -79,6 +79,7 @@ import {
 } from '../persistence/persistence-test-harness'
 import { disposeWslDeferredRunningRecheck } from '../wsl/discovery/wsl-deferred-running-recheck'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import {
   connectBackendFilesystemPorts,
@@ -242,7 +243,7 @@ it('serves image, PDF, and video grants over backend control calls and refuses f
   const first = await reader.read()
   expect(first.done).toBe(false)
   expect(first.value!.byteLength).toBe(256 * 1024)
-  await rename(mp4NextPath, mp4Path)
+  await renameWithWindowsRetry(mp4NextPath, mp4Path)
   const newerRes = await f.serveMedia(mp4Url)
   expect(newerRes.status).toBe(200)
   await expect(
