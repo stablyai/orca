@@ -32,6 +32,8 @@ export type WslMoveSleepResult = {
   failedWorktreeIds: string[]
   pauseReason?: WslMovePauseReason
   missingWorkspaceReason?: WslMoveMissingWorkspaceReason
+  /** Of the terminals still running there, for the user only. */
+  terminalNames?: string[]
   /** Chats paused though nothing proved their agent gone, for telemetry's count. */
   unprovenChatIds?: string[]
 }
