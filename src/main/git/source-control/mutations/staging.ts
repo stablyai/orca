@@ -6,7 +6,6 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
-import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import {
   findPathsBehindLinkedFolders,
   isBeyondSymlinkRefusal,
@@ -34,25 +33,9 @@ import { trackGitOperationWriters } from '../../command-runner/git-writer-lifeti
 
 const STAGE_WRITE = ['add', '--update'] as const
 
-function pathSpecificStageFailures(
-  error: unknown,
-  worktreePath: string,
-  filePaths: readonly string[],
-  options: GitRuntimeOptions
-): Set<string> {
-  const stderr = readGitCommandFailureStderr(error)?.replaceAll('\\', '/')
-  if (!stderr) {
-    return new Set()
-  }
-  const failed = new Set<string>()
-  for (const filePath of filePaths) {
-    const reportedPath = gitReportedPath(filePath, worktreePath, options)
-    const escapedPath = reportedPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    if (new RegExp(`['"](?:\\./)?${escapedPath}(?:[/\\\\]|['"])`).test(stderr)) {
-      failed.add(filePath)
-    }
-  }
-  return failed
+/** With --ignore-errors, Git exits 1 after staging every path it could; a refused batch exits 128. */
+function isPartialStageFailure(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
 }
 
 export async function stageFile(
@@ -186,17 +169,24 @@ export async function bulkStageFiles(
   try {
     let remaining = filePaths
     let behindLinks = new Set<string>()
-    let firstPathError: unknown
+    let partialFailure: unknown
     while (remaining.length > 0) {
       try {
-        await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-          ...gitOptionsForWorktree(worktreePath, options),
-          stdin: encodeGitPathspecs(
-            remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
-          )
-        })
+        await gitExecFileAsync(
+          ['add', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'],
+          {
+            ...gitOptionsForWorktree(worktreePath, options),
+            stdin: encodeGitPathspecs(
+              remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+            )
+          }
+        )
         break
       } catch (error) {
+        if (isPartialStageFailure(error)) {
+          partialFailure = error
+          break
+        }
         if (isBeyondSymlinkRefusal(error)) {
           const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
           behindLinks = behindLinks.union(behind)
@@ -204,24 +194,15 @@ export async function bulkStageFiles(
           continue
         }
         // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
-        try {
-          remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
-        } catch {
-          const failedPaths = pathSpecificStageFailures(error, worktreePath, remaining, options)
-          if (failedPaths.size === 0) {
-            throw error
-          }
-          firstPathError ??= error
-          remaining = remaining.filter((filePath) => !failedPaths.has(filePath))
-        }
+        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
       }
     }
     if (behindLinks.size > 0) {
       await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
     }
     await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
-    if (firstPathError) {
-      throw firstPathError
+    if (partialFailure !== undefined) {
+      throw partialFailure
     }
   } finally {
     invalidateGitReadCaches()

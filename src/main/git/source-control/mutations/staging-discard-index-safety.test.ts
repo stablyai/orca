@@ -246,6 +246,8 @@ describe('staging and discard preserve index authority', () => {
   it('stages valid paths when another selected path cannot be staged', async () => {
     await writeFile(path.join(repo, 'edited.txt'), 'old\n')
     gitCommit(repo, 'initial')
+    // Git then also names edited.txt in a line-ending warning.
+    await git(['config', 'core.autocrlf', 'true'])
     await writeFile(path.join(repo, 'edited.txt'), 'new\n')
     const nested = path.join(repo, 'nested')
     await mkdir(nested)
