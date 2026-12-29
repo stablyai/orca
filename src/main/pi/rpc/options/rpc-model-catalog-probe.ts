@@ -21,7 +21,10 @@ import type {
   AgentModelCatalogLookup
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import {
+  AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS,
+  runAgentModelCatalogSession
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
@@ -130,7 +133,9 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         assertStructuredAgentResolutionCurrent(operation)
         const release = await checkPiRpcVersion(
           { command, prefixArgs, cwd, env, operation },
-          deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null }))
+          deps.probeVersion ??
+            ((input) =>
+              readAgentCliVersion({ ...input, timeoutMs: AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS }))
         )
         assertStructuredAgentResolutionCurrent(operation)
         if (release.status === 'tooOld') {
@@ -165,7 +170,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
               }
             }
             const state = connection
-              .request('get_state', undefined, { timeoutMs: null })
+              .request('get_state', undefined, { timeoutMs: AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS })
               .catch(() => undefined)
               .then((response) => {
                 assertStructuredAgentResolutionCurrent(operation)
@@ -184,7 +189,9 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
               })
             void state.catch(() => {})
             try {
-              models = await readPiRpcModelOptions(connection, { timeoutMs: null })
+              models = await readPiRpcModelOptions(connection, {
+                timeoutMs: AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS
+              })
             } catch (error) {
               await state
               if (unknownProvider) {
@@ -201,7 +208,11 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
             }
             return { models, origin: 'probe', ...(configured ? { configured } : {}) }
           },
-          { label: 'pi', signal: options?.signal, timeoutMs: null }
+          {
+            label: 'pi',
+            signal: options?.signal,
+            timeoutMs: AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS
+          }
         )
         if (success.models.length === 0) {
           throw new Error('pi listed no models')

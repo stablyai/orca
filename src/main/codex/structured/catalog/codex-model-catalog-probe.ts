@@ -10,13 +10,12 @@ import {
 } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
-import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { codexCatalogProbeSession } from './codex-model-catalog-probe-session'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import {
   isCodexMethodNotFoundError,
-  runCodexAppServerSession
+  type runCodexAppServerSession
 } from '../../app-server/codex-app-server-session'
 import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
 import {
@@ -53,6 +52,8 @@ export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
   prepareHome?: (home: string) => boolean | void | Promise<boolean | void>
   runSession?: typeof runCodexAppServerSession
   now?: () => number
+  /** Test seam for the delay before the isolated bundled catalog fallback starts. */
+  bundledFallbackAfterMs?: number
 }
 
 function definedEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> {
@@ -147,14 +148,18 @@ export function createCodexModelCatalogProbe(
           }
           checkActive()
         }
-        const spawn = modelCatalogWorkerSpawner()
-        const codexSpawn = spawn
-          ? (program: string, spawnArgs: string[], options: Record<string, unknown>) =>
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches spawnCodexAppServerProcess.
-              spawn({ program, args: spawnArgs, ...options } as ProcessSpec)
-          : undefined
-        const run: typeof runCodexAppServerSession =
-          deps.runSession ?? ((inv, body) => runCodexAppServerSession(inv, body, codexSpawn))
+        const { run, primaryStopped } = codexCatalogProbeSession({
+          runSession: deps.runSession,
+          command,
+          args,
+          env,
+          ...(cwd ? { cwd } : {}),
+          ...(listIn ? { listIn } : {}),
+          accountHomePath,
+          fallbackAfterMs: deps.bundledFallbackAfterMs,
+          operation: runOperation,
+          signal
+        })
         const successFromListing = (
           listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
           unavailable: AgentModelCatalogSuccess['unavailable']
@@ -198,6 +203,9 @@ export function createCodexModelCatalogProbe(
             let accountRead: CodexAccountReadKind = 'unknown'
             let unavailable: AgentModelCatalogSuccess['unavailable']
             const observe = (next: NonNullable<typeof latest>) => {
+              if (primaryStopped()) {
+                return
+              }
               assertStructuredAgentResolutionCurrent(runOperation)
               latest = next
               // Keep progress incomplete until account/read and models_cache.json settle.

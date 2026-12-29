@@ -5,6 +5,7 @@ import {
   agentModelCatalogProbeUnavailability,
   AgentModelCatalogListingStoppedError
 } from './agent-model-catalog-failures'
+import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import type {
   AgentModelCatalogEntry,
@@ -261,6 +262,12 @@ export function refreshAgentModelCatalogListing(input: {
         }
         deferred = undefined
         span.setAttribute('models', success.models.length)
+        if (success.models.length === 0) {
+          // Empty listings are failures too, so their TTL/backoff stops repeated probes.
+          throw success.unavailable
+            ? new AgentModelCatalogUnavailableError(success.unavailable)
+            : new Error(`${agent} listed no models`)
+        }
         publish(success, success.accountKnown ?? (lastSuccess ? lastAccountKnown : true), true)
         const attempted = new Set(success.attemptedModels ?? targets ?? [])
         for (const target of attempted) {

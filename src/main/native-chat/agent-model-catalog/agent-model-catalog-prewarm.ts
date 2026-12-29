@@ -22,6 +22,8 @@ export async function newChatCatalogKey(
   }
 }
 
+const PREWARM_CONCURRENCY = 1
+
 async function runBounded<T>(
   items: readonly T[],
   limit: number,
@@ -53,7 +55,14 @@ export async function prewarmAgentModelCatalog(
       !deps.listsOnDemand?.has(agent) &&
       (deps.store.hasEntryForAgent(agent) || deps.hasChatRecords?.(agent) === true)
   )
-  await runBounded(used, 2, signal, async (agent) => {
-    await read({ agent, waitForListing: true })
+  await runBounded(used, PREWARM_CONCURRENCY, signal, async (agent) => {
+    // A stale entry answers the first read while its listing runs; follow until it settles so the
+    // next agent does not start another probe beside it.
+    for (;;) {
+      const answer = await read({ agent, waitForListing: true })
+      if (signal.aborted || answer.waitExpired || !answer.listingInProgress) {
+        return
+      }
+    }
   })
 }

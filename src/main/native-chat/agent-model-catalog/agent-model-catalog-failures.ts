@@ -185,10 +185,10 @@ export class AgentModelCatalogFailures {
 
   /** Failed probes replace prior verdicts; only a reason a chat start would give is held. */
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
+    // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
-    // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
-    if (unavailable && !probeExecutableMissing(error)) {
+    if (unavailable && unavailable.reason !== 'cliMissing') {
       this.consecutiveFailures.delete(fingerprint)
     } else {
       const count = (this.consecutiveFailures.get(fingerprint)?.count ?? 0) + 1

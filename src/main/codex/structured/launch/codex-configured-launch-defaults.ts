@@ -12,7 +12,7 @@ import { isFastServiceTier } from '../../../../shared/agent-session/options/mode
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
 // Bound config reads so a slow app-server cannot hold the model listing.
-const CONFIG_READ_TIMEOUT_MS = 3_000
+export const CONFIG_READ_TIMEOUT_MS = 3_000
 
 type CodexConfiguredLaunchDefaults = {
   model: string | null
@@ -93,7 +93,8 @@ export async function readCodexConfiguredLaunchDefaults(
 ): Promise<CodexConfiguredLaunchDefaults | null> {
   try {
     const response = await connection.request('config/read', cwd ? { cwd } : {}, {
-      timeoutMs: timeoutMs === null ? null : Math.min(timeoutMs, CONFIG_READ_TIMEOUT_MS)
+      timeoutMs:
+        timeoutMs === null ? CONFIG_READ_TIMEOUT_MS : Math.min(timeoutMs, CONFIG_READ_TIMEOUT_MS)
     })
     const config =
       typeof response === 'object' && response !== null && 'config' in response

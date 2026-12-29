@@ -219,7 +219,6 @@ function writeAgentModelCatalogSuccess(
 ): AgentModelCatalogEntry | null {
   const previous = state.entries.get(fingerprint)
   const standing = state.retiredObservations.has(fingerprint) ? undefined : previous
-  const independent = independentAgentModelCatalog(agent)
   // A half-finished check says nothing about the saved list; only one that read the account
   // changes its verdict, never its doubts.
   const halfFinished =
@@ -260,7 +259,7 @@ function writeAgentModelCatalogSuccess(
       accountKnown
     )
   if (!observed) {
-    if (settled && source === 'discovery' && independent) {
+    if (settled && source === 'discovery') {
       state.failures.probeFailed(fingerprint, agent, new Error('agent listed no models'))
     }
     return null
