@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { ACP_LAUNCH_SPECS } from '../../agent-acp/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
@@ -29,7 +30,13 @@ describe('an agent that can replace its opening prompt after open', () => {
   })
 
   it('reaches the rules a launch records, next to what the agent was given', async () => {
-    const bot = { id: 'b1', name: 'Scout', agent: 'cursor' as const, folderWorkspaceId: 'home' }
+    const bot = {
+      id: 'b1',
+      name: 'Scout',
+      agent: 'cursor' as const,
+      folderWorkspaceId: 'home',
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
     const launchedWith = async (
       instructionsEachStart: boolean,
       instructionsReplacedAfterOpen?: 'resume' | 'shared'
