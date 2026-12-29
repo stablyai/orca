@@ -156,7 +156,8 @@ export async function observePtyForeground(
     ) {
       return unknown('terminal_unavailable')
     }
-    const rows = await readPtyTerminalRows(tty, proc.pid, deadlineMs - Date.now())
+    const readRows = () => readPtyTerminalRows(tty, proc.pid, deadlineMs - Date.now())
+    const rows = await readRows()
     if (!alive()) {
       return unknown('session_changed')
     }
@@ -198,6 +199,7 @@ export async function observePtyForeground(
       sample.verdict === 'observed'
         ? await resolveVerifiedTtyGroupForegroundAgentProof(rows, before, {
             deadlineMs,
+            readFreshSnapshot: readRows,
             stepScriptTarget
           })
         : null

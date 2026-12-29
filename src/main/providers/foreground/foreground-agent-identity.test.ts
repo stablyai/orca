@@ -359,12 +359,13 @@ describe('foreground Step Code process identity verification', () => {
     const readArgv = vi.fn(async (pid: number) =>
       pid === 801 ? ['node', stepScript, '--hold'] : null
     )
-    const deps = { ...posixStepDeps(process.execPath), readProcessArgv: readArgv }
+    const deps = {
+      ...posixStepDeps(process.execPath),
+      readProcessArgv: readArgv,
+      readFreshSnapshot: async () => rows
+    }
     await expect(
-      readAgentName(resolveVerifiedPosixForegroundAgentProof, rows, 100, {
-        ...deps,
-        readFreshSnapshot: async () => rows
-      })
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, rows, 100, deps)
     ).resolves.toBe('step')
     expect(readArgv).toHaveBeenCalledWith(801)
     expect(readArgv.mock.calls.every(([pid]) => pid === 801)).toBe(true)
@@ -423,6 +424,9 @@ describe('foreground Step Code process identity verification', () => {
         resolveVerifiedTtyGroupForegroundAgentProof(shared, 805, competing)
       ).resolves.toBeNull()
       await expect(
+        resolveVerifiedTtyGroupForegroundAgentProof(wrappedRows, 805, competing)
+      ).resolves.toBeNull()
+      await expect(
         resolveVerifiedPosixForegroundAgentProof(wrappedRows, 100, competing)
       ).resolves.toBeNull()
     }
@@ -455,7 +459,11 @@ describe('foreground Step Code process identity verification', () => {
     const rows = makePosixPaneRows({ pid: 850, command: 'step', startTime: '850' })
     const child = (pid: number, ppid = 850) => ({ ...rows[1], pid, ppid, startTime: String(pid) })
     const deps = { ...posixStepDeps(stepPath), readStartToken: async (pid: number) => String(pid) }
-    const tty = (r: ProcessTableRow[]) => resolveVerifiedTtyGroupForegroundAgentProof(r, 850, deps)
+    const tty = (r: ProcessTableRow[]) =>
+      resolveVerifiedTtyGroupForegroundAgentProof(r, 850, {
+        ...deps,
+        readFreshSnapshot: async () => r
+      })
     const all = [...rows, child(851), child(852), child(853, 851)]
     const key = expectStepProcessKey(await tty(all.slice(0, 3)))
     expect(expectStepProcessKey(await tty(all.slice(0, 3).toReversed()))).toBe(key)
@@ -481,7 +489,11 @@ describe('foreground Step Code process identity verification', () => {
     const readArgv = vi.fn(async (pid: number) =>
       pid === 803 ? ['node', unrelatedScript, '--prompt', 'step.js', '--hold'] : null
     )
-    const deps = { ...posixStepDeps(process.execPath), readProcessArgv: readArgv }
+    const deps = {
+      ...posixStepDeps(process.execPath),
+      readProcessArgv: readArgv,
+      readFreshSnapshot: async () => rows
+    }
     await expect(
       readAgentName(resolveVerifiedPosixForegroundAgentProof, rows, 100, deps)
     ).resolves.toBeNull()
@@ -841,6 +853,7 @@ describe('foreground Step Code process identity verification', () => {
       const pending = resolveVerifiedTtyGroupForegroundAgentProof(rows, 810, {
         ...posixStepDeps(process.execPath),
         readProcessArgv: () => argv.promise,
+        readFreshSnapshot: async () => rows,
         deadlineMs: 150
       })
       await vi.advanceTimersByTimeAsync(150)

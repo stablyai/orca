@@ -311,6 +311,19 @@ function sameExactArgv(left?: readonly string[], right?: readonly string[]): boo
   return left.every((token, index) => token === right[index])
 }
 
+export function sameForegroundCandidate(
+  left: ForegroundIdentityCandidate,
+  right: ForegroundIdentityCandidate
+): boolean {
+  return (
+    left.agent === right.agent &&
+    left.pid === right.pid &&
+    left.startToken === right.startToken &&
+    left.command === right.command &&
+    sameExactArgv(left.exactArgv, right.exactArgv)
+  )
+}
+
 export function samePosixSelection(
   left: PosixForegroundSelection,
   right: PosixForegroundSelection
@@ -318,10 +331,6 @@ export function samePosixSelection(
   return (
     left.tty === right.tty &&
     left.foregroundPgid === right.foregroundPgid &&
-    left.candidate.agent === right.candidate.agent &&
-    left.candidate.pid === right.candidate.pid &&
-    left.candidate.startToken === right.candidate.startToken &&
-    left.candidate.command === right.candidate.command &&
-    sameExactArgv(left.candidate.exactArgv, right.candidate.exactArgv)
+    sameForegroundCandidate(left.candidate, right.candidate)
   )
 }

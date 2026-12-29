@@ -23,6 +23,7 @@ import {
   selectPosixForegroundAgent,
   selectVerificationRow,
   selectVerificationRowWithArgv,
+  sameForegroundCandidate,
   samePosixSelection,
   withProcessDepths,
   type ForegroundIdentityCandidate
@@ -94,18 +95,24 @@ export async function resolveVerifiedPosixForegroundAgentProof(
     : null
 }
 
-async function resolveVerifiedTtyGroupForegroundAgentProofCore(
+type TtyGroupVerificationDeps = ForegroundIdentityVerificationDeps &
+  Required<Pick<ForegroundIdentityVerificationDeps, 'readFreshSnapshot'>>
+
+async function selectTtyGroupCandidate(
   rows: readonly ProcessTableRow[],
   foregroundPgid: number,
-  deps: ForegroundIdentityVerificationDeps,
+  deps: TtyGroupVerificationDeps,
   platform: NodeJS.Platform
-): Promise<VerifiedForegroundProcessProof | null> {
+): Promise<ForegroundIdentityCandidate | null> {
+  if (rows.some((row) => row.tpgid !== foregroundPgid)) {
+    return null
+  }
   const foreground = withProcessDepths(rows).filter(
     (row) => row.pgid === foregroundPgid && isLiveProcessState(row.stat)
   )
   if (
     foreground.length === 0 ||
-    foreground.some((row) => unreadableArgvName(row.command) !== null)
+    foreground.some((row) => !row.command.trim() || unreadableArgvName(row.command) !== null)
   ) {
     return null
   }
@@ -128,23 +135,41 @@ async function resolveVerifiedTtyGroupForegroundAgentProofCore(
   if (!startToken) {
     return null
   }
-  const candidate: ForegroundIdentityCandidate = {
+  return {
     agent: matched.agent,
     pid: matched.row.pid,
     startToken,
     command: matched.row.command,
     ...(matched.exactArgv ? { exactArgv: matched.exactArgv } : {})
   }
-  if (!(await verifyForegroundProcessAgentIdentity(candidate, { ...deps, platform }))) {
+}
+
+async function resolveVerifiedTtyGroupForegroundAgentProofCore(
+  rows: readonly ProcessTableRow[],
+  foregroundPgid: number,
+  deps: TtyGroupVerificationDeps,
+  platform: NodeJS.Platform
+): Promise<VerifiedForegroundProcessProof | null> {
+  const candidate = await selectTtyGroupCandidate(rows, foregroundPgid, deps, platform)
+  if (
+    !candidate ||
+    !(await verifyForegroundProcessAgentIdentity(candidate, { ...deps, platform }))
+  ) {
     return null
   }
-  return verifiedForegroundProcessProof(matched.agent, platform, candidate.pid, startToken)
+  // Another Step can join without changing the terminal's foreground group number.
+  const freshRows = await deps.readFreshSnapshot()
+  const fresh =
+    freshRows && (await selectTtyGroupCandidate(freshRows, foregroundPgid, deps, platform))
+  return fresh && sameForegroundCandidate(candidate, fresh)
+    ? verifiedForegroundProcessProof(fresh.agent, platform, fresh.pid, fresh.startToken)
+    : null
 }
 
 export async function resolveVerifiedTtyGroupForegroundAgentProof(
   rows: readonly ProcessTableRow[],
   foregroundPgid: number,
-  deps: ForegroundIdentityVerificationDeps = {}
+  deps: TtyGroupVerificationDeps
 ): Promise<VerifiedForegroundProcessProof | null> {
   if (deps.deadlineMs !== undefined && Date.now() >= deps.deadlineMs) {
     return null
