@@ -259,6 +259,11 @@ export function createBrowserHistoryActions(
 
     applyBrowserHistoryEdit: (edit) => {
       if ('removed' in edit) {
+        // Another window may have visited and removed a page this window never listed.
+        if ('normalizedUrl' in edit.removed) {
+          markRemoved(edit.removed.normalizedUrl)
+        }
+        edit.removedUrls?.forEach(markRemoved)
         takeOut(edit.removed)
       } else {
         get().restoreBrowserHistory(edit.restored, { share: false })
