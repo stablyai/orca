@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { buildRgArgs } from '#shared/file-search/text-search'
 import { runBundledRipgrepTextSearch } from './bundled-ripgrep-text-search'
 
 let root: string
@@ -73,6 +74,18 @@ it.each(['1;[^a--\\r]$', '1;[^a&&\\r]$', '1;[^\\r~~\\r]$'])(
   }
 )
 
+it.each(['1;[^[a][^\\r]]$', '1;[^[]a][^\\r]]$'])(
+  'keeps CR matches in nested classes without --crlf: %j',
+  async (query) => {
+    expect(buildRgArgs(query, '.', { useRegex: true })).not.toContain('--crlf')
+    expect(await matchesByFile(query, 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
+  }
+)
+
+it('treats a leading ] and an escaped [ as literal class members', async () => {
+  expect(await matchesByFile('^a[^]\\[\\r\\n]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+})
+
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
   writeFileSync(join(root, 'tail.txt'), 'c \r\n')
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
@@ -103,6 +116,9 @@ it('matches across line breaks and places each match on its own line', async () 
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('a = 1;[\\s\\S]*?b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  // PCRE2 reads [[] as a literal opening bracket.
+  writeFileSync(join(root, 'bracket.txt'), '[\r\nq')
+  expect(await matchesByFile('[[]\\nq', 'bracket.txt')).toEqual([['bracket.txt', [[1, 1, 1]]]])
   // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
   writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
   expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])

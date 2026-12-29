@@ -53,43 +53,47 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
-function analyzeRegex(query: string): { multiline: string | null; crlfCheck: string } {
-  // Nested classes can invert the exclusion. In (?x) mode, [^ on a prior line may be in a # comment.
-  const ambiguousClass = query.includes('#') && /\(\?\^?[a-zA-Z]*x/.test(query) ? /\[|\n/ : /\[/
+function analyzeRegex(
+  query: string,
+  allowNesting = true
+): { multiline: string | null; crlfCheck: string } {
+  const mayHaveLineComments = query.includes('#') && /\(\?\^?[a-zA-Z]*x/.test(query)
   let pattern = ''
   let crlfCheck = ''
   let copyFrom = 0
   let namesLineBreak = false
   let hasAnyCharacterClass = false
   let tooCostlyAcrossLines = false
-  let classStart = -1
+  let classDepth = 0
+  let firstMember = 0
   let negatedClass = false
-  let hasSetOperation = false
+  let canMaskClass = false
   let previousToken = ''
   for (let index = 0; index < query.length; index += 1) {
     const ch = query[index]
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
     const token =
       lineFeed ??
-      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
+      matchAt(classDepth === 0 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     const tokenStart = index
     index += token.length - 1
-    if (classStart !== -1) {
+    if (classDepth > 0) {
       namesLineBreak ||= isLineBreak && !negatedClass
-      // --, && and ~~ can remove CR from the excluded set. Escaped characters are separate tokens.
-      hasSetOperation ||= token === previousToken && '-&~'.includes(token)
-      if (token === ']' && index > classStart) {
-        if (
-          negatedClass &&
-          !hasSetOperation &&
-          !ambiguousClass.test(query.slice(classStart, index))
-        ) {
-          crlfCheck += `${query.slice(copyFrom, classStart)}]`
+      // Set operations can remove CR from the excluded set. A prior line's [^ may be in a # comment.
+      if (
+        (token === previousToken && '-&~'.includes(token)) ||
+        (mayHaveLineComments && token.endsWith('\n'))
+      ) {
+        canMaskClass = false
+      }
+      if (token === ']' && index > firstMember) {
+        classDepth -= 1
+        if (canMaskClass) {
+          crlfCheck += `${query.slice(copyFrom, firstMember)}]`
           copyFrom = index + 1
         }
-        classStart = -1
       }
       pattern += token
     } else if (isLineBreak) {
@@ -104,16 +108,25 @@ function analyzeRegex(query: string): { multiline: string | null; crlfCheck: str
       hasAnyCharacterClass ||=
         token === '[' && matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
       tooCostlyAcrossLines ||= matchAt(TOO_COSTLY_ACROSS_LINES, query, tokenStart) !== undefined
-      if (token === '[') {
-        negatedClass = query[index + 1] === '^'
-        hasSetOperation = false
-        // A `]` that comes first is a member, not the end.
-        classStart = index + (negatedClass ? 2 : 1)
-      }
       // --crlf cannot be combined with a pattern that names CR.
       pattern += token === '$' ? '(?:\\r?$)' : token
     }
+    if (token === '[' && (classDepth === 0 || allowNesting)) {
+      const negated = query[index + 1] === '^'
+      if (classDepth === 0) {
+        negatedClass = negated
+      }
+      // A nested class can invert the exclusion. Keep the entire outer class in the CRLF check.
+      canMaskClass = classDepth === 0 && negated
+      classDepth += 1
+      // A leading ] is a literal at any depth.
+      firstMember = index + (negated ? 2 : 1)
+    }
     previousToken = token
+  }
+  // If nested brackets don't balance, rg falls back to PCRE2, where [ inside a class is literal.
+  if (classDepth > 0 && allowNesting) {
+    return analyzeRegex(query, false)
   }
   const multiline =
     namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
