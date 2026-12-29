@@ -9,32 +9,47 @@ const REST_MAX_MS = 15 * 60_000
 const QUIET_LOOP_UTILIZATION = 0.1
 const QUIET_WINDOWS = 2
 const WORK_CPU_MS = 30_000
+/** The trim runs on another thread; read what it left once it is done. */
+const TRIM_SETTLE_MS = 5_000
 
-type IdleTrimWindow = { ms: number; loopUtilization: number; cpuMs: number }
+type IdleTrimWindow = { ms: number; loopUtilization: number; cpuMs: number; rss: number }
+
+type IdleTrimOptions = {
+  /** Also owe a trim once resident memory is this far above its lowest level since the last one. */
+  growthBytes?: number
+}
 
 /** `rest`: nothing worth returning yet. `watch`: memory is owed, but the loop is not yet quiet. */
 export type IdleTrimStep = 'rest' | 'watch' | 'trim'
 
-export function createIdleTrimPolicy(): {
+export function createIdleTrimPolicy({ growthBytes = Infinity }: IdleTrimOptions = {}): {
   next: (window: IdleTrimWindow) => IdleTrimStep
   trimmed: () => void
+  settled: (rss: number) => void
 } {
   // Startup counts as work: compiling the bundle frees tens of megabytes.
   let workMs = WORK_CPU_MS
   let quietWindows = 0
+  let lowestRss = Infinity
   return {
-    next: ({ ms, loopUtilization, cpuMs }) => {
+    next: ({ ms, loopUtilization, cpuMs, rss }) => {
       workMs += cpuMs
+      lowestRss = Math.min(lowestRss, rss)
       // A longer window can average away a busy last minute.
       const quiet = ms <= WATCH_MS && loopUtilization <= QUIET_LOOP_UTILIZATION
       quietWindows = quiet ? quietWindows + 1 : 0
-      if (workMs < WORK_CPU_MS) {
+      if (workMs < WORK_CPU_MS && rss - lowestRss < growthBytes) {
         return 'rest'
       }
       return quietWindows < QUIET_WINDOWS ? 'watch' : 'trim'
     },
     trimmed: () => {
       workMs = 0
+      // Memory still in use after a trim must not make the next one due.
+      lowestRss = Infinity
+    },
+    settled: (rss) => {
+      lowestRss = Math.min(lowestRss, rss)
     }
   }
 }
@@ -43,11 +58,11 @@ export function createIdleTrimPolicy(): {
  * glibc keeps what V8 and ended workers free in its arenas. Return it while idle, so steady requests
  * never pay for it. Electron and Bun bring their own allocators.
  */
-export function startIdleMallocTrim(): void {
+export function startIdleMallocTrim(options: IdleTrimOptions = {}): void {
   if (process.platform !== 'linux' || process.versions.electron || process.versions.bun) {
     return
   }
-  const policy = createIdleTrimPolicy()
+  const policy = createIdleTrimPolicy(options)
   let restMs = REST_MIN_MS
   const arm = (ms: number): void => {
     const loop = performance.eventLoopUtilization()
@@ -55,7 +70,12 @@ export function startIdleMallocTrim(): void {
     setTimeout(async () => {
       const { user, system } = process.cpuUsage(cpu)
       const { utilization } = performance.eventLoopUtilization(loop)
-      const step = policy.next({ ms, loopUtilization: utilization, cpuMs: (user + system) / 1000 })
+      const step = policy.next({
+        ms,
+        loopUtilization: utilization,
+        cpuMs: (user + system) / 1000,
+        rss: process.memoryUsage.rss()
+      })
       if (step === 'watch') {
         arm(WATCH_MS)
         return
@@ -65,6 +85,7 @@ export function startIdleMallocTrim(): void {
           return
         }
         policy.trimmed()
+        setTimeout(() => policy.settled(process.memoryUsage.rss()), TRIM_SETTLE_MS).unref()
         restMs = REST_MIN_MS
       }
       arm(restMs)

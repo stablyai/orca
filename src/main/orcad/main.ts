@@ -190,7 +190,8 @@ function startOrcadProcess(): void {
             }
             await main()
             await confirmBundledOrcadStartupQualified()
-            startIdleMallocTrim()
+            // One chat leaves about 90 MB freed but held, for only a few seconds of processor time.
+            startIdleMallocTrim({ growthBytes: 48 * 1024 * 1024 })
           }
         )
         .catch(failStartup)
