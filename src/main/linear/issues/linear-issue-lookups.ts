@@ -10,6 +10,7 @@ import { getClients, isAuthError } from '../accounts/linear-account-client'
 import { getRequiredEntry } from './context/issue-context-resolution'
 import { readLinearIssueDetail } from './linear-issue-detail'
 import { getDescriptionImageUrls } from './linear-description-images'
+import { buildLinearListIssueFilter } from './issue-list-filter'
 import {
   ATTACHMENT_BY_UUID_QUERY,
   COMMENT_BY_UUID_QUERY,
@@ -187,8 +188,13 @@ export async function getIssueCommentThreadRoot(
 export async function searchIssues(
   query: string,
   limit = 20,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  scope?: { filter?: 'open' | 'completed'; teamIds?: string[] }
 ): Promise<LinearIssue[]> {
+  const filter = buildLinearListIssueFilter({
+    filter: scope?.filter ?? 'all',
+    teamIds: scope?.teamIds
+  })
   const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return []
@@ -201,7 +207,7 @@ export async function searchIssues(
         const result = await entry.client.client.rawRequest<
           LinearIssueConnectionResponse,
           LinearRawVariables
-        >(SEARCH_ISSUES_QUERY, { term: query, first: limit })
+        >(SEARCH_ISSUES_QUERY, { term: query, first: limit, ...(filter ? { filter } : {}) })
         const nodes = result.data?.searchIssues?.nodes ?? []
         return nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
       } catch (error) {
