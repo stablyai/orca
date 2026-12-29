@@ -59,7 +59,12 @@ function migrateWebSearchKeybindings(): void {
     getWebKeybindingPlatform() === 'darwin'
       ? SEARCH_DEFAULTS_STORAGE_KEY
       : NON_MAC_SEARCH_DEFAULTS_STORAGE_KEY
-  const cohort = window.localStorage.getItem(storageKey)
+  // ChromeOS was once detected as a Mac, so its cohort may be in the Mac seed.
+  const cohort =
+    window.localStorage.getItem(storageKey) ??
+    (navigator.userAgent.includes('CrOS')
+      ? window.localStorage.getItem(SEARCH_DEFAULTS_STORAGE_KEY)
+      : null)
   if (cohort === 'done' || cohort === 'legacy') {
     legacySearchDefaults = cohort === 'legacy'
     return
