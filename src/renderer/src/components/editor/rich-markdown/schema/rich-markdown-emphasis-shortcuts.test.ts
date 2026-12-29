@@ -87,6 +87,10 @@ it('keeps emphasis on inline code that is read back from the page or cut in two'
   editor.view.dispatch(editor.state.tr.insertText('!', 6))
   expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
   expect(mergeRichMarkdownSource(editor, `Intro\n\n${dense}`)).toBe(`Intro!\n\n${dense}`)
+  editor.view.dispatch(editor.state.tr.insertText('x', 10))
+  sync.readEdit(editor)
+  editor.commands.undo()
+  expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
   editor.destroy()
 })
 

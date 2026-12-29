@@ -4,7 +4,7 @@ import { Fragment, type Mark, type Node as ProseMirrorNode } from '@tiptap/pm/mo
 const EMPHASIS_MARKS = new Set(['bold', 'italic', 'strike'])
 // Each try renders and parses the paragraph once more after an edit, so long or dense ones get fewer.
 const MAX_TRIES = 24
-const MAX_TRIED_COST = 20_000
+const MAX_TRIED_COST = 5_000
 const COST_PER_NODE = 40
 
 function hasSameMark(
@@ -168,7 +168,9 @@ function readableTextblock(
   const clear = emphasis.filter((key) => !unclearRuns.has(runs[Number.parseInt(key, 10)]))
   const cost = triedCost(block)
   if (cost > MAX_TRIED_COST) {
-    return withEmphasis(clear)
+    // Undo makes a new paragraph that still holds loaded pieces.
+    const loaded = new Set(block.children.map((node) => loadedParagraphs.get(node)))
+    return [...loaded].some((paragraph) => paragraph?.eq(block)) ? block : withEmphasis(clear)
   }
   // When the paragraph does not read back for another reason, its code is not to blame.
   if (reads(block) || !reads(withEmphasis([]))) {
@@ -199,12 +201,14 @@ function readableTextblock(
 
 const CHECKED_TEXTBLOCKS = new Set(['paragraph', 'heading', 'detailsSummary'])
 const readable = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
+const loadedParagraphs = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
 
 /** Markers that came from the source need no check, so paragraphs too long for one keep them until edited. */
 export function keepLoadedCodeEmphasis(document: ProseMirrorNode): void {
   document.descendants((node) => {
     if (CHECKED_TEXTBLOCKS.has(node.type.name) && triedCost(node) > MAX_TRIED_COST) {
       readable.set(node, node)
+      node.forEach((child) => loadedParagraphs.set(child, node))
     }
     return !node.isTextblock
   })
