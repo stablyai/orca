@@ -50,3 +50,10 @@ That run gave Apple 13 complete rounds and Intel 9, one short of the 10 that par
 A new Intel run, judged alone and by part 1 as written, for up to 130 minutes. Its rounds are not added to the first run's.
 
 Before the rounds, the Bun program with a missing helper runs 30 times per side in turn. "Slow" is a third step above 500 ms. It is a slowdown by the change if `final` has at least 3 more slow runs than `before`, or a median third step more than 0.1 s longer. Otherwise the 991 ms stays reported as one unexplained reading.
+
+## 7. The Mac app's reader again, both chips (added after the signed run 52413922169 was read)
+
+Two things were wrong with the reader comparison in the signed app. (a) The lab linked only the unpacked half of the app's `node-pty`, so neither side could load the built-in reader and both used `/bin/ps`. (b) In step 2, four reads with a limit of 2 s come 2 s after four others, while `/bin/ps` may start once a second: the fourth gets its turn after about 1.99 s. `final` lost that read in 3 of 31 such steps (macOS 27 twice, macOS 15 Intel once), `before` in 1 of 38. As worded, part 2 is therefore not met on those two Macs.
+
+- **App:** the same cases with the app's own packaged modules. First a probe must show that `node-pty` of the app offers `readProcessTable`. Then part 2 as written: `ok` and `stalls` the same as main, in every broken case at least as many answers, no slower than main plus 0.1 s.
+- **Timing:** Node without `node-pty`, helper exits, 25 runs per side and pause, in turn, pauses of 1.90, 1.97, 2.00, 2.03 and 2.20 s. If it is only the edge of the limit, nobody loses a read at 2.20 s and both sides lose one nearly always at 1.90 s. It is a loss by the change if `final` loses a read at 2.20 s, or more runs with a lost read over all pauses together (Fisher, one-sided, p < 0.05).

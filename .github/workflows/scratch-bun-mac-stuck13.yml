@@ -1,0 +1,41 @@
+# SCRATCH, never merged: the reader in the signed app of PR #90396 again. Rule: lab/signed/FINAL-RULE.md, part 7.
+name: scratch app reader again
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck13.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  signed:
+    needs: turn
+    strategy: { fail-fast: false, matrix: { os: [xcode-27, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ runner.arch }}', path: '${{ runner.temp }}/final', run-id: 52394367621, github-token: '${{ github.token }}' }
+      - name: Get both apps
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          export LAB=$HOME/lab; mkdir -p "$LAB/main" "$LAB/pr" "$LAB/zip"; mv "$RUNNER_TEMP/final/readers" "$LAB/"
+          [ "$(uname -m)" = arm64 ] && S=-arm64-mac.zip || S=-mac.zip
+          get() { curl -fsSL --retry 3 -o "$LAB/zip/$1.zip" "https://github.com/stablyai/orca-$2/releases/download/v$3/Orca-$3$S"; ditto -x -k "$LAB/zip/$1.zip" "$LAB/$1"; echo "SIZE $1 zip $(stat -f %z "$LAB/zip/$1.zip") app $(du -sk "$LAB/$1/Orca.app" | cut -f1) KB"; unzip -v "$LAB/zip/$1.zip" | grep orca-process-query | sed "s/^/SIZE $1 /"; }
+          get main hourly 1.4.327-hourly.202612282001 | tee -a "$LAB/report.txt"; get pr adhoc 1.4.327-adhoc.20261228233148 | tee -a "$LAB/report.txt"; rm -r "$LAB/zip"
+      - name: Check
+        run: LAB=$HOME/lab bash lab/signed/app-reader.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'app-reader-${{ matrix.os }}', path: "~/lab/*.txt", retention-days: 30 }
