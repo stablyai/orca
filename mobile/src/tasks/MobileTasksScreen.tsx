@@ -1,7 +1,9 @@
 import { useMobileTasksRouteAndItemState } from './screen-state/use-mobile-tasks-route-and-item-state'
 import { useMobileTasksWorkspaceAndProjectState } from './project-board/use-mobile-tasks-workspace-and-project-state'
 import { useMobileTasksProjectProjection } from './project-board/use-mobile-tasks-project-projection'
-import { useMobileTasksProjectRepositoryResolution } from './project-board/use-mobile-tasks-project-repository-resolution'
+import { useProjectBoard } from './project-board/use-project-board'
+import { useProjectBoardState } from './project-board/use-project-board-state'
+import { useMobileTasksItemReviewers } from './item-detail/use-mobile-tasks-item-reviewers'
 import { useMobileTasksClientSettingsActions } from './screen-state/use-mobile-tasks-client-settings-actions'
 import { useMobileTasksRuntimeHydration } from './screen-state/use-mobile-tasks-runtime-hydration'
 import { useMobileTasksProviderLoadActions } from './task-list/use-mobile-tasks-provider-load-actions'
@@ -35,28 +37,34 @@ import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 export function MobileTasksScreen() {
   const stage1 = useMobileTasksRouteAndItemState()
   const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
+  const projectBoardState = useProjectBoardState()
   const projectRowEditorState = useProjectRowEditorState(stage2.projectRowItem)
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
-  const stage4 = useMobileTasksProjectRepositoryResolution(stage3)
-  const stage5 = useMobileTasksClientSettingsActions(stage4)
-  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState)
+  const stage4 = useMobileTasksItemReviewers(stage3)
+  const projectBoard = useProjectBoard(stage4, projectBoardState)
+  const stage5 = useMobileTasksClientSettingsActions(stage4, projectBoard)
+  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState, projectBoard)
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
   const stage8 = useMobileTasksTaskListLoading(stage7Streams)
   const stage9 = useMobileTasksTaskPaginationActions(stage8)
-  const stage10 = useMobileTasksProjectLoadingActions(stage9)
-  const stage11 = useMobileTasksListAndDetailEffects(stage10)
+  const stage10 = useMobileTasksProjectLoadingActions(stage9, projectBoard)
+  const stage11 = useMobileTasksListAndDetailEffects(stage10, projectBoard)
   const stage12 = useMobileTasksItemDetailMetadataEffects(stage11)
   const stage13 = useMobileTasksItemDetailLoading(stage12)
   const stage14 = useMobileTasksProjectDetailLoading(
     stage13,
+    projectBoard,
     projectRowEditorState.resetProjectRowDrafts
   )
-  const projectRowEditors = useProjectRowEditors(stage14, projectRowEditorState)
+  const projectRowEditors = useProjectRowEditors(
+    { ...stage14, ...projectBoard },
+    projectRowEditorState
+  )
   const workspaceCreation = useWorkspaceCreation(stage14, workspaceCreationState)
   const createWorkspaceFromProjectRow = useCreateWorkspaceFromProjectRow(
-    stage14,
+    { ...stage14, ...projectBoard },
     workspaceCreation.openWorkspaceCreate
   )
   const stage21 = useMobileTasksGitlabGithubStatusActions(stage14)
@@ -67,13 +75,14 @@ export function MobileTasksScreen() {
   const stage26 = useMobileTasksLinearItemActions(stage25)
   const stage27 = useMobileTasksTaskCreateActions(stage26)
   const stage28 = useMobileTasksDetailCommentRenderers(stage27)
-  const stage29 = useMobileTasksPickerProjection(stage28)
-  const stage30 = useMobileTasksProviderViewProjection(stage29)
+  const stage29 = useMobileTasksPickerProjection(stage28, projectBoard)
+  const stage30 = useMobileTasksProviderViewProjection(stage29, projectBoard)
   const stage30Workspaces = useTaskWorkspaces(stage30)
-  const stage31 = useMobileTasksConnectionPresentation(stage30Workspaces)
+  const stage31 = useMobileTasksConnectionPresentation(stage30Workspaces, projectBoard)
   return (
     <MobileTasksLegacySurface
       screen={stage31}
+      projectBoard={projectBoard}
       projectRow={{ ...projectRowEditors, createWorkspaceFromProjectRow }}
       workspaceCreation={workspaceCreation}
     />
