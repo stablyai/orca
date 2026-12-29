@@ -64,7 +64,7 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
 }
 
 const ECMASCRIPT_MEMBER_TYPE =
-  /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
+  /^(?:method_definition|method_signature|abstract_method_signature|public_field_definition|field_definition)$/
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(

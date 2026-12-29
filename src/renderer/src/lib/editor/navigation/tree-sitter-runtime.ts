@@ -379,9 +379,10 @@ export function isModuleLevelDefinition(name: Node): boolean {
   return true
 }
 
-/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+/** TypeScript treats a function or class method signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
 export function isOverloadSignature(decl: Node): boolean {
-  if (decl.type !== 'function_signature') {
+  const isClassMethod = decl.type === 'method_signature' && decl.parent?.type === 'class_body'
+  if (decl.type !== 'function_signature' && !isClassMethod) {
     return false
   }
   for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {
