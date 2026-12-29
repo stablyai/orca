@@ -35148,7 +35148,7 @@
       "shareWithTeammates": "与队友分享…",
       "addLabel": "添加成员",
       "done": "完成",
-      "emailNotSent": "邀请邮件尚未发送",
+      "emailNotSent": "邀请邮件未发送",
       "invite": "邀请 {{email}}",
       "inviteActions": "{{name}} 的邀请操作",
       "invited": "已邀请",

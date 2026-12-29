@@ -446,7 +446,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.memory.history': CALLERS_1,
   'bots.memory.undo': CALLERS_1,
   'bots.offer.abandon': CALLERS_0,
-  'bots.offer.answer': CALLERS_9,
+  'bots.offer.answer': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false }
+  },
   'bots.offer.create': CALLERS_0,
   'bots.offer.lookup': CALLERS_0,
   'bots.offer.reservation': CALLERS_0,
@@ -508,7 +511,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.tidyUp.now': CALLERS_1,
   'bots.tidyUp.undo': CALLERS_1,
   'bots.tools.add': CALLERS_8,
-  'bots.tools.cancelProblems': CALLERS_8,
+  'bots.tools.cancelProblems': CALLERS_9,
   'bots.tools.connect': CALLERS_8,
   'bots.tools.context': CALLERS_8,
   'bots.tools.details': CALLERS_1,
