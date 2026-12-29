@@ -142,7 +142,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
       caret,
-      notices
+      notices,
+      setActiveSuggestion
     })
 
     const resolveTarget = useCallback(
@@ -363,7 +364,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...sendButton,
       onPageEscape: launchPrompt?.toolbar?.onEscape,
       chordHold: steerChord.hold,
-      setActiveSuggestion: picker.navigateSuggestion,
+      setActiveSuggestion: mentions.navigateSuggestion,
       setDraft,
       setCaret
     })
@@ -414,6 +415,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
+            onHoverMentionOption={mentions.navigateSuggestion}
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}

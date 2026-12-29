@@ -249,7 +249,9 @@ export async function readBotChatTreeParts(
     ? {
         ...built,
         chats: built.chats.map((chat) =>
-          chat.origin === 'home' && !chat.closed ? { ...chat, live: 'needs-you' as const } : chat
+          chat.origin === 'home' && !chat.closed
+            ? { ...chat, live: 'needs-you' as const, waitsOnBackground: undefined }
+            : chat
         )
       }
     : built
@@ -319,7 +321,7 @@ export function runtimeBotChatTreeHost(
 export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTreeIndex {
   const activity = runtimeBotActivityHost(runtime)
   return createBotChatTreeIndex({
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
     backgroundRuns: runtime.lookAround,

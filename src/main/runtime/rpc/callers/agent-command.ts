@@ -15,22 +15,36 @@ export async function isAgentCommand(context: RpcContext): Promise<boolean> {
   }
   const { runtime } = context
   const handle = currentHandleOf(runtime, caller)
-  if (!handle) {
-    return false
-  }
   const dispatches = runtime.parts.orchestration.getExistingOrchestrationDb()?.dispatchLookup
   return (
-    !!dispatches?.getActiveDispatchForTerminal(handle, caller.paneKey) ||
-    runtime.parts.agents.isTerminalRunningAgent(handle)
+    (!!handle && !!dispatches?.getActiveDispatchForTerminal(handle, caller.paneKey)) ||
+    isAgentTerminal(runtime, caller)
   )
 }
 
+/** Whether Orca knows an agent runs in the calling terminal: Orca launched it there, or its own
+ *  hooks reported it. A title proves nothing: a shell can show the typed command, `--agent claude`
+ *  included. False when Orca can't tell. */
 export async function isAgentTerminal(
   runtime: OrcaRuntimeService,
   caller: TerminalCaller
 ): Promise<boolean> {
+  const { records, agents } = runtime.parts
   const handle = currentHandleOf(runtime, caller)
-  return !!handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))
+  const ptyId =
+    handle && (records.getLivePtyForHandle(handle)?.record ?? records.handles.get(handle))?.ptyId
+  if (!handle || !ptyId) {
+    return false
+  }
+  // 0: an exit already seen still counts.
+  const presence = await agents.checkTerminalAgentPresence(handle, 0)
+  if (presence === 'live' || presence === 'exited') {
+    return presence === 'live'
+  }
+  return (
+    !!records.ptysById.get(ptyId)?.launchAgent ||
+    agents.getFreshExplicitAgentStatusForPty(handle, ptyId) !== null
+  )
 }
 
 /** A restart gives the pane a new handle; its shell keeps the old one. */
