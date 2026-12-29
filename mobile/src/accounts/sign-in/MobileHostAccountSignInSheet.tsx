@@ -52,7 +52,7 @@ export function MobileHostAccountSignInSheet(props: {
     <BottomDrawer
       visible={props.open}
       onClose={props.onCancel}
-      dismissible={!codeHeld && !(view.kind === 'running' && status?.phase === 'verifying')}
+      dismissible={!codeHeld && status?.phase !== 'verifying'}
     >
       <SheetHeader
         title={
@@ -89,11 +89,10 @@ export function MobileHostAccountSignInSheet(props: {
       ) : prompt?.needsCode ? (
         <PastedCodeSteps
           key={status.flowId}
-          flowId={status.flowId}
           url={url}
           verifying={status.phase === 'verifying'}
           submitCode={props.submitCode}
-          onDraftHeldChange={setCodeHeld}
+          onCodeHeldChange={setCodeHeld}
         />
       ) : (
         <DeviceCodeSteps key={status.flowId} url={url} userCode={prompt?.userCode ?? null} />
@@ -142,11 +141,10 @@ function CopyRow(props: { label: string; text: string }) {
 
 /** Claude: the page shows a code after sign-in, which comes back here. */
 function PastedCodeSteps(props: {
-  flowId: string
   url: string
   verifying: boolean
   submitCode: (code: string) => Promise<void>
-  onDraftHeldChange: (held: boolean) => void
+  onCodeHeldChange: (held: boolean) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -157,16 +155,14 @@ function PastedCodeSteps(props: {
   const [refusal, setRefusal] = useState<string | null>(null)
   const trimmed = code.trim()
   const busy = sending || props.verifying
-  useEffect(() => {
-    props.onDraftHeldChange(false)
-    return () => props.onDraftHeldChange(false)
-  }, [props.flowId, props.onDraftHeldChange])
+  const { onCodeHeldChange } = props
+  // The code goes with this step, so a failed or new sign-in can be dismissed again.
+  useEffect(() => () => onCodeHeldChange(false), [onCodeHeldChange])
   const submit = () => {
     if (!trimmed || busy) {
       return
     }
     setSending(true)
-    props.onDraftHeldChange(true)
     setRefusal(null)
     props
       .submitCode(trimmed)
@@ -190,7 +186,7 @@ function PastedCodeSteps(props: {
           value={code}
           onChangeText={(text) => {
             setCode(text)
-            props.onDraftHeldChange(text.trim().length > 0)
+            onCodeHeldChange(text.trim().length > 0)
             setRefusal(null)
           }}
           placeholder={t('accounts.hostSignIn.codePlaceholder', 'Code from the page')}
