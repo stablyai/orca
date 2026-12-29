@@ -6,9 +6,11 @@ import {
   BACKEND_PORT_REQUEST
 } from '#shared/backend/backend-service-constants'
 import { isDocumentInvokeChannel } from '#shared/backend/backend-document-ipc'
+import type * as DesktopCoreOwnerSwitch from '#shared/backend/desktop-core-owner-switch'
 import { adaptRendererPort } from '../../backend/acquire-backend-port'
 
-vi.mock('#shared/backend/desktop-core-owner-switch', () => ({
+vi.mock('#shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<typeof DesktopCoreOwnerSwitch>()),
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true,
   BACKEND_DOCUMENT_IPC_ARGUMENT: process.argv[0]
 }))
