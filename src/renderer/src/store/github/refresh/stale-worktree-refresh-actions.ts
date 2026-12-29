@@ -15,8 +15,7 @@ import {
 export const createStaleWorktreeRefreshActions = (
   get: AppStoreGet
 ): Pick<GitHubSlice, 'refreshGitHubForWorktreeIfStale'> => ({
-  // Why: activation is the strongest freshness signal; route through the coordinator to keep coalescing/rate-limit guards.
-  refreshGitHubForWorktreeIfStale: (worktreeId) => {
+  refreshGitHubForWorktreeIfStale: (worktreeId, trigger = 'activation') => {
     const state = get()
     const owner = findWorktreeReviewOwner(state, worktreeId)
     if (!owner) {
@@ -27,7 +26,9 @@ export const createStaleWorktreeRefreshActions = (
     const now = Date.now()
     const branch = worktree.branch.replace(/^refs\/heads\//, '')
     const cardProps = state.worktreeCardProperties ?? []
+    // Completion can discover a new PR for stats even when no PR UI is visible.
     const shouldRefreshPR =
+      trigger === 'agent-completion' ||
       state.groupBy === 'pr-status' ||
       (selectDrawsNewWorktreeCards(state) && !selectDrawsWorktreeCardV2(state)
         ? cardProps.includes('status')
