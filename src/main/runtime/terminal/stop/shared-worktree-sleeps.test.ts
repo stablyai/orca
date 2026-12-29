@@ -16,7 +16,11 @@ it('runs a guarded sleep on its own, never joining a full sleep that skips its g
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sleep scoping reads only id and repoId
   const worktree = { id: 'wt', repoId: 'repo' } as ResolvedWorktree
   const sleeps = new SharedWorktreeSleeps(
-    { getRepos: () => [], resolveWorkspaceSelector: async () => worktree },
+    {
+      getRepos: () => [],
+      resolveWorkspaceSelector: async () => worktree,
+      savedLocalWorktree: () => null
+    },
     terminalSleep
   )
   const full = sleeps.sleep('id:wt')
