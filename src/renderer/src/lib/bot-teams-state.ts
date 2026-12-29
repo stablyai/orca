@@ -57,6 +57,8 @@ const REFUSED: TeamsOffer = { status: 'off' }
 // Every Teams question counts, so of two answers on one computer the later question's stands.
 let questions = 0
 const answered = new Map<ExecutionHostId, number>()
+/** Taken before asking. */
+export const nextTeamsQuestion = (): number => ++questions
 
 /** Opens or closes the gate, unless a question later than `question` was answered already. */
 function noteAnswer(hostId: ExecutionHostId, question: number, view: TeamsOffer): void {
@@ -80,7 +82,7 @@ export async function askOfTeams<T>(
   ask: () => Promise<BotSlackResult<T>>,
   opensTo: (value: T) => TeamsOffer = () => stillOn(hostId)
 ): Promise<BotSlackResult<T>> {
-  const question = ++questions
+  const question = nextTeamsQuestion()
   const account = hostConnectorAccount(hostId)
   const result = await ask()
   if (account !== hostConnectorAccount(hostId)) {
@@ -111,11 +113,15 @@ const offer = createConnectorHostState<TeamsOffer>({
 })
 
 /** A refusal for the account closes the gate for the whole computer, whichever call it came from. */
-export function noteTeamsRefusal(hostId: ExecutionHostId, error: string): void {
+export function noteTeamsRefusal(
+  hostId: ExecutionHostId,
+  error: string,
+  question = nextTeamsQuestion()
+): void {
   if (isOff(error)) {
-    noteAnswer(hostId, ++questions, REFUSED)
+    noteAnswer(hostId, question, REFUSED)
   } else if (error === BOT_TEAMS_OWNER_SETS_UP) {
-    noteAnswer(hostId, ++questions, OWNER_SETS_UP)
+    noteAnswer(hostId, question, OWNER_SETS_UP)
   }
 }
 
