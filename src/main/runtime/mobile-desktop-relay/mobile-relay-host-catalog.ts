@@ -12,6 +12,7 @@ import {
 } from './mobile-relay-row-stamping'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import {
   announceRowChanges,
   hasWithdrawnChatIcons,
@@ -55,6 +56,8 @@ export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-row
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
   worktreeId: string
+  /** As plugins' `workspace.list` names it; only a WSL host's workspaces are listed there. */
+  identityKey?: string
   path: string
   branch: string
   displayName: string
@@ -160,8 +163,12 @@ export class MobileRelayHostCatalog {
       const row = normalizePairedServerRow(hostId, raw)
       if (row && (row.worktreeId === worktreeId || worktreeIdentityKey(row.worktreeId) === key)) {
         const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
+        const identityKey = current?.wslDistro
+          ? worktreeMetaIdentityKey(row.worktreeId, { instanceId: row.instanceId, hostId })
+          : undefined
         return {
           worktreeId: row.worktreeId,
+          ...(identityKey ? { identityKey } : {}),
           path: row.path,
           branch: row.branch,
           displayName: displayName?.trim() ?? ''

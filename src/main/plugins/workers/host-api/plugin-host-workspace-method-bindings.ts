@@ -15,6 +15,7 @@ import {
 } from './plugin-host-runtime-call'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
+import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
@@ -55,17 +56,24 @@ function failureDetail(error: unknown): string {
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
-  'workspace.list': bind(api['workspace.list'], async (params, { services }) =>
+  'workspace.list': bind(api['workspace.list'], async (params, { services, scope }) =>
     listPluginWorkspaces(
       rpc(services),
       params?.includeStatus === true,
-      services.runtimeRpc ?? services
+      services.runtimeRpc ?? services,
+      { hosts: services.wslHosts, signal: scope.signal }
     )
   ),
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+    if (pluginWorkspaceRuntimeHost(workspaceId)) {
+      // The runtime lists none of a WSL host's workspaces; Orca's window shows them.
+      ctx.scope.assertActive()
+      await renderer(ctx.services).openWslHostWorkspace(workspaceId)
+      return { opened: true as const }
+    }
     const scope = parseWorkspaceKey(workspaceId)
     if (scope?.type === 'folder') {
       // The runtime activates Git worktrees only; Orca's window shows a folder workspace.
