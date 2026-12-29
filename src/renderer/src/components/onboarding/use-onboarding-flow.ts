@@ -47,6 +47,7 @@ export function useOnboardingFlow(
   const pathFailureReason = useAppStoreKey('pathFailureReason')
   const openModal = appStoreActions.openModal
   const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
+  const needsProject = selectedWorkspaceId === null && settings?.experimentalUnifiedSidebar !== true
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
   const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
@@ -280,6 +281,7 @@ export function useOnboardingFlow(
     settings,
     persistCurrentStep,
     selectedWorkspaceId,
+    needsProject,
     closeWith,
     openModal,
     getNextStepIndex,
@@ -316,7 +318,7 @@ export function useOnboardingFlow(
     themeLookBaseline,
     setThemeLookBaseline,
     busyLabel,
-    hasSelectedWorkspace: selectedWorkspaceId !== null,
+    needsProject,
     detectedSet,
     isDetectingAgents,
     next,

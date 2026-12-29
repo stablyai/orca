@@ -263,6 +263,8 @@ function IpynbSourceEditor({
       cell.language,
       uri && !monaco.editor.getModel(uri) ? uri : undefined
     )
+    // Notebook sources use \n, but on Windows Monaco starts text without line breaks on CRLF.
+    model.setEOL(monaco.editor.EndOfLineSequence.LF)
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
       model,
