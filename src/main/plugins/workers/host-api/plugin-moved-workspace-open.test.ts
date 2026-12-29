@@ -3,16 +3,21 @@ import type { PluginHostServices } from './plugin-host-method-bindings'
 import { UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method-bindings'
 
+const OLD_PATH = '\\\\wsl.localhost\\Ubuntu\\app'
+const OLD_ROW = { id: `r1::${OLD_PATH}`, path: OLD_PATH, hostId: 'local' }
+
 /** What `workspace.open` did for an id from before a move, with the desktop's old row still there. */
-async function open(workspaceId: string, movedTo: { environmentId: string | null } | null) {
+async function open(
+  workspaceId: string,
+  movedTo: { environmentId: string | null } | null,
+  row: { id: string; path: string; hostId: string } = OLD_ROW
+) {
   const did: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspace.open reads only these three members.
   const services = {
     runtimeRpc: async (method: string, params: { worktree: string }) => {
       if (method === 'worktree.show') {
-        return {
-          worktree: { id: 'r1::\\\\wsl.localhost\\Ubuntu\\app', repoId: 'r1', instanceId: 'i1' }
-        }
+        return { worktree: { ...row, repoId: 'r1', instanceId: 'i1' } }
       }
       did.push(`${method} ${params.worktree}`)
       return {}
@@ -42,4 +47,12 @@ it('opens an id from before a recorded move on the host, never the row left on t
     expect.stringContaining('no workspace has this id')
   ])
   expect(await open(old, null)).toEqual([`worktree.activate ${old}`])
+})
+
+it('leaves an SSH workspace alone when its project shares the id of a moved local one', async () => {
+  const ssh = 'identity:wt2:ssh%3Abox:i1'
+  const row = { id: 'r1::/srv/app', path: '/srv/app', hostId: 'ssh:box' }
+  expect(await open(ssh, { environmentId: 'wsl:Ubuntu' }, row)).toEqual([
+    `worktree.activate ${ssh}`
+  ])
 })

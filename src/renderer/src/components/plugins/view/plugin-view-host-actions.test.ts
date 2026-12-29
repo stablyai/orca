@@ -25,10 +25,11 @@ function row(hostId: typeof UBUNTU | typeof COPY) {
   })
 }
 
-// Every server a file opened on: with no main process here, some opens are taken back at once.
-let opened: (string | null | undefined)[] = []
+// Every file that opened: with no main process here, some opens are taken back at once.
+let opened: { server: string | null | undefined; path: string | undefined }[] = []
 let stopWatching = () => {}
-const openedOn = () => opened.splice(0)
+const openedOn = () => opened.splice(0).map(({ server }) => server)
+const openedPaths = () => opened.splice(0).map(({ path }) => path)
 const openFile = (worktreeId: string, wslHosts: typeof running | null = running) =>
   openWorkspaceFile({
     requestId: '1',
@@ -50,7 +51,8 @@ describe("a plugin's open on a WSL host", () => {
     opened = []
     stopWatching = useAppStore.subscribe((state, before) => {
       if (state.openFiles.length > before.openFiles.length) {
-        opened.push(state.openFiles.at(-1)?.runtimeEnvironmentId)
+        const file = state.openFiles.at(-1)
+        opened.push({ server: file?.runtimeEnvironmentId, path: file?.filePath })
       }
     })
     vi.stubGlobal('window', globalThis)
@@ -108,7 +110,10 @@ describe("a plugin's open on a WSL host", () => {
   })
 
   it('opens a moved folder on its host, and refuses a folder id two hosts share', async () => {
-    const folder = (folderPath: string, executionHostId?: typeof UBUNTU | typeof COPY) => ({
+    const folder = (
+      folderPath: string,
+      executionHostId?: typeof UBUNTU | typeof COPY | 'ssh:box'
+    ) => ({
       id: 'f1',
       projectGroupId: 'g1',
       name: 'group',
@@ -133,6 +138,14 @@ describe("a plugin's open on a WSL host", () => {
     })
     await openFile('folder:f1')
     expect(openedOn()).toEqual(['wsl:Ubuntu'])
+    // An SSH host's folder with the same id never moved.
+    useAppStore.setState({ folderWorkspaces: [old, folder('/srv/group', 'ssh:box')] })
+    await openFile('folder:f1')
+    expect(openedPaths()).toEqual(['/srv/group/a.txt'])
+    useAppStore.setState({
+      folderWorkspaces: [folder('/srv/group', 'ssh:box'), folder('/home/u/group', UBUNTU)]
+    })
+    expect(await openFile('folder:f1')).toMatchObject({ code: 'action_failed' })
     useAppStore.setState({
       folderWorkspaces: [folder('/home/u/group', COPY), folder('/home/u/group', UBUNTU)]
     })

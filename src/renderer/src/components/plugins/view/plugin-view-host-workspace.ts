@@ -58,9 +58,9 @@ function matchingWorkspaces(workspaceId: string): Match[] {
         hostId: getFolderWorkspaceHostId(entry, state.projectGroups)
       }))
       .filter(
-        // The desktop can keep a moved folder's old row, which has the same id as the host's.
+        // Only this computer's own row can be a moved folder's old one; an SSH host's is its own.
         ({ hostId }) =>
-          parseExecutionHostId(hostId)?.kind === 'runtime' ||
+          hostId !== LOCAL_EXECUTION_HOST_ID ||
           !state.wslMovedProjects.some(
             ({ kind, id }) => kind === 'folder' && id === scope.folderWorkspaceId
           )
@@ -77,7 +77,7 @@ function matchingWorkspaces(workspaceId: string): Match[] {
       const hostId = entry.hostId ?? LOCAL_EXECUTION_HOST_ID
       // A moved project's old row can share its key with the workspace that replaced it.
       const replaced =
-        parseExecutionHostId(hostId)?.kind !== 'runtime' &&
+        hostId === LOCAL_EXECUTION_HOST_ID &&
         wslMovedRepoOfLocalWorktree(state.wslMovedProjects, entry.id)
       return named && !replaced ? [{ id: entry.id, root: entry.path, hostId, namesHost }] : []
     })

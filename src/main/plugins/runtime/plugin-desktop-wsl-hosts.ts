@@ -1,4 +1,5 @@
 import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 
 /** This computer's WSL hosts, as the desktop last saw them. Never starts, wakes or keeps one awake. */
@@ -22,9 +23,17 @@ export function createDesktopPluginWslHosts(userDataPath: string): PluginWslHost
           : []
       )
     },
-    async movedTo(repoId) {
-      const { wslMoveHostDistro } =
-        await import('../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard')
+    async movedTo({ repoId, path }) {
+      const [{ isWslMoveFenceReadable, wslMoveHostDistro }, { mayBeInWsl }] = await Promise.all([
+        import('../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'),
+        import('../../persistence/moving-wsl-projects/quiescence/wsl-move-unread-journal-folders')
+      ])
+      if (!isWslMoveFenceReadable() && mayBeInWsl(path)) {
+        throw new PluginHostCallError(
+          'action_failed',
+          'Orca cannot read whether this project moved to a WSL host, so it did not open it'
+        )
+      }
       const distro = wslMoveHostDistro({ repoId })?.toLowerCase()
       if (!distro) {
         return null

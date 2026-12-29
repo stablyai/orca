@@ -20,7 +20,10 @@ import {
   pluginHostRpc as rpc,
   pluginWorkspaceSelector as workspaceSelector
 } from './plugin-host-runtime-call'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
@@ -41,7 +44,13 @@ const worktreeSetAnswer = lazyZodSchema(() =>
 )
 const worktreeShowAnswer = lazyZodSchema(() =>
   z.object({
-    worktree: z.object({ id: z.string(), repoId: z.string(), instanceId: z.string().optional() })
+    worktree: z.object({
+      id: z.string(),
+      repoId: z.string(),
+      path: z.string(),
+      hostId: z.string().default(LOCAL_EXECUTION_HOST_ID),
+      instanceId: z.string().optional()
+    })
   })
 )
 const terminalCreateAnswer = lazyZodSchema(() =>
@@ -93,11 +102,15 @@ async function wslHostWorkspaceId(
       () => null
     )
   )
-  const moved = shown.success ? await wslHosts.movedTo(shown.data.worktree.repoId) : null
-  if (!shown.success || !moved) {
+  // Only this computer's projects move; an SSH host can have a project with the same id.
+  if (!shown.success || shown.data.worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
     return null
   }
   const { id, instanceId } = shown.data.worktree
+  const moved = await wslHosts.movedTo(shown.data.worktree)
+  if (!moved) {
+    return null
+  }
   if (!moved.environmentId || !instanceId) {
     throw new PluginHostCallError('action_failed', 'no workspace has this id')
   }
