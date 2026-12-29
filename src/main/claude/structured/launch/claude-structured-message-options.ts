@@ -37,7 +37,7 @@ import {
 import {
   AGENT_DEFAULT_EFFORT,
   isUltracodeEffort
-} from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {

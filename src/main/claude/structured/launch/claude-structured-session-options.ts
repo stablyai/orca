@@ -16,7 +16,7 @@ import {
   isUltracodeEffort,
   joinEffort,
   ULTRACODE_DEFAULT_EFFORT
-} from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { CLAUDE_ULTRACODE_ANY_LEVEL } from '../../cli-capabilities/claude-cli-flag-support'
 import { claudeVersionReaches } from '../../cli-capabilities/claude-hook-event-versions'
 import { asPlainRecord } from '#shared/validation/plain-record'

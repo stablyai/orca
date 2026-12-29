@@ -10,7 +10,7 @@ import type {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeBackgroundUsageRecorder } from '../../../usage/background-run-usage'
 import { claudeProviderHandleLink } from '../lifecycle/claude-structured-owner-identity'
-import { isUltracodeEffort } from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
+import { isUltracodeEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import type { ClaudeJournalTranslator } from '../journal/claude-journal-translator-contract'

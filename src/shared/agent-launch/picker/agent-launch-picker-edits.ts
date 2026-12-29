@@ -157,8 +157,10 @@ function withoutUnofferedOptions(
   patch: AgentChoicePatch
 ): AgentChoicePatch {
   const carried = draft.choices.options
+  // Moving between two named models clears the options anyway.
+  const moves = draft.choices.model !== undefined && draft.choices.model !== patch.model
   const row =
-    patch.model && carried && entry.catalog.origin !== 'unknown'
+    patch.model && carried && !moves && entry.catalog.origin !== 'unknown'
       ? agentPickerModels(entry, draft.surface).find(({ id }) => id === patch.model)
       : undefined
   if (!row || !carried) {

@@ -6,6 +6,7 @@ import {
   AGENT_DEFAULT_EFFORT,
   isUltracodeEffort,
   joinEffort,
+  offeredEffort,
   splitEffort
 } from '../../native-chat/input/session-options/native-chat-effort-levels'
 import { parseStructuredLaunchSeedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
@@ -107,15 +108,17 @@ export function optionsModelOffers(
   // A send may refuse an effort the new model lacks, and a bot's chats run unattended.
   const dropsEffort = confirmsListedEffortAtSend(agent)
   return Object.fromEntries(
-    Object.entries(options).filter(([id, value]) => {
+    Object.entries(options).flatMap(([id, value]) => {
       const kind = offered.find((option) => option.id === id)?.kind
-      return (
+      const offers = (candidate: string): boolean =>
         kind !== undefined &&
         !(id === 'effort' && dropsEffort) &&
         (kind.type === 'boolean' ||
           kind.choices.length === 0 ||
-          kind.choices.some((choice) => choice.value === value))
-      )
+          kind.choices.some((choice) => choice.value === candidate))
+      const kept =
+        id === 'effort' ? offeredEffort(value, offers) : offers(value) ? value : undefined
+      return kept === undefined ? [] : [[id, kept]]
     })
   )
 }

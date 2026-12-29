@@ -27,7 +27,8 @@ export function workerSelection(
   if (
     typeof effort === 'string' &&
     effort !== omit?.effort &&
-    /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(effort)
+    // A mode can carry its level, as in ultracode:high.
+    /^[a-zA-Z][a-zA-Z0-9_-]{0,63}(:[a-zA-Z0-9_-]{1,32})?$/.test(effort)
   ) {
     selection.effort = effort
   }

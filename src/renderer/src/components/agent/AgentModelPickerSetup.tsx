@@ -24,7 +24,7 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
-  AGENT_DEFAULT_EFFORT,
+  chosenEffort,
   displayedEffortLevel,
   effortSliderLevels,
   effortWithLevel,
@@ -42,7 +42,6 @@ import {
   loneFastTier,
   speedButtonTiers
 } from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
@@ -95,7 +94,11 @@ function Reasoning({
   const levels = effort.stops
   const ultracodeOn = splitEffort(currentValue).ultracode
   const remembered = saved?.scope === scope ? saved.value : undefined
-  const value = displayedEffortLevel(levels, currentValue) ?? modelDefault
+  const value = displayedEffortLevel(
+    levels,
+    currentValue,
+    descriptor.kind.inheritedValue ?? modelDefault
+  )
   const disabled = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   // Arguments can own the level, which is then named rather than offered.
   const current =
@@ -142,10 +145,10 @@ function Reasoning({
             if (on) {
               previousEffort.set(draftScope, { scope, value: currentValue ?? modelDefault })
             }
-            const next = effortWithUltracode(effort, currentValue, on, remembered)
+            // A level that is only shown, never chosen, stays the agent's to pick.
+            const next = effortWithUltracode(effort, chosenEffort(descriptor), on, remembered)
             if (next) {
-              // Unset stays unset: the agent picks its level again.
-              onSet(next === AGENT_DEFAULT_EFFORT ? TEXT_ACTION_DEFAULT_MODEL : next)
+              onSet(next)
             }
           }}
         />

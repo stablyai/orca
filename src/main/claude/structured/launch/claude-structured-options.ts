@@ -16,7 +16,7 @@ import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agen
 import {
   AGENT_DEFAULT_EFFORT,
   splitEffort
-} from '../../../../shared/native-chat/input/session-options/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 
 import { beginClaudeOptionMutation } from '../turns/claude-structured-execution-observations'
 import {

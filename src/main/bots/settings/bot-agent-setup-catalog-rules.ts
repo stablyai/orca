@@ -3,6 +3,7 @@ import { optionsModelOffers, type BotLaunch } from '#shared/bots/chats/bot-launc
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   isUltracodeEffort,
+  offeredEffort,
   ULTRACODE_EFFORT
 } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
@@ -183,9 +184,20 @@ export function reconcileCarriedOptions(
       return ctx.fallback ? optionsModelOffers(agent, modelId, carried) : {}
     }
     const target: OptionTarget = { kind: 'live', ctx, matched, label: modelId }
-    const isKept = ([k, v]: [string, string]) =>
-      !(k === 'effort' && matched.impliedEffort) && !optionRefusal(agent, k, v, target)
-    return Object.fromEntries(Object.entries(carried).filter(isKept))
+    return Object.fromEntries(
+      Object.entries(carried).flatMap(([k, v]) => {
+        const takes = (value: string): boolean => !optionRefusal(agent, k, value, target)
+        const kept =
+          k !== 'effort'
+            ? takes(v)
+              ? v
+              : undefined
+            : matched.impliedEffort
+              ? undefined
+              : offeredEffort(v, takes)
+        return kept === undefined ? [] : [[k, kept]]
+      })
+    )
   }
   const source = ctx.kind === 'static' ? optionsModelOffers(agent, modelId, carried) : carried
   return Object.fromEntries(
