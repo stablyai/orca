@@ -127,7 +127,9 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
       }
     }
     if (await isProxied(url)) {
-      if (isKnownPrivateHost(url)) {
+      // Under a proxy, cross-origin hostname resolution happens at the proxy, so strict icon fetches
+      // cannot prove a cross-origin destination is public (same-origin already returned above).
+      if (options.strictPrivateOrigin || isKnownPrivateHost(url)) {
         throw new OAuthFetchRefused('private-endpoint', url.origin)
       }
       return

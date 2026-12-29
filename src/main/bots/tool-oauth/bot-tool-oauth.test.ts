@@ -36,7 +36,7 @@ import {
   resolveBotToolServerIcon,
   settleBotToolServerIcons
 } from './bot-tool-server-icon'
-import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
+import { discoverBotToolAuth, fetchMcpInitializeIcons } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
 import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
 
@@ -682,6 +682,11 @@ describe('the fetch every sign-in request goes through', () => {
     expect(encodeSafeServerIcon(Buffer.from(paddedSvg, 'utf8'))).toBe(
       `data:image/svg+xml;base64,${Buffer.from(paddedSvg, 'utf8').toString('base64')}`
     )
+    // Embedded `href=` text inside another attribute must not trigger quadratic rescanning.
+    const repeatedHrefAttr = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g data-note="${'#href='.repeat(10_000)}#x"/></svg>`
+    expect(encodeSafeServerIcon(Buffer.from(repeatedHrefAttr, 'utf8'))).toBe(
+      `data:image/svg+xml;base64,${Buffer.from(repeatedHrefAttr, 'utf8').toString('base64')}`
+    )
     expect(
       encodeSafeServerIcon(Buffer.from('<svg/onload=alert(1) viewBox="0 0 24 24"></svg>', 'utf8'))
     ).toBeNull()
@@ -693,6 +698,68 @@ describe('the fetch every sign-in request goes through', () => {
         )
       )
     ).toBeNull()
+    // Fake `</style` inside CDATA, inline CSS escapes, and duplicate external `href` attributes are rejected.
+    expect(
+      encodeSafeServerIcon(
+        Buffer.from(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style><![CDATA[ </style> .a{fill:u\\72l(http://evil.example/p.svg#x)} ]]></style></svg>',
+          'utf8'
+        )
+      )
+    ).toBeNull()
+    expect(
+      encodeSafeServerIcon(
+        Buffer.from(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect style="fill:u\\72l(http://evil.example/p.svg#x)"/></svg>',
+          'utf8'
+        )
+      )
+    ).toBeNull()
+    expect(
+      encodeSafeServerIcon(
+        Buffer.from(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><use href="#ok" href="https://evil.example/x"/></svg>',
+          'utf8'
+        )
+      )
+    ).toBeNull()
+
+    // Stalled session-cleanup probe must not delay or expire icon candidates returned from initialize.
+    const cleanupGate = Promise.withResolvers<void>()
+    let initCalls = 0
+    let pendingCleanup: Promise<void> | undefined
+    const candidates = await fetchMcpInitializeIcons('https://app.example/mcp', 'tok-1', {
+      signal: AbortSignal.timeout(250),
+      onCleanup: (cleanup) => {
+        pendingCleanup = cleanup
+      },
+      fetch: async () => {
+        initCalls += 1
+        if (initCalls === 1) {
+          return Response.json(
+            {
+              jsonrpc: '2.0',
+              id: 1,
+              result: {
+                protocolVersion: '2025-11-25',
+                capabilities: {},
+                serverInfo: {
+                  name: 'demo',
+                  version: '1',
+                  icons: [{ src: 'data:image/svg+xml;base64,abc' }]
+                }
+              }
+            },
+            { headers: { 'mcp-session-id': 'sess-1' } }
+          )
+        }
+        await cleanupGate.promise
+        return new Response(null, { status: 204 })
+      }
+    })
+    expect(candidates).toEqual([{ src: 'data:image/svg+xml;base64,abc' }])
+    cleanupGate.resolve()
+    await pendingCleanup
 
     // Strict icon egress policy blocks unrelated private and loopback hosts even for private MCP servers.
     const privateRequested: string[] = []

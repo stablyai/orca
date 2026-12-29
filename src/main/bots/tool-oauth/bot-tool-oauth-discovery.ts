@@ -284,7 +284,11 @@ export type McpServerIconCandidate = {
 export async function fetchMcpInitializeIcons(
   url: string,
   accessToken: string,
-  options: { fetch: OAuthFetch; signal: AbortSignal }
+  options: {
+    fetch: OAuthFetch
+    signal: AbortSignal
+    onCleanup?: (cleanup: Promise<void>) => void
+  }
 ): Promise<McpServerIconCandidate[]> {
   const protocolVersion = await latestProtocolVersion()
   const authorization = `Bearer ${accessToken}`
@@ -297,13 +301,17 @@ export async function fetchMcpInitializeIcons(
   await response.body?.cancel().catch(() => undefined)
   const sessionId = response.headers.get('mcp-session-id')
   if (ok && sessionId) {
+    // Cleanup runs out-of-band with its own deadline so a stalled second probe never eats the icon budget.
     const request: SessionRequest = {
       send: options.fetch,
       url,
-      signal: AbortSignal.any([options.signal, AbortSignal.timeout(END_SESSION_DEADLINE_MS)]),
+      signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS),
       authorization
     }
-    await endAuthenticatedCheckSession(request, sessionId, protocolVersion).catch(() => undefined)
+    const cleanup = endAuthenticatedCheckSession(request, sessionId, protocolVersion).catch(
+      () => undefined
+    )
+    options.onCleanup?.(cleanup)
   }
   return result?.serverInfo.icons ?? []
 }

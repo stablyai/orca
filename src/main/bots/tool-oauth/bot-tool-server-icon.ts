@@ -7,6 +7,7 @@ import {
 } from '#shared/file-content/image-file-signature'
 import { readSvgIntrinsicSize } from '#shared/file-preview/svg-document'
 import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
+import { htmlStartTagEnd } from '#shared/text/html-start-tag-end'
 import { commitBotToolOAuthAsync } from '../tools/bot-tool-credentials-async'
 import { fetchFor, inTransaction, type BotToolOAuthKey } from './bot-tool-oauth'
 import { fetchMcpInitializeIcons, type McpServerIconCandidate } from './bot-tool-oauth-discovery'
@@ -19,28 +20,20 @@ const TARGET_ICON_PX = 32
 const DATA_URI_PATTERN = /^data:([^;,]+)((?:;[^;,]+)*),([\s\S]*)$/i
 const RASTER_MIME_TYPES = new Set(['image/png', 'image/webp', 'image/jpeg', 'image/gif'])
 
-function hasCssEscapeInStyle(markup: string): boolean {
-  const lower = markup.toLowerCase()
-  for (let from = 0; ;) {
-    const start = lower.indexOf('<style', from)
-    if (start === -1) {
-      return false
-    }
-    const openEnd = lower.indexOf('>', start + 6)
-    if (openEnd === -1) {
-      return false
-    }
-    const close = lower.indexOf('</style', openEnd + 1)
-    const body = lower.slice(openEnd + 1, close === -1 ? lower.length : close)
-    if (/\\[\da-f]/.test(body)) {
-      return true
-    }
-    if (close === -1) {
-      return false
-    }
-    from = close + 7
-  }
-}
+const FORBIDDEN_SVG_TAGS = new Set([
+  'script',
+  'foreignobject',
+  'iframe',
+  'object',
+  'embed',
+  'audio',
+  'video',
+  'link',
+  'meta',
+  'applet',
+  'base'
+])
+const START_TAG_ATTRIBUTE_PATTERN = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>/]+)))?/g
 
 function isInternalFragment(raw: string): boolean {
   const trimmed = raw.trim()
@@ -53,8 +46,8 @@ function isInternalFragment(raw: string): boolean {
   return unquoted.length > 1 && unquoted.startsWith('#')
 }
 
-function hasExternalUrlReference(markup: string): boolean {
-  for (const match of markup.matchAll(/\burl\s*\(([^)]*)/gi)) {
+function hasExternalUrlReference(text: string): boolean {
+  for (const match of text.matchAll(/\burl\s*\(([^)]*)/gi)) {
     if (!isInternalFragment(match[1] ?? '')) {
       return true
     }
@@ -62,61 +55,171 @@ function hasExternalUrlReference(markup: string): boolean {
   return false
 }
 
-function hasExternalHrefOrSrc(markup: string): boolean {
-  const attr = /\b(?:xlink:)?(?:href|src)\s*=/gi
-  for (let match = attr.exec(markup); match !== null; match = attr.exec(markup)) {
-    let i = match.index + match[0].length
-    while (i < markup.length && /\s/.test(markup[i]!)) {
-      i += 1
-    }
-    let value = ''
-    const quote = markup[i]
-    if (quote === '"' || quote === "'") {
-      const end = markup.indexOf(quote, i + 1)
-      if (end === -1) {
-        return true
-      }
-      value = markup.slice(i + 1, end)
-    } else {
-      let end = i
-      while (end < markup.length && !/[\s>/]/.test(markup[end]!)) {
-        end += 1
-      }
-      value = markup.slice(i, end)
-    }
-    if (!isInternalFragment(value)) {
-      return true
-    }
-  }
-  return false
+function hasUnsafeCss(css: string): boolean {
+  return (
+    /\\[\da-z]/i.test(css) ||
+    /@import\b/i.test(css) ||
+    /\bexpression\s*\(/i.test(css) ||
+    /\b(?:javascript|vbscript)\s*:/i.test(css) ||
+    hasExternalUrlReference(css)
+  )
 }
 
-/** Rejects active markup, entities, inline event handlers and external references in untrusted SVG. */
+function localXmlName(name: string): string {
+  const colon = name.lastIndexOf(':')
+  return (colon === -1 ? name : name.slice(colon + 1)).toLowerCase()
+}
+
+function areTagAttributesSafe(source: string): boolean {
+  for (const match of source.matchAll(START_TAG_ATTRIBUTE_PATTERN)) {
+    const rawName = match[1]!
+    const lowerName = rawName.toLowerCase()
+    const localName = localXmlName(rawName)
+    const value = match[2] ?? match[3] ?? match[4] ?? ''
+    if (/^on[a-z]+$/.test(lowerName)) {
+      return false
+    }
+    if ((localName === 'href' || localName === 'src') && !isInternalFragment(value)) {
+      return false
+    }
+    if (localName === 'style' && hasUnsafeCss(value)) {
+      return false
+    }
+    if (/\b(?:javascript|vbscript)\s*:/i.test(value) || hasExternalUrlReference(value)) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Scans a `<style>` element's body linearly to its real closing tag, skipping CDATA and comments
+ * so a `</style` inside CDATA cannot hide later escaped CSS. Returns the index after `</style...>`,
+ * or -1 if unsafe or unterminated.
+ */
+function scanSafeStyleElement(markup: string, lower: string, from: number): number {
+  let cursor = from
+  while (cursor < markup.length) {
+    const lt = markup.indexOf('<', cursor)
+    if (lt === -1) {
+      return hasUnsafeCss(markup.slice(cursor)) ? -1 : markup.length
+    }
+    if (lt > cursor && hasUnsafeCss(markup.slice(cursor, lt))) {
+      return -1
+    }
+    if (lower.startsWith('<![cdata[', lt)) {
+      const cdataEnd = markup.indexOf(']]>', lt + 9)
+      if (cdataEnd === -1 || hasUnsafeCss(markup.slice(lt + 9, cdataEnd))) {
+        return -1
+      }
+      cursor = cdataEnd + 3
+      continue
+    }
+    if (markup.startsWith('<!--', lt)) {
+      const commentEnd = markup.indexOf('-->', lt + 4)
+      if (commentEnd === -1) {
+        return -1
+      }
+      cursor = commentEnd + 3
+      continue
+    }
+    if (markup.startsWith('</', lt)) {
+      const closeEnd = markup.indexOf('>', lt + 2)
+      if (closeEnd === -1) {
+        return -1
+      }
+      const closeName = markup.slice(lt + 2, closeEnd).trim()
+      if (localXmlName(closeName) === 'style') {
+        return closeEnd + 1
+      }
+      cursor = closeEnd + 1
+      continue
+    }
+    cursor = lt + 1
+  }
+  return -1
+}
+
+/**
+ * Single-pass linear static SVG validator: rejects declarations, stylesheets, forbidden elements,
+ * event handlers, escaped CSS (including inside CDATA), and external references without rescanning
+ * attribute values.
+ */
 function isSafeStaticSvg(markup: string): boolean {
-  if (/<![ \t]*(?:DOCTYPE|ENTITY)\b/i.test(markup) || /<\?xml-stylesheet\b/i.test(markup)) {
-    return false
-  }
-  if (
-    /<(?:script|foreignObject|iframe|object|embed|audio|video|link|meta|applet|base)\b/i.test(
-      markup
-    )
-  ) {
-    return false
-  }
-  // Single separator before `on*=` keeps scanning linear even on large whitespace runs.
-  if (/[\s/]on[a-z]+\s*=/i.test(markup)) {
-    return false
-  }
-  if (
-    /\b(?:javascript|vbscript)\s*:/i.test(markup) ||
-    /@import\b/i.test(markup) ||
-    /\bexpression\s*\(/i.test(markup) ||
-    hasCssEscapeInStyle(markup)
-  ) {
-    return false
-  }
-  if (hasExternalUrlReference(markup) || hasExternalHrefOrSrc(markup)) {
-    return false
+  const lower = markup.toLowerCase()
+  for (let index = 0; index < markup.length;) {
+    const lt = markup.indexOf('<', index)
+    if (lt === -1) {
+      break
+    }
+    if (markup.startsWith('<!--', lt)) {
+      const end = markup.indexOf('-->', lt + 4)
+      if (end === -1) {
+        return false
+      }
+      index = end + 3
+      continue
+    }
+    if (lower.startsWith('<![cdata[', lt)) {
+      const end = markup.indexOf(']]>', lt + 9)
+      if (end === -1) {
+        return false
+      }
+      index = end + 3
+      continue
+    }
+    if (markup.startsWith('<?', lt)) {
+      // Allow only the standard XML declaration (`<?xml ...?>`), never `<?xml-stylesheet ...?>`.
+      if (!/^<\?xml(?=[\s?])/i.test(markup.slice(lt, lt + 6))) {
+        return false
+      }
+      const end = markup.indexOf('?>', lt + 2)
+      if (end === -1) {
+        return false
+      }
+      index = end + 2
+      continue
+    }
+    if (markup[lt + 1] === '!') {
+      // Reject DOCTYPE, ENTITY and any other SGML/XML declaration.
+      return false
+    }
+    if (markup[lt + 1] === '/') {
+      const end = markup.indexOf('>', lt + 2)
+      if (end === -1) {
+        return false
+      }
+      index = end + 1
+      continue
+    }
+    let nameEnd = lt + 1
+    while (nameEnd < markup.length && !/[\s/>]/.test(markup[nameEnd]!)) {
+      nameEnd += 1
+    }
+    if (nameEnd === lt + 1) {
+      return false
+    }
+    const localName = localXmlName(markup.slice(lt + 1, nameEnd))
+    if (FORBIDDEN_SVG_TAGS.has(localName)) {
+      return false
+    }
+    const tagEnd = htmlStartTagEnd(markup, nameEnd)
+    if (tagEnd === -1) {
+      return false
+    }
+    const selfClosing = markup[tagEnd - 1] === '/'
+    const attrSlice = markup.slice(nameEnd, selfClosing ? tagEnd - 1 : tagEnd)
+    if (!areTagAttributesSafe(attrSlice)) {
+      return false
+    }
+    index = tagEnd + 1
+    if (localName === 'style' && !selfClosing) {
+      const afterStyle = scanSafeStyleElement(markup, lower, index)
+      if (afterStyle === -1) {
+        return false
+      }
+      index = afterStyle
+    }
   }
   return true
 }
@@ -310,7 +413,13 @@ export async function resolveBotToolServerIcon(
 
 const captures = new Set<Promise<void>>()
 
-/** Settles once every icon capture started so far has finished; for tests and shutdown. */
+function trackCapture(work: Promise<void>): Promise<void> {
+  const tracked = work.catch(() => undefined).finally(() => captures.delete(tracked))
+  captures.add(tracked)
+  return tracked
+}
+
+/** Settles once every icon capture and cleanup started so far has finished; for tests and shutdown. */
 export async function settleBotToolServerIcons(): Promise<void> {
   while (captures.size > 0) {
     await Promise.all(captures)
@@ -327,10 +436,7 @@ export function captureBotToolServerIcon(
   grant: number,
   accessToken: string
 ): Promise<void> {
-  const run = captureNow(key, url, grant, accessToken).catch(() => undefined)
-  const tracked = run.finally(() => captures.delete(tracked))
-  captures.add(tracked)
-  return tracked
+  return trackCapture(captureNow(key, url, grant, accessToken))
 }
 
 async function captureNow(
@@ -344,7 +450,10 @@ async function captureNow(
   const initFetch = fetchFor(url, deadline, { stream: true })
   const candidates = await fetchMcpInitializeIcons(url, accessToken, {
     fetch: initFetch,
-    signal: deadline
+    signal: deadline,
+    onCleanup: (cleanup) => {
+      void trackCapture(cleanup)
+    }
   })
   if (candidates.length === 0) {
     return
