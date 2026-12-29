@@ -14,6 +14,7 @@ import type {
 } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
 import type { SkillInstallDestination } from '../../../../../shared/skills/installation/skill-install-contract'
 import { SkillBundleInstallOutcome } from './SkillBundleInstallOutcome'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillBundleInstallReview } from './SkillBundleInstallReview'
 import { useSkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
@@ -312,6 +313,9 @@ export function SkillBundleInstallFlow(props: {
           />
         </SkillBundleInstallReview>
       )}
+      {hostBlock && retryIds.size ? (
+        <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={props.onClose} />
+      ) : null}
       {error ? (
         <p className="text-xs text-destructive wrap-anywhere" role="alert">
           {error}

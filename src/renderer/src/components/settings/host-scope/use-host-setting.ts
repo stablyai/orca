@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -14,8 +15,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings, type HostSettings } from './host-settings-read'
-import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
@@ -30,11 +30,6 @@ export type HostSetting<V> =
   | { state: 'unsupported' }
   | { state: 'error' }
   | { state: 'ready'; value: V }
-
-/** What settings.get/update answer with: this host's client-visible settings. */
-export type HostSettingsReply = Partial<GlobalSettings> & {
-  hostNotifications?: Partial<HostNotificationSettings>
-}
 
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
@@ -179,7 +174,7 @@ export function useServerSettingValue<T>(args: {
         }))
       }
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           updates,

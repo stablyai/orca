@@ -133,7 +133,7 @@ export class ExplicitTabClose {
     earlierOwed: OwedPtyIncarnations = new Map()
   ): Promise<RuntimeTerminalClose> {
     const ptyIdsToKill = this.host.getPtyIdsOfTab(leaf.worktreeId, leaf.tabId)
-    const owed = new Map([...this.stops.captureOwed(ptyIdsToKill), ...earlierOwed])
+    const owed = new Map([...this.stops.captureOwed([...ptyIdsToKill, ptyId]), ...earlierOwed])
     try {
       // Resolves without a window tab close when the notifier cannot close tabs.
       await this.closeWindowTab(leaf.tabId, leaf.worktreeId)
@@ -144,7 +144,7 @@ export class ExplicitTabClose {
       const pty = { ptyId, worktreeId: leaf.worktreeId }
       return this.stopMissing(handle, leaf.worktreeId, leaf.tabId, pty, owed, false)
     }
-    const stop = await this.stops.stop(ptyIdsToKill, ptyId, owed)
+    const stop = await this.stops.stop([...owed.keys()], ptyId, owed)
     if (!this.host.getNotifier()?.closeTerminalTab) {
       this.host.getNotifier()?.closeTerminal(leaf.tabId, leaf.worktreeId)
     }
@@ -184,7 +184,7 @@ export class ExplicitTabClose {
       }
       this.host.notifyWindowOfPtyClose(args.pty, args.tabId)
     }
-    const stop = await this.stops.stop(args.ptyIdsToKill, args.pty.ptyId, owed)
+    const stop = await this.stops.stop([...owed.keys()], args.pty.ptyId, owed)
     return this.stops.describe(args.handle, args.tabId, args.pty.ptyId, stop)
   }
 

@@ -225,6 +225,7 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     modelLabel: 'Model',
     liveTransport: 'agent-session',
     model: shown,
+    controlsModelId,
     controls: models.length === 0 ? nativeChatListlessModellessOptions(catalog) : controls,
     values,
     modelIsCliDefault: isCliDefault
