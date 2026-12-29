@@ -1,1 +1,8 @@
-{ "note": "trial of the script on Linux, no result counts", "jobs": [{ "os": "ubuntu-24.04", "rounds": "0", "kinds": "control upgrade reverse" }] }
+{
+  "note": "trial of the script on all three systems, no result counts",
+  "jobs": [
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "control upgrade reverse" },
+    { "os": "windows-2025", "rounds": "0", "kinds": "control upgrade reverse" },
+    { "os": "macos-15", "rounds": "0", "kinds": "control upgrade reverse" }
+  ]
+}

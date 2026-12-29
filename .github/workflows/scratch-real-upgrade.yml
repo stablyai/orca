@@ -5,7 +5,13 @@ on:
     branches: [nwparker/scratch-real-upgrade]
     paths: [lab/up/jobs.json]
 permissions: { contents: read }
-env: { OLD: 1.4.326, NEW: 1.4.327-hourly.202612290002, ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+env:
+  {
+    OLD: 1.4.326,
+    NEW: 1.4.327-hourly.202612290002,
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1'
+  }
 jobs:
   plan:
     runs-on: ubuntu-slim
@@ -20,7 +26,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
     name: ${{ matrix.job.os }} ${{ matrix.job.rounds }}
     runs-on: ${{ matrix.job.os }}
-    timeout-minutes: 120
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab/up, persist-credentials: false }
@@ -65,4 +71,9 @@ jobs:
           node judge.mjs "$OUT"
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: 'up-${{ matrix.job.os }}-${{ strategy.job-index }}', path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}", retention-days: 14 }
+        with:
+          {
+            name: 'up-${{ matrix.job.os }}-${{ strategy.job-index }}',
+            path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}",
+            retention-days: 14
+          }
