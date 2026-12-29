@@ -146,7 +146,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         ctx.expectedWslDistro
       )
       await captureSavedResumeCleanup(
-        runtime,
+        runtime?.parts.agents,
         runtime?.parts.resume,
         ctx.deps.store,
         facts.savedResumePaneKey ?? null,
@@ -191,7 +191,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     // Read again: a refused launch drops its options with its command.
     const launchSessionOptions = adapter.facts().launchSessionOptions
     if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
-      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+      runtime?.parts.records.terminalRunFacts.noteLaunchSessionOptions(
         ctx.result.id,
         ctx.result.incarnationId ?? null,
         launchSessionOptions

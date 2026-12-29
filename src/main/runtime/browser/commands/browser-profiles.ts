@@ -228,10 +228,9 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileList(): Promise<BrowserProfileListResult> {
-    const defaultProfileId = browserSessionRegistry.getConfiguredDefaultProfileId()
     return {
       profiles: browserSessionRegistry.listProfiles(),
-      ...(defaultProfileId === 'default' ? { defaultProfileReset: true } : { defaultProfileId }),
+      defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
       executorRuntimeId: this.host.getRuntimeId()
     }
   }
@@ -267,7 +266,7 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileDetectBrowsers(): Promise<BrowserDetectProfilesResult> {
-    const det = await import('../../../browser/cookies/sources/browser-cookie-detection')
+    const det = await import('../../../browser/cookies/sources/installed-browser-detection')
     return {
       // Expose display metadata only; retain paths/keychain identifiers on the server.
       browsers: (await det.detectInstalledBrowsers()).map((browser) => ({

@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { unlink } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
-  updateBrowserSessionSnapshot,
+  updatePendingCookieImports,
   readBrowserSessionSnapshot,
   type BrowserSessionSnapshot,
   type PendingBrowserCookieImport
@@ -29,7 +29,7 @@ function persistCompletedBrowserCookieImports(
   snapshot: BrowserSessionSnapshot,
   completed: string[]
 ): Promise<void> {
-  return updateBrowserSessionSnapshot(path, defaultPartition, snapshot, (current) => {
+  return updatePendingCookieImports(path, defaultPartition, snapshot, (current) => {
     const pendingCookieImports = { ...current.pendingCookieImports }
     let changed = false
     for (const partition of completed) {

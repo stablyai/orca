@@ -137,7 +137,9 @@ function parseBrowserSessionMeta(
     pendingCookieImports[defaultPartition] = legacyPendingCookieDbPath
   }
   const defaultProfileId =
-    typeof data?.defaultProfileId === 'string' && data.defaultProfileId.length > 0
+    typeof data?.defaultProfileId === 'string' &&
+    data.defaultProfileId.length > 0 &&
+    data.defaultProfileId !== 'default'
       ? data.defaultProfileId
       : null
   const meta: BrowserSessionMeta = {
@@ -153,41 +155,28 @@ function parseBrowserSessionMeta(
 }
 
 async function metadataRevision(path: string): Promise<string> {
-  try {
-    const file = await stat(path, { bigint: true })
-    return `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`
-  } catch (error) {
-    if (!isFileMissing(error)) {
-      throw error
-    }
-    return 'missing'
-  }
+  const file = await stat(path, { bigint: true })
+  return `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`
 }
 
 export async function readBrowserSessionSnapshot(
   path: string,
   defaultPartition: string,
-  purpose: 'startup' | 'cookie-cleanup' | 'profile-choice'
+  purpose: 'startup' | 'cookie-cleanup'
 ): Promise<BrowserSessionSnapshot> {
   const previous = extensionIdsByPath.get(path)
   let snapshot: BrowserSessionSnapshot
   try {
     const revision = await metadataRevision(path)
-    if (revision === 'missing' && purpose === 'profile-choice') {
-      return { meta: emptyBrowserSessionMeta(), profilesRead: false, revision }
-    }
     snapshot = parseBrowserSessionMeta(
       await readFile(path, 'utf8'),
       defaultPartition,
-      purpose === 'profile-choice',
+      false,
       revision
     )
   } catch (error) {
     snapshot = { meta: emptyBrowserSessionMeta(), profilesRead: false }
     // A lock or a corrupt file should still allow a later read to recover the extension lists.
-    if (purpose === 'profile-choice') {
-      throw error
-    }
     if (!isFileMissing(error)) {
       return snapshot
     }
@@ -203,26 +192,19 @@ const snapshotWrites = new Map<string, Promise<void>>()
 const publishingSnapshots = new Map<string, string>()
 
 // Re-read only on conflict, and never write through a malformed or unreadable snapshot.
-export async function updateBrowserSessionSnapshot(
+export async function updatePendingCookieImports(
   path: string,
   defaultPartition: string,
-  snapshot: BrowserSessionSnapshot | undefined,
+  snapshot: BrowserSessionSnapshot,
   update: (
     current: BrowserSessionMeta
-  ) =>
-    | Pick<BrowserSessionMeta, 'pendingCookieImports' | 'pendingCookieDbPath'>
-    | Pick<BrowserSessionMeta, 'defaultProfileId'>
-    | null
+  ) => Pick<BrowserSessionMeta, 'pendingCookieImports' | 'pendingCookieDbPath'> | null
 ): Promise<void> {
   await runKeyedSerializedOperation(snapshotWrites, path, async () => {
-    const purpose = snapshot ? 'cookie-cleanup' : 'profile-choice'
-    let current = snapshot ?? (await readBrowserSessionSnapshot(path, defaultPartition, purpose))
-    for (let attempt = 0; ; attempt++) {
-      if (!current.revision && snapshot) {
-        return
-      }
+    let current = snapshot
+    for (let attempt = 0; current.revision; attempt++) {
       const patch = update(current.meta)
-      if (!patch || !current.revision) {
+      if (!patch) {
         return
       }
       const next = { ...current.meta, ...patch }
@@ -250,7 +232,7 @@ export async function updateBrowserSessionSnapshot(
       if (attempt >= 2) {
         throw new Error('browser_session_meta_changed')
       }
-      current = await readBrowserSessionSnapshot(path, defaultPartition, purpose)
+      current = await readBrowserSessionSnapshot(path, defaultPartition, 'cookie-cleanup')
     }
   })
 }
@@ -341,7 +323,7 @@ export function forgetBrowserSessionProfileMeta(
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
     profiles: meta.profiles.filter((entry) => entry?.id !== profile.id),
-    ...(meta.defaultProfileId === profile.id ? { defaultProfileId: 'default' } : {}),
+    ...(meta.defaultProfileId === profile.id ? { defaultProfileId: null } : {}),
     ...forgetPendingBrowserCookieImport(meta, profile.partition, defaultPartition),
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId

@@ -25,7 +25,7 @@ export type BrowserLinkDestination = {
   profileHostId: ExecutionHostId
   sessionProfileId: string | null
   sessionPartition: string | null
-  unverifiedProfile?: boolean
+  unverifiedProfile?: true
   reuseWebsite?: boolean
   resource:
     | { kind: 'website'; url: string }

@@ -15,7 +15,6 @@ import {
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
   readBrowserSessionSnapshot,
-  updateBrowserSessionSnapshot,
   type BrowserExtensionIdLists,
   type BrowserSessionMeta,
   type BrowserSessionMetaUpdate
@@ -32,6 +31,7 @@ import {
   clearProfilePendingCookieImport,
   createBrowserSessionProfile,
   deleteBrowserSessionProfile,
+  setDefaultBrowserSessionProfile,
   updateBrowserSessionProfileSource,
   type BrowserSessionProfileLifecycleContext
 } from './browser-session-profile-lifecycle'
@@ -67,7 +67,6 @@ class BrowserSessionRegistry {
   private metadataPathOverride: string | null = null
   private defaultPartition = ORCA_BROWSER_PARTITION
   private defaultProfileId: string | null = null
-  private removalGeneration = 0
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
   onProfilesChanged: BrowserSessionProfileLifecycleContext['onProfilesChanged'] | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
@@ -78,7 +77,6 @@ class BrowserSessionRegistry {
   }
 
   configureForOrcaProfile(options: BrowserSessionRegistryProfileOptions): void {
-    this.removalGeneration++
     this.activeOrcaProfileId = options.orcaProfileId
     this.metadataPathOverride = join(options.profileDirectory, BROWSER_SESSION_META_FILE_NAME)
     this.defaultPartition = getOrcaProfileBrowserDefaultPartition(options.orcaProfileId)
@@ -233,7 +231,8 @@ class BrowserSessionRegistry {
   }
 
   private syncDefaultProfileId(candidate: string | null): void {
-    this.defaultProfileId = candidate && this.profiles.has(candidate) ? candidate : null
+    this.defaultProfileId =
+      candidate && candidate !== 'default' && this.profiles.has(candidate) ? candidate : null
   }
 
   private lifecycleContext(): BrowserSessionProfileLifecycleContext {
@@ -247,14 +246,10 @@ class BrowserSessionRegistry {
         this.syncDefaultProfileId(meta.defaultProfileId)
       },
       persistMeta: (updates) => this.persistMeta(updates, true),
+      getDefaultProfileId: () => this.getDefaultProfileId(),
       setDefaultProfileId: (profileId) => this.syncDefaultProfileId(profileId),
       clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
-      onProfilesChanged: (change) => {
-        if (change?.deletedProfileId) {
-          this.removalGeneration++
-        }
-        this.onProfilesChanged?.(change)
-      },
+      onProfilesChanged: (change) => this.onProfilesChanged?.(change),
       defaultPartition: this.defaultPartition,
       activeOrcaProfileId: this.activeOrcaProfileId
     }
@@ -264,42 +259,12 @@ class BrowserSessionRegistry {
     clearProfilePendingCookieImport(this.metadataPath, this.defaultPartition, partition)
 
   getDefaultProfile = (): BrowserSessionProfile => this.profiles.get('default')!
-  // A stored 'default' is an explicit choice. Only an unset host can accept a desktop's old pick.
-  getConfiguredDefaultProfileId = (): string | null =>
-    this.defaultProfileId && this.profiles.has(this.defaultProfileId) ? this.defaultProfileId : null
   getDefaultProfileId = (): string | null =>
-    this.defaultProfileId === 'default' ? null : this.getConfiguredDefaultProfileId()
+    this.defaultProfileId && this.profiles.has(this.defaultProfileId) ? this.defaultProfileId : null
   getDefaultNewTabProfile = (): BrowserSessionProfile =>
     (this.defaultProfileId && this.profiles.get(this.defaultProfileId)) || this.getDefaultProfile()
-  async setDefaultProfile(profileId: string | null): Promise<BrowserSessionProfile | null> {
-    const id = profileId || 'default'
-    const { metadataPath, defaultPartition, removalGeneration } = this
-    let found = false
-    let changed = false
-    await updateBrowserSessionSnapshot(metadataPath, defaultPartition, undefined, (meta) => {
-      if (this.metadataPath !== metadataPath) {
-        return null
-      }
-      const entry =
-        id === 'default' ? undefined : meta.profiles.find((profile) => profile?.id === id)
-      // A delete can land while the snapshot is being read. Never re-register its old partition.
-      if (entry && !this.profiles.has(id) && removalGeneration === this.removalGeneration) {
-        this.hydrateFromPersisted([entry])
-      }
-      found = this.profiles.has(id) && (id === 'default' || !!entry)
-      changed = found && meta.defaultProfileId !== id
-      return changed ? { defaultProfileId: id } : null
-    })
-    const target = this.profiles.get(id)
-    if (!found || !target || this.metadataPath !== metadataPath) {
-      return null
-    }
-    if (changed || this.defaultProfileId !== id) {
-      this.defaultProfileId = id
-      this.onProfilesChanged?.({ type: 'browserProfilesChanged', defaultProfileSet: true })
-    }
-    return target
-  }
+  setDefaultProfile = (profileId: string | null): BrowserSessionProfile | null =>
+    setDefaultBrowserSessionProfile(this.lifecycleContext(), profileId)
   getProfile = (profileId: string): BrowserSessionProfile | null =>
     this.profiles.get(profileId) ?? null
   listProfiles = (): BrowserSessionProfile[] => [...this.profiles.values()]

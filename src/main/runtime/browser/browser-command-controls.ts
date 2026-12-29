@@ -65,13 +65,13 @@ export function createBrowserCommandControls(
       getDriver: (browserPageId) => browserDrivers.get(browserPageId),
       setDriver: (browserPageId, next) => browserDrivers.set(browserPageId, next),
       notifyRemoteViewersChanged: (browserPageId, hasRemoteViewers) =>
-        window.notifier?.browserRemoteViewersChanged?.(browserPageId, hasRemoteViewers)
+        window.notifier?.browserRemoteViewersChanged(browserPageId, hasRemoteViewers)
     },
     emulatorHost: createEmulatorHost(deps, owner)
   })
   const browserDrivers = new RuntimeBrowserDriverController({
     notifyChanged: (browserPageId, next) =>
-      window.notifier?.browserDriverChanged?.(browserPageId, next),
+      window.notifier?.browserDriverChanged(browserPageId, next),
     screencasts: edgeCommands
   })
   return { edgeCommands, browserDrivers, browserRpcRouting: createRpcRouting(deps, owner) }
@@ -106,11 +106,8 @@ function createBrowserCommandHost(
     markHeadlessBrowserSessionTabActive: (
       ...page: Parameters<CreatedBrowserTabSelection['select']>
     ) => tabEdits().markHeadlessBrowserSessionTabActive(...page),
-    notifyBrowserDefaultProfileSet: () =>
-      deps.events.emitClientEvent({ type: 'browserProfilesChanged', defaultProfileSet: true }),
-    notifyBrowserProfileDeleted: (profileId) =>
-      // A generic list refresh lets older clients write an unrelated saved default to orcad.
-      deps.events.emitClientEvent({ type: 'browserProfileDeleted', deletedProfileId: profileId }),
+    notifyBrowserProfilesChanged: (change) =>
+      deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change }),
     notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
       tabs().notifyMobileSessionTabsChanged(worktreeId),
     notifyBrowserPageList: (page) => owner.notifyBrowserPageList(page),

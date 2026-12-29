@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { BrowserSlice } from '../browser-slice-contract'
 import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -10,6 +11,7 @@ import {
   bumpDefaultBrowserProfileEpoch,
   getBrowserProfileHostId,
   getBrowserSettingsHostId,
+  getDefaultBrowserProfileChange,
   getDefaultBrowserProfileEpoch,
   setDefaultBrowserProfileSynced,
   updateDefaultBrowserProfileForHost
@@ -35,15 +37,17 @@ export function persistDefaultBrowserProfileOnHost(
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind === 'runtime') {
       try {
+        const change = getDefaultBrowserProfileChange(hostId)
         await callRuntimeRpc(
           { kind: 'environment', environmentId: parsed.environmentId },
           'browser.profileSetDefault',
           { profileId: normalized },
           { timeoutMs: 15_000 }
         )
-        return 'persisted'
+        // A newer notification owns the refresh, even when its list beats this reply.
+        return change === getDefaultBrowserProfileChange(hostId) ? 'persisted' : 'stale'
       } catch (error) {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_315)) {
           return 'unsupported'
         }
         return hasRuntimeRpcErrorCode(error, 'invalid_argument') ? 'invalid_profile' : 'failed'
@@ -121,7 +125,7 @@ export function createBrowserHostActions(
       }
       bumpDefaultBrowserProfileEpoch(hostId)
       setDefaultBrowserProfileSynced(hostId, outcome === 'persisted')
-      await updateDefaultBrowserProfileForHost(get, hostId, normalized)
+      await updateDefaultBrowserProfileForHost(get, hostId, () => normalized)
     }
   }
 }

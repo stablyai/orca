@@ -209,7 +209,7 @@ describe('teammate chat tabs', () => {
 
     const closing = fresh.call('mate-desk', 'agentSession.close', { sessionId: C })
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    await fresh.runtime.parts.chats.restoreStructuredAgentSessionTabs()
     expect(fresh.mine().chats).toEqual([B])
     for (const land of held.splice(0)) {
       await land()
@@ -250,7 +250,7 @@ describe('teammate own surfaces', () => {
 
     // It returns after a host restart still showing the page, as the host before the restart made it.
     const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -336,7 +336,7 @@ describe('teammate own surfaces', () => {
     placedBy = 'host-before-restart'
   ) {
     return r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -407,7 +407,7 @@ describe('teammate own surfaces', () => {
       await chatTabCommandsSettled()
       const fresh = await rig({ opened: await physicalReload(r) })
       if (rehydrated) {
-        fresh.runtime.rehydrateClientHostedBrowserPages()
+        fresh.runtime.parts.browser.rehydrateClientHostedBrowserPages()
       }
       const K = personWorkspaceKey({
         folderWorkspaceId: fresh.workspace.slice('folder:'.length),
@@ -539,7 +539,7 @@ describe('teammate terminal restart adoption', () => {
     const started: string[] = []
     startTerminalsOnTheHost(r)
     const controller = r.runtime.parts.ptyHost.ptyController!
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       spawn: async (args) => {
         const spawned = await controller.spawn!(args)

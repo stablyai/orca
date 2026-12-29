@@ -71,6 +71,7 @@ export function TaskPageLinearFilters({
     setNewLinearIssueTitle,
     setNewLinearIssueBody,
     setNewLinearIssueTeamId,
+    setNewLinearIssuePriority,
     setNewLinearIssueProjectId
   } = groups.newLinearIssue
   const { setTaskResumeState } = appStoreActions
@@ -143,6 +144,7 @@ export function TaskPageLinearFilters({
               ?.id
           setNewLinearIssueTeamId(projectTeamId ?? availableTeams[0]?.id ?? null)
           setNewLinearIssueProjectId(selectedLinearProject?.id ?? null)
+          setNewLinearIssuePriority(0)
           setNewLinearIssueOpen(true)
         }}
       />
@@ -182,17 +184,13 @@ export function TaskPageLinearFilters({
               }
             }
           }}
-          placeholder={
+          placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
+          aria-label={
             linearMode === 'in-orca'
               ? t(
                   'auto.components.TaskPage.linearHasWorktreeSearchPlaceholder',
                   'Filter issues linked to an Orca workspace...'
                 )
-              : t('auto.components.TaskPage.eec0c5c079', 'Search...')
-          }
-          aria-label={
-            linearMode === 'in-orca'
-              ? undefined
               : t(
                   'auto.components.new.workspace.SmartWorkspaceNameField.searchLinear',
                   'Search Linear issues'
@@ -234,7 +232,8 @@ export function TaskPageLinearFilters({
           ref={inputRef}
           value={linearProjectSearchInput}
           onChange={(e) => setLinearProjectSearchInput(e.target.value)}
-          placeholder={t('auto.components.TaskPage.0b65d3fb2c', 'Search Linear projects...')}
+          placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
+          aria-label={t('auto.components.TaskPage.0b65d3fb2c', 'Search Linear projects...')}
           density="compact"
           surface="background"
           inset="leadingIcon"

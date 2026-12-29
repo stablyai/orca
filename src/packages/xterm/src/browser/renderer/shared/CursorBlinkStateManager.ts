@@ -32,7 +32,7 @@ export class CursorBlinkStateManager extends Disposable {
     }));
     this._register(addDisposableListener(element, 'mousedown', () => this.restartBlinkAnimation()));
     this._register(_coreBrowserService.onWindowChange(() => this.restartBlinkAnimation()));
-    this._register(toDisposable(() => this._cancel?.()));
+    this._register(toDisposable(() => this._stop()));
   }
 
   public get isCursorVisible(): boolean {
@@ -58,25 +58,37 @@ export class CursorBlinkStateManager extends Disposable {
 
   public restartBlinkAnimation(): void {
     this._stop();
-    if (!this._focused || !this._viewportVisible || !this._blinking) {
+    if (!this._focused || !this._viewportVisible || !this._blinking || this._store.isDisposed) {
       return;
     }
-    const win = this._coreBrowserService.window;
+    const win: Window = this._coreBrowserService.window;
+    const idleAt = win.performance.now() + RendererConstants.CURSOR_BLINK_IDLE_TIMEOUT;
+    let idleTimeout: number | undefined;
     const interval = win.setInterval(() => {
+      // Orca: typing often restarts the interval before the idle timer is needed.
+      if (idleTimeout === undefined) {
+        const remaining = idleAt - win.performance.now();
+        if (remaining <= 0) {
+          this._stop();
+          return;
+        }
+        idleTimeout = win.setTimeout(() => this._stop(), Math.ceil(remaining));
+      }
       this._cursorVisible = !this._cursorVisible;
       this._onChange(this._cursorVisible);
     }, this._intervalMs);
-    const idleTimeout = win.setTimeout(() => this._stop(), RendererConstants.CURSOR_BLINK_IDLE_TIMEOUT);
     this._cancel = () => {
       win.clearInterval(interval);
-      win.clearTimeout(idleTimeout);
+      if (idleTimeout !== undefined) {
+        win.clearTimeout(idleTimeout);
+      }
     };
   }
 
   private _stop(): void {
     this._cancel?.();
     this._cancel = undefined;
-    if (!this._cursorVisible) {
+    if (!this._cursorVisible && !this._store.isDisposed) {
       this._cursorVisible = true;
       this._onChange(true);
     }

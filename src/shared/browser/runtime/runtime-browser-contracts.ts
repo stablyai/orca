@@ -110,7 +110,8 @@ export type BrowserFillResult = { filled: string }
 export type BrowserTypeResult = { typed: boolean }
 export type BrowserSelectResult = { selected: string }
 export type BrowserScrollResult = { scrolled: 'up' | 'down' }
-export type BrowserBackResult = { url: string; title: string }
+/** `moved` is false when history had no page in that direction; older hosts never send it. */
+export type BrowserBackResult = { url: string; title: string; moved?: boolean }
 export type BrowserReloadResult = { url: string; title: string }
 export type BrowserStopResult = { url: string; title: string }
 export type BrowserFindInPageResult = { activeMatchOrdinal: number; matches: number }
@@ -140,6 +141,8 @@ export type BrowserScreencastReadyResult = {
   tab: BrowserTabInfo
   // Echo of `frameAck: 1`: the host holds frames until the viewer acks them.
   frameAck?: true
+  /** The host accepts x/y directly on browser.mouseWheel. */
+  positionedWheel?: true
   // Echo of `binaryControl: 1`: the host accepts binary Ack and UpdateViewport control frames on this stream.
   binaryControl?: true
   /** Present only when asked with `pointerEvents: 1`; older hosts omit it. */
@@ -167,7 +170,11 @@ export type BrowserScreencastResult =
   | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
 
-export type BrowserEvalResult = { result: string; origin: string }
+export type BrowserEvalResult = {
+  result: string
+  origin: string
+  resultEncoding?: 'string' | 'json'
+}
 
 export type BrowserTabInfo = {
   generation?: number
@@ -224,10 +231,8 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
-  /** Configured new-tab profile. A null value means no saved choice. Older runtimes may omit it. */
+  /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
   defaultProfileId?: string | null
-  /** Explicit Default. Omit defaultProfileId so older desktops cannot migrate over a reset. */
-  defaultProfileReset?: true
   executorRuntimeId?: string
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }

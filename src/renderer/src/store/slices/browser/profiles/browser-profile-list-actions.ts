@@ -1,3 +1,4 @@
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type {
@@ -12,7 +13,6 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
   bumpDefaultBrowserProfileEpoch,
-  forgetDeletedBrowserProfile,
   getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
@@ -20,7 +20,6 @@ import {
   getDefaultBrowserProfileEpoch,
   getDefaultBrowserProfileForHost,
   hasSyncedDefaultBrowserProfile,
-  isAwaitingDefaultBrowserProfileListing,
   isDefaultBrowserProfileUnverified,
   profileListByHostUpdate,
   setDefaultBrowserProfileSynced,
@@ -29,20 +28,8 @@ import {
 import { persistDefaultBrowserProfileOnHost } from '../hosts/browser-host-actions'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
-export function createBrowserProfileListActions(
-  set: AppStoreSet,
-  get: AppStoreGet
-): Pick<
-  BrowserSlice,
-  | 'fetchBrowserSessionProfiles'
-  | 'createBrowserSessionProfile'
-  | 'deleteBrowserSessionProfile'
-  | 'dropDeletedBrowserSessionProfile'
-> {
-  // Why: change events can overlap fetches; only the latest listing per host may land, or an older one restores a deleted profile.
-  const latestListingByHost = new Map<ExecutionHostId, Set<string>>()
+function createProfileListUpdater(set: AppStoreSet, get: AppStoreGet) {
   const migratingDefaultProfileHosts = new Set<ExecutionHostId>()
-  const recheckingDefaultProfileHosts = new Set<ExecutionHostId>()
   const forgetDefaultProfileUnless = async (
     hostId: ExecutionHostId,
     isKept: (profileId: string) => boolean
@@ -55,12 +42,13 @@ export function createBrowserProfileListActions(
     }
   }
   // Why: a real listing always has Default, so an empty one (a web client's local host) proves nothing.
-  const landListing = async (
+  return async function landListing(
     hostId: ExecutionHostId,
     profiles: BrowserSessionProfile[],
     hostDefaultProfileId: string | null | undefined,
-    epoch: number
-  ): Promise<void> => {
+    epoch: number,
+    isLatest: () => boolean
+  ): Promise<void> {
     set((s) => profileListByHostUpdate(s, profiles, hostId))
     if (profiles.length === 0 || !get().settings) {
       return
@@ -73,11 +61,7 @@ export function createBrowserProfileListActions(
       }
       return forgetDefaultProfileUnless(pHost, has)
     }
-    // A local attempt bumps the epoch even on failure. Only a confirmed choice supersedes a host notice.
-    if (
-      getDefaultBrowserProfileEpoch(pHost) !== epoch &&
-      !isAwaitingDefaultBrowserProfileListing(pHost)
-    ) {
+    if (getDefaultBrowserProfileEpoch(pHost) !== epoch) {
       return
     }
     const hostDefault =
@@ -88,13 +72,10 @@ export function createBrowserProfileListActions(
     const syncSaved = (next: string | null) =>
       saved === next
         ? Promise.resolve()
-        : updateDefaultBrowserProfileForHost(get, pHost, (c) => (c === saved ? next : c))
-    if (
-      hostDefaultProfileId === null &&
-      !hasSyncedDefaultBrowserProfile(pHost) &&
-      saved &&
-      has(saved)
-    ) {
+        : updateDefaultBrowserProfileForHost(get, pHost, (c) =>
+            c === saved && isLatest() ? next : c
+          )
+    if (hostDefault === null && !hasSyncedDefaultBrowserProfile(pHost) && saved && has(saved)) {
       if (migratingDefaultProfileHosts.has(pHost)) {
         return
       }
@@ -107,7 +88,7 @@ export function createBrowserProfileListActions(
           if (getDefaultBrowserProfileEpoch(pHost) === epoch) {
             bumpDefaultBrowserProfileEpoch(pHost)
             if (res === 'invalid_profile') {
-              await syncSaved(null)
+              await forgetDefaultProfileUnless(pHost, (id) => id !== saved)
             }
           }
         }
@@ -116,105 +97,148 @@ export function createBrowserProfileListActions(
       }
       return
     }
-    setDefaultBrowserProfileSynced(pHost, true)
-    if (!isDefaultBrowserProfileUnverified(pHost)) {
-      return syncSaved(hostDefault)
-    }
-    await updateDefaultBrowserProfileForHost(get, pHost, hostDefault, saved)
-    // A sibling changed Settings while the write was queued. Confirm the host once before reusing tabs.
-    if (
-      isAwaitingDefaultBrowserProfileListing(pHost) &&
-      !latestListingByHost.has(hostId) &&
-      !recheckingDefaultProfileHosts.has(pHost) &&
-      !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
-    ) {
-      recheckingDefaultProfileHosts.add(pHost)
-      try {
-        await get().fetchBrowserSessionProfiles(hostId)
-      } finally {
-        recheckingDefaultProfileHosts.delete(pHost)
-      }
+    await syncSaved(hostDefault)
+    if (isLatest() && getDefaultBrowserProfileForHost(get(), pHost) === hostDefault) {
+      setDefaultBrowserProfileSynced(pHost, true)
     }
   }
+}
+
+export function createBrowserProfileListActions(
+  set: AppStoreSet,
+  get: AppStoreGet
+): Pick<
+  BrowserSlice,
+  'fetchBrowserSessionProfiles' | 'createBrowserSessionProfile' | 'deleteBrowserSessionProfile'
+> {
+  // Only the latest listing may land, minus deletions acknowledged while it was in flight.
+  const latestListingByHost = new Map<ExecutionHostId, Set<string>>()
+  const landListing = createProfileListUpdater(set, get)
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
     latestListingByHost.get(hostId)?.add(profileId)
-    set((s) => {
-      const profiles = getBrowserProfilesForHost(s, hostId)
-      const remaining = profiles.filter((profile) => profile.id !== profileId)
-      return remaining.length === profiles.length
-        ? s
-        : profileListByHostUpdate(s, remaining, hostId)
-    })
-    await forgetDeletedBrowserProfile(get, getBrowserProfileHostId(hostId), profileId)
+    set((s) =>
+      profileListByHostUpdate(
+        s,
+        getBrowserProfilesForHost(s, hostId).filter((profile) => profile.id !== profileId),
+        hostId
+      )
+    )
+    // A pending settings write may still install this profile.
+    await updateDefaultBrowserProfileForHost(get, getBrowserProfileHostId(hostId), (current) =>
+      current === profileId ? null : current
+    )
   }
   return {
-    dropDeletedBrowserSessionProfile: dropDeletedProfile,
-    fetchBrowserSessionProfiles: async (requestedHostId) => {
+    fetchBrowserSessionProfiles: async (requestedHostId, change) => {
       const hostId = requestedHostId ?? getBrowserSettingsHostId(get())
       const profileHostId = getBrowserProfileHostId(hostId)
-      const defaultProfileEpoch = getDefaultBrowserProfileEpoch(profileHostId)
-      const deleted = new Set<string>()
-      latestListingByHost.set(hostId, deleted)
-      const takeLatest = (): boolean =>
-        latestListingByHost.get(hostId) === deleted && latestListingByHost.delete(hostId)
-      const remaining = (profiles: BrowserSessionProfile[]) =>
-        deleted.size ? profiles.filter(({ id }) => !deleted.has(id)) : profiles
+      if (isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
+        return
+      }
+      const removed = new Set<string>()
+      latestListingByHost.set(hostId, removed)
+      const isLatest = (): boolean => latestListingByHost.get(hostId) === removed
+      const keep = (profiles: BrowserSessionProfile[]) =>
+        removed.size ? profiles.filter((profile) => !removed.has(profile.id)) : profiles
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
+        const canLand = () =>
+          isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+        const id = change?.deletedProfileId
+        const deleted =
+          typeof id === 'string' && id !== 'default' && id.trim() === id ? id : undefined
+        if (
+          change?.defaultProfileSet === true ||
+          (deleted && deleted === getDefaultBrowserProfileForHost(get(), hostId))
+        ) {
+          setDefaultBrowserProfileSynced(hostId, 'pending')
+        }
+        // Creating a profile can populate the cache while the host listing is still pending.
+        const setPending = (pending: boolean): void => {
+          const current = get().pendingBrowserProfileLists
+          if (Boolean(current[hostId]) !== pending) {
+            set({
+              pendingBrowserProfileLists: replaceRecordEntries<true | undefined>(current, [
+                [hostId, pending ? true : null]
+              ])
+            })
+          }
+        }
+        if (
+          !get().browserSessionProfilesByHostId[hostId]?.some((profile) => profile.id === 'default')
+        ) {
+          setPending(true)
+        }
         try {
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
-          const load = () =>
-            callRuntimeRpc(
+          if (deleted) {
+            await dropDeletedProfile(hostId, deleted)
+            if (!canLand()) {
+              return
+            }
+          }
+          const read = async () => {
+            const epoch = getDefaultBrowserProfileEpoch(profileHostId)
+            const result = await callRuntimeRpc(
               { kind: 'environment', environmentId: runtimeEnvironmentId },
               'browser.profileList',
               undefined,
               { timeoutMs: 15_000, expectedEnvironmentPairingRevision: pairingRevision }
             )
-          const result = await load().catch((error) => {
-            if (
-              latestListingByHost.get(hostId) === deleted &&
-              isAwaitingDefaultBrowserProfileListing(profileHostId) &&
-              !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
-            ) {
-              return load()
-            }
-            throw error
-          })
-          // Server never observes client imports; overlay desktop-tracked import badges onto each environment’s jar.
-          const clientImportSources = await window.api.browser
-            .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
-            .catch((): Record<string, BrowserSessionProfileSource> => ({}))
-          const profiles = remaining(result.profiles).map((profile) =>
-            !profile.source && clientImportSources?.[profile.id]
-              ? { ...profile, source: clientImportSources[profile.id] }
-              : profile
-          )
-          if (takeLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
-            await landListing(
-              hostId,
-              profiles,
-              result.defaultProfileReset ? 'default' : result.defaultProfileId,
-              defaultProfileEpoch
+            // Server never observes client imports; overlay desktop-tracked import badges onto each environment’s jar.
+            const clientImportSources = await window.api.browser
+              .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
+              .catch((): Record<string, BrowserSessionProfileSource> => ({}))
+            const profiles = keep(result.profiles).map((profile) =>
+              !profile.source && clientImportSources?.[profile.id]
+                ? { ...profile, source: clientImportSources[profile.id] }
+                : profile
             )
+            if (canLand()) {
+              await landListing(hostId, profiles, result.defaultProfileId, epoch, canLand)
+            }
+            return {
+              hostId,
+              environmentId: runtimeEnvironmentId,
+              pairingRevision,
+              profiles,
+              executorRuntimeId: result.executorRuntimeId
+            }
           }
-          return {
-            hostId,
-            environmentId: runtimeEnvironmentId,
-            pairingRevision,
-            profiles,
-            executorRuntimeId: result.executorRuntimeId
+          // Retry once if the list failed or a concurrent settings write kept the old default.
+          const shouldRetry = () => canLand() && isDefaultBrowserProfileUnverified(hostId)
+          try {
+            const result = await read()
+            if (!shouldRetry()) {
+              return result
+            }
+            // A failed default refresh does not invalidate the listing we just received.
+            return await read().catch(() =>
+              canLand() ? { ...result, profiles: keep(result.profiles) } : undefined
+            )
+          } catch (error) {
+            if (!shouldRetry()) {
+              throw error
+            }
           }
+          return await read()
         } catch {
-          // A host removed while its listing was out keeps no empty list behind.
-          if (takeLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
+          // A deletion already updated the cache. Other failures mark the profile picker unavailable.
+          if (!deleted && canLand()) {
             set((s) => profileListByHostUpdate(s, [], hostId))
+          }
+        } finally {
+          if (isLatest()) {
+            latestListingByHost.delete(hostId)
+            setPending(false)
           }
         }
         return
       }
       try {
+        const defaultProfileEpoch = getDefaultBrowserProfileEpoch(profileHostId)
         const [localProfiles, hostDefaultProfileId] = await Promise.all([
           window.api.browser.sessionListProfiles(),
           window.api.browser.sessionGetDefaultProfile?.()
@@ -229,11 +253,21 @@ export function createBrowserProfileListActions(
         const profiles = sshSources
           ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
           : localProfiles
-        if (takeLatest()) {
-          await landListing(hostId, remaining(profiles), hostDefaultProfileId, defaultProfileEpoch)
+        if (isLatest()) {
+          await landListing(
+            hostId,
+            keep(profiles),
+            hostDefaultProfileId,
+            defaultProfileEpoch,
+            isLatest
+          )
         }
       } catch {
-        takeLatest()
+        /* best-effort — stale profile list is preferable to a crash */
+      } finally {
+        if (isLatest()) {
+          latestListingByHost.delete(hostId)
+        }
       }
       return undefined
     },
@@ -243,17 +277,34 @@ export function createBrowserProfileListActions(
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
-      try {
-        const profile = runtimeEnvironmentId
-          ? (
-              await callRuntimeRpc(
-                { kind: 'environment', environmentId: runtimeEnvironmentId },
-                'browser.profileCreate',
-                { scope, label },
-                { timeoutMs: 15_000 }
+      if (runtimeEnvironmentId) {
+        try {
+          const result = await callRuntimeRpc(
+            { kind: 'environment', environmentId: runtimeEnvironmentId },
+            'browser.profileCreate',
+            { scope, label },
+            { timeoutMs: 15_000 }
+          )
+          const profile = result.profile
+          if (profile) {
+            set((s) => ({
+              ...profileListByHostUpdate(
+                s,
+                [...getBrowserProfilesForHost(s, hostId), profile],
+                hostId
               )
-            ).profile
-          : await window.api.browser.sessionCreateProfile({ scope, label })
+            }))
+          }
+          return profile
+        } catch {
+          return null
+        }
+      }
+      try {
+        const profile = await window.api.browser.sessionCreateProfile({
+          scope,
+          label
+        })
         if (profile) {
           set((s) => ({
             ...profileListByHostUpdate(
@@ -272,17 +323,24 @@ export function createBrowserProfileListActions(
     deleteBrowserSessionProfile: async (profileId) => {
       const hostId = getBrowserSettingsHostId(get())
       const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
+      if (runtimeEnvironmentId) {
+        try {
+          const result = await callRuntimeRpc(
+            { kind: 'environment', environmentId: runtimeEnvironmentId },
+            'browser.profileDelete',
+            { profileId },
+            { timeoutMs: 15_000 }
+          )
+          if (result.deleted) {
+            await dropDeletedProfile(hostId, profileId)
+          }
+          return result.deleted
+        } catch {
+          return false
+        }
+      }
       try {
-        const ok = runtimeEnvironmentId
-          ? (
-              await callRuntimeRpc(
-                { kind: 'environment', environmentId: runtimeEnvironmentId },
-                'browser.profileDelete',
-                { profileId },
-                { timeoutMs: 15_000 }
-              )
-            ).deleted
-          : await window.api.browser.sessionDeleteProfile({ profileId })
+        const ok = await window.api.browser.sessionDeleteProfile({ profileId })
         if (ok) {
           await dropDeletedProfile(hostId, profileId)
         }
