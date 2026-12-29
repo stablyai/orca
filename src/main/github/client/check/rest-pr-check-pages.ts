@@ -9,6 +9,11 @@ import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'
 import { assertRateLimitBudget } from '../lookup/pr-lookup-rate-limit'
 import { isPendingApprovalSuiteWithoutRuns, PENDING_APPROVAL_ROLLUP_ROW } from './pr-check-rollup'
+import {
+  actionsCheckKey,
+  supersededActionsRuns,
+  type ActionsCheckRun
+} from './pr-check-superseded-runs'
 
 const checkRunSchema = lazyZodSchema(() =>
   z.object({
@@ -146,12 +151,8 @@ async function readActionsJobsAsCheckRuns(
   pageLimit?: number
 ): Promise<z.infer<typeof checkRunSchema>[]> {
   const runs = await readHeadWorkflowRuns(repository, headSha, options, noCache, pageLimit)
-  const entries: {
-    key: string | null
-    checkRunId: number
-    workflowRunId: number
-    checkRun: z.infer<typeof checkRunSchema>
-  }[] = []
+  const checkRuns: z.infer<typeof checkRunSchema>[] = []
+  const actionsRuns: (ActionsCheckRun | null)[] = []
   for (const run of runs) {
     const jobs = await readPages(
       repository,
@@ -163,33 +164,24 @@ async function readActionsJobsAsCheckRuns(
       pageLimit
     )
     for (const job of jobs) {
-      entries.push({
-        // Match withoutSupersededCheckRuns: keep the newest run of each (workflow, event, job).
-        key:
-          typeof job.id === 'number' && typeof run.workflow_id === 'number'
-            ? JSON.stringify([run.workflow_id, run.event ?? '', job.name ?? ''])
-            : null,
-        checkRunId: job.id ?? -1,
-        workflowRunId: run.id,
-        checkRun: {
-          ...job,
-          details_url: job.html_url,
-          check_suite: run.check_suite_id ? { id: run.check_suite_id } : null
-        }
+      checkRuns.push({
+        ...job,
+        details_url: job.html_url,
+        check_suite: run.check_suite_id ? { id: run.check_suite_id } : null
       })
+      actionsRuns.push(
+        typeof job.id === 'number' && typeof run.workflow_id === 'number'
+          ? {
+              key: actionsCheckKey(run.workflow_id, run.event, job.name),
+              checkRunId: job.id,
+              workflowRunId: run.id
+            }
+          : null
+      )
     }
   }
-  const newest = new Map<string, { checkRunId: number; workflowRunId: number }>()
-  for (const entry of entries) {
-    if (entry.key !== null && entry.checkRunId > (newest.get(entry.key)?.checkRunId ?? -1)) {
-      newest.set(entry.key, { checkRunId: entry.checkRunId, workflowRunId: entry.workflowRunId })
-    }
-  }
-  return entries
-    .filter(
-      (entry) => entry.key === null || newest.get(entry.key)?.workflowRunId === entry.workflowRunId
-    )
-    .map((entry) => entry.checkRun)
+  const superseded = supersededActionsRuns(actionsRuns)
+  return checkRuns.filter((_, index) => !superseded[index])
 }
 
 export async function readRestPRCheckRuns(
