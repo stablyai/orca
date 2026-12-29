@@ -10,7 +10,7 @@ import type { MarkdownCarouselImageContext } from '../../document-images/markdow
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
 const MAX_IMAGE_SIZES = 512
-const imageSizes = new Map<string, ImageBox>()
+const imageSizes = new Map<string, ImageBox & { inTable: boolean }>()
 
 export type MarkdownPreviewImageContextValue = {
   imageContext: MarkdownCarouselImageContext
@@ -66,7 +66,8 @@ export function MarkdownPreviewImage({
       }
       const { width, height } = loaded.element.getBoundingClientRect()
       if (width > 0 && height > 0) {
-        setWithLRU(imageSizes, loaded.sizeKey, { width, height }, MAX_IMAGE_SIZES)
+        const inTable = loaded.element.closest('table') !== null
+        setWithLRU(imageSizes, loaded.sizeKey, { width, height, inTable }, MAX_IMAGE_SIZES)
       }
     },
     []
@@ -78,12 +79,17 @@ export function MarkdownPreviewImage({
     return box && !(resolvedSrc && isImageAvailable(resolvedSrc)) ? { sizeKey, box } : null
   })
   const reserve = reserved && reserved.sizeKey === sizeKey && status !== 'failed'
+  const box = reserve ? reservedImageBoxStyle(reserved.box) : null
+  // An authored width follows the pane, but in a table it would widen the column until load.
+  if (box && props.width != null && !reserved?.box.inTable) {
+    box.width = undefined
+  }
   return (
     <img
       {...props}
       src={resolvedSrc}
       alt={alt ?? ''}
-      style={reserve ? { ...props.style, ...reservedImageBoxStyle(reserved.box) } : props.style}
+      style={box ? { ...box, ...props.style } : props.style}
       onLoad={(event) => {
         loadedImage.current = sizeKey ? { sizeKey, element: event.currentTarget } : null
         setReserved(null)
