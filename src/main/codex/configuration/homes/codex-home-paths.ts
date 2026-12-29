@@ -8,12 +8,12 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
-  rmSync,
   symlinkSync,
   unlinkSync
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 import {
   clearCopiedResourceMarker,
   isSameCopySource,
@@ -247,7 +247,7 @@ function copySystemCodexResourceAsOwnedFallback(
   // The fixed name lets the next copy clear what a crash left.
   const copyPath = isInstructions ? `${targetPath}.orca-copy.tmp` : targetPath
   try {
-    rmSync(copyPath, { recursive: true, force: true })
+    removeTreeKeepingLinkTargetsSync(copyPath)
     cpSync(sourcePath, copyPath, {
       recursive: true,
       force: false,
@@ -263,7 +263,7 @@ function copySystemCodexResourceAsOwnedFallback(
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
-      rmSync(copyPath, { recursive: true, force: true })
+      removeTreeKeepingLinkTargetsSync(copyPath)
     } catch (cleanupError) {
       console.warn(
         '[codex-home] Failed to remove incomplete resource copy:',
@@ -305,7 +305,7 @@ function discardResourceCopy(
       return true
     }
   }
-  rmSync(targetPath, { recursive: true, force: true })
+  removeTreeKeepingLinkTargetsSync(targetPath)
   return true
 }
 

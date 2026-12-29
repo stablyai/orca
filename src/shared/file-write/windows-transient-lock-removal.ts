@@ -1,8 +1,9 @@
 // Windows handles from AV/indexers/children/DLLs can briefly outlive deletion. Share bounded EBUSY/ENOTEMPTY/EPERM retries with teardown so passing tests do not fail during cleanup.
 
 import type { RmOptions } from 'node:fs'
-import { rmSync } from 'node:fs'
+import { lstatSync, readdirSync, rmSync, unlinkSync } from 'node:fs'
 import { rm as nodeRm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const WINDOWS_RM_MAX_RETRIES = 8
@@ -34,17 +35,44 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
-export function removeTreeSync(targetPath: string): void {
+function unlinkTreeLinks(path: string): void {
+  const stats = lstatSync(path, { throwIfNoEntry: false })
+  if (stats?.isSymbolicLink()) {
+    unlinkSync(path)
+  } else if (stats?.isDirectory()) {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      if (!entry.isFile()) {
+        unlinkTreeLinks(join(path, entry.name))
+      }
+    }
+  }
+}
+
+/**
+ * Recursive `rmSync` for a folder that may hold links. Electron's own (libc++ `remove_all`) deletes the
+ * files behind a Windows junction, so links go first; if one can't be removed, this throws before deleting.
+ */
+export function removeTreeKeepingLinkTargetsSync(
+  path: string,
+  retry: Pick<RmOptions, 'maxRetries' | 'retryDelay'> = {}
+): void {
   // Bun on Windows empties the cwd for rm('') (oven-sh/bun#47420); match Node's no-op.
-  if (targetPath === '') {
+  if (path === '') {
     return
   }
+  if (process.platform === 'win32') {
+    unlinkTreeLinks(path)
+  }
+  rmSync(path, { ...retry, recursive: true, force: true })
+}
+
+export function removeTreeSync(targetPath: string): void {
   const options = transientLockRemovalOptions()
   const extraAttempts = process.platform === 'win32' ? WINDOWS_RM_MAX_RETRIES : 0
   let attempt = 0
   for (;;) {
     try {
-      rmSync(targetPath, options)
+      removeTreeKeepingLinkTargetsSync(targetPath, options)
       return
     } catch (error) {
       // Mocks or handles outliving Node’s inner retries can still throw; force suppresses only ENOENT.
@@ -64,7 +92,7 @@ export async function removeTree(
   targetPath: string,
   options: { rm?: AsyncRm; signal?: AbortSignal } = {}
 ): Promise<void> {
-  // Same Bun rm('') cwd wipe as removeTreeSync.
+  // Same Bun rm('') cwd wipe as removeTreeKeepingLinkTargetsSync.
   if (targetPath === '') {
     return
   }

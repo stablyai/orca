@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
+  removeTreeKeepingLinkTargetsSync,
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
 } from '../../../shared/file-write/windows-transient-lock-removal'
@@ -97,9 +98,7 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
 
 function removeManagedHomeTreeSync(targetPath: string): void {
   // Retry transient Windows locks held by login descendants to avoid orphaning the home.
-  rmSync(targetPath, {
-    recursive: true,
-    force: true,
+  removeTreeKeepingLinkTargetsSync(targetPath, {
     maxRetries: WINDOWS_RM_MAX_RETRIES,
     retryDelay: WINDOWS_RM_RETRY_DELAY_MS
   })
