@@ -116,6 +116,10 @@ export function NativeChatWorkingStatus({
       />
     ) : null
   const active = workedSeconds == null && !pendingLabel
+  const activity =
+    workedSeconds == null && pendingLabel ? (
+      <div className="min-w-0 grow @max-[18em]/turn:col-span-full">{pendingLabel}</div>
+    ) : null
   const content = bot?.showName ? (
     <>
       <span className="flex min-w-0 items-center gap-2 @max-[18em]/turn:gap-1">
@@ -124,15 +128,17 @@ export function NativeChatWorkingStatus({
           {bot.name}
         </span>
       </span>
-      <span className="flex min-w-0 items-center gap-1 text-balance @max-[18em]/turn:col-span-full @max-[18em]/turn:text-xs">
-        {pendingLabel ?? label}
-        {caret}
-      </span>
+      {activity ?? (
+        <span className="flex min-w-0 items-center gap-1 text-balance @max-[18em]/turn:col-span-full @max-[18em]/turn:text-xs">
+          {pendingLabel ?? label}
+          {caret}
+        </span>
+      )}
     </>
   ) : (
     <>
       {identity}
-      <span className="min-w-0">{pendingLabel ?? label}</span>
+      {activity ?? <span className="min-w-0">{pendingLabel ?? label}</span>}
       {caret}
     </>
   )
