@@ -30671,7 +30671,14 @@
       "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。",
       "windowNotPaused": "未移動任何內容，因為 Orca 無法暫停其視窗「{{window}}」。請再試一次。如果問題持續發生，請先關閉該視窗。",
       "distroReplaced": "自 Orca 上次使用以來，{{distro}} 已被取代、還原或重新匯入，因此未移動任何內容。若要以其目前狀態繼續，請在設定中對 {{distro}} 主機選擇「移到主機」。",
-      "distroUnverified": "Orca 無法透過 Windows 確認 {{distro}} 是否仍是同一個發行版，因此未移動任何內容。請再試一次。"
+      "distroUnverified": "Orca 無法透過 Windows 確認 {{distro}} 是否仍是同一個發行版，因此未移動任何內容。請再試一次。",
+      "tooLargeRunHistory": "這些專案的自動化執行歷程過大，無法一次移動（{{size}}，上限 {{limit}}）。",
+      "tooLargeProjects_other": "這 {{count}} 個專案的已儲存狀態過大，無法一次移動（{{size}}，上限 {{limit}}）。",
+      "tooLargeMostlyRunHistory": "其中大部分是自動化執行歷程。",
+      "tooLargeRunHistoryStep": "請每次移動較少的專案，或刪除不再需要的自動化（其執行歷程也會一併刪除）。",
+      "tooLargeDetailsStep": "其中大部分是工作區詳細資訊，例如筆記和審查留言。請每次移動較少的專案，或先刪除不再需要的工作區。",
+      "tooLargeTabsStep": "請每次移動較少的專案，或先關閉未使用的分頁並清除舊的終端機歷史記錄。",
+      "tooLargeStep": "請每次移動較少的專案。"
     },
     "step": {
       "preparing": "準備中",
