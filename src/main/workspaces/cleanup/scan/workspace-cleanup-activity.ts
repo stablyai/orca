@@ -221,8 +221,10 @@ function parseNewestReflogEntryAt(reflog: string): number | null {
   if (newest === undefined) {
     return 0
   }
-  // The timezone anchors the capture; Git writes no tab after it when the entry has no message.
-  const seconds = /\s(\d{1,11})\s[-+]\d{4}(?:\t|\r?$)/.exec(newest)?.[1]
+  // The last header counts: Git appends to a cut-off line. An entry without a message has no tab.
+  const seconds = /^[0-9a-f]{40}.*[0-9a-f]{40} [^>]*> (\d{1,11}) [-+]\d{4}(?:\t|\r?$)/.exec(
+    newest
+  )?.[1]
   return seconds === undefined ? null : Number(seconds) * 1000
 }
 
