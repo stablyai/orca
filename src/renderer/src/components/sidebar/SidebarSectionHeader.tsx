@@ -4,6 +4,7 @@ import type { SidebarSection } from '../../../../shared/sidebar-section-order'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { animateSidebarSectionFold, SidebarSectionFoldChevron } from './sidebar-section-fold'
 
@@ -96,6 +97,12 @@ export function SidebarSectionHeader({
               <button
                 ref={setActivatorNodeRef}
                 {...listeners}
+                {...keepPaneFocusPressProps}
+                onMouseDown={(event) => {
+                  // dnd-kit skips a press that is already prevented.
+                  listeners?.onMouseDown?.(event)
+                  keepPaneFocusPressProps.onMouseDown(event)
+                }}
                 type="button"
                 className="peer absolute inset-0 rounded-md enabled:cursor-pointer focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                 aria-label={fold.label}

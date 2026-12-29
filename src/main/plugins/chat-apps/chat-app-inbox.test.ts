@@ -73,6 +73,8 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   const { chatAppStatePath } = await import('./chat-app-state-store')
   const { ExternalConversationSeam } =
     await import('../../external-conversations/external-conversation-seam')
+  const { quietSeamDeps } =
+    await import('../../external-conversations/external-conversation-seam-deps.test-fixture')
   const { DeliveryReceipts } =
     await import('../../external-conversations/external-conversation-delivery-receipts')
   bindChatAppPlugins(world.plugin.service)
@@ -84,17 +86,16 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
     asking,
     onSend: (save) => onSend(save)
   })
-  const seam = new ExternalConversationSeam({
-    store: testFolders(
-      () => folder,
-      (next) => (folder = next)
-    ),
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    chatHost: () => chat
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store: testFolders(
+        () => folder,
+        (next) => (folder = next)
+      ),
+      receipts: new DeliveryReceipts(() => db),
+      chatHost: () => chat
+    })
+  )
   const journal = testReplies(
     chats,
     () => owed,

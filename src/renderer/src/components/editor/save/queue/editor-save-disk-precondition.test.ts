@@ -35,7 +35,8 @@ const PATH = GUARDED_PATH
 const STAGE_SCOPE = {
   worktreeId: 'wt-1',
   worktreePath: '/repo',
-  repoTarget: { kind: 'local' }
+  repoTarget: { kind: 'local' },
+  connectionId: undefined
 } as const
 
 const openFile = openGuardedFile
@@ -166,6 +167,80 @@ describe('editor saves guarded by the disk precondition', () => {
       expect(store.getState().editorDrafts['/repo/deleted.ts']).toBe('unrelated edit')
     } finally {
       cleanup()
+    }
+  })
+
+  // Data loss: staging one host's copy of a workspace wrote an unsaved draft to the other host's file.
+  it('does not let Stage on one host write a draft of the same workspace on another host', async () => {
+    const disk = stubGuardedDisk({ [PATH]: 'original' })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: 'local',
+      worktreesByRepo: {
+        repo: (['local', 'ssh:box'] as const).map((hostId) =>
+          makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId })
+        )
+      },
+      gitStatusByWorktree: { 'wt-1': [{ path: 'file.ts', status: 'modified', area: 'unstaged' }] }
+    })
+    openFile(store, { baseline: 'original', draft: 'local edit' })
+
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      await saveEditorsBeforeStage({ ...STAGE_SCOPE, connectionId: 'box' }, 'all')
+      expect(disk.files.get(PATH)).toBe('original')
+      await saveEditorsBeforeStage(STAGE_SCOPE, 'all')
+      expect(disk.files.get(PATH)).toBe('local edit')
+    } finally {
+      cleanup()
+    }
+  })
+
+  // Data loss: the commit left out text typed in the file's own window, without a word.
+  it('does not let Stage go on when another window could not save its text of the file', async () => {
+    stubGuardedDisk({ [PATH]: 'original' })
+    Object.assign(window.api, {
+      ownership: {
+        listOtherWindowTabs: async () => [
+          { windowKey: 'main', isWindowOpen: false, filePath: PATH, fileHostId: 'local' },
+          { windowKey: 'tab-3', isWindowOpen: true, filePath: PATH, fileHostId: 'ssh:box' },
+          {
+            windowKey: 'tab-2',
+            isWindowOpen: true,
+            filePath: '/repo/other.ts',
+            fileHostId: 'local'
+          },
+          { windowKey: 'tab-1', isWindowOpen: true, filePath: PATH, fileHostId: 'local' }
+        ]
+      }
+    })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      worktreesByRepo: { repo: [makeWorktree({ id: 'wt-1', repoId: 'repo', hostId: 'local' })] },
+      gitStatusByWorktree: {
+        'wt-1': ['file.ts', 'other.ts'].map((path) => ({
+          path,
+          status: 'modified',
+          area: 'unstaged'
+        }))
+      }
+    })
+    const asked: string[] = []
+    const otherWindow = new BroadcastChannel('orca:save-editors-before-stage')
+    otherWindow.onmessage = ({ data: { id, windowKey, scope, paths } }) => {
+      asked.push(`${windowKey} saves ${paths} on ${scope.hostId}`)
+      if (asked.length === 2) {
+        otherWindow.postMessage({ kind: 'answer', id, windowKey, error: 'cannot save' })
+      }
+    }
+    try {
+      await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow('cannot save')
+      expect(asked).toEqual(['tab-1 saves file.ts on local', 'tab-2 saves other.ts on local'])
+    } finally {
+      otherWindow.close()
     }
   })
 

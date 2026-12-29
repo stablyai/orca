@@ -16,6 +16,7 @@ import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-map
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { releaseWslDistroWorkAfterAct } from '../../../wsl/discovery/wsl-distro-act-release'
 import { wslBridgeOfflineSubjectOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { isTaskFolderMemberDeleted } from '../task-folder/deleted-task-folder-member'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
@@ -178,16 +179,25 @@ async function collectStatus(
       throw new Error('Workspace metadata not found on local host')
     }
     await authorizeAsync(meta.taskFolderRoot)
-    const authorizedMembers = await authorizeMembers(
-      statusMembers(meta.taskFolderMembers, args.memberRootPath)
+    const members = statusMembers(meta.taskFolderMembers, args.memberRootPath) ?? []
+    const authorizedMembers = (await authorizeMembers(members)) ?? []
+    const { taskFolderRoot } = meta
+    const { worktreeId } = args
+    const missing = members.filter((member) => !authorizedMembers.includes(member))
+    const deleted = await Promise.all(
+      missing.map((member) => isTaskFolderMemberDeleted(member, { taskFolderRoot, worktreeId }))
     )
-    return collectMultiRepoWorkspaceStatus({
+    const deletedMemberIds = missing
+      .filter((_, index) => deleted[index])
+      .map((member) => member.memberId)
+    const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
       discoverNested: args.memberRootPath === undefined && args.discoverNested,
       discoveryOptions,
       refusedMembers
     })
+    return deletedMemberIds.length > 0 ? { ...snapshot, deletedMemberIds } : snapshot
   }
   // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
   await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })

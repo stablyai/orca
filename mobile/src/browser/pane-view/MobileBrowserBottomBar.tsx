@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -178,8 +179,8 @@ function AddressPill({
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}
-        // Browser reads inputMode, not native keyboardType; keep it undefined on native where it would override URL keyboard.
-        inputMode={Platform.OS === 'web' ? 'url' : undefined}
+        // Android WebView ignores enterkeyhint on type=url and moves focus to the page input.
+        inputMode={Platform.OS === 'web' && hostOs() !== 'android' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
         placeholder={t('browser.addressField.urlPlaceholder', 'URL')}

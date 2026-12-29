@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { ChatDone, ChatOutgoing } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { LocalActionContext, LocalTurnPerson } from '../../local-connectors/chat-actions'
+import type { LocalActionContext } from '../../local-connectors/chat-actions'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { ChatAppActions } from './chat-app-actions'
 import { ChatAppOutbox } from './chat-app-outbox'
@@ -25,7 +26,8 @@ let app: Pick<PluginChatConnection, 'can' | 'openDirect' | 'find' | 'isMember'>
 let actions: ChatAppActions
 /** Who is in which group, as the app says it. */
 let inside: Record<string, string[]>
-let whom: LocalTurnPerson
+let whom: BotRequestAsker
+let verified: boolean
 /** The account's connection, as it comes and goes. */
 let connect: () => void
 let disconnect: () => void
@@ -36,6 +38,7 @@ beforeEach(() => {
   sent = []
   inside = {}
   whom = { kind: 'owner' }
+  verified = true
   bot = makeTestBot({
     id: 'bot-1',
     pluginAccounts: [{ id: ID, pluginKey: 'acme.my-app', appName: 'My App', owner: NOOR }],
@@ -116,7 +119,7 @@ async function answerTo(
     : null
   return actions.act(
     { verb, ref, args: verb === 'post' ? { text } : {} },
-    { bot, runtime: {}, wakingTarget, whom: async () => whom }
+    { bot, runtime: { parts: { bots: {} } }, wakingTarget, readIsFor: async () => whom, verified }
   )
 }
 async function act(...asked: Parameters<typeof answerTo>) {
@@ -178,7 +181,7 @@ it('reaches for somebody who may only ask no group that they are not in', async 
   bot.members = [listed('ben'), listed('room4', 'group')]
   app.can = ['isMember', 'openDirect']
   expect(await refs('launch')).toEqual(['room4:group', 'room2:group', 'room1:group'])
-  whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID }
+  whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID, role: 'member' }
   expect(await refs('launch')).toEqual(['room1:group'])
   expect(await act('post', 'launch')).toMatchObject({ target: {} })
   expect(chats()).toEqual(['room1'])
@@ -196,8 +199,12 @@ it('reaches for somebody who may only ask no group that they are not in', async 
     expect(await refs('launch')).toEqual([])
     expect(await refs()).toEqual(['noor:person', 'ben:person'])
   }
-  // The owner hears what to do about it.
+  // Another program that says it is this chat reaches no more than those.
   whom = { kind: 'owner' }
+  verified = false
+  expect(await refs('launch')).toEqual([])
+  verified = true
+  // The owner hears what to do about it.
   app.isMember = async () => ({ kind: 'never', why: 'refused' })
   expect(message(await answerTo('post', `plugin:${ID}:room2:group`))).toContain('not in Launch')
 })
