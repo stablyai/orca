@@ -1,13 +1,14 @@
 {
   "arms": {
     "base": "936d16c9b179710a104ad5d117e773a95efef05b",
-    "fix": "5ceaba6c008132f6658f8176ad0de149ed00bb1d",
-    "evMain": "73c6eb466b5d20be385ee6bfd06b4723663c9520",
-    "bothMain": "a9f799a2e4cec421812777463fecf8d6a7e87d16",
-    "setStore": "7f7eed00d9f8e20c2d457fc9a255822a6ed99f6c"
+    "pr": "e771668370112e1ac4f8abfa259a58676eebc413",
+    "fix": "028ed5d535217ecd02554746c7445efb9042270c"
   },
-  "rounds": 18,
+  "rounds": 12,
   "only": {
-    "page": "read logs,parse marks,read marks,parse wide,read wide,parse linkrow,read linkrow,open"
+    "page": "parse seq,read seq,parse logs,read logs,parse marks,read marks,parse wide,read wide,parse tui,read tui,parse linkrow,read linkrow,open",
+    "bun": "parse logs,parse marks,snapshot marks,restore marks,parse wide,snapshot wide,parse linkrow,open",
+    "node": "parse marks,snapshot marks,restore marks,parse linkrow,snapshot linkrow,open",
+    "nodeFast": "parse seq,snapshot seq,restore seq,parse logs,snapshot logs,restore logs,parse marks,snapshot marks,restore marks,parse wide,snapshot wide,restore wide,parse tui,snapshot tui,restore tui,parse linkrow,open"
   }
 }
