@@ -40,9 +40,9 @@ import { SimpleSectionBlock } from '../../home/list-style/SimpleSectionHeading'
 import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
 import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
 import {
-  useChildrenNeedingYou,
   useCombinedFoldPhase,
-  useInactiveFolds
+  useInactiveFolds,
+  useLineageChildFacts
 } from '../../home/list-style/use-simple-workspace-parts'
 import { useLineageFolds } from '../../home/list-style/use-lineage-folds'
 import { useActiveWorktreeScroll } from '../../hooks/use-active-worktree-scroll'
@@ -106,12 +106,21 @@ export function HostWorkspaceList({
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
-  const childrenNeedingYou = useChildrenNeedingYou(displayWorktrees, getWorktreeRowIdentity)
+  const { childrenNeedingYou, hiddenActivityAt } = useLineageChildFacts(
+    displayWorktrees,
+    getWorktreeRowIdentity
+  )
   const holdsAttention = useCallback(
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(getWorktreeRowIdentity(row)) ?? 0) > 0,
     [childrenNeedingYou]
   )
-  const inactive = useInactiveFolds(sections, !isSearching, holdsAttention, reduced)
+  const inactive = useInactiveFolds(
+    sections,
+    !isSearching,
+    holdsAttention,
+    reduced,
+    hiddenActivityAt
+  )
   const folds = useHostListFolds({
     sections: inactive.sections,
     collapsedGroups,

@@ -17,6 +17,27 @@ export function workspaceActivityAt(row: Worktree): number | null {
   return null
 }
 
+/** Newest activity below a parent; an older host's lineage loop ends the walk. */
+export function latestDescendantActivityAt(
+  parentKey: string,
+  childrenByKey: ReadonlyMap<string, readonly Worktree[]>,
+  keyOf: (row: Worktree) => string
+): number | null {
+  let latest: number | null = null
+  // A Set visits keys added while it is iterated, each once.
+  const parents = new Set([parentKey])
+  for (const parent of parents) {
+    for (const child of childrenByKey.get(parent) ?? []) {
+      const at = workspaceActivityAt(child)
+      if (at !== null && (latest === null || at > latest)) {
+        latest = at
+      }
+      parents.add(keyOf(child))
+    }
+  }
+  return latest
+}
+
 /** Untouched this long, a workspace folds under its project's "N more". */
 export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
 
@@ -133,11 +154,36 @@ export function inactiveFoldCutoff(thresholds: readonly number[], now: number): 
   return prev + (next - prev) / 2
 }
 
+/** The most recently active subtree, the first on a tie; a collapsed parent counts the children it hides. */
+function latestSubtree(
+  items: readonly WorkspaceListItem[],
+  hiddenActivityAt?: (item: WorkspaceListItem) => number | null
+): { start: number; end: number } {
+  let latest = { start: 0, end: 0 }
+  let latestAt = -Infinity
+  let start = 0
+  while (start < items.length) {
+    const end = subtreeEnd(items, start)
+    let at = -Infinity
+    for (const item of items.slice(start, end)) {
+      const hiddenAt = item.view.lineageCollapsed ? hiddenActivityAt?.(item) : null
+      at = Math.max(at, workspaceActivityAt(item.row) ?? -Infinity, hiddenAt ?? -Infinity)
+    }
+    if (at > latestAt) {
+      latestAt = at
+      latest = { start, end }
+    }
+    start = end
+  }
+  return latest
+}
+
 /** Splits a section's rows by subtree: a parent folds with its children, and only when every one of them is inactive. */
 export function splitInactiveWorkspaces(
   items: readonly WorkspaceListItem[],
   now: number,
-  held?: (item: WorkspaceListItem) => boolean
+  held?: (item: WorkspaceListItem) => boolean,
+  hiddenActivityAt?: (item: WorkspaceListItem) => number | null
 ): { shown: WorkspaceListItem[]; folded: WorkspaceListItem[] } {
   const shown: WorkspaceListItem[] = []
   const folded: WorkspaceListItem[] = []
@@ -153,23 +199,8 @@ export function splitInactiveWorkspaces(
   }
   // A project never folds away everything: its most recent workspace stays in view.
   if (shown.length === 0 && folded.length > 0) {
-    let bestStart = 0
-    let bestEnd = 0
-    let bestAt = -Infinity
-    for (let start = 0; start < folded.length;) {
-      const end = subtreeEnd(folded, start)
-      let at = -Infinity
-      for (let i = start; i < end; i += 1) {
-        at = Math.max(at, workspaceActivityAt(folded[i]!.row) ?? -Infinity)
-      }
-      if (at > bestAt) {
-        bestAt = at
-        bestStart = start
-        bestEnd = end
-      }
-      start = end
-    }
-    shown.push(...folded.splice(bestStart, bestEnd - bestStart))
+    const latest = latestSubtree(folded, hiddenActivityAt)
+    shown.push(...folded.splice(latest.start, latest.end - latest.start))
   }
   return { shown, folded }
 }

@@ -18,9 +18,9 @@ import { SimpleWorkspaceRow } from './SimpleWorkspaceRow'
 import { isLastLineageChild } from './simple-workspace-fold'
 import { useLineageFolds } from './use-lineage-folds'
 import {
-  useChildrenNeedingYou,
   useCombinedFoldPhase,
-  useInactiveFolds
+  useInactiveFolds,
+  useLineageChildFacts
 } from './use-simple-workspace-parts'
 
 const childKey = (computer: string | undefined, worktreeId: string) =>
@@ -66,7 +66,7 @@ export function useSimpleWorkspaceList(props: {
     },
     [computerOf]
   )
-  const childrenNeedingYou = useChildrenNeedingYou(
+  const { childrenNeedingYou, hiddenActivityAt } = useLineageChildFacts(
     props.allRows,
     attentionKeyOf,
     props.lineageScopeOf
@@ -75,7 +75,13 @@ export function useSimpleWorkspaceList(props: {
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0) > 0,
     [childrenNeedingYou, attentionKeyOf]
   )
-  const inactive = useInactiveFolds(props.sections, !searching, holdsAttention, reduced)
+  const inactive = useInactiveFolds(
+    props.sections,
+    !searching,
+    holdsAttention,
+    reduced,
+    hiddenActivityAt
+  )
   const folds = useHostListFolds({
     sections: inactive.sections,
     collapsedGroups,
