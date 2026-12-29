@@ -10,7 +10,7 @@ import { runtimeChatHost } from '../../../../external-conversations/external-con
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { memberInTurn } from '../bots/access/member-turn'
+import { memberInTurn, turnHasTeamMember } from '../bots/access/member-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
@@ -18,11 +18,11 @@ const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."
 
 /** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or edit them. */
-export function assertBotGroupRoomAutomationCaller(
+export async function assertBotGroupRoomAutomationCaller(
   target: AutomationBotTarget | undefined,
   caller: string | undefined,
   context: Pick<RpcContext, 'caller' | 'runtime'>
-): void {
+): Promise<void> {
   const seat = botGroupRoomSeatOfTarget(target)
   if (!target || !seat) {
     return
@@ -31,32 +31,36 @@ export function assertBotGroupRoomAutomationCaller(
     return
   }
   if (
+    !target.home &&
     context.caller?.kind === 'local-cli' &&
     caller !== undefined &&
-    isSeatBotChat(context.runtime, target.botId, seat, caller)
+    (await isSeatBotChat(context.runtime, target.botId, seat, caller))
   ) {
     return
   }
   throw new InvalidArgumentError(GROUP_ROOM_SEAT_AUTOMATION_REFUSAL)
 }
 
-/** `caller` is the seat itself or one of its bot's owner chats (another room's seat is not), and the bot still sits in that room. */
-function isSeatBotChat(
+/** `caller` is the seat itself or one of its bot's owner chats (another room's seat is not),
+ *  without a team Member in the turn, and the bot still sits in that room. */
+async function isSeatBotChat(
   runtime: OrcaRuntimeService,
   botId: string,
   seat: string,
   caller: string
-): boolean {
+): Promise<boolean> {
   if (botGroupRoomChat(runtimeBotGroups(runtime), { id: botId }, seat) === null) {
     return false
   }
-  if (caller === seat) {
-    return true
+  if (caller !== seat) {
+    const bot = isBotGroupMemberSession(caller)
+      ? null
+      : botOfSession(runtime.parts.bots.records, caller)
+    if (bot?.id !== botId || botHomeOfChat(runtime, bot, caller) !== 'owner') {
+      return false
+    }
   }
-  const bot = isBotGroupMemberSession(caller)
-    ? null
-    : botOfSession(runtime.parts.bots.records, caller)
-  return bot?.id === botId && botHomeOfChat(runtime, bot, caller) === 'owner'
+  return !(await turnHasTeamMember(runtime, caller, botId))
 }
 
 /** An automation made from a teammate's chat of its agent, or in a turn a team Member has a part in, is
@@ -68,7 +72,7 @@ export async function withCallerHome(
   target: AutomationBotTarget
 ): Promise<AutomationBotTarget> {
   const bot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
-  if (!caller || bot?.id !== target.botId) {
+  if (!caller || botGroupRoomSeatOfTarget(target) || bot?.id !== target.botId) {
     return target
   }
   const home = (await memberInTurn(runtime, caller, bot.id)) ?? botHomeOfChat(runtime, bot, caller)

@@ -1,4 +1,5 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import { botGroupRoomSeatOfTarget } from '#shared/bots/groups/bot-group'
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -150,8 +151,8 @@ export const AUTOMATION_METHODS = [
           (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
+      await assertBotGroupRoomAutomationCaller(inChat, caller, context)
       const bot = inChat && (await withCallerHome(context.runtime, caller, inChat))
-      assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -180,10 +181,16 @@ export const AUTOMATION_METHODS = [
     handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
-      assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.parts.commands.automations.show(params.id, expectedOwner)
-      assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      const nextBot =
+        params.updates.bot && current.bot?.home
+          ? { ...params.updates.bot, home: current.bot.home }
+          : params.updates.bot
+      await assertBotGroupRoomAutomationCaller(nextBot, caller, context)
+      if (botGroupRoomSeatOfTarget(nextBot) !== botGroupRoomSeatOfTarget(current.bot)) {
+        await assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      }
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
         params.updates,

@@ -1,4 +1,5 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
@@ -111,6 +112,7 @@ function botTurnLookups(
     automationPlace: (run?: AutomationRunMessage) =>
       automationPlace(runtime, sessionId, run, conversation),
     conversationWorkspaceId: conversation ? workspaceOfConversation(conversation) : null,
+    ...(isBotGroupMemberSession(sessionId) ? { inGroupSeat: true as const } : {}),
     ...people
   }
 }

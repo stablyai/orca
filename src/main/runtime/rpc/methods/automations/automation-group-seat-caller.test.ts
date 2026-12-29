@@ -9,6 +9,7 @@ import type {
   AutomationOwnerPrecondition,
   AutomationUpdatePreconditions
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import { message } from '../orchestration/messaging/bot-recipient.test-fixture'
 import type { Bot } from '../../../../../shared/bot-types'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
@@ -94,13 +95,16 @@ const SESSION_WORKSPACES = new Map([
   [BOT_A_HOME, folderWorkspaceKey(BOT_A.folderWorkspaceId)],
   [BOT_B_HOME, folderWorkspaceKey(BOT_B.folderWorkspaceId)],
   [BOT_B_SIDE_THREAD, folderWorkspaceKey(BOT_B.folderWorkspaceId)],
+  [SEAT_B, folderWorkspaceKey(BOT_B.folderWorkspaceId)],
   [WORKER_SESSION, 'worktree:repo-1::/repos/one']
 ])
 
 describe('group room seat automation caller authorization', () => {
   const openDbs: OrchestrationDb[] = []
+  let team: { role: Record<string, string>; log: Record<string, object>; noSeat?: true } | undefined
 
   afterEach(() => {
+    team = undefined
     setStructuredAgentSessionHost(null)
     for (const db of openDbs.splice(0)) {
       db.close()
@@ -111,28 +115,45 @@ describe('group room seat automation caller authorization', () => {
   function groupRoomDispatcher(automations: Record<string, unknown>): RpcDispatcher {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
-    const getConversation = (sessionId: string) => {
-      const workspaceId = SESSION_WORKSPACES.get(sessionId)
-      return workspaceId ? { sessionId, location: { workspaceId } } : undefined
+    const getConversation = (id: string) => {
+      const workspaceId = team?.noSeat && id === SEAT_B ? undefined : SESSION_WORKSPACES.get(id)
+      return workspaceId ? { sessionId: id, location: { workspaceId } } : undefined
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession and the /clear root resolver read only these record lookups.
+    const init = { items: [], submissions: [] }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession, journalReads and the /clear root resolver read only these lookups.
     const host = {
       deps: {
         store: { getConversation, listConversations: () => [], latestClearedFrom: () => null }
-      }
+      },
+      journalReads: async (id: string) => ({
+        operationWindow: async () => ({ complete: true, snapshot: { ...init, ...team?.log[id] } }),
+        promptItem: async () => null
+      })
     } as unknown as StructuredAgentSessionHost
     setStructuredAgentSessionHost(host)
     const orchestration = { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db }
     const hostPart = { getRuntimeId: () => 'test-runtime' }
     const lookAround = { botOfLook: () => null, botOfTidyUp: () => null }
+    const people = Object.entries(team?.role ?? {}).map(([id, role]) => ({ accountId: id, role }))
+    const shares = people.map(({ accountId }) => ({ kind: 'account', accountId, acceptedAt: 1 }))
     const bots = {
       lookAround,
-      records: { list: () => [BOT_A, BOT_B], shareRoles: { teamOf: () => undefined } }
+      getExternalConversationSeam: () => undefined,
+      records: {
+        enabled: () => true,
+        list: () => [BOT_A, team ? { ...BOT_B, shares } : BOT_B],
+        shareRoles: {
+          teamOf: (id: string) => (id === BOT_B.id && team ? { people } : undefined),
+          teamRoleNow: (a: { accountId: string }) => team?.role[a.accountId]
+        }
+      }
     }
     const bare = { listRuns: () => [], ownerPrecondition: () => null }
     const commands = { automations: { ...bare, ...automations } }
+    const chatHost = { ensureStructuredAgentSessionHost: async () => {} }
+    const browser = noClientBrowserPages
     const runtimeFields = {
-      parts: { bots, host: hostPart, orchestration, browser: noClientBrowserPages, commands }
+      parts: { bots, chatHost, host: hostPart, orchestration, browser, commands }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Exercises AUTOMATION_METHODS with a real BotGroupStore backed by OrchestrationDb.
     const runtime = runtimeFields as unknown as OrcaRuntimeService
@@ -569,5 +590,64 @@ describe('group room seat automation caller authorization', () => {
     expect(savedHook).toHaveBeenCalledTimes(1)
     expect(savedHook).toHaveBeenCalledWith('op-mint-2')
     expect(abandonedHook).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks team Members and teammate automations from seat B without locking out owner or Admin turns', async () => {
+    const [home, seat] = [BOT_B_HOME, SEAT_B]
+    const dev = (accountId?: string) =>
+      message('u0', { typedBy: { by: 'device', deviceId: 'd', own: false, accountId } })
+    const owner = message('u0', { typedBy: { by: 'host' } })
+    const bad = { error: { code: 'invalid_argument', message: expect.stringContaining('human') } }
+    const ok = { ok: true }
+    team = { role: { lea: 'member', ben: 'admin' }, log: {} }
+    const { create, update, createAutomation, updateAutomation } = setup([
+      savedAutomation('seat-1', SEAT_B_TARGET),
+      savedAutomation('lea-1', { ...HOME_B_TARGET, home: 'lea' })
+    ])
+    const m = { id: 'r', from: home, to: seat, subject: '', body: '', type: 'handoff' as const }
+    openDbs.at(-1)!.botRequests.admitBotRequest({
+      rootKey: 'r1',
+      toBotId: BOT_B.id,
+      fromBotId: BOT_B.id,
+      purpose: 'handoff',
+      depth: 0,
+      record: '{"askers":[{"kind":"person","source":"orca","userId":"lea","role":"member"}]}',
+      message: m
+    })
+    const cli = { caller: { kind: 'local-cli' as const } }
+    const make = (id = home, bot = SEAT_B_TARGET) => create({ bot, callerSessionId: id }, cli)
+    const edit = (id: string, u: { prompt?: string; bot?: AutomationBotTarget }, chat = home) =>
+      update({ id, updates: u, callerSessionId: chat }, cli)
+    const t0 = message('t0', { kind: 'turn', turnId: 't0', state: 'running', userItemId: 'u0' })
+    const leaIn = { ...dev('lea'), itemId: 'u1', turnScope: { kind: 'turn', turnItemId: 't0' } }
+    const orchestration = { message: 'mail-notice', messages: [{ messageId: 'r' }] }
+    const mail = message('u0', { from: { orchestration } })
+    const afterMail = [mail, message('u1')]
+    team.log[home] = { items: [dev('lea')] }
+    expect(await make()).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+    expect(await make(home, HOME_B_TARGET)).toMatchObject(ok)
+    const cases: [string, unknown[], object, unknown[]?][] = [
+      [seat, [mail], { ok: false, error: { code: 'forbidden' } }],
+      [home, [dev()], bad],
+      [seat, [mail, message('u1', { origin: 'restart-continuation' })], bad],
+      [seat, afterMail, bad, [{ clientMessageId: 'c', providerItemId: 'u1', origin: 'host' }]],
+      [seat, afterMail, ok],
+      [home, [dev('ben')], ok],
+      [home, [owner], ok],
+      [home, [owner, t0, leaIn], bad]
+    ]
+    for (const [chat, items, want, submissions] of cases) {
+      team.log[chat] = submissions ? { items, submissions } : { items }
+      expect(await make(chat)).toMatchObject(want)
+      if (want === ok) {
+        expect(await edit('seat-1', { bot: SEAT_B_TARGET }, chat)).toMatchObject(ok)
+        expect(await edit('lea-1', { bot: SEAT_B_TARGET }, chat)).toMatchObject(bad)
+      }
+    }
+    expect(await edit('seat-1', { prompt: 'x' })).toMatchObject(bad)
+    team.noSeat = true
+    expect(await make(seat)).toMatchObject(bad)
+    expect(createAutomation).toHaveBeenCalledTimes(4)
+    expect(updateAutomation).toHaveBeenCalledTimes(3)
   })
 })

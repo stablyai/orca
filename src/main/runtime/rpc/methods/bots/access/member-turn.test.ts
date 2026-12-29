@@ -301,10 +301,16 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   saved = { bot: { ...bot, botId: 'other', home: 'lea' } }
   expect(await moved('ranger')).toBe(true)
   saved = { bot: { ...bot, home: 'lea' } }
+  const seat = { ...bot, runsIn: 'chat', chat: { sessionId: 'bot-group-member-seat-1' } }
+  expect(await refusedAutomation('automation.create', RANGER_THREAD, { bot: seat })).toBe(true)
+  const toSeat = { id: 'a1', updates: { bot: seat } }
+  expect(await refusedAutomation('automation.update', RANGER_THREAD, toSeat)).toBe(true)
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)
   // The owner's, though it runs in Lea's chat.
   expect(await removes({ bot: { ...bot, chat: { sessionId: RANGER_CHAT } } })).toBe(true)
+  expect(await removes({ bot: { ...seat, home: 'lea' } })).toBe(true)
+  expect(await refusedAutomation('automation.runNow', RANGER_THREAD, { id: 'a1' })).toBe(true)
   journals[RANGER_THREAD] = [message('m2', typed('ben'))]
   expect(await withHome(RANGER_THREAD)).toEqual(bot)
 })

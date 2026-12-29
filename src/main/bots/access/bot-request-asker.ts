@@ -15,6 +15,8 @@ import {
   type AutomationTriggeredBy,
   type BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { botGroupOrcaContinue } from '#shared/bots/groups/bot-group'
 import { isOrcasOwnMessage, personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '../../../shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
@@ -105,6 +107,8 @@ export type BotActingTurnLookups = {
   bot?: Pick<Bot, 'shares'> | null
   /** The agent has a team, so a turn Orca continued reads whom it goes on for. */
   onTeam?: boolean
+  /** A group room seat: room posts carry no typist stamp, so only Orca's own continues carry on. */
+  inGroupSeat?: boolean
 }
 
 /** The people Orca recorded on a bot request: whom the chain acts for, who asked at its start, and
@@ -166,6 +170,16 @@ export function readBotActingTurnWithin(
 ): BotActingTurn | null {
   // One index of the read's sends, built only when a message needs it.
   const sends = personSendsOf(submissions)
+  const continues = ({ itemId, body }: AgentJournalRenderItem): boolean =>
+    isOrcasOwnMessage(body) &&
+    (!lookups.inGroupSeat ||
+      ('origin' in body && body.origin === 'restart-continuation') ||
+      botGroupOrcaContinue(
+        submissions.find(
+          (s) =>
+            s.providerItemId === itemId || agentJournalSubmissionKey(s.clientMessageId) === itemId
+        ) ?? {}
+      ))
   // A turn only worker mail woke reads an older turn's askers, never its place: its work is no thread's.
   let newest: BotActingTurn | undefined
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
@@ -180,7 +194,7 @@ export function readBotActingTurnWithin(
           ...(turn.typedByUnnamed ? { typedByUnnamed: true as const } : {})
         }
       : turn
-    if (!lookups.onTeam || !window[0] || !isOrcasOwnMessage(window[0].body)) {
+    if (!lookups.onTeam || !window[0] || !continues(window[0])) {
       return newest
     }
   }

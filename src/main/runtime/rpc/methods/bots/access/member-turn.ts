@@ -2,6 +2,7 @@
 // commands that change it are refused, only when it is certain that Members alone wrote the turn.
 // Anything less certain passes, so nobody who may change the bot is ever refused.
 import type { Automation } from '#shared/automations/automation-definition'
+import { botGroupRoomSeatOfTarget } from '#shared/bots/groups/bot-group'
 import { isAutomationWrite, memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
@@ -63,6 +64,22 @@ export async function memberInTurn(
   return accountId ? { accountId } : null
 }
 
+/** Whether a Member (or unnamed device) wrote in the newest turn; fails closed on team bots. */
+export async function turnHasTeamMember(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  botId: string
+): Promise<boolean> {
+  const team = runtime.parts.bots.records.shareRoles.teamOf(botId)
+  const read = team && (await readBotWriteTurn(runtime, sessionId, undefined))
+  return Boolean(
+    team &&
+    (!read ||
+      membersAmong(runtime, botId, read.turn).members.length > 0 ||
+      (read.turn.typedByUnnamed && team.people.some(({ role }) => role === 'member')))
+  )
+}
+
 type AutomationFields = Partial<Pick<Automation, 'bot' | 'on' | 'precheck'>>
 type AutomationWrite = AutomationFields & {
   id?: string
@@ -112,6 +129,9 @@ export function memberTurnRefuses(
       if ([write, write.updates].some((made) => made?.on?.some(({ id }) => id === ''))) {
         return true
       }
+      if (botGroupRoomSeatOfTarget(write.bot) || botGroupRoomSeatOfTarget(write.updates?.bot)) {
+        return true
+      }
       if (savedId === undefined) {
         // One made here for this bot is saved as theirs, or not at all (`withCallerHome`).
         return write.bot?.botId !== wrote.botId || write.callerSessionId !== sessionId
@@ -119,6 +139,7 @@ export function memberTurnRefuses(
       const { bot } = runtime.parts.commands.automations.show(savedId)
       const movedTo = write.updates?.bot?.botId ?? bot?.botId
       return (
+        Boolean(botGroupRoomSeatOfTarget(bot)) ||
         movedTo !== bot?.botId ||
         // One saved for nobody is the owner's, whoever's chat it runs in.
         wrote.members.some((accountId) => accountId !== bot?.home)
