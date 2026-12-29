@@ -1,3 +1,5 @@
+import { applyChatMove } from '../forks/journal-chat-move'
+import { movedRecord } from '../../../runtime/agent-session/records/agent-session-move'
 import { journalForkAttachmentHeld, journalForkStageHeld } from '../forks/journal-fork-stage-state'
 import { journalChatBusy } from '../maintenance/journal-forgotten-chats'
 import { clearSuccessor } from '../../../runtime/agent-session/records/agent-session-sender-identity-revision'
@@ -62,6 +64,16 @@ export function resolveJournalWriterStoreMutation(
   ) {
     throw new Error('fork stage owns this child founding')
   }
+  if (mutation.kind === 'command' && mutation.command.kind === 'chat-move') {
+    const writes = emptyJournalWriterStoreRows()
+    const value = applyChatMove(db, mutation.command.move, writes)
+    return {
+      writes,
+      acknowledged: writes,
+      value,
+      changed: !!writes.move || mutation.command.move.action === 'cancel'
+    }
+  }
   const state: AgentSessionStoreState = {
     records: new Map(),
     operations: new Map(),
@@ -118,14 +130,7 @@ export function resolveJournalWriterStoreMutation(
       loadRecord(successor)
     }
   }
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat') {
-    for (const sessionId of mutation.command.sessionIds) {
-      const successor = clearSuccessor(state.records.get(sessionId))
-      if (successor !== null && !mutation.command.sessionIds.includes(successor)) {
-        loadRecord(successor)
-      }
-    }
-  }
+  loadChatDeletionRecords(state, mutation, loadRecord)
   if (identity.pruneAt !== undefined) {
     touched.operations.remove.push(...pruneJournalWriterOperations(db, identity.pruneAt))
   }
@@ -218,6 +223,13 @@ export function resolveJournalWriterStoreMutation(
                 )
               : undefined
         })
+  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat' && !value) {
+    // A refused delete must never publish the temporarily decoded moved records as writable.
+    for (const id of state.unreadableRecords.keys()) {
+      state.records.delete(id)
+      draft.records.delete(id)
+    }
+  }
   let arrayReplacements: Map<unknown, unknown> | null = null
   const savesPast = canSaveAgentSessionPastConversations(db)
   for (const [id, after] of draft.records) {
@@ -287,5 +299,25 @@ export function resolveJournalWriterStoreMutation(
     acknowledged,
     value,
     changed: changed !== null || touched.operations.remove.length > 0
+  }
+}
+
+function loadChatDeletionRecords(
+  state: AgentSessionStoreState,
+  mutation: AgentSessionStoreMutation,
+  loadRecord: (id: string) => void
+) {
+  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat') {
+    for (const sessionId of mutation.command.sessionIds) {
+      const held = state.unreadableRecords.get(sessionId)
+      const moved = held && movedRecord(sessionId, held.raw)
+      if (moved) {
+        state.records.set(sessionId, moved)
+      }
+      const successor = clearSuccessor(state.records.get(sessionId))
+      if (successor !== null && !mutation.command.sessionIds.includes(successor)) {
+        loadRecord(successor)
+      }
+    }
   }
 }

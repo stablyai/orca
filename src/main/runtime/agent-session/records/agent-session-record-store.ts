@@ -1,3 +1,4 @@
+import { readSavedMove, movedRecord, type ChatMoveCommand } from './agent-session-move'
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
@@ -147,6 +148,10 @@ export class AgentSessionRecordStore {
     () => this.transactions.lineageRevision(),
     () => this.teammateHomeBots()
   )
+  moveChat = (move: ChatMoveCommand) => this.transactions.command({ kind: 'chat-move', move })
+  chatMove = (id: string) => readSavedMove(id, this.state.unreadableRecords.get(id)?.raw)?.move
+  movedChats = () =>
+    [...this.state.unreadableRecords].flatMap(([id, row]) => movedRecord(id, row.raw) ?? [])
   getRecord = (sessionId: string): AgentSessionRecord | null =>
     this.titles.one(this.state.records.get(sessionId) ?? null)
   getConversation = (id: string) => this.titles.one(getAgentSessionConversation(this.state, id))

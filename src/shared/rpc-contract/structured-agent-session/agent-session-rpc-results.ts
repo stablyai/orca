@@ -1,4 +1,4 @@
-import type { ChatMoveFile } from '../chat-move-params'
+import type { ChatMoveFile, ChatMoveAnswer, ChatMoveIdentity } from '../chat-move-params'
 import type {
   AgentSessionAttachResult,
   AgentSessionCancelResult,
@@ -82,7 +82,13 @@ export type AgentSessionRestartOffersReply = {
 }
 
 export type AgentSessionRpcResults = {
+  'chatMove.lock': { state: 'locked' | 'moved' }
+  'chatMove.finish': { state: 'moved' | 'released' }
+  'chatMove.decision': ChatMoveIdentity & { answer: ChatMoveAnswer }
+  'chatMove.cancel': ChatMoveIdentity & { answer: ChatMoveAnswer }
+  'chatMove.create': ChatMoveIdentity & { answer: ChatMoveAnswer }
   'chatMove.pack': {
+    proof: string
     file: ChatMoveFile
     epoch: string
     sequence: number
