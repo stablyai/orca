@@ -97,7 +97,8 @@ export async function buildRuntimePtySpawnOptions(
     if (launch.launchConfigAgentCommand !== undefined && args.launchConfig) {
       ctx.args.launchConfig = {
         ...args.launchConfig,
-        agentCommand: launch.launchConfigAgentCommand
+        agentCommand: launch.launchConfigAgentCommand,
+        stepScriptTarget: launch.spawnOptions.stepScriptTarget
       }
     }
   }

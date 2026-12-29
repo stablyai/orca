@@ -204,10 +204,13 @@ export async function isCommandOnLocalPath(
 
 const DIRECT_DETECTION_COMMAND_LIMIT = 4
 
-// Real Windows hosts get native separators (and keep UNC roots);
-// synthetic win32 lookups on POSIX hosts keep POSIX joins.
-const joinCandidatePath = (isWin: boolean, dir: string, name: string): string =>
-  (isWin ? path.join : path.posix.join)(dir, name)
+function joinCandidatePath(isWin: boolean, dir: string, name: string): string {
+  if (isWin) {
+    return path.join(dir, name)
+  }
+  // POSIX resolves '..' after following each symlink, including those in PATH entries.
+  return !dir || dir.endsWith('/') ? dir + name : `${dir}/${name}`
+}
 
 /** Bounded, lazy PATH detection; listings eliminate repeated probes for absence-heavy inventories. */
 export async function findCommandsOnLocalPath(

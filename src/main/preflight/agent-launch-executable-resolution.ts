@@ -1,5 +1,9 @@
 import path from 'node:path'
-import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
+import {
+  getAgentExecutableStaticIdentity,
+  isShellBinary,
+  type StepScriptTarget
+} from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { withPowerShellCallOperator } from '#shared/agent-launch/startup/powershell-call-operator'
 import {
@@ -27,6 +31,7 @@ export type AgentLaunchExecutableInput = {
   /** Effective launch command metadata when it differs from the provider command. */
   launchCommand?: string
   agentCommand?: string
+  stepScriptTarget?: StepScriptTarget
   /** Current configured command used to re-resolve a recorded pinned head whose target disappeared. */
   configuredAgentCommand?: string
   platform: NodeJS.Platform
@@ -40,6 +45,7 @@ export type AgentLaunchExecutableResult = {
   command: string
   launchCommand?: string
   agentCommand?: string
+  stepScriptTarget?: StepScriptTarget
 }
 
 function rewriteInvocation(
@@ -202,6 +208,7 @@ async function recoverMissingRecordedHead(
   return await canonicalizeAgentLaunchExecutableInternal(
     {
       ...input,
+      stepScriptTarget: undefined,
       command,
       ...(launchCommand !== undefined ? { launchCommand } : {}),
       ...(agentCommand !== undefined ? { agentCommand } : {})
@@ -230,7 +237,12 @@ async function canonicalizeAgentLaunchExecutableInternal(
     return unchanged()
   }
   const platform: NodeJS.Platform = input.wsl ? 'linux' : input.platform
-  const configured = configuredInvocationHead(input.agent, input.agentCommand, platform)
+  const configured = configuredInvocationHead(
+    input.agent,
+    input.agentCommand,
+    platform,
+    input.stepScriptTarget
+  )
   const invocation = parseInvocation(input.command, input.shell, { platform, configured })
   const located = locateInvocationHead(invocation, input.shell, input.agent, configured)
   const setupEnv = readPrefixEnvAssignments(input.command, invocation.sliceStart, input.shell)
@@ -271,7 +283,6 @@ async function canonicalizeAgentLaunchExecutableInternal(
     const cwd = resolveInvocationCwd(invocation.setupDirs, input.cwd)
     const resolved = await resolveInvocationHeadPaths({
       plan,
-      located,
       configured,
       setupEnv,
       platform,
@@ -280,7 +291,7 @@ async function canonicalizeAgentLaunchExecutableInternal(
     })
     const verified = await verifyLocalAgentExecutableInvocation({
       agent: input.agent,
-      executablePath: resolved.verificationPaths.get(0)!,
+      executablePath: resolved.verificationPath,
       args: resolved.verificationWrapperPrefix,
       env: resolved.probeEnv,
       ...(resolved.explicitEnv ? { extraEnv: resolved.explicitEnv } : {}),
@@ -292,6 +303,23 @@ async function canonicalizeAgentLaunchExecutableInternal(
     rolePaths = resolved.rolePaths
   }
 
+  const stepScriptTarget = plan.script
+    ? {
+        runtime: plan.script.runtime,
+        executablePath: rolePaths.get(plan.inner?.relativeIndex ?? 0)!,
+        scriptPath: rolePaths.get(plan.script.relativeIndex)!
+      }
+    : undefined
+  if (stepScriptTarget && isShellBinary(stepScriptTarget.executablePath)) {
+    refuseStepLaunch('resolved executable wrapper points to a shell')
+  }
+  if (
+    input.stepScriptTarget &&
+    (stepScriptTarget?.executablePath !== input.stepScriptTarget.executablePath ||
+      stepScriptTarget?.scriptPath !== input.stepScriptTarget.scriptPath)
+  ) {
+    refuseStepLaunch('recorded wrapper target no longer matches the launch command')
+  }
   const command = rewriteInvocation(input.command, invocation, input.shell, rolePaths)
   let agentCommand: string | undefined = input.agentCommand
   if (configured.hasAgentCommand && input.agentCommand !== undefined) {
@@ -321,6 +349,7 @@ async function canonicalizeAgentLaunchExecutableInternal(
   return {
     command,
     ...(launchCommand !== undefined ? { launchCommand } : {}),
-    ...(agentCommand !== undefined ? { agentCommand } : {})
+    ...(agentCommand !== undefined ? { agentCommand } : {}),
+    ...(stepScriptTarget ? { stepScriptTarget } : {})
   }
 }

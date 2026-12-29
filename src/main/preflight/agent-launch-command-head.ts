@@ -2,7 +2,8 @@ import path from 'node:path'
 import {
   parseAgentIdentityOverrideCommand,
   resolveWrapperProbePrefixArgs,
-  type ParsedAgentIdentityOverride
+  type ParsedAgentIdentityOverride,
+  type StepScriptTarget
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -37,6 +38,7 @@ export type ConfiguredInvocationHead = {
   wrapperPrefix: string[] | null
   env?: Record<string, string>
   hasAgentCommand: boolean
+  scriptRuntime?: string
 }
 
 export type LocatedInvocationHead = {
@@ -230,19 +232,24 @@ export function readPrefixEnvAssignments(
 export function configuredInvocationHead(
   agent: TuiAgent,
   agentCommand: string | undefined,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  stepScriptTarget?: StepScriptTarget
 ): ConfiguredInvocationHead {
   if (agentCommand !== undefined && agentCommand.trim()) {
     const parsed: ParsedAgentIdentityOverride | null = parseAgentIdentityOverrideCommand(
       agentCommand,
-      platform
+      platform,
+      stepScriptTarget
     )
     if (!parsed) {
       refuseStepLaunch('configured agent command is invalid')
     }
     return {
       command: parsed.command,
-      wrapperPrefix: resolveWrapperProbePrefixArgs(parsed.command, parsed.prefixArgs),
+      wrapperPrefix: stepScriptTarget
+        ? parsed.prefixArgs
+        : resolveWrapperProbePrefixArgs(parsed.command, parsed.prefixArgs),
+      ...(stepScriptTarget ? { scriptRuntime: stepScriptTarget.runtime } : {}),
       ...(parsed.env ? { env: parsed.env } : {}),
       hasAgentCommand: true
     }

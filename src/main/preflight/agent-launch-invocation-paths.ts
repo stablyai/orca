@@ -3,7 +3,7 @@ import {
   normalizeCommandBasename
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
-import type { ConfiguredInvocationHead, LocatedInvocationHead } from './agent-launch-command-head'
+import type { ConfiguredInvocationHead } from './agent-launch-command-head'
 import type { InvocationHeadPlan, InvocationTokenSpec } from './agent-launch-invocation-plan'
 import {
   expandHomeToken,
@@ -21,8 +21,7 @@ type ExecutableRole = 'direct' | 'env' | 'runtime'
 export type ResolvedHeadPaths = {
   /** Physical absolute paths used in the emitted launch command. */
   rolePaths: Map<number, string>
-  /** Physical targets or role-preserving paths for read-only identity verification. */
-  verificationPaths: Map<number, string>
+  verificationPath: string
   verificationWrapperPrefix: string[]
   explicitEnv: Record<string, string> | undefined
   probeEnv: NodeJS.ProcessEnv
@@ -42,7 +41,7 @@ async function pinExecutableRole(args: {
   platform: NodeJS.Platform
   cwd: string | undefined
   role: ExecutableRole
-}): Promise<{ physicalPath: string; verificationPath: string }> {
+}): Promise<string> {
   const { spec, env, shellEnv, platform, cwd, role } = args
   const logicalPath = await resolveExecutableToken(
     spec.token,
@@ -61,25 +60,18 @@ async function pinExecutableRole(args: {
   if (physicalRole !== null && physicalRole !== role) {
     refuseStepLaunch('resolved executable wrapper role is ambiguous')
   }
-  if (role === 'direct' || physicalRole === role) {
-    return { physicalPath, verificationPath: physicalPath }
-  }
-  if (wrapperRoleOfPath(logicalPath) !== role) {
-    refuseStepLaunch('resolved executable wrapper role is ambiguous')
-  }
-  return { physicalPath, verificationPath: logicalPath }
+  return physicalPath
 }
 
 export async function resolveInvocationHeadPaths(args: {
   plan: InvocationHeadPlan
-  located: LocatedInvocationHead
   configured: ConfiguredInvocationHead
   setupEnv: Record<string, string>
   platform: NodeJS.Platform
   spawnEnv: NodeJS.ProcessEnv
   cwd: string | undefined
 }): Promise<ResolvedHeadPaths> {
-  const { plan, located, configured, setupEnv, platform, spawnEnv, cwd } = args
+  const { plan, configured, setupEnv, platform, spawnEnv, cwd } = args
   const outerEnv = mergeEnvAssignments(
     mergeEnvAssignments(spawnEnv, setupEnv, platform),
     configured.env ?? {},
@@ -94,73 +86,55 @@ export async function resolveInvocationHeadPaths(args: {
     cwd,
     role: plan.wrapperKind
   })
-  const rolePaths = new Map<number, string>([[0, outer.physicalPath]])
-  const verificationPaths = new Map<number, string>([[0, outer.verificationPath]])
-  let innerEnv = outerEnv
+  const rolePaths = new Map<number, string>([[0, outer]])
+  const probeEnv = mergeEnvAssignments(outerEnv, plan.wrapperAssignments, platform)
+  let verificationPath = outer
+  let verificationWrapperPrefix: string[] = []
 
   if (plan.wrapperKind === 'env' && plan.inner) {
-    innerEnv = mergeEnvAssignments(outerEnv, plan.wrapperAssignments, platform)
     const inner = await pinExecutableRole({
       spec: plan.inner.spec,
-      env: innerEnv,
+      env: probeEnv,
       shellEnv,
       platform,
       cwd,
       role: plan.script ? 'runtime' : 'direct'
     })
-    rolePaths.set(plan.inner.relativeIndex, inner.physicalPath)
-    verificationPaths.set(plan.inner.relativeIndex, inner.verificationPath)
+    rolePaths.set(plan.inner.relativeIndex, inner)
+    verificationPath = inner
   }
-  const runtimeEnvFileHomeExpansions = new Map<number, string>()
   if (plan.script) {
-    const runtimeCommand = plan.inner?.spec.token ?? plan.outer.token
+    const { runtime, runtimeArgs } = plan.script
     const scriptPath = await resolveScriptToken(
       plan.script.spec.token,
       plan.script.spec.raw,
       shellEnv,
       platform,
       cwd,
-      runtimeCommand
+      runtime
     )
     rolePaths.set(plan.script.relativeIndex, scriptPath)
-    verificationPaths.set(plan.script.relativeIndex, scriptPath)
-
-    const runtimeArgs = plan.script.runtimeArgs
-    const envFileArgs = collectRuntimeEnvFileArguments(runtimeArgs.map((arg) => arg.token))
-    if (envFileArgs) {
-      const runtimeArgsStart = plan.script.relativeIndex - runtimeArgs.length
-      for (const entry of envFileArgs) {
-        if (entry.inline) {
-          continue
-        }
-        const spec = runtimeArgs[entry.argIndex]
-        if (!spec?.expandHome) {
-          continue
-        }
-        runtimeEnvFileHomeExpansions.set(
-          runtimeArgsStart + entry.argIndex,
-          expandHomeToken(spec.token, spec.raw, shellEnv, platform)
+    // A symlink can hide the runtime name on the pinned binary.
+    verificationPath = runtime
+    verificationWrapperPrefix = runtimeArgs.map((arg) => arg.token)
+    const envFiles = collectRuntimeEnvFileArguments(verificationWrapperPrefix)
+    for (const entry of envFiles ?? []) {
+      const spec = runtimeArgs[entry.argIndex]
+      if (!entry.inline && spec?.expandHome) {
+        verificationWrapperPrefix[entry.argIndex] = expandHomeToken(
+          spec.token,
+          spec.raw,
+          shellEnv,
+          platform
         )
       }
     }
+    verificationWrapperPrefix.push(scriptPath)
   }
-
-  const probeEnv = mergeEnvAssignments(outerEnv, plan.wrapperAssignments, platform)
-  const verificationWrapperPrefix =
-    located.wrapperPrefix === null
-      ? []
-      : plan.headTokens.slice(1).map((token, index) => {
-          const relativeIndex = 1 + index
-          return (
-            verificationPaths.get(relativeIndex) ??
-            runtimeEnvFileHomeExpansions.get(relativeIndex) ??
-            token
-          )
-        })
 
   return {
     rolePaths,
-    verificationPaths,
+    verificationPath,
     verificationWrapperPrefix,
     explicitEnv: plan.explicitEnv,
     probeEnv

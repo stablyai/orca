@@ -321,6 +321,17 @@ describe.skipIf(process.platform === 'win32')('WSL Step Code static executable c
         parseWslExecutablePathRecord(nodeResult.stdout, { inner: false, script: true })
       ).toEqual({ outer: nodePath, script: nodeScript })
 
+      const fromHome = request('node')
+      fromHome.script.script = { text: '~/../step.mjs', expandHome: true }
+      const homeResult = await executeGuestScript(
+        buildWslExecutableVerificationScript(fromHome, { emitPaths: true }),
+        { cwd: root, home: path.join(front, 'current'), pathEnv: '' }
+      )
+      expect(homeResult.code).toBe(0)
+      expect(
+        parseWslExecutablePathRecord(homeResult.stdout, { inner: false, script: true })
+      ).toEqual({ outer: nodePath, script: nodeScript })
+
       const bunRejected = await executeGuestScript(
         buildWslExecutableVerificationScript(request('bun'), { emitPaths: true }),
         { cwd: root, home: root, pathEnv: '' }

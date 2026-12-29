@@ -2,7 +2,10 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { hasPathSeparatorToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
-import { resolveScriptPathForRuntime } from '../agent-executable/agent-executable-script-path'
+import {
+  resolveDependencyPathWithoutNormalizingTraversal,
+  resolveScriptPathForRuntime
+} from '../agent-executable/agent-executable-script-path'
 import { refuseStepLaunch } from './agent-launch-refusal'
 import { readExecutableFileIdentity } from '../agent-executable/local-agent-executable-resolution'
 
@@ -52,20 +55,6 @@ function isAbsolutePath(value: string, platform: NodeJS.Platform): boolean {
   return pathApiFor(platform).isAbsolute(value)
 }
 
-function resolveRelativePath(
-  value: string,
-  platform: NodeJS.Platform,
-  cwd: string | undefined
-): string {
-  if (isAbsolutePath(value, platform)) {
-    return pathApiFor(platform).normalize(value)
-  }
-  if (!cwd) {
-    refuseStepLaunch('relative path requires a launch cwd')
-  }
-  return pathApiFor(platform).resolve(cwd, value)
-}
-
 export async function resolveExecutableToken(
   token: string,
   raw: string,
@@ -77,8 +66,11 @@ export async function resolveExecutableToken(
   const expanded = expandHomeToken(token, raw, shellEnv, platform)
   const candidate =
     hasPathSeparatorToken(expanded) && !isAbsolutePath(expanded, platform)
-      ? resolveRelativePath(expanded, platform, cwd)
+      ? resolveDependencyPathWithoutNormalizingTraversal(expanded, platform, cwd)
       : expanded
+  if (!candidate) {
+    refuseStepLaunch('relative path requires a launch cwd')
+  }
   const resolved = await resolveCommandOnLocalPath(candidate, {
     platform,
     env,

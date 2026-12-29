@@ -95,6 +95,7 @@ async function canonicalizeWsl(
   command: string,
   options: {
     agentCommand?: string
+    stepScriptTarget?: Parameters<typeof canonicalizeAgentLaunchExecutable>[0]['stepScriptTarget']
     configuredAgentCommand?: string
     launchCommand?: string
     env: NodeJS.ProcessEnv
@@ -105,6 +106,7 @@ async function canonicalizeWsl(
   return canonicalizeAgentLaunchExecutable({
     agent: 'step',
     command,
+    stepScriptTarget: options.stepScriptTarget,
     ...(options.launchCommand !== undefined ? { launchCommand: options.launchCommand } : {}),
     ...(options.agentCommand !== undefined ? { agentCommand: options.agentCommand } : {}),
     ...(options.configuredAgentCommand !== undefined
@@ -227,6 +229,22 @@ describe.skipIf(process.platform === 'win32')('WSL launch executable verificatio
       `${nodeQuoted} --env-file ./step.env ${wrapperQuoted} -- 'hello world'`
     )
     expect(result.agentCommand).toBe(`${nodeQuoted} --env-file ./step.env ${wrapperQuoted}`)
+
+    const cli = await writeExecutable(nodeDir, 'cli.mjs', SMALLSTEP_MARKERS)
+    await symlink(cli, path.join(nodeDir, 'tsx'))
+    const env = { PATH: nodeDir, HOME: root }
+    const pinned = await canonicalizeWsl("tsx ./step-wrapper.mjs -- 'hello'", {
+      agentCommand: 'tsx ./step-wrapper.mjs',
+      env,
+      cwd: wrapperDir
+    })
+    expect(pinned.agentCommand).toBe(`${quoteStartupArg(cli, 'posix')} ${wrapperQuoted}`)
+    await unlink(path.join(nodeDir, 'tsx'))
+    const restore = () => canonicalizeWsl(pinned.command, { ...pinned, env, cwd: wrapperDir })
+    await expect(restore()).resolves.toEqual(pinned)
+    await writeFile(wrapperPath, SMALLSTEP_MARKERS.join('\n'), 'utf8')
+    await expect(restore()).rejects.toThrow(/identity verification/)
+    await writeFile(wrapperPath, STEP_CODE_MARKERS.join('\n'), 'utf8')
 
     await rm(path.join(wrapperDir, 'step.env'))
     await expect(

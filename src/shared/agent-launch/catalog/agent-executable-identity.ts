@@ -11,6 +11,12 @@ export type AgentExecutableStaticIdentity = {
   readonly identityMarkers: readonly string[]
 }
 
+export type StepScriptTarget = {
+  runtime: string
+  executablePath: string
+  scriptPath: string
+}
+
 export type AgentIdentityHomeExpansion = {
   command: boolean
   prefixArgs: readonly boolean[]
@@ -83,7 +89,8 @@ export function getAgentExecutableStaticIdentity(
 /** Parse a configured command override into a safe binary and optional prefix args for identity verification. */
 export function parseAgentIdentityOverrideCommand(
   override: string | undefined,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  stepScriptTarget?: StepScriptTarget
 ): ParsedAgentIdentityOverride | null {
   const trimmed = override?.trim()
   if (!trimmed || CONTROL_CHAR_PATTERN.test(trimmed)) {
@@ -102,7 +109,12 @@ export function parseAgentIdentityOverrideCommand(
   ) {
     return null
   }
-  const wrapperPrefix = resolveWrapperProbePrefixArgs(parsed.binary, parsed.prefixArgs)
+  const wrapperPrefix = stepScriptTarget
+    ? resolveRecordedStepPrefix(parsed.binary, parsed.prefixArgs, stepScriptTarget)
+    : resolveWrapperProbePrefixArgs(parsed.binary, parsed.prefixArgs)
+  if (stepScriptTarget && !wrapperPrefix) {
+    return null
+  }
   const doubleDashIndex = parsed.prefixArgs.indexOf('--')
   const prefixArgs =
     wrapperPrefix ??
@@ -235,6 +247,39 @@ function resolveScriptRuntimePrefixArgs(
     return null
   }
   return null
+}
+
+export function matchStepScriptTarget(
+  command: string,
+  args: readonly string[],
+  target: StepScriptTarget
+): string[] | null {
+  if (
+    command !== target.executablePath ||
+    !SCRIPT_WRAPPER_RUNTIMES.has(target.runtime) ||
+    isShellBinary(command) ||
+    normalizeCommandBasename(command) === 'env'
+  ) {
+    return null
+  }
+  const prefix = resolveScriptRuntimePrefixArgs(target.runtime, args)
+  return prefix?.at(-1) === target.scriptPath ? prefix : null
+}
+
+function resolveRecordedStepPrefix(
+  command: string,
+  args: readonly string[],
+  target: StepScriptTarget
+): string[] | null {
+  if (normalizeCommandBasename(command) !== 'env') {
+    return matchStepScriptTarget(command, args, target)
+  }
+  const index = args.findIndex((arg) => !ENV_ASSIGNMENT_PATTERN.test(arg))
+  if (index === -1) {
+    return null
+  }
+  const prefix = matchStepScriptTarget(args[index], args.slice(index + 1), target)
+  return prefix ? [...args.slice(0, index + 1), ...prefix] : null
 }
 
 /** Return safe wrapper prefix args for static identity checks (e.g. `node --no-warnings /path/to/step.js`); reject shells and eval flags. */

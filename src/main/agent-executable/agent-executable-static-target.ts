@@ -42,18 +42,6 @@ function hasPathSeparator(value: string, platform: NodeJS.Platform): boolean {
   return value.includes('/') || (platform === 'win32' && value.includes('\\'))
 }
 
-function resolveTokenPath(
-  token: string,
-  platform: NodeJS.Platform,
-  cwd: string | undefined
-): string | null {
-  const api = pathApiFor(platform)
-  if (api.isAbsolute(token)) {
-    return api.normalize(token)
-  }
-  return cwd ? api.resolve(cwd, token) : null
-}
-
 async function resolveExecutableToken(
   token: string,
   env: NodeJS.ProcessEnv,
@@ -63,7 +51,7 @@ async function resolveExecutableToken(
   const api = pathApiFor(platform)
   let candidate = token
   if (hasPathSeparator(token, platform) && !api.isAbsolute(token)) {
-    const resolved = resolveTokenPath(token, platform, cwd)
+    const resolved = resolveDependencyPathWithoutNormalizingTraversal(token, platform, cwd)
     if (!resolved) {
       return null
     }

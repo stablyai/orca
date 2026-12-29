@@ -24,6 +24,7 @@ export type InvocationHeadPlan = {
   wrapperAssignments: Record<string, string>
   inner?: { relativeIndex: number; spec: InvocationTokenSpec }
   script?: {
+    runtime: string
     relativeIndex: number
     spec: InvocationTokenSpec
     runtimeArgs: readonly InvocationTokenSpec[]
@@ -118,7 +119,7 @@ export function buildInvocationHeadPlan(args: {
       relativeIndex: innerRelativeIndex,
       spec: tokenSpecAt(invocation, programIndex + innerRelativeIndex, platform)
     }
-    if (isScriptWrapperRuntime(inner.spec.token)) {
+    if (configured.scriptRuntime || isScriptWrapperRuntime(inner.spec.token)) {
       const scriptRelativeIndex = wrapperPrefix.length
       if (scriptRelativeIndex <= innerRelativeIndex || scriptRelativeIndex >= headTokens.length) {
         refuseStepLaunch('script wrapper has no script target')
@@ -130,6 +131,7 @@ export function buildInvocationHeadPlan(args: {
         wrapperAssignments,
         inner,
         script: {
+          runtime: configured.scriptRuntime ?? normalizeCommandBasename(inner.spec.token),
           relativeIndex: scriptRelativeIndex,
           spec: scriptSpec,
           runtimeArgs: runtimeArgSpecs(
@@ -154,7 +156,7 @@ export function buildInvocationHeadPlan(args: {
     }
   }
 
-  if (isScriptWrapperRuntime(outer.token)) {
+  if (configured.scriptRuntime || isScriptWrapperRuntime(outer.token)) {
     const scriptRelativeIndex = wrapperPrefix.length
     if (scriptRelativeIndex <= 0 || scriptRelativeIndex >= headTokens.length) {
       refuseStepLaunch('script wrapper has no script target')
@@ -165,6 +167,7 @@ export function buildInvocationHeadPlan(args: {
       wrapperKind: 'runtime',
       wrapperAssignments: {},
       script: {
+        runtime: configured.scriptRuntime ?? outerBase,
         relativeIndex: scriptRelativeIndex,
         spec: scriptSpec,
         runtimeArgs: runtimeArgSpecs(invocation, programIndex, 1, scriptRelativeIndex, platform)

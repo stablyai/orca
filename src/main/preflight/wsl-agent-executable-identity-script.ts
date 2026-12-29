@@ -193,25 +193,25 @@ function appendEnvFileChecks(lines: string[], runtimeArgs: readonly WslScriptTok
   return true
 }
 
-function normalizeNodeScriptToken(token: WslScriptToken): WslScriptToken {
-  if (token.expandHome && token.text.startsWith('~/')) {
-    return { ...token, text: `~/${path.posix.normalize(token.text.slice(2))}` }
-  }
-  return { ...token, text: path.posix.normalize(token.text) }
-}
-
-function appendScriptPath(lines: string[], script: WslScriptToken): void {
+function appendScriptPath(lines: string[], script: WslScriptToken, lexical: boolean): void {
   appendResolvedPath(lines, '_orca_static_script', script)
+  if (lexical && !script.text.startsWith('/')) {
+    // Node normalizes the full path after the shell expands HOME, before following symlinks.
+    lines.push(
+      '_orca_rest=${_orca_static_script#/}/',
+      '_orca_static_script=',
+      'while [ -n "$_orca_rest" ]; do',
+      '  _orca_part=${_orca_rest%%/*}',
+      '  _orca_rest=${_orca_rest#*/}',
+      '  case "$_orca_part" in',
+      '    ""|.) ;;',
+      '    ..) _orca_static_script=${_orca_static_script%/*} ;;',
+      '    *) _orca_static_script="$_orca_static_script/$_orca_part" ;;',
+      '  esac',
+      'done'
+    )
+  }
   lines.push(...buildPosixPhysicalPathLines('_orca_static_script'))
-}
-
-function appendScriptTarget(
-  lines: string[],
-  runtime: WslScriptRuntime,
-  script: WslScriptToken
-): boolean {
-  appendScriptPath(lines, script)
-  return appendEnvFileChecks(lines, runtime.runtimeArgs)
 }
 
 function appendMissingRoleProbe(lines: string[], variable: string, token: WslScriptToken): void {
@@ -239,10 +239,7 @@ export function buildWslExecutableVerificationScript(
       : request.kind === 'runtime'
         ? request.outer.text
         : ''
-  const scriptTokenForRuntime = (runtime: WslScriptRuntime): WslScriptToken =>
-    isPosixBunScriptRuntime(scriptRuntimeCommand, 'linux')
-      ? runtime.script
-      : normalizeNodeScriptToken(runtime.script)
+  const lexicalScript = !isPosixBunScriptRuntime(scriptRuntimeCommand, 'linux')
   const lines = [
     buildPosixFallbackPathPrelude(),
     'case "${PWD-}" in /*) ;; *) exit 1 ;; esac',
@@ -274,14 +271,20 @@ export function buildWslExecutableVerificationScript(
   }
 
   const scriptTarget = (runtime: WslScriptRuntime, missingVariable: string): boolean => {
-    const script = scriptTokenForRuntime(runtime)
-    if (!reportMissing || !script.text.startsWith('/')) {
-      return appendScriptTarget(lines, runtime, script)
+    const original = runtime.script
+    const absolute = original.text.startsWith('/')
+    const script =
+      lexicalScript && absolute
+        ? { ...original, text: path.posix.normalize(original.text) }
+        : original
+    if (reportMissing && absolute) {
+      appendMissingRoleProbe(lines, missingVariable, script)
+      lines.push(`if [ -z "$${missingVariable}" ]; then`)
     }
-    appendMissingRoleProbe(lines, missingVariable, script)
-    lines.push(`if [ -z "$${missingVariable}" ]; then`)
-    appendScriptPath(lines, script)
-    lines.push('fi')
+    appendScriptPath(lines, script, lexicalScript)
+    if (reportMissing && absolute) {
+      lines.push('fi')
+    }
     // Required env-files still fail closed when the script itself is absent.
     return appendEnvFileChecks(lines, runtime.runtimeArgs)
   }

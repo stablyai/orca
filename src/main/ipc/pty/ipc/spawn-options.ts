@@ -77,13 +77,15 @@ export async function buildPtyIpcSpawnOptions(
       if (ctx.effectiveLaunchConfig) {
         ctx.effectiveLaunchConfig = {
           ...ctx.effectiveLaunchConfig,
-          agentCommand: launch.launchConfigAgentCommand
+          agentCommand: launch.launchConfigAgentCommand,
+          stepScriptTarget: launch.spawnOptions.stepScriptTarget
         }
       }
       if (args.launchConfig) {
         ctx.args.launchConfig = {
           ...args.launchConfig,
-          agentCommand: launch.launchConfigAgentCommand
+          agentCommand: launch.launchConfigAgentCommand,
+          stepScriptTarget: launch.spawnOptions.stepScriptTarget
         }
       }
     }

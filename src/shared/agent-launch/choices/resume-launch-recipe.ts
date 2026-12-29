@@ -47,6 +47,7 @@ export function resolveResumeLaunchRecipe(
     agentArgs: launchConfig.agentArgs,
     agentEnv: launchConfig.agentEnv,
     ...(launchConfig.agentCommand ? { agentCommand: launchConfig.agentCommand } : {}),
+    ...(launchConfig.stepScriptTarget ? { stepScriptTarget: launchConfig.stepScriptTarget } : {}),
     ...(launchConfig.ompResumeFilePath
       ? { ompResumeFilePath: launchConfig.ompResumeFilePath }
       : {}),

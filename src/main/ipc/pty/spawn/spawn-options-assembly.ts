@@ -283,6 +283,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     providerCommand: spawnOptions.command,
     launchCommand,
     agentCommand: input.agentCommand ?? input.args.launchConfig?.agentCommand,
+    stepScriptTarget: input.args.launchConfig?.stepScriptTarget,
     ...(configuredAgentCommand?.trim() ? { configuredAgentCommand } : {}),
     shell,
     spawnEnv: spawnOptions.env,
@@ -297,6 +298,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   if (verification) {
     spawnOptions.command = verification.command
+    if (verification.stepScriptTarget) {
+      spawnOptions.stepScriptTarget = verification.stepScriptTarget
+    }
     if (verification.launchCommand !== undefined) {
       launchCommand = verification.launchCommand
     }

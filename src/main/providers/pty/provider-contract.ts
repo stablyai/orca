@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
@@ -61,6 +62,7 @@ export type PtyHistorySeed = {
 }
 
 export type PtySpawnOptions = {
+  stepScriptTarget?: StepScriptTarget
   cols: number
   rows: number
   cell?: PtyCellSize

@@ -239,6 +239,20 @@ describe.skipIf(process.platform === 'win32')('canonicalizeAgentLaunchExecutable
     expect(result.agentCommand).toBe(
       `${quoteStartupArg(realNodePath, 'posix')} --no-warnings ${quoteStartupArg(scriptPath, 'posix')}`
     )
+
+    await unlink(path.join(dir, 'node'))
+    const restore = () =>
+      canonicalizeAgentLaunchExecutable({
+        agent: 'step',
+        ...result,
+        platform: process.platform,
+        shell: 'posix',
+        env: { PATH: dir, HOME: dir },
+        cwd: dir
+      })
+    await expect(restore()).resolves.toEqual(result)
+    await writeFile(scriptPath, SMALLSTEP_LINES.join('\n'), 'utf8')
+    await expect(restore()).rejects.toThrow(/identity verification/)
   })
 
   it('pins symlinked launch heads to physical paths before link repointing', async () => {
@@ -319,6 +333,19 @@ describe.skipIf(process.platform === 'win32')('canonicalizeAgentLaunchExecutable
     await mkdir(front)
     await mkdir(realChild, { recursive: true })
     await symlink(realChild, path.join(front, 'current'), 'dir')
+    await writeFakeCli(front, 'step', SMALLSTEP_LINES)
+    const step = await writeFakeCli(path.join(root, 'real'), 'step', STEP_CODE_LINES)
+    for (const command of ['front/current/../step', 'step']) {
+      const result = await canonicalizeAgentLaunchExecutable({
+        agent: 'step',
+        command,
+        platform: process.platform,
+        shell: 'posix',
+        env: { PATH: `${front}/current/..`, HOME: root },
+        cwd: root
+      })
+      expect(result.command).toBe(quoteStartupArg(step, 'posix'))
+    }
     const nodeScript = path.join(front, 'step.mjs')
     await writeFile(nodeScript, STEP_CODE_LINES.join('\n'), 'utf8')
     await writeFile(path.join(root, 'real', 'step.mjs'), SMALLSTEP_LINES.join('\n'), 'utf8')

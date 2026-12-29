@@ -1,7 +1,10 @@
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { canonicalizeAgentLaunchExecutable } from '../../../preflight/agent-launch-executable-resolution'
+import {
+  canonicalizeAgentLaunchExecutable,
+  type AgentLaunchExecutableResult
+} from '../../../preflight/agent-launch-executable-resolution'
 import { mergeEnvAssignments } from '../../../agent-executable/local-agent-executable-resolution'
 
 export type StepAgentLaunchVerificationInput = {
@@ -10,6 +13,7 @@ export type StepAgentLaunchVerificationInput = {
   launchCommand: string | undefined
   agentCommand: string | undefined
   configuredAgentCommand?: string
+  stepScriptTarget?: AgentLaunchExecutableResult['stepScriptTarget']
   shell: AgentStartupShell
   spawnEnv: Record<string, string> | undefined
   envToDelete: readonly string[] | undefined
@@ -22,11 +26,7 @@ export type StepAgentLaunchVerificationInput = {
   wslBackgroundRead?: boolean
 }
 
-export type StepAgentLaunchVerificationResult = {
-  command: string
-  launchCommand?: string
-  agentCommand?: string
-}
+export type StepAgentLaunchVerificationResult = AgentLaunchExecutableResult
 
 function mergeLaunchEnv(
   base: NodeJS.ProcessEnv,
@@ -67,7 +67,8 @@ export async function verifyStepAgentLaunch(
     return null
   }
   const env = mergeLaunchEnv(process.env, input.spawnEnv, input.envToDelete)
-  const resolved = await canonicalizeAgentLaunchExecutable({
+  return canonicalizeAgentLaunchExecutable({
+    stepScriptTarget: input.stepScriptTarget,
     agent: input.agent,
     command: input.providerCommand,
     ...(input.launchCommand !== undefined ? { launchCommand: input.launchCommand } : {}),
@@ -88,9 +89,4 @@ export async function verifyStepAgentLaunch(
         }
       : {})
   })
-  return {
-    command: resolved.command,
-    ...(resolved.launchCommand !== undefined ? { launchCommand: resolved.launchCommand } : {}),
-    ...(resolved.agentCommand !== undefined ? { agentCommand: resolved.agentCommand } : {})
-  }
 }
