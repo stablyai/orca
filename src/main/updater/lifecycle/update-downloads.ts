@@ -14,6 +14,7 @@ import type { RequiredTeamRestart } from '../install/required-team-restart'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
+import { isMissingReleaseArtifactFailure } from '../releases/updater-fallback'
 import type { UpdateFeed } from '../releases/update-feed'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { AvailableUpdate } from './available-update'
@@ -40,6 +41,7 @@ export class UpdateDownloads {
       handoff: Pick<InstallHandoff, 'isAdmitted' | 'isRequested'>
       preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
       installs: Pick<InstallRequests, 'request'>
+      recheck: () => void
     }
   ) {}
 
@@ -189,6 +191,12 @@ export class UpdateDownloads {
     if (preparation.deferUnsupervisedServe('download', version)) {
       return
     }
+    // Missing release artifacts mean the pinned tag may be abandoned; re-check so retry finds a newer release.
+    if (status.current.state === 'error' && feed.isRoutine && available.needsRecheckOnRetry) {
+      available.clear()
+      this.updater.recheck()
+      return
+    }
     macStaging.finish()
     available.beginDownload(version, automatic)
     const localBuildDownload = feed.source === 'local'
@@ -216,7 +224,10 @@ export class UpdateDownloads {
         if (localBuildDownload) {
           status.sendLocalBuildError(message)
         } else {
-          status.sendError(message)
+          if (feed.isRoutine && isMissingReleaseArtifactFailure(message, err)) {
+            available.markMissingArtifact()
+          }
+          status.sendError(message, undefined, err)
           if (teamRules.requires(version)) {
             schedule.scheduleIn(AUTO_UPDATE_RETRY_INTERVAL_MS)
           }

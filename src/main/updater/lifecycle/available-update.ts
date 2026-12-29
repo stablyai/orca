@@ -8,6 +8,7 @@ export class AvailableUpdate {
   private offeredReleaseUrl: string | null = null
   private automaticOfferVersion: string | null = null
   private automaticDownloadVersion: string | null = null
+  private missingArtifactVersion: string | null = null
   private downloadInFlight = false
 
   constructor(private readonly feed: UpdateFeed) {}
@@ -25,9 +26,14 @@ export class AvailableUpdate {
     return this.downloadInFlight
   }
 
+  get needsRecheckOnRetry(): boolean {
+    return this.offeredVersion !== null && this.missingArtifactVersion === this.offeredVersion
+  }
+
   offer(version: string): void {
     this.offeredVersion = version
     this.offeredReleaseUrl = null
+    this.missingArtifactVersion = null
   }
 
   setReleaseUrl(url: string): void {
@@ -45,7 +51,12 @@ export class AvailableUpdate {
 
   beginDownload(version: string, automatic: boolean): void {
     this.automaticDownloadVersion = automatic ? version : null
+    this.missingArtifactVersion = null
     this.downloadInFlight = true
+  }
+
+  markMissingArtifact(): void {
+    this.missingArtifactVersion = this.offeredVersion
   }
 
   endDownload(): void {
@@ -61,6 +72,7 @@ export class AvailableUpdate {
     this.offeredReleaseUrl = null
     this.automaticOfferVersion = null
     this.automaticDownloadVersion = null
+    this.missingArtifactVersion = null
   }
 
   isInstallable(): boolean {
