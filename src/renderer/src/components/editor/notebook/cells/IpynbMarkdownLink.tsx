@@ -47,7 +47,7 @@ export function IpynbMarkdownLink({
   const { filePath, runtimeContext } = imageContext
   const openLink = (event: React.MouseEvent<HTMLAnchorElement>): void => {
     // The anchor itself opens web links, and in the web client the browser opens mail.
-    if (!href || (isWebClientLocation() ? /^(https?|mailto):/i : /^https?:/i).test(href)) {
+    if (!href || (isWebClientLocation() ? /^(https?:|mailto:|\/\/)/i : /^https?:/i).test(href)) {
       return
     }
     event.preventDefault()
