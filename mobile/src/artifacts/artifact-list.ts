@@ -3,6 +3,11 @@ import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
+export function foldArtifactSearchText(text: string): string {
+  // Order marks before folding dotted I without decomposing unrelated accents.
+  return foldSearchText(text.replace(/[Ii\u0130\u0131]\p{M}+/gu, (part) => part.normalize('NFD')))
+}
+
 const item = z
   .object({
     shareUrl: z
@@ -26,7 +31,7 @@ const item = z
       shareUrl,
       title,
       updated: Date.parse(artifact.updatedAt) || 0,
-      searchText: foldSearchText(
+      searchText: foldArtifactSearchText(
         [
           title,
           artifact.originalFileName,
