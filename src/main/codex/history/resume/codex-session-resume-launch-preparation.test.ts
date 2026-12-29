@@ -111,7 +111,18 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
     prepareAccountHistoryForPinnedHome: async () => {},
     resolveSelectedHostAccountCodexHomePathForResume: selectedHome
   }
+  const { prepareCodexSessionResumeForLaunch: prepare } = createCodexSessionResumeLaunchPreparation(
+    {
+      getRuntimeHome: () => runtimeHome,
+      getSettings: () => settings
+    }
+  )
   return {
+    prepare,
+    args: {
+      providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutA },
+      target: { runtime: 'host' }
+    } as const,
     root,
     systemHome,
     homeA,
@@ -134,18 +145,8 @@ describe('R1490 real-start Codex resume routing', () => {
     env.setSettings({
       codexManagedAccounts: env.getSettings().codexManagedAccounts.filter((a) => a.id !== 'acc-a')
     })
-    const { prepareCodexSessionResumeForLaunch: prepare } =
-      createCodexSessionResumeLaunchPreparation({
-        getRuntimeHome: () => ({
-          ...env.runtimeHome,
-          getHostCodexHomePathsForSessionDiscovery: () => [env.homeB, env.homeC]
-        }),
-        getSettings: env.getSettings
-      })
-    const args = {
-      providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
-      target: { runtime: 'host' }
-    } as const
+    env.runtimeHome.getHostCodexHomePathsForSessionDiscovery = () => [env.homeB, env.homeC]
+    const { prepare, args } = env
     await expect(prepare(args)).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
     expect(await prepare({ ...args, useSelectedAccount: true })).toMatchObject({
       outcome: 'resume',
@@ -168,22 +169,12 @@ describe('R1490 real-start Codex resume routing', () => {
         .getSettings()
         .codexManagedAccounts.map((a) => (a.id === 'acc-a' ? { ...a, managedHomePath: listed } : a))
     })
-    const { prepareCodexSessionResumeForLaunch: prepare } =
-      createCodexSessionResumeLaunchPreparation({
-        getRuntimeHome: () => ({
-          ...env.runtimeHome,
-          getHostCodexHomePathsForSessionDiscovery: () => [listed]
-        }),
-        getSettings: env.getSettings
-      })
+    env.runtimeHome.getHostCodexHomePathsForSessionDiscovery = () => [listed]
+    const transcriptPath = join(saved, 'sessions', DAY_REL)
     const launch = () =>
-      prepare({
-        providerSession: {
-          key: 'session_id',
-          id: THREAD_ID,
-          transcriptPath: join(saved, 'sessions', DAY_REL)
-        },
-        target: { runtime: 'host' }
+      env.prepare({
+        ...env.args,
+        providerSession: { ...env.args.providerSession, transcriptPath }
       })
     const expected = {
       outcome: 'resume',
@@ -208,18 +199,10 @@ describe('R1490 real-start Codex resume routing', () => {
         codexShareHistoryAcrossAccounts: false
       })
       await rename(join(env.homeA, 'sessions'), join(env.systemHome, 'sessions'))
-      const { prepareCodexSessionResumeForLaunch: prepare } =
-        createCodexSessionResumeLaunchPreparation({
-          getRuntimeHome: () => env.runtimeHome,
-          getSettings: env.getSettings
-        })
       const launch = (code: string) => {
         const error = Object.assign(new Error(code), { code })
         vi.mocked(link).mockRejectedValueOnce(error).mockRejectedValueOnce(error)
-        return prepare({
-          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
-          target: { runtime: 'host' }
-        })
+        return env.prepare(env.args)
       }
       await expect(launch('EACCES')).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       expect(await launch('EPERM')).toMatchObject({
@@ -244,15 +227,7 @@ describe('R1490 real-start Codex resume routing', () => {
       await mkdir(dirname(system), { recursive: true })
       await rename(env.rolloutA, system)
 
-      const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-        getRuntimeHome: () => env.runtimeHome,
-        getSettings: env.getSettings
-      })
-      const launch = () =>
-        prepareCodexSessionResumeForLaunch({
-          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
-          target: { runtime: 'host' }
-        })
+      const launch = () => env.prepare(env.args)
       if (kind === 'blocked') {
         const release = await holdCodexRolloutForDeletion(system)
         try {
@@ -273,15 +248,7 @@ describe('R1490 real-start Codex resume routing', () => {
     await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
     await writeFile(systemPath, ROLLOUT_BYTES)
     await rm(env.rolloutA)
-    const { prepareCodexSessionResumeForLaunch: prepare } =
-      createCodexSessionResumeLaunchPreparation({
-        getRuntimeHome: () => env.runtimeHome,
-        getSettings: env.getSettings
-      })
-    const args = {
-      providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
-      target: { runtime: 'host' }
-    } as const
+    const { prepare, args } = env
     expect(await prepare(args)).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
     env.setSettings({ codexShareHistoryAcrossAccounts: false })
     expect(await prepare(args)).toMatchObject({
@@ -296,22 +263,19 @@ describe('R1490 real-start Codex resume routing', () => {
     })
     await rm(env.rolloutA)
     await mkdir(env.rolloutA)
-    const occupied = prepareCodexResumeHome(prepare, { ...args, launchAgent: 'codex' })!
-    expect(await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, occupied)).toMatchObject({
-      droppedResumeArgv: true,
-      notifyResumeUnavailable: true
-    })
+    const launch = () =>
+      resolveCodexResumeLaunch(
+        `codex resume ${THREAD_ID}`,
+        prepareCodexResumeHome(prepare, { ...args, launchAgent: 'codex' })!
+      )
+    const notice = { codexResumeHome: null, droppedResumeArgv: true, notifyResumeUnavailable: true }
+    expect(await launch()).toMatchObject(notice)
     env.setSettings({ codexShareHistoryAcrossAccounts: true })
     expect(await prepare(args)).toMatchObject({ outcome: 'fresh', claimedCodexProvenance: true })
     env.setSettings({ codexShareHistoryAcrossAccounts: false })
     await rm(env.rolloutA, { recursive: true })
     await rm(systemPath)
-    const launch = prepareCodexResumeHome(prepare, { ...args, launchAgent: 'codex' })!
-    expect(await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, launch)).toMatchObject({
-      codexResumeHome: null,
-      droppedResumeArgv: true,
-      notifyResumeUnavailable: true
-    })
+    expect(await launch()).toMatchObject(notice)
     env.setSettings({ automaticAccountSwitching: true })
     await expect(prepare({ ...args, useSelectedAccount: true })).rejects.toThrow(
       CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE
@@ -320,11 +284,7 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('does not seed a discovered path on an ID-only History launch', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
-    const { prepareCodexSessionResumeForLaunch: prepare } =
-      createCodexSessionResumeLaunchPreparation({
-        getRuntimeHome: () => env.runtimeHome,
-        getSettings: env.getSettings
-      })
+    const { prepare } = env
     const launch = prepareCodexResumeHome(prepare, {
       launchAgent: 'codex',
       providerSession: { key: 'session_id', id: THREAD_ID },
