@@ -81,7 +81,6 @@ export class AnnouncedExternalOrigins {
 export function considerAdvertisedUrl(args: {
   url: URL
   ptyId: string
-  localPty: boolean
   worktreeId: string
   timestamp: number
   cache: Map<CacheKey, CachedAdvertisedUrl>
@@ -112,14 +111,18 @@ export function considerAdvertisedUrl(args: {
       args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
   const key = cacheKey(args.worktreeId, port)
-  const existing = args.cache.get(key)
+  const cached = args.cache.get(key)
+  // An empty scan ended the reprinted server, so the next banner starts over.
+  const existing =
+    cached?.pendingReprintAt !== undefined && cached.validatedListenerPid === undefined
+      ? undefined
+      : cached
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
   if (
     existing &&
     (reprint
-      ? (args.localPty && existing.pendingReprintAt !== undefined) ||
-        (existing.validatedListenerPid !== undefined &&
-          existing.validatedListenerPid === candidate.snapshotListenerPid)
+      ? existing.validatedListenerPid !== undefined &&
+        existing.validatedListenerPid === candidate.snapshotListenerPid
       : !shouldReplace(existing, candidate))
   ) {
     if (reprint) {

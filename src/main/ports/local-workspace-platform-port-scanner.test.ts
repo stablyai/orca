@@ -51,14 +51,30 @@ vi.mock('./port-scan-command-client', () => ({
         spawnMs: 5
       }
     }
-    if (command === '/bin/ps' && args.includes('-ax')) {
+    if (command === '/bin/ps' && args[0] === '-p') {
+      const pids = args[1].split(',').map(Number)
       return {
-        stdout: `${darwinTestHost.psRows.map((r) => ` ${r.pid} ${r.ppid} ${r.lstart} ${darwinTestHost.listeners.some((l) => l.pid === r.pid) ? 'node server.js' : 'zsh'}`).join('\n')}\n`,
+        stdout: darwinTestHost.psRows
+          .filter(({ pid }) => pids.includes(pid))
+          .map(({ pid, lstart }) => ` ${pid} ${lstart} node server.js\n`)
+          .join(''),
         spawnMs: 5
       }
     }
     return { stdout: '', spawnMs: 5 }
   }
+}))
+
+vi.mock('#shared/process-observation/tables/cheap-process-table-snapshot-reader', () => ({
+  getCheapProcessTableSnapshot: async () =>
+    darwinTestHost.psRows.map(({ pid, ppid, lstart }) => ({
+      pid,
+      ppid,
+      pgid: pid,
+      tpgid: pid,
+      stat: 'S',
+      startTime: lstart
+    }))
 }))
 
 vi.mock('../windows/windows-process-table', () => ({
@@ -464,19 +480,20 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
   })
 
-  it('still rejects another PTY after a second reprint lands during the absent grace', async () => {
-    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+  it('shows the new banner when the same PTY restarts on http after an empty scan', async () => {
+    watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
     await scanRows(3000)
 
-    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_000)
+    watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 30_000)
     darwinTestHost.listeners = []
-    await runLocalScan() // Absent grace clears validatedListenerPid.
-    // Second print while still compiling/absent must not turn the entry into a fresh unvalidated banner.
-    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 40_000)
-    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(41) }])
+    await runLocalScan()
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 40_000)
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(41) }])
     const rows = await scanRows(3000)
-    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([
+      ['http://localhost:3000', 'http']
+    ])
   })
 })
 

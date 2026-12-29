@@ -177,6 +177,7 @@ export function recallListenerMetadata(port: RawListeningPort): RawListeningPort
   return {
     ...port,
     processName: port.processName ?? remembered.processName,
+    creationTimeMs: port.creationTimeMs ?? remembered.creationTimeMs,
     commandLine: port.commandLine ?? remembered.commandLine,
     cwd: port.cwd ?? remembered.cwd,
     terminalWorktreeId: port.terminalWorktreeId ?? remembered.terminalWorktreeId,

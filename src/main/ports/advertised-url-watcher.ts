@@ -187,7 +187,6 @@ export class AdvertisedUrlWatcher {
       const events = considerAdvertisedUrl({
         url,
         ptyId,
-        localPty: this.localPtys.has(ptyId),
         worktreeId,
         timestamp,
         cache: this.cache,
