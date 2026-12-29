@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
-import { bunAotDaemonTrimRemove, runBunAotBuild } from './bun-aot-compile.mjs'
+import { bunAotDaemonTrimRemove, bunAotTrim, runBunAotBuild } from './bun-aot-compile.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
@@ -84,7 +84,7 @@ try {
         autoloadBunfig: false,
         functionSource: false,
         disallowCodeGenerationFromStrings: 'strict',
-        trim: { remove: bunAotDaemonTrimRemove(process.platform) }
+        trim: bunAotTrim(process.platform, bunAotDaemonTrimRemove(process.platform))
       }
     },
     ROOT,

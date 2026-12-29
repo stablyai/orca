@@ -61,7 +61,11 @@ import { verifyNativeBinaryFormat } from '../../native-build/native-binary-forma
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { prepareAgentLaunchSmoke, verifyAgentLaunch } from './orcad-agent-launch-smoke.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
-import { buildOrcadCliBunArgs, compileOrcadBinary } from '../../desktop-build/bun-aot-compile.mjs'
+import {
+  buildOrcadCliBunArgs,
+  compileOrcadBinary,
+  orcadTrimEnabled
+} from '../../desktop-build/bun-aot-compile.mjs'
 import {
   BUN_AOT_TSCONFIG,
   BUN_AOT_TYPED_SOURCE_ARGS
@@ -92,8 +96,6 @@ const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
 const explicitEnableAot =
   !explicitDisableAot && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
-const disableTrim = argv.includes('--no-trim') || process.env.ORCAD_BUN_TRIM === '0'
-const enableTrim = !disableTrim
 const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
   argValue('--out-dir') ??
@@ -110,6 +112,7 @@ const targetPlatform = bunTarget
       ? 'darwin'
       : 'linux'
   : process.platform
+const enableTrim = orcadTrimEnabled(argv, process.env.ORCAD_BUN_TRIM, targetPlatform)
 const targetArch = bunTarget ? (bunTarget.includes('arm64') ? 'arm64' : 'x64') : process.arch
 
 const hostLibc = detectHostLinuxLibc()
