@@ -155,7 +155,8 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
-  const text = content ?? ''
+  // Keep the first line's indentation: it can be an indented code block.
+  const text = content?.replace(/^\uFEFF?(?:[^\S\n]*\n)*/, '').trimEnd() ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
     renderVisual !== undefined,
@@ -173,7 +174,7 @@ function MobileMarkdownContent({
   const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
   const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor)
   const renderRemoteImage = useMemo(() => remoteImageRender(imageUrls), [imageUrls])
-  if (!text.trim()) {
+  if (!text) {
     return fallback ? (
       <MarkdownText selectable={rangeSelectable} style={styles.paragraph}>
         {fallback}
