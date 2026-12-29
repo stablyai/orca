@@ -17,12 +17,21 @@ import {
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
 import { showsAttachmentCollection } from '../../workspace-card/review/workspace-hover-attachments'
 
-type Workspace = { worktree: Worktree; repo: Repo | undefined }
+type Workspace = {
+  worktree: Worktree
+  repo: Repo | undefined
+  /** What the row calls it. */
+  title: string
+  /** The title names one of several tabs, and renaming would rename the workspace. */
+  titleFixed?: boolean
+}
 
 /** The workspace card's details, over a workspace's row in the thread list. */
 export function WorkspaceRowHoverCard({
   worktree,
   repo,
+  title,
+  titleFixed,
   children
 }: Workspace & { children: ReactElement }): React.JSX.Element {
   const control = useWorktreeCardDetailsHoverControl()
@@ -42,6 +51,8 @@ export function WorkspaceRowHoverCard({
         <WorkspaceDetails
           worktree={worktree}
           repo={repo}
+          title={title}
+          titleFixed={titleFixed}
           open={open}
           control={control}
           onTitleEditingChange={onEditingChange}
@@ -55,6 +66,8 @@ export function WorkspaceRowHoverCard({
 function WorkspaceDetails({
   worktree,
   repo,
+  title,
+  titleFixed,
   open,
   control,
   onTitleEditingChange
@@ -92,7 +105,7 @@ function WorkspaceDetails({
   const branch = branchDisplayName(worktree.branch) || undefined
   const content = identityHoverContent(card, {
     branchName: branch,
-    workspaceTitle: worktree.displayName.trim() || branch
+    workspaceTitle: title.trim() || branch
   })
   return (
     <>
@@ -101,6 +114,7 @@ function WorkspaceDetails({
         <Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             {...content}
+            onRenameWorkspaceTitle={titleFixed ? undefined : content.onRenameWorkspaceTitle}
             onWorkspaceTitleEditingChange={onTitleEditingChange}
             detailsHoverControl={control}
             showIdentityHeader={Boolean(content.branchName || content.workspaceTitle)}
