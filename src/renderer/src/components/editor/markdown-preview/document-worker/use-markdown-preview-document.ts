@@ -1,8 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import {
-  subscribeMarkdownCodeCssHighlightsSupport,
-  supportsMarkdownCodeCssHighlights
-} from '@/lib/markdown/markdown-code-highlight'
+import { useEffect, useRef, useState } from 'react'
+import { useSupportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { MarkdownPreviewDocumentClient } from './markdown-preview-document-client'
 import type { MarkdownPreviewDocument } from './markdown-preview-document-types'
 
@@ -24,11 +21,7 @@ export function useMarkdownPreviewDocument(
   enabled: boolean,
   beforeSwap?: () => void
 ) {
-  const useCssHighlights = useSyncExternalStore(
-    subscribeMarkdownCodeCssHighlightsSupport,
-    supportsMarkdownCodeCssHighlights,
-    supportsMarkdownCodeCssHighlights
-  )
+  const useCssHighlights = useSupportsMarkdownCodeCssHighlights()
   const [state, setState] = useState<DocumentState>({ content, status: 'loading' })
   const [refreshFailure, setRefreshFailure] = useState<{ content: string; message: string } | null>(
     null

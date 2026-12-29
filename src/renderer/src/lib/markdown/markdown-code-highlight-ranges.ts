@@ -1,6 +1,5 @@
 import {
   getMarkdownCodeStyleSpec,
-  supportsMarkdownCodeCssHighlights,
   type HighlightedMarkdownCodeIndex
 } from './markdown-code-highlight'
 
@@ -55,12 +54,7 @@ function updateHighlightBucket(
   prevRanges: StaticRange[] | undefined,
   nextRanges: StaticRange[] | undefined
 ): void {
-  if (
-    typeof CSS === 'undefined' ||
-    !('highlights' in CSS) ||
-    !CSS.highlights ||
-    prevRanges === nextRanges
-  ) {
+  if (prevRanges === nextRanges) {
     return
   }
   const name = `${HIGHLIGHT_NAME_PREFIX}${styleId}`
@@ -70,7 +64,7 @@ function updateHighlightBucket(
       highlight.delete(prevRanges[i]!)
     }
   }
-  if (nextRanges && nextRanges.length > 0 && supportsMarkdownCodeCssHighlights()) {
+  if (nextRanges && nextRanges.length > 0) {
     if (!highlight) {
       highlight = new Highlight()
       highlight.priority = SYNTAX_HIGHLIGHT_PRIORITY

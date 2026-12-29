@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { subscribeChromiumAccessibility } from './chromium-accessibility-state'
 import {
   extractLanguageFromClassList,
   highlightMarkdownCodeIndex,
   normalizeMarkdownHighlightLanguage,
-  subscribeMarkdownCodeCssHighlightsSupport,
   supportsMarkdownCodeCssHighlights
 } from './markdown-code-highlight'
 import {
@@ -193,7 +193,6 @@ export function createMarkdownCodeCssHighlightController({
   let intersectionObserver: IntersectionObserver | null = null
   const observedBlockEls = new Set<HTMLElement>()
   let wasmUnsubscribe: (() => void) | null = null
-  let supportUnsubscribe: (() => void) | null = null
 
   const onViewportChange = (): void => {
     scheduleSync(false)
@@ -327,35 +326,17 @@ export function createMarkdownCodeCssHighlightController({
     })
   }
 
-  const clearAndDetach = (): void => {
+  const destroy = (): void => {
+    destroyed = true
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId)
       rafId = null
-      pendingForce = false
     }
     detachViewportListeners()
-    lastActiveElements = new Set()
-    clearOwnerCodeHighlightRanges(owner)
-  }
-
-  supportUnsubscribe = subscribeMarkdownCodeCssHighlightsSupport(() => {
-    if (destroyed) {
-      return
-    }
-    if (!supportsMarkdownCodeCssHighlights()) {
-      clearAndDetach()
-    } else {
-      scheduleSync(true)
-    }
-  })
-
-  const destroy = (): void => {
-    destroyed = true
-    supportUnsubscribe?.()
-    supportUnsubscribe = null
     wasmUnsubscribe?.()
     wasmUnsubscribe = null
-    clearAndDetach()
+    lastActiveElements = new Set()
+    clearOwnerCodeHighlightRanges(owner)
   }
 
   return { syncNow, scheduleSync, attachViewportListeners, destroy }
@@ -415,6 +396,14 @@ function mutationsAffectCodeBlocks(records: readonly MutationRecord[]): boolean 
   return false
 }
 
+export function useSupportsMarkdownCodeCssHighlights(): boolean {
+  return useSyncExternalStore(
+    subscribeChromiumAccessibility,
+    supportsMarkdownCodeCssHighlights,
+    supportsMarkdownCodeCssHighlights
+  )
+}
+
 /** Paint viewport-windowed CSS.highlights on all `<pre><code>` blocks inside a Markdown preview container. */
 export function useMarkdownCodeCssHighlights(
   containerElement: HTMLElement | null,
@@ -422,9 +411,10 @@ export function useMarkdownCodeCssHighlights(
   contentSignature: unknown
 ): void {
   const controllerRef = useRef<MarkdownCodeCssHighlightController | null>(null)
+  const supported = useSupportsMarkdownCodeCssHighlights()
 
   useLayoutEffect(() => {
-    if (!containerElement || !supportsMarkdownCodeCssHighlights()) {
+    if (!containerElement || !supported) {
       return
     }
     const controller = createMarkdownCodeCssHighlightController({
@@ -449,9 +439,9 @@ export function useMarkdownCodeCssHighlights(
         controllerRef.current = null
       }
     }
-  }, [containerElement, scrollRootElement])
+  }, [containerElement, scrollRootElement, supported])
 
   useLayoutEffect(() => {
     controllerRef.current?.syncNow(false)
-  }, [containerElement, scrollRootElement, contentSignature])
+  }, [containerElement, scrollRootElement, contentSignature, supported])
 }

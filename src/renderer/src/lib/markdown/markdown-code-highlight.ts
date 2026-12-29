@@ -8,6 +8,7 @@ import {
   ensurePierreHighlightsLoaded,
   isPierreHighlightsReady
 } from '../syntax-highlighting/pierre-highlights-loader'
+import { isChromiumAccessibilityActive } from './chromium-accessibility-state'
 
 export type MarkdownCodeSpan = {
   text: string
@@ -45,68 +46,6 @@ const INDEX_CACHE_MAX_ENTRIES = 256
 const INDEX_CACHE_MAX_BYTES = 16 * 1024 * 1024
 const INDEX_CACHE_MAX_CODE_LENGTH = 2 * 1024 * 1024
 const MAX_TOKENIZED_LINE_LENGTH = 20_000
-const ACCESSIBILITY_PROBE_THROTTLE_MS = 3_000
-
-let accessibilitySupportEnabled = false
-let boundAccessibilitySubscribe: unknown = null
-let unsubscribeAccessibilitySupport: (() => void) | null = null
-let lastAccessibilityProbeAt = 0
-const cssHighlightSupportListeners = new Set<() => void>()
-
-function setAccessibilitySupportEnabled(enabled: boolean): void {
-  if (accessibilitySupportEnabled === enabled) {
-    return
-  }
-  accessibilitySupportEnabled = enabled
-  for (const listener of cssHighlightSupportListeners) {
-    listener()
-  }
-}
-
-function ensureAccessibilitySupportSync(): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  const ui = window.api?.ui
-  const subscribe = ui?.onAccessibilitySupportChanged
-  if (subscribe !== boundAccessibilitySubscribe) {
-    unsubscribeAccessibilitySupport?.()
-    unsubscribeAccessibilitySupport = null
-    boundAccessibilitySubscribe = subscribe ?? null
-    lastAccessibilityProbeAt = 0
-    if (typeof subscribe === 'function') {
-      unsubscribeAccessibilitySupport = subscribe((enabled) => {
-        setAccessibilitySupportEnabled(Boolean(enabled))
-      })
-    } else if (accessibilitySupportEnabled) {
-      setAccessibilitySupportEnabled(false)
-    }
-  }
-  const probe = ui?.isAccessibilitySupportEnabled
-  if (typeof probe !== 'function') {
-    return
-  }
-  const now = Date.now()
-  if (now - lastAccessibilityProbeAt < ACCESSIBILITY_PROBE_THROTTLE_MS) {
-    return
-  }
-  lastAccessibilityProbeAt = now
-  void probe()
-    .then((enabled) => {
-      if (boundAccessibilitySubscribe === (subscribe ?? null)) {
-        setAccessibilitySupportEnabled(Boolean(enabled))
-      }
-    })
-    .catch(() => {})
-}
-
-export function subscribeMarkdownCodeCssHighlightsSupport(listener: () => void): () => void {
-  ensureAccessibilitySupportSync()
-  cssHighlightSupportListeners.add(listener)
-  return () => {
-    cssHighlightSupportListeners.delete(listener)
-  }
-}
 
 const spanHighlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
   maxEntries: SPAN_CACHE_MAX_ENTRIES
@@ -230,13 +169,11 @@ function isWhitespaceOnly(text: string): boolean {
   return true
 }
 
-/** Check whether CSS Custom Highlight API is safe and available for zero-DOM-span code highlighting. */
+/** Check whether CSS Custom Highlight API is available and cheap for zero-DOM-span code highlighting. */
 export function supportsMarkdownCodeCssHighlights(): boolean {
-  ensureAccessibilitySupportSync()
-  // Blink's AXObjectCache rebuilds custom-highlight markers quadratically per TextNode on every
-  // lifecycle tick when Chromium accessibility is active; fall back to capped DOM spans instead.
   return (
-    !accessibilitySupportEnabled &&
+    // Blink's accessibility pass is quadratic in highlight ranges per text node on every frame.
+    !isChromiumAccessibilityActive() &&
     typeof CSS !== 'undefined' &&
     'highlights' in CSS &&
     Boolean(CSS.highlights) &&

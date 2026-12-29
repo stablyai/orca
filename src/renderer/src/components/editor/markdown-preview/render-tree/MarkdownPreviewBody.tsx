@@ -8,10 +8,7 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
-import {
-  subscribeMarkdownCodeCssHighlightsSupport,
-  supportsMarkdownCodeCssHighlights
-} from '@/lib/markdown/markdown-code-highlight'
+import { useSupportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Why: React Compiler memoizes <Markdown> on props; swapping plugin ref invalidates it on ready or fallback switch.
@@ -28,11 +25,7 @@ export const MarkdownPreviewBody = memo(function MarkdownPreviewBody({
   content: string
   components: Components
 }) {
-  const useCssHighlights = useSyncExternalStore(
-    subscribeMarkdownCodeCssHighlightsSupport,
-    supportsMarkdownCodeCssHighlights,
-    supportsMarkdownCodeCssHighlights
-  )
+  const useCssHighlights = useSupportsMarkdownCodeCssHighlights()
   // With CSS.highlights, code blocks paint directly on their text node when WASM loads without reparsing Markdown.
   const waitForHighlights =
     !useCssHighlights && !isPierreHighlightsReady() && MAY_HAVE_HIGHLIGHTABLE_CODE.test(content)

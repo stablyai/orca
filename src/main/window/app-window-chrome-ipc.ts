@@ -1,35 +1,12 @@
 import { app, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { fullAppWindows, windowOfSender, type AppWindowEntry } from './app-window-registry'
+import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 
-const ACCESSIBILITY_SETTLE_CHECK_MS = 3_000
-
 let installed = false
 let openSettingsHandler: (() => void) | null = null
-let lastAccessibilitySupportEnabled: boolean | null = null
-let accessibilitySettleTimer: ReturnType<typeof setTimeout> | null = null
 const mainCloseRequestHandlers = new Map<number, () => void>()
-
-function readAccessibilitySupportEnabled(): boolean {
-  return (
-    typeof app?.isReady === 'function' &&
-    app.isReady() &&
-    typeof app.isAccessibilitySupportEnabled === 'function' &&
-    app.isAccessibilitySupportEnabled()
-  )
-}
-
-function broadcastAccessibilitySupport(next = readAccessibilitySupportEnabled()): void {
-  if (lastAccessibilitySupportEnabled === next) {
-    return
-  }
-  lastAccessibilitySupportEnabled = next
-  for (const entry of fullAppWindows()) {
-    entry.window.webContents.send('ui:accessibility-support-changed', next)
-  }
-}
 
 export function setAppWindowOpenSettingsHandler(handler: (() => void) | null): void {
   openSettingsHandler = handler
@@ -136,37 +113,5 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   })
 
   ipcMain.removeHandler?.('ui:isAccessibilitySupportEnabled')
-  ipcMain.handle('ui:isAccessibilitySupportEnabled', (event): boolean => {
-    if (!fullSenderWindow(event)) {
-      return false
-    }
-    const enabled = readAccessibilitySupportEnabled()
-    broadcastAccessibilitySupport(enabled)
-    return enabled
-  })
-
-  if (typeof app?.on === 'function') {
-    app.on('accessibility-support-changed', (_event, enabled) => {
-      broadcastAccessibilitySupport(Boolean(enabled))
-    })
-    // macOS AX clients can activate Chromium accessibility lazily without emitting accessibility-support-changed.
-    app.on('browser-window-focus', () => {
-      broadcastAccessibilitySupport()
-    })
-    app.on('browser-window-created', () => {
-      if (accessibilitySettleTimer !== null) {
-        clearTimeout(accessibilitySettleTimer)
-      }
-      accessibilitySettleTimer = setTimeout(() => {
-        accessibilitySettleTimer = null
-        broadcastAccessibilitySupport()
-      }, ACCESSIBILITY_SETTLE_CHECK_MS)
-    })
-    app.on('before-quit', () => {
-      if (accessibilitySettleTimer !== null) {
-        clearTimeout(accessibilitySettleTimer)
-        accessibilitySettleTimer = null
-      }
-    })
-  }
+  ipcMain.handle('ui:isAccessibilitySupportEnabled', () => app.isAccessibilitySupportEnabled())
 }
