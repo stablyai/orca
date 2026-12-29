@@ -15,6 +15,7 @@ import {
   diffDraftOverlayEntries,
   diffTabSelectionEntries,
   goneWorkspaces,
+  type TrackedAnnotations,
   type TrackedDraft,
   type TrackedPages
 } from './pure-client-desktop-overlay-diff'
@@ -83,6 +84,7 @@ export function createPureClientDesktopOverlaySync(
   let arrivals = Promise.resolve(true)
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
+  const sentAnnotations = new Map<string, TrackedAnnotations>()
   const sentSelection = new Map<string, PureClientTabSelection>()
 
   const clearTimer = (): void => {
@@ -117,8 +119,14 @@ export function createPureClientDesktopOverlaySync(
     endedDrafts.clear()
     let browserPatch: Pick<
       PureClientDesktopOverlayPatch,
-      'browserPagesSet' | 'browserPagesRemove' | 'browserTabMetaSet' | 'browserTabMetaRemove'
+      | 'browserPagesSet'
+      | 'browserPagesRemove'
+      | 'browserTabMetaSet'
+      | 'browserTabMetaRemove'
+      | 'browserAnnotationsSet'
+      | 'browserAnnotationsRemove'
     > = {}
+    const removedAnnotationWorktrees = new Map<string, string>()
     if (
       !initializedSent ||
       state.browserPagesByWorkspace !== flushedPages ||
@@ -130,7 +138,17 @@ export function createPureClientDesktopOverlaySync(
       flushedHandles = state.remoteBrowserPageHandlesByPageId
       flushedAnnotations = state.browserAnnotationsByPageId
       flushedBrowserTabs = state.browserTabsByWorktree
-      browserPatch = diffBrowserOverlayEntries(state, environmentId, sentPages, sentMeta)
+      browserPatch = diffBrowserOverlayEntries(
+        state,
+        environmentId,
+        sentPages,
+        sentMeta,
+        sentAnnotations,
+        {
+          isInitialSync: !initializedSent,
+          removedAnnotationWorktrees
+        }
+      )
     }
     let selectionPatch: Pick<PureClientDesktopOverlayPatch, 'tabSelectionSet'> = {}
     if (
@@ -146,7 +164,10 @@ export function createPureClientDesktopOverlaySync(
       ...draftPatch,
       ...browserPatch,
       ...selectionPatch,
-      ...(workspacesGone.size > 0 && (draftPatch.draftsRemove || browserPatch.browserPagesRemove)
+      ...(workspacesGone.size > 0 &&
+      (draftPatch.draftsRemove ||
+        browserPatch.browserPagesRemove ||
+        browserPatch.browserAnnotationsRemove)
         ? { workspacesGone: [...workspacesGone] }
         : {})
     }
@@ -170,7 +191,30 @@ export function createPureClientDesktopOverlaySync(
         for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
           sentDrafts.delete(tabKey)
         }
+        for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
+          if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
+            // Keep worktreeId so workspace departure still marks workspacesGone before retry.
+            sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
+          }
+        }
+        for (const pageId of patch.browserAnnotationsRemove ?? []) {
+          if (!sentAnnotations.has(pageId)) {
+            const worktreeId = removedAnnotationWorktrees.get(pageId)
+            if (worktreeId) {
+              sentAnnotations.set(pageId, { ref: null, worktreeId })
+            }
+          }
+        }
+        for (const key of patch.workspacesGone ?? []) {
+          // Re-add only if the workspace is still missing; returning while the send was pending clears it.
+          if (!drawsServerWorkspaceFrames(lastSeenGroups ?? {}, environmentId, key)) {
+            workspacesGone.add(key)
+          }
+        }
         flushedOpenFiles = null
+        if (patch.browserAnnotationsSet || patch.browserAnnotationsRemove) {
+          flushedAnnotations = null
+        }
         return false
       }
     )
@@ -183,7 +227,7 @@ export function createPureClientDesktopOverlaySync(
     }
     // After that send, which would take these along and forget them.
     if (state.groupsByWorktree !== lastSeenGroups) {
-      goneWorkspaces(state, environmentId, sentDrafts, sentPages).forEach((key) =>
+      goneWorkspaces(state, environmentId, sentDrafts, sentPages, sentAnnotations).forEach((key) =>
         workspacesGone.add(key)
       )
     }

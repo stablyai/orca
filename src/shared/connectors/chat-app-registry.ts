@@ -241,3 +241,8 @@ export function botConnectedChatApps(
   }
   return connected
 }
+
+/** The connected chat apps whose channels or groups a bot's results can go to. */
+export function botResultApps(bot: BotChatAppLinks): ChatAppSource[] {
+  return botConnectedChatApps(bot).filter((app) => CHAT_APPS[app].verbs?.includes('post'))
+}
