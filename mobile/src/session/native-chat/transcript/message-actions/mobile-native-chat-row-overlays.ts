@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
+import type { OpenUrlInOrca } from '../../../../browser/tab-navigation/use-open-url-in-orca'
 
 export type MobileNativeChatViewedImage = {
   /** Null while its host is still reading it, and when that read failed. */
@@ -37,7 +38,7 @@ export type MobileNativeChatRowOverlays = {
   /** Opens a tapped link by the chat's link setting; `ask` shows the choices where the caller can. */
   routeLink?: (url: string, ask: (url: string) => void) => void
   /** Absent where the host can't open a browser tab for this chat. */
-  openLinkInOrca?: (url: string) => void
+  openLinkInOrca?: OpenUrlInOrca
   /** Whether the chat's composer is shown and editable, so Select text may quote into its draft. */
   reportComposerPresent?: (present: boolean) => void
 }

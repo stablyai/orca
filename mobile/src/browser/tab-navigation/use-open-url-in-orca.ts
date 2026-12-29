@@ -1,7 +1,11 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useMemo } from 'react'
 
-export type OpenUrlInOrca = (url: string, onBusy?: (ready: Promise<boolean>) => void) => void
+/** Reports a busy creation slot synchronously so the caller can wait and retry. */
+export type OpenUrlInOrca = (
+  url: string,
+  onBusy?: (ready: Promise<boolean>) => void
+) => Promise<boolean>
 
 export type OpenUrlInOrcaController = Pick<
   MobileSessionGroups,
@@ -27,7 +31,8 @@ export function useOpenUrlInOrca(
   return useMemo<OpenUrlInOrca | undefined>(
     () =>
       canOpen
-        ? (url, onBusy) => void handleCreateBrowserRef.current?.(url, onBusy, tappedLink)
+        ? (url, onBusy) =>
+            handleCreateBrowserRef.current?.(url, onBusy, tappedLink) ?? Promise.resolve(false)
         : undefined,
     [canOpen, handleCreateBrowserRef, tappedLink]
   )
