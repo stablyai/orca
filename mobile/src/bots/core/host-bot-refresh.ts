@@ -1,4 +1,4 @@
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SharedClientEventsClient } from '../../transport/connection/shared-client-events'
 import { subscribeRuntimeClientEvents } from '../../transport/runtime-client-event-subscription'
 import {
   HOST_REFRESH_FALLBACK_MS,
@@ -25,7 +25,7 @@ export function startHostBotRefresh({
   interest,
   eventsFromThisHost = true
 }: {
-  client: Pick<RpcClient, 'subscribe'>
+  client: SharedClientEventsClient
   appState: HostAppState
   /** Gets the notice's scope; none for a reconnect, the foreground or an older host's notice.
    *  `reason` is `'unlisted'` when a fallback tick runs on a ready direct stream only because
