@@ -63,14 +63,14 @@ function launcherAgentButton(
 }
 
 /** A pick that went away speaks over how the last start went. */
-function launcherNotice({ t, bots, placement, error }: LauncherBoxArgs): string {
+function launcherNotice({ t, bots, placement, error, groupPick }: LauncherBoxArgs): string {
   if (bots.missing) {
     return t(
       'newWorkspace.launcher.botGone',
       'That bot is no longer available. Choose who should do this.'
     )
   }
-  if (bots.away) {
+  if (bots.away || (!bots.recipient && groupPick.missingName)) {
     return t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
   }
   return !bots.recipient && placement.missing
@@ -159,7 +159,8 @@ export function launcherBoxState(args: LauncherBoxArgs): {
       args.submit()
     })
   }
-  const setupAsks = startsNew && !group && needsSetupChoice && setupScript.setupCommand !== null
+  const setupAsks =
+    startsNew && !groupPick.pickedName && needsSetupChoice && setupScript.setupCommand !== null
   const sameNamedProjects =
     new Set(projectPickerItems.map(({ label }) => label)).size < projectPickerItems.length
 

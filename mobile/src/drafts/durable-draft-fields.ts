@@ -114,11 +114,18 @@ export function flushDurableDraftFields(key: string): Promise<void> {
   return row.load()
 }
 
-export async function persistDurableDraftFields(key: string): Promise<boolean> {
+export async function persistDurableDraftFields(
+  key: string,
+  optionalFields: readonly string[] = []
+): Promise<boolean> {
   const slot = slotFor(key)
   const fields = slot.fields
   await flushDurableDraftFields(key)
-  return slot.row.persisted(Object.keys(fields).length ? fields : null)
+  const names = Object.keys(fields)
+  return slot.row.persisted(
+    names.length ? fields : null,
+    names.every((name) => optionalFields.includes(name))
+  )
 }
 
 /** Sets one field of a row, wherever it is shown; a send that settles after its form closed clears its own row. */

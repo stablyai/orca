@@ -44,6 +44,7 @@ export function useLauncher(args: {
   open: string
   hostSettings: unknown
   draft: ReturnType<typeof useLauncherDraft>
+  hasUploadTarget: boolean
   connectionId: string | null
   setError: (error: string) => void
   onStarted: (thread: StartedThread, executionHost?: ExecutionHostId) => void
@@ -95,7 +96,7 @@ export function useLauncher(args: {
     executionHostId: args.executionHostId,
     connectionId: args.connectionId,
     bot: bots.bot,
-    awaitingBot: bots.awaiting,
+    awaitingTarget: bots.awaiting || (!bots.bot && !args.hasUploadTarget),
     setError: args.setError
   })
   const threadStart = useLauncherThreadStart({

@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppLeavesForeground } from '../../mobile-web-shell/session/use-app-leaves-foreground'
 import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import {
@@ -11,15 +11,15 @@ import { durableDraftRowKey, flushPendingDraftRow } from '../../drafts/durable-d
 import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 
 /** The typed task's row, which words dictated after the launcher closed also go to. */
-export const launcherDraftField = (hostId: string | undefined) => ({
-  key: durableDraftRowKey('workspaceCreate', '', hostId ?? ''),
+const launcherDraftField = (hostId: string | undefined, scope: string) => ({
+  key: durableDraftRowKey('workspaceCreate', scope, hostId ?? ''),
   field: 'prompt'
 })
 
 /** What was typed, kept per desktop until it is sent, and read only once the form shows. */
-export function useLauncherDraft(hostId: string | undefined, visible: boolean) {
+export function useLauncherDraft(hostId: string | undefined, visible: boolean, scope: string) {
   // The host is in the key because the tablet sidebar's native host list has no shell to bind it.
-  const task = launcherDraftField(hostId)
+  const task = useMemo(() => launcherDraftField(hostId, scope), [hostId, scope])
   const key = visible ? task.key : null
   const [note, setNote] = useDurableDraftField(key, 'note', hostId)
   const [prompt, setPrompt] = useDurableDraftField(key, task.field, hostId)
@@ -53,6 +53,7 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean) {
     }
   }, [key, hostId, attempt])
   return {
+    task,
     status,
     retry: () => {
       setStatus('loading')
@@ -85,7 +86,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean) {
         recordTerminalInputHistory(prompt.trim(), 'chat')
         setPrompt((current) => (current === prompt ? '' : current))
       }
-      if (!(await persistDurableDraftFields(key)) && !(await persistDurableDraftFields(key))) {
+      const save = () => persistDurableDraftFields(key, ['agentChoice', 'botChoice'])
+      if (!(await save()) && !(await save())) {
         return translate(
           'newWorkspace.launcher.draftSaveFailed',
           'Couldn’t save draft changes. Check the workspace before sending again.'

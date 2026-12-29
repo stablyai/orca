@@ -59,7 +59,17 @@ function folderCreateTarget(launch: NonNullable<NewWorktreeModalProps['folderLau
 
 function useLauncherRepositories(props: NewWorktreeModalProps) {
   const { hostId, visible, client: desktopClient, serverClients, folderLaunch } = props
-  const draft = useLauncherDraft(hostId, visible)
+  const draft = useLauncherDraft(
+    hostId,
+    visible,
+    folderLaunch
+      ? JSON.stringify([
+          folderLaunch.executionHostId,
+          folderLaunch.parentWorkspace,
+          folderLaunch.repoId
+        ])
+      : ''
+  )
   const [preferLast, setPreferLast] = useState(false)
   const startsThreads = !folderLaunch && props.onThreadStarted !== undefined
   const desktopDefaultHost = useDesktopDefaultWorktreeHost(hostId)
@@ -150,6 +160,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const desktopState = useClientState(desktopClient)
   const projectState = useClientState(client)
   const dictation = useLauncherDictation({
+    awayDraft: draft.task,
     connState: desktopState,
     client: desktopClient,
     hostId,
@@ -161,7 +172,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer, setPreferLast)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
   const { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript } =
-    useFormExecution(props, formHost, repoCatalog, group != null)
+    useFormExecution(props, formHost, repoCatalog, groupPick.pickedName !== null)
   const catalog = useLauncherRows({
     enabled: startsThreads && !group && groupPick.pickedName == null,
     desktopClient,
@@ -209,6 +220,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     open: menu ?? navigation.drawerView,
     hostSettings: runtime.runtimeSettings,
     draft,
+    hasUploadTarget: groupPick.pickedName !== null ? !!group : !!selectedRepo,
     connectionId: selectedRepoConnectionId,
     setError,
     onStarted
@@ -224,7 +236,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const selection = useWorkspaceRepos(
     client,
     hostId,
-    visible && !group && !selectedRepoConnectionId ? selectedRepo : null,
+    visible && groupPick.pickedName === null && !selectedRepoConnectionId ? selectedRepo : null,
     repoRuntime.taskFoldersSupported,
     composer.createSelection,
     lockAutoSelection

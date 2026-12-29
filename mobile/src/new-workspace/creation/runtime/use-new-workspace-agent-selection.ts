@@ -57,12 +57,6 @@ export function useNewWorkspaceAgentSelection(args: {
       setSelectedAgent(newWorktreeAgentOptionFor(args.lastAgentId))
       setAgentOverridden(true)
     }
-  } else if (
-    selectedAgentState.id !== resolution.selectedAgent.id ||
-    agentOverriddenState !== resolution.agentOverridden
-  ) {
-    setSelectedAgent(resolution.selectedAgent)
-    setAgentOverridden(resolution.agentOverridden)
   }
   const visibleAgentOptions = NEW_WORKTREE_AGENT_OPTIONS.filter(
     (agent: NewWorktreeAgentOption) =>
@@ -98,7 +92,10 @@ export function useNewWorkspaceAgentSelection(args: {
     picker: {
       options: [...visibleAgentOptions, blankAgent],
       selectedId: canCreateWithAgent ? resolution.selectedAgent.id : '',
-      confirmSelection: () => setAgentOverridden(true),
+      confirmSelection: () => {
+        setSelectedAgent(resolution.selectedAgent)
+        setAgentOverridden(true)
+      },
       notice,
       retry: failed ? retry : undefined
     },

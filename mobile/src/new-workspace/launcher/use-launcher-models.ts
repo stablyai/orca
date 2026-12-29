@@ -187,7 +187,7 @@ export function useLauncherModels(args: {
     (picked.model || picked.effort) &&
     (capabilities === undefined ||
       list?.pending === true ||
-      (!list && surface === null && args.settingsPending))
+      (!list && (surface === undefined || (surface === null && args.settingsPending))))
   const catalog = list?.entry.catalog
   const modelRowLabel = t('chat.sessionOptionCopy.model', 'Model')
   const options = useMemo<readonly SessionOptionDescriptor[]>(

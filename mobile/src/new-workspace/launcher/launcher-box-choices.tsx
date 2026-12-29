@@ -220,6 +220,7 @@ export function launcherRunTarget(args: LauncherBoxArgs): LauncherBoxModel['runT
   const { recipient } = args.bots
   const group = args.groupPick.selected
   return !recipient &&
+    !args.groupPick.missingName &&
     runTarget &&
     (args.runTargetCount > 1 || runTarget.hostId !== LOCAL_EXECUTION_HOST_ID)
     ? {
@@ -232,7 +233,6 @@ export function launcherRunTarget(args: LauncherBoxArgs): LauncherBoxModel['runT
 
 export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
   const { t, composer, note, setNote, openView } = args
-  const group = args.groupPick.selected
   return [
     ...(composer.smartNameSelection
       ? [
@@ -245,7 +245,7 @@ export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
         ]
       : []),
     // A kept note is shown, so it is never sent unseen.
-    ...(note.trim() && !group
+    ...(note.trim() && !args.groupPick.pickedName
       ? [
           {
             key: 'note',

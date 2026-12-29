@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -20,7 +19,7 @@ import { MobileNativeChatDictationPreviewContext } from '../../session/native-ch
 import type { MobileScreenDictationScope } from '../../session/mobile-screen-dictation-scope'
 import { useMobileScreenDictation } from '../../session/use-mobile-screen-dictation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { launcherDraftField } from './use-launcher-draft'
+import type { useLauncherDraft } from './use-launcher-draft'
 
 const HOST_NEW_WORKSPACE_ROUTE = '[hostId]/new-workspace'
 const noTerminal = async () => false
@@ -33,14 +32,15 @@ export function useLauncherDictation(args: {
   client: RpcClient | null
   connState: ConnectionState
   hostId: string | undefined
+  awayDraft: ReturnType<typeof useLauncherDraft>['task']
   setPrompt: Dispatch<SetStateAction<string>>
   lockAutoSelection: () => void
   setError: (error: string) => void
 }) {
   const { client, setPrompt, lockAutoSelection, setError } = args
   const hostId = args.hostId ?? ''
-  const awayDraft = useMemo(() => launcherDraftField(hostId), [hostId])
-  const draftScope = `new-workspace:${hostId}`
+  const { awayDraft } = args
+  const draftScope = `new-workspace:${awayDraft.key}`
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const [setupShown, setSetupShown] = useState(false)
@@ -78,7 +78,7 @@ export function useLauncherDictation(args: {
     },
     noTerminal,
     {
-      key: JSON.stringify(['new-workspace', hostId]),
+      key: JSON.stringify(['new-workspace', awayDraft.key]),
       name: HOST_NEW_WORKSPACE_ROUTE,
       title: t('newWorkspace.launcher.newWorkspace', 'New workspace'),
       paneKey: undefined,

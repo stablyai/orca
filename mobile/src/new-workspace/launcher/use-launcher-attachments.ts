@@ -36,13 +36,13 @@ export function useLauncherAttachments(args: {
   executionHostId: ExecutionHostId
   connectionId: string | null
   bot: LauncherBot | null
-  /** The last bot's computer isn't known yet, so nothing can be sent to it. */
-  awaitingBot: boolean
+  /** The destination computer isn't known yet, so nothing can be sent to it. */
+  awaitingTarget: boolean
   setError: (error: string) => void
 }) {
   const t = useMobileTranslation()
   const picker = useMediaPicker()
-  const { awaitingBot, bot, desktopClient, draft, setError } = args
+  const { awaitingTarget, bot, desktopClient, draft, setError } = args
   const { attachments, setAttachments } = draft
   const files = useMemo(() => readFiles(attachments), [attachments])
   const connectionId = bot ? null : args.connectionId
@@ -51,7 +51,7 @@ export function useLauncherAttachments(args: {
     connectionId,
     bot?.expectedPeerFingerprint
   ])
-  const wrongHost = !awaitingBot && files.some((file) => file.target !== target)
+  const wrongHost = !awaitingTarget && files.some((file) => file.target !== target)
   const [pending, setPending] = useState('')
   const picking = useRef(false)
 
@@ -63,7 +63,7 @@ export function useLauncherAttachments(args: {
   )
 
   async function attach(source: MobileImageSource) {
-    if (picking.current || awaitingBot || wrongHost) {
+    if (picking.current || awaitingTarget || wrongHost) {
       return
     }
     const client = bot ? desktopClient && launcherBotClient(desktopClient, bot) : args.client
@@ -131,8 +131,8 @@ export function useLauncherAttachments(args: {
     tags: pending ? [...tags, { key: 'upload', label: pending }] : tags,
     actions: mobileNativeChatAttachActions({
       t,
-      onPhotos: awaitingBot || wrongHost ? undefined : () => void attach('library'),
-      onFiles: awaitingBot || wrongHost ? undefined : () => void attach('files')
+      onPhotos: awaitingTarget || wrongHost ? undefined : () => void attach('library'),
+      onFiles: awaitingTarget || wrongHost ? undefined : () => void attach('files')
     }),
     prompt: [draft.prompt.trim(), ...files.map(({ path }) => formatNativeChatFileReference(path))]
       .filter(Boolean)

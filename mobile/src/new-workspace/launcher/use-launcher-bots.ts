@@ -146,7 +146,7 @@ const listings = (
 /** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
   enabled: boolean
-  draft: Pick<ReturnType<typeof useLauncherDraft>, 'botChoice' | 'setBotChoice'>
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'botChoice' | 'setBotChoice' | 'status'>
   desktopCapabilities: readonly string[] | undefined
   /** The bots are on screen or being typed; otherwise one read an opening is enough. */
   browsing: boolean
@@ -168,7 +168,11 @@ export function useLauncherBots(args: {
       bindPeer: server !== LOCAL_EXECUTION_HOST_ID && bindPeer
     }))
   }, [serverClients, bindPeer])
-  const [picked, setPicked] = useState<LauncherBot | null>(null)
+  const { botChoice, setBotChoice, status } = args.draft
+  const picked = useMemo(
+    () => (enabled && status === 'loaded' ? readBotChoice(botChoice) : null),
+    [botChoice, enabled, status]
+  )
   const serversKey = [hostId, bindPeer, ...inputs.map(({ server }) => server)].join('\n')
   const [readServers, setReadServers] = useState<string | null>(null)
   const reads = args.browsing || picked !== null || readServers !== serversKey
@@ -247,44 +251,25 @@ export function useLauncherBots(args: {
     )
     return { bots: ranked.map(({ bot }): LauncherBot => bot), answered }
   }, [answers, peerRoutes, enabled, held, hostId, hostLabelById, inputs, rows])
-  const listedNow = picked && bots.find(({ key }) => key === picked.key)
-  // Its message must never go to a coding agent instead, whatever became of it.
-  const missing = picked !== null && !listedNow && answered.has(picked.hostKey)
-  const { botChoice, setBotChoice } = args.draft
-  const last = useMemo(() => readBotChoice(botChoice), [botChoice])
-  const remembered = enabled && !picked ? last : null
-  const rememberedNow = remembered && bots.find(({ key }) => key === remembered.key)
-  if (rememberedNow) {
-    setPicked(rememberedNow)
-  }
-  const server = remembered
-    ? inputs.findIndex((input) => hostBotsKey(hostId ?? '', input.server) === remembered.hostKey)
+  const bot = picked ? (bots.find(({ key }) => key === picked.key) ?? null) : null
+  const server = picked
+    ? inputs.findIndex((input) => hostBotsKey(hostId ?? '', input.server) === picked.hostKey)
     : -1
-  // Until its computer answers, a message meant for it must not go to a coding agent.
-  const awaited =
-    remembered && !(answers[0] && (answers[0].enabled !== true || answers[server]))
-      ? remembered
-      : null
-  const bot = missing ? null : (listedNow ?? picked)
-  const recipient: Pick<LauncherBotChoice, 'name' | 'computer'> | null = bot ?? awaited
+  // Keep the recipient until an explicit replacement, even if its computer stopped listing it.
+  const awaiting = picked !== null && !bot
+  const missing = awaiting && (answers[0]?.enabled === false || answered.has(picked.hostKey))
   return {
     bots,
     bot,
-    /** Who the message is for: the bot, or last time's while its computer is still being asked. */
-    recipient,
-    /** Last time's bot isn't listed yet. */
-    awaiting: awaited !== null,
-    /** Its server can't be asked right now; it may be back. */
+    recipient: bot ?? picked,
+    awaiting,
     away:
-      (picked !== null && !listedNow && !missing) ||
-      (awaited !== null && (failed[0] || (server < 0 ? Boolean(answers[0]) : failed[server]))),
-    /** Stays set when that bot goes away, until something else is picked. */
-    pickedKey: picked?.key ?? awaited?.key ?? null,
+      awaiting && !missing && (failed[0] || (server < 0 ? Boolean(answers[0]) : failed[server])),
+    pickedKey: picked?.key ?? null,
     /** The picked bot was removed. */
     missing,
     pick: (key: string | null) => {
       const next = bots.find((bot) => bot.key === key) ?? null
-      setPicked(next)
       // A form without bots says nothing about the last one.
       if (enabled) {
         setBotChoice(
