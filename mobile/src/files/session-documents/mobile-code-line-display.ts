@@ -10,6 +10,23 @@ export const MAX_MOBILE_CODE_LINE_COLUMNS = MAX_MOBILE_CODE_LINE_DISPLAY_CHARS
 export const TRUNCATED_LINE_SUFFIX = '…'
 export const EXPAND_LINE_BUTTON_WIDTH = 28
 const TAB_COLUMNS = 8
+const ZERO_WIDTH_JOINER = 0x200d
+// Combining marks start here; every character before it draws in one column.
+const FIRST_VARIABLE_WIDTH_CODE = 0x300
+// Kept per character: the shared width check is too slow to repeat across a large non-Latin file.
+const glyphColumnsByCode = new Map<number, number>()
+
+function glyphColumns(code: number): number {
+  let columns = glyphColumnsByCode.get(code)
+  if (columns === undefined) {
+    columns = terminalDisplayWidth(String.fromCodePoint(code))
+    glyphColumnsByCode.set(code, columns)
+  }
+  return columns
+}
+
+const nextTabStop = (columns: number): number =>
+  (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
 
 export function safeMobileLinePrefix(text: string, maxChars: number): string {
   if (text.length <= maxChars) {
@@ -19,6 +36,7 @@ export function safeMobileLinePrefix(text: string, maxChars: number): string {
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars)
 }
 
+/** `end` budgets one column per character; `columns` is the width that prefix draws at. */
 export function mobileCodeLinePrefixBudget(
   text: string,
   maxChars: number,
@@ -27,26 +45,37 @@ export function mobileCodeLinePrefixBudget(
   limit = text.length
 ): { end: number; columns: number } {
   const charCap = Math.min(limit, start + maxChars)
+  let budgetColumns = 0
   let columns = 0
-  let index = start
   let joinsNext = false
+  let index = start
   while (index < charCap) {
-    const code = text.codePointAt(index) ?? 0
-    const step = code > 0xffff && index + 2 <= limit ? 2 : 1
-    const glyphColumns =
-      code !== 9 && code >= 0x20 && code < 0x7f
-        ? 1
-        : terminalDisplayWidth(text.slice(index, index + step))
-    const nextColumns =
-      code === 9
-        ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
-        : columns + (joinsNext ? 0 : glyphColumns)
-    if (nextColumns > maxColumns || index + step > charCap) {
+    const code = text.charCodeAt(index)
+    const nextColumns = code === 9 ? nextTabStop(budgetColumns) : budgetColumns + 1
+    const isSurrogate =
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      index + 1 < limit &&
+      text.charCodeAt(index + 1) >= 0xdc00 &&
+      text.charCodeAt(index + 1) <= 0xdfff
+    if (nextColumns > maxColumns || (isSurrogate && index + 2 > charCap)) {
       break
     }
-    columns = nextColumns
-    joinsNext = code === 0x200d ? columns > 0 : glyphColumns > 0 ? false : joinsNext
-    index += step
+    budgetColumns = nextColumns
+    if (code < FIRST_VARIABLE_WIDTH_CODE) {
+      columns = code === 9 ? nextTabStop(columns) : columns + 1
+      joinsNext = false
+    } else if (code === ZERO_WIDTH_JOINER) {
+      joinsNext = columns > 0
+    } else {
+      const advance = glyphColumns(isSurrogate ? text.codePointAt(index)! : code)
+      if (advance > 0) {
+        // Emoji join into one glyph; letters around a joiner still draw side by side.
+        columns += joinsNext && advance === 2 ? 0 : advance
+        joinsNext = false
+      }
+    }
+    index += isSurrogate ? 2 : 1
   }
   return { end: index, columns }
 }
