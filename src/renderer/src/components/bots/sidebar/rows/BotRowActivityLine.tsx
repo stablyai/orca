@@ -177,7 +177,9 @@ export function useBotRowLine(
   )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
+  const { status: homeStatus, titleStatus } = useBotHomeStatus(bot, homeWorkspaceId, now, {
+    skipHostReads
+  })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
@@ -246,7 +248,7 @@ export function useBotRowLine(
       ? currentBotWorkLine(
           input,
           workerTitles,
-          homeStatus === 'working' || homeStatus === 'monitoring',
+          titleStatus === 'working' || titleStatus === 'monitoring',
           preview,
           t
         )
