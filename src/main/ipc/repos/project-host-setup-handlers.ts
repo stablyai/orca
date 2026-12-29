@@ -28,7 +28,7 @@ import { updateProjectHostSetupWithProvenKind } from '../../workspaces/catalog/f
 import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   ProjectHostSetupCreateIpcArgs,
   ProjectHostSetupDeleteIpcArgs,
@@ -116,7 +116,7 @@ export function registerProjectHostSetupHandlers(
         'project_host_setup_delete_invalid_args'
       )
       assertWslMoveHostSetupIdWritable(store, args)
-      const result = store.deleteProjectHostSetup(args)
+      const result = store.deleteProjectHostSetup(args, 'window')
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)
       }
@@ -148,7 +148,8 @@ export function registerProjectHostSetupHandlers(
       const result =
         parsedHost.kind === 'local'
           ? await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
-              preserveExistingKind: true
+              preserveExistingKind: true,
+              keepFolderKind: true
             })
           : parsedHost.kind === 'ssh'
             ? {

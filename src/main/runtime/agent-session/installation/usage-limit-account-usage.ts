@@ -171,6 +171,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         scope,
         account: {
           key: JSON.stringify([home, identity]),
+          redeemedAt: reading.redeemedAt,
           // Only while the reading still comes from the source this attribution saw.
           read: () =>
             service.usageReadingAccount(provider) === reading
@@ -208,7 +209,10 @@ export function earliestOtherCoolingDownAccountResetAt(
   p: string,
   s: Partial<AccountSwitchSettings>,
   now: number,
-  rl?: Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
+  rl?:
+    | (Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> &
+        Partial<Pick<SwitchRateLimits, 'cachedUsageRevision'>>)
+    | null,
   model?: string,
   freshness?: { staleAt: number },
   sourceId?: string | null
@@ -218,8 +222,16 @@ export function earliestOtherCoolingDownAccountResetAt(
   }
   const paused = readPausedAccountIds(s, p)
   const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
+  const rev = rl?.cachedUsageRevision?.()
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
-  const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
+  const eff = effectiveProviderCooldowns(
+    s,
+    p,
+    rl,
+    now,
+    rl ? { service: rl, revision: rev, observations: obs } : undefined
+  )
+  const cd = cdCodec.indexProviderCooldowns(p, eff)
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]
@@ -266,6 +278,21 @@ export function usageLimitAutoContinueSwitchDeps(
     isEnabled: () => continuesAfterUsageLimit(settings()),
     manualSwitchAt: (provider: string) =>
       isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
+    followsPickedAccount: (provider: string) => {
+      const s = settings()
+      if (s.automaticAccountSwitching !== true || (provider !== 'claude' && provider !== 'codex')) {
+        return false
+      }
+      const picked = hostSelectionId(provider, s)
+      const accounts =
+        (provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
+      return accounts.some(
+        (a) =>
+          a.id === picked &&
+          (a.signedOutAt ?? -Infinity) < a.lastAuthenticatedAt &&
+          !switchDestinationBlock(a, readPausedAccountIds(s, provider))
+      )
+    },
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {

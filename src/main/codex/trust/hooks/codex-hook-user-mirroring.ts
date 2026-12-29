@@ -12,10 +12,8 @@ import {
   getConfigPath,
   getSystemConfigPath
 } from '../../hooks/definitions/codex-hook-definition'
-import {
-  getTrustedSystemUserHookSignatures,
-  type TrustedSystemHookSignatureState
-} from './codex-hook-system-trust'
+import { getTrustedSystemUserHookSignatures } from './codex-hook-system-trust'
+import type { TrustedSystemHookSignatureState } from './codex-system-hook-trust-state'
 
 type MirroredRuntimeUserHookTrustEntry = {
   entry: CodexHookTrustWrite

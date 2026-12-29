@@ -18,7 +18,7 @@ import {
   forgetAntigravityHostAcpChecks
 } from '../../../../antigravity/acp/antigravity-host-acp'
 import { sharedAgyLaunchHome, type AgyLaunchSettingsRuntime } from './antigravity-chat-backend'
-import type { AntigravityAccountTarget } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountTarget } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 
 function antigravityOrcaHomeCatalogFingerprints(): string[] {
@@ -84,8 +84,8 @@ export async function syncAntigravityUsageAfterAccountMutation(
   target: AntigravityAccountTarget,
   usageMenu = false
 ): Promise<void> {
-  await runtime
-    .getUsageRateLimits?.()
+  await runtime.parts.host.accounts
+    .usageRateLimits()
     ?.syncAntigravityAccountsSnapshot(target, {
       refreshIfActiveChanged: true,
       ...(usageMenu ? { origin: 'usage-menu' as const } : {})
@@ -97,8 +97,8 @@ export async function refreshAntigravityUsageAfterSignIn(
   runtime: OrcaRuntimeService,
   outgoingAccountId: string | null
 ): Promise<void> {
-  await runtime
-    .getUsageRateLimits?.()
+  await runtime.parts.host.accounts
+    .usageRateLimits()
     ?.refreshForAntigravityAccountChange(
       { runtime: 'host', wslDistro: null },
       outgoingAccountId ? { outgoingAccountId } : undefined

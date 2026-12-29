@@ -49,6 +49,10 @@ it.each<[source: string, math: string[]]>([
     String.raw`$x-$coordinate, $\ell_1-$norm, $f'$s, $Na^+$ions, $5\,$kg, a$<$b, $\{$c`,
     ['x-', String.raw`\ell_1-`, "f'", 'Na^+', String.raw`5\,`, '<', String.raw`\{`]
   ],
+  // CJK text runs into the next variable or price without a space.
+  ['把$name改成$title，再检查“$user”和“$pass”。変数${name}を${title}に。$user와$pass를 확인', []],
+  ['每月100$到200$左右。', []],
+  ['共$n$个，速度$v$等于$距离/时间$。每月$5，公式$x+1$', ['n', 'v', '距离/时间', 'x+1']],
   ['$ x$ and $x $', []],
   ['Spend $5 on `code` and $10', []],
   ['$$x$ rest', []],

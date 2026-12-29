@@ -1,8 +1,8 @@
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
+import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
@@ -101,6 +101,8 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+  /** Keep a silent daemon that may still run work; only where the user can confirm a Restart. */
+  preserveUnresponsiveWork?: boolean
 }
 
 export type IdleDaemonCleanupOutcome = 'retired' | 'busy' | 'replaced' | 'retiring-timeout'
@@ -159,6 +161,7 @@ export type ReplacementPreflightOptions = {
   restartOwnerStopped?: boolean
   isRestartCanceled?: () => boolean
   isRestartInFlight?: () => boolean
+  preserveUnresponsiveWork?: boolean
   adoptionIdentity: DaemonEndpointIdentity | null
   releaseAdoptionClient: () => void
   takeAdoptionClient: () => DaemonClient | null

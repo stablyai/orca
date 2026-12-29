@@ -53,10 +53,7 @@ export async function listIssueTypes(
       throw error
     }
     console.warn('[jira] listIssueTypes failed:', error)
-    if (strict) {
-      throw error
-    }
-    return []
+    throw error
   } finally {
     release()
   }
@@ -108,10 +105,7 @@ export async function listCreateFields(
       throw error
     }
     console.warn('[jira] listCreateFields failed:', error)
-    if (strict) {
-      throw error
-    }
-    return []
+    throw error
   } finally {
     release()
   }

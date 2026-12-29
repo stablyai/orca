@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
-import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { QueuedMessageSendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestOperationId
@@ -32,7 +32,7 @@ it('only sends the returned draft the window reviewed, even after another window
   const seen = await snapshot()
   const edit = { messageId, expectedBodyFingerprint: seen, text: 'edited elsewhere' }
   expect(
-    await rig.host.queuedMessageUpdate(
+    await rig.host.queued.queuedMessageUpdate(
       { callerKey: 'window-2' },
       {
         ...edit,
@@ -43,7 +43,7 @@ it('only sends the returned draft the window reviewed, even after another window
 
   const send = (expectedBodyFingerprint: string, id: string) => {
     const fields = { messageId, expectedBodyFingerprint }
-    return rig.host.queuedMessageSend(
+    return rig.host.queued.queuedMessageSend(
       QUEUED_RIG_CALLER,
       QueuedMessageSendParams.parse({
         envelope: rig.envelope(fields, 'agentSession.queuedMessageSend', id),

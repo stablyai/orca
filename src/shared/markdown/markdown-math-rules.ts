@@ -23,6 +23,9 @@ export function isMathDelimiterSpace(char: string | undefined): boolean {
   return char === undefined || /^[ \t\r\n]$/.test(char)
 }
 
+/** Chinese, Japanese and Korean text, with its marks, quotes and dashes: no space parts it from a `$`. */
+const CJK_TEXT = /[\u2010-\u2027\u2E80-\uD7FF\uF900-\uFFEF]/
+
 /** A `$` before whitespace, or a price suffix after a digit (`100$,`), does not open math. Opening
  *  brackets, `_` and a TeX command's `\` after the digit still start math (`2$(x)$`, `3$\pi$`). */
 export function rejectsSingleDollarOpen(
@@ -33,8 +36,7 @@ export function rejectsSingleDollarOpen(
     isMathDelimiterSpace(next) ||
     (next !== undefined &&
       isDigit(previous?.charCodeAt(0) ?? -1) &&
-      /\p{P}/u.test(next) &&
-      !'([{_\\'.includes(next))
+      (CJK_TEXT.test(next) || (/\p{P}/u.test(next) && !'([{_\\'.includes(next))))
   )
 }
 
@@ -129,10 +131,13 @@ function endsMathBeforeName(body: string): boolean {
   )
 }
 
-/** Prices, shell variables (`$HOME:$PATH`, `${A}v${B}`) and route params (`a.$id`) stay literal. */
+/** Prices, shell variables (`$HOME:$PATH`, `${A}v${B}`) and route params (`a.$id`) stay literal,
+ *  and a `$` between CJK text and a name belongs to the name. */
 export function rejectsSingleDollarClose(body: string, next: string | undefined): boolean {
+  const previous = body.at(-1)
   return (
-    isMathDelimiterSpace(body.at(-1)) ||
+    isMathDelimiterSpace(previous) ||
+    (previous !== undefined && CJK_TEXT.test(previous) && /[A-Za-z_{]/.test(next ?? '')) ||
     isDigit(next?.charCodeAt(0) ?? -1) ||
     (next === '{' && body.startsWith('{')) ||
     (next !== undefined && /[A-Za-z_{(@]/.test(next) && !endsMathBeforeName(body))

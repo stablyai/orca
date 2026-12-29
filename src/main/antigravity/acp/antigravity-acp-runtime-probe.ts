@@ -8,6 +8,7 @@ import {
 import { ORCA_ACP_CLIENT_INFO } from '../../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import { waitForProviderExitUntil } from '../../provider-process/provider-process-exit-deadline'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 
@@ -60,14 +61,19 @@ async function initializeFromDisposableFolder(
     ]
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
+    const workerSpawner = modelCatalogWorkerSpawner()
+    const opened = createAcpAgentConnection(
+      { ...launch, args, cwd: folder.path },
+      { clientInfo: ORCA_ACP_CLIENT_INFO },
+      workerSpawner
+    )
+    connection = opened
+    if (workerSpawner) {
+      // Slow Windows process creation must not use up the time agy has to answer.
+      await opened.spawned
+    }
     outcome.initialized = await runAgentModelCatalogSession(
-      () => {
-        connection = createAcpAgentConnection(
-          { ...launch, args, cwd: folder.path },
-          { clientInfo: ORCA_ACP_CLIENT_INFO }
-        )
-        return connection
-      },
+      () => opened,
       async (started, ready) => {
         ready(async () => {
           probeAbort.abort()

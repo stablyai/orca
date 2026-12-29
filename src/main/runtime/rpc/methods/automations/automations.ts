@@ -1,4 +1,5 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
@@ -11,21 +12,25 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRerun,
   AutomationRunNow,
   AutomationRunRef,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
-import { automationForClient } from '../../google-rules-for-client'
+import { automationForClient } from '../../automation-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
+import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -48,7 +53,7 @@ function mutationOwner(
     return expectedOwner
   }
   // Legacy clients cannot echo owner metadata, so snapshot it at the RPC boundary.
-  return context.runtime.automationOwnerPrecondition(id) ?? undefined
+  return context.runtime.parts.commands.automations.ownerPrecondition(id) ?? undefined
 }
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
@@ -62,7 +67,7 @@ function chatOfCaller(
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
-  if (caller && context.runtime.lookAround?.botOfLook(caller)) {
+  if (caller && context.runtime.parts.bots.lookAround?.botOfLook(caller)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
 }
@@ -72,12 +77,16 @@ export const AUTOMATION_METHODS = [
     name: 'automation.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
-    handler: async (params, context) => {
+    handler: async (
+      params,
+      context
+    ): Promise<Extract<RpcResultByMethod['automation.list'], AutomationListResult>> => {
       // User-facing only: internal sweeps read the unfiltered list.
       const listed = withoutWslMoveHostHeldAutomations(
-        context.runtime.listAutomationsForScope(params),
+        context.runtime.parts.commands.automations.listForScope(params),
         userDataPath
       )
       const fired = firedWaits(context.runtime, listed.automations)
@@ -87,7 +96,12 @@ export const AUTOMATION_METHODS = [
         automations: listed.automations.map((entry) =>
           automationForClient(withLiveBotChatTitle(entry), context)
         ),
-        ...(fired.length > 0 ? { firedWaits: fired } : {})
+        ...(fired.length > 0
+          ? ({ firedWaits: fired } satisfies AddedReplyField<
+              RpcResultByMethod['automation.list'],
+              'firedWaits'
+            >)
+          : {})
       }
     }
   }),
@@ -95,18 +109,23 @@ export const AUTOMATION_METHODS = [
     name: 'automation.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.show']> => {
       const { runtime } = context
       const automation = automationForClient(
-        withLiveBotChatTitle(runtime.showAutomation(params.id, params.expectedOwner)),
+        withLiveBotChatTitle(
+          runtime.parts.commands.automations.show(params.id, params.expectedOwner)
+        ),
         context
       )
-      const owner = runtime.automationOwnerPrecondition(params.id)
+      const owner = runtime.parts.commands.automations.ownerPrecondition(params.id)
       return {
         automation,
-        ...(owner ? { owner } : {}),
+        ...(owner
+          ? ({ owner } satisfies AddedReplyField<RpcResultByMethod['automation.show'], 'owner'>)
+          : {}),
         ...(await triggerOmissions(context, [automation]))
       }
     }
@@ -115,8 +134,12 @@ export const AUTOMATION_METHODS = [
     name: 'automation.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationCreate,
-    handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
+    handler: async (
+      { callerSessionId, runsInDefault, waitInCallerChat, ...params },
+      context
+    ): Promise<RpcResultByMethod['automation.create']> => {
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       const inChat =
@@ -130,18 +153,19 @@ export const AUTOMATION_METHODS = [
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
-        ? await context.runtime.createAutomation(
+        ? await context.runtime.parts.commands.automations.create(
             // Provenance comes from the in-process caller only; params cannot claim it.
             { ...input, createdBy: { kind: 'plugin', pluginKey: plugin.key, name: plugin.name } },
             undefined,
             // A plugin disabled while the target resolved must not leave an automation it owns.
             plugin.assertActive
           )
-        : await context.runtime.createAutomation(input)
+        : await context.runtime.parts.commands.automations.create(input)
       recordAutomationSavedCard(caller, 'created', automation)
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await triggerOmissions(context, [automation])),
+        ...(await hearingNotes(context, automation))
       }
     }
   }),
@@ -149,24 +173,30 @@ export const AUTOMATION_METHODS = [
     name: 'automation.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationUpdate,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
       assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
-      const current = context.runtime.showAutomation(params.id, expectedOwner)
+      const current = context.runtime.parts.commands.automations.show(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
-      const automation = await context.runtime.updateAutomation(params.id, params.updates, {
-        expectedOwner,
-        destination: params.destination,
-        expectedWorkspaceMode: params.expectedWorkspaceMode,
-        unchangedSince: current
-      })
+      const automation = await context.runtime.parts.commands.automations.update(
+        params.id,
+        params.updates,
+        {
+          expectedOwner,
+          destination: params.destination,
+          expectedWorkspaceMode: params.expectedWorkspaceMode,
+          unchangedSince: current
+        }
+      )
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await triggerOmissions(context, [automation])),
+        ...(params.updates.on ? await hearingNotes(context, automation) : {})
       }
     }
   }),
@@ -174,8 +204,9 @@ export const AUTOMATION_METHODS = [
     name: 'automation.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationId,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['automation.delete']> =>
       deleteAutomationRecordingCancelledWait(
         context.runtime,
         params.id,
@@ -186,46 +217,54 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRunNow,
-    handler: async (params, context) => {
-      const caller = chatOfCaller(params.callerSessionId, context)
-      assertWslMoveAutomationRunsHere(context.runtime.showAutomation(params.id), userDataPath)
-      return {
-        run: await context.runtime.runAutomationNow(
-          params.id,
-          mutationOwner(params.id, params.expectedOwner, context),
-          caller ? { sessionId: caller } : undefined
+    handler: (params, context): Promise<RpcResultByMethod['automation.runNow']> =>
+      rememberClientWrite('automation.runNow', params.clientWriteId, context, async () => {
+        const caller = chatOfCaller(params.callerSessionId, context)
+        assertWslMoveAutomationRunsHere(
+          context.runtime.parts.commands.automations.show(params.id),
+          userDataPath
         )
-      }
-    }
+        return {
+          run: await context.runtime.parts.commands.automations.runNow(
+            params.id,
+            mutationOwner(params.id, params.expectedOwner, context),
+            caller ? { sessionId: caller } : undefined
+          )
+        }
+      })
   }),
   // Its own method: an older host refuses it instead of dropping the run id and running for today.
   defineMethod({
     name: 'automation.rerun',
     permission: 'workspace',
     share: 'not-shared',
-    params: AutomationRunRef,
-    handler: async (params, context) => {
-      assertWslMoveAutomationRunsHere(
-        context.runtime.showAutomation(params.automationId),
-        userDataPath
-      )
-      return {
-        run: await context.runtime.rerunAutomation(
-          params.automationId,
-          params.runId,
-          mutationOwner(params.automationId, params.expectedOwner, context)
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AutomationRerun,
+    handler: (params, context): Promise<RpcResultByMethod['automation.rerun']> =>
+      rememberClientWrite('automation.rerun', params.clientWriteId, context, async () => {
+        assertWslMoveAutomationRunsHere(
+          context.runtime.parts.commands.automations.show(params.automationId),
+          userDataPath
         )
-      }
-    }
+        return {
+          run: await context.runtime.parts.commands.automations.rerun(
+            params.automationId,
+            params.runId,
+            mutationOwner(params.automationId, params.expectedOwner, context)
+          )
+        }
+      })
   }),
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AutomationRunRef,
-    handler: async (params, context) => ({
-      run: await context.runtime.cancelAutomationRun(
+    handler: async (params, context): Promise<RpcResultByMethod['automation.cancelRun']> => ({
+      run: await context.runtime.parts.commands.automations.cancelRun(
         params.automationId,
         params.runId,
         mutationOwner(params.automationId, params.expectedOwner, context)
@@ -236,8 +275,12 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runs',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRuns,
-    handler: async (params, { runtime, requestId }) => {
+    handler: async (
+      params,
+      { runtime, requestId }
+    ): Promise<RpcResultByMethod['automation.runs']> => {
       const waitingDeps = { terminals: runtime }
       if (params.runId !== undefined) {
         if (!params.automationId) {
@@ -245,13 +288,17 @@ export const AUTOMATION_METHODS = [
         }
         return {
           run: await attachAutomationRunWaiting(
-            runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner),
+            runtime.parts.commands.automations.showRun(
+              params.automationId,
+              params.runId,
+              params.expectedOwner
+            ),
             waitingDeps
           )
         }
       }
       if (params.preview) {
-        const page = runtime.listAutomationRunsPage(
+        const page = runtime.parts.commands.automations.listRunsPage(
           params.automationId,
           params.expectedOwner,
           params.limit,
@@ -262,11 +309,12 @@ export const AUTOMATION_METHODS = [
             ...page,
             runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
           },
-          remoteRpcContentBudget(requestId ?? '')
+          remoteRpcContentBudget(requestId ?? ''),
+          params.omitOutput
         )
       }
       if (params.limit !== undefined || params.cursor !== undefined) {
-        const page = runtime.listAutomationRunsPage(
+        const page = runtime.parts.commands.automations.listRunsPage(
           params.automationId,
           params.expectedOwner,
           params.limit,
@@ -279,7 +327,7 @@ export const AUTOMATION_METHODS = [
       }
       return {
         runs: await attachAutomationRunsWaiting(
-          runtime.listAutomationRuns(params.automationId, params.expectedOwner),
+          runtime.parts.commands.automations.listRuns(params.automationId, params.expectedOwner),
           waitingDeps
         )
       }

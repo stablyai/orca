@@ -1,3 +1,4 @@
+import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import type { MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -81,7 +82,7 @@ export const RichMarkdownInlineMath = InlineMath.extend({
   markdownTokenizer: {
     name: 'inlineMath',
     level: 'inline',
-    start: (src: string) => src.indexOf('$'),
+    start: createMarkdownTokenizerStart('$'),
     tokenize: tokenizeRichMarkdownInlineMath
   }
 }).configure({

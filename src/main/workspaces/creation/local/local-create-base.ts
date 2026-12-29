@@ -1,4 +1,4 @@
-import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
+import type { WorktreeCreateBaseFallback } from '#shared/worktree/create-types'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import { readDefaultBaseRefWithLocalGit } from '../../../git/refs/resolution/repo-default-base-ref'
 import {
@@ -16,15 +16,16 @@ import {
   hasGitCompanion,
   resolveProjectPrimaryMembersForWorktree
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-members'
-import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-git'
+import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-remote-base'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
-import { resolveLocalWorktreeCreateBase } from '../local-worktree-create-base'
+import {
+  resolveLocalWorktreeCreateBase,
+  type LocalWorktreeCreateBase
+} from '../local-worktree-create-base'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
 import { withStoredBranchPrefixCase } from '../stored-branch-prefix'
 import { computeWorkspaceRootAsync } from '../../paths/worktree-logic'
 import { emitLocalCreateProgress, type LocalWorktreeCreate } from './local-create-context'
-
-type ChosenBase = NonNullable<Awaited<ReturnType<typeof resolveLocalWorktreeCreateBase>>>
 
 /** The commit-ish a create starts from, and how it was reached. */
 export type LocalCreateBase = {
@@ -52,7 +53,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   username: string
   /** The create's settings, with the branch prefix spelled as the repo stores it. */
   branchSettings: LocalWorktreeCreate['settings']
-  chosenBase: ChosenBase
+  chosenBase: LocalWorktreeCreateBase
   taskFolderWorkspaceRoot: string | undefined
 }> {
   const { args, repo, store, settings, gitExecOptions } = create
@@ -79,18 +80,21 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       gitExecOptions.wslDistro
     )
   }
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
+  const chosenBasePromise = taskFolderAnchorBases(
+    repo.path,
     anchorMemberPlan?.anchor,
-    args.memberBaseBranches
+    args,
+    create.gitOptions
+  ).then(({ anchorOverrideBase, anchorDefaultBase }) =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: repo.path,
+      requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
+      repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
+      resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
+      gitOptions: create.gitOptions,
+      probes: create.runtime.parts.workspaces.remoteFetches
+    })
   )
-  const chosenBasePromise = resolveLocalWorktreeCreateBase({
-    repoPath: repo.path,
-    requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
-    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-    gitOptions: create.gitOptions,
-    probes: create.runtime.remoteFetches
-  })
   const [username, branchSettings, chosenBase] = await Promise.all([
     usernamePromise,
     branchSettingsPromise,
@@ -107,12 +111,16 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */
 export async function startLocalCreateBase(
   create: LocalWorktreeCreate,
-  { baseBranch, trackingBase }: ChosenBase
+  { baseBranch, trackingBase, refreshResult }: LocalWorktreeCreateBase
 ): Promise<StartedLocalCreateBase> {
   const { repo, runtime, gitOptionArgs } = create
   const remoteTrackingBase =
     trackingBase ??
-    (await runtime.remoteFetches.resolveRemoteTrackingBase(repo.path, baseBranch, ...gitOptionArgs))
+    (await runtime.parts.workspaces.remoteFetches.resolveRemoteTrackingBase(
+      repo.path,
+      baseBranch,
+      ...gitOptionArgs
+    ))
   if (!remoteTrackingBase) {
     return startUntrackedBase(create, baseBranch)
   }
@@ -131,7 +139,9 @@ export async function startLocalCreateBase(
     refresh: {
       base: remoteTrackingBase,
       hadLocalBaseRef,
-      promise: refreshTrackingBase(create, remoteTrackingBase)
+      promise: refreshResult
+        ? Promise.resolve(refreshResult)
+        : refreshTrackingBase(create, remoteTrackingBase)
     },
     legacyFetch: null
   }
@@ -152,7 +162,7 @@ async function startUntrackedBase(
   const legacyFetch = fetchMissingCreateBase(
     repo,
     baseBranch,
-    runtime.remoteFetches,
+    runtime.parts.workspaces.remoteFetches,
     ...gitOptionArgs
   ).catch(() => undefined)
   const remoteTrackingBase = await resolveRemoteOnlyBase(
@@ -180,7 +190,7 @@ function refreshTrackingBase(
   { repo, runtime, gitOptionArgs }: LocalWorktreeCreate,
   base: RemoteTrackingBase
 ): Promise<RemoteFetchResult> {
-  return runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
+  return runtime.parts.workspaces.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
     repo.path,
     base,
     ...gitOptionArgs
@@ -192,7 +202,13 @@ async function hasTrackingRef(
   baseBranch: string,
   base: RemoteTrackingBase
 ): Promise<boolean> {
-  if (await runtime.remoteFetches.hasRemoteTrackingRef(repo.path, base, ...gitOptionArgs)) {
+  if (
+    await runtime.parts.workspaces.remoteFetches.hasRemoteTrackingRef(
+      repo.path,
+      base,
+      ...gitOptionArgs
+    )
+  ) {
     return true
   }
   // Confirm true absence before switching to a local fallback so a transient object read error never picks a different branch.

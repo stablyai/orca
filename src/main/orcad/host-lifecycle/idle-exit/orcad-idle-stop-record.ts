@@ -1,15 +1,15 @@
 // Consume clean idle-stop evidence once; discard failed stops so later crashes cannot inherit it.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import {
   ORCAD_IDLE_STOP_RECORD_FILENAME,
   OrcadIdleStopRecordSchema,
   type OrcadIdleStopRecord
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { OrcadIdleExitEvidence } from './orcad-idle-exit-monitor'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const RECORD_MAX_BYTES = 16 * 1024
 

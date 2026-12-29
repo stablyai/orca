@@ -19,7 +19,7 @@ import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-tar
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPane } from '../surface/pty-pane-query'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalStarts } from './terminal-starts'
 import type { TerminalSplitSources } from './terminal-split-sources'
 import type { PairedRendererTerminals } from '../../session-tabs/restoration/paired-renderer-terminals'
 import type { Worktree } from '#shared/worktree/types'
@@ -30,6 +30,7 @@ const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
 export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction?: 'horizontal' | 'vertical'
+  equalize?: boolean
   command?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -54,7 +55,7 @@ export type PtyTerminalSplitsHost = {
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 }
 
-type PtyTerminalSplitsParts = TerminalStartParts & {
+type PtyTerminalSplitStarts = TerminalStarts & {
   splitSources: TerminalSplitSources
   pairedRendererTerminals: PairedRendererTerminals
 }
@@ -63,7 +64,7 @@ type PtyTerminalSplitsParts = TerminalStartParts & {
 export class PtyTerminalSplits {
   constructor(
     private readonly host: PtyTerminalSplitsHost,
-    private readonly parts: PtyTerminalSplitsParts
+    private readonly starts: PtyTerminalSplitStarts
   ) {}
 
   async split(
@@ -91,10 +92,10 @@ export class PtyTerminalSplits {
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
-    await this.parts.launches.checkFreshStart(workspace, workspace.path, parentTabId, {
+    await this.starts.launches.checkFreshStart(workspace, workspace.path, parentTabId, {
       command: opts.command
     })
-    const sourceAuthority = this.parts.splitSources.resolve(
+    const sourceAuthority = this.starts.splitSources.resolve(
       list,
       parentTabId,
       parsedPaneKey.leafId,
@@ -109,11 +110,15 @@ export class PtyTerminalSplits {
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
       // A window-owned split has no size of its own until the window lays it out.
-      ...this.parts.inputs.firstPaneSize({ workspaceId: workspace.id, tabId: parentTabId, leafId }),
+      ...this.starts.inputs.firstPaneSize({
+        workspaceId: workspace.id,
+        tabId: parentTabId,
+        leafId
+      }),
       cwd: workspace.path,
       command: opts.command,
       commandDelivery: 'provider',
-      env: this.parts.inputs.splitEnv(workspace, opts.env),
+      env: this.starts.inputs.splitEnv(workspace, opts.env),
       envToDelete: opts.envToDelete,
       connectionId: workspace.connectionId,
       worktreeId: list,
@@ -124,9 +129,11 @@ export class PtyTerminalSplits {
       leafId,
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
+      equalize: opts.equalize,
+      ...(opts.equalize ? { splitRollback: {} } : {}),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
-      ...this.parts.paneStarts.spawnArgs({}),
+      ...this.starts.paneStarts.spawnArgs({}),
       ...(sourceAuthority.persisted
         ? {
             expectedSourceBinding: {
@@ -149,10 +156,10 @@ export class PtyTerminalSplits {
       throw new Error('runtime_unavailable')
     }
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, splitArgs)
-    this.parts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
-    const createdPty = this.parts.spawned.record(result.id)
+    this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
+    const createdPty = this.starts.spawned.record(result.id)
     if (createdPty) {
-      recordPtySurface(this.parts.identity, createdPty)
+      recordPtySurface(this.starts.identity, createdPty)
       createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
@@ -160,9 +167,9 @@ export class PtyTerminalSplits {
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.parts.pairedRendererTerminals.setOwned(
+      this.starts.pairedRendererTerminals.setOwned(
         createdPty.ptyId,
-        this.parts.pairedRendererTerminals.ptyIds.has(pty.ptyId)
+        this.starts.pairedRendererTerminals.ptyIds.has(pty.ptyId)
       )
     }
 
@@ -182,13 +189,14 @@ export class PtyTerminalSplits {
         leafId,
         splitFromLeafId: parsedPaneKey.leafId,
         splitDirection: direction,
+        equalizeSplit: opts.equalize,
         splitTelemetrySource: opts.telemetrySource
       })
     }
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.parts.splitSources.resolve(
+        const current = this.starts.splitSources.resolve(
           list,
           parentTabId,
           parsedPaneKey.leafId,
@@ -211,16 +219,16 @@ export class PtyTerminalSplits {
         revalidateSourceAuthority()
       }
       if (createdPty) {
-        this.parts.sessionTabs.publish(list, createdPty, {
+        this.starts.sessionTabs.publish(list, createdPty, {
           tabId: parentTabId,
           leafId,
           title: null,
           activate: opts.activate !== false,
-          split: { splitFromLeafId: parsedPaneKey.leafId, direction }
+          split: { splitFromLeafId: parsedPaneKey.leafId, direction, equalize: opts.equalize }
         })
       }
     } catch (error) {
-      this.parts.pairedRendererTerminals.setOwned(result.id, false)
+      this.starts.pairedRendererTerminals.setOwned(result.id, false)
       let stopped = false
       try {
         stopped =
@@ -246,7 +254,7 @@ export class PtyTerminalSplits {
       throw error
     }
     const committedSourceAuthority = sourceAuthority.persisted
-      ? this.parts.splitSources.resolve(workspace.id, parentTabId, parsedPaneKey.leafId, pty.ptyId)
+      ? this.starts.splitSources.resolve(workspace.id, parentTabId, parsedPaneKey.leafId, pty.ptyId)
       : null
     if (committedSourceAuthority?.persisted && !committedSourceAuthority.rendererRunsOtherPty) {
       // Reveal only projects an already durable main commit; failure cannot undo it, and lagging window graphs cannot gate it (STA-9417).
@@ -254,7 +262,7 @@ export class PtyTerminalSplits {
     }
 
     return {
-      handle: this.parts.spawned.issueHandle(createdPty ?? pty),
+      handle: this.starts.spawned.issueHandle(createdPty ?? pty),
       tabId: parentTabId,
       paneRuntimeId: -1,
       leafId

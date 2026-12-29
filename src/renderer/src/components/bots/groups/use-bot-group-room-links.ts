@@ -11,6 +11,8 @@ export type BotGroupRoomLinks = {
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
   request: (request: LinkActionRequest) => void
   rootRef: RefObject<HTMLElement | null>
+  /** Goes to the post or the turn an answer replies to. */
+  openQuestion?: (messageId: string, focus: boolean) => void
 }
 
 /** A member's file paths are relative to that bot's folder; everything else belongs to the room. */
