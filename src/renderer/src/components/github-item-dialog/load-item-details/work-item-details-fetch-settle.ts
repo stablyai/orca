@@ -24,6 +24,7 @@ import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/gi
 import {
   type WorkItemDetailsCacheEntry,
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
+  UNLISTED_COMMENT_MS,
   WORK_ITEM_DETAILS_FRESH_MS,
   markUserActionWorkItemDetailsRead,
   touchWorkItemDetailsCache,
@@ -250,7 +251,9 @@ export function getAcceptedWorkItemDetails({
     return cachedDetails
   }
   const ids = new Set(cachedDetails.comments.map((c) => c.id))
-  const missing = opt.filter((c) => !ids.has(c.id))
+  // An older comment that the read leaves out was deleted on GitHub.
+  const maybeUnlistedSince = (cachedEntry?.fetchedAt ?? 0) - UNLISTED_COMMENT_MS
+  const missing = opt.filter((c) => !ids.has(c.id) && Date.parse(c.createdAt) > maybeUnlistedSince)
   if (missing.length === 0) {
     return cachedDetails
   }
