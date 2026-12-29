@@ -22,7 +22,9 @@ export function shouldUseHeaderTopSpacing(args: {
   const previousRenderRow = args.rows[args.index - 1]
   const followsCollapsedPinnedHeader =
     previousRenderRow?.type === 'header' && previousRenderRow.key === PINNED_GROUP_KEY
-  return args.index !== args.firstHeaderIndex && !followsCollapsedPinnedHeader
+  // Threads without a project come before the first heading.
+  const followsCard = previousRenderRow?.type === 'folder-workspace'
+  return (args.index !== args.firstHeaderIndex || followsCard) && !followsCollapsedPinnedHeader
 }
 
 export function estimateRenderRowSize(
@@ -145,12 +147,15 @@ export type ActiveStickyIndexes = {
 
 // Why: a scroll-driven animation (main.css) pushes the pinned header out on the compositor, with no per-scroll JS or React render.
 export function getStickyHeaderRowProps(
-  item: Pick<VirtualItem, 'start' | 'size'>,
+  item: Pick<VirtualItem, 'start' | 'size' | 'end'>,
   pinned: boolean,
-  push: StickyPushRange | null
+  push: StickyPushRange | null,
+  /** Lower edge of the lowest pinned header, where rows fade as they pass under it; null when another pins below. */
+  pinnedBottom: number | null
 ): Record<`data-worktree-virtual-row-${'start' | 'size'}`, number> & {
   style?: CSSProperties
   'data-worktree-sticky-push'?: ''
+  'data-worktree-sticky-fade'?: ''
 } {
   const slot = {
     'data-worktree-virtual-row-start': item.start,
@@ -159,14 +164,21 @@ export function getStickyHeaderRowProps(
   if (!pinned) {
     return { ...slot, style: { transform: getVirtualRowTransform(item.start) } }
   }
-  if (!push) {
-    return slot
-  }
   const style: CSSProperties & Record<`--${string}`, string> = {
-    '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
-    '--worktree-sticky-push': `${push.start - push.end}px`
+    ...(push && {
+      '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
+      '--worktree-sticky-push': `${push.start - push.end}px`
+    }),
+    ...(pinnedBottom !== null && {
+      '--worktree-sticky-fade-start': `${item.end - pinnedBottom}px`
+    })
   }
-  return { ...slot, style, 'data-worktree-sticky-push': '' }
+  return {
+    ...slot,
+    style,
+    ...(push && { 'data-worktree-sticky-push': '' }),
+    ...(pinnedBottom !== null && { 'data-worktree-sticky-fade': '' })
+  }
 }
 
 function getHostStickyIndexes(rows: readonly RenderRow[], sticky: readonly number[]): number[] {

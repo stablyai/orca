@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net'
 import WebSocket from 'ws'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -83,6 +84,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
     new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       let settled = false
       let ws: WebSocket | null = null
+      let network: Socket | undefined
       let stopLiveness = (): void => {}
       let router: RemoteRuntimeRequestResponseRouter<TResult>
       // Only writing the requested frame puts this call in flight, never the handshake or status preflight.
@@ -259,6 +261,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`)
           )
         }
+        ws!.once('upgrade', (response) => (network = response.socket))
         ws!.once('open', onOpen)
         ws!.once('error', onError)
         ws!.on('close', onClose)
@@ -282,7 +285,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       }
 
       function onOpen(): void {
-        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, () =>
+        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, network, () =>
           failUnavailable('Remote Orca runtime stopped responding; the connection was reset.')
         )
         ws?.send(handshake.helloText())

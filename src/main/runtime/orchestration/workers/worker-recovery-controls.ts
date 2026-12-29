@@ -141,7 +141,7 @@ function createAdoption(
     getSavedSession: (worktreeId) => {
       const hostId = sessions.sessionHostIdOf(worktreeId)
       return (
-        host.store?.getWorkspaceSession?.(hostId) ??
+        host.store?.getWorkspaceSession(hostId) ??
         sessions.getWorkspaceSessionForWorktree(worktreeId)
       )
     },
@@ -203,10 +203,11 @@ function oncePerSweep(notify: () => void): () => void {
 }
 
 function createStopReports(
-  { window, orchestration, input, chats, workers }: WorkerRecoveryDeps,
+  { window, orchestration, input, chats, workers, host }: WorkerRecoveryDeps,
   restartResume: TerminalWorkerRestartResume
 ) {
   return new RestartWorkerStopReporter({
+    runtimeId: host.runtimeId,
     launch: chats.structuredAgentSessionLaunchContinuation,
     messageWaiters: input.messageWaiters,
     reportDeps: workers.workerTurnStopReportDeps,
@@ -214,6 +215,7 @@ function createStopReports(
     getRestartResume: () => restartResume,
     getTurnStops: () => workers.terminalWorkerTurnStops,
     reportUnconfirmedStart: (dispatchId) => workers.reportUnconfirmedWorkerStart(dispatchId),
+    observeAgentExit: (paneKey) => workers.observeWorkerAgentExit(paneKey),
     notifyOffersChanged: () => window.notifier?.restartOffersChanged?.()
   })
 }

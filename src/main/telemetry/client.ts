@@ -31,7 +31,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
+import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 import { createListenerSet } from '../../shared/collections/listener-set'
 
@@ -68,7 +68,18 @@ let stopObservingTeamCapabilities: (() => void) | null = null
 const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
-let appOpenedTrackedThisSession = false
+const appOpened = createAppOpenedTracker(
+  (platformProps) => {
+    // Repo count zero identifies the pre-repo cohort.
+    const tracked = track('app_opened', { ...getCohortAtEmit(), ...platformProps })
+    if (tracked) {
+      flushPickerAccepts(Date.now(), storeRef, track)
+      remote.flushRemoteOutcomes()
+    }
+    return tracked
+  },
+  () => shuttingDown
+)
 
 export function initTelemetry(store: Store, scheduleStart: postHogStart.StartScheduler): void {
   // Retain Store even for contributor builds so opt-out persists.
@@ -81,7 +92,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
-  appOpenedTrackedThisSession = false
+  appOpened.reset()
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
@@ -196,8 +207,12 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return result && result.ok && remote.rollUpRemoteOutcome(result.props)
   }
   const now = Date.now()
-  const sampleRate = sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
-  const sampledOut = sampleRate < 1 && Math.random() >= sampleRate
+  const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
+  const sampleRate =
+    installSampleRate ?? sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
+  const sampledOut =
+    sampleRate === 0 ||
+    (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
   if (sampledOut && milestoneDay === null) {
@@ -326,21 +341,11 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   telemetryAdmissionListeners.notify()
 }
 
-export function trackAppOpenedOnce(): void {
-  if (appOpenedTrackedThisSession) {
-    return
-  }
-  withAppOpenedSigningProvider((signingProps) => {
-    if (!appOpenedTrackedThisSession) {
-      // Repo count zero identifies the pre-repo cohort.
-      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
-      flushPickerAccepts(Date.now(), storeRef, track)
-      remote.flushRemoteOutcomes()
-    }
-  })
-}
+export const trackAppOpenedOnce = appOpened.trackOnce
 
 export async function shutdownTelemetry(): Promise<void> {
+  // Flush an in-flight app_opened before the shutdown fence so quit does not drop it or unsent picker counts.
+  appOpened.flushPending()
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
@@ -363,4 +368,5 @@ export async function shutdownTelemetry(): Promise<void> {
 
 export function _setStoreForTests(store: Store | null): void {
   storeRef = store
+  appOpened.reset()
 }

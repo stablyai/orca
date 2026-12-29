@@ -39,10 +39,9 @@
     "tightMetaRow": "vars.projectNameInMeta && vars.hostBadge && host.kind != 'local'",
     "star": "!vars.hasWindowMarker && vars.compact && ws.isMain && !vars.folder",
     "inlineAgents": "!vars.hasWindowMarker && options.show.inlineAgents && !vars.compact && !place.compactLine",
-    "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
-    "hoverTitle": "len(vars.title) > 0 && vars.title != vars.hoverBranch ? vars.title : null",
-    "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || place.compactLine || (!vars.v2 && !vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null)))",
-    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
+    "hoverBranch": "vars.compact && vars.branch ? ws.branch : null",
+    "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || place.compactLine || (!vars.v2 && !vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverBranch != null)))",
+    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || place.listsThreads == true || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
@@ -85,7 +84,10 @@
                 },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                  "props": {
+                    "dimWhenRead": "=vars.v1",
+                    "tooltip": "=vars.hoverDetails ? 'top' : 'right'"
+                  }
                 },
                 {
                   "el": "RenameError",
@@ -230,7 +232,7 @@
                 {
                   "el": "IdentityLabel",
                   "when": "vars.identityInMeta",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=vars.hoverDetails ? 'bottom' : 'right'" }
                 },
                 {
                   "el": "FolderPath",
@@ -239,7 +241,7 @@
                 {
                   "el": "Branch",
                   "when": "!vars.identityInMeta && !(vars.folder && !vars.newStyle) && vars.branch",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=vars.hoverDetails ? 'bottom' : 'right'" }
                 },
                 {
                   "el": "DetachedHead",
@@ -310,17 +312,13 @@
         "props": {
           "grow": true,
           "gap": "md",
-          "overflow": "=vars.inlineAgents || links.count > 1 ? 'visible' : 'clip'"
+          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 ? 'visible' : 'clip'"
         },
         "children": [
           {
             "el": "DetailsHover",
             "when": "vars.hoverDetails",
-            "props": {
-              "branchName": "=vars.hoverBranch",
-              "workspaceTitle": "=vars.hoverTitle",
-              "closed": "=ws.isRenaming"
-            },
+            "props": { "branchName": "=vars.hoverBranch", "closed": "=ws.isRenaming" },
             "children": [{ "el": "IdentityBlock" }]
           },
           { "el": "IdentityBlock", "when": "!vars.hoverDetails" },
@@ -339,6 +337,11 @@
           {
             "el": "Agents",
             "when": "vars.inlineAgents",
+            "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
+          },
+          {
+            "el": "ThreadRows",
+            "when": "place.listsThreads == true",
             "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
           },
           {

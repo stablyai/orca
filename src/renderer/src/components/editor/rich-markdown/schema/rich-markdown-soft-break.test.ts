@@ -89,6 +89,19 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it('keeps the soft breaks of a copied paragraph and collapses those of a web page', async () => {
+    await withEditor('alpha one\nbeta **two\ngamma** three\n', (editor) => {
+      editor.commands.selectAll()
+      const { dom } = editor.view.serializeForClipboard(editor.state.selection.content())
+      editor.view.pasteHTML(dom.innerHTML)
+      expect(editor.getMarkdown().trimEnd()).toBe('alpha one\nbeta **two\ngamma** three')
+
+      editor.commands.selectAll()
+      editor.view.pasteHTML('<p>alpha one\n  beta two</p>')
+      expect(editor.getMarkdown().trimEnd()).toBe('alpha one beta two')
+    })
+  })
+
   it('restores the break the browser rewrote and keeps the caret after the typed letter', async () => {
     await withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))

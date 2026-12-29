@@ -124,10 +124,13 @@ export function findLarkGroupThread(
   }
   // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
   const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
-  return byRoot?.threadId.startsWith('omt_')
-    ? (stateStore
-        .listThreadsForApp(appId)
-        .find((t) => t.rootMessageId === rootId && !t.threadId.startsWith('omt_')) ?? null)
+  // Over quota none was opened yet, so only a message inside the later topic belongs to it.
+  const follows = (t: LarkThreadRecord): boolean =>
+    t.rootMessageId === rootId &&
+    !t.threadId.startsWith('omt_') &&
+    (!t.unopened || threadId !== undefined)
+  return byRoot && !follows(byRoot)
+    ? (stateStore.listThreadsForApp(appId).find(follows) ?? null)
     : byRoot
 }
 
@@ -271,7 +274,6 @@ export function formatLarkListedMessage(
     mentions?: readonly LarkMessageMention[]
   },
   options?: {
-    botOpenId?: string
     localCardText?: string
     mentionNames?: ReadonlyMap<string, string>
     placeholder?: boolean
@@ -280,10 +282,11 @@ export function formatLarkListedMessage(
   if (msg.deleted) {
     return options?.placeholder ? '[deleted message]' : null
   }
+  const mentions = (msg.mentions ?? []).map((m) =>
+    m.name?.trim() || !m.openId ? m : { ...m, name: options?.mentionNames?.get(m.openId) }
+  )
   if (msg.msgType === 'interactive') {
-    const people = (msg.mentions ?? [])
-      .filter((mention) => !isLarkBroadcastMention(mention))
-      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const people = mentions.filter((mention) => !isLarkBroadcastMention(mention))
     const original = isOriginalLarkCard2(msg.bodyContent)
     if (!options?.localCardText && original) {
       return extractLarkCardText(msg.bodyContent, (text, formatName) =>
@@ -304,13 +307,7 @@ export function formatLarkListedMessage(
   if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
     return `[${msg.msgType}]`
   }
-  const mentions = msg.mentions ?? []
-  const extracted = extractLarkMessageText(
-    msg.msgType,
-    msg.bodyContent ?? '',
-    mentions,
-    options?.botOpenId
-  )
+  const extracted = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', mentions)
   if (!extracted) {
     return options?.placeholder ? `[${msg.msgType}]` : null
   }

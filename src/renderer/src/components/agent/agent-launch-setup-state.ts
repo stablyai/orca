@@ -9,10 +9,16 @@ import {
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { agentPickerArgumentsKnown } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
 import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
-import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import {
+  isFastServiceTier,
+  structuredModelEfforts
+} from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { effortSliderLevels } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
@@ -33,7 +39,8 @@ import {
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 import {
   agentLaunchSetupCatalogState,
-  agentLaunchSetupOptionRows
+  agentLaunchSetupOptionRows,
+  type EffortDefaultStop
 } from './agent-launch-setup-option-rows'
 
 /** What the setup pane shows for one agent's draft: its models, current model and option rows. */
@@ -50,18 +57,25 @@ export function useAgentLaunchSetupState(
   ).state
 }
 
-/** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
-export function useDemandSetupModelEfforts(
+function awaitsModelEfforts(
   entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
   model: string | undefined
-): void {
-  const needs = Boolean(
+): boolean {
+  return Boolean(
     entry.ownerKey &&
     model &&
     usesModelSpecificAcpEfforts(entry.agent) &&
     entry.catalog.origin !== 'unknown' &&
     entry.catalog.models.some((row) => row.id === model && row.effortsKnown === false)
   )
+}
+
+/** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */
+export function useDemandSetupModelEfforts(
+  entry: Pick<AgentPickerEntry, 'ownerKey' | 'agent' | 'catalog'>,
+  model: string | undefined
+): void {
+  const needs = awaitsModelEfforts(entry, model)
   useEffect(() => {
     if (needs && entry.ownerKey && model) {
       demandAgentPickerModelEfforts(entry.ownerKey, entry.agent, model)
@@ -73,7 +87,7 @@ export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   disabled?: boolean,
-  effortDefault?: boolean
+  effortDefault?: EffortDefaultStop
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)
@@ -188,48 +202,14 @@ export function usePickedAgentModel(
 }
 
 /** The model, level and speed a launch with this draft uses. */
-export function agentLaunchSetupSummary(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  /** The row the user picked this model from, for an entry whose own listing lacks it. */
-  picked?: AgentPickerModel,
-  defaultModelLabel?: string,
-  /** Leave out listed defaults: the launch folder's own agent settings can override them. */
-  chosenOnly?: boolean
-): string[] {
-  const modelId = draft.choices.model
-  const listed =
-    entry.catalog.origin !== 'unknown' && entry.catalog.models.some((model) => model.id === modelId)
-  const state = agentLaunchSetupState(
-    picked && !listed
-      ? {
-          ...entry,
-          catalog: {
-            origin: 'probe',
-            fetchedAt: 0,
-            models: [...(entry.catalog.origin === 'unknown' ? [] : entry.catalog.models), picked]
-          }
-        }
-      : entry,
-    draft
-  )
-  const { model, level, fast } = agentLaunchSetupSummaryParts(
-    entry,
-    state,
-    defaultModelLabel,
-    chosenOnly
-  )
-  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
-    Boolean(part)
-  )
-}
-
 export function agentLaunchSetupSummaryParts(
   entry: AgentPickerEntry,
   state: ReturnType<typeof agentLaunchSetupState>,
   defaultModelLabel?: string,
-  chosenOnly?: boolean
-): { model?: string; level?: string; fast: boolean } {
+  /** Leave out listed defaults: the launch folder's own agent settings can override them. */
+  chosenOnly?: boolean,
+  sayLevel = say
+): { model?: string; level?: string; fast: boolean; speedLabel?: string } {
   const { choices } = state.argumentsView
   const chose = (id: string): boolean => !chosenOnly || choices.options?.[id] !== undefined
   const model = state.modelInArguments
@@ -247,13 +227,17 @@ export function agentLaunchSetupSummaryParts(
   const levelChoice = levelKind?.choices.find((choice) => choice.value === levelKind.currentValue)
   const speedRow = state.optionRows.find((row) => row.id === 'fastMode' || row.id === 'serviceTier')
   const speed = speedRow && chose(speedRow.id) ? speedRow.kind : undefined
+  const tier =
+    speed?.type === 'select'
+      ? speed.choices.find((choice) => choice.value === speed.currentValue)
+      : undefined
   const fast =
-    speed?.type === 'boolean'
-      ? speed.currentValue
-      : speed?.type === 'select' &&
-        speed.choices.some(
-          (choice) => choice.value === speed.currentValue && isFastServiceTier(choice)
-        )
+    speed?.type === 'boolean' ? speed.currentValue : Boolean(tier && isFastServiceTier(tier))
+  const speedLabel = fast
+    ? say('fast')
+    : tier && tier.value !== 'default' && tier.value !== 'arguments'
+      ? nativeChatSessionChoiceShortLabel(tier, say, 'serviceTier')
+      : undefined
   return {
     model,
     level:
@@ -262,19 +246,48 @@ export function agentLaunchSetupSummaryParts(
       chose(level.id) &&
       levelChoice.value !== 'arguments' &&
       levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
-        ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
+        ? nativeChatSessionChoiceShortLabel(levelChoice, sayLevel, level.id)
         : undefined,
-    fast: Boolean(fast)
+    fast: Boolean(fast),
+    speedLabel
   }
+}
+
+/** The host's cached listing, readable before a picker's own read answers. */
+function cachedModelCatalog(entry: AgentPickerEntry): AgentSessionModelCatalogResult | undefined {
+  const target = structuredAgentSessionTargetForHost(entry.rows[0]?.executionHostId ?? 'local')
+  return target
+    ? readHostModelCatalogSnapshot(target, optionCatalogAgent(entry.agent), {
+        newLaunch: true,
+        seedsModel: true,
+        ...(entry.worktreeId ? { worktree: toRuntimeWorktreeSelector(entry.worktreeId) } : {})
+      })
+    : undefined
+}
+
+/** How many effort levels the agent's longest model lists; 0 when no listing is known. */
+export function agentLongestLevelCount(entry: AgentPickerEntry): number {
+  const { origin } = entry.catalog
+  // Before its listing arrives a chat knows only the running model's levels; the cached listing
+  // keeps the dots from moving when it does.
+  const cached =
+    origin === 'unknown' || origin === 'live-session' ? cachedModelCatalog(entry) : null
+  return Math.max(
+    0,
+    ...[entry.catalog, cached].flatMap((catalog) =>
+      !catalog || catalog.origin === 'unknown'
+        ? []
+        : catalog.models.map(
+            (model) => effortSliderLevels(structuredModelEfforts(model)).stops.length
+          )
+    )
+  )
 }
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */
 function agentLaunchModelLabel(entry: AgentPickerEntry, modelId: string): string {
   const catalogAgent = optionCatalogAgent(entry.agent)
-  const target = structuredAgentSessionTargetForHost(entry.rows[0]?.executionHostId ?? 'local')
-  const cached = target
-    ? readHostModelCatalogSnapshot(target, catalogAgent, { newLaunch: true, seedsModel: true })
-    : undefined
+  const cached = cachedModelCatalog(entry)
   const listed =
     cached && cached.origin !== 'unknown'
       ? cached.models.find((candidate) => candidate.id === modelId)?.label

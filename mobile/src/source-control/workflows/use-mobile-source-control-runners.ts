@@ -12,15 +12,16 @@ import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
 import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 
 type Params = {
   client: RpcClient | null
@@ -33,9 +34,9 @@ type Params = {
   stageablePaths: string[]
   unstageablePaths: string[]
   router: RouteHandoff
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
-  runGitSyncSteps: () => Promise<void>
+  runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
@@ -148,7 +149,7 @@ export function useMobileSourceControlRunners(params: Params) {
   const runGitAction = useCallback(
     async (actionId: string, method: string, p: Record<string, unknown>) => {
       return await runGitWorkflow(actionId, async () => {
-        await sendGitRequest<unknown>(method, p)
+        await sendGitRequest(method, p)
       })
     },
     [runGitWorkflow, sendGitRequest]
@@ -160,7 +161,7 @@ export function useMobileSourceControlRunners(params: Params) {
         actionId,
         async () => {
           for (const step of steps) {
-            await sendGitRequest<unknown>(step.method, step.params)
+            await sendGitRequest(step.method, step.params)
           }
         },
         options
@@ -170,9 +171,9 @@ export function useMobileSourceControlRunners(params: Params) {
   )
 
   const runGitSync = useCallback(
-    async (actionId: string) =>
+    async (actionId: string, pushTarget?: GitPushTarget) =>
       // A stopped Sync has fetched and compared; the button then shows the step it named.
-      await runGitWorkflow(actionId, runGitSyncSteps, { refreshOnError: true }),
+      await runGitWorkflow(actionId, () => runGitSyncSteps(pushTarget), { refreshOnError: true }),
     [runGitSyncSteps, runGitWorkflow]
   )
 
@@ -278,7 +279,7 @@ export function useMobileSourceControlRunners(params: Params) {
       await runGitWorkflow(
         'checkout',
         async () => {
-          await sendGitRequest<unknown>('git.checkout', { branch })
+          await sendGitRequest('git.checkout', { branch })
         },
         { refreshOnError: true }
       )

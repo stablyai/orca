@@ -8,7 +8,12 @@ import {
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { provenAccountId } from '../../agent-session/records/agent-session-account-move'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  selectedClaudeAccount,
+  applyNativeChatSessionOptionSettingsMutation
+} from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -31,11 +36,13 @@ import {
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
   runtimeClientSettingsUpdateMovesWorktreeRoots,
-  type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
-  type RuntimeHostDisplayLabelOverrides,
   type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
+import type {
+  RuntimeClientSettings,
+  RuntimeHostDisplayLabelOverrides
+} from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
@@ -53,7 +60,7 @@ export class RuntimeClientSettingsController {
     private readonly isHeadless: () => boolean = () => false
   ) {}
 
-  get(): RuntimeClientSettings {
+  get(): RuntimeClientSettings & { voice: { modelsDir?: never; microphoneDeviceId?: never } } {
     if (!this.store?.getSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -175,7 +182,7 @@ export class RuntimeClientSettingsController {
 
   async mutateAgentLaunch(mutation: AgentLaunchSettingsMutation): Promise<AgentLaunchSettings> {
     const store = this.store
-    if (!store?.getSettings || !store.updateSettings || !store.runDurableMutation) {
+    if (!store?.getSettings || !store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
     const applySettings = store.updateSettings.bind(store)
@@ -247,9 +254,17 @@ export class RuntimeClientSettingsController {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
+    const settings = this.store.getSettings()
+    const record =
+      mutation.type === 'apply-picks' && mutation.agent === 'claude' && mutation.sessionId
+        ? getStructuredAgentSessionHost()?.deps?.store.getConversation(mutation.sessionId)
+        : undefined
+    // A live chat can still be running on the previous account after an automatic switch.
+    const owner = record?.provider === 'claude' ? provenAccountId(record) : undefined
     const next = applyNativeChatSessionOptionSettingsMutation(
-      this.store.getSettings().nativeChatSessionOptions,
-      mutation
+      settings.nativeChatSessionOptions,
+      mutation,
+      owner === undefined ? selectedClaudeAccount(settings) : owner
     )
     if (next) {
       this.store.updateSettings({ nativeChatSessionOptions: next }, { notifyListeners: true })

@@ -6,6 +6,7 @@ import {
   stripMobileMarkdownMarkupTags
 } from './mobile-markdown-preview-tag-stripper'
 import { headingLine, withHeadingBreaks } from './mobile-markdown-image-token'
+import { escapeRegex } from '../../../../../src/shared/text/regex-escaping'
 
 export const RAW_LT = '\uE000ORCA_MD_ENTITY_RAW_LT\uE000'
 
@@ -52,7 +53,8 @@ function stripTags(value: string): string {
     stripMobileMarkdownMarkupTags(protectedText.replace(/<!--[\s\S]*?-->/g, '')),
     true
   )
-    .replace(/[ \t]+\n/g, '\n')
+    // The lookbehind keeps a long run of spaces linear.
+    .replace(/(?<![ \t])[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
@@ -250,10 +252,6 @@ export const INLINE_CODE = /`[^`\n]+`/g
 const CODE_PLACEHOLDER_PREFIX_BASE = '\uE000ORCA_MD_CODE_'
 const CODE_PLACEHOLDER_SUFFIX = '\uE000'
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 function codePlaceholderPrefix(content: string): string {
   let suffixLength = 0
   let cursor = 0
@@ -313,7 +311,7 @@ function restoreMarkdownCode(
   placeholderPrefix: string
 ): string {
   const placeholderPattern = new RegExp(
-    `${escapeRegExp(placeholderPrefix)}(\\d+)${escapeRegExp(CODE_PLACEHOLDER_SUFFIX)}`,
+    `${escapeRegex(placeholderPrefix)}(\\d+)${escapeRegex(CODE_PLACEHOLDER_SUFFIX)}`,
     'g'
   )
   return value.replace(placeholderPattern, (_token, index) => codeSpans[Number(index)] ?? _token)

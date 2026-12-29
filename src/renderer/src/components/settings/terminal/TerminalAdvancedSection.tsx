@@ -28,11 +28,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { useSaveNumberBeforeWindowClose } from '../form-controls/use-save-number-before-window-close'
 
 type TerminalAdvancedSectionProps = {
   hostScope?: SettingsHostScope
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
   searchQuery: string
@@ -69,7 +70,9 @@ export function TerminalAdvancedSection({
   if (scrollbackRows !== prevScrollbackRows) {
     // Adopt external settings changes without replacing drafts during active edits.
     setPrevScrollbackRows(scrollbackRows)
-    setScrollbackRowsDraft(String(scrollbackRows))
+    if (scrollbackMode !== 'custom' || scrollbackRowsDraft === String(prevScrollbackRows)) {
+      setScrollbackRowsDraft(String(scrollbackRows))
+    }
   }
   const isPreset = SCROLLBACK_PRESETS_ROWS.includes(
     scrollbackRows as (typeof SCROLLBACK_PRESETS_ROWS)[number]
@@ -104,7 +107,7 @@ export function TerminalAdvancedSection({
     atDefault: wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR
   })
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
-  const commitScrollbackRowsDraft = (): void => {
+  const commitScrollbackRowsDraft = (): void | Promise<void> => {
     const trimmed = scrollbackRowsDraft.trim()
     const value = Number(trimmed)
     if (trimmed === '' || !Number.isFinite(value)) {
@@ -113,9 +116,17 @@ export function TerminalAdvancedSection({
     }
 
     const next = normalizeDesktopTerminalScrollbackRows(value)
-    updateSettings({ terminalScrollbackRows: next })
     setScrollbackRowsDraft(String(next))
+    return updateSettings({ terminalScrollbackRows: next })
   }
+  useSaveNumberBeforeWindowClose({
+    // A preset hides the field but keeps its draft, which must not replace the preset.
+    draft: scrollbackMode === 'custom' ? scrollbackRowsDraft : '',
+    value: scrollbackRows,
+    min: DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
+    max: DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
+    commit: commitScrollbackRowsDraft
+  })
 
   return (
     <SettingsGroup
@@ -192,10 +203,10 @@ export function TerminalAdvancedSection({
                     step={100}
                     value={scrollbackRowsDraft}
                     onChange={(e) => setScrollbackRowsDraft(e.target.value)}
-                    onBlur={commitScrollbackRowsDraft}
+                    onBlur={() => void commitScrollbackRowsDraft()}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
-                        commitScrollbackRowsDraft()
+                        void commitScrollbackRowsDraft()
                       }
                     }}
                     className="number-input-clean w-24 tabular-nums"
