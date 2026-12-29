@@ -138,6 +138,10 @@ class Service {
     validator?.Validate(1);
     void Validate<T>(T value) {}
     Action<Action> invoke = Validate => Validate();
+    Action<Action> call = delegate(Action Validate) { Validate(); };
+    Action useLocal = () => { Action Validate = () => {}; Validate(); };
+    Action loop = () => { foreach (Action Validate in actions) Validate(); };
+    Action useOuter = () => { Validate(1); };
   }
   void Other() { Validate(1); GetHealth(); }
 }`
@@ -151,8 +155,12 @@ class Service {
     expect(await lines(6, 'Validate')).toEqual([])
     expect(await lines(7, 'Validate')).toEqual([])
     expect(await lines(9, 'Validate')).toEqual([])
+    expect(await lines(10, 'Validate')).toEqual([])
     expect(await lines(11, 'Validate')).toEqual([])
-    expect(await lines(11, 'GetHealth')).toEqual([])
+    expect(await lines(12, 'Validate')).toEqual([])
+    expect(await lines(13, 'Validate')).toEqual([8])
+    expect(await lines(15, 'Validate')).toEqual([])
+    expect(await lines(15, 'GetHealth')).toEqual([])
     expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
   })
 

@@ -236,17 +236,48 @@ function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null 
     if (scope.type === 'global_statement') {
       return topLevel
     }
-    if (scope.type === 'lambda_expression' || scope.type === 'local_function_statement') {
-      const params = scope.childForFieldName('parameters')
-      if (
-        params?.text === user.text ||
-        params?.namedChildren.some((param) => param?.childForFieldName('name')?.text === user.text)
-      ) {
-        return null
-      }
+    if (shadowsCSharpLocalFunction(scope, user)) {
+      return null
     }
   }
   return null
+}
+
+function shadowsCSharpLocalFunction(scope: Node, user: Node): boolean {
+  const declaresVariable = (declaration: Node | null) =>
+    declaration?.type === 'variable_declaration' &&
+    declaration.namedChildren.some(
+      (child) =>
+        child?.type === 'variable_declarator' && child.childForFieldName('name')?.text === user.text
+    )
+  switch (scope.type) {
+    case 'block':
+      return scope.namedChildren.some(
+        (statement) =>
+          statement?.type === 'local_declaration_statement' &&
+          statement.namedChildren.some(declaresVariable)
+      )
+    case 'for_statement':
+      return declaresVariable(scope.childForFieldName('initializer'))
+    case 'foreach_statement':
+      return (
+        scope.childForFieldName('left')?.text === user.text &&
+        scope.childForFieldName('body')?.id === scope.childWithDescendant(user)?.id
+      )
+    case 'lambda_expression':
+    case 'anonymous_method_expression':
+    case 'local_function_statement': {
+      const params = scope.childForFieldName('parameters')
+      return (
+        params?.text === user.text ||
+        !!params?.namedChildren.some(
+          (param) => param?.childForFieldName('name')?.text === user.text
+        )
+      )
+    }
+    default:
+      return false
+  }
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
