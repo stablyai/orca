@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -186,7 +187,7 @@ export function useSetupGuideProgress(
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected
   const taskSourceUnconfirmed =
     preflightStatusCurrent &&
-    preflightStatus?.gh.authUnconfirmed === true &&
+    isGhAuthUnconfirmed(preflightStatus?.gh) &&
     !taskSourceStatus.taskSourceNames.some((name) => name !== 'GitHub')
   const gitRepoCount = gitRepos.length
   const currentSetupScriptProbe = getCurrentSetupScriptProbeState(

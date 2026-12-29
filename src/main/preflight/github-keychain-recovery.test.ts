@@ -6,6 +6,7 @@ import {
   clearGhRateLimitBlock,
   recordGhPrimaryRateLimit
 } from '../git/command-runner/hosted-cli/gh-rate-limit-breaker'
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import * as preflightCommands from './preflight-command-exec'
 import * as keychain from '../macos-keychain/lock-state'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
@@ -121,6 +122,7 @@ it.skipIf(process.platform === 'win32')(
     vi.setSystemTime(40_000)
     const limited = await runPreflightCheck()
     expect(limited.gh).toMatchObject({ authenticated: false, authUnconfirmed: true })
+    expect(isGhAuthUnconfirmed(limited.gh)).toBe(true)
     expect(limited.gh.authRetryAt).toBeGreaterThan(Date.now())
     await writeCli(binPath, 'gh', false)
     vi.setSystemTime(70_000)
@@ -130,7 +132,8 @@ it.skipIf(process.platform === 'win32')(
     })
     vi.setSystemTime(360_000)
     const recovered = await runPreflightCheck()
-    expect(recovered.gh.authUnconfirmed).toBeUndefined()
+    expect(recovered.gh).not.toHaveProperty('authUnconfirmed')
+    expect(isGhAuthUnconfirmed(recovered.gh)).toBe(false)
     expect(recovered).toMatchObject({
       gh: { authenticated: false },
       glab: { authenticated: true }

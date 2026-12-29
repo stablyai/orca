@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -41,7 +42,7 @@ export function useFeatureWallTaskSourcePresentation(
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
-  const githubUnconfirmed = preflightStatus?.gh.authUnconfirmed === true
+  const githubUnconfirmed = isGhAuthUnconfirmed(preflightStatus?.gh)
 
   useEffect(() => {
     if (!isOpen) {

@@ -3,7 +3,6 @@ export type ProviderCliStatus = {
   authenticated: boolean
   fromWslCache?: boolean
   authRetryAt?: number
-  authUnconfirmed?: true
   authTimedOut?: boolean
 }
 

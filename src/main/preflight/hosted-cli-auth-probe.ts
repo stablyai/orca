@@ -1,4 +1,4 @@
-import type { ProviderCliStatus } from './preflight-status'
+import type { GhPreflightAuth } from '#shared/github/accounts/gh-preflight-auth'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { execCommandInWslOrThrow, execLocalPreflightCommandOrThrow } from './preflight-command-exec'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -113,10 +113,10 @@ async function readGhToken(binary: string, hadLogin: boolean): Promise<boolean |
 /** Preserve the optimistic fallback separately from a verified sign-in. */
 export async function probeGhAuthentication(
   probe: HostedCliAuthProbeTarget,
-  previous?: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'>
+  previous?: GhPreflightAuth
 ): Promise<
   | boolean
-  | { authenticated: boolean; authRetryAt: number; authUnconfirmed?: true }
+  | (GhPreflightAuth & { authRetryAt: number })
   | { authenticated: boolean; authUnconfirmed: true }
 > {
   const previousAuthenticated = previous?.authenticated

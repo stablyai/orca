@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { getActiveWorkspaceOwnerTarget } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -101,7 +102,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
       options?.retryUnconfirmedGhFor !== undefined &&
       (options.retryUnconfirmedGhFor !== contextKey ||
         get().preflightStatusContextKey !== contextKey ||
-        !get().preflightStatus?.gh.authUnconfirmed)
+        !isGhAuthUnconfirmed(get().preflightStatus?.gh))
     ) {
       return
     }

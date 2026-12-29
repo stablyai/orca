@@ -12,7 +12,6 @@ export type PreflightStatus = {
     authenticated: boolean
     fromWslCache?: boolean
     authRetryAt?: number
-    authUnconfirmed?: true
     authTimedOut?: boolean
   }
   /** Absent on payloads predating GitLab support. */

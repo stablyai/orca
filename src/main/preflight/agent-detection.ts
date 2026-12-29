@@ -19,6 +19,10 @@ import {
   type PreflightRuntimeContext
 } from './preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
+import {
+  type GhPreflightAuth,
+  isGhAuthUnconfirmed
+} from '#shared/github/accounts/gh-preflight-auth'
 import { isGlabAuthenticated, probeGhAuthentication } from './hosted-cli-auth-probe'
 
 import { refreshAgentCommandSearchPath } from '../command-path/agent-detection-shell-path'
@@ -49,7 +53,7 @@ const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: LocalPreflightCache | null = null
 // A missed CLI or an integration reset cannot verify the old login or safely retry gh auth status.
 const UNCONFIRMED_GH = { authenticated: false, authUnconfirmed: true } as const
-let lastLocalGh: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'> | undefined
+let lastLocalGh: GhPreflightAuth | undefined
 // Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
 const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
 const MAX_WSL_PREFLIGHT_DISTRO_ENTRIES = 128
@@ -152,7 +156,7 @@ export async function refreshShellPathAndDetectAgents(
 }
 
 function confirmedLogin(status: ProviderCliStatus): boolean {
-  return status.authenticated && !status.authUnconfirmed && status.authRetryAt === undefined
+  return status.authenticated && !isGhAuthUnconfirmed(status) && status.authRetryAt === undefined
 }
 
 async function readProviderCliStatus(

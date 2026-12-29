@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { useEffect } from 'react'
 import { useShallow } from '@/store/shallow'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -63,16 +64,17 @@ export function useIntegrationProviderStatusRefresh(
   useEffect(() => {
     // Recheck a provisional gh login, a signed-out CLI or an early Gitea read on reopen.
     const status = useAppStore.getState().preflightStatus
+    const unconfirmed = isGhAuthUnconfirmed(status?.gh)
     if (
       usesStorePreflight &&
       status &&
       (!status.gh.authenticated ||
-        status.gh.authUnconfirmed ||
+        unconfirmed ||
         status.gh.authRetryAt !== undefined ||
         (status.glab?.installed && !status.glab.authenticated) ||
         status.gitea?.loginShellPending)
     ) {
-      void refreshPreflightStatus({ force: status.gh.authUnconfirmed === true })
+      void refreshPreflightStatus({ force: unconfirmed })
     }
   }, [expectedPreflightContextKey, refreshPreflightStatus, usesStorePreflight])
 
