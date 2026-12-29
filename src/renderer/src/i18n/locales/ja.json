@@ -23617,7 +23617,7 @@
         "claudeReloadPlugins": "現在のセッションで保留中のプラグイン変更を有効化",
         "claudeRename": "現在の会話の名前を変更",
         "claudeUltrareview": "ブランチ内のバグを検出・検証するクラウド Agent を起動（約 5〜15 分、$5〜$25 USD）· クラウドセッションで実行。詳細: https://code.claude.com/docs/en/claude-code-on-the-web",
-        "claudeSecurityReview": "現在のブランチの未コミット変更に対してセキュリティレビューを実行",
+        "claudeSecurityReview": "現在のブランチの保留中の変更に対してセキュリティレビューを実行",
         "claudeUsageCredits": "使用クレジットを設定、または上限に達した際に管理者へ申請",
         "claudeExtraUsage": "/usage-credits に名称変更されました",
         "claudeInsights": "Claude Code セッションを分析するレポートを生成",
