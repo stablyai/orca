@@ -2307,20 +2307,14 @@
       "blankTerminal": "Terminal em Branco"
     },
     "newWorktreeFormSheet": {
-      "agent": "Agente",
-      "connectTarget": "Conectar destino",
-      "connectTargetFirst": "Conecte o destino primeiro",
       "noProjectsFound": "Nenhum projeto encontrado",
       "note": "Nota",
       "notePlaceholder": "Escreva uma nota",
-      "workspaceName": "Nome do espaço de trabalho",
-      "options": "Opções",
       "startFrom": "Iniciar a partir de",
       "loadingProjects": "Carregando projetos…",
-      "newWorkspace": "Novo espaço de trabalho",
-      "create": "Criar",
       "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente.",
-      "noProjectsYet": "Ainda não há projetos"
+      "noProjectsYet": "Ainda não há projetos",
+      "connectTargetFirst": "Conecte o destino primeiro"
     },
     "newWorktreeModal": {
       "remoteRepository": "Repositório remoto",
@@ -2328,17 +2322,11 @@
       "agentDetectionPending": "Verificando os agentes instalados…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Agente",
-      "project": "Projeto",
       "runOn": "Executar em",
       "addProject": "Adicionar projeto…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Projeto",
-      "runOn": "Executar em",
-      "selectProject": "Selecione um projeto",
-      "selectRunTarget": "Selecione um destino de execução",
-      "where": "Onde"
+      "selectProject": "Selecione um projeto"
     },
     "prSidebar": {
       "loading": "Carregando pull request…",
@@ -2415,7 +2403,7 @@
       "branchName": "Nome da branch",
       "derivedFromName": "Derivado do nome",
       "name": "Nome",
-      "workspaceName": "Nome do espaço de trabalho"
+      "automaticName": "Automático"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Conecte o repositório para buscar origens.",
@@ -2430,8 +2418,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Abrir origem selecionada",
-      "searchPlaceholder": "Digite um nome ou busque uma origem",
-      "optionalLabel": "Opcional",
       "clearSelectedSource": "Limpar origem selecionada"
     },
     "smartWorkspaceSourceRow": {
@@ -3469,9 +3455,6 @@
       "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
       "allBots": "Todos os bots"
     },
-    "bottomBar": {
-      "newWorkspace": "Novo espaço de trabalho"
-    },
     "sections": {
       "tasks": "Tarefas"
     },
@@ -3488,19 +3471,20 @@
     "search": {
       "placeholder": "Buscar ou começar algo novo",
       "start": "Começar",
-      "newWorkspace": "Novo espaço de trabalho",
       "newBot": "Novo bot",
       "workspaces": "Espaços de trabalho",
       "agents": "Agentes",
       "noResults": "Nenhum bot, espaço de trabalho ou agente corresponde a “{{query}}”.",
-      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores."
+      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores.",
+      "newThreadOrWorkspace": "Nova thread ou espaço de trabalho"
     },
     "start": {
       "title": "Começar",
       "sideChatWith": "Chat paralelo com",
       "allBots": "Todos os bots",
       "search": "Buscar",
-      "noBots": "Nenhum bot"
+      "noBots": "Nenhum bot",
+      "hold": "Mantenha pressionado para ver os bots"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
@@ -3532,6 +3516,9 @@
         "useTool": "Quer usar {{tool}}"
       },
       "moreWaiting": "Mais {{count}} aguardando"
+    },
+    "bottomBar": {
+      "new": "Novo"
     }
   },
   "hooks": {
@@ -3805,8 +3792,8 @@
       "activeFilters_one": "Opções do espaço de trabalho ({{count}} filtro ativo)",
       "activeFilters_other": "Opções do espaço de trabalho ({{count}} filtros ativos)",
       "search": "Buscar",
-      "newWorkspace": "Novo espaço de trabalho",
-      "activeFilters_many": "Opções do espaço de trabalho ({{count}} filtros ativos)"
+      "activeFilters_many": "Opções do espaço de trabalho ({{count}} filtros ativos)",
+      "new": "Novo"
     },
     "identity": {
       "hostNotFound": "Host não encontrado"
@@ -3847,9 +3834,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Criar Espaço de Trabalho em"
-    },
     "loadingDrawer": {
       "downloadProgress": "Baixando… {{progress}}",
       "downloading": "Baixando",
@@ -3876,6 +3860,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
+    },
+    "hostPicker": {
+      "startOn": "Iniciar em"
+    },
+    "launcher": {
+      "draftLoadFailed": "Não foi possível carregar seu rascunho",
+      "taskUnconfirmed": "O Orca não conseguiu confirmar o envio da tarefa. Verifique o espaço de trabalho antes de enviá-la novamente.",
+      "draftSaveFailed": "Não foi possível salvar as alterações no rascunho. Confira o espaço de trabalho antes de reenviar.",
+      "draftKept": "Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
+      "promptNeedsUpdate": "Atualize o Orca nesse computador para enviar uma tarefa ao iniciar.",
+      "taskNotSent": "A tarefa não foi enviada. Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
+      "newWorkspace": "Novo espaço de trabalho",
+      "messageBot": "Envie mensagem para {{name}}",
+      "terminalTakesNoTask": "Abre um terminal em branco",
+      "prompt": "Descreva uma tarefa",
+      "promptOrBot": "Descreva uma tarefa ou use @ para um bot",
+      "allProjects": "Todos os projetos",
+      "placeGone": "Escolha um espaço de trabalho",
+      "noteTag": "Nota: {{note}}",
+      "placeGoneNotice": "Esse espaço de trabalho não existe mais. Escolha onde começar.",
+      "searchProjects": "Buscar projetos",
+      "searchWorkspaces": "Buscar espaços de trabalho",
+      "projectLabel": "Projeto: {{name}}",
+      "runsOn": "Executado em {{name}}",
+      "startIn": "Começar em: {{name}}",
+      "detailsChanged": "Configurações do espaço de trabalho, alteradas",
+      "details": "Configurações do espaço de trabalho",
+      "removeTag": "Remover {{name}}",
+      "add": "Adicionar arquivos, issues e mais",
+      "gitlab": "Issues e MRs do GitLab",
+      "branches": "Branches",
+      "attachmentHostChanged": "Estes arquivos estão em outro computador. Volte ao anterior ou remova os anexos e anexe-os novamente.",
+      "agent": "Agente e modelo: {{name}}",
+      "setupAsk": "Executar o script de configuração?",
+      "setupRun": "Executar",
+      "setupSkip": "Pular",
+      "defaultBranch": "Branch padrão",
+      "bot": "Bot",
+      "searchModelsAndBots": "Buscar modelos e bots",
+      "searchModels": "Buscar modelos",
+      "bots": "Bots",
+      "defaultModel": "Modelo padrão",
+      "noAgent": "Nenhum agente",
+      "noMatches": "Nenhum resultado para “{{query}}”",
+      "mainCheckout": "Checkout principal",
+      "projectFolder": "Pasta do projeto",
+      "messageABot": "Enviar mensagem a um bot",
+      "threadNeedsNewerOrca": "Iniciar um agente em um espaço de trabalho existente requer uma versão mais recente.",
+      "botGone": "Esse bot não está mais disponível. Escolha quem deve fazer isso.",
+      "mayHaveOpened": "Pode ter sido aberta. Verifique esse espaço de trabalho antes de tentar novamente.",
+      "start": "Iniciar"
     }
   },
   "notifications": {
