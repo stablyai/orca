@@ -83,7 +83,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
       siteId: target.siteId,
       strict: true
     })
-    printResult(response, context.json, formatJiraIssueList)
+    printResult(response, context.json, (issues) => formatJiraIssueList(issues, limit))
   },
   'jira search': async (context) => {
     const jql = getRequiredStringFlag(context.flags, 'jql').trim()
@@ -98,7 +98,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
       siteId: target.siteId,
       strict: true
     })
-    printResult(response, context.json, formatJiraIssueList)
+    printResult(response, context.json, (issues) => formatJiraIssueList(issues, limit))
   },
   'jira project list': async (context) => {
     const target = await resolveJiraTarget(context)
