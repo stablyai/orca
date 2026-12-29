@@ -10,6 +10,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { callerWslFolder, createCwdContainment } from './caller-cwd-containment'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
@@ -20,7 +21,6 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
-import { createCwdContainment } from './caller-cwd-containment'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CatalogRow } from './workspace-catalog-row'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -198,6 +198,24 @@ async function resolveMissingGitCurrentProbeSelector(
     }
   }
   return best ? `path:${best.repo.path}` : buildCurrentWorktreeSelector(cwd)
+}
+
+/** The caller's WSL folder when no workspace listed here contains it, as after its project moved. */
+export async function unlistedCallerWslFolder(
+  cwd: string,
+  client: RuntimeClient
+): Promise<string | undefined> {
+  const folder = callerWslFolder(cwd)
+  const listed =
+    folder &&
+    (await selectCallerEnclosingWorktree(
+      await readEnclosingWorkspaceCatalog(client, cwd),
+      cwd,
+      getCallerExecutionHostId(),
+      client,
+      'worktree'
+    ))
+  return listed ? undefined : folder
 }
 
 /** The caller's own workspace settles workspaces sharing cwd; a chat asks the host only on such a tie. */

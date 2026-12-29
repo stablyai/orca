@@ -121,6 +121,26 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it.each([
+    ['one two three', 'one two', 'two three', '**one *two*** *three*'],
+    // Inside a word or beside punctuation the markers would pair up differently.
+    ['onetwothree', 'onetwo', 'twothree', '**one*two***<em>three</em>'],
+    ['one two, three', 'one two', 'two, three', '**one *two***<em>, three</em>']
+  ])('saves bold and italic that partly overlap in %j', (content, bold, italic, saved) => {
+    const editor = createTestEditor(content)
+    try {
+      const end = 1 + content.length
+      editor.commands.setTextSelection({ from: 1, to: 1 + bold.length })
+      editor.commands.toggleBold()
+      editor.commands.setTextSelection({ from: end - italic.length, to: end })
+      editor.commands.toggleItalic()
+      expect(editor.getMarkdown().trimEnd()).toBe(saved)
+    } finally {
+      editor.destroy()
+    }
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('keeps typed backticks inside code next to a linked code span', () => {
     const saved = markdownAfterTextReplace(
       'Use [`key`](https://example.org)`value`.',
