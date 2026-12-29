@@ -43,7 +43,7 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
         runtime.parts.host.requireStore().getSettings().notifications
       )
     },
-    withdrawReplacedQuestion: (uid) => runtime.botItems.withdrawReplacedQuestion(uid),
+    withdrawReplacedQuestion: (uid) => runtime.parts.bots.botItems.withdrawReplacedQuestion(uid),
     isOwnerAutomation: (target) => isOwnerWork(workPersonOfAutomation(runtime, target))
   }
 }

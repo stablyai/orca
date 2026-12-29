@@ -1,6 +1,7 @@
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { prepareZcodeAccount } from '../credentials/zcode-account-config-push'
-import { resolveZcodeRuntime } from './zcode-runtime-resolution'
+import { unknownZcodePreferences } from './zcode-runtime-preferences'
+import { resolveZcodeRuntime, zcodeRuntimeEntry } from './zcode-runtime-resolution'
 
 // Safe ZCODE_* env vars preserved when spawning a ZCode app-server child.
 // All other inherited desktop ZCODE_* vars are stripped so a parent ZCode desktop cannot hijack Orca.
@@ -41,6 +42,7 @@ export async function resolveZcodeAppServer(
     runtimeKind: runtime.kind,
     env: { ...env, ...prepared.env },
     envToDelete,
-    account: prepared.account
+    account: prepared.account,
+    unknownPreferences: await unknownZcodePreferences(zcodeRuntimeEntry(runtime))
   }
 }

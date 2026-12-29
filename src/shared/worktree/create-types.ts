@@ -1,3 +1,4 @@
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { StaleWorktreeBase } from './base-refs/stale-worktree-base'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
@@ -115,6 +116,8 @@ export type CreateWorktreeArgs = {
    * create-exact makes only the unsuffixed new branch, or refuses before creating anything. */
   branchIntent?: 'open-existing' | 'open-existing-v2' | 'create-new' | 'create-exact'
   setupDecision?: SetupDecision
+  /** Whether the agent waits for setup in this workspace; absent uses the project's saved choice. */
+  setupAgentStartupPolicy?: SetupAgentStartupPolicy
   /** SHA-256 of the setup trust content the user approved; hosts run shared setup only if the created worktree's matches. Older clients omit it. */
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
