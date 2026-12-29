@@ -299,7 +299,8 @@ function buildEntryWithSuccess(
   let configured = previous?.configured ?? null
   if (choice) {
     const facts = configuredDefaultFacts(choice, configured)
-    configured = facts && { ...facts, at }
+    const learnedEffort = facts?.effort && !choice.effort && !configured?.fromDiscovery
+    configured = learnedEffort ? configured : facts && { ...facts, at, fromDiscovery: true }
   } else if (settings) {
     // The listing read the agent's settings but could not tell where its chats start.
     configured = null

@@ -48,6 +48,7 @@ import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownUndoableChanges } from './rich-markdown-undoable-changes'
 import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
@@ -60,8 +61,9 @@ import {
 } from '../images/rich-markdown-image-context'
 
 const RichMarkdownCode = Code.extend({
-  // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline',
+  // Markdown can link and emphasize code, but `++` around it is not read back as underline.
+  // A mark excluded here is lost as soon as its paragraph is typed in.
+  excludes: 'code underline',
   // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
   renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
@@ -108,6 +110,7 @@ export function createRichMarkdownExtensions({
     hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
+    RichMarkdownUndoableChanges,
     RichMarkdownCode,
     RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({

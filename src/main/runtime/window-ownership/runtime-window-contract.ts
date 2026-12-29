@@ -64,18 +64,3 @@ export type RuntimeWindowDeps = {
   projects: Late<RuntimeProjects, 'repositories'>
   graph: Late<WindowGraph, 'graphLifecycle'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_WINDOW_API = [
-  'canOpenRunTerminals',
-  'getGraphStatus',
-  'graphAuthority',
-  'isAuthoritativeWindowLive',
-  'markHeadlessServer',
-  'publishAgentLaunchTab',
-  'reportAgentLaunchPaneVerdict',
-  'sendAgentHookNotice',
-  'setNotifier',
-  'windowIdReportingWorkspace',
-  'windowOwnership'
-] as const

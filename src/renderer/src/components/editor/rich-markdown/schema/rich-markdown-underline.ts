@@ -1,3 +1,4 @@
+import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import { Underline } from '@tiptap/extension-underline'
 
 // No edge spaces or code: the serializer writes neither, and `C++ and C++` is not underlined.
@@ -9,7 +10,7 @@ export const RichMarkdownUnderline = Underline.extend({
   markdownTokenizer: {
     name: 'underline',
     level: 'inline',
-    start: (src) => src.indexOf('++'),
+    start: createMarkdownTokenizerStart('++'),
     tokenize(src, _tokens, lexer) {
       const match = UNDERLINE.exec(src)
       if (!match) {
