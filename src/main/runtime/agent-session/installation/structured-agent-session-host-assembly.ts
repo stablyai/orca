@@ -68,10 +68,17 @@ function createDynamicCustomAcpAdapterPool(
     string,
     {
       signature: string
+      launchSignature: string
       adapter: StructuredAdapterInstance
       unbindCommands?: () => void
     }
   >()
+  // Keep replaced or removed adapters alive until host shutdown so in-flight turns finish cleanly.
+  const retired = new Set<StructuredAdapterInstance>()
+  const retireAdapter = (adapter: StructuredAdapterInstance): void => {
+    retired.add(adapter)
+    void adapter.atRestCommands?.closeAll?.().catch(() => {})
+  }
   const sync = (bindCommands: boolean): void => {
     const nextEntries = customAcpRegistryEntries()
     const nextIds = new Set(nextEntries.map((entry) => entry.config.id))
@@ -80,7 +87,7 @@ function createDynamicCustomAcpAdapterPool(
         existing.unbindCommands?.()
         agents.deleteDynamic(agent)
         entries.delete(agent)
-        void existing.adapter.closeAll().catch(() => {})
+        retireAdapter(existing.adapter)
       }
     }
     for (const entry of nextEntries) {
@@ -88,15 +95,21 @@ function createDynamicCustomAcpAdapterPool(
       if (existing && existing.signature === entry.signature) {
         continue
       }
+      const runtimeRegistration = createCustomAcpRuntimeRegistration(entry.spec)
+      if (existing && existing.launchSignature === entry.launchSignature) {
+        agents.setDynamic({ definition: runtimeRegistration.definition, adapter: existing.adapter })
+        existing.signature = entry.signature
+        continue
+      }
       if (existing) {
         existing.unbindCommands?.()
-        void existing.adapter.closeAll().catch(() => {})
+        retireAdapter(existing.adapter)
       }
-      const runtimeRegistration = createCustomAcpRuntimeRegistration(entry.spec)
       const createdAdapter = runtimeRegistration.createAdapter(context)
       agents.setDynamic({ definition: runtimeRegistration.definition, adapter: createdAdapter })
       entries.set(entry.config.id, {
         signature: entry.signature,
+        launchSignature: entry.launchSignature,
         adapter: createdAdapter,
         ...(bindCommands
           ? { unbindCommands: bindAtRestCommandContexts([createdAdapter.atRestCommands]) }
@@ -106,7 +119,12 @@ function createDynamicCustomAcpAdapterPool(
   }
   return {
     sync,
-    adapters: (): StructuredAdapterInstance[] => [...entries.values()].map((e) => e.adapter),
+    activeAdapters: (): StructuredAdapterInstance[] => [...entries.values()].map((e) => e.adapter),
+    retiredAdapters: (): StructuredAdapterInstance[] => [...retired],
+    adapters: (): StructuredAdapterInstance[] => [
+      ...[...entries.values()].map((e) => e.adapter),
+      ...retired
+    ],
     unbindAllCommands: (): void => {
       for (const entry of entries.values()) {
         entry.unbindCommands?.()
@@ -152,12 +170,16 @@ export async function installOnJournal(
   const agents = new StructuredAgentRegistry(registrations)
   const dynamicAgents = createDynamicCustomAcpAdapterPool(agents, context)
   dynamicAgents.sync(false)
-  const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    await Promise.all([
-      ...registrations.map((registration) => registration.adapter.closeAll()),
-      ...dynamicAgents.adapters().map((item) => item.closeAll())
-    ])
-  })
+  const adapter = new StructuredAgentSessionAdapterRouter(
+    agents,
+    async () => {
+      await Promise.all([
+        ...registrations.map((registration) => registration.adapter.closeAll()),
+        ...dynamicAgents.adapters().map((item) => item.closeAll())
+      ])
+    },
+    () => dynamicAgents.retiredAdapters()
+  )
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
     logger: deps.logger
@@ -363,7 +385,7 @@ export async function installOnJournal(
     stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts([
       ...registrations.map(({ adapter }) => adapter.atRestCommands),
-      ...dynamicAgents.adapters().map((item) => item.atRestCommands)
+      ...dynamicAgents.activeAdapters().map((item) => item.atRestCommands)
     ])
     stopCustomAcpSync = onCustomAcpAgentsChanged(() => dynamicAgents.sync(true))
     detachCatalog = catalogOwner.attach({ store, host })

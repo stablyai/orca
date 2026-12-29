@@ -36,17 +36,12 @@ export class LocalHookIngest {
     if (!this.parts.localHooks.accepts(source, aliasedBody)) {
       return null
     }
-    const rawNormalized = this.parts.normalizer.normalize(source, aliasedBody)
-    const normalized =
-      rawNormalized.event && agentTypeOverride
-        ? {
-            ...rawNormalized,
-            event: {
-              ...rawNormalized.event,
-              payload: { ...rawNormalized.event.payload, agentType: agentTypeOverride }
-            }
-          }
-        : rawNormalized
+    const normalized = this.parts.normalizer.normalize(
+      source,
+      aliasedBody,
+      false,
+      agentTypeOverride
+    )
     if (source === 'muse' && !normalized.event) {
       this.parts.transcriptPolls.rearmIgnoredMuseHook(aliasedBody)
     }

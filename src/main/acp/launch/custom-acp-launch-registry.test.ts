@@ -1,9 +1,14 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import { acpLaunchInstructions } from './acp-instructions'
 import {
   customAcpAgentConfigFor,
   customAcpLaunchSpecFor,
   customAcpLaunchSpecs,
+  customAcpRegistryEntries,
   onCustomAcpAgentsChanged,
   syncCustomAcpAgents
 } from './custom-acp-launch-registry'
@@ -131,5 +136,64 @@ describe('custom-acp-launch-registry', () => {
     expect(registry.deleteDynamic('opencode')).toBe(false)
     expect(registry.deleteDynamic('custom-vibe')).toBe(true)
     expect(registry.definition('custom-vibe')).toBeNull()
+  })
+
+  it('delivers standing instructions into AGENTS.md and preserves launchSignature across metadata edits', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-custom-acp-instructions-'))
+    try {
+      syncCustomAcpAgents([
+        {
+          id: 'my-acp',
+          name: 'My ACP',
+          command: 'my-acp',
+          args: ['--stdio']
+        }
+      ])
+      const before = customAcpRegistryEntries()[0]!
+      const spec = before.spec
+      expect(spec.instructionsInWorkspace).toBe(true)
+
+      const existingAgentsMd = join(dir, 'AGENTS.md')
+      writeFileSync(existingAgentsMd, '# User rules\nKeep it concise.\n', 'utf8')
+      const delivered = await acpLaunchInstructions(spec, dir, {
+        sessionId: 'bot-session-1',
+        text: 'You are a custom ACP bot.',
+        env: {},
+        cwd: dir
+      })
+      expect(delivered).not.toBeNull()
+      const contents = readFileSync(existingAgentsMd, 'utf8')
+      expect(contents).toContain('# User rules\nKeep it concise.')
+      expect(contents).toContain('You are a custom ACP bot.')
+
+      // Metadata-only edits (name/iconUrl) keep launchSignature stable so running turns are not cancelled.
+      syncCustomAcpAgents([
+        {
+          id: 'my-acp',
+          name: 'Renamed ACP',
+          iconUrl: 'https://example.com/icon.svg',
+          command: 'my-acp',
+          args: ['--stdio']
+        }
+      ])
+      const afterMeta = customAcpRegistryEntries()[0]!
+      expect(afterMeta.signature).not.toBe(before.signature)
+      expect(afterMeta.launchSignature).toBe(before.launchSignature)
+
+      // Changing launch args changes launchSignature so new chats use the new config.
+      syncCustomAcpAgents([
+        {
+          id: 'my-acp',
+          name: 'Renamed ACP',
+          iconUrl: 'https://example.com/icon.svg',
+          command: 'my-acp',
+          args: ['--stdio', '--verbose']
+        }
+      ])
+      const afterLaunch = customAcpRegistryEntries()[0]!
+      expect(afterLaunch.launchSignature).not.toBe(before.launchSignature)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -67,6 +67,8 @@ export function normalizeHookPayload(
     bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
     /** Spool replay restates recorded evidence; it never advances turn identity. */
     isReplay?: boolean
+    /** Custom CLI agent ID when a hook arrived via `/hook/custom/<preset>/<agentId>`. */
+    agentTypeOverride?: string
     admitOpenCodeTui?: (
       identity: Pick<
         AgentHookEventPayload,
@@ -180,6 +182,7 @@ export function normalizeHookPayload(
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
+  const effectiveAgentType = options.agentTypeOverride ?? source
   if (
     processAdmission.refused ||
     (isSandboxed &&
@@ -195,8 +198,10 @@ export function normalizeHookPayload(
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
         ...claudeClear.markers,
-        agentPresence: reportedProcess ? { agent: source, process: reportedProcess } : undefined,
-        payload: { agentType: source, state: 'working', prompt: '' }
+        agentPresence: reportedProcess
+          ? { agent: effectiveAgentType, process: reportedProcess }
+          : undefined,
+        payload: { agentType: effectiveAgentType, state: 'working', prompt: '' }
       },
       admissionStatus,
       processAdmission.verdict
@@ -223,7 +228,7 @@ export function normalizeHookPayload(
   }
 
   const agentPresence = agentProcess
-    ? { agent: source, process: agentProcess, sessionOwner: true as const }
+    ? { agent: effectiveAgentType, process: agentProcess, sessionOwner: true as const }
     : undefined
   if (reportedProcess && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
     return buildProcessExitSessionEndEvent({
@@ -231,11 +236,12 @@ export function normalizeHookPayload(
       hookPayload: hookPayloadRecord,
       paneKey,
       source,
+      agentType: effectiveAgentType,
       launchToken,
       tabId,
       worktreeId,
       providerSession: providerSession ?? undefined,
-      agentPresence: agentPresence ?? { agent: source },
+      agentPresence: agentPresence ?? { agent: effectiveAgentType },
       previousPayload: previousStatus?.payload
     })
   }
@@ -332,6 +338,8 @@ export function normalizeHookPayload(
     ...dispatched.hostTurnSignals,
     ...turnOrder.hostTurnSignals,
     ...(dispatched.replyCandidate ? { replyCandidate: dispatched.replyCandidate } : {}),
-    payload: transportPayload
+    payload: options.agentTypeOverride
+      ? { ...transportPayload, agentType: options.agentTypeOverride }
+      : transportPayload
   }
 }

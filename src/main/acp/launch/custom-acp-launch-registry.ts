@@ -9,6 +9,19 @@ export type CustomAcpRegistryEntry = {
   config: CustomAcpAgentConfig
   spec: AcpLaunchSpec
   signature: string
+  launchSignature: string
+}
+
+function customAcpLaunchSignature(config: CustomAcpAgentConfig): string {
+  return JSON.stringify({
+    id: config.id,
+    command: config.command,
+    args: config.args,
+    env: config.env ?? null,
+    fullAccessArgs: config.fullAccessArgs ?? null,
+    permissionModes: config.permissionModes ?? null,
+    loginCommand: config.loginCommand ?? null
+  })
 }
 
 let entries: readonly CustomAcpRegistryEntry[] = []
@@ -48,7 +61,7 @@ export function syncCustomAcpAgents(
     }
     const spec = buildCustomAcpLaunchSpec(config)
     registerAcpRelayAgent(spec)
-    return { config, spec, signature }
+    return { config, spec, signature, launchSignature: customAcpLaunchSignature(config) }
   })
   entries = nextEntries
   entriesByAgent = new Map(nextEntries.map((entry) => [entry.config.id, entry]))

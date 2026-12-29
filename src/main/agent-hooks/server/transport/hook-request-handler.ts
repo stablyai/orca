@@ -189,7 +189,7 @@ export class HookRequestHandler {
       respond(res, 204)
       return
     }
-    await this.parts.ownerChecks.check(source, aliasedBody)
+    await this.parts.ownerChecks.check(source, aliasedBody, undefined, agentTypeOverride)
     // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
     const prefetch = await this.parts.transcriptPrefetch.prefetchLive(
       this.parts.rows.state,

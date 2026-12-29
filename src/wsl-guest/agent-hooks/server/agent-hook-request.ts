@@ -110,7 +110,8 @@ export async function handleRelayHookRequest(
         options.applyEvent(event, source, hookBodyEnv(hookBody), hookBodyVersion(hookBody), {
           checkPresence: false
         })
-      )
+      ),
+      customRoute?.agentId
     )
     const antigravityPrefetch =
       source === 'antigravity'
@@ -132,6 +133,7 @@ export async function handleRelayHookRequest(
         options.providerNormalization.normalize(options.state, source, hookBody, options.env, {
           deferCompactOwnershipToClient: true,
           deferRowRestatementToClient: true,
+          ...(customRoute ? { agentTypeOverride: customRoute.agentId } : {}),
           admitOpenCodeTui: (identity) => {
             const admission = admitRelayOpenCodeTui(options, identity)
             admittedOpenCodeTuiOwner = admission === true
@@ -157,13 +159,10 @@ export async function handleRelayHookRequest(
       )
     }
     if (event) {
-      const attributedEvent = customRoute
-        ? { ...event, payload: { ...event.payload, agentType: customRoute.agentId } }
-        : event
       // TODO: once normalizeHookPayload returns validated env/version, drop bodyEnv/bodyVersion and source them from the listener result.
       const env = hookBodyEnv(hookBody)
       const version = hookBodyVersion(hookBody)
-      const stored = options.applyEvent(attributedEvent, source, env, version, {
+      const stored = options.applyEvent(event, source, env, version, {
         onAccepted: (row) => options.retryScheduler.observeClaudeHook(row)
       })
       if (stored) {
