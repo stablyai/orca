@@ -305,6 +305,11 @@ describe('redactor — server-mode path redaction', () => {
       name: 'two spaced stack frames on one line',
       input: 'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
       expected: 'at f ([redacted:path]) at g ([redacted:path])'
+    },
+    {
+      name: 'a quoted path with a space before a separator in a stack frame',
+      input: 'at open "/Users/alice/Client Secret /x/a.js":1:2',
+      expected: 'at open [redacted:path]:1:2'
     }
   ])('redacts paths in server mode: $name', ({ input, expected }) => {
     const once = redactString(input, 'server')

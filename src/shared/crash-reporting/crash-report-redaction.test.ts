@@ -243,6 +243,11 @@ it.each([
     'at f ([redacted-path]) at g ([redacted-path])'
   ],
   [
+    'spaced quoted',
+    'at open "/Users/alice/Client Secret /x/a.js":1:2',
+    'at open [redacted-path]:1:2'
+  ],
+  [
     'spaced secret-bearing',
     `at sk-${'a1'.repeat(12)} (C:\\Users\\Alice Smith\\a.js?sk-${'b2'.repeat(12)}:1:2)`,
     'at [redacted-secret] ([redacted-path])'

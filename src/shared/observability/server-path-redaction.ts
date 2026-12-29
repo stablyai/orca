@@ -46,13 +46,18 @@ const SERVER_PATH_PATTERNS = [
 const STACK_FRAME_LINE =
   /^(?:[ \t]*at .*:\d+\)?(?=(?: \{|[ \t]*)$)| {4,}at .*(?=[\r\n]*(?![\s\S])))/gm
 // `~/.name` stays for the later rules: it names no user, and crash reports keep it readable.
+// Quoted paths match first and are left as they are, because the later rules need both quotes.
 const STACK_FRAME_PATH =
-  /(?<=[ (])(?:[A-Z]:[\\/]|\\\\|\/|~[\\/](?!\.)|file:\/\/).*?(\)?)(?=$|(?<=:\d{1,9}\)?) +at )/gi
+  /(["'`])(?:[A-Z]:[\\/]|\\\\|\/|~[\\/]|file:\/\/)(?:(?!\1)[^<>\n\r])+\1|(?<=[ (])(?:[A-Z]:[\\/]|\\\\|\/|~[\\/](?!\.)|file:\/\/).*?(\)?)(?=$|(?<=:\d{1,9}\)?) +at )/gi
 
 /** Redacts each stack frame from its path to the end of the frame. Unquoted paths elsewhere stop at
  *  whitespace to preserve prose, but a frame's end is known, so its folders may contain spaces. */
 export function redactStackFramePaths(input: string, marker: string): string {
-  return input.replace(STACK_FRAME_LINE, (frame) => frame.replace(STACK_FRAME_PATH, `${marker}$1`))
+  return input.replace(STACK_FRAME_LINE, (frame) =>
+    frame.replace(STACK_FRAME_PATH, (path, quote?: string, bracket = '') =>
+      quote ? path : `${marker}${bracket}`
+    )
+  )
 }
 
 export function isServerPathKey(key: string): boolean {
