@@ -638,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Die Browser-Tabs dieses Servers verwenden.",
+      "pairedServerWorkspaceCreate": "Dieser Arbeitsbereich läuft auf einem gekoppelten Server. Verwende die Browser-Tabs dieses Servers oder gib --on-this-device an, um die Seite im Netzwerk dieses Computers zu öffnen.",
+      "wslHostNotRunning": "Der WSL-Host dieses Arbeitsbereichs läuft nicht. Öffne den Arbeitsbereich in Orca, um ihn zu starten.",
+      "notOnThisDevice": "Dieser Arbeitsbereich kann auf diesem Gerät keinen Tab öffnen. Lass --on-this-device weg, um seine eigene Browsereinstellung zu verwenden.",
+      "noWorkspaceForWslFolder": "Orca führt keinen Arbeitsbereich auf, der {{folder}} enthält. Gib mit --worktree einen an.",
       "floatingWorkspaceDisabled": "Schwebender Arbeitsbereich ist auf diesem Desktop deaktiviert."
     },
     "newTab": {
@@ -37441,6 +37445,9 @@
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
-    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden."
+    "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
+    "menuItem": "In Arbeitsbereich verschieben…",
+    "title": "Tab in Arbeitsbereich verschieben",
+    "description": "Wähle einen Arbeitsbereich auf demselben Host."
   }
 }
