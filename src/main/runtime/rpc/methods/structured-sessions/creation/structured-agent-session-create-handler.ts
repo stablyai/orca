@@ -101,7 +101,6 @@ export async function handleStructuredAgentSessionCreate(
     if (
       params.forkFrom.continueFromWorkspaceId !== undefined &&
       (ctx.caller?.kind !== 'desktop' ||
-        params.agent !== 'codex' ||
         params.firstMessage ||
         params.options ||
         params.optionsMode)

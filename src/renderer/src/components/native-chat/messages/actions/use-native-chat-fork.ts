@@ -1,3 +1,4 @@
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
@@ -128,7 +129,8 @@ export function useNativeChatFork(input: {
       if (
         destination &&
         (side ||
-          agent !== 'codex' ||
+          !agentChatPermissionModes(agent)?.modes.includes('ask') ||
+          latest.current.support.kind !== 'known' ||
           target.kind !== 'local' ||
           !latest.current.idle ||
           worktreeId === destination)
@@ -222,7 +224,7 @@ export function useNativeChatFork(input: {
   const fork = support.kind === 'known' ? support.fork : undefined
   const inheritedOriginal = support.kind === 'known' && support.inheritedOriginal === true
   const continueFrom =
-    input.agent === 'codex' &&
+    agentChatPermissionModes(input.agent)?.modes.includes('ask') &&
     input.target.kind === 'local' &&
     input.idle &&
     input.worktreeId &&

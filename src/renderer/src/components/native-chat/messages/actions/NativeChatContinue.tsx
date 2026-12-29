@@ -66,7 +66,11 @@ export function NativeChatContinue({
       const { sessionId } = result.chat
       setCatalog(undefined)
       const opened = await openDesktopStructuredSession(
-        { kind: 'history', structuredSession: { sessionId, workspaceId }, agent: 'codex' },
+        {
+          kind: 'history',
+          structuredSession: { sessionId, workspaceId },
+          agent: result.chat.agent
+        },
         { target: { kind: 'local' }, retry: 'open', allowPairedRedirect: false }
       ).catch(() => {
         toast.error(
@@ -132,7 +136,7 @@ export function NativeChatContinue({
               <DialogDescription>
                 {t(
                   'chat.continue.description',
-                  'Copy this conversation to another local workspace. Codex starts in Ask mode and receives the saved context when you send your next message.'
+                  'Copy this conversation to another local workspace. The new chat starts in Ask mode and receives the saved context when you send your next message.'
                 )}
               </DialogDescription>
             </DialogHeader>

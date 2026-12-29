@@ -1,3 +1,4 @@
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { isInheritedAgentSessionItem } from '../../../../shared/agent-session/lifecycle/records/agent-session-fork'
@@ -143,7 +144,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
           : 'conversationCleared'
       )
     }
-    // Portable history starts a fresh Codex thread rooted at the chosen checkout.
+    // Portable history starts a fresh thread rooted at the chosen checkout.
     if (continuing) {
       capability = 'portable'
     }
@@ -318,7 +319,7 @@ function matchesForkLocation(
   location: AgentSessionExecutionLocation
 ) {
   return input.continueFromWorkspaceId !== undefined
-    ? input.agent === 'codex' &&
+    ? agentChatPermissionModes(input.agent)?.modes.includes('ask') === true &&
         location.workspaceId === input.continueFromWorkspaceId &&
         location.workspaceId !== input.location.workspaceId &&
         location.executionHostId === 'local' &&

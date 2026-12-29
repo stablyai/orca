@@ -37472,7 +37472,7 @@
       "openFailed": "The copy was created. Open it from Session History in the destination workspace.",
       "kept": "The original tab changed or is pinned, so it was left open.",
       "title": "Continue in…",
-      "description": "Copy this conversation to another local workspace. Codex starts in Ask mode and receives the saved context when you send your next message.",
+      "description": "Copy this conversation to another local workspace. The new chat starts in Ask mode and receives the saved context when you send your next message.",
       "unavailable": "The workspace is unavailable or has changed. Open the picker again.",
       "created": "The worktree was created. Open it from the sidebar and verify its branch before continuing."
     }

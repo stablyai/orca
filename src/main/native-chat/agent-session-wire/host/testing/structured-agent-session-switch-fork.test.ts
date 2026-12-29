@@ -256,52 +256,65 @@ it('forks from the founding home when the last account was removed or no longer 
   expect(startedHomes).toEqual([original.path, launched.path, original.path])
 })
 
-it('copies the journal into another workspace without inheriting the launching account or permissions', async () => {
-  rig = await createQueuedMessageTestRig({
-    restartable: true,
-    hostDeps: { resolveWorkspacePath: async () => tmpdir() },
-    attach: {
-      accountHome: codexHome,
-      options: { permissionMode: 'full-access', model: 'source-model' }
-    },
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      copyConversation: async () => {
-        throw new Error('Unexpected native copy')
-      }
+it.each(['codex', 'claude'] as const)(
+  'copies the journal into another workspace without inheriting the launching account or permissions for %s',
+  async (agent) => {
+    const home = agent === 'claude' ? claudeHome : codexHome
+    rig = await createQueuedMessageTestRig({
+      agent: agent === 'claude' ? agent : undefined,
+      restartable: true,
+      hostDeps: { resolveWorkspacePath: async () => tmpdir() },
+      attach: {
+        accountHome: home,
+        options: { permissionMode: 'full-access', model: 'source-model' }
+      },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        copyConversation: async () => {
+          throw new Error('Unexpected native copy')
+        }
+      })
     })
-  })
-  const current = rig
-  const send = await current.workingSend()
-  const reply = await codexReply(current, 'latest', 'Search plan')
-  await current.settleAccepted(send, 'latest')
-  await current.host.close(SESSION, 'user-close')
-  const intent = await resolveStructuredAgentSessionForkIntent({
-    host: current.host,
-    agent: 'codex',
-    location: {
-      executionHostId: 'local',
-      workspaceKind: 'git-worktree',
-      workspaceId: 'workspace-2',
-      wslDistro: null
-    },
-    forkFrom: {
-      sessionId: SESSION,
-      throughItemId: agentJournalItemKey(reply),
-      continueFromWorkspaceId: 'workspace-1'
-    },
-    resolveDestinationHome: async () => ({
-      variable: 'CODEX_HOME',
+    const current = rig
+    const send = await current.workingSend()
+    const reply =
+      agent === 'claude'
+        ? await appendReply(
+            current,
+            { provider: 'claude', sessionId: THREAD, uuid: 'latest' },
+            'Search plan'
+          )
+        : await codexReply(current, 'latest', 'Search plan')
+    await current.settleAccepted(send, 'latest')
+    await current.host.close(SESSION, 'user-close')
+    const intent = await resolveStructuredAgentSessionForkIntent({
+      host: current.host,
+      agent,
+      location: {
+        executionHostId: 'local',
+        workspaceKind: 'git-worktree',
+        workspaceId: 'workspace-2',
+        wslDistro: null
+      },
+      forkFrom: {
+        sessionId: SESSION,
+        throughItemId: agentJournalItemKey(reply),
+        continueFromWorkspaceId: 'workspace-1'
+      },
+      resolveDestinationHome: async () => ({
+        variable: home.variable,
+        path: '/private-fixture/destination'
+      }),
+      envelope: { sessionId: randomUUID(), clientOperationId: hostTestOperationId() }
+    })
+    expect(intent.agent).toBe(agent)
+    expect(intent.options).toEqual({ permissionMode: 'ask' })
+    expect(intent.accountHome).toEqual({
+      variable: home.variable,
       path: '/private-fixture/destination'
-    }),
-    envelope: { sessionId: randomUUID(), clientOperationId: hostTestOperationId() }
-  })
-  expect(intent.options).toEqual({ permissionMode: 'ask' })
-  expect(intent.accountHome).toEqual({
-    variable: 'CODEX_HOME',
-    path: '/private-fixture/destination'
-  })
-  expect(intent.launchArgs).toBeUndefined()
-  expect(await openFork(current, intent)).toContain('Search plan')
-  expect(current.store.requireWritableRecord(SESSION).location.workspaceId).toBe('workspace-1')
-})
+    })
+    expect(intent.launchArgs).toBeUndefined()
+    expect(await openFork(current, intent)).toContain('Search plan')
+    expect(current.store.requireWritableRecord(SESSION).location.workspaceId).toBe('workspace-1')
+  }
+)
