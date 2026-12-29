@@ -138,7 +138,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'bots-db-worker-entry': 1700 * 1024,
   'foreign-sqlite-reader-entry': 1900 * 1024,
   'journal-sql-worker-entry': 2850 * 1024,
-  // Main was 59 bytes under 2750 KB; the trimmed Bun runtime's shared guards add ~1.2 KB.
+  // Main had 59 bytes left under 2750 KiB; run history text and the trimmed Bun runtime's guards grew it.
   'journal-sql-reader-entry': 2760 * 1024,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
   'orca-profiles/profile-index-store': 2400 * 1024
