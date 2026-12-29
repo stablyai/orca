@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure memory and time with compact export facts
+run-name: Repeat the uncached export scan on Linux with order reversed
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify unused export checks on ${{ matrix.os }}, with and without snapshot
+    name: Repeat full parsing on ${{ matrix.os }}, without the results cache
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,10 +20,6 @@ jobs:
             order: head-first
           - os: ubuntu-24.04
             order: parent-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
-            order: head-first
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -46,7 +42,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Compare findings, time, memory, reads and snapshot fallback
+      - name: Measure time and memory in alternating pairs
         shell: bash
         run: |
           set -euo pipefail
@@ -110,131 +106,6 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/graph.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import {join,resolve} from 'node:path'
-          import {readFileSync} from 'node:fs'
-          import {pathToFileURL} from 'node:url'
-          import {createHash} from 'node:crypto'
-          import assert from 'node:assert/strict'
-          const d=process.env.RUNDIR
-          const ref=p=>pathToFileURL(resolve('config/scripts/static-analysis',p+'.mjs')).href
-          const name=ref('module-exports/unused-exports')
-          const prior=ref('tree-snapshot/tree-snapshot')
-          export async function loadAnalysis(kind) {
-           const h=registerHooks({load(url,context,next){
-            if(url===name){
-             if(kind==='before')return {source:readFileSync(join(d,'before-unused-exports.mjs'),'utf8'),shortCircuit:true,format:'module'}
-             const raw=readFileSync(new URL(url),'utf8')
-             assert(raw.includes('async function readModuleGraph(root, sources)'))
-             return {source:raw+'\nexport const graphForComparison=root=>readModuleGraph(root,sourceReader(root))',shortCircuit:true,format:'module'}
-            }
-            if(kind==='before'&&url===prior)return {source:readFileSync(join(d,'before-tree-snapshot.mjs'),'utf8'),shortCircuit:true,format:'module'}
-            return next(url,context)
-           }})
-           try{return await import(name)}finally{h.deregister()}
-          }
-          const [kind]=process.argv.slice(2)
-          if(['before','after'].includes(kind)){
-           const api=await loadAnalysis(kind)
-           const root=process.cwd()
-           const {modules,names}=await (async()=>{
-            if(kind==='after')return api.graphForComparison(root)
-            const modules=await api.readModuleGraph(root)
-            return {modules,names:api.readNames(modules)}
-           })()
-           assert.equal(names.size,modules.size)
-           let n=0,reads=0,comments=0
-           const h=createHash('sha256')
-           for(const [file,m]of modules){
-             const exp=kind==='after'?m.exports.map(([name,start,local=name])=>[name,start,local]):m.exports.map(({name,start,local})=>[name,start,local])
-             const pairs=kind==='after'?m.comments:m.comments.map(({start,end})=>[start,end])
-             const inputs=[...names.get(file)]
-             n+=exp.length
-             reads+=inputs.length
-             comments+=pairs.length
-             h.update(JSON.stringify([file,exp,pairs,inputs]))
-           }
-           assert(reads>0&&n>0)
-           console.log('GRAPH',modules.size,n,reads,comments,h.digest('hex'))
-          }
-          PROBE
-          cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import os from 'node:os'
-          import {syncBuiltinESMExports} from 'node:module'
-          const cores=os.availableParallelism()
-          os.availableParallelism=()=>Math.min(2,cores)
-          syncBuiltinESMExports()
-          import assert from 'node:assert/strict'
-          import fs from 'node:fs'
-          import {execFileSync} from 'node:child_process'
-          import {join,dirname,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const d=process.env.RUNDIR
-          const ref=p=>pathToFileURL(resolve('config/scripts/static-analysis',p+'.mjs')).href
-          import {loadAnalysis} from './graph.mjs'
-          const {graphForComparison:readModuleGraph,findUnusedExports}=await loadAnalysis('after')
-          const {listTrackedFiles}=await import(ref('ratchet-baseline/ratchet-baseline'))
-          const {createTreeSnapshot,openTreeSnapshot}=await import(ref('tree-snapshot/tree-snapshot'))
-          const root=fs.realpathSync(fs.mkdtempSync(join(d,'exports 旋-')))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,stdio:'pipe'})
-          const write=(name,text)=>{const file=join(root,name);fs.mkdirSync(dirname(file),{recursive:true});fs.writeFileSync(file,text)}
-          const capture=async()=>Object.assign(process.env,await createTreeSnapshot(root,listTrackedFiles(root,[])))
-          const report=async()=> (await findUnusedExports(root)).map(e=>e.file+' '+e.name).sort()
-          const ready='src/one.ts'
-          try{
-           git('init','-q')
-           write('package.json',JSON.stringify({name:'example'}))
-           write('src/pkg/package.json',JSON.stringify({name:'@pkg/thing',main:'dist/index.js'}))
-           write('src/pkg/src/index.ts','export const viaManifest=1')
-           write(ready,'export const initial=0')
-           write('src/to-delete.ts','export const mustNotRemain=1')
-           write('src/extra.ts','export const unusedBefore=11')
-           write('src/weird 旋.ts','export const interop=7')
-           write('src/over.ts','/*'+'a'.repeat(4*1024*1024)+'*/ export const outsideWindow=4')
-           write('config/build.mjs','const dummy="readByScript"')
-           write('.gitignore','scratch.ts\n')
-           git('add','-A')
-           fs.unlinkSync(join(root,'src/to-delete.ts'))
-           write(ready,`// Unicode ♠旋
-          export const fromUntracked=1
-          export const bySelf = 2
-          console.log(bySelf)
-          export const readByScript = 3
-          export const reallyUnused=4 // reallyUnused
-          export const filtered=5`)
-           write('src/scratch.ts',"import {filtered} from './one'")
-           write('src/untracked.ts',"import { fromUntracked } from './one.js';import {viaManifest} from '@pkg/thing';import {interop} from './weird 旋'")
-           const expected=['src/extra.ts unusedBefore','src/one.ts filtered','src/one.ts reallyUnused','src/over.ts outsideWindow']
-           assert.deepEqual(await report(),expected)
-           const direct=await readModuleGraph(root)
-           await capture()
-           const snap=openTreeSnapshot(root)
-           assert(!snap.has('src/over.ts') && snap.has(ready) && !snap.has('src/untracked.ts'))
-           assert.deepEqual(await readModuleGraph(root),direct)
-           assert.deepEqual(await report(),expected)
-           console.log('PASS standalone and snapshot agree on graph, untracked readers, edited file, deletion, ignored files, package, Unicode and oversized inputs')
-           write('config/build.mjs','const x="reallyUnused"')
-           write(ready,'export const changedAfterCapture=5\n')
-           write('src/extra.ts','export const unusedBefore=11;console.log(unusedBefore)')
-           assert.deepEqual(await report(),expected)
-           console.log('PASS same captured version used for facts, comments, self reads and tooling words')
-           await capture()
-           assert.deepEqual(await report(),['src/one.ts changedAfterCapture','src/over.ts outsideWindow'])
-           write('src/untracked.ts',"import { changedAfterCapture } from './one'")
-           assert.deepEqual(await report(),['src/over.ts outsideWindow','src/pkg/src/index.ts viaManifest','src/weird 旋.ts interop'])
-           console.log('PASS subsequent snapshot sees edits, uncaptured readers still read from disk')
-           assert.deepEqual([...snap.entries(['tmp-gone.ts'])],[])
-           assert.throws(()=>[...openTreeSnapshot(root,{readMissing:fs.readFileSync}).entries(['tmp-gone.ts'])],e=>e.code==='ENOENT')
-           const file=join(root,'src/untracked.ts')
-           fs.writeFileSync(file,'export const unreadable=3')
-           if(process.platform!=='win32'&&typeof process.getuid==='function'&&process.getuid()!==0){
-            fs.chmodSync(file,0)
-            try{await assert.rejects(readModuleGraph(root),e=>e.code==='EACCES')}finally{fs.chmodSync(file,0o600)}
-           }
-           console.log('PASS missing files remain optional for existing consumers and strict for the export check')
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROBE
           cat > "$RUNDIR/compare.mjs" <<'PROBE'
           import {registerHooks} from 'node:module'
           import {pathToFileURL} from 'node:url'
@@ -286,29 +157,29 @@ jobs:
           PROBE
           cat > "$RUNDIR/results.py" <<'PROBE'
           from pathlib import Path
-          import os,sys,json,statistics
+          import json,statistics as st,os
           d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
+          assert len(rows)==8
+          names=[row for row in (d/'log').read_text().splitlines()if ' FOUND ' in row]
+          assert len(names)==8 and len(set(row.split(' FOUND ')[1]for row in names))==1
           def report(s):
            print(s)
-           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f: print(s,file=f)
-          rows=[json.loads(l) for l in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==9
-          results=[line.split('FOUND ')[1]for line in (d/'list.log').read_text().splitlines()if 'FOUND ' in line]
-          assert len(results)==9 and len(set(results))==1
-          report('### Unused exports')
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(s,file=f)
+          report('### Repeated cold parses with the local results cache disabled')
           report('')
-          report('All nine scans returned identical findings in order. The fixture compares the entire graph, checks captures during an edit and verifies uncaptured readers. Measurements cover one check within a group whose snapshot is already built. CI has no module cache. Warm averages two runs after warming the shared cache. Direct is a standalone run without a snapshot.')
+          report('Each full parse runs in a fresh process with CI set. All eight ordered lists of findings must be identical. Both versions use the same checkout. The shared tree snapshot is created just once outside the measured check, as in grouped use. Times include the parser workers. Memory samples sum anonymous PSS, shared memory and swap for this process tree.')
           report('')
-          report('| Mode | Code | Elapsed s | CPU s | Peak anonymous PSS MiB | Read calls |')
-          report('|---|---|---:|---:|---:|---:|')
-          for label in ('ci','warm','direct'):
-           for kind in ('before','after'):
-            results=[row for row in rows if row['label']==label and row['kind']==kind]
-            assert len(results)==(2 if label=='warm'else 1)
-            mean=lambda k:statistics.mean(x[k] for x in results)
-            report('| %s | %s | %.3f | %.3f | %.2f | %.0f |'%(label,kind,mean('wall'),mean('cpu'),mean('pss'),mean('reads')))
-          report('')
-          report('The first run on a cold cache is separate from the timing comparison. Digests include paths and names in the order returned by the actual check. Read counts sample the main process via /proc.')
+          report('| Version | Wall s | CPU s | Peak MiB | Memory GiB·s |')
+          report('|---|---:|---:|---:|---:|')
+          def line(label,f):
+           report('| %s | %.3f | %.3f | %.1f | %.2f |'%(label,f('wall'),f('cpu'),f('pss'),f('memorySeconds')/1024))
+          for i,row in enumerate(rows):line(str(i+1)+' '+row['kind'],lambda k:row[k])
+          for stat in [st.mean,st.median]:
+           for name in ['before','after']:
+            group=[row for row in rows if row['kind']==name]
+            assert len(group)==4
+            line(stat.__name__+' '+name,lambda k:stat(row[k]for row in group))
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
@@ -318,27 +189,11 @@ jobs:
            git show "HEAD~2:$file" >"$d/before-${name##*/}.mjs"
           done
           test "$(git diff --name-only HEAD~2 HEAD |wc -l)" -eq 2
-          node "$d/edge.mjs"
           if [ "$RUNNER_OS" != Linux ];then exit 0;fi
           if [ "$PAIR" = head-first ];then order=(after before);else order=(before after);fi
           a=${order[0]};b=${order[1]}
-          run_mode(){
-            local mode=$1
-            shift
-            timeout 460s node "$d/compare.mjs" run "$mode" "$@" |tee -a "$d/list.log"
-          }
-          run_mode ci "$a" "$b"
-          run_mode prime "$b"
-          run_mode warm "$a" "$b" "$b" "$a"
-          run_mode direct "$b" "$a"
+          timeout 630s node "$d/compare.mjs" run ci "$a" "$b" "$b" "$a" "$b" "$a" "$a" "$b" |tee "$d/log"
           python3 "$d/results.py"
-
-          for kind in "$a" "$b"; do
-           env -u CI timeout 155s node "$d/graph.mjs" "$kind" |tee "$d/graph-$kind.log"
-          done
-          cmp "$d/graph-before.log" "$d/graph-after.log"
-          grep '^GRAPH ' "$d/graph-after.log" >> "$GITHUB_STEP_SUMMARY"
-          echo 'Full graph verified in file order, including exports, local bindings, source positions, comment spans and names read.' >>"$GITHUB_STEP_SUMMARY"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
