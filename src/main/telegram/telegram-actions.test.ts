@@ -544,7 +544,7 @@ describe('orca telegram actions via connector.act', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the prompt reads.
       const asked = [
         lookups,
-        { getBots: () => [bot] },
+        { getBots: () => [bot], getSettings: () => ({}) },
         { id: 'auto-1', agentId: 'claude', bot: target },
         { prompt: 'Post the plans', askers },
         { prompt: 'Post the plans' }
@@ -568,7 +568,7 @@ describe('orca telegram actions via connector.act', () => {
           resultPlaces: resultPlaceLookup(runtime),
           webhooks: { hearing: () => ({}) }
         },
-        { getBots: () => [bot] },
+        { getBots: () => [bot], getSettings: () => ({}) },
         { id: 'auto-1', agentId: 'claude', bot: saved },
         patch,
         patch
