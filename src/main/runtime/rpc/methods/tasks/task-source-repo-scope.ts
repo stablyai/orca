@@ -1,3 +1,8 @@
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { TaskSourceId } from '#shared/work-items/task-providers'
 import type { TaskSourceHandler } from '#shared/work-items/task-source-handlers'
@@ -7,6 +12,16 @@ import type { PluginTaskSourceEntry } from './task-source-plugin-query'
 export type TaskSourceWorktreeHint = {
   repoId: string
   path: string
+  hostId?: string | null
+}
+
+function isOnCallerHost(rowHostId: string | null | undefined, callerHostId: string): boolean {
+  const effectiveRowHost = rowHostId ?? LOCAL_EXECUTION_HOST_ID
+  const parsedCaller = parseExecutionHostId(callerHostId)
+  if (parsedCaller?.kind === 'ssh') {
+    return effectiveRowHost === callerHostId
+  }
+  return parseExecutionHostId(effectiveRowHost)?.kind !== 'ssh'
 }
 
 function normalizePathForMatch(rawPath: string): string {
@@ -52,29 +67,47 @@ export function resolveRepoSelector(repos: readonly Repo[], selector: string): R
 export async function resolveScopedRepos(
   allRepos: Repo[],
   listWorktreeHints: () => Promise<TaskSourceWorktreeHint[]>,
-  options: { repo?: string; cwd?: string; allSources?: boolean }
+  options: { repo?: string; cwd?: string; hostId?: string; allSources?: boolean }
 ): Promise<{ repos: Repo[]; scopedRepo?: Repo }> {
   if (options.repo) {
     const matched = resolveRepoSelector(allRepos, options.repo)
     return { repos: [matched], scopedRepo: matched }
   }
   if (!options.allSources && options.cwd) {
+    const callerHostId = options.hostId?.trim() || LOCAL_EXECUTION_HOST_ID
     let bestRepo: Repo | undefined
     let bestLength = -1
     for (const repo of allRepos) {
-      if (isPathInsideRoot(options.cwd, repo.path) && repo.path.length > bestLength) {
+      if (
+        isOnCallerHost(getRepoExecutionHostId(repo), callerHostId) &&
+        isPathInsideRoot(options.cwd, repo.path) &&
+        repo.path.length > bestLength
+      ) {
         bestRepo = repo
         bestLength = repo.path.length
       }
     }
-    const worktrees = await listWorktreeHints().catch(() => [])
+    let worktrees: TaskSourceWorktreeHint[]
+    try {
+      worktrees = await listWorktreeHints()
+    } catch (error) {
+      if (bestRepo) {
+        return { repos: [bestRepo], scopedRepo: bestRepo }
+      }
+      throw error
+    }
     for (const wt of worktrees) {
       if (isPathInsideRoot(options.cwd, wt.path) && wt.path.length > bestLength) {
         const repo = allRepos.find((entry) => entry.id === wt.repoId)
-        if (repo) {
-          bestRepo = repo
-          bestLength = wt.path.length
+        if (!repo) {
+          continue
         }
+        const hintHostId = wt.hostId ?? getRepoExecutionHostId(repo)
+        if (!isOnCallerHost(hintHostId, callerHostId)) {
+          continue
+        }
+        bestRepo = repo
+        bestLength = wt.path.length
       }
     }
     if (bestRepo) {

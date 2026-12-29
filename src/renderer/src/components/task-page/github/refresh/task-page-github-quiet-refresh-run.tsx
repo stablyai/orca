@@ -119,11 +119,6 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
   )
   const quietPage = authorityPage !== -1 ? authorityPage : currentPage
   const visiblePage = currentPage > quietPage ? currentPage : undefined
-  const pageItemKeys = (page: number): Set<string> =>
-    new Set((pages[page] ?? []).map((item) => taskPageGitHubItemKey(item.repoId, item.id)))
-  const authorityPageItemKeys = pageItemKeys(quietPage)
-  const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
-  const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
   const repoArgs = targetRepos.map((r) => ({
     repoId: r.id,
     path: r.path,
@@ -131,6 +126,16 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
     sourceContext: getTaskPageRepoSourceContext(r, 'github')
   }))
   const sourceContextByRepoId = new Map(repoArgs.map((r) => [r.repoId, r.sourceContext] as const))
+  // Only acknowledge rows belonging to repos actually queried by this route.
+  const pageItemKeys = (page: number): Set<string> =>
+    new Set(
+      (pages[page] ?? [])
+        .filter((item) => sourceContextByRepoId.has(item.repoId))
+        .map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+    )
+  const authorityPageItemKeys = pageItemKeys(quietPage)
+  const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
+  const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
   const fetchQuietPage = (page: number): Promise<GitHubWorkItem[] | undefined> =>
     page === 0
       ? fetchWorkItemsAcrossRepos(repoArgs, githubPerRepoPageLimit, githubPageSize, q, {
@@ -191,9 +196,9 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
       if (latestVisiblePage !== undefined && latestVisiblePage !== fetchedVisiblePage) {
         fetchedVisiblePage = latestVisiblePage
         const latestVisiblePageItemKeys = new Set(
-          (pagesRef.current[latestVisiblePage] ?? []).map((item) =>
-            taskPageGitHubItemKey(item.repoId, item.id)
-          )
+          (pagesRef.current[latestVisiblePage] ?? [])
+            .filter((item) => sourceContextByRepoId.has(item.repoId))
+            .map((item) => taskPageGitHubItemKey(item.repoId, item.id))
         )
         fetchedVisiblePageItemKeys = latestVisiblePageItemKeys
         fetchedVisibleItems = await fetchQuietPage(latestVisiblePage)

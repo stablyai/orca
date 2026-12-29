@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '#shared/plugins/frames/plugin-frame-bridge'
 import { pluginEvent } from '#shared/plugins/frames/plugin-protocol'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PluginTaskSourceId } from '#shared/work-items/task-providers'
 import { extractTaskSourceRemoteInfo } from '#shared/work-items/task-source-handlers'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
 import {
@@ -17,56 +18,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { TaskPageGroups } from '../task-page-groups'
 
+import type { Repo } from '#shared/repository/repo-types'
+
 const TASK_SOURCE_CONTEXT_EVENT = 'orca.taskSource.context'
 
-function PluginTaskSourceMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-      {children}
-    </div>
-  )
-}
-
-export function PluginTaskSourceView({
-  groups
-}: {
-  groups: Pick<TaskPageGroups, 'listOptions' | 'sourceState'>
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { pluginTaskSources } = groups.listOptions
-  const { taskSource, sourceRepoSelection } = groups.sourceState
-  const source = useMemo(
-    () => pluginTaskSources.find((entry) => entry.sourceKey === taskSource) ?? null,
-    [pluginTaskSources, taskSource]
-  )
-  const frameRef = useRef<PluginFrameElement | null>(null)
-  const { entry, markUnresponsive, remountGone } = usePluginFrameEntry(
-    'task-source',
-    source?.pluginKey ?? null,
-    source?.id ?? null
-  )
-  const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
-  const declarative = entry.status === 'ready' && entry.ui === 'components'
-  const shellHtml = entry.status === 'ready' && !guest && !declarative ? entry.html : null
-  const frameDocument = useMemo(
-    () => (shellHtml ? fillPluginPanelShell(shellHtml) : null),
-    [shellHtml]
-  )
-  const frameKey = entry.status === 'ready' ? `${taskSource}:${entry.revision}` : null
-  const { onFrameLoad } = usePluginFrameHost({
-    surface: 'panel',
-    frameRef,
-    frameKey: declarative ? null : frameKey,
-    sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
-    onUnresponsive: markUnresponsive,
-    onGuestGone: remountGone,
-    visible: true
-  })
-
-  const taskContextPayload = useMemo(() => {
-    const canReadWorkspaces = source?.hasWorkspaceRead === true
-    const visibleProjects = canReadWorkspaces
-      ? sourceRepoSelection.consumedRepos.map((repo) => {
+function buildTaskSourceContextPayload(
+  sourceKey: PluginTaskSourceId,
+  source: { id: string; pluginKey: string; hasWorkspaceRead?: boolean } | null,
+  consumedRepos: readonly Repo[]
+) {
+  const visibleProjects =
+    source?.hasWorkspaceRead === true
+      ? consumedRepos.map((repo) => {
           const remote = extractTaskSourceRemoteInfo(repo)
           return {
             id: repo.id,
@@ -81,34 +44,112 @@ export function PluginTaskSourceView({
           }
         })
       : []
-    return {
-      sourceKey: taskSource,
-      sourceId: source?.id ?? null,
-      pluginKey: source?.pluginKey ?? null,
-      selectedProjects: visibleProjects,
-      consumedProjects: visibleProjects
+  return {
+    sourceKey,
+    sourceId: source?.id ?? null,
+    pluginKey: source?.pluginKey ?? null,
+    selectedProjects: visibleProjects,
+    consumedProjects: visibleProjects
+  }
+}
+
+function PluginTaskSourceMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
+      {children}
+    </div>
+  )
+}
+
+export function PluginTaskSourceView({
+  sourceKey,
+  visible = true,
+  groups,
+  onEvict
+}: {
+  sourceKey: PluginTaskSourceId
+  visible?: boolean
+  groups: Pick<TaskPageGroups, 'listOptions' | 'repoScope' | 'sourceState'>
+  onEvict?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { pluginTaskSources, taskSourceHandlerRegistry } = groups.listOptions
+  const { selectedRepos } = groups.repoScope
+  const { taskSource, sourceRepoSelection } = groups.sourceState
+  const source = useMemo(
+    () => pluginTaskSources.find((entry) => entry.sourceKey === sourceKey) ?? null,
+    [pluginTaskSources, sourceKey]
+  )
+  const frameRef = useRef<PluginFrameElement | null>(null)
+  const { entry, markUnresponsive, remountGone } = usePluginFrameEntry(
+    'task-source',
+    source?.pluginKey ?? null,
+    source?.id ?? null
+  )
+  const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
+  const declarative = entry.status === 'ready' && entry.ui === 'components'
+  const shellHtml = entry.status === 'ready' && !guest && !declarative ? entry.html : null
+  const frameDocument = useMemo(
+    () => (shellHtml ? fillPluginPanelShell(shellHtml) : null),
+    [shellHtml]
+  )
+  const frameKey = entry.status === 'ready' ? `${sourceKey}:${entry.revision}` : null
+  // Keep a hidden task source only while it stays ready on the document last shown.
+  const [shownFrameKey, setShownFrameKey] = useState(frameKey)
+  if (visible && shownFrameKey !== frameKey) {
+    setShownFrameKey(frameKey)
+  }
+  const staleWhileHidden =
+    !visible && (declarative || frameKey === null || frameKey !== shownFrameKey)
+  const onGuestGone = visible ? remountGone : onEvict
+  const { onFrameLoad } = usePluginFrameHost({
+    surface: 'panel',
+    frameRef,
+    frameKey: declarative || staleWhileHidden ? null : frameKey,
+    sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
+    onUnresponsive: markUnresponsive,
+    onGuestGone,
+    visible
+  })
+
+  useEffect(() => {
+    if (staleWhileHidden) {
+      onEvict?.()
     }
-  }, [
-    source?.hasWorkspaceRead,
-    source?.id,
-    source?.pluginKey,
-    sourceRepoSelection.consumedRepos,
-    taskSource
-  ])
+  }, [onEvict, staleWhileHidden])
+
+  const consumedRepos = useMemo(
+    () =>
+      sourceKey === taskSource
+        ? sourceRepoSelection.consumedRepos
+        : taskSourceHandlerRegistry.selectReposForSource(sourceKey, selectedRepos).consumedRepos,
+    [
+      selectedRepos,
+      sourceKey,
+      sourceRepoSelection.consumedRepos,
+      taskSource,
+      taskSourceHandlerRegistry
+    ]
+  )
+
+  const taskContextPayload = useMemo(
+    () => buildTaskSourceContextPayload(sourceKey, source, consumedRepos),
+    [consumedRepos, source, sourceKey]
+  )
 
   const declarativeHostEvent = useMemo(
     () => ({ event: TASK_SOURCE_CONTEXT_EVENT, payload: taskContextPayload }),
     [taskContextPayload]
   )
 
-  // Push current repo selection into HTML task-source frames only when the loaded entry matches the active source.
+  // Push current repo selection into HTML task-source frames only when visible and the entry matches.
   const entryMatchesSource =
     entry.status === 'ready' &&
     source !== null &&
     entry.pluginKey === source.pluginKey &&
     entry.contributionId === source.id
   useEffect(() => {
-    if (!frameKey || declarative || !entryMatchesSource) {
+    if (!visible || !frameKey || declarative || !entryMatchesSource) {
       return
     }
     const postContext = (): void => {
@@ -127,7 +168,7 @@ export function PluginTaskSourceView({
     return () => {
       element.removeEventListener(readyEvent, postContext)
     }
-  }, [declarative, entryMatchesSource, frameKey, taskContextPayload])
+  }, [declarative, entryMatchesSource, frameKey, taskContextPayload, visible])
 
   if (!source) {
     return (
@@ -174,15 +215,15 @@ export function PluginTaskSourceView({
     return guest && frameKey ? (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
         <PluginDeclarativePanel
-          key={guest.dev ? `${taskSource}:dev` : frameKey}
-          tabKey={taskSource}
+          key={guest.dev ? `${sourceKey}:dev` : frameKey}
+          tabKey={sourceKey}
           hotReload={guest.dev === true}
           panelId={source.id}
           title={source.title}
           guest={guest}
           frameKey={frameKey}
           sessionToken={entry.sessionToken}
-          visible
+          visible={visible}
           hostEvent={declarativeHostEvent}
           onUnresponsive={markUnresponsive}
           onGuestGone={remountGone}
@@ -209,7 +250,7 @@ export function PluginTaskSourceView({
         key={frameKey}
         frameRef={frameRef}
         guest={guest}
-        name={`${PLUGIN_PANEL_FRAME_NAME_PREFIX}${taskSource}`}
+        name={`${PLUGIN_PANEL_FRAME_NAME_PREFIX}${sourceKey}`}
         srcDoc={frameDocument ?? ''}
         onLoad={onFrameLoad}
         title={source.title}

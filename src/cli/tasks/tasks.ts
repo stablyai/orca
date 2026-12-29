@@ -6,6 +6,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
 import {
   formatUnifiedTaskList,
   formatUnifiedTaskSources,
@@ -28,7 +29,8 @@ export const TASKS_HANDLERS: Record<string, CommandHandler> = {
     const repo = getOptionalStringFlag(context.flags, 'repo')
     const response = await context.client.call<UnifiedTaskSourcesResponse>('tasks.sources', {
       ...(repo ? { repo } : {}),
-      cwd: context.cwd
+      cwd: context.cwd,
+      hostId: getCallerExecutionHostId()
     })
     printResult(response, context.json, formatUnifiedTaskSources)
   },
@@ -45,6 +47,7 @@ export const TASKS_HANDLERS: Record<string, CommandHandler> = {
       ...(source ? { source } : {}),
       ...(repo ? { repo } : {}),
       cwd: context.cwd,
+      hostId: getCallerExecutionHostId(),
       ...(query ? { query } : {}),
       ...(state ? { state } : {}),
       ...(limit !== undefined ? { limit } : {}),

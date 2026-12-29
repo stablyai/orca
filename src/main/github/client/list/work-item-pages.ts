@@ -21,6 +21,27 @@ import {
 } from './work-item-list-request'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
+import type { WorkItemListSort } from './work-item-search-query'
+
+function sortWorkItems(items: MainWorkItem[], sort?: WorkItemListSort): MainWorkItem[] {
+  if (sort !== 'updated') {
+    return sortWorkItemsByNumber(items)
+  }
+  return [...items].sort((a, b) => {
+    const aTime = Date.parse(a.updatedAt ?? '')
+    const bTime = Date.parse(b.updatedAt ?? '')
+    const aValid = Number.isFinite(aTime)
+    const bValid = Number.isFinite(bTime)
+    if (aValid && bValid && bTime !== aTime) {
+      return bTime - aTime
+    }
+    if (aValid !== bValid) {
+      return bValid ? 1 : -1
+    }
+    return b.number - a.number
+  })
+}
+
 export async function listRecentWorkItems(
   repoPath: string,
   issueOwnerRepo: OwnerRepo | null,
@@ -30,7 +51,8 @@ export async function listRecentWorkItems(
   connectionId?: string | null,
   noCache?: boolean,
   localGitOptions: LocalGitExecOptions = {},
-  runRest?: WorkItemRestGate
+  runRest?: WorkItemRestGate,
+  sort?: WorkItemListSort
 ): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
@@ -48,7 +70,8 @@ export async function listRecentWorkItems(
           connectionId,
           localGitOptions,
           noCache,
-          runRest
+          runRest,
+          sort
         })
       : Promise.resolve([]),
     prOwnerRepo
@@ -59,7 +82,8 @@ export async function listRecentWorkItems(
           page,
           options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
           noCache,
-          runRest
+          runRest,
+          sort
         })
       : Promise.resolve([])
   ])
@@ -103,7 +127,7 @@ export async function listRecentWorkItems(
   }
 
   return {
-    items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
+    items: sortWorkItems([...issues, ...prs], sort).slice(0, limit),
     issuesError,
     prsError
   }
@@ -119,7 +143,8 @@ export async function listQueriedWorkItems(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   noCache?: boolean,
-  runRest?: WorkItemRestGate
+  runRest?: WorkItemRestGate,
+  sort?: WorkItemListSort
 ): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
@@ -154,7 +179,8 @@ export async function listQueriedWorkItems(
         connectionId,
         localGitOptions,
         noCache,
-        runRest
+        runRest,
+        sort
       })
       successfulRequestCount += 1
       return { items }
@@ -184,7 +210,8 @@ export async function listQueriedWorkItems(
         page: page ?? 1,
         options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
         noCache,
-        runRest
+        runRest,
+        sort
       })
       const hydrated = await hydrateWorkItemRepositoryMergeMetadata(
         mapped,
@@ -216,7 +243,7 @@ export async function listQueriedWorkItems(
     throw availabilityError
   }
   return {
-    items: sortWorkItemsByNumber([...issueResult.items, ...prItems]).slice(0, limit),
+    items: sortWorkItems([...issueResult.items, ...prItems], sort).slice(0, limit),
     issuesError: issueResult.issuesError,
     prsError
   }

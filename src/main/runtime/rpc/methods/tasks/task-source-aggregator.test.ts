@@ -460,4 +460,142 @@ describe('unified task source aggregator', () => {
       ])
     )
   })
+
+  it('merges GitLab closed and merged MRs, isolates cwd scope by host, rejects failed worktree lookup, and requires fallback opt-in for auto plugin routing', async () => {
+    const glRepo = makeRepo({
+      id: 'repo-gl',
+      displayName: 'gl-app',
+      path: '/code/gl-app',
+      gitRemoteIdentity: {
+        remoteName: 'origin',
+        remoteUrl: 'https://gitlab.com/team/gl-app.git',
+        canonicalKey: 'gitlab.com/team/gl-app'
+      }
+    })
+    const seenGitLabStates: string[] = []
+    const glClosed = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [glRepo],
+        listGitLabRepoWorkItems: async (_repoId, state) => {
+          seenGitLabStates.push(state)
+          if (state === 'merged') {
+            return {
+              items: [
+                {
+                  type: 'mr',
+                  id: 'gl-mr-5',
+                  number: 5,
+                  title: 'Merged MR',
+                  state: 'merged',
+                  url: 'https://gitlab.com/team/gl-app/-/merge_requests/5',
+                  author: 'alice',
+                  labels: [],
+                  updatedAt: '2026-12-28T10:00:00Z'
+                }
+              ]
+            }
+          }
+          return {
+            items: [
+              {
+                type: 'issue',
+                id: 'gl-issue-2',
+                number: 2,
+                title: 'Closed issue',
+                state: 'closed',
+                url: 'https://gitlab.com/team/gl-app/-/issues/2',
+                author: 'bob',
+                labels: [],
+                updatedAt: '2026-12-28T09:00:00Z'
+              }
+            ]
+          }
+        }
+      }),
+      { source: 'gitlab', state: 'closed' }
+    )
+    expect(seenGitLabStates).toEqual(['closed', 'merged'])
+    expect(glClosed.items.map((item) => item.key)).toEqual(['!5', '#2'])
+
+    // Same path on SSH and local hosts must stay scoped to the caller host.
+    const sshRepo = makeRepo({
+      id: 'repo-ssh',
+      displayName: 'app-ssh',
+      path: '/code/app',
+      executionHostId: 'ssh:box-1'
+    })
+    const localRepo = makeRepo({
+      id: 'repo-local',
+      displayName: 'app-local',
+      path: '/code/app',
+      executionHostId: 'local'
+    })
+    const localScoped = await listUnifiedTaskSources(
+      createDeps({ listRepos: () => [sshRepo, localRepo] }),
+      { cwd: '/code/app/sub', hostId: 'local' }
+    )
+    expect(localScoped.scopedRepoId).toBe('repo-local')
+    const sshScoped = await listUnifiedTaskSources(
+      createDeps({ listRepos: () => [sshRepo, localRepo] }),
+      { cwd: '/code/app/sub', hostId: 'ssh:box-1' }
+    )
+    expect(sshScoped.scopedRepoId).toBe('repo-ssh')
+
+    // Worktree hint lookup rejection outside registered repo roots must not widen to all repos.
+    await expect(
+      listUnifiedTasks(
+        createDeps({
+          listRepos: () => [ghRepo],
+          listWorktreeHints: async () => {
+            throw new Error('worktree catalog unavailable')
+          }
+        }),
+        { cwd: '/tmp/managed-worktree', hostId: 'local' }
+      )
+    ).rejects.toThrow('worktree catalog unavailable')
+
+    // Plugins declaring neither repoHosts nor fallback stay out of automatic dispatch, while manual --source still works.
+    const unlistedRepo = makeRepo({
+      id: 'repo-unowned',
+      displayName: 'internal-app',
+      path: '/code/internal-app',
+      gitRemoteIdentity: {
+        remoteName: 'origin',
+        remoteUrl: 'https://git.internal.example/team/internal-app.git',
+        canonicalKey: 'git.internal.example/team/internal-app'
+      }
+    })
+    const plainPlugin: PluginTaskSourceEntry = {
+      sourceKey: 'plugin:acme.plain/plain',
+      pluginKey: 'acme.plain',
+      pluginSourceId: 'plain',
+      title: 'Plain Tracker',
+      hasWorker: true,
+      hasWorkspaceRead: true
+    }
+    const plainQuery = vi.fn(async () => ({ status: 'ok' as const, data: { items: [] } }))
+    const autoList = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [unlistedRepo],
+        listPluginTaskSources: async () => [plainPlugin],
+        queryPluginTaskSource: plainQuery
+      }),
+      { query: 'secret-token' }
+    )
+    expect(plainQuery).not.toHaveBeenCalled()
+    expect(autoList.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sourceId: plainPlugin.sourceKey, status: 'skipped' })
+      ])
+    )
+    await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [unlistedRepo],
+        listPluginTaskSources: async () => [plainPlugin],
+        queryPluginTaskSource: plainQuery
+      }),
+      { source: 'plain', query: 'secret-token' }
+    )
+    expect(plainQuery).toHaveBeenCalledTimes(1)
+  })
 })

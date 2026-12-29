@@ -6,7 +6,8 @@ export const TasksSourcesParams = lazyZodSchema(() =>
   z
     .object({
       repo: OptionalString,
-      cwd: OptionalString
+      cwd: OptionalString,
+      hostId: OptionalString
     })
     .optional()
 )
@@ -17,6 +18,7 @@ export const TasksListParams = lazyZodSchema(() =>
       source: OptionalString,
       repo: OptionalString,
       cwd: OptionalString,
+      hostId: OptionalString,
       query: OptionalString,
       state: z.enum(['open', 'closed', 'all']).optional(),
       limit: z.number().int().min(1).max(200).optional(),

@@ -5,6 +5,11 @@ import {
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
+export type WorkItemListSort = 'created' | 'updated'
+
+export function workItemSortQualifier(sort?: WorkItemListSort): string {
+  return sort === 'updated' ? 'sort:updated-desc' : WORK_ITEM_NUMBER_SORT_QUALIFIER
+}
 
 // Named because text such as `node:http` or `index.js:1:1` also contains a colon.
 // Not `status` or `category`: advanced search rejects unknown values, as in `crash OR (status:500)`.

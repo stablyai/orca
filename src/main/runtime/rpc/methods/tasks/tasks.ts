@@ -139,8 +139,12 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
       return runtime.listVisibleRepos()
     },
     listWorktreeHints: async () => {
-      const result = await runtime.listManagedWorktrees(undefined, undefined, false)
-      return result.worktrees.map((wt) => ({ repoId: wt.repoId, path: wt.path }))
+      const result = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER, false)
+      return result.worktrees.map((wt) => ({
+        repoId: wt.repoId,
+        path: wt.path,
+        hostId: wt.hostId
+      }))
     },
     getVisibleTaskProviders: () => {
       const settings = runtime.getClientSettings()
@@ -148,7 +152,7 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
     },
     listPluginTaskSources: () => listEnabledPluginTaskSources(),
     listGitHubRepoWorkItems: (repoId, limit, query) =>
-      runtime.listRepoWorkItems(repoId, limit, query),
+      runtime.listRepoWorkItems(repoId, limit, query, undefined, undefined, { sort: 'updated' }),
     listGitLabRepoWorkItems: (repoId, state, perPage, query) =>
       runtime.listGitLabRepoWorkItems(repoId, state, 1, perPage, query),
     isLinearConnected: async () => (await runtime.linearStatus()).connected,
@@ -172,7 +176,8 @@ export const TASKS_METHODS = [
     handler: async (params, context) =>
       listUnifiedTaskSources(createAggregatorDeps(context), {
         repo: params?.repo,
-        cwd: params?.cwd
+        cwd: params?.cwd,
+        hostId: params?.hostId
       })
   }),
   defineMethod({
@@ -185,6 +190,7 @@ export const TASKS_METHODS = [
         source: params?.source,
         repo: params?.repo,
         cwd: params?.cwd,
+        hostId: params?.hostId,
         query: params?.query,
         state: params?.state,
         limit: params?.limit,

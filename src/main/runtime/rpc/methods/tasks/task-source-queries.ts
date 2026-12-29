@@ -48,7 +48,7 @@ export type TaskSourceQueryDeps = {
   }>
   listGitLabRepoWorkItems: (
     repoId: string,
-    state: 'opened' | 'closed' | 'all',
+    state: 'opened' | 'closed' | 'merged' | 'all',
     perPage: number,
     query?: string
   ) => Promise<{ items: GitLabWorkItemLike[]; error?: ProviderErrorLike }>
@@ -149,6 +149,49 @@ export async function queryGitHubSource(
   }
 }
 
+async function querySingleGitLabRepo(
+  deps: TaskSourceQueryDeps,
+  repo: Repo,
+  gitlabStates: readonly ('opened' | 'closed' | 'merged' | 'all')[],
+  perRepoLimit: number,
+  query?: string
+): Promise<{ items: UnifiedTaskItem[]; partialErrors: string[] }> {
+  const responses = await Promise.allSettled(
+    gitlabStates.map((gitlabState) =>
+      deps.listGitLabRepoWorkItems(repo.id, gitlabState, perRepoLimit, query)
+    )
+  )
+  const partialErrors: string[] = []
+  const seenIds = new Set<string>()
+  const mergedItems: UnifiedTaskItem[] = []
+  let fulfilledCount = 0
+  for (const result of responses) {
+    if (result.status === 'rejected') {
+      partialErrors.push(errorMessage(result.reason))
+      continue
+    }
+    fulfilledCount += 1
+    const errText = providerErrorText(result.value.error)
+    if (errText) {
+      partialErrors.push(errText)
+    }
+    for (const item of result.value.items) {
+      const normalized = normalizeGitLabWorkItemToUnifiedTask(item, {
+        id: repo.id,
+        displayName: repo.displayName
+      })
+      if (!seenIds.has(normalized.id)) {
+        seenIds.add(normalized.id)
+        mergedItems.push(normalized)
+      }
+    }
+  }
+  if (fulfilledCount === 0 && partialErrors.length > 0) {
+    throw new Error(partialErrors.join('; '))
+  }
+  return { items: mergedItems, partialErrors }
+}
+
 export async function queryGitLabSource(
   deps: TaskSourceQueryDeps,
   repos: readonly Repo[],
@@ -161,23 +204,18 @@ export async function queryGitLabSource(
       report: builtinReport('gitlab', 'skipped', 0, [], 'No GitLab-backed repositories matched.')
     }
   }
-  const gitlabState = options.state === 'open' ? 'opened' : options.state
+  // GitLab separates merged MRs from closed MRs, so --state closed queries both and deduplicates.
+  const gitlabStates: readonly ('opened' | 'closed' | 'merged' | 'all')[] =
+    options.state === 'open'
+      ? ['opened']
+      : options.state === 'closed'
+        ? ['closed', 'merged']
+        : ['all']
   const perRepoLimit = Math.max(10, Math.min(options.limit, 50))
   const settled = await Promise.allSettled(
-    gitRepos.map(async (repo) => {
-      const response = await deps.listGitLabRepoWorkItems(
-        repo.id,
-        gitlabState,
-        perRepoLimit,
-        options.query
-      )
-      return {
-        items: response.items.map((item) =>
-          normalizeGitLabWorkItemToUnifiedTask(item, { id: repo.id, displayName: repo.displayName })
-        ),
-        error: providerErrorText(response.error)
-      }
-    })
+    gitRepos.map((repo) =>
+      querySingleGitLabRepo(deps, repo, gitlabStates, perRepoLimit, options.query)
+    )
   )
   const items: UnifiedTaskItem[] = []
   const errors: string[] = []
@@ -186,8 +224,8 @@ export async function queryGitLabSource(
     const outcome = settled[i]
     if (outcome.status === 'fulfilled') {
       items.push(...outcome.value.items)
-      if (outcome.value.error) {
-        errors.push(`${gitRepos[i].displayName}: ${outcome.value.error}`)
+      if (outcome.value.partialErrors.length > 0) {
+        errors.push(`${gitRepos[i].displayName}: ${outcome.value.partialErrors.join('; ')}`)
         if (outcome.value.items.length === 0) {
           failedRepos += 1
         }

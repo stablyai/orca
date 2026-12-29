@@ -47,6 +47,7 @@ export type TaskSourceAggregatorDeps = TaskSourceQueryDeps & {
 export type ListUnifiedTaskSourcesRequest = {
   repo?: string
   cwd?: string
+  hostId?: string
 }
 
 export type ListUnifiedTaskSourcesResult = {
@@ -59,6 +60,7 @@ export type ListUnifiedTasksRequest = {
   source?: string
   repo?: string
   cwd?: string
+  hostId?: string
   query?: string
   state?: UnifiedTaskStateFilter
   limit?: number
@@ -96,11 +98,12 @@ export async function listUnifiedTaskSources(
   )
   const { repos, scopedRepo } = await resolveScopedRepos(deps.listRepos(), deps.listWorktreeHints, {
     repo: request.repo,
-    cwd: request.cwd
+    cwd: request.cwd,
+    hostId: request.hostId
   })
   const fullRegistry = buildRegistry(TASK_PROVIDERS, plugins)
   const sources: UnifiedTaskSourceDescriptor[] = fullRegistry.handlers.map((handler) => {
-    const selection = fullRegistry.selectReposForSource(handler.id, repos)
+    const selection = fullRegistry.selectReposForSource(handler.id, repos, { mode: 'auto' })
     const plugin = pluginsByKey.get(handler.id)
     if (plugin) {
       return {
@@ -155,6 +158,7 @@ export async function listUnifiedTasks(
   const { repos, scopedRepo } = await resolveScopedRepos(deps.listRepos(), deps.listWorktreeHints, {
     repo: request.repo,
     cwd: request.cwd,
+    hostId: request.hostId,
     allSources: request.allSources
   })
 
@@ -176,7 +180,10 @@ export async function listUnifiedTasks(
         if (handler.scope === 'account') {
           return false
         }
-        return activeRegistry.selectReposForSource(handler.id, repos).consumedRepos.length > 0
+        return (
+          activeRegistry.selectReposForSource(handler.id, repos, { mode: 'auto' }).consumedRepos
+            .length > 0
+        )
       }
       return true
     })
@@ -230,7 +237,9 @@ export async function listUnifiedTasks(
     targetRepos:
       request.source && (handler.kind === 'builtin' || request.repo)
         ? repos
-        : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
+        : routingRegistry.selectReposForSource(handler.id, repos, {
+            mode: request.source ? 'manual' : 'auto'
+          }).consumedRepos
   }))
   const queriedRepoIdsBySource = new Map<TaskSourceId, Set<string>>()
   for (const { handler, targetRepos } of initialPairs) {
@@ -286,7 +295,7 @@ export async function listUnifiedTasks(
           .map(async (handler) => {
             const alreadyQueried = queriedRepoIdsBySource.get(handler.id)
             const retryRepos = fallbackRegistry
-              .selectReposForSource(handler.id, orphanedRepos)
+              .selectReposForSource(handler.id, orphanedRepos, { mode: 'auto' })
               .consumedRepos.filter((repo) => !alreadyQueried?.has(repo.id))
             if (retryRepos.length === 0) {
               return null

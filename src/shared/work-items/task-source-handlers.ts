@@ -57,7 +57,8 @@ export type TaskSourceHandlerRegistry = {
   }): TaskSourceId
   selectReposForSource<R extends TaskSourceRepoCandidate>(
     sourceId: TaskSourceId,
-    repos: readonly R[]
+    repos: readonly R[],
+    options?: { mode?: 'manual' | 'auto' }
   ): TaskSourceRepoSelection<R>
 }
 
@@ -232,7 +233,8 @@ export function createTaskSourceHandlerRegistry(options: {
 
   const selectReposForSource = <R extends TaskSourceRepoCandidate>(
     sourceId: TaskSourceId,
-    repos: readonly R[]
+    repos: readonly R[],
+    options?: { mode?: 'manual' | 'auto' }
   ): TaskSourceRepoSelection<R> => {
     const handler = byId.get(sourceId)
     if (!handler || handler.scope === 'account') {
@@ -241,6 +243,7 @@ export function createTaskSourceHandlerRegistry(options: {
     const consumedRepos: R[] = []
     const matchedBySelf: R[] = []
     const excludedByOtherOwners: R[] = []
+    const autoMode = options?.mode === 'auto'
 
     for (const repo of repos) {
       const remote = extractTaskSourceRemoteInfo(repo)
@@ -261,7 +264,8 @@ export function createTaskSourceHandlerRegistry(options: {
         continue
       }
       if (handler.kind === 'plugin') {
-        if (!handler.hasDeclaredHosts || handler.isFallback) {
+        // Automatic routing only dispatches unmatched repos to plugins that explicitly opted into fallback.
+        if (handler.isFallback || (!autoMode && !handler.hasDeclaredHosts)) {
           consumedRepos.push(repo)
         }
       } else {

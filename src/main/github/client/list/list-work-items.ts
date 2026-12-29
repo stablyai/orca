@@ -21,6 +21,7 @@ import {
   type WorkItemRestGate
 } from './work-item-list-request'
 import { listRecentWorkItems, listQueriedWorkItems } from './work-item-pages'
+import type { WorkItemListSort } from './work-item-search-query'
 import { isTaskRepositoryIneligible } from '../../../git/remotes/task-repository-eligibility'
 
 function formatPartialErrors(
@@ -43,7 +44,8 @@ export async function listWorkItems(
   preference?: IssueSourcePreference,
   connectionId?: string | null,
   noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  sort?: WorkItemListSort
 ): Promise<ListWorkItemsResult<MainWorkItem>> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const trimmedQuery = query?.trim() ?? ''
@@ -81,7 +83,9 @@ export async function listWorkItems(
             requestedPage,
             connectionId,
             noCache,
-            localGitOptions
+            localGitOptions,
+            undefined,
+            sort
           )
         : await listQueriedWorkItems(
             repoPath,
@@ -92,7 +96,9 @@ export async function listWorkItems(
             requestedPage,
             connectionId,
             localGitOptions,
-            noCache
+            noCache,
+            undefined,
+            sort
           )
 
       const errors = formatPartialErrors(partial)
