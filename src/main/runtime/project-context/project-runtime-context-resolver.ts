@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { AGENT_ROOT_ENV_ALLOWLIST } from '../../ai-vault/scan-service/session-scanner-service-env'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -55,6 +57,12 @@ export type ResolvedProjectRuntimeContext = {
   instructionsPath: string | null
   primaryMemberRepoIds: string[]
 }
+
+/** Projects share one config across hosts; Codex refuses to start with a CODEX_HOME that is not there. */
+const isWindowsAgentRootOnPosix = (name: string, value: string): boolean =>
+  process.platform !== 'win32' &&
+  AGENT_ROOT_ENV_ALLOWLIST.includes(name) &&
+  isWindowsAbsolutePathLike(value)
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
@@ -216,7 +224,7 @@ export async function resolveProjectRuntimeContext(
 
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
+    if (isAllowedProjectSecretEnvName(key) && !isWindowsAgentRootOnPosix(key, value)) {
       env[key] = value
     }
   }

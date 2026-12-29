@@ -51,6 +51,7 @@ import {
   forgetPushesOfRemovedHosts,
   pushHostAccounts,
   pushHostChatAutoName,
+  pushMovedProjectConfig,
   seedHostPermission
 } from './wsl-host-desktop-settings-push'
 import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
@@ -98,6 +99,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       }).catch(() => {})
       pushHostAccounts(args.getUserDataPath, environmentId, distro)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
+      void pushMovedProjectConfig(args.getUserDataPath(), environmentId, args.store)
       void automationWake?.learn(environmentId)
       void retryWslMoveRewriteOnHostReady(args.getUserDataPath(), environmentId).catch(() => {})
       lookForLegacyWslAuthLater(distro, () => created.isConnected(environmentId))

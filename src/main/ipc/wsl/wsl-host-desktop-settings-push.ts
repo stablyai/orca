@@ -1,4 +1,4 @@
-/** Desktop state a WSL host is given: the selected agent accounts, chat naming, and the permission choice at Add. */
+/** Desktop state a WSL host is given: agent accounts, chat naming, moved projects' settings, and the permission choice at Add. */
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { projectWslHostChatNamingPush } from '../../../shared/settings/host-chat-naming-settings'
@@ -9,6 +9,11 @@ import {
 } from '../../wsl/orcad/wsl-orcad-host-account-push'
 import { pushWslOrcadHostChatAutoName } from '../../wsl/orcad/wsl-orcad-host-chat-naming-push'
 import { seedWslHostAgentPermission } from '../../wsl/host-lifecycle/wsl-host-permission-seed'
+import {
+  copyMovedProjectConfigToWslHost,
+  wslMoveCommittedHosts
+} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-project-config'
+import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { wslOrcadHostSupports } from '../../wsl/orcad/wsl-orcad-host-environments'
 import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
@@ -116,4 +121,38 @@ export function pushHostChatAutoName(
       }
     }
   )
+}
+
+/** Best-effort: the next connect tries again. */
+export async function pushMovedProjectConfig(
+  userDataPath: string,
+  environmentId: string,
+  store: Pick<Store, 'getProjects'>
+): Promise<void> {
+  const call = (method: string, params: unknown) =>
+    callRuntimeEnvironment(userDataPath, environmentId, method, params, 15_000)
+  await copyMovedProjectConfigToWslHost(
+    userDataPath,
+    environmentId,
+    store.getProjects(),
+    call
+  ).catch((error) => {
+    console.warn(`[wsl-move] Could not copy project settings to ${environmentId}:`, error)
+  })
+}
+
+/** Never throws: a move finishes with or without its project settings. */
+export async function pushMovedProjectConfigToConnectedHosts(
+  userDataPath: string,
+  store: Pick<Store, 'getProjects'>
+): Promise<void> {
+  try {
+    for (const environmentId of wslMoveCommittedHosts(userDataPath)) {
+      if (await getWslHostService()?.isConnected(environmentId)) {
+        await pushMovedProjectConfig(userDataPath, environmentId, store)
+      }
+    }
+  } catch (error) {
+    console.warn('[wsl-move] Could not copy project settings after a move:', error)
+  }
 }
