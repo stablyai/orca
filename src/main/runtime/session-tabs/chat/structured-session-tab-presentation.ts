@@ -1,3 +1,4 @@
+import { SESSION_TAB_CLOSE_PINNED_ERROR } from '#shared/workspace-layout/client-views/session-tab-close'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason
@@ -95,6 +96,7 @@ export async function closeMobileStructuredSessionPresentation(input: {
   tab: RuntimeMobileSessionAgentTab
   worktreeId: string
   reason?: RuntimeSessionTabCloseReason
+  pinConfirmed?: boolean
   local: () => boolean
   rows: () => RuntimeMobileSessionTabsSnapshot['tabs'] | undefined
   notifier: Parameters<typeof closeRenderedStructuredSessionTab>[0]
@@ -104,7 +106,20 @@ export async function closeMobileStructuredSessionPresentation(input: {
   const hostlessRaw =
     !host && (input.reason === undefined || input.reason === 'user') && input.local()
   const surface = captureInstalledStructuredSessionSurface(input.tab.sessionId, input.runtime)
-  await closeRenderedStructuredSessionTab(input.notifier, input.tab.id, input.worktreeId)
+  const rendererAccepted = await closeRenderedStructuredSessionTab(
+    input.notifier,
+    input.tab.id,
+    input.worktreeId,
+    input.pinConfirmed
+  )
+  if (!rendererAccepted && !input.pinConfirmed) {
+    const current = input
+      .rows()
+      ?.find((row) => row.type === 'agent-session' && row.id === input.tab.id)
+    if ((current ?? input.tab).isPinned) {
+      throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
+    }
+  }
   if (hostlessRaw) {
     if (!getStructuredAgentSessionHost() && input.local()) {
       const rows = input.rows()

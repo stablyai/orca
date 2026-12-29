@@ -31,11 +31,11 @@ export function closeTabRefusal(
   tab: LayoutTab,
   options: { force?: boolean; refusePinned?: boolean; dirtyTabIds?: readonly string[] }
 ): 'tab_pinned' | 'editor_tab_has_unsaved_draft' | null {
-  if (options.force) {
-    return null
-  }
   if (options.refusePinned && tab.isPinned) {
     return 'tab_pinned'
+  }
+  if (options.force) {
+    return null
   }
   if (
     options.dirtyTabIds?.includes(tab.id) &&

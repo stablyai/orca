@@ -1,9 +1,14 @@
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import {
+  captureWebSessionIntentOwner,
+  matchesWebSessionIntentOwner
+} from '../identity/web-runtime-session-environment'
 import { recordWebSessionCloseIntent } from './web-session-close-intent'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isRowlessDiffView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -19,8 +24,7 @@ export function notifyHostOfMirroredEditorClose(
   fileId: string,
   /** Limits the close to this one view of the file. */
   tabId?: string,
-  /** The interactive window already resolved dirty state (saved or Don't Save), so headless hosts may retire persisted drafts. */
-  options?: { readonly force?: boolean }
+  options?: SessionTabCloseConsent
 ): boolean {
   if (!worktreeId) {
     return false
@@ -56,29 +60,33 @@ export function notifyHostOfMirroredEditorClose(
   if (unifiedTabs.length === 0) {
     return false
   }
+  const owner = captureWebSessionIntentOwner(runtimeEnvironmentId)
   // Record intent before dynamic import or intervening snapshots flash the old path back; RPC re-records idempotently.
   for (const tab of frameDrawn ? [] : unifiedTabs) {
-    recordWebSessionCloseIntent(
-      { environmentId: runtimeEnvironmentId },
-      worktreeId,
-      toHostSessionTabId(tab.id),
-      Date.now()
-    )
+    recordWebSessionCloseIntent(owner, worktreeId, toHostSessionTabId(tab.id), Date.now())
   }
   // Lazy import avoids editor-slice → session → store cyclic initialization in full-suite order.
   void import('../actions/web-runtime-session-tab-lifecycle').then(
-    ({ closeWebRuntimeSessionTab }) =>
-      Promise.all(
+    ({ closeWebRuntimeSessionTab }) => {
+      if (!matchesWebSessionIntentOwner(owner)) {
+        return
+      }
+      return Promise.all(
         unifiedTabs.map((tab) =>
           closeWebRuntimeSessionTab({
             worktreeId,
             tabId: tab.id,
             environmentId: runtimeEnvironmentId,
             reason: 'user',
-            ...(options?.force ? { force: true } : {})
+            expectedPairingRevision: owner.pairingRevision,
+            ...(options?.force ? { force: true } : {}),
+            ...(options?.force || options?.pinConfirmed
+              ? { pinConfirmed: options?.pinConfirmed === true }
+              : {})
           })
         )
       )
+    }
   )
   return true
 }

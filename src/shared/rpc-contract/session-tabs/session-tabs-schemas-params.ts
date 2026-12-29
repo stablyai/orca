@@ -65,8 +65,10 @@ export const CloseTab = lazyZodSchema(() =>
     reason: z.enum(['user', 'replay']).optional(),
     // A retry for a retired tab requires an explicit provider shutdown receipt.
     retiredChatSessionId: z.string().min(1).optional(),
-    // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
+    // Explicit discard. Legacy clients also confirmed the pin with force.
     force: z.literal(true).optional(),
+    // Presence separates pin consent from discard. Send only to hosts advertising close-pin-consent.
+    pinConfirmed: z.boolean().optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
     person: SessionTabListPerson.optional(),
     // The terminal handle the client saw; a pane now running another terminal refuses. Gate on

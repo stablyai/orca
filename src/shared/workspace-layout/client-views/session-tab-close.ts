@@ -5,13 +5,17 @@ export const SESSION_TAB_CLOSE_TIMEOUT_ERROR = 'session_tab_close_timeout'
 export const SESSION_TAB_CLOSE_PINNED_ERROR = 'session_tab_close_pinned'
 export const EDITOR_TAB_UNSAVED_DRAFT_ERROR = 'editor_tab_has_unsaved_draft'
 
-export type SessionTabCloseRequest = {
+export type SessionTabCloseConsent = {
+  /** Explicit discard, also pin consent on the legacy wire when pinConfirmed is absent. */
+  force?: boolean
+  pinConfirmed?: boolean
+}
+
+export type SessionTabCloseRequest = SessionTabCloseConsent & {
   requestId: string
   tabId: string
   worktreeId: string
   expiresAt?: number
-  /** The caller already confirmed this close: its pin, and losing its unsaved text. */
-  force?: boolean
 }
 
 export type SessionTabCloseResponse = {

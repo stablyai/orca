@@ -60,9 +60,7 @@ export function createTabsCloseActions(
       clearPendingFrameDrawnFollow(worktreeId)
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
-        : editorTabRetirement(set, get, state, tab, {
-            discardUnsavedDraft: opts?.discardUnsavedDraft
-          })
+        : editorTabRetirement(set, get, state, tab, opts)
       forgetDesktopCreatedServerTab(tab.id)
       forgetDesktopCreatedServerTab(tab.entityId)
       const group = findGroupForTab(state.groupsByWorktree, worktreeId, tab.groupId)
@@ -117,6 +115,7 @@ export function createTabsCloseActions(
             worktreeId,
             sessionId: tab.entityId,
             tabId: tab.id,
+            pinConfirmed: opts?.forcePinnedClose,
             provisional,
             layoutOwner: state,
             // Main's frames draw this machine's chats, so main opens it again; not a moved folder's.

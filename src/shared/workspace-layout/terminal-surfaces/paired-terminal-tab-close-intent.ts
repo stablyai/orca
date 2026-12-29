@@ -11,8 +11,9 @@ export type PairedTerminalTabCloseIntent = {
   closedAt: number
   /** The environment's pairing at the close; a re-paired host must never receive it. */
   pairingRevision?: number
-  /** The user confirmed closing a pinned tab; the replay keeps that confirmation. */
+  /** Explicit draft discard, or a legacy tab close with no separate pin consent. */
   force?: true
+  pinConfirmed?: boolean
 }
 
 /** How many unreplayed closes one environment may hold before the oldest are dropped. */
@@ -29,7 +30,8 @@ export const pairedTerminalTabCloseIntentSchema: z.ZodType<PairedTerminalTabClos
       worktreeId: z.string().min(1).max(1024),
       closedAt: z.number().int().nonnegative(),
       pairingRevision: z.number().int().nonnegative().optional(),
-      force: z.literal(true).optional()
+      force: z.literal(true).optional(),
+      pinConfirmed: z.boolean().optional()
     })
   )
 

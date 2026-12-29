@@ -10,6 +10,7 @@ import { closeStructuredAgentSession } from '../requests/structured-agent-sessio
 import { withLocalSessionTabCloseOwner } from '../../web-session-tabs-sync/closing/local-session-tab-close-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { SESSION_TAB_CLOSE_PIN_CONSENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 const inFlightRetirements = new Map<string, Promise<boolean>>()
 
@@ -54,6 +55,7 @@ export function retireStructuredAgentSessionTab(args: {
   sessionId: string
   hostTabId?: string
   provisional?: boolean
+  pinConfirmed?: boolean
   onError?: (error: unknown) => void
 }): Promise<boolean> {
   retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
@@ -74,14 +76,23 @@ export function retireStructuredAgentSessionTab(args: {
     }
   }
   // Why: main echoes the host tab id it was asked to close, never this window's tab id.
-  const closeHostTab = () =>
-    withLocalSessionTabCloseOwner(args.worktreeId, hostTabId, () =>
-      callRuntimeRpc<unknown>(args.target, 'session.tabs.close', {
-        worktree: toRuntimeWorktreeSelector(args.worktreeId),
-        tabId: hostTabId,
-        reason: 'user'
-      })
+  const closeHostTab = () => {
+    const params = {
+      worktree: toRuntimeWorktreeSelector(args.worktreeId),
+      tabId: hostTabId,
+      reason: 'user'
+    }
+    return withLocalSessionTabCloseOwner(args.worktreeId, hostTabId, () =>
+      args.target.kind === 'environment' && args.pinConfirmed
+        ? callRuntimeRpc<unknown>(args.target, 'session.tabs.close', params, {
+            paramsForStatus: (status) =>
+              status?.capabilities?.includes(SESSION_TAB_CLOSE_PIN_CONSENT_RUNTIME_CAPABILITY)
+                ? { ...params, pinConfirmed: true }
+                : params
+          })
+        : callRuntimeRpc<unknown>(args.target, 'session.tabs.close', params)
     )
+  }
   const run = async (): Promise<boolean> => {
     // Provisional local launches may never have published a snapshot row; agentSession.close fences creates and retires any landed tab.
     if (args.provisional && args.target.kind === 'local') {

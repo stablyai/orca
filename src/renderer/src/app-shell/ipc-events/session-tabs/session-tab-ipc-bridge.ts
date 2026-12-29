@@ -59,7 +59,8 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
   )
 
   unsubs.push(
-    window.api.ui.onSessionTabCloseRequest(({ requestId, tabId, worktreeId, expiresAt, force }) => {
+    window.api.ui.onSessionTabCloseRequest((request) => {
+      const { requestId, tabId, worktreeId, expiresAt, force, pinConfirmed } = request
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
@@ -118,9 +119,19 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         return
       }
       const visibleId = browserTarget?.workspaceId ?? localTabId
+      const pinConsent = pinConfirmed ?? force
+      if (
+        !browserTarget &&
+        !pinConsent &&
+        isUnifiedTabPinned(store, worktreeId, visibleId) &&
+        shouldConfirmPinnedTabClose(store)
+      ) {
+        respond(SESSION_TAB_CLOSE_PINNED_ERROR)
+        return
+      }
       const closeUnlessPinned = (): void => {
         const currentStore = useAppStore.getState()
-        const isPinned = !force && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
+        const isPinned = !pinConsent && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
         const unsentNotes = browserTarget
           ? hasUnsentBrowserNotes(currentStore, browserTarget.workspaceId)
           : false

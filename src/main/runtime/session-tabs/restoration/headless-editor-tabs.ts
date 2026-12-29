@@ -8,7 +8,10 @@ import type {
   RuntimeMobileSessionMarkdownTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
+import {
+  EDITOR_TAB_UNSAVED_DRAFT_ERROR,
+  SESSION_TAB_CLOSE_PINNED_ERROR
+} from '#shared/workspace-layout/client-views/session-tab-close'
 import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
@@ -120,7 +123,8 @@ export function retireHeadlessEditorTab(
   session: WorkspaceSessionState,
   worktreeId: string,
   tab: Pick<HeadlessEditorTab, 'id' | 'filePath'>,
-  force = false
+  force = false,
+  refusePinned = false
 ): WorkspaceSessionState | null {
   const workspace = editorWorkspace(session, worktreeId)
   const files = workspace.editorFiles ?? []
@@ -147,6 +151,9 @@ export function retireHeadlessEditorTab(
   }
   if (!file) {
     return null
+  }
+  if (refusePinned && exactTab?.isPinned) {
+    throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
   }
   const hasOtherView =
     exactTab !== undefined && hasOtherEditorView(workspace, exactTab.id, exactTab.entityId)
@@ -205,12 +212,19 @@ export function retireHeadlessMobileSessionEditorTab(
   { sessions, tabs }: HeadlessEditorRetirementHost,
   worktreeId: string,
   tab: { id: string; type: string; filePath?: string },
-  force = false
+  force = false,
+  refusePinned = false
 ): boolean {
   const session = sessions.getWorkspaceSessionForWorktree(worktreeId)
   const next =
     session && (tab.type === 'markdown' || tab.type === 'file') && tab.filePath
-      ? retireHeadlessEditorTab(session, worktreeId, { id: tab.id, filePath: tab.filePath }, force)
+      ? retireHeadlessEditorTab(
+          session,
+          worktreeId,
+          { id: tab.id, filePath: tab.filePath },
+          force,
+          refusePinned
+        )
       : null
   if (!next) {
     return false
