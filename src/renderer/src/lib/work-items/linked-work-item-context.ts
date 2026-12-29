@@ -1,4 +1,8 @@
-import type { TaskProvider } from '../../../../shared/work-items/task-providers'
+import {
+  getDefaultWorkItemDraft,
+  type WorkItemDraftSource
+} from '#shared/new-workspace/work-item-draft'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 
 export type LinkedWorkItemContext = {
   provider: TaskProvider
@@ -146,14 +150,14 @@ function capLinkedContextSourceLines(args: { sourceLines: string; fixedChars: nu
   return [capped, truncationLine].filter(Boolean).join('\n')
 }
 
-export function getLaunchableWorkItemDraftContent(args: {
-  provider?: TaskProvider
-  pasteContent?: string
-  url: string
-  title?: string
-  linearIdentifier?: string
+type DraftWorkItem = WorkItemDraftSource & {
   linkedContext?: LinkedWorkItemContext
-}): string {
+}
+
+export function getLaunchableWorkItemDraftContent(
+  args: DraftWorkItem & { pasteContent?: string },
+  promptDelivery: 'draft' | 'submit-after-ready' = 'draft'
+): string {
   if (args.pasteContent?.trim()) {
     return args.pasteContent
   }
@@ -166,23 +170,11 @@ export function getLaunchableWorkItemDraftContent(args: {
     })
     return linearBlock ? formatDraftContextBlock(linearBlock) : ''
   }
-  return args.url
+  return promptDelivery === 'draft' ? getDefaultWorkItemDraft(args) : args.url
 }
 
 export function resolveQuickCreateLinkedWorkItemPrompt(
-  linkedWorkItem:
-    | (Pick<
-        {
-          provider?: TaskProvider
-          number: number
-          url: string
-          title?: string
-          linearIdentifier?: string
-        },
-        'provider' | 'number' | 'url' | 'title' | 'linearIdentifier'
-      > & { linkedContext?: LinkedWorkItemContext })
-    | null
-    | undefined,
+  linkedWorkItem: (DraftWorkItem & { number: number }) | null | undefined,
   note: string,
   typedPrompt = ''
 ): { prompt: string; draftPrompt: string | null } {
@@ -205,11 +197,12 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
       draftPrompt: null
     }
   }
-  const draftPrompt = linearDraft
-    ? [trimmedNote, linearDraft].filter(Boolean).join('\n\n')
-    : linkedUrl
-      ? [trimmedNote, linkedUrl].filter(Boolean).join('\n\n')
-      : null
+  const linkedDraft =
+    linearDraft ??
+    (linkedWorkItem && linkedUrl && !trimmedNote
+      ? getDefaultWorkItemDraft({ ...linkedWorkItem, url: linkedUrl })
+      : linkedUrl)
+  const draftPrompt = linkedDraft ? [trimmedNote, linkedDraft].filter(Boolean).join('\n\n') : null
   const isLinearTypedOnly = linkedWorkItem?.number === 0 && Boolean(trimmedNote) && !draftPrompt
   return {
     prompt: isLinearTypedOnly ? trimmedNote : '',

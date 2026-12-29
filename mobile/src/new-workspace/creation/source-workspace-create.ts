@@ -141,12 +141,6 @@ async function createWorkItemWorkspace(
   const taskItem = toTaskItem(selection.item, targetRepo.id)
   const { baseBranch, compareBaseRef, pushTarget, branchNameOverride } = selection
   const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const draftUrl = taskItem.source.url?.trim() ?? ''
-  const agentLaunch = resolveComposerAgentLaunch(
-    createdWithAgentId,
-    args.agentLaunchSupported,
-    draftUrl ? { text: draftUrl, delivery: 'draft' } : undefined
-  )
   const params = buildTaskWorkspaceCreateParams({
     item: taskItem,
     targetRepo,
@@ -160,6 +154,12 @@ async function createWorkItemWorkspace(
     pushTarget,
     nameIsAutoManaged: args.nameIsAutoManaged
   })
+  const draft = params.startupDraft?.trim()
+  const agentLaunch = resolveComposerAgentLaunch(
+    createdWithAgentId,
+    args.agentLaunchSupported,
+    draft ? { text: draft, delivery: 'draft' } : undefined
+  )
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
@@ -172,13 +172,8 @@ async function createWorkItemWorkspace(
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name) => ({ ...params, name })
   })
-  if (!('error' in result) && result.structuredTabId && draftUrl) {
-    await seedMobileCreatedChatDraft(
-      args.hostId,
-      result.worktreeId,
-      result.structuredTabId,
-      draftUrl
-    )
+  if (!('error' in result) && result.structuredTabId && draft) {
+    await seedMobileCreatedChatDraft(args.hostId, result.worktreeId, result.structuredTabId, draft)
   }
   return result
 }
