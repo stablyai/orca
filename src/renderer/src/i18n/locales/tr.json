@@ -35044,7 +35044,16 @@
         "confirm": "Erişim ver",
         "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
       },
-      "teammate": "Ekip arkadaşı"
+      "teammate": "Ekip arkadaşı",
+      "accessWarningTeam": "Yöneticiler ve eklediğin kişiler, {{host}} ve hesapların için seninle aynı erişime sahiptir.",
+      "everyone": {
+        "title": "Ekipteki herkes",
+        "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
+        "paused": "Duraklatıldı, çünkü Orca şu anda {{team}} ekibinde kimlerin olduğunu kontrol edemiyor.",
+        "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
+        "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
+        "what": "Üyeler {{agent}} botunu kullanabilir. Ekip yöneticileri onu değiştirebilir ve şunu da kullanabilir: {{host}}."
+      }
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",

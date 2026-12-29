@@ -8,7 +8,11 @@ import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
+import { connectorAccount, connectorAccountCloudCall, connectorTeam } from './connector-token-mint'
+import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
+import { endBotShare } from '../bots/team-share/end-bot-share'
+import { readTeamList } from '../bots/team-share/team-list-read'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
   botAccessSeenFile,
@@ -206,6 +210,21 @@ export function installConnectorHost({
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
   }
   avatars.changed()
+  const teamEveryone = new BotTeamEveryone({
+    file: join(userDataPath, 'bot-team-everyone.json'),
+    records: runtime.parts.bots.records,
+    account,
+    activeTeam: () => connectorTeam(userDataPath),
+    readTeam: (orgId) => readTeamList(runtime.botCloudAuth, orgId),
+    endShare: (botId, shareId) => endBotShare(runtime, botId, shareId),
+    sharingOn: teamSharingOn
+  })
+  runtime.botTeamEveryone = teamEveryone
+  teamEveryone.start()
+  stops.push(() => teamEveryone.stop())
+  if (connector) {
+    stops.push(connector.onBack(() => teamEveryone.syncSoon()))
+  }
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),

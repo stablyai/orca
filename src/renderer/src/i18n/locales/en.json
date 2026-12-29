@@ -35293,7 +35293,16 @@
         "confirm": "Give access",
         "warning": "They’ll have the same access you have on this computer."
       },
-      "teammate": "Teammate"
+      "teammate": "Teammate",
+      "everyone": {
+        "title": "Everyone on the team",
+        "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
+        "paused": "Paused, because Orca can’t check who is on {{team}} right now.",
+        "leftOutOne": "1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
+        "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
+        "what": "Members can use {{agent}}. Team admins can also change it and use {{host}}."
+      },
+      "accessWarningTeam": "Admins and people you add have the same access to {{host}} and your accounts as you."
     },
     "sharingPage": {
       "teammates": "Teammates",

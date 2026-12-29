@@ -37,6 +37,7 @@ import type { BotShareCandidateSummary, BotSharePartFile } from '../bots/sharing
 import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
 import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
+import type { BotTeamEveryoneView } from '../bots/sharing/bot-team-everyone'
 import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
@@ -268,6 +269,7 @@ export type BotRpcResults = {
   'bots.suggestions.start': { ask: string }
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
+  'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
   'bots.tidyUp.get': { tidyUp: BotTidyUpView }

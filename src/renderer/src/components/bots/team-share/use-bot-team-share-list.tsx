@@ -22,11 +22,15 @@ import {
 import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
 import { stagedName } from './BotTeamShareStagedChip'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
+import { useBotTeamEveryone, type BotTeamEveryoneRow } from './use-bot-team-everyone'
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
   /** The account the agent's host is signed in as; null while it isn't. */
   owner: TeamShareOwner | null
+  /** "Everyone on the team"; none without a team, or while the host hasn't answered. */
+  everyone: BotTeamEveryoneRow | null
+  /** Added by hand; who has the agent from the team alone is behind `everyone`. */
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
@@ -135,9 +139,13 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  const people = teamSharePeople(bot.shares)
+  const everyone = useBotTeamEveryone(bot) ?? null
+  const people = teamSharePeople(bot.shares).filter(
+    (person) => !everyone?.teamShareIds.includes(person.key)
+  )
   return {
     owner,
+    everyone,
     people,
     othersListed: people.length > 0,
     query,
@@ -166,10 +174,10 @@ export function useBotTeamShareList(
       setStaged([])
       setQuery('')
     },
-    // Someone who never got in loses nothing, so only access that was taken up asks first.
+    // Someone who never got in, or keeps it through the team, loses nothing: no question first.
     onRemove: (person) => {
       const removable = { shareId: person.key, name: teamSharePersonName(person) }
-      void (teamSharePersonWaiting(person)
+      void (teamSharePersonWaiting(person) || everyone?.byHandToo.includes(person.key)
         ? removal.remove(removable)
         : removal.confirmAndRemove(removable))
     },

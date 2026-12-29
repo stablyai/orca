@@ -329,7 +329,11 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
-import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
+import {
+  BotTeamSharesAdd,
+  BotTeamSharesEveryone,
+  BotTeamSharesRemove
+} from './bots-team-shares-params'
 import {
   BotToolAdd,
   BotToolFinishSignIn,
@@ -1696,6 +1700,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
+  'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
   'bots.teams.disconnect': BotTeamsCompany,

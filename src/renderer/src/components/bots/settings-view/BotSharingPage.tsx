@@ -38,7 +38,12 @@ import { BotShareStopDialog } from '../sharing/BotShareStopDialog'
 import { ShareLinkCopyButton } from '../sharing/ShareLinkCopyButton'
 import { useBotShareLink, type BotShareLink, type LinkRead } from '../sharing/use-bot-share-link'
 import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
-import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
+import {
+  TeamShareEveryoneRow,
+  TeamSharePeopleList,
+  TeamShareRowsInset
+} from '../team-share/BotTeamShareRows'
+import { teamShareWarning } from '../team-share/team-share-warning'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
@@ -187,12 +192,15 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
       title={t('bots.sharingPage.teammates', 'Teammates')}
       // Room for the Add field's suggestions to open past the group.
       overflowVisible
-      foot={t(
-        'bots.teamShare.accessWarning',
-        'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
-        { name: bot.name, host }
-      )}
+      foot={teamShareWarning(t, bot.name, host, list.everyone)}
     >
+      {list.everyone ? (
+        <TeamShareRowsInset.Provider value>
+          <ul data-inset-row="">
+            <TeamShareEveryoneRow everyone={list.everyone} agent={bot.name} hostName={host} />
+          </ul>
+        </TeamShareRowsInset.Provider>
+      ) : null}
       <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
         <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <TeamShareAddField {...list} />

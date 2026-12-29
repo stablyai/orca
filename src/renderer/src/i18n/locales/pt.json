@@ -35848,7 +35848,16 @@
         "confirm": "Dar acesso",
         "warning": "Elas terão o mesmo acesso que você tem neste computador."
       },
-      "teammate": "Colega de equipe"
+      "teammate": "Colega de equipe",
+      "accessWarningTeam": "Os administradores e as pessoas que você adicionar têm o mesmo acesso que você a {{host}} e às suas contas.",
+      "everyone": {
+        "title": "Todos da equipe",
+        "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
+        "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",
+        "leftOutOne": "1 pessoa de {{team}} ainda não tem {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
+        "leftOutMany": "{{people}} pessoas de {{team}} ainda não têm {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
+        "what": "Os membros podem usar {{agent}}. Os administradores da equipe também podem alterá-lo e usar {{host}}."
+      }
     },
     "sharingPage": {
       "teammates": "Colegas",

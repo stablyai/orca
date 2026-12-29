@@ -35174,7 +35174,16 @@
         "confirm": "Zugriff gewähren",
         "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer."
       },
-      "teammate": "Teammitglied"
+      "teammate": "Teammitglied",
+      "accessWarningTeam": "Admins und Personen, die du hinzufügst, können {{host}} und deine Konten genauso nutzen wie du.",
+      "everyone": {
+        "title": "Alle im Team",
+        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
+        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "what": "Mitglieder können {{agent}} nutzen. Team-Admins können den Bot auch ändern und {{host}} nutzen."
+      }
     },
     "sharingPage": {
       "teammates": "Teammitglieder",

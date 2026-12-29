@@ -35230,7 +35230,16 @@
         "confirm": "授予访问权限",
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
-      "teammate": "队友"
+      "teammate": "队友",
+      "accessWarningTeam": "管理员和你添加的人对{{host}}和你的账户拥有与你相同的访问权限。",
+      "everyone": {
+        "title": "团队所有人",
+        "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",
+        "paused": "已暂停，因为 Orca 目前无法确认 {{team}} 中有哪些人。",
+        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
+        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
+        "what": "成员可以使用 {{agent}}。团队管理员还可以更改它并使用{{host}}。"
+      }
     },
     "sharingPage": {
       "teammates": "队友",

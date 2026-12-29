@@ -235,6 +235,8 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
+  const everyone = manage?.list.everyone
+  const fromTeam = new Set([...(everyone?.teamShareIds ?? []), ...(everyone?.byHandToo ?? [])])
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -342,7 +344,8 @@ function PeopleList({
                   icon: <ArrowRight />,
                   onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
                 },
-                ...(manage && person.shareId
+                // The team gives it to them: nothing to take away here.
+                ...(manage && person.shareId && !fromTeam.has(person.shareId)
                   ? [
                       {
                         key: 'remove',
