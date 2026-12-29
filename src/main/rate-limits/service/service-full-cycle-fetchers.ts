@@ -123,6 +123,7 @@ export type StartFullCycleProviderFetchesArgs = {
   cursorDisabled: boolean
   mistralVibeSkipped: boolean
   perplexityDisabled: boolean
+  perplexityLaunchEnv: Record<string, string> | undefined
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
@@ -170,7 +171,10 @@ export function startFullCycleProviderFetches(
           ({ fetchPerplexityRateLimits }) =>
             perplexitySignal.aborted
               ? providerDisabledUsageSnapshot('perplexity')
-              : fetchPerplexityRateLimits({ signal: perplexitySignal })
+              : fetchPerplexityRateLimits({
+                  signal: perplexitySignal,
+                  launchEnv: args.perplexityLaunchEnv
+                })
         )
   )
   const cursorResultPromise = settleSiblingProviderFetch(

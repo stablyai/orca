@@ -24,7 +24,8 @@ import { withFetchingStatus } from './service-result-policy'
 import type {
   FullFetchOptions,
   GatedUsageProvider,
-  GeminiCliOAuthEnabledResolver
+  GeminiCliOAuthEnabledResolver,
+  PerplexityLaunchEnvResolver
 } from './service-types'
 import type { SiblingProviders } from './sibling-providers/sibling-providers'
 
@@ -45,6 +46,7 @@ export type FullCycleDeps = {
 /** Settles who may be read in one full cycle, then starts those reads. */
 export class FullCyclePreparation {
   geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
+  perplexityLaunchEnvResolver: PerplexityLaunchEnvResolver | null = null
 
   constructor(private readonly deps: FullCycleDeps) {}
 
@@ -151,6 +153,7 @@ export class FullCyclePreparation {
       geminiDisabled: isBlocked('gemini'),
       cursorDisabled: isBlocked('cursor'),
       perplexityDisabled: isBlocked('perplexity'),
+      perplexityLaunchEnv: this.perplexityLaunchEnvResolver?.(),
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||

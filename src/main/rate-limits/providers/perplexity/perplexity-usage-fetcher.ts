@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { delimiter } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type {
@@ -10,8 +12,10 @@ import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery
 } from '../../../lib/hidden-probe-cwd'
+import { perplexityInstallDirectories } from '../../../perplexity/perplexity-install-directories'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { isPerplexitySignedOut, parsePerplexityUsageStdout } from './perplexity-usage-response'
 
 // Reads the account's allowance without starting a task.
@@ -39,15 +43,23 @@ function failure(
 // Runs on the execution owner's machine; remote owners publish their own reading.
 export async function fetchPerplexityRateLimits(options: {
   signal: AbortSignal
+  /** The agent's own environment from Settings, so usage reads the account chats run on. */
+  launchEnv?: Record<string, string>
 }): Promise<ProviderRateLimits> {
-  const { signal } = options
+  const { signal, launchEnv } = options
   // Perplexity lives on the login-shell PATH, not Electron's.
   const baseEnv = await hostShellEnvironment()
-  const env = { ...baseEnv, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
+  const env: NodeJS.ProcessEnv = {
+    ...overlayEnvironmentVariables(baseEnv, launchEnv, process.platform),
+    ...BACKGROUND_PROBE_NO_INSTALL_ENV
+  }
   inheritWindowsDiscoveryPath(baseEnv, env, process.platform)
+  const searchPath = [env.PATH, ...perplexityInstallDirectories(env.HOME ?? homedir())]
+    .filter(Boolean)
+    .join(delimiter)
   const program = await resolveCommandOnLocalPath(TUI_AGENT_CONFIG.perplexity.detectCmd, {
     platform: process.platform,
-    env
+    env: process.platform === 'win32' ? env : { ...env, PATH: searchPath }
   })
   if (!program) {
     return failure(

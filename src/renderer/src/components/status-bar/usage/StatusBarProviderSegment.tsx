@@ -180,7 +180,9 @@ function isExtraUsageActive(p: ProviderRateLimits): boolean {
   ) {
     return false
   }
-  return [p.session, p.weekly, p.monthly, p.fableWeekly].some(
+  // Perplexity's Engineering allowance is a bucket; credits pay once it is spent.
+  const pools = p.provider === 'perplexity' ? (p.buckets ?? []) : []
+  return [p.session, p.weekly, p.monthly, p.fableWeekly, ...pools].some(
     (w) => w != null && clampUsedPercent(w.usedPercent) >= CAP_THRESHOLD_PERCENT
   )
 }

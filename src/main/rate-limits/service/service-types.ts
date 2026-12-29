@@ -95,6 +95,7 @@ export type DeepSeekConfigResolver = () =>
   | DeepSeekRateLimitConfig
   | Promise<DeepSeekRateLimitConfig>
 export type GeminiCliOAuthEnabledResolver = () => boolean
+export type PerplexityLaunchEnvResolver = () => Record<string, string> | undefined
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
 export type GatedUsageProvider = ProviderRateLimits['provider']

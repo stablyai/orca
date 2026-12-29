@@ -13,6 +13,7 @@ import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { AccountProvider } from '../account-provider'
 import { PERPLEXITY_ACCOUNTS_SECTION_ID } from './perplexity-accounts-search'
+import { formatCompactExtraUsage } from '../../../status-bar/usage/format-compact-extra-usage'
 import { refreshRemoteCliUsage } from './RemoteCliUsageAccountsSection'
 
 const PERPLEXITY_USAGE_URL = 'https://www.perplexity.ai/account/usage'
@@ -60,6 +61,7 @@ export function PerplexityAccountsSection({
   }
 
   const sections = drawnUsage ? usedSections(drawnUsage, t) : []
+  const credits = formatCompactExtraUsage(drawnUsage?.extraUsage, t)
   const missing = usage?.usageMetadata?.failureKind === 'missing-credentials'
   const loading = usage == null || (usage.status === 'fetching' && sections.length === 0)
   const disabled = usage?.status === 'unavailable' && !usage.updatedAt
@@ -136,7 +138,7 @@ export function PerplexityAccountsSection({
           {t('accounts.perplexity.refresh', 'Refresh usage')}
         </Button>
       </div>
-      {sections.length > 0 ? (
+      {sections.length > 0 || credits ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-xs">
           {sections.map(({ label, window }) => (
             <span key={label} className="flex items-center gap-2">
@@ -148,6 +150,7 @@ export function PerplexityAccountsSection({
               </Badge>
             </span>
           ))}
+          {credits ? <Badge variant="secondary">{credits}</Badge> : null}
         </div>
       ) : null}
     </AccountProvider>
