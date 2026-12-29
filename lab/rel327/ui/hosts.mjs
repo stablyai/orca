@@ -99,7 +99,7 @@ export default async function hosts({ policies }) {
     })
   await step('hfill has room again: Bun after the next start of the app', async (n) => {
     must(today.hfill?.connected, 'no such host')
-    hx('hfill', 'rm -f ~/.orca-remote/.lab-filler', { user: 'root' })
+    hx('hfill', 'rm -f /home/tester/.orca-remote/.lab-filler', { user: 'root' })
     n.freeMb = free('hfill')
     await r.restartApp()
     await until('the Bun slot', () => / bun/.test(slots('hfill')), 300000, 1000)
