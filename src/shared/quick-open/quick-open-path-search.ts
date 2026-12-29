@@ -21,8 +21,11 @@ export const QUICK_OPEN_RESULT_LIMIT = 50
 export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
 export const QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS = 256
 export const QUICK_OPEN_SEARCH_VERSION = 3
+export const QUICK_OPEN_EXACT_PATH_SCORE = Number.MIN_SAFE_INTEGER
 const FILENAME_BONUS = 100
 const SEPARATOR_PENALTY = 10
+// A bare `./` keeps matching as typed.
+const LEADING_DOT_SLASH = /^(?:\.\/)+(?!$)/
 
 export type QuickOpenIndexedFile = {
   path: string
@@ -87,13 +90,19 @@ export function rankQuickOpenFilesWithTotalCount(
   }
 
   const normalizedQuery = normalizeQuickOpenQuery(query)
+  const { terms, exactPath } = normalizedQuery
   const previous = lastMatches.get(files)
+  // Stripping `./` before a space can match a filename that the standalone `./` term misses.
   const candidates =
-    previous && narrowsQuickOpenQuery(previous.terms, normalizedQuery) ? previous.matches : files
+    previous &&
+    !(exactPath && /^\s/.test(exactPath)) &&
+    narrowsQuickOpenQuery(previous.terms, terms)
+      ? previous.matches
+      : files
   const results: QuickOpenRankedResult[] = []
   const matches: QuickOpenIndexedFile[] = []
   for (const file of candidates) {
-    const score = scoreQuickOpenTerms(normalizedQuery, file)
+    const score = scoreQuickOpenFile(normalizedQuery, file)
     if (score !== null) {
       matches.push(file)
       // A full heap keeps only better scores; skip building a candidate it would drop.
@@ -102,7 +111,7 @@ export function rankQuickOpenFilesWithTotalCount(
       }
     }
   }
-  lastMatches.set(files, { terms: normalizedQuery, matches })
+  lastMatches.set(files, { terms, matches })
   return { results: finalizeResults(results), totalCount: matches.length }
 }
 
@@ -115,7 +124,7 @@ function narrowsQuickOpenQuery(
 }
 
 export class QuickOpenPathRanker {
-  private readonly terms: readonly QuickOpenQueryTerm[] | null
+  private readonly query: QuickOpenQuery | null
   private readonly scanCamelCase: boolean
   private readonly retained: QuickOpenRankedResult[] = []
   private inputIndex = 0
@@ -123,24 +132,26 @@ export class QuickOpenPathRanker {
 
   constructor(
     query: string,
-    private readonly limit: number
+    private readonly limit: number,
+    private readonly acceptPath?: (path: string) => boolean
   ) {
-    this.terms =
+    this.query =
       limit <= 0 || isQuickOpenQueryTooLarge(query) ? null : normalizeQuickOpenQuery(query)
-    this.scanCamelCase = this.terms?.some((term) => term.withoutSeparators !== undefined) ?? false
+    this.scanCamelCase =
+      this.query?.terms.some((term) => term.withoutSeparators !== undefined) ?? false
   }
 
   consider(path: string): void {
-    const terms = this.terms
-    if (!terms) {
+    const query = this.query
+    if (!query) {
       return
     }
     const inputIndex = this.inputIndex++
     const score =
-      terms.length === 0
+      query.terms.length === 0
         ? 0
-        : scoreQuickOpenTerms(terms, prepareFile(path, inputIndex, this.scanCamelCase))
-    if (score === null) {
+        : scoreQuickOpenFile(query, prepareFile(path, inputIndex, this.scanCamelCase))
+    if (score === null || (this.acceptPath && !this.acceptPath(path))) {
       return
     }
     this.matchCount++
@@ -156,6 +167,7 @@ export class QuickOpenPathRanker {
 }
 
 type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
+type QuickOpenQuery = { terms: readonly QuickOpenQueryTerm[]; exactPath: string | undefined }
 
 export const NON_ASCII = /[\u0080-\u{10ffff}]/u
 
@@ -204,25 +216,30 @@ export function includesComposedSearchText(lowerText: string, query: ComposedSea
   return matchComposedSearchText(lowerText, query, includesOrNull) !== null
 }
 
-function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
+function normalizeQuickOpenQuery(query: string): QuickOpenQuery {
   const lowerQuery = lowerQuickOpenText(query.trim().replace(/\\/g, '/'))
-  // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.
-  const terms = [
-    ...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))
-  ]
+  const parts = lowerQuery.split(/\s+/)
+  const terms = [...new Set(parts.map((term) => term.replace(LEADING_DOT_SLASH, '')))]
     .filter(Boolean)
     .sort()
-  return terms.map((text) => ({
-    text,
-    withoutSeparators:
-      text.includes('-') || text.includes('_') ? text.replace(/[-_]/g, '') : undefined
-  }))
+    .map((text) => ({
+      text,
+      withoutSeparators:
+        text.includes('-') || text.includes('_') ? text.replace(/[-_]/g, '') : undefined
+    }))
+  return {
+    terms,
+    exactPath: parts.length > 1 ? lowerQuery.replace(LEADING_DOT_SLASH, '') : undefined
+  }
 }
 
-function scoreQuickOpenTerms(
-  terms: readonly QuickOpenQueryTerm[],
+function scoreQuickOpenFile(
+  { terms, exactPath }: QuickOpenQuery,
   file: QuickOpenIndexedFile
 ): number | null {
+  if (exactPath === file.lowerPath) {
+    return QUICK_OPEN_EXACT_PATH_SCORE
+  }
   let score = 0
   for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
@@ -256,30 +273,69 @@ function startsWord({ lowerPath, boundaries }: QuickOpenIndexedFile, at: number)
   return boundaries?.has(at) || !/^[\p{L}\p{N}]{2}/u.test(lowerPath.slice(at - 1, at + 1))
 }
 
+function matchesCompactPathTerm(
+  file: QuickOpenIndexedFile,
+  characters: readonly string[],
+  atWordStart: boolean
+): boolean {
+  const count = characters.length
+  if (count === 0) {
+    return true
+  }
+  const { lowerPath } = file
+  const pathLength = lowerPath.length
+  const first = characters[0]
+  const firstLength = first.length
+  let pos = lowerPath.indexOf(first)
+  while (pos !== -1) {
+    if (!atWordStart || startsWord(file, pos)) {
+      let cursor = pos + firstLength
+      let matched = true
+      for (let i = 1; i < count; i += 1) {
+        while (cursor < pathLength) {
+          const code = lowerPath.charCodeAt(cursor)
+          if (code !== 45 && code !== 95 && code !== 32) {
+            break
+          }
+          cursor += 1
+        }
+        const expected = characters[i]
+        if (!lowerPath.startsWith(expected, cursor)) {
+          matched = false
+          break
+        }
+        cursor += expected.length
+      }
+      if (matched) {
+        return true
+      }
+    }
+    pos = lowerPath.indexOf(first, pos + 1)
+  }
+  return false
+}
+
 /** Whether a path contains every query term, ignoring `-`, `_` and spaces, optionally only where a word starts. */
 export function quickOpenTextMatcher(
   query: string
 ): (path: string, atWordStart?: boolean) => boolean {
-  const patterns = normalizeQuickOpenQuery(query).map(({ text }) => {
-    const characters = Array.from(text.replace(/[-_]/g, ''), (character) =>
-      character.replace(/[$()*+.?[\\\]^{|}]/, '\\$&')
-    )
-    // The lookahead also finds matches that overlap.
-    return new RegExp(`(?=${characters.join('[-_ ]*')})`, 'g')
-  })
+  const termCharacters = normalizeQuickOpenQuery(query).terms.map(({ text }) =>
+    Array.from(text.replace(/[-_]/g, ''))
+  )
   return (path, atWordStart = false) => {
     const file = prepareFile(path, 0)
-    return patterns.every((pattern) =>
-      Array.from(file.lowerPath.matchAll(pattern)).some(
-        ({ index }) => !atWordStart || startsWord(file, index)
-      )
-    )
+    for (let i = 0; i < termCharacters.length; i += 1) {
+      if (!matchesCompactPathTerm(file, termCharacters[i], atWordStart)) {
+        return false
+      }
+    }
+    return true
   }
 }
 
 /** Whether a query is one term made of the first letters of consecutive words in the filename. */
 export function quickOpenInitialsMatcher(query: string): (path: string) => boolean {
-  const terms = normalizeQuickOpenQuery(query)
+  const { terms } = normalizeQuickOpenQuery(query)
   return (path) => {
     if (terms.length !== 1) {
       return false

@@ -11,8 +11,10 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   getRepoRoutingConnectionId,
-  isRepoOnCatalogHost
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { UsageWorktreeCatalog } from '../usage-store-host'
 
@@ -37,13 +39,16 @@ export type UsageProjectGroupHostRef = {
   executionHostId?: string | null
 }
 
+export type UsageWorktreeMeta = Pick<WorktreeMeta, 'displayName' | 'taskFolderRoot' | 'hostId'>
+
 export type UsageWorktreeSource = {
   getRepos: () => Repo[]
   getFolderWorkspaces?: () => UsageFolderWorkspaceRef[]
   getProjectGroups?: () => UsageProjectGroupHostRef[]
-  getAllWorktreeMeta: () => Record<string, Pick<WorktreeMeta, 'displayName'>>
+  getAllWorktreeMeta: () => Record<string, UsageWorktreeMeta>
   /** Worktrees seen before, removed ones included, keyed by id with their display names. */
   getRememberedWorktreeDisplayNames: () => ReadonlyMap<string, string>
+  getRememberedTaskFolderRoots?: () => ReadonlyMap<string, string>
   /** Resolves once remembered worktrees are read; attribution before that would drop removed ones. */
   whenLoaded: () => Promise<void>
 }
@@ -53,6 +58,7 @@ export function loadKnownUsageWorktreesByRepo(
     UsageWorktreeSource,
     | 'getAllWorktreeMeta'
     | 'getRememberedWorktreeDisplayNames'
+    | 'getRememberedTaskFolderRoots'
     | 'getFolderWorkspaces'
     | 'getProjectGroups'
   >,
@@ -111,7 +117,8 @@ export function loadKnownUsageWorktreesByRepo(
 
   // Background analytics must not spawn git scans that re-touch macOS protected folders.
   const liveMeta = store.getAllWorktreeMeta()
-  for (const [worktreeId, meta] of Object.entries(liveMeta)) {
+  const liveEntries = Object.entries(liveMeta)
+  for (const [worktreeId, meta] of liveEntries) {
     addWorktree(worktreeId, meta.displayName, false)
   }
 
@@ -145,9 +152,50 @@ export function loadKnownUsageWorktreesByRepo(
     ])
   }
 
-  for (const [worktreeId, displayName] of store.getRememberedWorktreeDisplayNames()) {
+  const owners = createRepoRowExecutionHostLookup(repos)
+  const addTaskFolder = (worktreeId: string, meta: UsageWorktreeMeta): void => {
+    const root = meta.taskFolderRoot?.trim()
+    if (!root) {
+      return
+    }
+    const repoId = splitWorktreeId(worktreeId)?.repoId
+    const repo = repoId && owners.byHost(repoId, LOCAL_EXECUTION_HOST_ID)
+    if (
+      !repo ||
+      !isRepoOnCatalogHost(repo) ||
+      (meta.hostId ? meta.hostId !== LOCAL_EXECUTION_HOST_ID : owners.rowsFor(repo.id).length !== 1)
+    ) {
+      return
+    }
+    const canonicalPath = canonicalWorktreePath(root)
+    if (!claimedPaths.has(canonicalPath)) {
+      claimedPaths.add(canonicalPath)
+      worktreesByRepo.get(repo.id)?.push({
+        worktreeId,
+        path: root,
+        displayName: meta.displayName || getDefaultUsageWorktreeLabel(root)
+      })
+    }
+  }
+  for (const [worktreeId, meta] of liveEntries) {
+    addTaskFolder(worktreeId, meta)
+  }
+
+  const names = store.getRememberedWorktreeDisplayNames()
+  for (const [worktreeId, displayName] of names) {
     if (!Object.hasOwn(liveMeta, worktreeId)) {
       addWorktree(worktreeId, displayName, true)
+    }
+  }
+  // Live paths and actual checkout paths take precedence over former Task Folder roots.
+  for (const [worktreeId, root] of store.getRememberedTaskFolderRoots?.() ?? []) {
+    const displayName = names.get(worktreeId)
+    if (displayName !== undefined && !Object.hasOwn(liveMeta, worktreeId)) {
+      addTaskFolder(worktreeId, {
+        displayName,
+        taskFolderRoot: root,
+        hostId: LOCAL_EXECUTION_HOST_ID
+      })
     }
   }
 

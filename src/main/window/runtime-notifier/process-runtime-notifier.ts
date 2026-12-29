@@ -37,7 +37,7 @@ export function ensureProcessRuntimeNotifier(
   const targets = createRuntimeNotifierTargets(runtime, state)
 
   // Process-scoped runtime notifier: resolves targets dynamically without capturing a single window.
-  runtime.setNotifier({
+  runtime.parts.window.setNotifier({
     worktreesChanged: (repoId, renamed, options) => {
       if (options?.invalidateGitScans !== false) {
         runWorktreeChangeInvalidators(repoId)
@@ -81,8 +81,8 @@ export function ensureProcessRuntimeNotifier(
       providesInitialSurface,
       context
     ) => {
-      const ws = runtime.resolveWorkspaceIdentity(worktreeId, context?.hostId)
-      const ownerKey = runtime.windowOwnership.ownerOf(ws)
+      const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, context?.hostId)
+      const ownerKey = runtime.parts.window.windowOwnership.ownerOf(ws)
       if (context?.fromCreate) {
         const originWindowKey = context.creatorWindowKey ?? MAIN_WINDOW_KEY
         if (originWindowKey !== ownerKey) {
@@ -133,6 +133,7 @@ export function ensureProcessRuntimeNotifier(
         ...(opts.env ? { env: opts.env } : {}),
         worktreeId: opts.worktreeId,
         sourceLeafId: opts.sourceLeafId,
+        ...(opts.equalize !== undefined ? { equalize: opts.equalize } : {}),
         telemetrySource: opts.telemetrySource,
         newLeafId: opts.newLeafId,
         ...(opts.activate === false ? { activate: false } : {})
@@ -143,6 +144,8 @@ export function ensureProcessRuntimeNotifier(
         targets.sendToTabOwner(tabId, 'ui:splitTerminal', payload)
       }
     },
+    terminalSplitEqualized: (worktreeId, tabId) =>
+      targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:terminalSplitEqualized'),
     focusTerminal: (tabId, worktreeId, leafId) =>
       targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
     revealTerminalPane: (target) => {
@@ -233,8 +236,8 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToTabOwner(tabId, 'ui:setPaneTitle', { tabId, leafId, title }),
     closeTerminal: (tabId) =>
       targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'tab', tabId }),
-    closeTerminalPane: (tabId, leafId) =>
-      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId }),
+    closeTerminalPane: (tabId, leafId, _worktreeId, equalize) =>
+      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId, equalize }),
     closeTerminalTab: (tabId, _worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForTab(tabId)
       return ownerWindow
@@ -293,7 +296,7 @@ export function ensureProcessRuntimeNotifier(
     }
   })
 
-  state.detachClientEvents = runtime.onClientEvent(
+  state.detachClientEvents = runtime.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)
@@ -315,5 +318,5 @@ export function clearProcessRuntimeNotifier(runtime: OrcaRuntimeService): void {
   }
   existing.detachClientEvents()
   notifierStateByRuntime.delete(runtime)
-  runtime.setNotifier(null)
+  runtime.parts.window.setNotifier(null)
 }

@@ -121,7 +121,7 @@ afterEach(() => {
 })
 
 describe('desktop staged reply policy', () => {
-  it('scopes rpc.staged-reply.v1 strictly to owner show/list dedicated sockets and never mixed sockets', () => {
+  it('keeps rpc.staged-reply.v1 off unrelated dedicated and mixed sockets', () => {
     expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
       staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
     )
@@ -235,6 +235,35 @@ describe('desktop staged reply policy', () => {
     expect(server.calls[1]?.caps).not.toContain(staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
     expect(telemetryMocks.recordRemoteOutcome).toHaveBeenCalledWith('bot_item_staged_reply_ok')
   })
+
+  it.each(['shared', 'dedicated'])(
+    'reads a large session list over %s control up to its cap without recording a bot item',
+    async (route) => {
+      const list = {
+        sessions: [{ sessionId: 's1', title: makeLargePayload(5 * 1024 * 1024).text }]
+      }
+      const server = createRealStagingServer(() => list)
+      const method = 'aiVault.listSessions'
+      const params = { unlimited: true }
+      const raw = makeRaw((m, p, _t, env) => server.dispatch(m, p, env))
+      socketMocks.sendOnSocket.mockImplementation((_conn, m, p, _t, env, _v, _s, caps) =>
+        server.dispatch(m, p, env, caps)
+      )
+
+      const request = () =>
+        route === 'shared'
+          ? handleDesktopSharedControlRequest(raw, () => () => {}, method, params, 15_000)
+          : sendDesktopOneShotRequest(CONN, { method, params, timeoutMs: 15_000 })
+
+      expect(await request()).toMatchObject({ ok: true, result: list })
+
+      list.sessions[0]!.title = makeLargePayload(7 * 1024 * 1024).text
+      server.calls.length = 0
+      expect(await request()).toMatchObject({ ok: false, error: { code: 'reply_too_large' } })
+      expect(server.calls).toHaveLength(1)
+      expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
+    }
+  )
 
   it.each(['dedicated', 'one-link'])('counts a %s capacity refusal exactly once', async (route) => {
     const refusal = errorResponse('r', META, 'reply_too_large', 'Too large')

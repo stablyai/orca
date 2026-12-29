@@ -4,9 +4,9 @@ import {
   githubPullRequestChecksSchema,
   githubPullRequestFileContentsSchema,
   githubPullRequestMergeSchema,
+  gitlabMergeRequestMergeSchema,
   hostedIssueCreatedSchema,
   linearIssueCreatedSchema,
-  linearIssueUpdatedSchema,
   taskItemMutationSchema
 } from './task-item-state-reply-schema'
 import { githubPrMutationConfirmationSchema as taskMutationConfirmationSchema } from '../../source-control/review/github-operations/github-pr-mutation-reply-schema'
@@ -112,7 +112,7 @@ export const linearIssueUpdate = bindDeferredRpcOperation(
     method: 'linear.updateIssue',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('linear-updated-issue', linearIssueUpdatedSchema)
+    read: taskItemMutationReader
   })
 )
 
@@ -182,6 +182,6 @@ export const gitlabMergeRequestMerge = bindDeferredRpcOperation(
     method: 'gitlab.mergeMR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
+    read: rpcResultVariant('gitlab-merge-request-merge', gitlabMergeRequestMergeSchema)
   })
 )

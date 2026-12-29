@@ -15,6 +15,8 @@ import {
   requiredNumber,
   requiredString
 } from '../rpc-param-primitives'
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agents'
 import { refuseUnknownNamedZone } from './automation-timezone-param'
 import {
   AutomationPrecheck,
@@ -25,7 +27,6 @@ import {
   OptionalNullablePlainString,
   SetupDecision,
   TaskSourceContext,
-  TuiAgent,
   WorkspaceRunContext
 } from './automation-selector-params'
 
@@ -102,6 +103,12 @@ export const AutomationLaunchSetupPatch = lazyZodSchema(() =>
     })
 )
 
+const AutomationAgentId = lazyZodSchema(() =>
+  z
+    .string()
+    .refine((id) => isTuiAgent(id) || isValidCustomAcpAgentId(id), 'Invalid automation agent')
+)
+
 export const AutomationCreate = lazyZodSchema(() =>
   z
     .object({
@@ -109,7 +116,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       name: requiredString('Missing automation name'),
       prompt: requiredString('Missing automation prompt'),
       precheck: AutomationPrecheck,
-      agentId: TuiAgent,
+      agentId: AutomationAgentId,
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -138,7 +145,16 @@ export const AutomationCreate = lazyZodSchema(() =>
       // What a CLI from before runsInDefault sends for a wait given no --runs-in.
       waitInCallerChat: z.literal(true).optional()
     })
-    .superRefine(refuseUnknownNamedZone)
+    .superRefine((value, ctx) => {
+      refuseUnknownNamedZone(value, ctx)
+      if (!value.bot && !isTuiAgent(value.agentId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['agentId'],
+          message: `Custom ACP agent "${value.agentId}" is only supported on bot automations.`
+        })
+      }
+    })
 )
 
 export const AutomationUpdateFields = lazyZodSchema(() =>
@@ -147,7 +163,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       name: OptionalString,
       prompt: OptionalString,
       precheck: AutomationPrecheck,
-      agentId: TuiAgent.optional(),
+      agentId: AutomationAgentId.optional(),
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,

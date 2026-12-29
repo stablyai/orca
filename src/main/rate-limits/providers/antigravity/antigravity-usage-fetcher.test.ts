@@ -1,5 +1,8 @@
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stampAttributedAntigravityReading } from '../../service/antigravity-reading-fetch'
+import { applyStalePolicy } from '../../service/service-result-policy'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
 
 const VERSION_STDOUT = '1.5.26\n'
@@ -78,4 +81,57 @@ describe('Antigravity usage proxy env', () => {
     expect(layeredEnv.HTTP_PROXY).toBe('http://127.0.0.1:8788')
     expect(layeredEnv.HTTPS_PROXY).toBe('http://127.0.0.1:8080')
   })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it('keeps a stopped distro last reading for 30 minutes, and never another distro one', async () => {
+  const now = 1_700_000_000_000
+  vi.useFakeTimers({ toFake: ['Date'], now })
+  const reason = "WSL didn't answer whether 'Made-Up' is running, so Orca left it alone."
+  const refused = await fetchAntigravityRateLimits({
+    platform: 'win32',
+    target: { runtime: 'wsl', wslDistro: 'Made-Up' },
+    stoppedReason: async () => reason,
+    runWslCommand: async () => {
+      throw new Error('a stopped distro must not run anything')
+    }
+  })
+  const reading = (distro: string, minutesOld: number): ProviderRateLimits => ({
+    provider: 'antigravity',
+    session: null,
+    weekly: { usedPercent: 20, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+    updatedAt: now - minutesOld * 60_000,
+    error: null,
+    status: 'ok',
+    usageMetadata: { authProvenance: `wsl:${distro}:account:made-up` }
+  })
+
+  const kept = applyStalePolicy(refused, reading('made-up', 5))
+  expect(kept).toMatchObject({ status: 'error', error: reason, weekly: { usedPercent: 20 } })
+  expect(applyStalePolicy(refused, kept).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(refused, reading('made-up', 31)).weekly).toBeNull()
+  expect(applyStalePolicy(refused, reading('other', 5)).weekly).toBeNull()
+
+  // Its saved account under 'WSL default distro': the reading's slot names no distro.
+  const underDefault = (distro: string): ProviderRateLimits =>
+    stampAttributedAntigravityReading(
+      { ...reading(distro, 5), usageMetadata: { authProvenance: `wsl:${distro}` } },
+      { runtime: 'wsl', wslDistro: null },
+      { id: 'made-up', email: null }
+    )
+  expect(applyStalePolicy(refused, underDefault('made-up')).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(refused, underDefault('other')).weekly).toBeNull()
+
+  // Codex and Claude: Windows' default distro was another one when this was read.
+  const codexFrom = (wslDistro: string): ProviderRateLimits => ({
+    ...reading('made-up', 5),
+    provider: 'codex',
+    usageMetadata: { readingAccount: { accountId: null, runtime: 'wsl', wslDistro } }
+  })
+  const codexRefused: ProviderRateLimits = { ...refused, provider: 'codex', usageMetadata: {} }
+  expect(applyStalePolicy(codexRefused, codexFrom('Made-Up')).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(codexRefused, codexFrom('Alpha')).weekly).toBeNull()
 })
