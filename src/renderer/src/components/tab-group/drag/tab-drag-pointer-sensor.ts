@@ -170,14 +170,20 @@ export class TabDragPointerSensor implements SensorInstance {
   }
 
   private handlePointerDown(event: PointerEvent): void {
-    // Only a second finger can press while the first press is still held.
-    if (event.isPrimary) {
+    const start = this.props.event
+    // A pointer type has one primary press at a time, so a second one means the first ended.
+    if (event.isPrimary && 'pointerType' in start && event.pointerType === start.pointerType) {
       this.cancelLostRelease()
     }
   }
 
+  private isOtherPointer(event: PointerEvent): boolean {
+    const start = this.props.event
+    return 'pointerId' in start && event.pointerId !== start.pointerId
+  }
+
   private handleMove(event: PointerEvent): void {
-    if (this.ended) {
+    if (this.ended || this.isOtherPointer(event)) {
       return
     }
     if ((event.buttons & 1) !== 0) {
@@ -247,7 +253,7 @@ export class TabDragPointerSensor implements SensorInstance {
   }
 
   private handleEnd(pointer: PointerEvent): void {
-    if (this.ended) {
+    if (this.ended || this.isOtherPointer(pointer)) {
       return
     }
     this.detach()

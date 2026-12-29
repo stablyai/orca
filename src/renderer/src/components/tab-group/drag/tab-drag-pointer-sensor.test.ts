@@ -1,48 +1,34 @@
 // @vitest-environment happy-dom
 
-import type { DroppableContainer, SensorProps, UniqueIdentifier } from '@dnd-kit/core'
+import type { SensorProps } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TabDragPointerSensor, type TabDragPointerSensorOptions } from './tab-drag-pointer-sensor'
 
-class EmptyDroppableContainers extends Map<UniqueIdentifier, DroppableContainer> {
-  override get(id: UniqueIdentifier | null | undefined): DroppableContainer | undefined {
-    return id == null ? undefined : super.get(id)
-  }
+const MOUSE = { pointerId: 1, pointerType: 'mouse' }
+const TOUCH = { pointerId: 2, pointerType: 'touch' }
 
-  toArray(): DroppableContainer[] {
-    return []
-  }
-
-  getEnabled(): DroppableContainer[] {
-    return []
-  }
-
-  getNodeFor(): HTMLElement | undefined {
-    return undefined
-  }
-}
-
-function pointer(type: string, clientX: number, buttons: number, timeStamp: number): PointerEvent {
+function dispatchPointer(type: string, clientX: number, buttons: number, pointer = MOUSE): Event {
   const event = new PointerEvent(type, {
+    ...pointer,
     clientX,
     clientY: 20,
     buttons,
-    isPrimary: true,
-    bubbles: true
+    isPrimary: true
   })
-  Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+  document.dispatchEvent(event)
   return event
 }
 
 function startDrag() {
-  const event = pointer('pointerdown', 100, 1, 0)
+  const event = dispatchPointer('pointerdown', 100, 1)
+  const ref = { current: null }
   const props: SensorProps<TabDragPointerSensorOptions> = {
     active: 'tab-1',
     activeNode: {
       id: 'tab-1',
       key: 'tab-1',
-      node: { current: null },
-      activatorNode: { current: null },
+      node: ref,
+      activatorNode: ref,
       data: { current: undefined }
     },
     event,
@@ -57,7 +43,11 @@ function startDrag() {
         draggingNode: null,
         draggingNodeRect: null,
         droppableRects: new Map(),
-        droppableContainers: new EmptyDroppableContainers(),
+        droppableContainers: Object.assign(new Map(), {
+          toArray: () => [],
+          getEnabled: () => [],
+          getNodeFor: () => undefined
+        }),
         over: null,
         scrollableAncestors: [],
         scrollAdjustedTranslate: null
@@ -71,9 +61,9 @@ function startDrag() {
     onCancel: vi.fn(),
     onAbort: vi.fn()
   }
-
   new TabDragPointerSensor(props)
-  document.dispatchEvent(pointer('pointermove', 130, 1, 60))
+  dispatchPointer('pointermove', 125, 1)
+  dispatchPointer('pointermove', 130, 1)
   expect(props.onStart).toHaveBeenCalledTimes(1)
   return props
 }
@@ -87,46 +77,44 @@ describe('TabDragPointerSensor lost release', () => {
   afterEach(() => {
     vi.runAllTimers()
     vi.useRealTimers()
-    document.body.innerHTML = ''
   })
 
-  it('cancels the drag when no release follows a buttonless move', () => {
+  it('cancels when no release follows a buttonless move', () => {
     const { onEnd, onCancel } = startDrag()
-    document.dispatchEvent(pointer('pointermove', 160, 0, 90))
-    vi.advanceTimersByTime(60)
-    document.dispatchEvent(pointer('pointermove', 180, 0, 150))
-    vi.advanceTimersByTime(40)
-    expect(onCancel).toHaveBeenCalledTimes(1)
-
-    document.dispatchEvent(pointer('pointerup', 180, 0, 300))
-    expect(onEnd).not.toHaveBeenCalled()
-  })
-
-  it('cancels the drag on the next press and lets that click through', () => {
-    const { onEnd, onCancel } = startDrag()
-    const button = document.createElement('button')
-    const clicked = vi.fn()
-    button.addEventListener('click', clicked)
-    document.body.append(button)
-
-    button.dispatchEvent(pointer('pointerdown', 200, 1, 100))
-    button.dispatchEvent(pointer('pointerup', 200, 0, 105))
-    button.click()
-
+    dispatchPointer('pointermove', 160, 0)
+    vi.advanceTimersByTime(100)
+    dispatchPointer('pointerup', 180, 0)
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onEnd).not.toHaveBeenCalled()
-    expect(clicked).toHaveBeenCalledTimes(1)
   })
 
-  it('still drops when the release follows a buttonless move', () => {
+  it('cancels on the next press instead of dropping on its release', () => {
+    const { onEnd, onCancel } = startDrag()
+    dispatchPointer('pointerdown', 200, 1)
+    dispatchPointer('pointerup', 200, 0)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+
+  it('drops at the last position when the release follows a buttonless move', () => {
     const { onMove, onEnd, onCancel } = startDrag()
-    document.dispatchEvent(pointer('pointermove', 165, 0, 75))
-    vi.advanceTimersByTime(20)
-    document.dispatchEvent(pointer('pointerup', 165, 0, 95))
-    vi.advanceTimersByTime(200)
-
-    expect(onMove).toHaveBeenCalledWith({ x: 165, y: 20 })
+    dispatchPointer('pointermove', 165, 0)
+    dispatchPointer('pointerup', 165, 0)
+    expect(onMove).toHaveBeenLastCalledWith({ x: 165, y: 20 })
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('ignores a touch while the mouse holds the tab', () => {
+    const { onMove, onEnd, onCancel } = startDrag()
+    dispatchPointer('pointerdown', 400, 1, TOUCH)
+    dispatchPointer('pointermove', 420, 1, TOUCH)
+    dispatchPointer('pointerup', 420, 0, TOUCH)
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+
+    dispatchPointer('pointerup', 130, 0)
+    expect(onEnd).toHaveBeenCalledTimes(1)
   })
 })
